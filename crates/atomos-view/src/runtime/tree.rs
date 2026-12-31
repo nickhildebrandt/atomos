@@ -15,13 +15,15 @@
 use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
 
+use super::nodes::Bound;
 use super::{Checking, Instance, Mounted, MountedBody, MountedNode, Runtime};
 use crate::change::{Change, NodeId};
-use crate::element::{Body, Element, Key, NodeBody};
+use crate::element::{Body, Element, Held, Key, NodeBody};
 use crate::error::Error;
 use crate::record::{Cause, Flushed, Rerun};
-use crate::scope::Scoped;
-use crate::view::{Pass, Tracked};
+use crate::scope::{Run, Scope};
+use crate::state::Tracked;
+use crate::view::Pass;
 
 /// Where an element is shown.
 #[derive(Debug, Clone)]
@@ -60,33 +62,33 @@ impl Place {
 /// A shown element and the new one in its place, where the one can show
 /// the other: the same key, and the same kind of node or the same view
 /// function.
-enum Pair<S: 'static> {
+enum Pair {
     /// Two nodes of one kind.
     Nodes {
         key: Option<Key>,
         shown: MountedNode,
-        body: NodeBody<S>,
+        body: NodeBody,
     },
     /// Two scopes of one view function.
     Scopes {
         key: Option<Key>,
         instance: usize,
         view_type: TypeId,
-        view: Box<dyn Scoped<S>>,
+        view: Scope,
     },
 }
 
 /// A shown element and a new one: paired, or each on its own.
-enum Paired<S: 'static> {
+enum Paired {
     /// The one can show the other.
-    Both(Pair<S>),
+    Both(Pair),
     /// The one cannot show the other, or there is no shown one.
-    Apart(Option<Mounted>, Element<S>),
+    Apart(Option<Mounted>, Element),
 }
 
 /// Pairs `mounted` with `element` where the one can show the other, and
 /// gives both back where it cannot.
-fn pair<S: 'static>(mounted: Option<Mounted>, element: Element<S>) -> Paired<S> {
+fn pair(mounted: Option<Mounted>, element: Element) -> Paired {
     let Some(mounted) = mounted else {
         return Paired::Apart(None, element);
     };
@@ -119,7 +121,7 @@ fn pair<S: 'static>(mounted: Option<Mounted>, element: Element<S>) -> Paired<S> 
 }
 
 /// Refuses children of which two share a key.
-fn distinct<S: 'static>(children: &[Element<S>], view: &'static str) -> Result<(), Error> {
+fn distinct(children: &[Element], view: &'static str) -> Result<(), Error> {
     let mut keys = HashSet::new();
     for key in children.iter().filter_map(Element::key_of) {
         if !keys.insert(key) {
@@ -158,6 +160,40 @@ pub(super) fn increasing(sequence: &[usize]) -> Vec<bool> {
 }
 
 impl<S: 'static> Runtime<S> {
+    /// The handlers `held` of a node shown in the output of `view`, as
+    /// handlers of this runtime's state: refused where another runtime
+    /// made one.
+    fn bind(&self, held: Vec<Held>, view: &'static str) -> Result<Vec<Bound<S>>, Error> {
+        let brand = self.models.identity();
+        held.into_iter()
+            .map(|Held { event, handler }| {
+                handler
+                    .bind(brand)
+                    .map(|slot| (event, slot))
+                    .ok_or(Error::ForeignHandler {
+                        view,
+                        event: event.word(),
+                    })
+            })
+            .collect()
+    }
+
+    /// The scope `scope` shown in the output of `view`, as this runtime
+    /// runs it: refused where it is a view of another state.
+    fn run_as(scope: Scope, view: &'static str) -> Result<Box<dyn Run<S>>, Error> {
+        match scope {
+            Scope::Component(component) => Ok(Box::new(component)),
+            Scope::State(stated) => {
+                let (scope, state) = (stated.view(), stated.state());
+                stated
+                    .into_any()
+                    .downcast::<Box<dyn Run<S>>>()
+                    .map(|run| *run)
+                    .map_err(|_| Error::ForeignState { view, scope, state })
+            }
+        }
+    }
+
     /// The root node of what `mounted` shows.
     fn root_node(&self, mounted: &Mounted) -> NodeId {
         match &mounted.body {
@@ -169,7 +205,7 @@ impl<S: 'static> Runtime<S> {
     /// Shows `element` new at `place`: its nodes made, its scopes run.
     fn mount_element(
         &mut self,
-        element: Element<S>,
+        element: Element,
         place: &Place,
         flushed: &mut Flushed,
     ) -> Result<Mounted, Error> {
@@ -177,7 +213,8 @@ impl<S: 'static> Runtime<S> {
         let body = match body {
             Body::Node(body) => {
                 distinct(&body.children, place.view)?;
-                let node = self.nodes.make(body.handlers);
+                let handlers = self.bind(body.handlers, place.view)?;
+                let node = self.nodes.make(handlers);
                 flushed.change(Change::Create {
                     node: node.clone(),
                     kind: body.kind,
@@ -207,7 +244,8 @@ impl<S: 'static> Runtime<S> {
                     children,
                 })
             }
-            Body::Scope(view) => {
+            Body::Scope(scope) => {
+                let view = Self::run_as(scope, place.view)?;
                 let view_type = view.view_type();
                 let instance = self.allocate(view, place);
                 let element = self.run(instance, Cause::Mounted, flushed)?;
@@ -235,7 +273,7 @@ impl<S: 'static> Runtime<S> {
     pub(super) fn replace(
         &mut self,
         old: Option<Mounted>,
-        element: Element<S>,
+        element: Element,
         place: &Place,
         flushed: &mut Flushed,
     ) -> Result<Mounted, Error> {
@@ -251,7 +289,7 @@ impl<S: 'static> Runtime<S> {
     fn renew(
         &mut self,
         old: Option<Mounted>,
-        element: Element<S>,
+        element: Element,
         place: &Place,
         before: Option<NodeId>,
         flushed: &mut Flushed,
@@ -280,7 +318,7 @@ impl<S: 'static> Runtime<S> {
     /// skipped whole.
     fn update(
         &mut self,
-        pair: Pair<S>,
+        pair: Pair,
         place: &Place,
         flushed: &mut Flushed,
     ) -> Result<Mounted, Error> {
@@ -313,8 +351,9 @@ impl<S: 'static> Runtime<S> {
                         });
                     }
                 }
+                let handlers = self.bind(body.handlers, place.view)?;
                 shown.properties = body.properties;
-                self.nodes.hold(&node, body.handlers);
+                self.nodes.hold(&node, handlers);
                 let old_children = std::mem::take(&mut shown.children);
                 shown.children = self.children(
                     &node,
@@ -334,14 +373,14 @@ impl<S: 'static> Runtime<S> {
                 view_type,
                 view,
             } => {
-                if self.scopes[instance].view.props_equal(view.as_ref()) {
+                if self.scopes[instance].view.props_equal(view.as_any()) {
                     if let Some(cause) = self.judge(instance, flushed) {
                         self.rerun(instance, cause, flushed)?;
                     } else {
                         flushed.counts.skipped += 1;
                     }
                 } else {
-                    self.scopes[instance].view = view;
+                    self.scopes[instance].view = Self::run_as(view, place.view)?;
                     self.rerun(instance, Cause::Props, flushed)?;
                 }
                 Ok(Mounted {
@@ -361,7 +400,7 @@ impl<S: 'static> Runtime<S> {
         &mut self,
         parent: &NodeId,
         old: Vec<Mounted>,
-        new: Vec<Element<S>>,
+        new: Vec<Element>,
         place: &Place,
         flushed: &mut Flushed,
     ) -> Result<Vec<Mounted>, Error> {
@@ -380,7 +419,7 @@ impl<S: 'static> Runtime<S> {
         // ordinal, and that old one's place where the two are compatible.
         let mut slots: Vec<Option<Mounted>> = old.into_iter().map(Some).collect();
         let mut ordinal = 0;
-        let paired: Vec<(Option<usize>, Paired<S>)> = new
+        let paired: Vec<(Option<usize>, Paired)> = new
             .into_iter()
             .map(|element| {
                 let matched = if let Some(key) = element.key_of() {
@@ -455,7 +494,7 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// A place among the scopes for `view` at `place`.
-    fn allocate(&mut self, view: Box<dyn Scoped<S>>, place: &Place) -> usize {
+    fn allocate(&mut self, view: Box<dyn Run<S>>, place: &Place) -> usize {
         let instance = Instance {
             view,
             live: true,
@@ -507,12 +546,7 @@ impl<S: 'static> Runtime<S> {
 
     /// Runs the view function of the scope `index`, recording what it
     /// reads, and under [`Checking::Twice`] a second time to compare.
-    fn run(
-        &mut self,
-        index: usize,
-        cause: Cause,
-        flushed: &mut Flushed,
-    ) -> Result<Element<S>, Error> {
+    fn run(&mut self, index: usize, cause: Cause, flushed: &mut Flushed) -> Result<Element, Error> {
         self.unsubscribe(index);
         let Self {
             state,
@@ -551,7 +585,7 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// Whether `mounted` shows what `element` is.
-    pub(super) fn shows(&self, mounted: &Mounted, element: &Element<S>) -> bool {
+    pub(super) fn shows(&self, mounted: &Mounted, element: &Element) -> bool {
         mounted.key.as_ref() == element.key_of()
             && match (&mounted.body, element.body()) {
                 (MountedBody::Node(shown), Body::Node(body)) => {
@@ -570,7 +604,8 @@ impl<S: 'static> Runtime<S> {
                 }
                 (MountedBody::Scope { instance, .. }, Body::Scope(view)) => {
                     let scope = &self.scopes[*instance];
-                    scope.view.same_view(view.as_ref()) && scope.view.props_equal(view.as_ref())
+                    scope.view.view_type() == view.view_type()
+                        && scope.view.props_equal(view.as_any())
                 }
                 _ => false,
             }

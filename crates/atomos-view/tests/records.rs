@@ -6,7 +6,9 @@
 
 mod common;
 
-use atomos_view::{Cause, Counts, Model, Node, Origin, Rerun, Runtime, ViewContext, scope};
+use atomos_view::{
+    Cause, Counts, Model, Node, Origin, Rerun, Runtime, StateContext, ViewContext, scope,
+};
 
 use common::kinds::{Column, Emphasis, Label, Text};
 use common::line_of;
@@ -18,22 +20,22 @@ struct Roster {
 }
 
 /// The title above the list.
-fn roster(view: &mut ViewContext<'_, Roster>) -> Node<Roster> {
+fn roster(view: &mut StateContext<'_, Roster>) -> Node {
     let title = view.select(|roster: &Roster| roster.title.clone());
     let names = view.select(|roster: &Roster| roster.names.clone());
-    view.node(Column)
+    Node::new(Column)
         .set(Emphasis, title.is_empty())
-        .child(view.node(Label).set(Text, title))
+        .child(Node::new(Label).set(Text, title))
         .child(scope(names, list))
 }
 
-/// The list, read whole.
-fn list(view: &mut ViewContext<'_, Roster, Model<Vec<String>>>) -> Node<Roster> {
+/// The list, read whole: a component's scope, given the model it reads.
+fn list(view: &mut ViewContext<'_, Model<Vec<String>>>) -> Node {
     let names = view.read(view.props());
-    view.node(Column).keyed(
+    Node::new(Column).keyed(
         names
             .iter()
-            .map(|name| (name.clone(), view.node(Label).set(Text, name.clone()))),
+            .map(|name| (name.clone(), Node::new(Label).set(Text, name.clone()))),
     )
 }
 
@@ -44,9 +46,7 @@ fn each_run_is_recorded_with_the_read_that_caused_it() {
         title: "names".to_owned(),
         names: models.add(Vec::new()),
     });
-    let shown = runtime
-        .mount(scope((), roster))
-        .expect("nothing is refused");
+    let shown = runtime.mount((), roster).expect("nothing is refused");
     assert!(
         shown
             .reruns
@@ -117,9 +117,7 @@ fn a_scope_run_for_new_props_is_recorded_so() {
         title: "names".to_owned(),
         names: models.add(Vec::new()),
     });
-    runtime
-        .mount(scope((), roster))
-        .expect("nothing is refused");
+    runtime.mount((), roster).expect("nothing is refused");
     let other = runtime
         .handle(|roster| roster.add(vec!["grace".to_owned()]))
         .expect("nothing is refused");

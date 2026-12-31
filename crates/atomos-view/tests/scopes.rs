@@ -6,7 +6,7 @@
 
 mod common;
 
-use atomos_view::{Cause, Change, Element, Node, Runtime, ViewContext, scope};
+use atomos_view::{Cause, Change, Element, Node, Runtime, StateContext};
 
 use common::kinds::{Button, Column, Label, Text};
 use common::mirror::{Mirror, picture};
@@ -20,18 +20,18 @@ struct Table {
 
 /// The table: a row scope for each row, its props the row's number and
 /// whether it is selected.
-fn table(view: &mut ViewContext<'_, Table>) -> Node<Table> {
+fn table(view: &mut StateContext<'_, Table>) -> Node {
     let rows = view.select(|table: &Table| table.rows.clone());
     let selected = view.select(|table: &Table| table.selected);
-    view.node(Column).keyed(
+    Node::new(Column).keyed(
         rows.into_iter()
-            .map(|row| (row, scope((row, selected == Some(row)), self::row))),
+            .map(|row| (row, view.scope((row, selected == Some(row)), self::row))),
     )
 }
 
 /// A row: a label, or a button where the table says so, with a child
 /// label.
-fn row(view: &mut ViewContext<'_, Table, (u32, bool)>) -> Element<Table> {
+fn row(view: &mut StateContext<'_, Table, (u32, bool)>) -> Element {
     let (number, selected) = *view.props();
     let buttons = view.select(|table: &Table| table.buttons);
     let text = if selected {
@@ -40,11 +40,11 @@ fn row(view: &mut ViewContext<'_, Table, (u32, bool)>) -> Element<Table> {
         number.to_string()
     };
     if buttons {
-        view.node(Button).set(Text, text).into()
+        Node::new(Button).set(Text, text).into()
     } else {
-        view.node(Label)
+        Node::new(Label)
             .set(Text, text)
-            .child(view.node(Label).set(Text, "detail".to_owned()))
+            .child(Node::new(Label).set(Text, "detail".to_owned()))
             .into()
     }
 }
@@ -60,7 +60,7 @@ fn shown(rows: &[u32]) -> (Runtime<Table>, Mirror) {
     let mut mirror = Mirror::default();
     mirror.apply(
         &runtime
-            .mount(scope((), table))
+            .mount((), table)
             .expect("nothing is refused")
             .changes,
     );
@@ -120,28 +120,28 @@ struct Nested {
 }
 
 /// Hands its output to a scope, which shows the text.
-fn outer(view: &mut ViewContext<'_, Nested>) -> Element<Nested> {
+fn outer(view: &mut StateContext<'_, Nested>) -> Element {
     let inner = view.select(|nested: &Nested| nested.inner);
     if inner {
-        scope((), self::inner)
+        view.scope((), self::inner)
     } else {
-        view.node(Button).into()
+        Node::new(Button).into()
     }
 }
 
 /// Shows the text, as a label or, where it is empty, a button.
-fn inner(view: &mut ViewContext<'_, Nested>) -> Node<Nested> {
+fn inner(view: &mut StateContext<'_, Nested>) -> Node {
     let text = view.select(|nested: &Nested| nested.text.clone());
     if text.is_empty() {
-        view.node(Button)
+        Node::new(Button)
     } else {
-        view.node(Label).set(Text, text)
+        Node::new(Label).set(Text, text)
     }
 }
 
 /// A column around the outer scope.
-fn around(view: &mut ViewContext<'_, Nested>) -> Node<Nested> {
-    view.node(Column).child(scope((), outer))
+fn around(view: &mut StateContext<'_, Nested>) -> Node {
+    Node::new(Column).child(view.scope((), outer))
 }
 
 /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
@@ -152,9 +152,7 @@ fn a_scope_whose_output_is_another_scope_shows_that_scope_s_node_wherever_it_goe
         text: "one".to_owned(),
     });
     let mut mirror = Mirror::default();
-    let shown = runtime
-        .mount(scope((), around))
-        .expect("nothing is refused");
+    let shown = runtime.mount((), around).expect("nothing is refused");
     mirror.apply(&shown.changes);
     let column = mirror.root().expect("a root is shown");
     // The inner scope's output changes kind: the column holds its new node.
@@ -201,7 +199,7 @@ fn the_root_scope_whose_output_changes_kind_gives_the_tree_a_new_root() {
     let mut mirror = Mirror::default();
     mirror.apply(
         &runtime
-            .mount(scope((), outer))
+            .mount((), outer)
             .expect("nothing is refused")
             .changes,
     );

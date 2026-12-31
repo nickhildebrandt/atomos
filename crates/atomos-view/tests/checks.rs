@@ -11,7 +11,7 @@ mod common;
 
 use std::cell::Cell;
 
-use atomos_view::{Checking, Element, Error, Node, Runtime, ViewContext, scope};
+use atomos_view::{Checking, Element, Error, Node, Runtime, StateContext, ViewContext, scope};
 
 use common::kinds::{Column, Label, Opacity, Text};
 
@@ -21,29 +21,30 @@ thread_local! {
 }
 
 /// Reads a global and moves it on: no function of its props and reads.
-fn ticking(view: &mut ViewContext<'_, u32>) -> Node<u32> {
+fn ticking(_: &mut StateContext<'_, u32>) -> Node {
     let tick = TICKS.get();
     TICKS.set(tick + 1);
-    view.node(Label).set(Text, tick.to_string())
+    Node::new(Label).set(Text, tick.to_string())
 }
 
-/// Reads a global without moving it: stale once the global moves.
-fn global(view: &mut ViewContext<'_, u32>) -> Node<u32> {
-    view.node(Label).set(Text, TICKS.get().to_string())
+/// Reads a global without moving it: stale once the global moves. A
+/// component's scope, which reads no state.
+fn global(_: &mut ViewContext<'_>) -> Node {
+    Node::new(Label).set(Text, TICKS.get().to_string())
 }
 
 /// Shows the state's number above a scope that reads the global.
-fn above_global(view: &mut ViewContext<'_, u32>) -> Node<u32> {
+fn above_global(view: &mut StateContext<'_, u32>) -> Node {
     let number = view.select(|number: &u32| *number);
-    view.node(Column)
-        .child(view.node(Label).set(Text, number.to_string()))
+    Node::new(Column)
+        .child(Node::new(Label).set(Text, number.to_string()))
         .child(scope((), global))
 }
 
 /// A node or a scope, by the global's parity.
-fn switching(view: &mut ViewContext<'_, u32>) -> Element<u32> {
+fn switching(_: &mut StateContext<'_, u32>) -> Element {
     if TICKS.get() % 2 == 0 {
-        view.node(Label).into()
+        Node::new(Label).into()
     } else {
         scope((), global)
     }
@@ -54,7 +55,7 @@ fn switching(view: &mut ViewContext<'_, u32>) -> Element<u32> {
 fn a_view_function_that_gives_other_elements_on_its_second_run_is_refused_with_its_name() {
     let mut runtime = Runtime::new(|_| 0_u32).checking(Checking::Twice);
     let refusal = runtime
-        .mount(scope((), ticking))
+        .mount((), ticking)
         .expect_err("the view is no function of its reads");
     assert!(
         matches!(refusal, Error::Unequal { view } if view.ends_with("checks::ticking")),
@@ -67,7 +68,7 @@ fn a_view_function_that_gives_other_elements_on_its_second_run_is_refused_with_i
 fn a_skipped_scope_that_would_show_otherwise_is_refused_with_its_name() {
     let mut runtime = Runtime::new(|_| 0_u32).checking(Checking::Twice);
     runtime
-        .mount(scope((), above_global))
+        .mount((), above_global)
         .expect("the global has not moved yet");
     TICKS.set(TICKS.get() + 1);
     runtime
@@ -83,9 +84,8 @@ fn a_skipped_scope_that_would_show_otherwise_is_refused_with_its_name() {
 }
 
 /// A scope that reads the global, two columns down.
-fn deep_global(view: &mut ViewContext<'_, u32>) -> Node<u32> {
-    view.node(Column)
-        .child(view.node(Column).child(scope((), global)))
+fn deep_global(_: &mut StateContext<'_, u32>) -> Node {
+    Node::new(Column).child(Node::new(Column).child(scope((), global)))
 }
 
 /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
@@ -93,7 +93,7 @@ fn deep_global(view: &mut ViewContext<'_, u32>) -> Node<u32> {
 fn every_scope_that_did_not_run_is_checked_though_nothing_around_it_ran() {
     let mut runtime = Runtime::new(|_| 0_u32).checking(Checking::Twice);
     runtime
-        .mount(scope((), deep_global))
+        .mount((), deep_global)
         .expect("the global has not moved yet");
     TICKS.set(TICKS.get() + 1);
     // No handler ran, no scope is to run: the check still runs the scope.
@@ -107,8 +107,8 @@ fn every_scope_that_did_not_run_is_checked_though_nothing_around_it_ran() {
 }
 
 /// A column around [`switching`].
-fn around_switching(view: &mut ViewContext<'_, u32>) -> Node<u32> {
-    view.node(Column).child(scope((), switching))
+fn around_switching(view: &mut StateContext<'_, u32>) -> Node {
+    Node::new(Column).child(view.scope((), switching))
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -117,7 +117,7 @@ fn a_scope_whose_output_turns_from_a_node_to_a_scope_unseen_is_refused() {
     let mut runtime = Runtime::new(|_| 0_u32).checking(Checking::Twice);
     TICKS.set(0);
     runtime
-        .mount(scope((), around_switching))
+        .mount((), around_switching)
         .expect("the global has not moved yet");
     TICKS.set(1);
     let refusal = runtime
@@ -135,23 +135,23 @@ struct Shared {
 }
 
 /// Counts its runs into the state: a write no type refuses.
-fn writer(view: &mut ViewContext<'_, Shared>) -> Node<Shared> {
+fn writer(view: &mut StateContext<'_, Shared>) -> Node {
     let seen = &view.state().seen;
     seen.set(seen.get() + 1);
-    view.node(Label)
+    Node::new(Label)
 }
 
 /// Shows the counter, selected.
-fn reader(view: &mut ViewContext<'_, Shared>) -> Node<Shared> {
+fn reader(view: &mut StateContext<'_, Shared>) -> Node {
     let seen = view.select(|shared: &Shared| shared.seen.get());
-    view.node(Label).set(Text, seen.to_string())
+    Node::new(Label).set(Text, seen.to_string())
 }
 
 /// The reader, then the writer.
-fn read_then_written(view: &mut ViewContext<'_, Shared>) -> Node<Shared> {
-    view.node(Column)
-        .child(scope((), reader))
-        .child(scope((), writer))
+fn read_then_written(view: &mut StateContext<'_, Shared>) -> Node {
+    Node::new(Column)
+        .child(view.scope((), reader))
+        .child(view.scope((), writer))
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -159,7 +159,7 @@ fn read_then_written(view: &mut ViewContext<'_, Shared>) -> Node<Shared> {
 fn a_view_that_writes_what_another_scope_selected_is_refused_with_the_reader_s_name() {
     let mut runtime = Runtime::new(|_| Shared { seen: Cell::new(0) }).checking(Checking::Twice);
     let refusal = runtime
-        .mount(scope((), read_then_written))
+        .mount((), read_then_written)
         .expect_err("the writer changed what the reader shows");
     assert!(
         matches!(refusal, Error::Written { view, .. } if view.ends_with("checks::reader")),
@@ -171,9 +171,7 @@ fn a_view_that_writes_what_another_scope_selected_is_refused_with_the_reader_s_n
 #[test]
 fn a_handler_that_changes_state_through_a_shared_reference_is_refused_and_told_so() {
     let mut runtime = Runtime::new(|_| Shared { seen: Cell::new(0) }).checking(Checking::Twice);
-    runtime
-        .mount(scope((), reader))
-        .expect("nothing is refused");
+    runtime.mount((), reader).expect("nothing is refused");
     // The handler takes the state shared, so nothing is marked.
     runtime
         .handle(|shared| shared.seen.set(1))
@@ -194,9 +192,9 @@ fn a_handler_that_changes_state_through_a_shared_reference_is_refused_and_told_s
 }
 
 /// The state's fraction, which is no number for a state of nothing.
-fn fraction(view: &mut ViewContext<'_, (f64, f64)>) -> Node<(f64, f64)> {
+fn fraction(view: &mut StateContext<'_, (f64, f64)>) -> Node {
     let fraction = view.select(|state: &(f64, f64)| state.0 / state.1);
-    view.node(Label).set(Opacity, fraction)
+    Node::new(Label).set(Opacity, fraction)
 }
 
 /// Verifies: R4.3. Technique: boundary. Oracle: specification.
@@ -204,16 +202,14 @@ fn fraction(view: &mut ViewContext<'_, (f64, f64)>) -> Node<(f64, f64)> {
 fn a_selected_value_unequal_to_itself_is_refused_in_a_check_and_runs_its_scope_always_without() {
     let mut checked = Runtime::new(|_| (0.0, 0.0)).checking(Checking::Twice);
     let refusal = checked
-        .mount(scope((), fraction))
+        .mount((), fraction)
         .expect_err("no number is equal to itself");
     assert!(
         matches!(refusal, Error::Irreflexive { view, .. } if view.ends_with("checks::fraction")),
         "{refusal:?}"
     );
     let mut unchecked = Runtime::new(|_| (0.0, 0.0)).checking(Checking::Once);
-    unchecked
-        .mount(scope((), fraction))
-        .expect("nothing is checked");
+    unchecked.mount((), fraction).expect("nothing is checked");
     for _ in 0..2 {
         unchecked
             .handle(|state| state.0 = 0.0)
@@ -224,8 +220,8 @@ fn a_selected_value_unequal_to_itself_is_refused_in_a_check_and_runs_its_scope_a
 }
 
 /// A column around [`ticking`].
-fn around_ticking(view: &mut ViewContext<'_, u32>) -> Node<u32> {
-    view.node(Column).child(scope((), ticking))
+fn around_ticking(view: &mut StateContext<'_, u32>) -> Node {
+    Node::new(Column).child(view.scope((), ticking))
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -233,11 +229,9 @@ fn around_ticking(view: &mut ViewContext<'_, u32>) -> Node<u32> {
 fn checking_once_runs_each_view_function_once_and_refuses_none_of_this() {
     let mut runtime = Runtime::new(|_| 0_u32).checking(Checking::Once);
     let before = TICKS.get();
+    runtime.mount((), above_global).expect("nothing is checked");
     runtime
-        .mount(scope((), above_global))
-        .expect("nothing is checked");
-    runtime
-        .mount(scope((), around_ticking))
+        .mount((), around_ticking)
         .expect("nothing is checked");
     assert_eq!(TICKS.get(), before + 1);
     TICKS.set(TICKS.get() + 1);

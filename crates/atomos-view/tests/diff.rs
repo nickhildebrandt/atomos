@@ -6,14 +6,12 @@
 //! moves made, a key given twice refused.
 //!
 //! Each test describes the tree it shows as a [`Shape`], which one view
-//! function, [`built`], makes through its context: a node is made only in a
-//! view.
+//! function, [`built`], shows: its props, which a component, [`build`],
+//! turns into nodes.
 
 mod common;
 
-use atomos_view::{
-    Change, Element, Error, Key, Node, NodeId, Phase, PropertyId, Runtime, ViewContext, scope,
-};
+use atomos_view::{Change, Error, Key, Node, NodeId, Phase, PropertyId, Runtime, StateContext};
 use proptest::prelude::{Just, Strategy, prop, proptest};
 
 use common::kinds::{Button, Column, Emphasis, Label, Opacity, Text};
@@ -73,12 +71,12 @@ impl Shape {
     }
 }
 
-/// The nodes of `shape`, made through `view`.
-fn build(view: &ViewContext<'_, (), Shape>, shape: &Shape) -> Node<()> {
+/// The nodes of `shape`: a component, which knows no state.
+fn build(shape: &Shape) -> Node {
     let node = match shape.part {
-        Part::Column => view.node(Column),
-        Part::Label => view.node(Label),
-        Part::Button => view.node(Button),
+        Part::Column => Node::new(Column),
+        Part::Label => Node::new(Label),
+        Part::Button => Node::new(Button),
     };
     let node = match &shape.text {
         Some(text) => node.set(Text, text.clone()),
@@ -99,18 +97,12 @@ fn build(view: &ViewContext<'_, (), Shape>, shape: &Shape) -> Node<()> {
     shape
         .children
         .iter()
-        .fold(node, |node, child| node.child(build(view, child)))
+        .fold(node, |node, child| node.child(build(child)))
 }
 
 /// Shows the shape its props give.
-fn built(view: &mut ViewContext<'_, (), Shape>) -> Node<()> {
-    let shape = view.props();
-    build(view, shape)
-}
-
-/// The root element that shows `shape`.
-fn root(shape: Shape) -> Element<()> {
-    scope(shape, built)
+fn built(view: &mut StateContext<'_, (), Shape>) -> Node {
+    build(view.props())
 }
 
 /// A column of labels, each keyed by its number and saying it.
@@ -135,7 +127,7 @@ fn mounted(shape: Shape) -> (Runtime<()>, Mirror) {
     let mut mirror = Mirror::default();
     mirror.apply(
         &runtime
-            .mount(root(shape))
+            .mount(shape, built)
             .expect("nothing is refused")
             .changes,
     );
@@ -146,7 +138,7 @@ fn mounted(shape: Shape) -> (Runtime<()>, Mirror) {
 /// to `mirror`.
 fn show(runtime: &mut Runtime<()>, mirror: &mut Mirror, shape: Shape) -> Vec<Change> {
     let changes = runtime
-        .mount(root(shape))
+        .mount(shape, built)
         .expect("nothing is refused")
         .changes;
     mirror.apply(&changes);
@@ -196,7 +188,7 @@ fn a_changed_property_is_set_tagged_with_its_phase_and_nothing_else_is_written()
     );
     assert_eq!(changes[0].phase(), Phase::Paint);
     let flushed = runtime
-        .mount(root(label("two", true)))
+        .mount(label("two", true), built)
         .expect("nothing is refused");
     assert_eq!(
         (
@@ -385,7 +377,7 @@ fn a_root_whose_key_changes_is_made_new_and_one_whose_key_stays_is_kept() {
 fn a_key_given_twice_among_siblings_is_refused_with_the_view_and_the_key() {
     let mut runtime = Runtime::new(|_| ());
     let refusal = runtime
-        .mount(root(column(&[1, 2, 1])))
+        .mount(column(&[1, 2, 1]), built)
         .expect_err("two children share a key");
     assert!(
         matches!(&refusal, Error::Duplicated { view, key } if view.ends_with("diff::built") && *key == Key::from(1_u64)),
@@ -400,7 +392,7 @@ fn a_key_given_twice_among_siblings_is_refused_with_the_view_and_the_key() {
         .holding(vec![Shape::of(Part::Column).holding(vec![twins])])
         .keyed(1_u64);
     let refusal = runtime
-        .mount(root(Shape::of(Part::Column).holding(vec![nested])))
+        .mount(Shape::of(Part::Column).holding(vec![nested]), built)
         .expect_err("two grandchildren share a key");
     assert!(
         matches!(&refusal, Error::Duplicated { view, key } if view.ends_with("diff::built") && *key == Key::from("a")),

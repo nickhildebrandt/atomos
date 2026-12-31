@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a view function reads state through (frameworks §7 rule 2): its
-//! context records every read, so that the scope runs again when, and only
-//! when, what it read changed. A whole read depends on all of what it reads;
-//! a selection depends on the value it selected alone, compared by
+//! What a view function reads through (frameworks §7 rule 2): its context
+//! records every read, so that the scope runs again when, and only when,
+//! what it read changed. A whole read depends on all of what it reads; a
+//! selection depends on the value it selected alone, compared by
 //! `PartialEq`.
 //!
+//! A component's context, [`ViewContext`], names no app's state: it gives
+//! the scope's props and reads the models, so a component is one function
+//! for every app. A view of the window's state reads it through a
+//! [`crate::StateContext`], which is a view context besides.
+//!
 //! The context hands out shared references only: a view function cannot
-//! write the state it is given, and the debug check (rule 14) finds a write
-//! made around the types -- through a `Cell` in the state -- by a value
-//! selected changing under it: in the view's second run, or at the end of
-//! the flush for any scope's values.
+//! write what it is given, and the debug check (rule 14) finds a write
+//! made around the types -- through a `Cell` -- by a value selected changing
+//! under it: in the view's second run, or at the end of the flush for any
+//! scope's values.
 
 use std::any::Any;
 use std::panic::Location;
 
-use crate::element::{Kind, Node};
 use crate::error::Error;
 use crate::model::{Model, Models, Source};
 
@@ -43,7 +47,11 @@ impl Finding {
 
 /// What the debug check finds of `value`, selected at `at`, against the
 /// `kept` one: nothing where they are equal.
-fn compare<V: PartialEq>(kept: &V, value: &V, at: &'static Location<'static>) -> Option<Finding> {
+pub(crate) fn compare<V: PartialEq>(
+    kept: &V,
+    value: &V,
+    at: &'static Location<'static>,
+) -> Option<Finding> {
     if kept == value {
         None
     } else if value.ne(value) {
@@ -62,19 +70,19 @@ pub(crate) struct Read {
     pub(crate) at: &'static Location<'static>,
 }
 
-/// A value a scope selected, which the runtime computes again when its
-/// source changes, to tell whether the scope must run again.
-pub(crate) trait Selection<S: 'static> {
+/// A value a scope selected from a model, which the runtime computes again
+/// when the model changes, to tell whether the scope must run again.
+pub(crate) trait Selection {
     /// What the value is selected from.
     fn source(&self) -> Source;
     /// Where the view selected it.
     fn at(&self) -> &'static Location<'static>;
-    /// Computes the value again from the state and the models, keeps it,
-    /// and says whether it differs from the one kept before.
-    fn changed(&mut self, state: &S, models: &Models) -> bool;
+    /// Computes the value again from the models, keeps it, and says
+    /// whether it differs from the one kept before.
+    fn changed(&mut self, models: &Models) -> bool;
     /// Computes the value again, keeping nothing, and says what the debug
     /// check finds of it against the one kept.
-    fn finding(&self, state: &S, models: &Models) -> Option<Finding>;
+    fn finding(&self, models: &Models) -> Option<Finding>;
     /// The selection as [`Any`], to find it again on the next run.
     fn as_any(&self) -> &dyn Any;
     /// The selection as [`Any`], to update it in place on the next run.
@@ -82,51 +90,11 @@ pub(crate) trait Selection<S: 'static> {
 }
 
 /// A selection's value as its last computation gave it.
-trait Kept<V> {
+pub(crate) trait Kept<V> {
     /// The value kept.
     fn last(&self) -> &V;
-}
-
-/// A value selected from the window's state.
-struct OfState<F, V> {
-    select: F,
-    last: V,
-    at: &'static Location<'static>,
-}
-
-impl<S: 'static, F: Fn(&S) -> V + 'static, V: PartialEq + 'static> Selection<S> for OfState<F, V> {
-    fn source(&self) -> Source {
-        Source::State
-    }
-
-    fn at(&self) -> &'static Location<'static> {
-        self.at
-    }
-
-    fn changed(&mut self, state: &S, _: &Models) -> bool {
-        let value = (self.select)(state);
-        let changed = value != self.last;
-        self.last = value;
-        changed
-    }
-
-    fn finding(&self, state: &S, _: &Models) -> Option<Finding> {
-        compare(&self.last, &(self.select)(state), self.at)
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-impl<F, V> Kept<V> for OfState<F, V> {
-    fn last(&self) -> &V {
-        &self.last
-    }
+    /// Where the view selected it.
+    fn place(&self) -> &'static Location<'static>;
 }
 
 /// A value selected from a model.
@@ -137,9 +105,7 @@ struct OfModel<T, F, V> {
     at: &'static Location<'static>,
 }
 
-impl<S: 'static, T: 'static, F: Fn(&T) -> V + 'static, V: PartialEq + 'static> Selection<S>
-    for OfModel<T, F, V>
-{
+impl<T: 'static, F: Fn(&T) -> V + 'static, V: PartialEq + 'static> Selection for OfModel<T, F, V> {
     fn source(&self) -> Source {
         Source::Model(self.model.index())
     }
@@ -148,14 +114,14 @@ impl<S: 'static, T: 'static, F: Fn(&T) -> V + 'static, V: PartialEq + 'static> S
         self.at
     }
 
-    fn changed(&mut self, _: &S, models: &Models) -> bool {
+    fn changed(&mut self, models: &Models) -> bool {
         let value = (self.select)(models.get(&self.model));
         let changed = value != self.last;
         self.last = value;
         changed
     }
 
-    fn finding(&self, _: &S, models: &Models) -> Option<Finding> {
+    fn finding(&self, models: &Models) -> Option<Finding> {
         compare(&self.last, &(self.select)(models.get(&self.model)), self.at)
     }
 
@@ -172,118 +138,160 @@ impl<T, F, V> Kept<V> for OfModel<T, F, V> {
     fn last(&self) -> &V {
         &self.last
     }
+
+    fn place(&self) -> &'static Location<'static> {
+        self.at
+    }
 }
 
-/// What one run of a scope read: the runtime's record of its dependencies.
-pub(crate) struct Tracked<S: 'static> {
+/// What one run of a scope read of the models, and whether it read the
+/// state whole: the part of its record a component's run keeps too.
+#[derive(Default)]
+pub(crate) struct Record {
     /// Its whole reads, each source once, at the place it was first read.
     pub(crate) reads: Vec<Read>,
-    /// Its selections, in the order the view made them.
-    pub(crate) selections: Vec<Box<dyn Selection<S>>>,
+    /// Its selections of models, in the order the view made them.
+    pub(crate) selections: Vec<Box<dyn Selection>>,
 }
 
-impl<S: 'static> Tracked<S> {
-    /// Nothing read.
-    pub(crate) fn new() -> Self {
-        Self {
-            reads: Vec::new(),
-            selections: Vec::new(),
-        }
-    }
-
-    /// Each source read or selected from, once.
-    pub(crate) fn sources(&self) -> Vec<Source> {
-        let mut sources: Vec<Source> = Vec::new();
-        let all = self
-            .reads
-            .iter()
-            .map(|read| read.source)
-            .chain(self.selections.iter().map(|selection| selection.source()));
-        for source in all {
-            if !sources.contains(&source) {
-                sources.push(source);
-            }
-        }
-        sources
-    }
-}
-
-/// Which run of a view function a context serves.
-pub(crate) enum Pass<'a, S: 'static> {
+/// Which run of a view function a context serves, over the record `T` the
+/// scope keeps of what it read.
+pub(crate) enum Pass<'a, T> {
     /// The run the runtime keeps, recording into the scope's record.
-    Tracking(&'a mut Tracked<S>),
-    /// The debug check's second run, comparing with the first run's record.
-    Checking(&'a Tracked<S>),
-    /// A run whose reads count for nothing: the check of a skipped scope.
-    Untracked,
+    Tracking(&'a mut T),
+    /// The debug check's run, comparing with the record of the run before.
+    Checking(&'a T),
+}
+
+/// Keeps what `make` makes at `cursor` of `held`, in place of the one there
+/// where that is of its type, else in place of it and all after it; moves
+/// the cursor on.
+pub(crate) fn keep<T: ?Sized, K: 'static>(
+    held: &mut Vec<Box<T>>,
+    cursor: &mut usize,
+    reuse: impl FnOnce(&mut T) -> Option<&mut K>,
+    make: impl FnOnce() -> K,
+    boxed: impl FnOnce(K) -> Box<T>,
+) {
+    if let Some(place) = held.get_mut(*cursor).and_then(|place| reuse(&mut **place)) {
+        *place = make();
+    } else {
+        held.truncate(*cursor);
+        held.push(boxed(make()));
+    }
+    *cursor += 1;
 }
 
 /// How a run of a view function treats what it reads.
-enum Mode<'a, S: 'static> {
+enum Mode<'a> {
     /// Every read is recorded, each selection at its place in the order,
     /// reusing the one the last run made there.
     Tracking {
-        tracked: &'a mut Tracked<S>,
+        record: &'a mut Record,
         cursor: usize,
     },
-    /// Each value selected is compared with the one the first run selected
+    /// Each value selected is compared with the one the run before selected
     /// at the same place.
     Checking {
-        tracked: &'a Tracked<S>,
+        record: &'a Record,
         cursor: usize,
         finding: Option<Finding>,
     },
-    /// Nothing is recorded.
-    Untracked,
 }
 
-/// What a view function reads the state through, with its scope's props
-/// `P`.
+/// What a view function reads through, with its scope's props `P`: a
+/// component's context, which names no app's state.
 ///
 /// ```
-/// use atomos_view::{Kind, Node, Runtime, ViewContext, scope};
+/// use atomos_view::{Kind, Model, Node, Runtime, StateContext, ViewContext, scope};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// struct Counter {
-///     count: u64,
-///     name: String,
+/// /// A component: it counts the names of the model its props name.
+/// fn count(view: &mut ViewContext<'_, Model<Vec<String>>>) -> Node {
+///     let names = view.props();
+///     let count = view.select_from(names, |names: &Vec<String>| names.len() as u64);
+///     Node::new(Label).key(count)
 /// }
 ///
-/// fn count(view: &mut ViewContext<'_, Counter>) -> Node<Counter> {
-///     let count = view.select(|counter: &Counter| counter.count);
-///     view.node(Label).key(count)
+/// fn window(view: &mut StateContext<'_, Model<Vec<String>>>) -> Node {
+///     let names = view.state().clone();
+///     Node::new(Label).child(scope(names, count))
 /// }
 ///
-/// let mut runtime = Runtime::new(|_| Counter { count: 0, name: String::from("clicks") });
-/// let shown = runtime.mount(scope((), count))?;
-/// assert_eq!(shown.reruns.len(), 1);
-///
-/// // The name is not selected: changing it runs no view.
-/// runtime.handle(|counter| counter.name.push('!'))?;
-/// assert!(runtime.flush()?.reruns.is_empty());
-///
-/// // The count is: changing it runs the view again.
-/// runtime.handle(|counter| counter.count += 1)?;
-/// assert_eq!(runtime.flush()?.reruns.len(), 1);
+/// let mut runtime = Runtime::new(|models| models.add(vec![String::from("ada")]));
+/// assert_eq!(runtime.mount((), window)?.reruns.len(), 2);
+/// // A name renamed: the count is the same, the component does not run.
+/// runtime.handle(|names| {
+///     let model = (**names).clone();
+///     names.write(&model)[0] = String::from("grace");
+/// })?;
+/// assert_eq!(runtime.flush()?.counts.ran, 0);
+/// // A name more: it runs again.
+/// runtime.handle(|names| {
+///     let model = (**names).clone();
+///     names.write(&model).push(String::from("hedy"));
+/// })?;
+/// assert_eq!(runtime.flush()?.counts.ran, 1);
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
-pub struct ViewContext<'a, S: 'static, P: 'static = ()> {
-    state: &'a S,
+///
+/// It names no state and has no way to one: a component whose context
+/// names the app's state type beside its props, to read it, is refused
+/// (E0107, a type given an argument it does not take), as no app's state
+/// is in reach of a component:
+///
+/// ```compile_fail
+/// use atomos_view::{Kind, Node, ViewContext};
+///
+/// struct Label;
+/// impl Kind for Label {
+///     const WORD: &'static str = "label";
+/// }
+/// struct Counter {
+///     count: u64,
+/// }
+///
+/// fn count(view: &mut ViewContext<'_, (), Counter>) -> Node {
+///     let count = view.state().count;
+///     Node::new(Label).key(count)
+/// }
+/// ```
+///
+/// Its twin, the same function as a view of the state, whose context is a
+/// [`crate::StateContext`], is accepted, so the refusal above is the state
+/// named in a component's context and nothing else:
+///
+/// ```
+/// use atomos_view::{Kind, Node, StateContext};
+///
+/// struct Label;
+/// impl Kind for Label {
+///     const WORD: &'static str = "label";
+/// }
+/// struct Counter {
+///     count: u64,
+/// }
+///
+/// fn count(view: &mut StateContext<'_, Counter, ()>) -> Node {
+///     let count = view.state().count;
+///     Node::new(Label).key(count)
+/// }
+/// ```
+pub struct ViewContext<'a, P: 'static = ()> {
     models: &'a Models,
     props: &'a P,
-    mode: Mode<'a, S>,
+    mode: Mode<'a>,
 }
 
-impl<S: 'static, P: 'static> std::fmt::Debug for ViewContext<'_, S, P> {
+impl<P: 'static> std::fmt::Debug for ViewContext<'_, P> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mode = match self.mode {
             Mode::Tracking { .. } => "tracking",
             Mode::Checking { .. } => "checking",
-            Mode::Untracked => "untracked",
         };
         formatter
             .debug_struct("ViewContext")
@@ -293,24 +301,21 @@ impl<S: 'static, P: 'static> std::fmt::Debug for ViewContext<'_, S, P> {
     }
 }
 
-impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
-    /// The context of a run over `state` and `models` with `props`, for
-    /// `pass`.
-    pub(crate) fn new(state: &'a S, models: &'a Models, props: &'a P, pass: Pass<'a, S>) -> Self {
+impl<'a, P: 'static> ViewContext<'a, P> {
+    /// The context of a run over `models` with `props`, for `pass`.
+    pub(crate) fn new(models: &'a Models, props: &'a P, pass: Pass<'a, Record>) -> Self {
         let mode = match pass {
-            Pass::Tracking(tracked) => {
-                tracked.reads.clear();
-                Mode::Tracking { tracked, cursor: 0 }
+            Pass::Tracking(record) => {
+                record.reads.clear();
+                Mode::Tracking { record, cursor: 0 }
             }
-            Pass::Checking(tracked) => Mode::Checking {
-                tracked,
+            Pass::Checking(record) => Mode::Checking {
+                record,
                 cursor: 0,
                 finding: None,
             },
-            Pass::Untracked => Mode::Untracked,
         };
         Self {
-            state,
             models,
             props,
             mode,
@@ -319,100 +324,60 @@ impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
 
     /// Ends the run: a tracking run drops the selections past the last one
     /// it made; a checking run says what it found of the first value
-    /// selected that is not the one the first run selected, if one is not.
+    /// selected that is not the one the run before selected, if one is not.
     pub(crate) fn conclude(self) -> Option<Finding> {
         match self.mode {
-            Mode::Tracking { tracked, cursor } => {
-                tracked.selections.truncate(cursor);
+            Mode::Tracking { record, cursor } => {
+                record.selections.truncate(cursor);
                 None
             }
             Mode::Checking { finding, .. } => finding,
-            Mode::Untracked => None,
+        }
+    }
+
+    /// The models the run reads, unrecorded: for the context of a view of
+    /// the state, which records its own reads.
+    pub(crate) fn models(&self) -> &'a Models {
+        self.models
+    }
+
+    /// Notes `found`, a finding of a checking run, where nothing was found
+    /// before it.
+    pub(crate) fn found(&mut self, found: Option<Finding>) {
+        if let Mode::Checking { finding, .. } = &mut self.mode {
+            *finding = finding.or(found);
         }
     }
 
     /// The scope's props, as its parent gave them.
     ///
     /// ```
-    /// use atomos_view::{Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Kind, Node, Runtime, StateContext, ViewContext, scope};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn numbered(view: &mut ViewContext<'_, (), u64>) -> Node<()> {
-    ///     view.node(Label).key(*view.props())
+    /// fn numbered(view: &mut ViewContext<'_, u64>) -> Node {
+    ///     Node::new(Label).key(*view.props())
+    /// }
+    ///
+    /// fn window(view: &mut StateContext<'_, (), u64>) -> Node {
+    ///     Node::new(Label).child(scope(*view.props(), numbered))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
-    /// assert_eq!(runtime.mount(scope(7_u64, numbered))?.reruns.len(), 1);
-    /// // Other props: the scope runs again.
-    /// assert_eq!(runtime.mount(scope(8_u64, numbered))?.reruns.len(), 1);
-    /// // The same props: it is skipped.
-    /// assert_eq!(runtime.mount(scope(8_u64, numbered))?.counts.skipped, 1);
+    /// assert_eq!(runtime.mount(7_u64, window)?.reruns.len(), 2);
+    /// // Other props: the window and the scope it gives them to run again.
+    /// assert_eq!(runtime.mount(8_u64, window)?.reruns.len(), 2);
+    /// // The same props: the window is skipped.
+    /// assert_eq!(runtime.mount(8_u64, window)?.counts.skipped, 1);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
     pub fn props(&self) -> &'a P {
         self.props
-    }
-
-    /// A node of `kind`, of this view's state: the one way a node is made
-    /// (CONTRIBUTING §1, one way), so that a handler given to the node
-    /// needs no type written. A function that builds a part of a view
-    /// takes the context, `&ViewContext`, to make its nodes.
-    ///
-    /// ```
-    /// use atomos_view::{Event, Kind, Node, ViewContext};
-    ///
-    /// struct Button;
-    /// impl Kind for Button {
-    ///     const WORD: &'static str = "button";
-    /// }
-    /// struct Activate;
-    /// impl Event for Activate {
-    ///     type Payload = ();
-    ///     const WORD: &'static str = "activate";
-    /// }
-    ///
-    /// fn button(view: &mut ViewContext<'_, u64>) -> Node<u64> {
-    ///     // The handler's context is known to be the state's, a `u64`.
-    ///     view.node(Button).on(Activate, |clicks, ()| **clicks += 1)
-    /// }
-    /// ```
-    #[must_use]
-    pub fn node<K: Kind>(&self, kind: K) -> Node<S> {
-        Node::new(kind)
-    }
-
-    /// The whole state, on which the scope then depends whole: it runs
-    /// again on every change of it. A view that needs a part selects it
-    /// instead.
-    ///
-    /// ```
-    /// use atomos_view::{Cause, Kind, Node, Runtime, ViewContext, scope};
-    ///
-    /// struct Label;
-    /// impl Kind for Label {
-    ///     const WORD: &'static str = "label";
-    /// }
-    ///
-    /// fn whole(view: &mut ViewContext<'_, (u64, u64)>) -> Node<(u64, u64)> {
-    ///     view.node(Label).key(view.state().0)
-    /// }
-    ///
-    /// let mut runtime = Runtime::new(|_| (1_u64, 2_u64));
-    /// runtime.mount(scope((), whole))?;
-    /// // The part the view does not show changes, and still it runs again.
-    /// runtime.handle(|pair| pair.1 += 1)?;
-    /// assert!(matches!(runtime.flush()?.reruns[0].cause, Cause::Read { .. }));
-    /// # Ok::<(), atomos_view::Error>(())
-    /// ```
-    #[track_caller]
-    pub fn state(&mut self) -> &'a S {
-        self.record(Source::State, Location::caller());
-        self.state
     }
 
     /// The whole of `model`, on which the scope then depends whole.
@@ -422,21 +387,21 @@ impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
     /// Where `model` is a handle another runtime made.
     ///
     /// ```
-    /// use atomos_view::{Kind, Model, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Kind, Model, Node, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn names(view: &mut ViewContext<'_, Model<Vec<String>>>) -> Node<Model<Vec<String>>> {
+    /// fn names(view: &mut StateContext<'_, Model<Vec<String>>>) -> Node {
     ///     let model = view.state();
     ///     let names = view.read(model);
-    ///     view.node(Label).keyed(names.iter().map(|name| (name.clone(), view.node(Label))))
+    ///     Node::new(Label).keyed(names.iter().map(|name| (name.clone(), Node::new(Label))))
     /// }
     ///
     /// let mut runtime = Runtime::new(|models| models.add(vec![String::from("ada")]));
-    /// assert_eq!(runtime.mount(scope((), names))?.counts.structure, 4);
+    /// assert_eq!(runtime.mount((), names)?.counts.structure, 4);
     /// runtime.handle(|names| {
     ///     let model = (**names).clone();
     ///     names.write(&model).push(String::from("grace"));
@@ -450,82 +415,36 @@ impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
         self.models.get(model)
     }
 
-    /// The value `select` gives of the state, on which the scope then
+    /// The value `select` gives of `model`, on which the scope then
     /// depends alone: it runs again only when the value differs, by
-    /// `PartialEq`, after a change of the state.
+    /// `PartialEq`, after a change of the model.
     ///
-    /// The value is equal to itself: one that is not, as a `NaN`, is never
-    /// found unchanged, so that a release build runs its scope on every
-    /// change of the state, and the debug check refuses it
+    /// The value is equal to itself: one that is not, as a `NaN` is not, is
+    /// never found unchanged, so that a release build runs its scope on
+    /// every change of the model, and the debug check refuses it
     /// ([`crate::Error::Irreflexive`]). A number is selected as its bits or
     /// rounded.
-    ///
-    /// ```
-    /// use atomos_view::{Kind, Node, Runtime, ViewContext, scope};
-    ///
-    /// struct Label;
-    /// impl Kind for Label {
-    ///     const WORD: &'static str = "label";
-    /// }
-    ///
-    /// struct Download {
-    ///     received: u64,
-    ///     total: u64,
-    /// }
-    ///
-    /// fn percent(view: &mut ViewContext<'_, Download>) -> Node<Download> {
-    ///     let percent = view.select(|download: &Download| download.received * 100 / download.total);
-    ///     view.node(Label).key(percent)
-    /// }
-    ///
-    /// let mut runtime = Runtime::new(|_| Download { received: 0, total: 1000 });
-    /// runtime.mount(scope((), percent))?;
-    /// // Five bytes more change no percent: the view does not run.
-    /// runtime.handle(|download| download.received += 5)?;
-    /// assert_eq!(runtime.flush()?.counts.ran, 0);
-    /// runtime.handle(|download| download.received += 5)?;
-    /// assert_eq!(runtime.flush()?.counts.ran, 1);
-    /// # Ok::<(), atomos_view::Error>(())
-    /// ```
-    #[track_caller]
-    pub fn select<V, F>(&mut self, select: F) -> V
-    where
-        V: PartialEq + Clone + 'static,
-        F: Fn(&S) -> V + 'static,
-    {
-        let value = select(self.state);
-        let at = Location::caller();
-        self.selected(&value, || OfState {
-            select,
-            last: value.clone(),
-            at,
-        });
-        value
-    }
-
-    /// The value `select` gives of `model`, on which the scope then
-    /// depends alone, as [`ViewContext::select`] of the state.
     ///
     /// # Panics
     ///
     /// Where `model` is a handle another runtime made.
     ///
     /// ```
-    /// use atomos_view::{Kind, Model, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Kind, Model, Node, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn count(view: &mut ViewContext<'_, Model<Vec<String>>>) -> Node<Model<Vec<String>>> {
+    /// fn count(view: &mut StateContext<'_, Model<Vec<String>>>) -> Node {
     ///     let model = view.state();
     ///     let count = view.select_from(model, |names: &Vec<String>| names.len() as u64);
-    ///     view.node(Label).key(count)
+    ///     Node::new(Label).key(count)
     /// }
     ///
     /// let mut runtime = Runtime::new(|models| models.add(vec![String::from("ada")]));
-    /// runtime.mount(scope((), count))?;
+    /// runtime.mount((), count)?;
     /// // A name renamed: the count is the same, the view does not run.
     /// runtime.handle(|names| {
     ///     let model = (**names).clone();
@@ -543,150 +462,157 @@ impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
     {
         let value = select(self.models.get(model));
         let at = Location::caller();
-        self.selected(&value, || OfModel {
+        let make = || OfModel {
             model: model.clone(),
             select,
             last: value.clone(),
             at,
-        });
-        value
-    }
-
-    /// Keeps the selection `make` makes at its place in the order, or
-    /// compares `value` with the one kept there.
-    fn selected<V: PartialEq, K: Selection<S> + Kept<V> + 'static>(
-        &mut self,
-        value: &V,
-        make: impl FnOnce() -> K,
-    ) {
+        };
         match &mut self.mode {
-            Mode::Tracking { tracked, cursor } => {
-                if let Some(held) = tracked
-                    .selections
-                    .get_mut(*cursor)
-                    .and_then(|held| held.as_any_mut().downcast_mut::<K>())
-                {
-                    *held = make();
-                } else {
-                    tracked.selections.truncate(*cursor);
-                    tracked.selections.push(Box::new(make()));
-                }
-                *cursor += 1;
-            }
+            Mode::Tracking { record, cursor } => keep(
+                &mut record.selections,
+                cursor,
+                |held| held.as_any_mut().downcast_mut(),
+                make,
+                |made| Box::new(made),
+            ),
             Mode::Checking {
-                tracked,
+                record,
                 cursor,
                 finding,
             } => {
-                let found = tracked
+                let found = record
                     .selections
                     .get(*cursor)
-                    .and_then(|held| held.as_any().downcast_ref::<K>())
-                    .and_then(|held| compare(held.last(), value, held.at()));
+                    .and_then(|held| held.as_any().downcast_ref::<OfModel<T, F, V>>())
+                    .and_then(|held| compare(held.last(), &value, held.place()));
                 *finding = finding.or(found);
                 *cursor += 1;
             }
-            Mode::Untracked => {}
         }
+        value
     }
 
     /// Records a whole read of `source`, once per source.
-    fn record(&mut self, source: Source, at: &'static Location<'static>) {
-        if let Mode::Tracking { tracked, .. } = &mut self.mode
-            && !tracked.reads.iter().any(|read| read.source == source)
+    pub(crate) fn record(&mut self, source: Source, at: &'static Location<'static>) {
+        if let Mode::Tracking { record, .. } = &mut self.mode
+            && !record.reads.iter().any(|read| read.source == source)
         {
-            tracked.reads.push(Read { source, at });
+            record.reads.push(Read { source, at });
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Finding, Pass, Read, Source, Tracked, ViewContext};
+    use std::panic::Location;
+
+    use super::{Finding, Pass, Read, Record, Source, ViewContext};
     use crate::error::Error;
-    use crate::model::Models;
+    use crate::model::{Model, Models};
+
+    /// Verifies: R4.3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_component_naming_the_state_in_its_context_and_its_twin_differ_by_the_context_alone() {
+        let examples = crate::tests::examples(
+            include_str!("view.rs"),
+            "pub struct ViewContext<'a, P: 'static = ()> {",
+        );
+        assert_eq!(examples.len(), 3);
+        let accepted = examples[1]
+            .replace("{Kind, Node, ViewContext}", "{Kind, Node, StateContext}")
+            .replace(
+                "ViewContext<'_, (), Counter>",
+                "StateContext<'_, Counter, ()>",
+            );
+        assert!(
+            examples[1].contains("fn count(view: &mut ViewContext<'_, (), Counter>) -> Node {")
+        );
+        assert_eq!(accepted, examples[2]);
+    }
 
     /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_tracking_run_records_each_source_once_and_keeps_its_selections_in_order() {
         let mut models = Models::new();
         let names = models.add(vec!["ada".to_owned()]);
-        let state = 7_u32;
-        let mut tracked = Tracked::new();
-        let mut context = ViewContext::new(&state, &models, &3_u8, Pass::Tracking(&mut tracked));
+        let count = models.add(7_u32);
+        let mut record = Record::default();
+        let mut context = ViewContext::new(&models, &3_u8, Pass::Tracking(&mut record));
         assert_eq!(
-            (*context.state(), *context.state(), *context.props()),
+            (
+                *context.read(&count),
+                *context.read(&count),
+                *context.props()
+            ),
             (7, 7, 3)
         );
         assert_eq!(context.read(&names).len(), 1);
-        assert_eq!(context.select(|state: &u32| *state * 2), 14);
+        assert_eq!(context.select_from(&count, |count: &u32| *count * 2), 14);
         assert_eq!(
             context.select_from(&names, |names: &Vec<String>| names.len()),
             1
         );
         assert!(format!("{context:?}").contains("tracking"));
         assert_eq!(context.conclude(), None);
-        let sources: Vec<Source> = tracked
-            .reads
-            .iter()
-            .map(|read: &Read| read.source)
-            .collect();
-        assert_eq!(sources, [Source::State, Source::Model(0)]);
-        assert_eq!(tracked.sources(), [Source::State, Source::Model(0)]);
-        assert_eq!(tracked.selections.len(), 2);
+        let sources: Vec<Source> = record.reads.iter().map(|read: &Read| read.source).collect();
+        assert_eq!(sources, [Source::Model(1), Source::Model(0)]);
+        assert_eq!(record.selections.len(), 2);
         // A run that selects less drops the selections past its last.
-        let mut context = ViewContext::new(&state, &models, &(), Pass::Tracking(&mut tracked));
-        context.select(|state: &u32| *state * 2);
+        let mut context = ViewContext::new(&models, &(), Pass::Tracking(&mut record));
+        context.select_from(&count, |count: &u32| *count * 2);
         context.conclude();
-        assert_eq!((tracked.reads.len(), tracked.selections.len()), (0, 1));
+        assert_eq!((record.reads.len(), record.selections.len()), (0, 1));
     }
 
     /// The two selections of one view, made alike on every run.
-    fn selections(context: &mut ViewContext<'_, u32>) {
-        context.select(|state: &u32| *state);
-        context.select(|state: &u32| *state + 1);
+    fn selections(context: &mut ViewContext<'_>, count: &Model<u32>) {
+        context.select_from(count, |count: &u32| *count);
+        context.select_from(count, |count: &u32| *count + 1);
     }
 
     /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
     #[test]
-    fn a_checking_run_finds_the_first_selected_value_that_changed_since_the_first_run() {
-        let models = Models::new();
-        let mut tracked = Tracked::new();
-        let mut context = ViewContext::new(&1_u32, &models, &(), Pass::Tracking(&mut tracked));
-        selections(&mut context);
-        context.conclude();
-        let mut same = ViewContext::new(&1_u32, &models, &(), Pass::Checking(&tracked));
-        selections(&mut same);
+    fn a_checking_run_finds_the_first_selected_value_that_changed_since_the_run_before() {
+        let mut models = Models::new();
+        let count = models.add(1_u32);
+        let mut record = Record::default();
+        let mut context = ViewContext::new(&models, &(), Pass::Tracking(&mut record));
+        selections(&mut context, &count);
+        // A tracking run finds nothing, whatever is noted to it.
+        context.found(Some(Finding::Irreflexive(Location::caller())));
+        assert_eq!(context.conclude(), None);
+        let mut same = ViewContext::new(&models, &(), Pass::Checking(&record));
+        selections(&mut same, &count);
         assert_eq!(same.conclude(), None);
-        let mut checking = ViewContext::new(&2_u32, &models, &(), Pass::Checking(&tracked));
-        selections(&mut checking);
+        *models.get_mut(&count) = 2;
+        let mut checking = ViewContext::new(&models, &(), Pass::Checking(&record));
+        selections(&mut checking, &count);
         assert!(format!("{checking:?}").contains("checking"));
+        // A finding noted later does not take the first one's place.
+        checking.found(Some(Finding::Irreflexive(record.selections[1].at())));
         assert_eq!(
             checking.conclude(),
-            Some(Finding::Written(tracked.selections[0].at()))
+            Some(Finding::Written(record.selections[0].at()))
         );
-    }
-
-    /// The fraction of the state, which is `NaN` for a state of nothing.
-    fn fraction(context: &mut ViewContext<'_, (f64, f64)>) {
-        context.select(|state: &(f64, f64)| state.0 / state.1);
     }
 
     /// Verifies: R4.3. Technique: boundary. Oracle: specification.
     #[test]
     fn a_value_unequal_to_itself_is_found_as_such_and_never_as_a_write() {
-        let models = Models::new();
-        let nothing = (0.0, 0.0);
-        let mut tracked = Tracked::new();
-        let mut context = ViewContext::new(&nothing, &models, &(), Pass::Tracking(&mut tracked));
-        fraction(&mut context);
+        let mut models = Models::new();
+        let nothing = models.add((0.0_f64, 0.0_f64));
+        let fraction = |state: &(f64, f64)| state.0 / state.1;
+        let mut record = Record::default();
+        let mut context = ViewContext::new(&models, &(), Pass::Tracking(&mut record));
+        context.select_from(&nothing, fraction);
         context.conclude();
-        let mut checking = ViewContext::new(&nothing, &models, &(), Pass::Checking(&tracked));
-        fraction(&mut checking);
-        let at = tracked.selections[0].at();
+        let mut checking = ViewContext::new(&models, &(), Pass::Checking(&record));
+        checking.select_from(&nothing, fraction);
+        let at = record.selections[0].at();
         assert_eq!(checking.conclude(), Some(Finding::Irreflexive(at)));
         assert_eq!(
-            tracked.selections[0].finding(&nothing, &models),
+            record.selections[0].finding(&models),
             Some(Finding::Irreflexive(at))
         );
         assert_eq!(
@@ -703,47 +629,30 @@ mod tests {
     fn a_kept_selection_finds_a_value_changed_since_without_keeping_it() {
         let mut models = Models::new();
         let names = models.add(vec!["ada".to_owned()]);
-        let mut tracked = Tracked::new();
-        let mut context = ViewContext::new(&1_u32, &models, &(), Pass::Tracking(&mut tracked));
-        context.select(|state: &u32| *state);
+        let mut record = Record::default();
+        let mut context = ViewContext::new(&models, &(), Pass::Tracking(&mut record));
         context.select_from(&names, |names: &Vec<String>| names.len());
         context.conclude();
-        let [of_state, of_model] = [0, 1].map(|index| tracked.selections[index].at());
-        assert_eq!(tracked.selections[0].finding(&1, &models), None);
-        assert_eq!(tracked.selections[1].finding(&1, &models), None);
+        let at = record.selections[0].at();
+        assert_eq!(record.selections[0].finding(&models), None);
         models.get_mut(&names).push("grace".to_owned());
         assert_eq!(
-            tracked.selections[0].finding(&2, &models),
-            Some(Finding::Written(of_state))
+            record.selections[0].finding(&models),
+            Some(Finding::Written(at))
         );
+        // Nothing was kept: the same value is found again.
         assert_eq!(
-            tracked.selections[1].finding(&1, &models),
-            Some(Finding::Written(of_model))
+            record.selections[0].finding(&models),
+            Some(Finding::Written(at))
         );
-        // Nothing was kept: the same values are found again.
+        assert!(record.selections[0].changed(&models));
+        assert!(!record.selections[0].changed(&models));
         assert_eq!(
-            tracked.selections[1].finding(&1, &models),
-            Some(Finding::Written(of_model))
-        );
-        assert_eq!(
-            Finding::Written(of_state).refusal("files::count"),
+            Finding::Written(at).refusal("files::count"),
             Error::Written {
                 view: "files::count",
-                at: of_state
+                at
             }
         );
-    }
-
-    /// Verifies: R4.3. Technique: partition. Oracle: specification.
-    #[test]
-    fn an_untracked_run_reads_and_records_nothing() {
-        let models = Models::new();
-        let mut untracked = ViewContext::new(&2_u32, &models, &(), Pass::Untracked);
-        assert_eq!(
-            (untracked.select(|state: &u32| *state), *untracked.state()),
-            (2, 2)
-        );
-        assert!(format!("{untracked:?}").contains("untracked"));
-        assert_eq!(untracked.conclude(), None);
     }
 }

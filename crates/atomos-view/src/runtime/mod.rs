@@ -40,8 +40,9 @@ use crate::element::{Element, Event, EventId, Key, KindId, PropertyId, Value};
 use crate::error::Error;
 use crate::model::{Model, Models, Source};
 use crate::record::{Cause, Flushed};
-use crate::scope::Scoped;
-use crate::view::{Pass, Tracked};
+use crate::scope::{Run, of_state};
+use crate::state::{StateContext, Tracked};
+use crate::view::Pass;
 use crate::write::{Effect, EffectContext, WriteContext, Written};
 use nodes::Nodes;
 
@@ -89,7 +90,7 @@ impl Default for Checking {
 /// A scope as the runtime keeps it between its runs.
 struct Instance<S: 'static> {
     /// The view function and the props it last ran on.
-    view: Box<dyn Scoped<S>>,
+    view: Box<dyn Run<S>>,
     /// Whether it is shown: a removed scope's place waits to be given
     /// again.
     live: bool,
@@ -166,7 +167,7 @@ impl Subscribers {
 /// A window's view runtime over its state `S`.
 ///
 /// ```
-/// use atomos_view::{Change, Kind, Phase, Property, Runtime, scope};
+/// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
@@ -184,10 +185,10 @@ impl Subscribers {
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| Calculator { expression: String::new() });
-/// let shown = runtime.mount(scope((), |view| {
+/// let shown = runtime.mount((), |view: &mut StateContext<'_, Calculator>| {
 ///     let expression = view.select(|calculator: &Calculator| calculator.expression.clone());
-///     view.node(Label).set(Text, expression)
-/// }))?;
+///     Node::new(Label).set(Text, expression)
+/// })?;
 /// assert_eq!(shown.counts.structure, 2);
 ///
 /// runtime.handle(|calculator| calculator.expression.push('7'))?;
@@ -312,19 +313,19 @@ impl<S: 'static> Runtime<S> {
     /// How many retained nodes the runtime has named and not removed.
     ///
     /// ```
-    /// use atomos_view::{Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Kind, Node, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn nested(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    ///     view.node(Label).child(view.node(Label))
+    /// fn nested(_: &mut StateContext<'_, ()>) -> Node {
+    ///     Node::new(Label).child(Node::new(Label))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
-    /// runtime.mount(scope((), nested))?;
+    /// runtime.mount((), nested)?;
     /// assert_eq!(runtime.nodes(), 2);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -370,16 +371,18 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// Runs the handler of `event` the element shown as `node` holds, the
-    /// newest its view gave, with `payload`; says whether there was one. A
-    /// node removed since, one of another runtime, or one without such a
-    /// handler, runs nothing.
+    /// newest closure its view gave, with `payload`; says whether there was
+    /// one. A node removed since, one of another runtime, or one without
+    /// such a handler, runs nothing. Every handler a node holds was taken in
+    /// as one of this runtime's state where the node was shown
+    /// ([`crate::Error::ForeignHandler`]), so running it cannot fail.
     ///
     /// # Errors
     ///
     /// The runtime's refusal, where an earlier flush refused.
     ///
     /// ```
-    /// use atomos_view::{Change, Event, Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Change, Event, Kind, Node, Runtime, StateContext};
     ///
     /// struct Entry;
     /// impl Kind for Entry {
@@ -391,12 +394,12 @@ impl<S: 'static> Runtime<S> {
     ///     const WORD: &'static str = "typed";
     /// }
     ///
-    /// fn entry(view: &mut ViewContext<'_, String>) -> Node<String> {
-    ///     view.node(Entry).on(Typed, |text, typed| text.push_str(typed))
+    /// fn entry(view: &mut StateContext<'_, String>) -> Node {
+    ///     Node::new(Entry).on(Typed, view.handler(|text, typed: &String| text.push_str(typed)))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| String::new());
-    /// let shown = runtime.mount(scope((), entry))?;
+    /// let shown = runtime.mount((), entry)?;
     /// let Some(Change::Root { node }) = shown.changes.last() else {
     ///     panic!("the first flush shows the root last");
     /// };
@@ -429,34 +432,79 @@ impl<S: 'static> Runtime<S> {
             }))
     }
 
-    /// Shows `root`, a scope ([`crate::scope`]), as the window's root: the
-    /// first time made whole, later compared with what the root shows, as
-    /// a scope's output is; then flushes, as [`Runtime::flush`].
+    /// Shows `view`, a view of the window's state, run with `props`, as
+    /// the window's root: the first time made whole, later compared with
+    /// what the root shows, as a scope's output is; then flushes, as
+    /// [`Runtime::flush`].
     ///
     /// # Errors
     ///
     /// A refusal, as [`Runtime::flush`].
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn label(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    ///     view.node(Label)
+    /// fn label(_: &mut StateContext<'_, ()>) -> Node {
+    ///     Node::new(Label)
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
-    /// assert_eq!(runtime.mount(scope((), label))?.changes.len(), 2);
+    /// assert_eq!(runtime.mount((), label)?.changes.len(), 2);
     /// // The same root again: nothing to change.
-    /// assert_eq!(runtime.mount(scope((), label))?.changes, Vec::<Change>::new());
+    /// assert_eq!(runtime.mount((), label)?.changes, Vec::<Change>::new());
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
-    pub fn mount(&mut self, root: Element<S>) -> Result<Flushed, Error> {
-        self.turn(Some(root))
+    ///
+    /// The root's state is the runtime's by its type: a view of another
+    /// state is refused where it is mounted, when the window's code is
+    /// compiled (E0631, a function of other arguments than asked):
+    ///
+    /// ```compile_fail
+    /// use atomos_view::{Kind, Node, Runtime, StateContext};
+    ///
+    /// struct Label;
+    /// impl Kind for Label {
+    ///     const WORD: &'static str = "label";
+    /// }
+    ///
+    /// fn title(view: &mut StateContext<'_, String>) -> Node {
+    ///     Node::new(Label).key(view.select(|title: &String| title.clone()))
+    /// }
+    ///
+    /// let mut runtime = Runtime::new(|_| 7_u64);
+    /// runtime.mount((), title);
+    /// ```
+    ///
+    /// Its twin, the same view mounted by a runtime of its state, is
+    /// accepted, so the refusal above is the state's and nothing else's:
+    ///
+    /// ```
+    /// use atomos_view::{Kind, Node, Runtime, StateContext};
+    ///
+    /// struct Label;
+    /// impl Kind for Label {
+    ///     const WORD: &'static str = "label";
+    /// }
+    ///
+    /// fn title(view: &mut StateContext<'_, String>) -> Node {
+    ///     Node::new(Label).key(view.select(|title: &String| title.clone()))
+    /// }
+    ///
+    /// let mut runtime = Runtime::new(|_| String::from("notes.txt"));
+    /// runtime.mount((), title);
+    /// ```
+    pub fn mount<P, F, R>(&mut self, props: P, view: F) -> Result<Flushed, Error>
+    where
+        P: PartialEq + 'static,
+        F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
+        R: Into<Element> + 'static,
+    {
+        self.turn(Some(of_state(props, view)))
     }
 
     /// Ends the turn: works out the derived values, runs the scopes whose
@@ -490,7 +538,7 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// One flush, with a new root where one is given.
-    fn turn(&mut self, root: Option<Element<S>>) -> Result<Flushed, Error> {
+    fn turn(&mut self, root: Option<Element>) -> Result<Flushed, Error> {
         self.refusal()?;
         let mut flushed = Flushed::default();
         if let Err(error) = self.views(root, &mut flushed) {
@@ -505,7 +553,7 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// The derived values and the views, then the debug check.
-    fn views(&mut self, root: Option<Element<S>>, flushed: &mut Flushed) -> Result<(), Error> {
+    fn views(&mut self, root: Option<Element>, flushed: &mut Flushed) -> Result<(), Error> {
         self.turn += 1;
         self.sources = mem::take(&mut self.written).sources();
         let mut candidates = BTreeSet::new();
@@ -547,9 +595,10 @@ impl<S: 'static> Runtime<S> {
             return None;
         }
         instance.judged = *turn;
+        let tracked = &mut instance.tracked;
         for source in sources.iter() {
-            if let Some(read) = instance
-                .tracked
+            if let Some(read) = tracked
+                .record
                 .reads
                 .iter()
                 .find(|read| read.source == *source)
@@ -559,19 +608,29 @@ impl<S: 'static> Runtime<S> {
                     at: read.at,
                 });
             }
-            for selection in instance
-                .tracked
-                .selections
-                .iter_mut()
-                .filter(|selection| selection.source() == *source)
-            {
-                flushed.counts.evaluated += 1;
-                if selection.changed(state, models) {
-                    return Some(Cause::Selected {
-                        origin: models.origin(*source),
-                        at: selection.at(),
-                    });
-                }
+            // Each value selected from the source computed again, in the
+            // order the view selected them, up to the first that differs.
+            let found = if *source == Source::State {
+                tracked.selections.iter_mut().find_map(|selection| {
+                    flushed.counts.evaluated += 1;
+                    selection.changed(state).then_some(selection.at())
+                })
+            } else {
+                tracked
+                    .record
+                    .selections
+                    .iter_mut()
+                    .filter(|selection| selection.source() == *source)
+                    .find_map(|selection| {
+                        flushed.counts.evaluated += 1;
+                        selection.changed(models).then_some(selection.at())
+                    })
+            };
+            if let Some(at) = found {
+                return Some(Cause::Selected {
+                    origin: models.origin(*source),
+                    at,
+                });
             }
         }
         None
@@ -584,19 +643,29 @@ impl<S: 'static> Runtime<S> {
     fn check(&self) -> Result<(), Error> {
         let shown = || self.scopes.iter().filter(|instance| instance.live);
         for instance in shown() {
-            if let Some(finding) = instance
-                .tracked
+            let tracked = &instance.tracked;
+            if let Some(finding) = tracked
                 .selections
                 .iter()
-                .find_map(|selection| selection.finding(&self.state, &self.models))
+                .find_map(|selection| selection.finding(&self.state))
+                .or_else(|| {
+                    tracked
+                        .record
+                        .selections
+                        .iter()
+                        .find_map(|selection| selection.finding(&self.models))
+                })
             {
                 return Err(finding.refusal(instance.view.view()));
             }
         }
         for instance in shown().filter(|instance| instance.ran != self.turn) {
-            let (again, _) = instance
-                .view
-                .run(&self.state, &self.models, Pass::Untracked);
+            // Its values all found unchanged above, the run finds nothing:
+            // it compares, and gives the handlers the scope keeps.
+            let (again, _) =
+                instance
+                    .view
+                    .run(&self.state, &self.models, Pass::Checking(&instance.tracked));
             if !instance
                 .output
                 .as_ref()
@@ -641,6 +710,25 @@ mod tests {
         );
         assert_eq!(subscribers.of(Source::Model(0)).len(), 0);
         assert_eq!(subscribers.state.iter().collect::<Vec<_>>(), [&1]);
+    }
+
+    /// Verifies: R4.3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_root_of_another_state_and_its_accepted_twin_differ_by_the_runtime_s_state_alone() {
+        let examples = crate::tests::examples(
+            include_str!("mod.rs"),
+            "    pub fn mount<P, F, R>(&mut self, props: P, view: F) -> Result<Flushed, Error>",
+        );
+        let refused = "let mut runtime = Runtime::new(|_| 7_u64);";
+        assert_eq!(examples.len(), 3);
+        assert!(examples[1].contains(refused));
+        assert_eq!(
+            examples[1].replace(
+                refused,
+                "let mut runtime = Runtime::new(|_| String::from(\"notes.txt\"));"
+            ),
+            examples[2]
+        );
     }
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
