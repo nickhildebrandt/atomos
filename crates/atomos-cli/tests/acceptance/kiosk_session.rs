@@ -706,13 +706,20 @@ pub(crate) fn a_compositor_killed_comes_back(kiosk: &OneProgram, before: &Runnin
 
 /// The compositor stopped -- a loop that stands still -- falls silent, and
 /// systemd's watchdog kills it and starts it again, and the program with
-/// it: a stalled compositor is not a frozen screen for good.
+/// it: a stalled compositor is not a frozen screen for good. A compositor
+/// at rest is not watched (`atomos_journal::notify::Watch`): it is stopped
+/// right after it refused a second client, root's, a wake whose first act
+/// told systemd it is watched again.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn a_stalled_compositor_comes_back(kiosk: &OneProgram, before: &Running) -> Running {
-    kiosk.as_root(&format!("kill -STOP {}", before.compositor));
+    kiosk.as_root(&format!(
+        "timeout 20 env XDG_RUNTIME_DIR=/run/atomos-kiosk WAYLAND_DISPLAY=wayland-0 \
+         /usr/bin/foot -- /usr/bin/true >/dev/null 2>&1; kill -STOP {}",
+        before.compositor
+    ));
     let stopped = Instant::now();
     let again = both_anew(kiosk, before, "compositor stopped", |now| {
         now.compositor != before.compositor && now.program != before.program

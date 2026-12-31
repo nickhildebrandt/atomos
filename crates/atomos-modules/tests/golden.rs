@@ -83,6 +83,10 @@ const BERLIN: &str = "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n";
 const GERMAN: &str = "locale: de_DE.UTF-8\n";
 
 /// A gateway's start: its name, `gate`, and the domain of its project.
+/// The desktop's golden case: one person's session.
+const A_PERSON: &str =
+    "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n";
+
 const NAMED: &str =
     "name: office\ndomain: office.example.com\nmachines:\n  - name: gate\n    instances: one\n";
 
@@ -1035,6 +1039,48 @@ fn a_machine_s_own_desktop_image_lays_no_road_to_observe_it_by() {
     );
 }
 
+/// Requirement: REQ-OBSERVE-392 -- every unit the desktop module writes
+/// with systemd's watchdog (`WatchdogSec=`) is one
+/// `atomos_modules::desktop::watched_units` names, with its time, which
+/// the untouched desktop's test holds to its rest: read from what the
+/// module writes for its golden case, and counted -- at block
+/// watchdogatrest's base two, the session's compositor and the session
+/// manager -- so that a unit watched anew is seen here first. Technique:
+/// scenario, the golden case built. Oracle: the unit files the module
+/// writes.
+#[test]
+fn every_unit_the_desktop_watches_is_named_with_its_time_and_counted() {
+    let written = built(A_PERSON).written_by("desktop");
+    let mut from_its_files = Vec::new();
+    let mut unit = None;
+    for line in written.lines() {
+        if let Some(header) = line.strip_prefix("== ") {
+            unit = header
+                .split_whitespace()
+                .next()
+                .and_then(|path| path.strip_prefix("/etc/systemd/system/"))
+                .filter(|name| name.ends_with(".service"))
+                .map(str::to_owned);
+        } else if let (Some(name), Some(time)) = (&unit, line.strip_prefix("WatchdogSec=")) {
+            from_its_files.push((name.clone(), time.to_owned()));
+        }
+    }
+    let mut named = atomos_modules::desktop::watched_units("ada");
+    from_its_files.sort();
+    named.sort();
+    assert_eq!(named, from_its_files);
+    assert_eq!(
+        named,
+        [
+            ("atomos-desktop.service".to_owned(), "10s".to_owned()),
+            (
+                "atomos-session-manager.service".to_owned(),
+                "120s".to_owned()
+            ),
+        ]
+    );
+}
+
 /// Requirement: REQ-LOGIN-169 -- every unit the kiosk's and the desktop's
 /// modules write that holds a terminal is one the image's audit lets hold
 /// one, so that a module's console and the audit's declared set cannot part.
@@ -1046,13 +1092,7 @@ fn a_machine_s_own_desktop_image_lays_no_road_to_observe_it_by() {
 fn the_consoles_the_kiosk_and_the_desktop_write_are_the_audit_s_declared_ones() {
     for (case, built) in [
         ("kiosk/example", built_example("lobby/kiosk01.atomos.yaml")),
-        (
-            "desktop/a-person",
-            built(
-                "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
-                 users: [ada]\n",
-            ),
-        ),
+        ("desktop/a-person", built(A_PERSON)),
     ] {
         // The case holds a console at all: its session and its holder.
         let module = case.split('/').next().unwrap_or(case);

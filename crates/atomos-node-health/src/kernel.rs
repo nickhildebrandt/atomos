@@ -16,7 +16,7 @@
 //! again.
 
 use std::os::fd::{BorrowedFd, OwnedFd};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_hardware::uevent::{Action, Announcement};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -94,6 +94,9 @@ pub trait Waiting {
         alarms: &[(BorrowedFd<'_>, PollFlags)],
         longest: Option<Duration>,
     ) -> Result<Wake, Error>;
+
+    /// The moment now, on the clock the waits are measured by.
+    fn now(&self) -> Instant;
 }
 
 /// The kernel: its announcements, and a timer of its boot clock, which
@@ -249,6 +252,10 @@ impl Waiting for Kernel {
         }
         Ok(wake)
     }
+
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
 }
 
 #[cfg(test)]
@@ -403,5 +410,8 @@ mod tests {
     fn the_kernel_s_announcements_are_listened_to_without_privilege() {
         let mut kernel = Kernel::open().expect("listening");
         assert!(kernel.wait(&[], Some(Duration::ZERO)).is_ok());
+        // Its clock, the waits' and the watch's: the monotonic one.
+        let before = std::time::Instant::now();
+        assert!(kernel.now() >= before);
     }
 }

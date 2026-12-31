@@ -14,14 +14,17 @@
 //! it once more, never less. Nothing is changed: the tunnel keeps its
 //! prefixes first, and the finding names what to change.
 //!
-//! It tells systemd it is ready after its first round (`READY=1`), and that
-//! it is alive at every round and every half of the watchdog's time
-//! (`WATCHDOG=1`). It holds no capability and writes nothing but its
-//! journal: what it reads, any process may read.
+//! It tells systemd it is ready after its first round (`READY=1`), and
+//! keeps systemd's watch as the isolation observer does
+//! (`atomos_journal::notify::Watch`): alive while it works, at rest once
+//! half the watchdog's time has passed with no change announced, and
+//! watched again before the round a change brings. It holds no capability
+//! and writes nothing but its journal: what it reads, any process may
+//! read.
 
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -71,12 +74,16 @@ pub trait Kernel {
     /// Where it could not be asked.
     fn link(&mut self, name: &str) -> Result<Option<u32>, kernel::Error>;
 
-    /// Until an address changes, or `longest` passes: whether one changed.
+    /// Until an address changes, or `longest` passes where it is one:
+    /// whether one changed.
     ///
     /// # Errors
     ///
     /// Where the waiting itself failed.
-    fn waited(&mut self, longest: Duration) -> Result<bool, kernel::Error>;
+    fn waited(&mut self, longest: Option<Duration>) -> Result<bool, kernel::Error>;
+
+    /// The moment now, on the clock the waits are measured by.
+    fn now(&self) -> Instant;
 }
 
 /// The machine's own kernel, its announcements joined.
@@ -107,8 +114,12 @@ impl Kernel for Machine {
         kernel::link(name)
     }
 
-    fn waited(&mut self, longest: Duration) -> Result<bool, kernel::Error> {
+    fn waited(&mut self, longest: Option<Duration>) -> Result<bool, kernel::Error> {
         self.announcements.waited(longest)
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
     }
 }
 
@@ -204,8 +215,8 @@ fn said_of(change: &Change, machine: &str, out: &mut dyn atomos_journal::Journal
 /// `observer`'s rounds over `kernel`, for ever -- or for `rounds`, a
 /// test's: each after the kernel announced a change, or a beat after a
 /// wait for one failed, and no sooner than `spacing` after the one before;
-/// systemd told alive at every round and every beat between -- paced as
-/// the isolation observer's are (`paced`).
+/// systemd's watch kept by the waits -- paced as the isolation observer's
+/// are (`paced`).
 pub fn serve(
     observer: &mut Observer,
     kernel: &mut dyn Kernel,
@@ -243,8 +254,12 @@ impl Rounds for Observing<'_> {
         self.observer.round(self.kernel, out)
     }
 
-    fn waited(&mut self, longest: Duration) -> Result<bool, kernel::Error> {
+    fn waited(&mut self, longest: Option<Duration>) -> Result<bool, kernel::Error> {
         self.kernel.waited(longest)
+    }
+
+    fn now(&self) -> Instant {
+        self.kernel.now()
     }
 }
 
@@ -329,26 +344,31 @@ pub fn settings_file() -> &'static Path {
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
-    use atomos_journal::notify::Told;
+    use atomos_journal::notify::{RESTING, Told};
     use atomos_netlink::route::KernelAddress;
     use atomos_syscall_process::Errno;
 
     use super::{Kernel, Machine, Observer, Started, observe_overlap, observed, serve};
     use crate::isolation::kernel;
     use crate::overlap::settings::Settings;
+    use crate::program::BEAT;
 
     /// The way out's interface.
     const UPLINK: u32 = 2;
 
     /// A kernel that answers each round with the next addresses of a
-    /// script.
+    /// script, and each wait with the next answer at once, on the
+    /// machine's clock moved on by the whole of every wait answered with no
+    /// change, as a wait that ran out.
     #[derive(Debug, Default)]
     struct Scripted {
         rounds: VecDeque<Result<Vec<KernelAddress>, kernel::Error>>,
         link: Option<u32>,
         waits: VecDeque<Result<bool, kernel::Error>>,
+        /// How far its clock is ahead of the machine's.
+        moved: Duration,
     }
 
     impl Kernel for Scripted {
@@ -360,8 +380,16 @@ mod tests {
             Ok(self.link)
         }
 
-        fn waited(&mut self, _longest: Duration) -> Result<bool, kernel::Error> {
-            self.waits.pop_front().unwrap_or(Ok(true))
+        fn waited(&mut self, longest: Option<Duration>) -> Result<bool, kernel::Error> {
+            let waited = self.waits.pop_front().unwrap_or(Ok(true));
+            if matches!(waited, Ok(false)) {
+                self.moved += longest.expect("a wait that runs out");
+            }
+            waited
+        }
+
+        fn now(&self) -> Instant {
+            Instant::now() + self.moved
         }
     }
 
@@ -391,7 +419,9 @@ mod tests {
     /// `tunnel-overlap`, naming the way out, its network, the tunnel, the
     /// prefix and what to change -- not again while the lease is renewed
     /// --, and its end once as `tunnel-overlap-cleared`; systemd is told
-    /// the observer is ready after its first round and alive after each.
+    /// the observer is ready after its first round, that it rests once a
+    /// wait ran out its half with no change, and that it is watched again
+    /// as the next change comes.
     /// Technique: state transition over four rounds. Oracle: the
     /// coordinator's ruling of finding 7 (once per change, both networks
     /// and what to change named), decision 0256's catalogue.
@@ -406,8 +436,9 @@ mod tests {
             ]),
             link: Some(UPLINK),
             waits: VecDeque::from([Ok(false), Ok(true), Ok(true), Ok(true)]),
+            ..Scripted::default()
         };
-        let mut told = watching();
+        let mut told = Told::watched(BEAT);
         let mut out: Vec<u8> = Vec::new();
         let mut observer = observer();
         serve(
@@ -434,14 +465,7 @@ mod tests {
         );
         assert_eq!(
             told.states(),
-            [
-                "READY=1",
-                "WATCHDOG=1",
-                "WATCHDOG=1",
-                "WATCHDOG=1",
-                "WATCHDOG=1",
-                "WATCHDOG=1"
-            ]
+            ["READY=1", RESTING, "WATCHDOG_USEC=60000000"]
         );
         assert_eq!(observer.open().count(), 0);
     }
@@ -460,6 +484,7 @@ mod tests {
             ]),
             link: Some(UPLINK),
             waits: VecDeque::from([Err(kernel::Error::Unended), Ok(true)]),
+            ..Scripted::default()
         };
         let mut out: Vec<u8> = Vec::new();
         let mut observer = observer();
@@ -578,7 +603,8 @@ mod tests {
     #[test]
     fn the_machine_s_kernel_is_waited_on_without_privilege() {
         let mut machine = Machine::joined().expect("joined");
-        machine.waited(Duration::ZERO).expect("waited");
+        machine.waited(Some(Duration::ZERO)).expect("waited");
+        assert!(machine.now() <= Instant::now());
         assert!(machine.link("lo").expect("asked").is_some());
         assert!(
             machine
