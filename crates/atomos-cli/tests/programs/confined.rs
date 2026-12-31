@@ -21,7 +21,7 @@
 //! the profiles it holds. It holds where the pod's label is containerd's
 //! profile in enforce mode and the kernel holds that profile and each
 //! `<profile>` -- the image's enforced ones -- in enforce mode and nothing
-//! else: no program but the enforced profiles' loaders and containerd ran
+//! else: no program but the enforced profiles' one loader and containerd ran
 //! the parser. It takes away what it laid, and ends 0 where it holds, 1
 //! where it does not and 2 where it could not ask. Every wait is
 //! kubectl_asked's or systemd's, bounded by its `--timeout`, its

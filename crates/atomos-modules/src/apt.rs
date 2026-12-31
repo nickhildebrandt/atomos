@@ -729,13 +729,13 @@ const DPKG_SCRIPT_RUNNER: &str = "\
 /// ([`crate::hardening::APPARMOR_NOT_UNPACKED`]).
 const DPKG_APPARMOR: &str = "\
 # AppArmor's own package, on an image where a system service's profile is
-# enforced (roadmap M4.9; the coordinator, 2026-12-29): the parser, which a
-# profile's loader runs, the ABI the profiles are written against, and the
+# enforced (roadmap M4.9; the coordinator, 2026-12-29): the parser, which the
+# profiles' loader runs, the ABI the profiles are written against, and the
 # functions its maintainer script reads as it configures the package. Its
 # unit and the script it runs, which load every profile of the directory,
 # its tools, the parser's settings, the features it would compile for
-# without a kernel and its crash reporter's hook are not unpacked: each
-# enforced profile is loaded by a unit of atomos's own, compiled for the
+# without a kernel and its crash reporter's hook are not unpacked: the
+# enforced profiles are loaded by one unit of atomos's own, compiled for the
 # running kernel's features with the parser's defaults. The ABI's directory
 # is taken back by its own name: dpkg keeps an excluded directory for an
 # included path beneath it only where the include's text up to its first
