@@ -12,12 +12,13 @@ messages! {
         id: 0x06f8_481d_4c28_4a03_ae49_9010_f7e4_107a,
         name: "dns-over-tls-serving",
         subject: "The router serves DNS over TLS",
-        explanation: "atomos-resolver-tls took the sockets systemd binds for it on port 853, \
-                      its certificate and key, and Unbound's account from the account \
-                      database, and serves DNS over TLS: each query is asked of Unbound on \
-                      the loopback, over a connection whose other end Unbound's account \
-                      holds, as many connections at once as the entry says, shared among the \
-                      served networks it names.",
+        explanation: "atomos-resolver-tls took the sockets systemd binds for it on port 853 \
+                      and Unbound's account from the account database, and serves DNS over \
+                      TLS: each query is asked of Unbound on the loopback, over a connection \
+                      whose other end Unbound's account holds, as many connections at once as \
+                      the entry says, shared among the served networks it names. It serves \
+                      while it holds a certificate valid by the machine's clock; where it \
+                      holds none, it says so apart, as dns-over-tls-no-valid-certificate.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -28,14 +29,14 @@ messages! {
         name: "dns-over-tls-stopped",
         subject: "The router's DNS over TLS stopped",
         explanation: "atomos-resolver-tls ended with status 1, for the reason the entry \
-                      gives: systemd handed it no socket, its certificate or key was not \
-                      given or not one, Unbound's account is not in the account database, a \
-                      socket's thread could not be made, or a socket accepts no more. \
-                      Clients that ask over TLS are not answered until it starts again; \
-                      systemd starts it again, and port 53 answers meanwhile.",
-        remedy: "Read the reason. A certificate not given is the keyring's: see its \
-                 entries of the same start, and whether the vault is open. A socket that \
-                 accepts no more, again and again, lacks a resource of the kernel's.",
+                      gives: systemd handed it no socket, Unbound's account is not in the \
+                      account database, a socket's thread could not be made, or a socket \
+                      accepts no more. Clients that ask over TLS are not answered until it \
+                      starts again; systemd starts it again, and port 53 answers meanwhile. \
+                      A certificate not given, or not valid now, ends nothing: the front \
+                      stays up and says it as dns-over-tls-no-valid-certificate.",
+        remedy: "Read the reason. A socket that accepts no more, again and again, lacks a \
+                 resource of the kernel's.",
         finding: None,
     };
 
@@ -117,6 +118,47 @@ messages! {
                       the thread that serves it could not be made, as the entry says.",
         remedy: "The machine or the service lacks memory or threads: see its other \
                  entries, and the unit's limits.",
+        finding: None,
+    };
+
+    /// The front stopped serving: it holds no certificate valid by the
+    /// machine's clock, and closes each connection before its handshake.
+    DNS_OVER_TLS_NO_VALID_CERTIFICATE = Message {
+        id: 0xea6f_645e_dfdd_4561_b8f5_247e_e931_d9a2,
+        name: "dns-over-tls-no-valid-certificate",
+        subject: "The router's DNS over TLS serves nothing, no certificate valid now",
+        explanation: "atomos-resolver-tls holds no certificate valid by the machine's clock: \
+                      the one the keyring gave it has ended or has not begun yet, by the dates \
+                      the entry gives against what the clock says -- or none was given, or \
+                      none a server could be made of. It presents no certificate outside its \
+                      validity, and it does not end: it closes each connection to port 853 \
+                      before its handshake, judges again at each connection and at each \
+                      certificate it is given, and says once when it serves again \
+                      (dns-over-tls-serving-again). A clock that is wrong -- a dead battery, \
+                      or not synchronised yet -- makes a good certificate look ended or not \
+                      begun; it is served again once the clock is set right. Clients that ask \
+                      over TLS are not answered meanwhile; port 53 answers.",
+        remedy: "See the clock first (`timedatectl`): once the time service sets it right, \
+                 the front serves again by itself. Where the certificate has ended by a \
+                 clock that is right, see the keyring's entries: it issues nothing once the \
+                 machine's issuing intermediate has ended, and an update that delivers a new \
+                 one is wanted (decision 0392). A certificate not given is the keyring's \
+                 too: see its entries of the same start, and whether the vault is open.",
+        finding: None,
+    };
+
+    /// The front serves again: it holds a certificate valid by the
+    /// machine's clock once more.
+    DNS_OVER_TLS_SERVING_AGAIN = Message {
+        id: 0xb389_9804_3e3b_4a87_876f_0c55_4b40_01d9,
+        name: "dns-over-tls-serving-again",
+        subject: "The router's DNS over TLS serves again",
+        explanation: "atomos-resolver-tls, which served no connection for want of a \
+                      certificate valid by the machine's clock \
+                      (dns-over-tls-no-valid-certificate), holds one again -- a new \
+                      certificate given, or the clock set right -- and serves each connection \
+                      to port 853 again, under the certificate whose dates the entry gives.",
+        remedy: "Nothing.",
         finding: None,
     };
 }

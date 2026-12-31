@@ -5,17 +5,19 @@
 //! truncated, over TLS where the project's resolvers are asked so (names
 //! over TLS), with checking disabled, and every way a resolver can fail.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
+use std::io::Read as _;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, UdpSocket};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use atomos_cryptography::certificate::Certificate;
 use atomos_cryptography::random::Unavailable;
 use atomos_cryptography::tls::{
-    Dates, NtsServer, ResolverClient, ResolverServer, Uninterrupted, Validity,
+    Dates, Ends, NtsServer, ResolverClient, ResolverServer, Uninterrupted, Validity,
 };
 use atomos_dns::message::{self, CLASS_IN, Data, Flags, Message, Record};
 use atomos_testkit::timeout::Timeout;
-use atomos_time::lookup::{Error, Malformed, OverTls, addresses, over_tls};
+use atomos_time::lookup::{Error, Looked, Malformed, OverTls, addresses, look, over_tls};
 
 /// `asked` answered with `flags` and an address record of each of
 /// `addresses` whose type is the one asked for: the reply a resolver makes
@@ -621,4 +623,84 @@ fn a_resolver_over_tls_that_does_not_answer_or_is_not_proven_is_said_and_the_nex
         "{}",
         atomos_error::said(&error)
     );
+}
+
+/// A front on a port of the loopback's, bound to port 0 and held (§5d rule
+/// 37), that takes one connection and closes its side of it before any
+/// handshake -- as a router's front does once its certificate is out of
+/// its time (decision 0392) -- then waits for the client to close its own:
+/// its address.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn closing_on_the_loopback() -> SocketAddr {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let address = listener.local_addr().expect("its address");
+    std::thread::spawn(move || {
+        if let Ok((mut accepted, _)) = listener.accept() {
+            let _ = accepted.shutdown(Shutdown::Write);
+            let _ = accepted.set_read_timeout(Some(Timeout::Answer.duration()));
+            let _ = accepted.read_to_end(&mut Vec::new());
+        }
+    });
+    address
+}
+
+/// Verifies: REQ-TIME-287, REQ-TIME-288. Technique: partition. Oracle: specification.
+///
+/// The daily look at the project's resolvers is the handshake alone, no
+/// question asked: a front in its time is presented with the end of its
+/// certificate -- here its own root, so its issuer's end is its own -- a
+/// front that closes before its handshake is closed, and one that presents
+/// a certificate this machine does not trust failed, never out of its
+/// time. The breaker: a closed front read as any failure, which would say
+/// nothing of a router whose certificate ended, or a refusal of another
+/// certificate read as one of the dates.
+#[test]
+fn a_look_tells_a_front_presented_closed_or_refused_apart() {
+    let (address, certificate, answering) = over_tls_on_the_loopback("gw.test", Vec::new());
+    let (impostor, _, _) = over_tls_on_the_loopback("gw.test", Vec::new());
+    let closing = closing_on_the_loopback();
+    let over = OverTls::new(
+        vec![
+            (address, "gw.test".to_owned()),
+            (closing, "gw.test".to_owned()),
+            (impostor, "gw.test".to_owned()),
+        ],
+        ResolverClient::trusting_only(certificate.as_bytes()).expect("a client"),
+    );
+    let found = look(
+        &over,
+        of_an_image_of_1970(false),
+        Timeout::Answer.duration(),
+    );
+    let ends = Certificate::read_pem(certificate.as_bytes())
+        .and_then(|certificate| certificate.not_after())
+        .expect("its end");
+    let looked: Vec<(SocketAddr, &str, &Looked)> = found
+        .iter()
+        .map(|(at, name, looked)| (*at, name.as_str(), looked))
+        .collect();
+    assert_eq!(
+        looked[..2],
+        [
+            (
+                address,
+                "gw.test",
+                &Looked::Presented(Ends {
+                    own: ends,
+                    issuer: ends,
+                })
+            ),
+            (closing, "gw.test", &Looked::Closed),
+        ]
+    );
+    assert!(
+        matches!(looked[2], (at, _, Looked::Failed(why))
+            if at == impostor && why.contains("certificate verify failed")),
+        "{looked:?}"
+    );
+    // Nothing was asked of the front that answered.
+    assert_eq!(answering.join().expect("asked"), Vec::<Vec<u8>>::new());
 }

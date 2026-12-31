@@ -1577,7 +1577,10 @@ impl Read {
 /// project's keys beside it, where the build that makes it writes it. In none, the
 /// image trusts nothing of the instance's, and the configuration's warnings
 /// say so (`instance-root-not-made`). What is said of the root where it ends
-/// soon (`atomos_config::risk::ending_root`, Q-485).
+/// soon (`atomos_config::risk::ending_root`, Q-485), and of each machine's
+/// issuing intermediate beside it that ends soon or ended
+/// (`atomos_config::risk::ending_intermediates`, REQ-VAULT-366): every
+/// machine's build and check says each of them.
 ///
 /// # Errors
 ///
@@ -1594,7 +1597,7 @@ pub(crate) fn trusting(
         let file = keys.join(crate::derived::CA_ROOT_FILE);
         match std::fs::read_to_string(&file) {
             Ok(root) => {
-                found = Some((file, root));
+                found = Some((*keys, file, root));
                 break;
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -1603,7 +1606,7 @@ pub(crate) fn trusting(
             }
         }
     }
-    let Some((file, root)) = found else {
+    let Some((kept, file, root)) = found else {
         return Ok(Vec::new());
     };
     let not_one = || {
@@ -1627,9 +1630,49 @@ pub(crate) fn trusting(
             i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
         });
     trust.root = Some(root);
-    Ok(atomos_config::risk::ending_root(ends, now)
-        .into_iter()
-        .collect())
+    let root = atomos_config::risk::ending_root(ends, now);
+    let issuing = atomos_config::risk::ending_intermediates(&intermediates(kept)?, now);
+    Ok(root.into_iter().chain(issuing).collect())
+}
+
+/// Each machine's issuing intermediate kept in `keys` beside the project's
+/// CA root -- `ca-issuing-<machine>.crt`
+/// ([`atomos_config::schema::vault::issuing_file`]), the newest a build of
+/// the machine made -- with the moment it ends, in seconds since 1970, in
+/// the order of the machines' names: what the risk analysis says of the
+/// intermediates that end soon (REQ-VAULT-366).
+///
+/// # Errors
+///
+/// The directory, or such a file, that cannot be read, or a file that is
+/// not one certificate.
+fn intermediates(keys: &Path) -> Result<Vec<(String, i64)>, Error> {
+    let listing = || format!("listing {}", keys.display());
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(keys).with_context(listing)? {
+        let entry = entry.with_context(listing)?;
+        let name = entry.file_name();
+        let Some(machine) = name.to_str().and_then(|name| {
+            let machine = name.strip_prefix("ca-issuing-")?.strip_suffix(".crt")?;
+            (atomos_config::schema::vault::issuing_file(machine) == name).then_some(machine)
+        }) else {
+            continue;
+        };
+        let file = entry.path();
+        let pem = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+        let ends = atomos_cryptography::certificate::Certificate::read_pem(&pem)
+            .and_then(|certificate| certificate.not_after())
+            .with_context(|| {
+                format!(
+                    "{} is not the certificate a build writes of machine {machine}'s issuing \
+                     intermediate",
+                    file.display()
+                )
+            })?;
+        found.push((machine.to_owned(), ends));
+    }
+    found.sort();
+    Ok(found)
 }
 
 /// What binding a public half that is in none of the places it is looked
