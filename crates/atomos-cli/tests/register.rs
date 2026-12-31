@@ -1200,6 +1200,63 @@ fn a_pending_act_the_project_s_file_does_not_say_is_discarded_and_said() {
 }
 
 #[test]
+fn a_pending_act_another_command_holds_is_left_to_it_and_never_written_over() {
+    let at = administered_project("pending-held", "");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let ada = opened(&common::administrator_key(&at));
+    let about = register(&at)
+        .register
+        .key_id(&ada.public().expect("public"));
+    let pending = at.join("atomos.project.register/pending");
+    // Another command's act, pended and held while it writes the project's
+    // file: the next command's start leaves it, as its own command logs it.
+    let signed = act(Kind::Scope, about, Body::Scope(enrol()))
+        .signed(&ada)
+        .expect("signed");
+    std::fs::write(&pending, signed.text()).expect("kept pending");
+    let held = atomos_syscall_process::locked::Locked::exclusive(
+        std::fs::File::open(&pending).expect("opened"),
+    )
+    .expect("held");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(ok && !said.contains("discarded"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&pending).expect("left"),
+        signed.text()
+    );
+    // A command whose act is to be pended meanwhile is refused, and nothing
+    // of it is written: neither its act over the other nor the project's
+    // file.
+    let paper = at.join("paper.txt").display().to_string();
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("read");
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &[PHRASE],
+    );
+    assert!(
+        !ok && said.contains("another command's act of the register waits in")
+            && said.contains("nothing was written"),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.yaml")).expect("read"),
+        project
+    );
+    assert_eq!(
+        std::fs::read_to_string(&pending).expect("left"),
+        signed.text()
+    );
+    // Let go -- its command cut short -- it is the next command's to
+    // finish: discarded, as the file does not say it.
+    drop(held);
+    let (ok, said) = decided(&at, "unlock", "laptop");
+    assert!(ok && said.contains("is discarded"), "{said}");
+    assert!(!pending.exists());
+}
+
+#[test]
 fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
     let at = administered_project(
         "braked-list",

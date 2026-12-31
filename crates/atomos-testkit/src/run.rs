@@ -131,7 +131,6 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::io::{PipeReader, PipeWriter, Write};
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -142,9 +141,10 @@ use std::time::{Duration, Instant};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall::time::Timespec;
-use atomos_syscall_process::process::{Pid, Signal, WaitId, WaitIdOptions};
+use atomos_syscall_process::process::{Pid, Signal};
 
 use crate::bus;
+use crate::run_streams::{Heard, Stream, forwarded, typed, waited};
 use crate::run_waits::{Account, Look, Throttling};
 use crate::timeout::Timeout;
 
@@ -162,6 +162,9 @@ pub struct Run {
     merged: bool,
     /// What answers what it says, where something does.
     answerer: Option<Answerer>,
+    /// What is told what it says on standard error as it says it, where
+    /// something is.
+    hearer: Option<Hearer>,
     /// The group of the test's builds its program moves itself into before
     /// it runs, where the test's run of acceptance tests names one
     /// ([`crate::contention`]): the program is then started through
@@ -205,6 +208,16 @@ struct Answerer(Box<dyn FnMut(&str) -> Answer + Send>);
 impl std::fmt::Debug for Answerer {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("Answerer")
+    }
+}
+
+/// What a run tells all its program said on standard error so far, each
+/// time it said more ([`Run::hearing`]).
+struct Hearer(Box<dyn FnMut(&str) + Send>);
+
+impl std::fmt::Debug for Hearer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Hearer")
     }
 }
 
@@ -261,26 +274,6 @@ pub enum Error {
     },
 }
 
-/// One of the streams a program says something on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stream {
-    /// Standard output, and standard error too where they are merged.
-    StandardOutput,
-    /// Standard error, where it is apart.
-    StandardError,
-}
-
-/// What a run's threads tell the one that waits for its end.
-#[derive(Debug)]
-enum Heard {
-    /// Bytes a stream carried, in the order they were read.
-    Said(Stream, Vec<u8>),
-    /// A stream at its end: every process that held it closed it.
-    Closed(std::io::Result<()>),
-    /// The program ended, and is not reaped yet.
-    Ended(std::io::Result<()>),
-}
-
 impl Run {
     /// The program at `program`, given nothing yet: no arguments, the test
     /// process's environment but for the buses and the state directory
@@ -315,6 +308,7 @@ impl Run {
             within: Timeout::default(),
             merged: false,
             answerer: None,
+            hearer: None,
             builds,
         }
     }
@@ -373,6 +367,17 @@ impl Run {
         self
     }
 
+    /// With `hearer` told all the program said on standard error so far,
+    /// each time it said more there -- while it runs, so that a test starts
+    /// what is to meet the program at a point the program says it reached,
+    /// an event, never a pause. Nothing is heard with
+    /// [`Run::stderr_to_stdout`]: standard error is standard output then.
+    #[must_use]
+    pub fn hearing(mut self, hearer: impl FnMut(&str) + Send + 'static) -> Self {
+        self.hearer = Some(Hearer(Box::new(hearer)));
+        self
+    }
+
     /// Ended, and an [`Error::TimedOut`], where it has not finished within
     /// `within`.
     #[must_use]
@@ -424,8 +429,11 @@ impl Run {
         // never empty and disconnected: what comes back empty is the
         // deadline.
         let (to, heard) = mpsc::channel();
+        let hearer = self.hearer.take();
         let output = match self.started(&to) {
-            Ok((child, open, answering)) => following.followed(child, (open, answering), &heard),
+            Ok((child, open, answering)) => {
+                following.followed(child, (open, answering, hearer), &heard)
+            }
             Err(source) => Err(Error::NotStarted {
                 ran: following.ran,
                 source,
@@ -542,7 +550,7 @@ impl Following {
     fn followed(
         self,
         mut child: Child,
-        (mut open, mut answering): (usize, Option<Answering>),
+        (mut open, mut answering, mut hearer): (usize, Option<Answering>, Option<Hearer>),
         heard: &Receiver<Heard>,
     ) -> Result<Output, Error> {
         let mut bound = Bound::new(child.id(), self.within);
@@ -565,7 +573,12 @@ impl Following {
                     stdout.extend(bytes);
                     answered(&mut answering, &stdout);
                 }
-                Ok(Heard::Said(Stream::StandardError, bytes)) => stderr.extend(bytes),
+                Ok(Heard::Said(Stream::StandardError, bytes)) => {
+                    stderr.extend(bytes);
+                    if let Some(Hearer(hearer)) = &mut hearer {
+                        hearer(&String::from_utf8_lossy(&stderr));
+                    }
+                }
                 Ok(Heard::Closed(Ok(()))) => open -= 1,
                 Ok(Heard::Ended(Ok(()))) => ended = true,
                 Ok(Heard::Closed(Err(source)) | Heard::Ended(Err(source))) => {
@@ -602,26 +615,6 @@ impl Following {
     }
 }
 
-/// `input` written to the pipe `typing` by a thread of its own, and then
-/// what comes from `more` until its sender is dropped; the pipe closed
-/// then. A write that fails is the program's not reading -- a pipe's write
-/// fails only where nobody can read it any more -- and what the program did
-/// instead its status and its output say, so it is no failure here, and
-/// nothing is written after it.
-fn typed(
-    mut typing: PipeWriter,
-    input: Vec<u8>,
-    more: Receiver<Vec<u8>>,
-) -> Result<(), std::io::Error> {
-    std::thread::Builder::new()
-        .spawn(move || {
-            let _ = std::iter::once(input)
-                .chain(more)
-                .try_for_each(|bytes| typing.write_all(&bytes));
-        })
-        .map(drop)
-}
-
 /// `answering`'s answerer asked what to type, now that the program said
 /// `said`: its answer sent to be typed, and -- after the last -- the
 /// answerer dropped, and standard input closed with it.
@@ -641,42 +634,6 @@ fn answered(answering: &mut Option<Answering>, said: &[u8]) {
     if last {
         *answering = None;
     }
-}
-
-/// Every byte of `pipe`, told to `to` as `stream` by a thread of its own as
-/// it is read, and then that the pipe is at its end.
-fn forwarded(
-    stream: Stream,
-    mut pipe: PipeReader,
-    to: Sender<Heard>,
-) -> Result<(), std::io::Error> {
-    std::thread::Builder::new()
-        .spawn(move || {
-            let mut forwarding = Forwarding { stream, to };
-            let copied = std::io::copy(&mut pipe, &mut forwarding).and_then(|_| forwarding.flush());
-            let _ = forwarding.to.send(Heard::Closed(copied));
-        })
-        .map(drop)
-}
-
-/// The end of the program whose process id `pid` tells once it is started,
-/// waited for by a thread of its own and told to `to` -- and the program
-/// left unreaped, a zombie: its process id, which is its group's, is no
-/// other process's until [`Following::followed`] reaps it, so that a
-/// `SIGKILL` to the group reaches the group and nothing else. A program that
-/// never started is no end to tell.
-fn waited(pid: Receiver<Option<Pid>>, to: Sender<Heard>) -> Result<(), std::io::Error> {
-    std::thread::Builder::new()
-        .spawn(move || {
-            if let Ok(Some(pid)) = pid.recv() {
-                let waited = atomos_syscall_process::process::waitid(
-                    WaitId::Pid(pid),
-                    WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
-                );
-                let _ = to.send(Heard::Ended(waited.map(drop).map_err(std::io::Error::from)));
-            }
-        })
-        .map(drop)
 }
 
 /// Every process of the group `child` leads sent `SIGKILL`, and `child`
@@ -1516,32 +1473,13 @@ pub(crate) fn waited_for_a_processor(schedstat: &str) -> Option<Duration> {
     Counts::said(schedstat).map(|counts| counts.waited)
 }
 
-/// A writer that tells what is written to it as a stream's bytes.
-struct Forwarding {
-    /// The stream it is.
-    stream: Stream,
-    /// Who is told.
-    to: Sender<Heard>,
-}
-
-impl Write for Forwarding {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        // Nobody told any more is a run cut short: what is said after it is
-        // nobody's, and the pipe is read on to its end.
-        let _ = self.to.send(Heard::Said(self.stream, bytes.to_vec()));
-        Ok(bytes.len())
-    }
-
-    /// Nothing is held back: each write is told at once.
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::ffi::OsStr;
+    use std::io::Write as _;
     use std::path::{Path, PathBuf};
+    use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     use super::{
@@ -1888,6 +1826,50 @@ mod tests {
     }
 
     #[test]
+    fn what_a_program_says_on_standard_error_is_heard_while_it_runs() {
+        // The program waits on a FIFO the hearer writes to once it heard
+        // the program is ready: it ends only where it was heard before it
+        // ended. The hearer opens the FIFO to read and write, which never
+        // waits for the program's end, and keeps it open while the run
+        // lasts, so that the word waits in it for the program's.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let fifo = directory.path().join("word");
+        let (to, heard) = mpsc::channel();
+        let written = fifo.clone();
+        let mut kept = None;
+        let said = ran(Run::new("/bin/sh")
+            .args([
+                OsStr::new("-c"),
+                OsStr::new(
+                    "mkfifo \"$0\" && echo ready >&2 && read word <\"$0\" && echo \"$word\"",
+                ),
+                fifo.as_os_str(),
+            ])
+            .hearing(move |said| {
+                // Told once, as the program says one line there: what it
+                // said is held to below.
+                let mut fifo = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&written)
+                    .expect("the FIFO opened");
+                fifo.write_all(b"heard\n").expect("the FIFO written");
+                // Held while the run lasts: dropped with the hearer.
+                let _ = kept.insert(fifo);
+                let _ = to.send(said.to_owned());
+            }));
+        assert!(said.status.success(), "{}", said.status);
+        assert_eq!(String::from_utf8_lossy(&said.stdout), "heard\n");
+        assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["ready\n"]);
+        // A run with a hearer says it has one, and nothing of it.
+        let hearing = Run::new("/bin/true").hearing(|_| ());
+        assert!(
+            format!("{hearing:?}").contains("hearer: Some(Hearer)"),
+            "{hearing:?}"
+        );
+    }
+
+    #[test]
     fn arguments_environment_and_directory_are_the_programs() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let said = ran(Run::new("/bin/sh")
@@ -2069,7 +2051,7 @@ mod tests {
             to.send(told).expect("told");
             let (child, open, answering) = run.started(&to).expect("started");
             let error = following
-                .followed(child, (open, answering), &heard)
+                .followed(child, (open, answering, None), &heard)
                 .expect_err("not followed");
             let said = atomos_error::said(&error);
             assert!(matches!(error, Error::NotFollowed { .. }), "{said}");
