@@ -12,7 +12,7 @@
 //! [`Configuration::system`] bus, which `dbus-daemon`'s `system.conf`
 //! locks down -- nobody owns a name, nor calls a method, that a policy
 //! does not allow ([`atomos_bus_policy`]) -- where a stand-in for logind,
-//! NetworkManager or polkit is given its name and its callers by
+//! `wpa_supplicant` or polkit is given its name and its callers by
 //! [`Configuration::owning`], as the service's package's policy file gives
 //! them, or by the file itself ([`Configuration::policy`]), compiled by the
 //! compiler the launcher compiles an image's files with. Each is made by
@@ -678,7 +678,7 @@ mod tests {
             Ok(vec![Value::Uint32(1)])
         );
         assert_eq!(
-            requested(&bus, "org.freedesktop.NetworkManager"),
+            requested(&bus, "de.ts13.atomos.Clocks"),
             Err("org.freedesktop.DBus.Error.AccessDenied".to_owned())
         );
     }

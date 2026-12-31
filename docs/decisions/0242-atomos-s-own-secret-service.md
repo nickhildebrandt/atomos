@@ -6,8 +6,36 @@ R22.35, R22.58 · roadmap M12.4, M21.31, M22.2, M6.27 · desktop-quality
 SE-34 · decisions [0032](0032-networkmanager-asks-the-keyring.md),
 [0150](0150-atomos-dbus.md), [0216](0216-a-peer-s-identity-by-its-pidfd.md),
 [0228](0228-the-d-bus-broker-s-core.md) · **Amended by:** [0316](0316-a-person-s-credentials.md),
-[0156](0156-simplification-audit-first-measured-cuts.md) (2026-12-27)
+[0156](0156-simplification-audit-first-measured-cuts.md) (2026-12-27),
+D-20261229-0227 (the owner, 2026-12-29: no form of GNOME's or Debian's for
+its own sake; 2026-12-31: point 10's interface with NetworkManager's
+attributes superseded, below)
 
+> **Amended 2026-12-31** (block nmformsout; the owner's principle
+> D-20261229-0227: no form of GNOME's or Debian's for its own sake, where
+> neither Chromium's engine nor a published standard that foreign programs
+> need asks for it): **point 10's interface is superseded whole** by the
+> item that 0316's amendment below makes of a network secret, and
+> REQ-SECRETS-28, which required the interface, with it. The interface --
+> the desktop's network agent storing a person's network secret through
+> the API on the provider's socket, with NetworkManager's attributes
+> (`xdg:schema` = `org.freedesktop.NetworkManager.Connection`,
+> `connection-uuid`, `setting-name`, `setting-key`) -- kept a secret
+> findable by NetworkManager's own secret agents and libnm's clients. No
+> such agent ships (neither GNOME Shell's nor nm-applet), no program atomos
+> ships stores or reads a network secret through the Secret Service, and
+> no network agent of the person's is built (12-networksecrets: the
+> Network Manager asks the protected dialog). A person's network secret
+> has one form, the one [decision 0316](0316-a-person-s-credentials.md)
+> gives point 10 (its points 1 and 3): an item of the person's store that
+> the Network Manager owns -- a Wi-Fi passphrase or an 802.1X credential a
+> synchronised `network` item, a `WireGuard` key a bound `network key`
+> item --, asked for by 12-networksecrets and kept by 37-networkitems
+> (roadmap M21.49). REQ-SECRETS-50, the Secret Service holding a person's
+> Wi-Fi secrets for the network agent, is superseded with REQ-SECRETS-28,
+> and so is REQ-NET-712, the Network Manager asking that agent for a
+> secret from the Secret Service.
+>
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md)
 > (accepted; the design of the study personalsecrets, following the
 > owner's orders D-20261224-0120-3, D-20261224-0120-4 and
@@ -251,9 +279,11 @@ Three facts shape the design:
    the bus, and finds the secret in none of it -- and finds the item's
    attribute, the control that it saw the traffic.
 
-10. **The network agent's interface (M21.31).** The desktop's network
-    agent (lane `wifi`) keeps a person's network secrets in the provider
-    through the standard API on the provider's socket, as point 2 says:
+10. **The network agent's interface (M21.31).** *(superseded 2026-12-31,
+    D-20261229-0227, by the item decision 0316 makes of a network secret:
+    the amendment at the head.)* The desktop's network agent (lane `wifi`)
+    keeps a person's network secrets in the provider through the standard
+    API on the provider's socket, as point 2 says:
     - `OpenSession("plain", "")` on `/org/freedesktop/secrets`;
     - to store: `CreateItem` on `/org/freedesktop/secrets/aliases/default`
       with the label the person reads, the attributes `xdg:schema` =

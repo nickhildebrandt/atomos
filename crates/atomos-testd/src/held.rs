@@ -999,7 +999,7 @@ pub(crate) mod tests {
             // Another unit's line that is no start: not said.
             r#"{"UNIT":"other.service","MESSAGE":"Reloaded other.service.","__MONOTONIC_TIMESTAMP":"419050000"}"#,
             r#"{"UNIT":"dev-zram0.swap","MESSAGE":"Deactivated swap /dev/zram0.","__MONOTONIC_TIMESTAMP":"419060000"}"#,
-            r#"{"UNIT":"NetworkManager-dispatcher.service","MESSAGE_ID":"7d4958e842da4a758f6c1cdc7b36dcc5","MESSAGE":"Starting NetworkManager-dispatcher.service...","__MONOTONIC_TIMESTAMP":"419100000"}"#,
+            r#"{"UNIT":"atomos-time.service","MESSAGE_ID":"7d4958e842da4a758f6c1cdc7b36dcc5","MESSAGE":"Starting atomos-time.service...","__MONOTONIC_TIMESTAMP":"419100000"}"#,
             r#"{"UNIT":"dev-zram0.swap","MESSAGE":[100,101,118],"__MONOTONIC_TIMESTAMP":"419101000"}"#,
             // A line of no unit, and one that is no JSON: not said.
             r#"{"MESSAGE":"Reloading."}"#,
@@ -1018,8 +1018,7 @@ pub(crate) mod tests {
             held.said(manager.units()),
             "since dev-zram0.swap was held, the manager said: \
              at 419.060 s, dev-zram0.swap: Deactivated swap /dev/zram0.; \
-             at 419.100 s, NetworkManager-dispatcher.service: Starting \
-             NetworkManager-dispatcher.service...; \
+             at 419.100 s, atomos-time.service: Starting atomos-time.service...; \
              at 419.101 s, dev-zram0.swap: dev; \
              at an unknown time, dev-zram0.swap: skipped; \
              at an unknown time, dev-zram0.swap: "
