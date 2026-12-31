@@ -116,6 +116,15 @@ impl Nid {
     /// The digest SHA-1, named where a certificate is read, never signed
     /// with.
     pub const SHA1: Nid = Nid(ffi::NID_sha1);
+    /// The digest SHA-256.
+    pub const SHA256: Nid = Nid(ffi::NID_sha256);
+    /// The digest SHA-384.
+    pub const SHA384: Nid = Nid(ffi::NID_sha384);
+    /// The digest SHA-512.
+    pub const SHA512: Nid = Nid(ffi::NID_sha512);
+    /// A certification request's attribute `extensionRequest` (PKCS 9, RFC
+    /// 2985 section 5.4.2): the extensions it asks its certificate to carry.
+    pub const EXT_REQ: Nid = Nid(ffi::NID_ext_req);
     /// A name's attribute `commonName` (CN).
     pub const COMMONNAME: Nid = Nid(ffi::NID_commonName);
     /// A name's attribute `countryName` (C), ISO 3166-1's two letters.
@@ -123,15 +132,15 @@ impl Nid {
     /// The certificate extension subjectKeyIdentifier.
     pub(crate) const SUBJECT_KEY_IDENTIFIER: Nid = Nid(ffi::NID_subject_key_identifier);
     /// The certificate extension keyUsage.
-    pub(crate) const KEY_USAGE: Nid = Nid(ffi::NID_key_usage);
+    pub const KEY_USAGE: Nid = Nid(ffi::NID_key_usage);
     /// The certificate extension subjectAltName.
-    pub(crate) const SUBJECT_ALT_NAME: Nid = Nid(ffi::NID_subject_alt_name);
+    pub const SUBJECT_ALT_NAME: Nid = Nid(ffi::NID_subject_alt_name);
     /// The certificate extension basicConstraints.
-    pub(crate) const BASIC_CONSTRAINTS: Nid = Nid(ffi::NID_basic_constraints);
+    pub const BASIC_CONSTRAINTS: Nid = Nid(ffi::NID_basic_constraints);
     /// The certificate extension authorityKeyIdentifier.
     pub(crate) const AUTHORITY_KEY_IDENTIFIER: Nid = Nid(ffi::NID_authority_key_identifier);
     /// The certificate extension extendedKeyUsage.
-    pub(crate) const EXT_KEY_USAGE: Nid = Nid(ffi::NID_ext_key_usage);
+    pub const EXT_KEY_USAGE: Nid = Nid(ffi::NID_ext_key_usage);
     /// The extended key usage's purpose of code signing, `id-kp-codeSigning`.
     pub const CODE_SIGN: Nid = Nid(ffi::NID_code_sign);
 }

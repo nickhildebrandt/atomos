@@ -265,13 +265,16 @@ impl SubjectAlternativeName {
         self
     }
 
-    /// Adds a uniform resource identifier.
+    /// Adds a uniform resource identifier; one holding a NUL or a byte past
+    /// 0x7F, which no `IA5String` holds, is refused as the extension is
+    /// built.
     pub fn uri(&mut self, uri: &str) -> &mut SubjectAlternativeName {
         self.entries.push(Entry::Uri(uri.to_owned()));
         self
     }
 
-    /// Adds a DNS name.
+    /// Adds a DNS name; one holding a NUL or a byte past 0x7F, which no
+    /// `IA5String` holds, is refused as the extension is built.
     pub fn dns(&mut self, dns: &str) -> &mut SubjectAlternativeName {
         self.entries.push(Entry::Dns(dns.to_owned()));
         self
@@ -289,8 +292,9 @@ impl SubjectAlternativeName {
     ///
     /// # Errors
     ///
-    /// An error where an address is no address, and OpenSSL's where it
-    /// cannot make the extension.
+    /// An error where an address is no address, where a DNS name or a URI
+    /// holds a NUL or a byte past 0x7F (RFC 5280, 4.2.1.6), and OpenSSL's
+    /// where it cannot make the extension.
     #[doc(alias = "GENERAL_NAME_new")]
     #[doc(alias = "X509V3_EXT_i2d")]
     pub fn build(&self) -> Result<X509Extension, ErrorStack> {
