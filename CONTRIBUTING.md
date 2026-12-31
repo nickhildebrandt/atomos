@@ -2548,7 +2548,7 @@ can test.
 | `atomos-jpeg` | The one JPEG decoder (decisions 0247 and 0254, C-TECHNOLOGIES-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks |
 | `atomos-pdf-image` | The image filters of PDF on atomos's codecs (decision 0254): `DCTDecode`, `JPXDecode`, `JBIG2Decode` and `CCITTFaxDecode` read with their parameters, the syntax's one codec of an image, made for one image and the size it is drawn at, each decode budgeted and fuelled |
 | `atomos-pdf-interpret` | The PDF engine's interpreter (decision 0254), adopted from hayro-interpret: a page's content streams, forms, Type 3 glyphs, patterns and annotation appearances interpreted once into atomos-paint's display list, each item with the bytes of the operator that made it and its marked content, colours in their source spaces, Type 4 functions run with a bounded stack and fuel, every cache an entry of the document's store, and every construct not drawn as written said as a finding with its page and its bytes |
-| `atomos-pdf-write` | The one PDF writer (decision 0254): a revision overlay over an opened document, incremental updates that keep every byte of the original and never reuse an object number, every save proven by a fresh read, the clean copy, page operations, new documents of image pages, every object written checked against the Arlington PDF Model |
+| `atomos-pdf-write` | The one PDF writer (decision 0254): a revision overlay over an opened document, incremental updates that keep every byte of the original and never reuse an object number, every save proven by a fresh read, the clean copy, page operations, new documents of image pages and of text for paper, every object written checked against the Arlington PDF Model |
 | `atomos-lease-names` | The names of the addresses DHCP hands out (decision 0076): one program whose leases come from Kea's files today and the Network Manager's model later, each held to what a lease may be named by a pure policy over each network's file of names, and told to the resolver over its control socket by atomos's own client, everything again once the resolver read its configuration again |
 | `atomos-lease-names-definition` | What a network's leases may be named (decision 0076), as the build writes it and the lease names' program reads it: each network's file of names, where it lies, its one writer and its one reader -- data and a pure reader, none of the program and no call to the kernel |
 | `atomos-unbound-reload` | Unbound's reload as its unit runs it (decision 0313): the resolver told over its control socket, by atomos's own client, to read its configuration again, and the reload done only once the resolver answers again with the configuration read, in place of Debian's unbound-control on every image that runs Unbound |
@@ -12830,6 +12830,17 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     `awaiting` row that is done, dropped or no row of the roadmap. The pictures'
     words go to Vale with the pages the build generates, and the pictures'
     sheet, `theme/pictures.css`, styles the pictures alone.
+- **A card is one text in the code** (roadmap M18.28): a page that holds no
+  secret and is kept on paper where no machine answers to serve the
+  manual, the cold-start card, is a constant of `atomos_status::card`. The
+  page that explains it shows it with the line `{{#card <name>}}` under a
+  heading of the second level, read as a diagram's directive is, and the
+  build draws the card in there; its paper is made from the same text, so
+  the two cannot differ. An entry the card says is not built yet is marked
+  so on it, with the roadmap's row where one carries it. *What fails the
+  build:* a name that is no card, and a card whose row is no row of the
+  roadmap, dropped, changed or done. Each card's text goes to Vale with the
+  pages the build generates.
 - **The same sources give the same manual**, to the byte and the mode,
   wherever they are.
 - **A build empties only what is its own**: `--into` is read from the

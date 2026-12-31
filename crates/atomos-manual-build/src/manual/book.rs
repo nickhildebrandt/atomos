@@ -16,7 +16,7 @@ use mdbook_preprocessor::{Preprocessor, PreprocessorContext};
 use serde::de::IgnoredAny;
 
 use super::{
-    Error, commands, configuration, diagrams, directives, pages, pictures, read, structure,
+    Error, cards, commands, configuration, diagrams, directives, pages, pictures, read, structure,
     terminology, terms, transcripts, warned, write,
 };
 
@@ -50,10 +50,10 @@ struct Found {
     pictures: BTreeMap<String, pictures::Picture>,
 }
 
-/// atomos's preprocessor: every page's diagrams and pictures drawn in, its
-/// front matter read, held to its type's shape and taken out; the generated
-/// reference put in; and every page's transcripts, the generated pages'
-/// too, shown as the terminal showed them.
+/// atomos's preprocessor: every page's diagrams, pictures and cards drawn
+/// in, its front matter read, held to its type's shape and taken out; the
+/// generated reference put in; and every page's transcripts, the generated
+/// pages' too, shown as the terminal showed them.
 struct Atomos {
     /// The manual's root, where `listings/`, `diagrams/`, the pictures'
     /// list and the terminology are.
@@ -121,6 +121,9 @@ impl Preprocessor for Atomos {
             let (figured, faults) =
                 pictures::inline(&source, &chapter.content, &pictures, &mut shown);
             chapter.content = figured;
+            found.faults.extend(faults);
+            let (carded, faults) = cards::inline(&source, &chapter.content, &rows);
+            chapter.content = carded;
             found.faults.extend(faults);
             // What the page of releases says once, held where a page names
             // it (crate::site::checking).
