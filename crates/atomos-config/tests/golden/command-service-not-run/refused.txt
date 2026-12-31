@@ -1,0 +1,4 @@
+ws.atomos.yaml:7:3: desktop.applications: files_example brings the command pack, which asks atomos-example, a service this image does not run: it could only fail
+  expected: an image that runs atomos-example, or one whose desktop does not take files_example
+  found:    files_example, and no atomos-example
+  turn on what runs atomos-example on this machine, or choose the applications without files_example

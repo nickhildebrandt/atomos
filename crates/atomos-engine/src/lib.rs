@@ -15,6 +15,7 @@ pub mod base;
 pub mod bootstrap;
 pub mod build;
 pub mod carried;
+mod commands;
 pub mod containers;
 pub mod contamination;
 pub mod content;

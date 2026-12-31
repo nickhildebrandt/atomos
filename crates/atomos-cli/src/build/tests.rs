@@ -385,7 +385,8 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
         ..crate::program::Where::default()
     };
     let registry = atomos_modules::registry().expect("the modules");
-    let mut read = super::shipped_programs(config, &registry, &asked).expect("read");
+    let mut read =
+        super::shipped_programs((config, "gw.atomos.yaml"), &registry, &asked).expect("read");
     let bytes = std::fs::read(&program).expect("a program");
     assert!(
         read.values().all(|read| *read == bytes),
@@ -694,7 +695,8 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
         ..crate::program::Where::default()
     };
     let registry = atomos_modules::registry().expect("the modules");
-    let error = super::shipped_programs(&pooled, &registry, &asked).expect_err("missing");
+    let error = super::shipped_programs((&pooled, "gw.atomos.yaml"), &registry, &asked)
+        .expect_err("missing");
     let said = atomos_error::said(error.as_ref());
     assert!(
         said.starts_with(&format!("atomos-pools is not in {}, ", missing.display())),
