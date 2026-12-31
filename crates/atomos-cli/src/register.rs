@@ -82,7 +82,7 @@ use anyhow::{Context as _, Error};
 use atomos_cryptography::identity::Public as SeedKeys;
 use atomos_ledger::key::{self, Composite, Verifier};
 use atomos_output::{Output, Summary};
-use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed};
+use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Rights, Role, Signed};
 use atomos_register::brake::{Alarm, Over};
 use atomos_register::checkpoint::origin;
 use atomos_register::identity::{Id, Subject};
@@ -371,11 +371,11 @@ fn unseeded(project: &Path) -> Result<(), Error> {
 /// # Errors
 ///
 /// As [`read`] and [`unseeded`].
-fn to_write(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error> {
+fn to_write(project: &Path, read: &Project, output: &Output) -> Result<Option<kept::Read>, Error> {
     if seeded(project)? == Seeded::Unbegun {
         unseeded(project)?;
     }
-    self::read(project, read)
+    self::read(project, read, output)
 }
 
 /// That the register of the project whose file is `project` takes an act
@@ -389,9 +389,9 @@ fn to_write(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error>
 /// # Errors
 ///
 /// A project's file that does not read, and as [`to_write`].
-pub(crate) fn writable(project: &Path) -> Result<(), Error> {
+pub(crate) fn writable(project: &Path, output: &Output) -> Result<(), Error> {
     let read = Project::read(project)?;
-    to_write(project, &read).map(|_| ())
+    to_write(project, &read, output).map(|_| ())
 }
 
 /// What of a register the project's vault proves begun is not there.
@@ -694,6 +694,7 @@ fn writer(
     output: &Output,
 ) -> Result<(Kept<Composite>, atomos_secret::Key), Error> {
     let (mut kept, seed) = opened(guard, read, key, output)?;
+    said_unknown(kept.read(), output);
     finished(guard.project(), read, (&mut kept, false), output)?;
     Ok((kept, seed))
 }
@@ -713,8 +714,10 @@ fn writer(
 /// [`Lost`], a vault that does not read, a verifier that does not read, a
 /// log whose head the verifier did not sign, or an entry the register's
 /// rule refuses: a register that does not read is never taken for one that
-/// restricts nothing.
-fn read(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error> {
+/// restricts nothing. A right one of its grants names that this version
+/// does not know refuses nothing: it is said on `output`
+/// ([`said_unknown`]).
+fn read(project: &Path, read: &Project, output: &Output) -> Result<Option<kept::Read>, Error> {
     let root = directory(project);
     let seeded = seeded(project)?;
     let lost = |missing| Lost::of(project, &read.name, missing);
@@ -740,9 +743,32 @@ fn read(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error> {
         .with_context(|| format!("{} is no verifier key", file.display()))?;
     match kept::read(&root, &read.name, &[verifier]) {
         Err(kept::Error::Absent { .. }) if seeded != Seeded::Unbegun => absent(Missing::Log),
-        known => known
-            .map(Some)
-            .with_context(|| format!("reading the register in {}", root.display())),
+        known => {
+            let known =
+                known.with_context(|| format!("reading the register in {}", root.display()))?;
+            said_unknown(&known, output);
+            Ok(Some(known))
+        }
+    }
+}
+
+/// Each right the grants of the register `known` name that this version
+/// does not know, said once a run, whichever command reads the register
+/// and however often: held nowhere here, the rest of the register read,
+/// and never a refusal (decision 0379 item 3 as the coordinator ruled on
+/// finding unknownright-1, 2026-12-29).
+fn said_unknown(known: &kept::Read, output: &Output) {
+    for unknown in &known.unknown {
+        output.finding_once(
+            &atomos_config::warnings::REGISTER_RIGHT_UNKNOWN,
+            &format!(
+                "this version does not know the right `{}` granted to {} at entry {}; it gives \
+                 nothing here",
+                unknown.right,
+                unknown.key.fingerprint(),
+                unknown.index
+            ),
+        );
     }
 }
 
@@ -787,7 +813,7 @@ fn founding(
         seeded: seeded_of(project, read, public)?,
         key: public.clone(),
         expires: owner.expires,
-        rights: Grants::full(),
+        rights: Grants::full().into(),
     };
     let mut founding = vec![act(&read.name, Kind::Grant, about, body)?];
     if let Some(recovery) = &read.recovery {
@@ -1105,7 +1131,7 @@ pub(crate) fn admit(
     let admission = admission(machine, &read, admitting)?;
     let about = Id::of(&read.name, admitting.subject, &admission.identity);
     // Read before anything is asked: a register lost refuses the act there.
-    let known = to_write(project, &read)?;
+    let known = to_write(project, &read, output)?;
     let act = Act {
         project: read.name.clone(),
         kind: Kind::Admit,
@@ -1138,7 +1164,7 @@ pub(crate) fn decide(
     output: &Output,
 ) -> Result<(), Error> {
     let read = Project::without_plane(project)?;
-    let register = to_write(project, &read)?;
+    let register = to_write(project, &read, output)?;
     let (known, about, held) = register
         .as_ref()
         .and_then(|known| {
@@ -1368,9 +1394,10 @@ fn said_alarms(alarms: &[Alarm], output: &Output) {
 ///
 /// A project's file that does not read, a register that does not read,
 /// and [`Lost`].
-pub(crate) fn held(project: &Path) -> Result<kept::Read, Error> {
+pub(crate) fn held(project: &Path, output: &Output) -> Result<kept::Read, Error> {
     let project_read = Project::read(project)?;
-    Ok(read(project, &project_read)?.unwrap_or_else(|| kept::Read::empty(&project_read.name)))
+    let known = read(project, &project_read, output)?;
+    Ok(known.unwrap_or_else(|| kept::Read::empty(&project_read.name)))
 }
 
 /// That the register of the project whose file is `project`, named
@@ -1387,7 +1414,7 @@ pub(crate) fn held(project: &Path) -> Result<kept::Read, Error> {
 /// to be wiped or revoked.
 pub(crate) fn pushable(project: &Path, machine: &str, output: &Output) -> Result<(), Error> {
     let read = Project::read(project)?;
-    let Some(known) = self::read(project, &read)? else {
+    let Some(known) = self::read(project, &read, output)? else {
         if seeded(project)? == Seeded::Unbegun && !there(&directory(project))? {
             output.note(NO_REGISTER_YET);
         }
@@ -1433,9 +1460,44 @@ fn unremoved<'a>(register: &'a Register, key: &PublicKey) -> Option<&'a Administ
 /// # Errors
 ///
 /// A register that does not read.
-pub(crate) fn lags(project: &Path, old: &PublicKey) -> Result<bool, Error> {
+pub(crate) fn lags(project: &Path, old: &PublicKey, output: &Output) -> Result<bool, Error> {
     let read = Project::read(project)?;
-    Ok(self::read(project, &read)?.is_some_and(|known| unremoved(&known.register, old).is_some()))
+    let known = self::read(project, &read, output)?;
+    Ok(known.is_some_and(|known| unremoved(&known.register, old).is_some()))
+}
+
+/// That the register of the project whose file is `project` -- where it
+/// keeps one -- takes the renewal of each of `keys` it lists: none holds a
+/// right this version does not know, which the renewal, of the same
+/// rights, would write ([`kept::Error::Unknown`]). What `atomos key rotate
+/// administrator` asks before it writes anything, so that a renewal the
+/// register refuses leaves the project's file, the key and the vault as
+/// they were.
+///
+/// # Errors
+///
+/// A register that does not read, and a key it lists holding a right this
+/// version does not know.
+pub(crate) fn renewable(project: &Path, keys: &[PublicKey], output: &Output) -> Result<(), Error> {
+    let read = Project::read(project)?;
+    let Some(known) = self::read(project, &read, output)? else {
+        return Ok(());
+    };
+    for key in keys {
+        let unknown = unremoved(&known.register, key)
+            .and_then(|administrator| administrator.rights.unknown().next());
+        if let Some(right) = unknown {
+            return Err(Error::from(kept::Error::Unknown {
+                right: right.clone(),
+            })
+            .context(format!(
+                "the renewal of {} in the register of {}, and nothing was written",
+                key.fingerprint(),
+                read.name
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// The renewal of the administrator's key `old` to `new` logged in the
@@ -1465,7 +1527,7 @@ pub(crate) fn renewed(
 ) -> Result<(), Error> {
     let project = &guard.project().to_owned();
     let (old_public, new_public) = (old.public()?, new.public()?);
-    if !lags(project, &old_public)? {
+    if !lags(project, &old_public, output)? {
         return Ok(());
     }
     let read = Project::read(project)?;
@@ -1602,7 +1664,7 @@ fn pending(
 ) -> Result<Option<Pending>, Error> {
     let project = &guard.project().to_owned();
     let read = Project::read(project)?;
-    if self::read(project, &read)?.is_none() {
+    if self::read(project, &read, output)?.is_none() {
         return Ok(None);
     }
     let limits = crate::brake::project_limits(project)?;
@@ -1672,14 +1734,16 @@ pub(crate) fn listing(
                         key: public.clone(),
                         seeded: seeded_of(&project, read, public)?,
                         expires,
-                        rights: rights.clone(),
+                        rights: rights.clone().into(),
                     },
                 )),
                 None => None,
             },
+            // The rights compared as written: a right this version does not
+            // know, which the file cannot say, is one the scope takes away.
             Change::Scope(public, rights) => unremoved(register, public)
-                .filter(|administrator| administrator.rights != *rights)
-                .map(|_| (Kind::Scope, Body::Scope(rights.clone()))),
+                .filter(|administrator| administrator.rights != Rights::from(rights.clone()))
+                .map(|_| (Kind::Scope, Body::Scope(rights.clone().into()))),
             Change::Removal(public) => {
                 unremoved(register, public).map(|_| (Kind::Removal, Body::Bare))
             }
@@ -1753,7 +1817,7 @@ fn says(project: &Path, read: &Project, register: &Register, act: &Act) -> bool 
                     && read
                         .read
                         .appointment(&display, entry)
-                        .is_ok_and(|appointment| appointment.rights == *rights)
+                        .is_ok_and(|appointment| Rights::from(appointment.rights) == *rights)
             })
         }
         (Kind::Removal, Body::Bare) => !entries.iter().any(names),
@@ -2025,7 +2089,7 @@ mod tests {
         drop(guard);
         for refused in [
             super::pushable(&file, "gw", &Output::new(false)).expect_err("lost"),
-            super::held(&file).expect_err("lost"),
+            super::held(&file, &Output::kept(false).0).expect_err("lost"),
         ] {
             let lost = refused.downcast_ref::<Lost>().expect("lost");
             assert_eq!(lost.missing, Missing::Directory);
@@ -2142,7 +2206,7 @@ mod tests {
             std::os::unix::fs::symlink(&place, &place).expect("a loop");
             for refused in [
                 super::pushable(&file, "gw", &Output::new(false)).expect_err("refused"),
-                super::held(&file).expect_err("refused"),
+                super::held(&file, &Output::kept(false).0).expect_err("refused"),
             ] {
                 let text = atomos_error::said(refused.as_ref());
                 assert!(
@@ -2210,5 +2274,73 @@ mod tests {
             // Nothing there: nothing to take away.
             taken_away_if_still(&file, &opened).expect("nothing to take away");
         }
+    }
+
+    /// Verifies: decision 0379. Technique: partition. Oracle: specification.
+    ///
+    /// Each right a register's grants name that this version does not know
+    /// is said once a run, by its words, the key and the entry, at the
+    /// warning level, however often the register is read: none where it
+    /// names none.
+    #[test]
+    fn each_right_this_version_does_not_know_is_said_once_a_run() {
+        use atomos_register::act::{Act, ActId, Body, Kind, Person};
+        use atomos_register::identity::{Id, Subject};
+        use atomos_register::kept::{Read, UnknownGrant};
+        use atomos_vault::administrator::rights::Grants;
+
+        let key = PrivateKey::generate().expect("a key");
+        let public = key.public().expect("public");
+        let act = Act {
+            project: "office".to_owned(),
+            kind: Kind::Grant,
+            id: ActId([3; 32]),
+            subject: Subject::Administrator,
+            about: Id([4; 32]),
+            body: Body::Grant {
+                person: Person([5; 16]),
+                key: public.clone(),
+                seeded: atomos_vault::administrator::seed::Seed::generate()
+                    .expect("a seed")
+                    .identity()
+                    .and_then(|identity| identity.public())
+                    .expect("its keys"),
+                expires: atomos_vault::administrator::Day::at(4_102_444_800),
+                rights: Grants::full().into(),
+            },
+        };
+        let text = act.signed(&key).expect("signed").text().replacen(
+            "right full\n",
+            "right audit\nright administer images laptops\n",
+            1,
+        );
+        let read = atomos_register::act::read(text.as_bytes()).expect("it reads");
+        let rights = read.act().body.rights().expect("rights");
+        let (output, kept) = Output::kept(false);
+        let mut register = Read::empty("office");
+        super::said_unknown(&register, &output);
+        assert_eq!(kept.status(), "");
+        register.unknown = rights
+            .unknown()
+            .map(|right| UnknownGrant {
+                index: 7,
+                act: read.act().id,
+                key: public.clone(),
+                right: right.clone(),
+            })
+            .collect();
+        super::said_unknown(&register, &output);
+        super::said_unknown(&register, &output);
+        let fingerprint = public.fingerprint();
+        assert_eq!(
+            kept.status(),
+            format!(
+                "warning[register-right-unknown]: this version does not know the right `audit` \
+                 granted to {fingerprint} at entry 7; it gives nothing here\n\
+                 warning[register-right-unknown]: this version does not know the right \
+                 `administer images laptops` granted to {fingerprint} at entry 7; it gives \
+                 nothing here\n"
+            )
+        );
     }
 }
