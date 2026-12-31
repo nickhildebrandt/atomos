@@ -394,12 +394,15 @@ impl KalmanClockController {
         // a second, independent operator agrees with it (decision 0207):
         // where the operators selected are fewer than two, the selection is
         // made again without such sources.
-        if self.vouched_alone(&selection) {
+        if self.vouched_alone(&selection.agreeing) {
             candidates.retain(|snapshot| !self.lapsed(snapshot));
             selection = select::select(self.synchronisation, &self.algorithm, &candidates);
         }
         // No agreement: none of them is used now, and the clock is left.
-        let Some(combined) = combine(&selection, &self.algorithm) else {
+        // The time is the steering sources' alone: one that only vouches
+        // for it, its centre outside the span, never pulls it out, however
+        // small its uncertainty (decision 0207, amended 2026-12-31).
+        let Some(combined) = combine(&selection.steering, &self.algorithm) else {
             return StateUpdate {
                 time_snapshot: Some(self.timedata),
                 used_sources: Some(Vec::new()),
@@ -418,8 +421,8 @@ impl KalmanClockController {
         // slew runs, an estimate one is part of would undo the slew's
         // frequency at every reading, so it leaves the frequency as it is.
         // A slew lasts eight seconds at least (`slew_minimum_duration`).
-        let steers =
-            self.desired_frequency == 0.0 || !selection.iter().any(|chosen| chosen.starting);
+        let steers = self.desired_frequency == 0.0
+            || !selection.steering.iter().any(|chosen| chosen.starting);
         let mut update = if !self.set && beyond {
             // Not set since the boot: the whole offset is stepped, however
             // small, so that the clock first reported synchronised is right
@@ -483,7 +486,17 @@ impl KalmanClockController {
         let leap = announced(combined.leap_indicator, now);
         update.clock.push(ClockAction::Leap(leap));
         self.timedata.leap_indicator = leap;
-        update.used_sources = Some(combined.sources);
+        // The sources that give the time, the most certain first, and
+        // after them those that only vouch for it: every one that agrees.
+        let mut used = combined.sources;
+        let vouching: Vec<SourceId> = selection
+            .agreeing
+            .iter()
+            .map(|snapshot| snapshot.index)
+            .filter(|index| !used.contains(index))
+            .collect();
+        used.extend(vouching);
+        update.used_sources = Some(used);
         update.time_snapshot = Some(self.timedata);
         update
     }
@@ -699,6 +712,47 @@ pub(super) mod tests {
         let timedata = controller.timedata();
         assert!((timedata.accumulated_steps.to_seconds() - step.to_seconds()).abs() < 1e-6);
         assert_eq!(timedata.leap_indicator, NtpLeapIndicator::NoWarning);
+    }
+
+    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: scenario. Oracle: specification.
+    #[test]
+    fn two_first_answers_of_unequal_width_18_microseconds_apart_step_the_clock_in_either_order() {
+        // The year-before run of 2026-12-31: netnod's narrow answer and
+        // PTB's wide one, whose centre lies outside netnod's interval,
+        // handed over 18 microseconds apart. The second steps the clock to
+        // netnod's time whichever came first; PTB only vouches for it.
+        let heard = |id: u32, centre: f64, uncertainty: f64, delay: f64, after: f64| {
+            let mut inner = snapshot(SourceId(id), server(id), centre, uncertainty);
+            inner.delay = delay;
+            let at = now() + NtpDuration::from_seconds(after);
+            inner.state.time = at;
+            inner.last_update = at;
+            KalmanSourceMessage { inner }
+        };
+        let netnod = |id, after| heard(id, 3_434_082.929_518, 0.000_301, 0.000_602, after);
+        let ptb = |id, after| heard(id, 3_434_082.928_224, 0.001_714, 0.003_427, after);
+        for (order, first, second, narrow) in [
+            ("netnod first", netnod(1, 0.0), ptb(2, 0.000_018), 1),
+            ("PTB first", ptb(1, 0.0), netnod(2, 0.000_018), 2),
+        ] {
+            let mut controller = controller(0.0);
+            let alone = controller.source_message(first.inner.index, first, now());
+            assert_eq!(alone.clock, [], "{order}");
+            let both = controller.source_message(second.inner.index, second, now());
+            let Some(ClockAction::Step(step)) = both.clock.first() else {
+                panic!("{order}: a step: {:?}", both.clock);
+            };
+            assert!(
+                (step.to_seconds() - 3_434_082.929_518).abs() < 1e-6,
+                "{order}: {step:?}"
+            );
+            let wide = 3 - narrow;
+            assert_eq!(
+                both.used_sources,
+                Some(vec![SourceId(narrow), SourceId(wide)]),
+                "{order}"
+            );
+        }
     }
 
     /// Verifies: REQ-TIME-15. Technique: fault-injection, state-transition. Oracle: specification.

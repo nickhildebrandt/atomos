@@ -8,7 +8,10 @@ changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
 uncertainty and the moment of the estimates (item 6's third and fourth,
 the builder's; M5.197); amended 2026-12-29, the hypervisor's clock
 taken from its first reading wherever nothing waits for it (item 4's
-last paragraph, the builder's; roadmap M0.621, measurement 0522) ·
+last paragraph, the builder's; roadmap M0.621, measurement 0522);
+amended 2026-12-31, an operator whose interval holds every centre in the
+span agrees without giving the time (item 4's selection; the
+coordinator's, recorded in decision 0207) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -90,10 +93,15 @@ take, and `ci/adopted/ntp-proto.units` records those units.
    does; an operator whose servers do not meet counts as wrong. Over the
    operators' intervals the selection is RFC 5905 section 11.2.1's, after
    Marzullo: allowing for `f` wrong operators of `m` while `2f < m`, the
-   lowest and highest points where `m - f` intervals overlap, with no more
-   than `f` centres outside. The operators whose centre lies in that span
-   survive with all their servers, and the clock is set only where they
-   are a strict majority of the operators and at least
+   lowest and highest points where `m - f` intervals overlap, with at
+   least one centre inside and no more than `f` centres outside -- a
+   centre outside counting only where its interval does not hold every
+   centre inside. The operators whose centre lies in that span survive
+   with all their servers and give the time; one whose centre lies
+   outside but whose interval holds every centre inside agrees without
+   giving it -- it counts below and is no part of the combination
+   (amended 2026-12-31). The clock is set only where the operators that
+   agree are a strict majority of the operators and at least
    `Synchronisation::agreeing_operators` known ones -- two by default --
    and `Synchronisation::agreeing_unattributed` servers of none known (two
    where only such servers are written, one where only one is, else
@@ -270,8 +278,10 @@ take, and `ci/adopted/ntp-proto.units` records those units.
 - What a server must have is written once: the serve slice adds its key
   set, its cookies and its key exchange server, not a second packet
   writer.
-- A tie between two stretches of agreement, and two agreeing operators
-  whose centres lie outside each other's intervals, set nothing. A clock
+- A tie between two stretches of agreement, and two operators whose
+  centres lie outside each other's intervals, set nothing; two of unequal
+  width, the narrow centre inside the wide interval, agree, the narrow
+  one giving the time (amended 2026-12-31). A clock
   left alone a while is the lesser harm, and three operators by default
   (decision 0207) make the case rare.
 

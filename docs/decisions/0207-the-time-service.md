@@ -88,6 +88,14 @@ hour is only the moment it asks. A refused key exchange of an unset clock
 whose floor lies past the image's date names the record and the way back.
 Written in *The hour held*, *The cap* and *A synchronising process taken
 over*. ·
+**Amended 2026-12-31** (the coordinator, 2026-12-31, after the
+year-before clock test of the block timefirstanswer waited 16.5 s with
+two operators' overlapping answers in hand): **an operator whose interval
+holds every centre in the agreed span agrees, and only those whose centre
+lies in it give the time** -- RFC 5905's count of centres outside counted
+the wide one of two honest operators against the span wherever its
+centre fell outside the narrow one's whole interval. Written in
+*Agreement is counted per operator*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -270,6 +278,23 @@ known operators or more, one where it names one. On a virtual machine the
 hypervisor's clock alone is enough -- the host holds the guest's clock in
 its hands anyway -- and is still outvoted by a majority of operators that
 agree elsewhere.
+
+(*Amended 2026-12-31*, the coordinator.) An operator whose centre lies
+outside the span RFC 5905's select finds, but whose interval holds every
+centre inside it, **agrees without giving the time**: it is no centre
+counted against the span, it counts for the majority and the quorum, and
+it is no part of the combination, so that it never pulls the time out of
+the span -- not where its uncertainty is the smaller one, as an attacker
+on its path makes it by drawing out the round trip alone. A span holds
+one centre at least: two operators that only touch, or meet beside both
+their centres, still set nothing. What it admits is bounded as before:
+one lying operator beside an honest one moves the time at most to the
+honest interval's edge, which a wide liar with its centre there reached
+already; an interval wider on a side than `maximum_source_uncertainty`,
+0.25 s, neither counts nor vouches. Before, two honest operators of
+unequal width -- the first answers of a boot, measured together --
+waited for a later answer whose centre happened to fall inside the
+narrow interval: 16.5 s in the year-before test of 2026-12-31.
 
 An operator is the **registrable domain** a server is named in: its public
 suffix and one label more, by the Public Suffix List as Debian's
