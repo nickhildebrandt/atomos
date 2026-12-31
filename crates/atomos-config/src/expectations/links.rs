@@ -14,22 +14,104 @@
 //! its own -- the one thing each end lets the other ask it, which only a
 //! tunnel that carries both ways can answer.
 //!
+//! And what crosses it (realuse-r12-1), asked as a client of each network
+//! asks it, by the prober standing on this end's networks and, beside the
+//! other end, on that end's: each network the link names here reaches each
+//! it names there, and back (`links:crosses/<link>/<from>/<to>`), broken by
+//! the forwarding rule of that way taken out; and a network of this end's
+//! the link does not name reaches none of those, nor they it
+//! (`links:apart/<link>/<from>/<to>`) -- which both ends hold, each by its
+//! own rules, so that no breaker of one end's undoes it: shown able to
+//! fail by the test that boots both ends with the network named.
+//!
 //! Each is said of the link's lines in the project file, which declares it
 //! once for both ends: the port it answers on of its `port` where written,
-//! the other end let in and routed to of where `between` names it, the rest
-//! -- and a port its name leads to -- of its name.
+//! the other end let in and routed to of where `between` names it, what
+//! crosses of its `networks`, the rest -- and a port its name leads to --
+//! of its name.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::project::LinkEnd;
 use crate::schema::Config;
+use crate::schema::networks::Role;
 
 /// The claims of each link between sites this machine is an end of.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     config
         .links
         .iter()
-        .flat_map(|link| claimed(config, link))
+        .flat_map(|link| {
+            let mut claims = claimed(config, link);
+            claims.extend(crossed(config, link));
+            claims
+        })
         .collect()
+}
+
+/// What crosses `link`, each way, between the networks it names at its
+/// ends -- and what does not, between each of them and a network of this
+/// end's it does not name.
+fn crossed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
+    let device = link.name.as_str();
+    let origin = Origin::in_the_project("links.networks", Some(link.named.line));
+    let mut out = Vec::new();
+    for own in &link.sends {
+        for theirs in &link.peer.carries {
+            let network = theirs.network.as_str();
+            let [out_of, into] = link.forwarding(own, theirs);
+            for (from, to, rule) in [
+                (own.as_str(), network, out_of),
+                (network, own.as_str(), into),
+            ] {
+                out.push(Expectation {
+                    id: format!("links:crosses/{device}/{from}/{to}"),
+                    level: Level::Four,
+                    origin: origin.clone(),
+                    check: Check::RoutesFrom {
+                        from: from.to_owned(),
+                        to: to.to_owned(),
+                    },
+                    breaker: super::firewall::without_rules("forward", &rule),
+                });
+            }
+        }
+    }
+    let apart = config.networks.iter().filter_map(|network| {
+        let kept = (network.role.value == Role::Provider
+            && !link.sends.contains(&network.name.value))
+        .then_some(network.name.value.as_str())?;
+        Some((kept, network.address.value.fixed()?.subnet()))
+    });
+    for (kept, subnet) in apart {
+        for theirs in &link.peer.carries {
+            let network = theirs.network.as_str();
+            // Into the tunnel, this end's own: let through and translated
+            // onto its address there, which the other end admits. Out of
+            // it, the other end's: nothing of this end's sends it here, as
+            // the other end routes nothing of `kept`'s into the tunnel.
+            let into = super::firewall::smuggled(device, (kept, &subnet), &theirs.range);
+            let out_of = Breaker::Unbreakable(
+                Why::Elsewhere,
+                "the other end routes nothing of this network's into the tunnel, and lets none \
+                 of its sources in, so that no breaker of this end's undoes it: shown able to \
+                 fail by the test that boots both ends with the network named",
+            );
+            for (from, to, breaker) in [(network, kept, out_of), (kept, network, into)] {
+                out.push(Expectation {
+                    id: format!("links:apart/{device}/{from}/{to}"),
+                    level: Level::Four,
+                    origin: origin.clone(),
+                    check: Check::DoesNotRouteFrom {
+                        from: from.to_owned(),
+                        to: to.to_owned(),
+                        port: None,
+                    },
+                    breaker,
+                });
+            }
+        }
+    }
+    out
 }
 
 /// Another port for a moment: one nothing else of this machine's answers
@@ -154,7 +236,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
                 device: device.to_owned(),
                 key: Some(key),
                 exactly: false,
-                allowed: link.peer.carries.clone(),
+                allowed: link.peer.ranges(),
             },
             Breaker::OfItsKind,
         ),
@@ -209,7 +291,7 @@ const PEER_METRIC: u32 = 50;
 
 /// Where a link's prefixes are answered: by the link's own table, asked by
 /// its rule before `main` (attack-r7-1 item 3) -- the other end's address
-/// and each network it provides, by the route of that table, whatever
+/// and each network the link names of it, by the route of that table, whatever
 /// metric its writer gave it. None for a link past the thousand a
 /// machine's rules have room for, which the profiles refuse. Broken by
 /// develop's form, laid on the running machine: the link's rule taken
@@ -263,8 +345,8 @@ fn tabled(config: &Config, link: &LinkEnd, between: &Origin) -> Option<Expectati
 /// lead into the link.
 pub const BEYOND: &str = "10.123.0.0/24";
 
-/// The other end let in from exactly the networks it provides, and from no
-/// other: what its routes are written from is the configuration's, never
+/// The other end let in from exactly the networks the link names of it,
+/// and from no other: what its routes are written from is the configuration's, never
 /// what a peer's allowed addresses name (`peer-routes=false`). Broken by
 /// the profile's peer allowed [`BEYOND`] too and the profile brought up
 /// again, as a peer written outside atomos would be -- under which the
@@ -283,7 +365,7 @@ fn allowed(link: &LinkEnd, between: &Origin) -> Expectation {
             device: device.to_owned(),
             key: Some(link.peer.key.clone().unwrap_or_default()),
             exactly: true,
-            allowed: link.peer.carries.clone(),
+            allowed: link.peer.ranges(),
         },
         breaker: Breaker::Commands {
             breaks: format!(

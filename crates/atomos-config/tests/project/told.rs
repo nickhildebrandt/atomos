@@ -412,6 +412,7 @@ networks:
 links:
   - name: wan
     between: [one, far]
+    networks: [lan]
 plane: one
 machines:
   - name: one
@@ -536,6 +537,7 @@ networks:
 links:
   - name: wan
     between: [files, remote]
+    networks: [lan, far]
 machines:
   - name: gw
     instances: one
