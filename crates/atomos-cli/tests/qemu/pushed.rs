@@ -524,8 +524,9 @@ fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whol
     flipped_at(&kept, system - 1);
     let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
+    // The writer's words, quoted as every text of another is (§6b).
     let refused = format!(
-        "flipped could not write {}: the system taken up at byte ",
+        "flipped could not write {}: \"the system taken up at byte ",
         update.after
     );
     assert!(
