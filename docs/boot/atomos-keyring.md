@@ -218,11 +218,17 @@ That is a named debt against Q-343 and Q-489, no exception: it landed
 because it took the root's own key off the machines, and roadmap M4.207
 removes it, the key born in the machine's TPM and issued against its
 attestation, once blocks 04-hostkeytpm1 and 47-attestation have landed.
-Until then nothing new uses a vault-held intermediate: the time server's
-NTS key exchange is its one user, and the test
-`every_example_machine_s_vault_holds_intermediates_for_nts_alone_and_never_the_root`
-holds that list. The issuing stays the keyring's where the site authority
-issues on the project's plane (roadmap M18.7): the machine's own services
+Until then nothing new uses a vault-held intermediate: its users are the
+time server's NTS key exchange and, on a machine that carries one for that
+already, the resolver's front for DNS over TLS -- no machine is issued one
+for the front alone, and one that would serve DNS over TLS and carries none
+is refused by `atomos validate` (decision 0392 point 2, as amended
+2027-01-01; REQ-VAULT-365). Both keep the debt and its one end, the key
+born in the TPM (block 06-issuingkey, roadmap M4.207). The test
+`every_example_machine_s_vault_holds_intermediates_for_nts_and_dns_over_tls_alone_and_never_the_root`
+holds that list over every example machine, and no third (REQ-VAULT-364).
+The issuing stays the keyring's where the site authority issues on the
+project's plane (roadmap M18.7): the machine's own services
 below the plane -- NTS, DNS over TLS -- take their certificates from the
 machine's own intermediate (roadmap M4.207), and the site authority reads
 [decision 0415](../decisions/0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md)'s
