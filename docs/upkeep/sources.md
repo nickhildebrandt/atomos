@@ -144,6 +144,28 @@ atomos release (D-20261222-2140).
    closure rebuilt and tested and the emergency wave are the block
    patchpipeline's (roadmap M24.12), not built.
 
+### A source pinned at a commit before its release
+
+One source is: edk2, which atomos's OVMF is built from
+(`crates/atomos-modules/src/ovmf.rs`), at the main branch's commit
+`60c71ec6935d309e7fb85b0ec2342cc44046840a`, by decision 0300 §1's
+exception of 2026-12-30 (the coordinator's ruling D-20261229-1353-2):
+the three commits of edk2's PR #13164, `e49e1842c3`, `48a80b65d6` and
+`60c71ec693`, which resend a start-up IPI a processor missed, are in no
+release yet.
+
+1. **Watch for edk2-stable202702**, the first tag due to hold all three
+   (February 2027): edk2's tags at <https://github.com/tianocore/edk2/tags>;
+   a tag holds them when each of the three hashes is its ancestor.
+2. Then move the module to that tag: `VERSION` and edk2's pin (its
+   archive, tree and content, proven as the module's documentation
+   says), each submodule's pin at the commit the tag's tree names, and
+   the citations of the recipe (`atomos_modulekit::recipes::Ovmf`) read
+   again at the tag; lay and pin the sysroot (`cargo xtask sysroot pin`)
+   and test as every pin change is.
+3. The exception ends with that move: decision 0300 §1's amendment
+   stays as history, and this section goes.
+
 ### The Rust toolchain
 
 The move from 1.100.1 to 1.101.0 on 2026-12-24 made this procedure; the

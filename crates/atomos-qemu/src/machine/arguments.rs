@@ -327,7 +327,7 @@ impl Machine {
     }
 
     /// Its firmware -- the one place a machine's is chosen, so that none
-    /// starts on any other (decision 0063): [`crate::SECURE_FIRMWARE`],
+    /// starts on any other (decision 0063): its firmware's code,
     /// read-only, on Q35 with the system management mode it keeps its
     /// variables in and its flash secure; and its variables, the store
     /// `crate::variables::enrolled` wrote, the second flash. The chipset
@@ -351,7 +351,7 @@ impl Machine {
             "-drive".to_owned(),
             format!(
                 "if=pflash,format=raw,unit=0,readonly=on,{}",
-                file(Path::new(crate::SECURE_FIRMWARE))?
+                file(&self.firmware)?
             ),
             "-drive".to_owned(),
             format!("if=pflash,format=raw,unit=1,{}", file(&self.variables)?),

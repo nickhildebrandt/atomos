@@ -154,11 +154,18 @@ fn not_installing(identifiers: &BTreeMap<String, String>, installing: &[String])
     }
 }
 
-/// The `ID` a module declares, which is the name the cache key uses.
+/// The `ID` a module declares, which is the name the cache key uses: a
+/// module's, `ModuleId::new`, or a builder's the build facility alone runs,
+/// `ModuleId::builder`, whose epoch is a module's all the same.
 fn declared_id(text: &str) -> Option<String> {
-    const DECLARATION: &str = "pub const ID: ModuleId = ModuleId::new(\"";
-    let at = text.find(DECLARATION)?;
-    let rest = &text[at + DECLARATION.len()..];
+    const DECLARATIONS: [&str; 2] = [
+        "pub const ID: ModuleId = ModuleId::new(\"",
+        "pub const ID: ModuleId = ModuleId::builder(\"",
+    ];
+    let (at, declaration) = DECLARATIONS
+        .iter()
+        .find_map(|declaration| text.find(declaration).map(|at| (at, declaration)))?;
+    let rest = &text[at + declaration.len()..];
     let end = rest.find('"')?;
     Some(rest[..end].to_owned())
 }

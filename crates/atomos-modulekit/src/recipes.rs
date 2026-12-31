@@ -19,10 +19,11 @@
 //! reaches out of the place it is in.
 //!
 //! Who runs a recipe is held by the compiler, by file: each recipe's door
-//! ([`OpenZfs::build`], [`XdpIngress::build`]) is refused by its path, as
-//! the owner table `ci/owners.tsv` writes into Clippy's `disallowed-methods`
-//! (§7a rule 17), in every file but its own module's -- OpenZFS's, the
-//! ingress module's -- and its tests'. A recipe more is a change to this
+//! ([`OpenZfs::build`], [`XdpIngress::build`], [`Ovmf::build`]) is refused
+//! by its path, as the owner table `ci/owners.tsv` writes into Clippy's
+//! `disallowed-methods` (§7a rule 17), in every file but its own module's
+//! -- OpenZFS's, the ingress module's, the OVMF module's -- and its
+//! tests'. A recipe more is a change to this
 //! list, to §15.11, which grants it, and a row of the owner table.
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
@@ -50,6 +51,12 @@ pub enum Recipe<'a> {
     ///
     /// [decision 0086]: ../../../docs/decisions/0086-xdp-and-the-dhcp-limit.md
     XdpIngress(XdpIngress<'a>),
+    /// edk2's OVMF built for Secure Boot, the firmware every machine of
+    /// atomos's starts on ([decision 0300] point 12, P5; [decision 0063]).
+    ///
+    /// [decision 0063]: ../../../docs/decisions/0063-one-machine-type.md
+    /// [decision 0300]: ../../../docs/decisions/0300-the-exit-from-debian.md
+    Ovmf(Ovmf<'a>),
 }
 
 impl Recipe<'_> {
@@ -65,6 +72,7 @@ impl Recipe<'_> {
         match self {
             Self::OpenZfs(recipe) => recipe.commands(),
             Self::XdpIngress(recipe) => recipe.commands(),
+            Self::Ovmf(recipe) => recipe.commands(),
         }
     }
 
@@ -74,14 +82,15 @@ impl Recipe<'_> {
         match self {
             Self::OpenZfs(recipe) => recipe.variables(),
             Self::XdpIngress(_) => owned(&[("PATH", PATH), ("LC_ALL", LOCALE), ("LANG", LOCALE)]),
+            Self::Ovmf(ovmf) => ovmf.variables(),
         }
     }
 
     /// Build it over `over`, in `facility`'s sandbox, under the build
     /// facility's grant ([`Facility`]'s build door): the answer is what
-    /// [`DESTINATION_DIRECTORY`] holds afterwards. OpenZFS's and the XDP
-    /// program's `build` call it, so that the owner table grants each
-    /// recipe to its module's files by a row of its own (§7a rule 17).
+    /// [`DESTINATION_DIRECTORY`] holds afterwards. OpenZFS's, the XDP
+    /// program's and OVMF's `build` call it, so that the owner table grants
+    /// each recipe to its module's files by a row of its own (§7a rule 17).
     ///
     /// # Errors
     ///
@@ -114,6 +123,25 @@ impl OpenZfs<'_> {
         over: &facility::Recipe<'_>,
     ) -> Result<Rootfs, Refusal> {
         Recipe::OpenZfs(*self).build(facility, over)
+    }
+}
+
+impl Ovmf<'_> {
+    /// Build it over `over` -- the environment its module laid, edk2's
+    /// archive and those of its submodules among its sources -- in
+    /// `facility`'s sandbox, under the build facility's grant: the OVMF
+    /// module's alone, as the owner table grants it (§7a rule 17).
+    ///
+    /// # Errors
+    ///
+    /// As [`Recipe::commands`], before anything runs; and what the sandbox
+    /// refused, or the first command that failed.
+    pub fn build(
+        &self,
+        facility: &dyn Facility,
+        over: &facility::Recipe<'_>,
+    ) -> Result<Rootfs, Refusal> {
+        Recipe::Ovmf(*self).build(facility, over)
     }
 }
 
@@ -344,6 +372,280 @@ impl XdpIngress<'_> {
     }
 }
 
+/// edk2's OVMF for x86-64, as [`Recipe::Ovmf`] builds it: edk2's tree
+/// unpacked in [`Ovmf::TREE`], each project it takes in as a git submodule
+/// unpacked where its `.gitmodules` puts it, edk2's own configuration of
+/// its build copied from its templates as its `edksetup.sh` copies it
+/// (`BaseTools/BuildEnv:207-230`), its C tools compiled
+/// (`BaseTools/Source/C`, without the Python tests `BaseTools/GNUmakefile`
+/// runs beside them: a foreign project's suite is not run,
+/// D-20261225-0414-8), the platform built by edk2's `build` with
+/// [`Ovmf::DEFINES`], and the two flash images put where an image has them,
+/// beside the build's report of its PCDs, which the module reads its record
+/// from. Every citation is of edk2 at the commit the module pins,
+/// `60c71ec6935d309e7fb85b0ec2342cc44046840a`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ovmf<'a> {
+    /// edk2's archive in [`SOURCE_DIRECTORY`], a gzip'd tar with one
+    /// directory at its top, as a forge archives a commit: one of the
+    /// recipe's sources.
+    pub archive: &'a str,
+    /// The projects edk2 takes in as git submodules that this build takes
+    /// in -- one archive at more than one place where edk2 has it so --
+    /// each its archive in [`SOURCE_DIRECTORY`] and the directory of edk2's
+    /// tree it is unpacked in, as edk2's `.gitmodules` names it.
+    pub submodules: &'a [Submodule<'a>],
+    /// The file below [`DESTINATION_DIRECTORY`] the build's report of its
+    /// PCDs is written to (`build -y`), for the module to read.
+    pub report: &'a str,
+    /// When edk2's commit was made, in seconds since the epoch: what the
+    /// build is dated by, `SOURCE_DATE_EPOCH`, which edk2's `build` reads
+    /// (`BaseTools/Source/Python/build/build.py:79-92`) where it would
+    /// otherwise take the builder's clock.
+    pub released: u64,
+}
+
+/// A project edk2 takes in as a git submodule, as [`Ovmf`] unpacks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Submodule<'a> {
+    /// Its archive in [`SOURCE_DIRECTORY`], a gzip'd tar with one directory
+    /// at its top.
+    pub archive: &'a str,
+    /// The directory of edk2's tree it goes in, relative, each of its words
+    /// a name.
+    pub path: &'a str,
+}
+
+impl Ovmf<'_> {
+    /// Where edk2's tree is unpacked and built: its `WORKSPACE`.
+    pub const TREE: &'static str = "/source/edk2";
+
+    /// The platform built: OVMF for x86-64 alone, whose firmware and
+    /// drivers are all 64-bit (`OvmfPkg/OvmfPkgX64.dsc`).
+    pub const PLATFORM: &'static str = "OvmfPkg/OvmfPkgX64.dsc";
+
+    /// The architecture, the build's target and edk2's tool chain: GCC,
+    /// whose tag edk2's `tools_def.template` names (`*_GCC_X64_*`), and
+    /// the platform's release build, not its debug one.
+    pub const BUILT_AS: [(&'static str, &'static str); 3] =
+        [("-a", "X64"), ("-b", "RELEASE"), ("-t", "GCC")];
+
+    /// Where the build puts the platform's flash images, below
+    /// [`Ovmf::TREE`]: the platform's `OUTPUT_DIRECTORY`
+    /// (`OvmfPkg/OvmfPkgX64.dsc:22`), its target and tool chain, `FV`.
+    pub const MADE_IN: &'static str = "Build/OvmfX64/RELEASE_GCC/FV";
+
+    /// What the platform is built with, each a `-D NAME=VALUE` of edk2's
+    /// `build`, and each of its defaults written in `OvmfPkg/OvmfPkgX64.dsc`
+    /// or the files it includes. Every other define keeps the platform's
+    /// default: its project's own release configuration.
+    ///
+    /// - `SECURE_BOOT_ENABLE=TRUE` (`OvmfPkgX64.dsc:32`, default `FALSE`):
+    ///   every atomos machine enforces Secure Boot (decision 0063).
+    /// - `SMM_REQUIRE=TRUE` (`:33`, default `FALSE`): the variables only
+    ///   system management mode writes, without which Secure Boot's keys
+    ///   are the operating system's to change (decision 0063); and with it
+    ///   the start-up IPI resent every 10,000 microseconds
+    ///   (`:699-702`, `PcdCpuApSipiResendIntervalInMicroSeconds`), the
+    ///   fix of decision 0300's exception.
+    /// - `TPM2_ENABLE=TRUE` (`OvmfPkg/Include/Dsc/OvmfTpmDefines.dsc.inc:5`,
+    ///   default `FALSE`): every atomos machine has a TPM 2.0, whose PCRs
+    ///   the firmware measures the boot into (decision 0063).
+    /// - `TPM1_ENABLE=FALSE` (`OvmfTpmDefines.dsc.inc:8`, default `TRUE`,
+    ///   of effect only beside TPM 2.0): TPM 1.2, its SHA-1 bank, is an
+    ///   old and insecure feature no atomos machine has (decision 0300:
+    ///   old and insecure features left out).
+    /// - `BUILD_SHELL=FALSE` (`OvmfPkgX64.dsc:42-45`, default `TRUE`, "should
+    ///   not be enabled for production"): a shell in the firmware's own
+    ///   volume starts past Secure Boot's check of what a machine boots.
+    /// - `FD_SIZE_4MB=TRUE` (`OvmfPkgX64.dsc:70-80`, the size its default
+    ///   is too): said, so that the flash's layout -- a 3,653,632-byte
+    ///   firmware and a 540,672-byte store, which atomos's store writer
+    ///   reads -- is the recipe's and no default's.
+    pub const DEFINES: [(&'static str, &'static str); 6] = [
+        ("SECURE_BOOT_ENABLE", "TRUE"),
+        ("SMM_REQUIRE", "TRUE"),
+        ("TPM2_ENABLE", "TRUE"),
+        ("TPM1_ENABLE", "FALSE"),
+        ("BUILD_SHELL", "FALSE"),
+        ("FD_SIZE_4MB", "TRUE"),
+    ];
+
+    /// The flash images the build makes, by their names in
+    /// [`Ovmf::MADE_IN`] (`OvmfPkg/OvmfPkgX64.fdf:39`, `:48`), and where
+    /// each goes below [`DESTINATION_DIRECTORY`]: the firmware, read-only
+    /// to a machine, and the empty store of its variables every machine's
+    /// store is enrolled from -- by the names Debian's OVMF gives the same
+    /// build, which QEMU's descriptors of firmware use.
+    pub const MADE: [(&'static str, &'static str); 2] = [
+        ("OVMF_CODE.fd", "usr/share/OVMF/OVMF_CODE_4M.secboot.fd"),
+        ("OVMF_VARS.fd", "usr/share/OVMF/OVMF_VARS_4M.fd"),
+    ];
+
+    /// How many workers generate the platform's code and makefiles: one.
+    /// edk2's `AutoGen` hands its modules to as many worker processes as the
+    /// build has jobs, and a worker keeps each library's PCDs from one
+    /// module to the next: a `VOID*` PCD whose size no DSC gives takes the
+    /// size of the first value a worker met it with
+    /// (`BaseTools/Source/Python/AutoGen/ModuleAutoGenHelper.py:473-486`).
+    /// `PcdEntryPointOverrideDefaultValue` of
+    /// `UefiDriverEntryPointFwCfgOverrideLib` is `"yes"` by its package
+    /// (`OvmfPkg/OvmfPkg.dec:379`) and `"no"` for `IScsiDxe`
+    /// (`OvmfPkg/Include/Dsc/NetworkComponents.dsc.inc:52`), so `IScsiDxe`'s
+    /// buffer was 3 bytes or 4 as the workers took the modules: one build in
+    /// five to ten made the other firmware, one byte apart (ovmfsipi, fix
+    /// round 2). One worker takes them in one order, which follows from the
+    /// tree's path and the seed of Python's hashes alone -- both fixed here
+    /// (`Ovmf::TREE`, `Ovmf::variables`). That generation writes the
+    /// report of the PCDs; the build after it skips generating. It
+    /// costs the generation's parallelism alone: one worker generated in
+    /// 6 to 45 s, a median of 13 to 15 s, of builds of 1.5 to 4.5 min, six
+    /// at once on one machine (60 builds by hand on 2026-12-30); the
+    /// firmware's size is the same.
+    pub const AUTOGEN_WORKERS: u32 = 1;
+
+    /// The configuration edk2's build reads in its `Conf`, copied from its
+    /// templates as `edksetup.sh` copies them (`BaseTools/BuildEnv:224-230`).
+    const CONFIGURATION: [&'static str; 3] = ["build_rule", "tools_def", "target"];
+
+    /// Its commands: unpack edk2 and its submodules, copy its build's
+    /// configuration, compile its C tools, generate the platform's code and
+    /// makefiles by one worker, build the platform from them, and put the
+    /// flash images in place.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`]: an archive's name that is none, or a submodule's
+    /// directory that is no relative path of names.
+    fn commands(&self) -> Result<Vec<Vec<String>>, Refusal> {
+        name(self.archive)?;
+        name(self.report)?;
+        for submodule in self.submodules {
+            name(submodule.archive)?;
+            place(&format!("/{}", submodule.path))?;
+        }
+        let tree = Self::TREE;
+        let unpacked = |archive: &str, into: &str| {
+            [
+                owned_words(&["mkdir", "-p", into]),
+                owned_words(&[
+                    "tar",
+                    "--no-same-owner",
+                    "--strip-components=1",
+                    "-xzf",
+                    &format!("{SOURCE_DIRECTORY}/{archive}"),
+                    "-C",
+                    into,
+                ]),
+            ]
+        };
+        let mut run: Vec<Vec<String>> = unpacked(self.archive, tree).into();
+        for submodule in self.submodules {
+            run.extend(unpacked(
+                submodule.archive,
+                &format!("{tree}/{}", submodule.path),
+            ));
+        }
+        run.push(owned_words(&["mkdir", "-p", &format!("{tree}/Conf")]));
+        for file in Self::CONFIGURATION {
+            run.push(owned_words(&[
+                "install",
+                "-m",
+                "0644",
+                &format!("{tree}/BaseTools/Conf/{file}.template"),
+                &format!("{tree}/Conf/{file}.txt"),
+            ]));
+        }
+        let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        run.push(owned_words(&[
+            "make",
+            "-s",
+            "-C",
+            &format!("{tree}/BaseTools/Source/C"),
+            &format!("-j{jobs}"),
+        ]));
+        let platform = || {
+            let mut build = owned_words(&[
+                "env",
+                "-C",
+                tree,
+                "python3",
+                &format!("{tree}/BaseTools/Source/Python/build/build.py"),
+                "-p",
+                Self::PLATFORM,
+            ]);
+            for (option, value) in Self::BUILT_AS {
+                build.extend(owned_words(&[option, value]));
+            }
+            for (define, value) in Self::DEFINES {
+                build.extend(["-D".to_owned(), format!("{define}={value}")]);
+            }
+            build
+        };
+        // Its code and makefiles generated by one worker of edk2's AutoGen
+        // (`genmake -n 1`), which reports the PCDs it generated, then built
+        // in parallel from them (`-u`, skipping AutoGen, which leaves no PCD
+        // to report): [`Ovmf::AUTOGEN_WORKERS`] says why.
+        let mut generated = platform();
+        generated.extend(owned_words(&[
+            "-n",
+            &Self::AUTOGEN_WORKERS.to_string(),
+            "-y",
+            &format!("{DESTINATION_DIRECTORY}/{}", self.report),
+            "-Y",
+            "PCD",
+            "genmake",
+        ]));
+        run.push(generated);
+        let mut build = platform();
+        build.extend(owned_words(&["-n", &jobs.to_string(), "-u"]));
+        run.push(build);
+        for (made, put) in Self::MADE {
+            run.push(owned_words(&[
+                "install",
+                "-D",
+                "-m",
+                "0644",
+                &format!("{tree}/{}/{made}", Self::MADE_IN),
+                &format!("{DESTINATION_DIRECTORY}/{put}"),
+            ]));
+        }
+        Ok(run)
+    }
+
+    /// Its variables: fixed, whatever the builder's own -- what
+    /// `edksetup.sh` sets (`BaseTools/BuildEnv`): the tree as the
+    /// workspace, its tools, its configuration, and its wrappers of the C
+    /// tools first on the path; the Python that runs its build, which
+    /// writes no cache into the tree, with the one seed of its hashes
+    /// `edksetup.sh:45` exports, without which the build's own order of
+    /// what it writes changes from run to run and its bytes with it; and
+    /// the moment the build is dated by, its commit's.
+    fn variables(&self) -> BTreeMap<String, String> {
+        let tree = Self::TREE;
+        let path = format!("{tree}/BaseTools/BinWrappers/PosixLike:{PATH}");
+        let tools = format!("{tree}/BaseTools");
+        let configuration = format!("{tree}/Conf");
+        let python = format!("{tree}/BaseTools/Source/Python");
+        owned(&[
+            ("PATH", &path),
+            ("LC_ALL", LOCALE),
+            ("LANG", LOCALE),
+            ("WORKSPACE", tree),
+            ("EDK_TOOLS_PATH", &tools),
+            ("CONF_PATH", &configuration),
+            ("PYTHONPATH", &python),
+            ("PYTHON_COMMAND", "python3"),
+            ("PYTHONDONTWRITEBYTECODE", "1"),
+            ("PYTHONHASHSEED", "1"),
+            (
+                crate::sandbox::SOURCE_DATE_EPOCH,
+                &self.released.to_string(),
+            ),
+        ])
+    }
+}
+
 /// Whether `path` is a place a recipe is given: absolute, and each of its
 /// words a name -- no `.` or `..`, nothing empty -- so that it reaches out
 /// of nowhere and is never read as an option.
@@ -402,7 +704,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{OpenZfs, Recipe, XdpIngress};
+    use super::{OpenZfs, Ovmf, Recipe, Submodule, XdpIngress};
     use crate::facility::{self, Facility, Lay, Made, Package, Pinned};
     use crate::rootfs::Rootfs;
     use crate::sandbox::{Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox};
@@ -433,6 +735,30 @@ mod tests {
         }
     }
 
+    /// The submodules OVMF's build reads: OpenSSL and Brotli, as edk2's
+    /// `.gitmodules` places them.
+    const SUBMODULES: [Submodule<'static>; 2] = [
+        Submodule {
+            archive: "openssl.tar.gz",
+            path: "CryptoPkg/Library/OpensslLib/openssl",
+        },
+        Submodule {
+            archive: "brotli.tar.gz",
+            path: "BaseTools/Source/C/BrotliCompress/brotli",
+        },
+    ];
+
+    /// OVMF's recipe over edk2's archive and [`SUBMODULES`], as its
+    /// module gives it.
+    fn ovmf<'a>(submodules: &'a [Submodule<'static>]) -> Ovmf<'a> {
+        Ovmf {
+            archive: "edk2.tar.gz",
+            submodules,
+            report: "report.txt",
+            released: 1_797_433_278,
+        }
+    }
+
     /// What a build runs over: an empty root, no source, nothing declared.
     fn over(root: &Rootfs) -> facility::Recipe<'_> {
         facility::Recipe {
@@ -451,6 +777,7 @@ mod tests {
         match recipe {
             Recipe::OpenZfs(zfs) => zfs.build(facility, &over(&root)).map(drop),
             Recipe::XdpIngress(xdp) => xdp.build(facility, &over(&root)).map(drop),
+            Recipe::Ovmf(ovmf) => ovmf.build(facility, &over(&root)).map(drop),
         }
     }
 
@@ -734,6 +1061,216 @@ mod tests {
         }
     }
 
+    /// Verifies: OVMF's recipe unpacks edk2 and each submodule where
+    /// edk2's `.gitmodules` puts it, copies the build's configuration from
+    /// edk2's templates as `edksetup.sh` does, compiles edk2's C tools and
+    /// not its tests, builds the platform for Secure Boot with system
+    /// management mode and a TPM 2.0 and without a shell, writing its
+    /// report of PCDs into the output. Technique: specification-based.
+    /// Oracle: edk2's own build
+    /// files at 60c71ec693 (`BaseTools/BuildEnv`, `OvmfPkg/OvmfPkgX64.dsc`
+    /// and `.fdf`, `build -h`), and decision 0063.
+    #[test]
+    fn ovmf_is_unpacked_with_its_submodules_built_for_secure_boot_and_put_in_place() {
+        let recipe = Recipe::Ovmf(ovmf(&SUBMODULES));
+        let run = recipe.commands().expect("its commands");
+        assert_eq!(
+            programs(recipe),
+            [
+                "mkdir", "tar", "mkdir", "tar", "mkdir", "tar", "mkdir", "install", "install",
+                "install", "make", "env", "env", "install", "install"
+            ]
+        );
+        let unpacked = |archive: &str, into: &str| {
+            [
+                vec!["mkdir".to_owned(), "-p".to_owned(), into.to_owned()],
+                [
+                    "tar",
+                    "--no-same-owner",
+                    "--strip-components=1",
+                    "-xzf",
+                    &format!("/source/{archive}"),
+                    "-C",
+                    into,
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+            ]
+        };
+        assert_eq!(run[..2], unpacked("edk2.tar.gz", "/source/edk2"));
+        assert_eq!(
+            run[2..4],
+            unpacked(
+                "openssl.tar.gz",
+                "/source/edk2/CryptoPkg/Library/OpensslLib/openssl"
+            )
+        );
+        assert_eq!(
+            run[4..6],
+            unpacked(
+                "brotli.tar.gz",
+                "/source/edk2/BaseTools/Source/C/BrotliCompress/brotli"
+            )
+        );
+        assert_eq!(run[6], ["mkdir", "-p", "/source/edk2/Conf"]);
+        for (command, file) in run[7..10].iter().zip(["build_rule", "tools_def", "target"]) {
+            assert_eq!(
+                *command,
+                [
+                    "install".to_owned(),
+                    "-m".to_owned(),
+                    "0644".to_owned(),
+                    format!("/source/edk2/BaseTools/Conf/{file}.template"),
+                    format!("/source/edk2/Conf/{file}.txt"),
+                ]
+            );
+        }
+        assert_eq!(
+            run[10][..4],
+            ["make", "-s", "-C", "/source/edk2/BaseTools/Source/C"]
+        );
+        // Generated by one worker, then built skipping the generation
+        // (`Ovmf::AUTOGEN_WORKERS`).
+        let generated = run[11].join(" ");
+        assert!(
+            generated.ends_with(" -n 1 -y /destination/report.txt -Y PCD genmake")
+                && generated.starts_with(
+                    "env -C /source/edk2 python3 \
+                     /source/edk2/BaseTools/Source/Python/build/build.py -p OvmfPkg/OvmfPkgX64.dsc"
+                ),
+            "{generated}"
+        );
+        let build = &run[12];
+        assert!(build.join(" ").ends_with(" -u"), "{build:?}");
+        assert_eq!(
+            build[..5],
+            [
+                "env",
+                "-C",
+                "/source/edk2",
+                "python3",
+                "/source/edk2/BaseTools/Source/Python/build/build.py"
+            ]
+        );
+        let said = build.join(" ");
+        for option in [
+            "-p OvmfPkg/OvmfPkgX64.dsc",
+            "-a X64",
+            "-b RELEASE",
+            "-t GCC",
+            "-D SECURE_BOOT_ENABLE=TRUE",
+            "-D SMM_REQUIRE=TRUE",
+            "-D TPM2_ENABLE=TRUE",
+            "-D TPM1_ENABLE=FALSE",
+            "-D BUILD_SHELL=FALSE",
+            "-D FD_SIZE_4MB=TRUE",
+        ] {
+            assert!(said.contains(option), "{option}: {said}");
+            assert!(generated.contains(option), "{option}: {generated}");
+        }
+    }
+
+    /// Verifies: OVMF's recipe puts the two flash images where Debian's
+    /// OVMF has them, and tells its build `edksetup.sh`'s variables and no
+    /// others. Technique: specification-based. Oracle: edk2's own build
+    /// files at 60c71ec693 (`BaseTools/BuildEnv`, `OvmfPkg/OvmfPkgX64.fdf`).
+    #[test]
+    fn ovmf_s_images_are_put_in_place_and_its_build_told_edksetup_s_variables() {
+        let recipe = Recipe::Ovmf(ovmf(&SUBMODULES));
+        let run = recipe.commands().expect("its commands");
+        assert_eq!(
+            run[13..],
+            [
+                [
+                    "install",
+                    "-D",
+                    "-m",
+                    "0644",
+                    "/source/edk2/Build/OvmfX64/RELEASE_GCC/FV/OVMF_CODE.fd",
+                    "/destination/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"
+                ],
+                [
+                    "install",
+                    "-D",
+                    "-m",
+                    "0644",
+                    "/source/edk2/Build/OvmfX64/RELEASE_GCC/FV/OVMF_VARS.fd",
+                    "/destination/usr/share/OVMF/OVMF_VARS_4M.fd"
+                ]
+            ]
+        );
+        assert_eq!(
+            recipe.variables(),
+            BTreeMap::from(
+                [
+                    ("CONF_PATH", "/source/edk2/Conf"),
+                    ("EDK_TOOLS_PATH", "/source/edk2/BaseTools"),
+                    ("LANG", "C.UTF-8"),
+                    ("LC_ALL", "C.UTF-8"),
+                    (
+                        "PATH",
+                        "/source/edk2/BaseTools/BinWrappers/PosixLike:/usr/sbin:/usr/bin:/sbin:/bin"
+                    ),
+                    ("PYTHONDONTWRITEBYTECODE", "1"),
+                    ("PYTHONHASHSEED", "1"),
+                    ("PYTHONPATH", "/source/edk2/BaseTools/Source/Python"),
+                    ("PYTHON_COMMAND", "python3"),
+                    (SOURCE_DATE_EPOCH, "1797433278"),
+                    ("WORKSPACE", "/source/edk2"),
+                ]
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            )
+        );
+    }
+
+    /// Verifies: a submodule's directory that is no relative path of names
+    /// -- a way out of edk2's tree, an absolute path, nothing --
+    /// and an archive's name that is none are refused, and nothing runs.
+    /// Technique: error guessing. Oracle: the commands' own lines, on which
+    /// `-` begins an option and `..` leaves the tree.
+    #[test]
+    fn a_submodule_s_directory_that_leaves_edk2_s_tree_is_refused_and_nothing_runs() {
+        for refused in ["../x", "a/../../b", "/etc", "", "a//b", "a/./b", "a\0b"] {
+            let submodules = [Submodule {
+                archive: "openssl.tar.gz",
+                path: refused,
+            }];
+            let recording = Facilitating::default();
+            let Err(Refusal(why)) = through(Recipe::Ovmf(ovmf(&submodules)), &recording) else {
+                panic!("{refused:?} was taken for a submodule's directory");
+            };
+            assert!(why.contains("is none"), "{why}");
+            assert_eq!(
+                recording.ran.into_inner().expect("nothing else holds it"),
+                Vec::<Granted>::new()
+            );
+        }
+        for refused in ["-x", "a/b", "", ".hidden"] {
+            for recipe in [
+                Ovmf {
+                    archive: refused,
+                    ..ovmf(&SUBMODULES)
+                },
+                Ovmf {
+                    report: refused,
+                    ..ovmf(&SUBMODULES)
+                },
+                Ovmf {
+                    submodules: &[Submodule {
+                        archive: refused,
+                        path: "a",
+                    }],
+                    ..ovmf(&SUBMODULES)
+                },
+            ] {
+                let Err(Refusal(why)) = Recipe::Ovmf(recipe).commands() else {
+                    panic!("{refused:?} was taken for a name");
+                };
+                assert!(why.contains("by its name alone"), "{why}");
+            }
+        }
+    }
+
     /// Verifies: a recipe is built over its root through the facility's
     /// sandbox, under the build facility's grant, its commands and its
     /// variables. Technique: specification-based. Oracle: §15.11 and
@@ -742,12 +1279,14 @@ mod tests {
     fn a_recipe_is_built_through_the_facility_s_door_under_its_grant() {
         let recording = Facilitating::default();
         let root = Rootfs::new();
-        let (zfs, xdp) = (
+        let (zfs, xdp, firmware) = (
             open_zfs("zfs-2.4.5", &["spl", "zfs"]),
             xdp_ingress("clang-19"),
+            ovmf(&SUBMODULES),
         );
         zfs.build(&recording, &over(&root)).expect("built");
         xdp.build(&recording, &over(&root)).expect("built");
+        firmware.build(&recording, &over(&root)).expect("built");
         let ran = recording.ran.into_inner().expect("nothing else holds it");
         let recipe = |recipe: Recipe<'_>| {
             (
@@ -761,6 +1300,7 @@ mod tests {
             [
                 recipe(Recipe::OpenZfs(zfs)),
                 recipe(Recipe::XdpIngress(xdp)),
+                recipe(Recipe::Ovmf(firmware)),
             ]
         );
     }
@@ -777,6 +1317,7 @@ mod tests {
         let refusals = [
             through(Recipe::OpenZfs(open_zfs("zfs-2.4.5", &["zfs"])), &refusing),
             through(Recipe::XdpIngress(xdp_ingress("clang-19")), &refusing),
+            through(Recipe::Ovmf(ovmf(&SUBMODULES)), &refusing),
         ];
         for refused in refusals {
             let Err(Refusal(why)) = refused else {
