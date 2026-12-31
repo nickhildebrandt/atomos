@@ -26,13 +26,13 @@
 
 #![forbid(unsafe_code)]
 
-use std::io::{IsTerminal as _, Write as _};
+use std::io::{IsTerminal as _, Write};
 use std::os::fd::{AsFd as _, BorrowedFd};
 use std::time::Duration;
 
 use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
+use atomos_syscall_process::termios::{LocalModes, OptionalActions, tcgetattr, tcsetattr};
 
 /// Why a question got no answer.
 #[derive(Debug, thiserror::Error)]
@@ -106,8 +106,12 @@ pub fn attended() -> bool {
 ///
 /// [`Error`]: the terminal could not be set or read, or the answer is not
 /// one line of text.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-tui is the one crate that asks a person, on the terminal (CONTRIBUTING.md §6b)"
+)]
 pub fn secret(what: &str) -> Result<SecretBox<str>, Error> {
-    secret_from(what, std::io::stdin().as_fd())
+    secret_from(what, std::io::stdin().as_fd(), &mut std::io::stderr())
 }
 
 /// Ask for a new secret, offering `proposal` -- a passphrase atomos
@@ -118,6 +122,10 @@ pub fn secret(what: &str) -> Result<SecretBox<str>, Error> {
 /// # Errors
 ///
 /// As [`secret`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-tui is the one crate that asks a person, on the terminal (CONTRIBUTING.md §6b)"
+)]
 pub fn secret_or_proposal(
     what: &str,
     offered: &str,
@@ -135,7 +143,7 @@ pub fn secret_or_proposal(
              -- or type a passphrase of your own.\n",
         )?;
     }
-    let typed = secret_from(what, input.as_fd())?;
+    let typed = secret_from(what, input.as_fd(), &mut std::io::stderr())?;
     Ok(taken(typed, shown, proposal))
 }
 
@@ -149,24 +157,26 @@ fn taken(typed: SecretBox<str>, shown: bool, proposal: &SecretBox<str>) -> Secre
     }
 }
 
-/// [`secret`], asked of `input`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "atomos-tui is the one crate that asks a person, on the terminal (CONTRIBUTING.md §6b)"
-)]
-fn secret_from(what: &str, input: BorrowedFd<'_>) -> Result<SecretBox<str>, Error> {
-    let quiet = if input.is_terminal() {
-        prompt(&format!("{what}: "))?;
-        Some(silence(input)?)
-    } else {
-        None
+/// [`secret`], asked of `input`, the question said on `terminal`.
+///
+/// A terminal is what has a terminal's settings: its echo is turned off
+/// before the question is said, so that nothing typed once it shows is
+/// shown, or lost to the settings' change; and put back as it was once the
+/// line is read, whatever happened.
+fn secret_from(
+    what: &str,
+    input: BorrowedFd<'_>,
+    terminal: &mut impl Write,
+) -> Result<SecretBox<str>, Error> {
+    let Ok(was) = tcgetattr(input) else {
+        return a_line(what, input);
     };
-    let read = a_line(what, input);
-    if let Some(quiet) = &quiet {
-        restore(input, quiet);
-        // The line the person ended with Enter, which the echo did not show.
-        let _ = writeln!(std::io::stderr());
-    }
+    let quiet = was.with_local_modes(was.local_modes() - LocalModes::ECHO);
+    tcsetattr(input, OptionalActions::Flush, &quiet).map_err(refused("turning the echo off"))?;
+    let read = prompt_on(terminal, &format!("{what}: ")).and_then(|()| a_line(what, input));
+    let _ = tcsetattr(input, OptionalActions::Flush, &was);
+    // The line the person ended with Enter, which the echo did not show.
+    let _ = writeln!(terminal);
     read
 }
 
@@ -290,7 +300,11 @@ fn answered_within(
     reason = "atomos-tui is the one crate that asks a person, on the terminal (CONTRIBUTING.md §6b)"
 )]
 fn prompt(text: &str) -> Result<(), Error> {
-    let mut terminal = std::io::stderr();
+    prompt_on(&mut std::io::stderr(), text)
+}
+
+/// A prompt on `terminal`, the cursor left after it.
+fn prompt_on(terminal: &mut impl Write, text: &str) -> Result<(), Error> {
     terminal
         .write_all(text.as_bytes())
         .and_then(|()| terminal.flush())
@@ -338,29 +352,12 @@ fn one_line(line: &str) -> &str {
     line.strip_suffix('\r').unwrap_or(line)
 }
 
-/// Turn the terminal's echo off, and answer how it was.
-fn silence(terminal: BorrowedFd<'_>) -> Result<Termios, Error> {
-    let set = |what: &str, source: Errno| Error::Terminal {
-        what: what.to_owned(),
-        source: source.into(),
-    };
-    let was =
-        tcgetattr(terminal).map_err(|error| set("asking the terminal how it is set", error))?;
-    let quiet = was.with_local_modes(was.local_modes() - LocalModes::ECHO);
-    tcsetattr(terminal, OptionalActions::Flush, &quiet)
-        .map_err(|error| set("turning the echo off", error))?;
-    Ok(was)
-}
-
-/// Put the terminal back, whatever happened.
-fn restore(terminal: BorrowedFd<'_>, was: &Termios) {
-    let _ = tcsetattr(terminal, OptionalActions::Flush, was);
-}
-
 #[cfg(test)]
 mod tests {
-    use std::io::Write as _;
-    use std::os::fd::AsFd as _;
+    use std::io::Write;
+    use std::os::fd::{AsFd as _, BorrowedFd};
+
+    use atomos_syscall_process::termios::{LocalModes, tcgetattr};
 
     use atomos_secret::SecretBox;
 
@@ -377,9 +374,11 @@ mod tests {
         let sending = std::thread::spawn(move || {
             let _ = writer.write_all(&written);
         });
-        let read = secret_from("the passphrase", reader.as_fd());
+        let mut said = Vec::new();
+        let read = secret_from("the passphrase", reader.as_fd(), &mut said);
         drop(reader);
         sending.join().expect("sent");
+        assert!(said.is_empty(), "no question where there is no terminal");
         read.map(|secret| secret.expose_secret().to_owned())
     }
 
@@ -437,6 +436,105 @@ mod tests {
             .open(terminal.path())
             .expect("its terminal side");
         (std::fs::File::from(terminal.controller), side)
+    }
+
+    /// Whether `terminal` shows what is typed.
+    fn echoing(terminal: BorrowedFd<'_>) -> bool {
+        tcgetattr(terminal)
+            .expect("a terminal's settings")
+            .local_modes()
+            .contains(LocalModes::ECHO)
+    }
+
+    /// Where a question is said, by a person who types `line` on the
+    /// controller once it shows, and notes whether the terminal showed what
+    /// they typed.
+    struct Person<'a> {
+        controller: std::fs::File,
+        side: BorrowedFd<'a>,
+        line: &'static [u8],
+        echoed: Option<bool>,
+        said: Vec<u8>,
+    }
+
+    impl Write for Person<'_> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if self.echoed.is_none() {
+                self.echoed = Some(echoing(self.side));
+                self.controller.write_all(self.line)?;
+            }
+            self.said.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A terminal that takes nothing said on it.
+    struct Refusing;
+
+    impl Write for Refusing {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+
+    #[test]
+    fn a_secret_on_a_terminal_is_typed_unseen_and_the_terminal_put_back() {
+        // What the module docs say ("A secret"): typed with the echo off,
+        // the terminal as it was afterwards, whatever happened. State
+        // transition over the terminal's echo: on, off while the question
+        // shows, on again -- once with a line typed, once with a question
+        // that could not be said. Oracle: the terminal's own settings, read
+        // back from the kernel.
+        let (controller, side) = pseudo_terminal();
+        assert!(echoing(side.as_fd()), "a terminal echoes to begin with");
+        let mut person = Person {
+            controller,
+            side: side.as_fd(),
+            line: b"correct horse\n",
+            echoed: None,
+            said: Vec::new(),
+        };
+        let read = secret_from("the passphrase", side.as_fd(), &mut person)
+            .map(|secret| secret.expose_secret().to_owned());
+        assert_eq!(read.ok().as_deref(), Some("correct horse"));
+        assert_eq!(person.echoed, Some(false), "typed with the echo off");
+        assert_eq!(
+            person.said, b"the passphrase: \n",
+            "the question, and the line Enter ended"
+        );
+        assert!(echoing(side.as_fd()), "the echo is back");
+
+        let refused = secret_from("the passphrase", side.as_fd(), &mut Refusing);
+        assert!(matches!(
+            refused,
+            Err(Error::Terminal { what, .. }) if what == "writing the question"
+        ));
+        assert!(
+            echoing(side.as_fd()),
+            "the echo is back after a failure too"
+        );
+        // Nor does what follows a question reach it.
+        assert!(Refusing.flush().is_err());
+    }
+
+    #[test]
+    fn a_secret_that_cannot_be_read_says_what_was_being_read() {
+        // Partition: a descriptor that is no terminal and cannot be read
+        // (a pipe's writing end). Oracle: the error names what was asked.
+        let (_reader, writer) = std::io::pipe().expect("a pipe");
+        let unread = secret_from("the passphrase", writer.as_fd(), &mut Vec::new());
+        assert!(matches!(
+            &unread,
+            Err(Error::Terminal { what, .. }) if what == "reading the passphrase"
+        ));
     }
 
     /// Waits until a line written on the controller is one the terminal

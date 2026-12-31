@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 
+use super::error::At as _;
 use super::steps::{denied, memory_keeps_attributes};
 use super::{
     Bound, Error, LAYER, MERGED, OVERLAY, OrUnavailable as _, Step, UPPER, bind_the_package_cache,
@@ -214,18 +215,10 @@ pub(super) fn place_making(
                 });
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                std::fs::create_dir(&at).map_err(|source| Error::Io {
-                    path: at.display().to_string(),
-                    source,
-                })?;
+                std::fs::create_dir(&at).at(at.display())?;
                 made.push(at.strip_prefix(root).unwrap_or(&at).display().to_string());
             }
-            Err(source) => {
-                return Err(Error::Io {
-                    path: at.display().to_string(),
-                    source,
-                });
-            }
+            Err(source) => return Err(source).at(at.display()),
         }
     }
     Ok(at)

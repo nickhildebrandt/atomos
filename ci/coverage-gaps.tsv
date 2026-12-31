@@ -13,11 +13,10 @@
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
 # subjects:	path: path
-crates/atomos-cli/src/build/mod.rs	69
-crates/atomos-cli/src/init.rs	3
+crates/atomos-cli/src/build/mod.rs	65	open: M0.383, until 2027-01-31: a build that runs through to its image and summary, which the QEMU acceptance tests run; the watchdog ending an overrunning stage; a configuration's own sockets refused past the schema
+crates/atomos-cli/src/init.rs	1	open: M0.383, until 2027-01-31: the early return of a test run as root, for whom every directory is writable
 crates/atomos-cli/src/install/mod.rs	10
 crates/atomos-cli/src/material.rs	7
-crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/program.rs	30
 crates/atomos-cli/src/reading/mod.rs	5
@@ -30,44 +29,37 @@ crates/atomos-cli/src/testing/qemu/mod.rs	41	open: M0.496, until 2027-01-31: QEM
 crates/atomos-cli/src/testing/running.rs	119	open: M0.496, until 2027-01-31: a whole run of an image, its first boot and its breaking boot, behind a launcher seam on the harness's start of a machine, which lets machines standing in on their lines reach it (coverharness built it on 1dcd09e5cd; its port to the merged testing/qemu.rs is the row's)
 crates/atomos-cli/src/validate.rs	4
 crates/atomos-cli/src/vault/mod.rs	20
-crates/atomos-config/src/expectations/wire/mod.rs	3
 crates/atomos-config/src/expectations/wire/world.rs	1
-crates/atomos-config/src/project/assemble.rs	3
+crates/atomos-config/src/project/assemble.rs	2	open: M0.383, until 2027-01-31: an error no machine's file is named in (a parse, unwritten or unacknowledged one, said before any machine is assembled), and a /31 or /32 network's whole range
 crates/atomos-config/src/project/links.rs	4
-crates/atomos-config/src/schema/units.rs	20
-crates/atomos-dyndns/src/address.rs	4
+crates/atomos-config/src/schema/units.rs	2	open: M0.383, until 2027-01-31: two lines of its tests that only a failing case reaches
+crates/atomos-dyndns/src/address.rs	3	open: M0.383, until 2027-01-31: a netlink socket the kernel will not read (an error other than AGAIN, NOBUFS or INTR), and the end of 64 announcements read in a row
 crates/atomos-dyndns/src/main.rs	30
 crates/atomos-dyndns/src/settings.rs	1
 crates/atomos-dyndns/src/tsig.rs	1
-crates/atomos-dyndns/src/update.rs	3
+crates/atomos-dyndns/src/update.rs	2	open: M0.383, until 2027-01-31: a DNS message past 65,535 bytes, which bounded names cannot make: an encoder in atomos-dns that cannot fail for them
 crates/atomos-engine/src/audit.rs	1
 crates/atomos-engine/src/deliver.rs	2
-crates/atomos-engine/src/images.rs	24
+crates/atomos-engine/src/images.rs	21	open: M0.383, until 2027-01-31: a registry answering over a trust root of the test's own, which atomos-oci's client takes from no caller yet
 crates/atomos-engine/src/material.rs	19
-crates/atomos-engine/src/peers.rs	1
-crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	98
-crates/atomos-engine/src/sandbox/mounts.rs	34
+crates/atomos-engine/src/sandbox/mod.rs	84	open: M0.383, until 2027-01-31: the kernel refusing inside the namespace (an interrupted wait, a mapping refused after the warden's, a mount AppArmor refuses), trace-level lines and a reader thread's panic
+crates/atomos-engine/src/sandbox/mounts.rs	13	open: M0.383, until 2027-01-31: the kernel refusing a mount, the overlay or the programs' upper layer inside the namespace, which only a kernel or AppArmor that refuses them reaches
 crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	6
-crates/atomos-image/src/authenticode.rs	2
 crates/atomos-keyring/src/device_vault.rs	9
 crates/atomos-keyring/src/give.rs	1
 crates/atomos-keyring/src/watch.rs	4
 crates/atomos-modulekit/src/build.rs	7
-crates/atomos-modules/src/dyndns.rs	3
-crates/atomos-modules/src/files.rs	6
-crates/atomos-modules/src/identity.rs	2
+crates/atomos-modules/src/dyndns.rs	1	open: M0.383, until 2027-01-31: a dynamic DNS section without its account or its secret, which the configuration's schema refuses before any module runs
 crates/atomos-modules/src/kernel/mod.rs	2
-crates/atomos-modules/src/kiosk.rs	1
 crates/atomos-modules/src/networkmanager.rs	1
 crates/atomos-modules/src/ssh.rs	2
-crates/atomos-modules/src/storage.rs	5
+crates/atomos-modules/src/storage.rs	3	open: M0.383, until 2027-01-31: a pools step that mounts nothing, which no configuration asks, and two panics of its tests
 crates/atomos-modules/src/trust/mod.rs	1
-crates/atomos-output/src/board.rs	7
+crates/atomos-output/src/board.rs	4	open: M0.383, until 2027-01-31: a control the board does not write, and arms of its tests that only a failing case reaches
 crates/atomos-output/src/lib.rs	10
-crates/atomos-output/src/route.rs	11
-crates/atomos-output/src/summary.rs	2
+crates/atomos-output/src/route.rs	10	open: M0.383, until 2027-01-31: lines said where no step is shown or once their step has ended, a waiting step's place, and a test's panic
+crates/atomos-output/src/summary.rs	1	open: M0.383, until 2027-01-31: the panic of a test that only a failing case reaches
 crates/atomos-provider-simulator/src/lib.rs	1
 crates/atomos-qemu/src/monitor.rs	2	open: M0.496, until 2027-01-31: a socket whose read bound cannot be set or that cannot be cloned, which no socket a test makes refuses
 crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, which needs the mark of a whole file system that only the first user namespace's root may make, claimed on the image
@@ -99,7 +91,7 @@ crates/atomos-testd/src/provider.rs	10
 crates/atomos-testd/src/radios.rs	129
 crates/atomos-testd/src/tls.rs	11
 crates/atomos-testkit/src/qemu/mod.rs	20	open: M0.496, until 2027-01-31: the harness's boot of a machine under QEMU, which only the QEMU tests reach: measured by them, for the machines' list (Q-708)
-crates/atomos-tui/src/lib.rs	27
+crates/atomos-tui/src/lib.rs	6	open: M0.383, until 2027-01-31: a confirmation on standard input itself, which only a person at a terminal answers, a read the kernel interrupts, and a test's arm
 crates/atomos-usb/src/device.rs	27	open: M22.260, an interface claimed and set, and its transfers and soft reset, which only a USB device reaches: the usbredir device in QEMU and the LiDE 400 on the test laptop run them; the node opened, a claim and a reset refused by the kernel, and everything the channel decides over a pipe are covered
 crates/atomos-vault/src/format.rs	3
 crates/atomos-vault/src/lib.rs	2

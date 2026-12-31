@@ -1478,7 +1478,6 @@ crates/atomos-tui/src/lib.rs	replace attended -> bool with true	1	74:5	2026-12-1
 crates/atomos-tui/src/lib.rs	replace confirm -> Result<bool, Error> with Ok(false)	1	117:5	2026-12-13	669a2bc2
 crates/atomos-tui/src/lib.rs	replace confirm -> Result<bool, Error> with Ok(true)	1	117:5	2026-12-13	669a2bc2
 crates/atomos-tui/src/lib.rs	replace prompt -> Result<(), Error> with Ok(())	1	128:5	2026-12-13	669a2bc2
-crates/atomos-tui/src/lib.rs	replace restore with ()	1	189:5	2026-12-13	669a2bc2
 crates/atomos-tui/src/lib.rs	replace secret -> Result<SecretBox<str>, Error> with Ok(SecretBox::from(""))	1	86:5	2026-12-13	669a2bc2
 crates/atomos-tui/src/lib.rs	replace secret -> Result<SecretBox<str>, Error> with Ok(SecretBox::from("xyzzy"))	1	86:5	2026-12-13	669a2bc2
 crates/atomos-vault/src/administrator/day.rs	replace + with - in civil	1	133:47	2026-12-13	669a2bc2

@@ -179,3 +179,21 @@ impl<T, E: std::error::Error> OrUnavailable<T> for Result<T, E> {
         self.map_err(|error| unavailable(what, &error))
     }
 }
+
+/// A step on the way in or out of the tree that failed at a path, said as
+/// [`Error::Io`] says it: `map_err` with it, written once rather than as a
+/// closure at every step, as [`OrUnavailable`] is.
+pub(super) trait At<T> {
+    /// The value, or the sandbox's failure at `path`, with what the system
+    /// said.
+    fn at(self, path: impl std::fmt::Display) -> Result<T, Error>;
+}
+
+impl<T, E: Into<std::io::Error>> At<T> for Result<T, E> {
+    fn at(self, path: impl std::fmt::Display) -> Result<T, Error> {
+        self.map_err(|source| Error::Io {
+            path: path.to_string(),
+            source: source.into(),
+        })
+    }
+}

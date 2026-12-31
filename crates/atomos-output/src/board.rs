@@ -864,6 +864,23 @@ pub(crate) mod tests {
         );
     }
 
+    /// State transition of a line: added, then taken off, after which a
+    /// change asked of it changes nothing and draws nothing. Oracle: the
+    /// board's count of its lines, as its `Debug` says it.
+    #[test]
+    fn a_line_taken_off_is_changed_no_more_and_the_board_counts_what_it_holds() {
+        let (board, kept) = board(80);
+        let id = board.add(step("Lay the root filesystem"), None);
+        assert_eq!(format!("{board:?}"), "Board { lines: 1, .. }");
+        board.remove(id);
+        let before = seen(&kept);
+        let mut changed = false;
+        board.update(id, |_| changed = true);
+        assert!(!changed, "a line taken off is changed no more");
+        assert_eq!(seen(&kept), before, "and nothing is drawn for it");
+        assert_eq!(format!("{board:?}"), "Board { lines: 0, .. }");
+    }
+
     #[test]
     fn the_indicator_and_the_time_move_on_their_own() {
         let (board, kept, told) = told_board(60);

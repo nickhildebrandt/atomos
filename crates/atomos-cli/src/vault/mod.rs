@@ -111,7 +111,12 @@ impl Asking {
     /// had. Under `--yes` nobody is asked, so they come from standard input --
     /// which, when it is the terminal, is a person after all.
     pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
-        if self.yes && std::io::stdin().is_terminal() {
+        self.ready_on(std::io::stdin().is_terminal(), answers)
+    }
+
+    /// [`Self::ready`], standard input a terminal or not as `terminal` says.
+    fn ready_on(&self, terminal: bool, answers: &[&str]) -> Result<(), Error> {
+        if self.yes && terminal {
             anyhow::bail!(
                 "--yes says nobody is there to ask, so {} come(s) from standard input, a line \
                  each, in that order -- and standard input is this terminal. Pipe them in",

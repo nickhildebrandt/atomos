@@ -1150,6 +1150,43 @@ mod tests {
                 "{refused}"
             );
         }
+        // Said as it was written, as every value is (the module's rule): a
+        // message quoting a limit quotes the person's text.
+        assert_eq!(Limit::Unlimited.to_string(), "unlimited");
+        assert_eq!(
+            "90min".parse::<Limit>().ok().map(|limit| limit.to_string()),
+            Some("90min".to_owned())
+        );
+    }
+
+    /// The YAML a block is written in, each kind read through its one
+    /// reader (docs/schema/rules.md, "Values", the oracle): a value written
+    /// is that value, said as it was written; a number alone -- a count of
+    /// no unit, negative or not -- is refused, naming what was expected.
+    #[test]
+    fn each_kind_is_read_from_a_file_by_its_one_reader() {
+        #[derive(Debug, serde::Deserialize)]
+        struct Written {
+            speed: Speed,
+        }
+        let read: Written = atomos_yaml::read("speed: 100Mbit/s\n").expect("read");
+        assert_eq!(
+            (read.speed.bits_per_second(), read.speed.to_string()),
+            (100_000_000, "100Mbit/s".to_owned())
+        );
+        for (written, found) in [
+            ("-5", "found -5, a number without its unit"),
+            ("5", "found 5, a number without its unit"),
+        ] {
+            let said = atomos_yaml::read::<Written>(&format!("speed: {written}\n"))
+                .map(|read| read.speed.to_string())
+                .map_err(|error| atomos_error::said(&error));
+            assert!(
+                said.as_ref().is_err_and(|said| said.contains(found)
+                    && said.contains(&format!("expected {}", Speed::EXPECTED))),
+                "{written}: {said:?}"
+            );
+        }
     }
 
     #[test]

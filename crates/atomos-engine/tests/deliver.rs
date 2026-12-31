@@ -436,6 +436,52 @@ fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wan
 }
 
 #[test]
+fn a_link_among_the_microcode_updates_adds_no_second_copy_of_the_one_it_names() {
+    // Q-521: each update once, in name order. Technique: equivalence
+    // partition of the directory's entries (file, link): a link that sorts
+    // between the files, as a second name for one of them. Oracle: the same
+    // image without the link, whose concatenation the test above holds to
+    // Debian's hook.
+    let mut image = bootable(CAPABLE);
+    image
+        .link("/usr/lib/firmware/intel-ucode/06-8e-0b", "06-8e-0a")
+        .expect("a link");
+    let uki = uki(&image, b"x", false).expect("an image");
+    let entries = entries_of(initrd_of(&uki));
+    let intel = entries
+        .iter()
+        .find(|(path, _)| path == "kernel/x86/microcode/GenuineIntel.bin")
+        .expect("Intel's microcode");
+    assert_eq!(intel.1, b"intel-a|intel-b|");
+}
+
+#[test]
+fn the_links_the_kernel_package_left_at_the_top_go_with_the_kernel() {
+    // Partition: an image whose kernel package left its four links at the
+    // top of the filesystem, pointing into /boot. Oracle: take_the_kernel's
+    // contract -- with the kernel in the UKI's own section they point at
+    // nothing, so they go with it: the top level is what it was before the
+    // package made them.
+    let top = |image: &Rootfs| -> Vec<String> {
+        image
+            .entries()
+            .keys()
+            .filter(|path| !path.contains('/'))
+            .cloned()
+            .collect()
+    };
+    let mut image = bootable(CAPABLE);
+    let before = top(&image);
+    for link in ["/vmlinuz", "/vmlinuz.old", "/initrd.img", "/initrd.img.old"] {
+        image
+            .link(link, &format!("boot/vmlinuz-{VERSION}"))
+            .expect("a link");
+    }
+    deliver::take_the_kernel(&mut image).expect("a kernel");
+    assert_eq!(top(&image), before);
+}
+
+#[test]
 fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
     // A virtual machine: its image has no microcode to carry, and what the
     // early loader would read first is init.
