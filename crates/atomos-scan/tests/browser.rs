@@ -61,6 +61,7 @@ fn kiosk(lag: browser::Lag) -> Image {
         assessed: Assessed {
             source_packages: 1,
             crates: 0,
+            go_modules: 0,
         },
         counts: Counts::default(),
         vulnerabilities: Vec::new(),
@@ -277,6 +278,7 @@ fn an_image_holding_chromium_is_held_to_google_s_releases_through_the_scan_s_fet
             &scanning::ecosystem(&scanned),
             &scanning::packages(&scanned),
             &scanning::crates(&scanned),
+            &scanning::modules(&scanned),
             &Taking::Live,
         )
         .expect("the feeds");
