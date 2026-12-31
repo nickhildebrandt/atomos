@@ -17,6 +17,9 @@ mod reader;
 // The machine's own client, apart by its seam.
 #[path = "ssh/client.rs"]
 mod client;
+// A neighbour's silent connections against sshd, and Debian's own sshd.
+#[path = "ssh/startups.rs"]
+mod startups;
 
 use std::sync::Mutex;
 
