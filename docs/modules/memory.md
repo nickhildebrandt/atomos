@@ -128,6 +128,28 @@ each start -- these by systemd from their percentages, the base's floor and
 the workload's bounds by `atomos-init` -- all written by the unit module's
 one drop-in writer.
 
+**The protected list is out of the kernel's killer's reach**, on every
+machine ([decision 0354](../decisions/0354-oomd-one-rule-on-every-device-and-a-protected-list.md)
+as amended 2026-12-30): where the machine as a whole runs out of memory,
+the kernel's out-of-memory killer picks among every process by size and
+weight, whatever its slice, and the vault's keyring and the SSH host key's
+agent went with the rest once (speed-r8). Every service of the list --
+one table, `atomos_config::memory::protected`, with each unit's children
+in [the protected list](../boot/exhaustion-attacks.md#the-protected-list)
+-- weighs -1000, which the kernel never picks, or -999 where its unit
+bounds its memory itself (`MemoryMax=`: the host key's agent), so that
+its own bound still ends it. Where atomos writes the
+unit, the module that writes it says so in its program's description;
+where a package ships it -- logind, journald, the system bus,
+NetworkManager, zed -- this module lays it over the package's unit in
+`<unit>.d/95-atomos-out-of-memory.conf`, read after every other drop-in,
+for each such unit the machine runs, and refuses any unit the list does
+not name. Claimed by `memory:protected/<unit>`. The bus, out of reach,
+keeps for others only what its limits let it -- atomos's
+`/etc/dbus-1/system.d/atomos-limits.conf`, which the bus module writes:
+1 MiB a connection's queue, what is read from it and a message, 96
+connections an account and 192 in all -- claimed by `memory:bus_bounded`.
+
 What fills one of its directories is told the disk is full, and nobody else
 is. What fills all three meets its fifth, and the kernel kills that login's
 processes — the ones in its own scope, not even its account's user manager;
@@ -238,6 +260,9 @@ machines that runs what somebody types.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `memory:zram/swap` | L3 | `swapon --show` lists `/dev/zram0`, whole | The kernel swaps to the compressed device. Broken by stopping systemd's own unit for it, `dev-zram0.swap`, and the generator's setup of the device it requires, `systemd-zram-setup@zram0.service`, both held stopped while it is asked (the setup started by a start that pulled the held swap in made the device anew and stayed active over the mend's reset, so that the swap's start found an empty device, 2026-12-28) -- a unit's start that pulled the swap in swapped to the device again 12 to 40 ms after the stop, on 2026-12-24 and 2026-12-25 ([how each claim is broken](../boot/testd.md#how-each-claim-is-broken)) -- and mended by starting it on a device made new: stopping the unit resets the device except where something still has it open, and the generator does not make again a device that is made -- a start right after a stop failed 39 times in 50. The mend resets it until it is, waits for udev and starts the unit, the start limit forgotten as `atomos-testd` forgets it before every mend: 0 in 50 |
+| `memory:protected/<unit>`, a claim for each service of the protected list the machine runs | L3 | The unit's `OOMScoreAdjust` is its row's weight (-1000, or -999 where its unit bounds its memory), and every process of its group, its main process among them, which must run, weighs it as the kernel reads it (`/proc/<pid>/oom_score_adj`); a template's -- the update's writers, a push at a time -- by the unit systemd makes of it, its weight alone; the bus's besides: every service of the system bus names a unit of systemd's (`SystemdService=`) or is systemd's own, which runs `/bin/false`, so that the bus starts no program of its own, which would be out of reach with it | The kernel's killer never ends the service, nor a child it started ([the protected list](../boot/exhaustion-attacks.md#the-protected-list)). Broken by its main process weighed 0, as root may weigh it, and mended by its weight given back; a template's by `OOMScoreAdjust=0` in a drop-in |
+| `memory:bus_bounded` | L3 | `nobody`, sent eight queues' worth (8 MiB) by a connection of its own to another it never reads from, is kept at most two queues (2 MiB: the queue's limit, the socket's buffer and one message beyond), another connection of its is answered meanwhile, and the bus admits at most 96 of its connections (`atomos-testd bus-hoard`) | The system bus, out of the killer's reach, bounds what it keeps of an account that reads nothing, and serves the others meanwhile ([the protected list](../boot/exhaustion-attacks.md#the-protected-list)). Broken by the limits file set aside and the bus reloaded: it then keeps all of it, and admits a 97th |
+| `memory:protected_child/zfs-zed.service`, where the machine has a pool and zed runs | L3 | A zedlet of the claim's own, laid in `/etc/zfs/zed.d` for every event and zed told to read its zedlets again (`SIGHUP`), writes its own `oom_score_adj` as zed runs it for the event a scrub of the first pool makes, and weighs -1000; the zedlet is taken away again | A script zed runs for a pool's event is out of the killer's reach with zed, as the [protected list](../boot/exhaustion-attacks.md#the-protected-list)'s table says of its children. Broken by zed's main process weighed 0, which its next child inherits |
 | `memory:zram/zstd` | L3 | `/sys/block/zram0/comp_algorithm` brackets `zstd` | The device was made with zstd, as the kernel says — not as the file asks. Not broken: only making the device again changes it, which neither the generator's service nor the kernel's reset did on a running machine, and all that was swapped to it would have to come back first |
 | `memory:zram/half` | L3 | `/sys/block/zram0/disksize` is half of `MemTotal`, within a percent either way | The device is half the memory the kernel says the machine has. Not broken, for the same reason |
 | `memory:huge_pages_asked` | L2 | `/sys/kernel/mm/transparent_hugepage/enabled` brackets `madvise` | The kernel took the word: it backs memory with huge pages only where a program asked. Broken by writing `always` there, which the kernel takes for every fault and collapse after it, and mended by writing `madvise` back -- the mode, not the window: a huge page made while it was open stays until its memory is freed, and each write has the kernel raise `min_free_kbytes` again to what khugepaged recommends. Level 2 and no more: a reading of every mapping's `smaps` would refuse a region `MADV_COLLAPSE` collapsed, which the decision allows and which sets no `hg`. What it means for the machine's processes -- none of the desktop machine's in a huge page, for nothing there asks -- the desktop test reads of every process's `smaps_rollup` |
