@@ -30,11 +30,11 @@ fn switched(kind: &str, switches: &[(&str, &str)], extra: &str) -> Build {
 }
 
 /// The first lines of a build of `kind`, without its switches: a
-/// kernel's names the configuration it starts from.
+/// kernel's names the fragment its configuration is made of.
 fn header(kind: &str) -> String {
     if kind == "kernel" {
         format!(
-            "kernel:\n  configuration:\n    file: a.config\n    sha256: {}\n    from: a\n",
+            "kernel:\n  fragments:\n    - file: a.config\n      sha256: {}\n",
             "0".repeat(64)
         )
     } else {
