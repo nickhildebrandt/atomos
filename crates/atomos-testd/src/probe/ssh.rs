@@ -136,7 +136,11 @@ fn client(namespace: &str, key: &Path, how: &str, at: &str, command: &[&str]) ->
 /// Whether `account` logs in to the SSH server at `address` with the key in
 /// `key`, from inside `namespace`, as the operator does -- its client run
 /// by `ask` within [`PATIENCE`]: the server is asked who it let in, and
-/// says the account.
+/// says the account, and the login's shell says its weight to the kernel's
+/// out-of-memory killer (`oom_score_adj` of proc(5)), which a person's
+/// shell holds at 0 or above -- sshd's listener is out of the killer's
+/// reach, and a shell that inherited that would be too (decision 0354;
+/// oomprotected's review, 4).
 fn logged_in(
     (namespace, address): (&str, Ipv4Addr),
     account: &str,
@@ -148,7 +152,7 @@ fn logged_in(
         key,
         "-n",
         &format!("{account}@{address}"),
-        &["id", "-un"],
+        &["id -un && cat /proc/$$/oom_score_adj"],
     );
     let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
     let ran = ask(&argv, PATIENCE);
@@ -160,13 +164,32 @@ fn logged_in(
 }
 
 /// The answer to whether the SSH server at `address` let `account` in, by
-/// what `ssh ... id -un` did: whether it `worked`, what it `printed` -- the
-/// account the server let in, which is the raw answer where it is `account`
-/// -- and all it `said`; or why it could not be run.
+/// what `ssh ... 'id -un && cat /proc/$$/oom_score_adj'` did: whether it
+/// `worked`, what it `printed` -- the account the server let in, which is
+/// the raw answer where it is `account`, and then its shell's weight -- and
+/// all it `said`; or why it could not be run. A shell weighed below 0 fails
+/// the login: the killer would spare it before any program of the
+/// machine's.
 fn let_in_as(account: &str, address: Ipv4Addr, ran: Result<(bool, &str, &str), &str>) -> Answer {
     match ran {
-        Ok((true, printed, _)) if printed.trim() == account => Answer::Ok(value(printed.trim())),
-        Ok((_, _, said)) => Answer::Failed(format!(
+        Ok((true, printed, said)) => {
+            let mut lines = printed.lines().map(str::trim);
+            match (lines.next(), lines.next().map(str::parse::<i16>)) {
+                (Some(who), Some(Ok(weight))) if who == account && weight >= 0 => {
+                    Answer::Ok(value(who))
+                }
+                (Some(who), Some(Ok(weight))) if who == account => Answer::Failed(format!(
+                    "{account} logged in at {address}, its shell weighed {weight} by the kernel's \
+                     out-of-memory killer, below any process's 0: sshd handed it the weight of \
+                     its listener"
+                )),
+                _ => Answer::Failed(format!(
+                    "{account} did not log in at {address} with the key the build made: {}",
+                    said.trim()
+                )),
+            }
+        }
+        Ok((false, _, said)) => Answer::Failed(format!(
             "{account} did not log in at {address} with the key the build made: {}",
             said.trim()
         )),
@@ -366,8 +389,9 @@ mod tests {
 
     /// Verifies: M0.268, `logs-in` (Q-159). Requirement: the operator's
     /// login is made from the network's namespace with the account's one
-    /// key, no other offered, running `id -un` with no input, within one
-    /// probe's time, and its answer is the account the server let in.
+    /// key, no other offered, running `id -un` and its shell's weight with
+    /// no input, within one probe's time, and its answer is the account the
+    /// server let in.
     /// Technique: equivalence partitions of what the client did -- let the
     /// account in, was refused, could not be run -- each by an asker that
     /// records what it was asked. Oracle: ssh(1)'s options, [`PATIENCE`],
@@ -396,11 +420,10 @@ mod tests {
             "-o",
             "LogLevel=ERROR",
             "nick@192.0.2.1",
-            "id",
-            "-un",
+            "id -un && cat /proc/$$/oom_score_adj",
         ];
         for (answered, said) in [
-            (Ok((true, "nick\n", "")), Answer::Ok(value("nick"))),
+            (Ok((true, "nick\n0\n", "")), Answer::Ok(value("nick"))),
             (
                 Ok((
                     false,
@@ -465,11 +488,38 @@ mod tests {
     fn an_account_logged_in_is_held_by_the_account_the_server_let_in() {
         let address = Ipv4Addr::new(192, 168, 10, 1);
         assert_eq!(
-            let_in_as("admin", address, Ok((true, "admin\n", "admin\n"))),
+            let_in_as("admin", address, Ok((true, "admin\n0\n", "admin\n0\n"))),
             Answer::Ok(value("admin"))
         );
         assert_eq!(
-            let_in_as("admin", address, Ok((true, "root\n", "root\n"))),
+            let_in_as("admin", address, Ok((true, "admin\n200\n", "admin\n200\n"))),
+            Answer::Ok(value("admin"))
+        );
+        // A shell that inherited sshd's listener's weight, out of the
+        // killer's reach: a login, and a failed claim (decision 0354).
+        assert_eq!(
+            let_in_as(
+                "admin",
+                address,
+                Ok((true, "admin\n-1000\n", "admin\n-1000\n"))
+            ),
+            Answer::Failed(
+                "admin logged in at 192.168.10.1, its shell weighed -1000 by the kernel's \
+                 out-of-memory killer, below any process's 0: sshd handed it the weight of its \
+                 listener"
+                    .to_owned()
+            )
+        );
+        // No weight said: no login as the operator's is.
+        assert_eq!(
+            let_in_as("admin", address, Ok((true, "admin\n", "admin\n"))),
+            Answer::Failed(
+                "admin did not log in at 192.168.10.1 with the key the build made: admin"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            let_in_as("admin", address, Ok((true, "root\n0\n", "root\n"))),
             Answer::Failed(
                 "admin did not log in at 192.168.10.1 with the key the build made: root".to_owned()
             )
