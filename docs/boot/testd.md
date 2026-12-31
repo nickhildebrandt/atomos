@@ -2911,8 +2911,11 @@ by `TTYPath=` (REQ-TESTIMAGE-14) -- carries the text the harness waits on,
 beside the kernel's log, from a boot's first moment; a line there can be
 torn by the kernel's, which writes the same line, and it ends with
 journald. The port below carries every entry whole, with its fields, from
-the moment its socket listens to the stop's last entry, one writer's and
-no console's: the stops are judged from it ([its stops](#its-stops)).
+the boot's first entry to the stop's last, one writer's and no console's:
+the stops are judged from it ([its stops](#its-stops)), and what the
+machine refused (`atomos_testkit`'s `refused_nothing_in_the_journal`),
+which fails where a boot's copy does not begin with the kernel's banner --
+the console fills nothing in.
 
 A machine whose harness gives it the port `de.ts13.atomos.journal` -- every
 machine `atomos test` and the acceptance tests' harness start -- hands its
@@ -2932,9 +2935,12 @@ boot, and last each entry's time and its time since the boot, an empty line
 after them -- to the socket of `atomos-test-journal.socket`; and a udev rule
 that, as the port appears, starts that socket, bound to the port's device,
 root's alone. An instance of `atomos-test-journal@.service` takes journald's
-connection as its standard input and copies it onto the port,
-`/dev/virtio-ports/de.ts13.atomos.journal`, its standard output, byte for
-byte (`cat`). Outside, QEMU appends what arrives to a file of the machine's
+connection as its standard input and hands it onto the port,
+`/dev/virtio-ports/de.ts13.atomos.journal`, its standard output: the test
+daemon's `hand-journal` (`crates/atomos-testd/src/handed.rs`, row
+8d6b2bf092), which writes the boot's entries journald forwarded to no one
+before the first it forwards, and then every entry as it comes, each in
+journald's forwarded form. Outside, QEMU appends what arrives to a file of the machine's
 own, `journal.export` in its workspace (the harness's) or
 `<machine>.journal.export` beside its console (`atomos test`'s), from its
 every start: the file holds what the machine wrote up to the moment it,
@@ -2952,9 +2958,25 @@ there -- and its own reader, journald's export format
 (`atomos_journal_export::forwarded`) and the transcript's records.
 
 journald forwards an entry only where it can connect, and never waits for a
-socket that is not there: a boot's entries are handed out from the moment
-the socket listens, after udev has given the port its name -- what came
-before is on the console alone. journald holds nothing open on a file
+socket that is not there: it forwards a boot's entries from the moment the
+socket listens, after udev has given the port its name, and what it took
+before that it forwarded to no one and says nothing of (systemd 257,
+`journald-socket.c`). So the copier reads the first entry journald
+forwards, then the boot's journal as `journalctl` exports it, matched by
+the boot's id that entry names -- journald writes an entry to its file as
+soon as it has forwarded it, so a read finds it, three reads at most --,
+and hands over every entry that stands there before that first one, each
+once, then the first and the rest of the stream: the boot whole, without
+a gap or an entry twice. journald started again in the boot connects
+anew -- refused while the last connection's copier still runs, one
+connection at a time --, and as a connection ends its copier keeps the
+last entry it handed over in `/run/atomos-test-journal`, which a boot
+begins empty: the next hands over what stands after that one, not the
+boot from its first entry again. Where its journal holds no such first entry,
+nothing is handed over before it and the copier says so on the kernel's
+log; the harness's judge then finds the boot's copy begun after the
+kernel's banner and fails. The console is never the way the head is
+filled in. journald holds nothing open on a file
 system for it, and neither the socket, the copier nor the test's slices --
 `atomos.slice` and `atomos-test.slice`, laid without systemd's default
 dependencies -- are stopped by a stop of the machine: the hand-over runs
@@ -2969,7 +2991,10 @@ the machine's last moment, spares a process of root's whose name begins
 with `@` (systemd's "Storage Daemons for the Root File System"), so the
 copier copies on while journald -- which drains what it was given before it
 ends -- writes, until journald closes the connection or the machine ends;
-ended with the rest, it lost the stop's last entries. Its `/tmp` is a file
+ended with the rest, it lost the stop's last entries. It runs under
+§12's baseline but for `ProcSubset=pid`, which hides the boot's id
+`journalctl` reads for itself (the coordinator, 2026-12-27); it sees no
+other process all the same (`ProtectProc=invisible`). Its `/tmp` is a file
 system of its own that waits for no mount (`PrivateTmp=disconnected`), in
 the test's slice, out of the out-of-memory killer's reach -- journald waits
 for the connection it writes to --, and a shipped image carries neither the

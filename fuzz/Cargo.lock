@@ -3914,6 +3914,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-ip-address",
  "atomos-journal",
+ "atomos-journal-export",
  "atomos-json",
  "atomos-jsonpath",
  "atomos-mdns",

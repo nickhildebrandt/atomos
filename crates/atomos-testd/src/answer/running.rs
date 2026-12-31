@@ -242,6 +242,9 @@ pub(crate) struct Ran {
     pub(super) status: String,
     /// What it printed: what a claim about its output is asked of.
     pub(crate) printed: String,
+    /// That, as the bytes it wrote: a journal's export holds values that
+    /// are no text ([`crate::handed`]).
+    pub(crate) bytes: Vec<u8>,
     /// That, and what it complained of: what a failure says.
     pub(crate) said: String,
     /// Whether it read all it was asked: not where a journal read left a
@@ -325,13 +328,15 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
 
-    let printed = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
+    let bytes = out.join().unwrap_or_default();
+    let printed = String::from_utf8_lossy(&bytes).into_owned();
     let mut said = printed.clone();
     said.push_str(&String::from_utf8_lossy(&stderr.join().unwrap_or_default()));
     Ok(Ran {
         worked: status.success(),
         status: status.to_string(),
         printed,
+        bytes,
         said,
         whole: true,
     })
