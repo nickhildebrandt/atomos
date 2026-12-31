@@ -852,6 +852,8 @@ crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(43)	the deadline of thr
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(10 + 200 * 75 / 60)	the deadline of two hundred cycles of a claim, the arithmetic's subject
 crates/atomos-ci/src/hardware/remote.rs	Duration::from_secs(5)	the connect timeout a poll hands ssh, read back from its command line
 crates/atomos-hardware-harness/src/capture/kdf.rs	Duration::from_micros(1500)	the time a derivation a test makes up took, the distribution's subject
+crates/atomos-hardware-harness/src/claims/docking_station.rs	Duration::from_millis(2)	the bound of a wait for an announcement that never comes, which the test lets end to see the wait give none
+crates/atomos-hardware-harness/src/claims/docking_station.rs	Duration::from_millis(20)	the window the claim listens on after an act, the seam's subject: what came in it is heard in its order and the wait for more ends with it
 crates/atomos-hardware-harness/src/claims/tpm_parameters.rs	Duration::from_millis(9)	how long a key's making took, a found record's input the judgement says in whole milliseconds
 crates/atomos-hardware-harness/src/claims/unlock_policy.rs	Duration::from_millis(5)	how long an attempt took, a found record's input the judgement says as an unseal's time
 crates/atomos-hardware-harness/src/claims/unlock_policy.rs	Duration::from_millis(7)	how long the slowest key's making took, a found record's input the judgement says as slowest-key

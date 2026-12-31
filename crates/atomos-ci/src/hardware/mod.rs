@@ -133,7 +133,10 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         seal-opening (how this start opened what the TPM seals: run once after
         each start), restore-rate (a scratch file of /srv/work written for --seconds, at most
         --samples MiB, and read back past the cache), undriven-graphics (an NVIDIA card no
-        driver takes asleep and cut from its power), and rollback, which judges a trial
+        driver takes asleep and cut from its power), docking-station (a docking
+        station's monitor and wired network as a person at the machine plugs it in
+        and takes it away, the journal saying each act; --seconds: the wait for each,
+        120 unless said), and rollback, which judges a trial
         reboot --rollback left on the machine and takes it away; the firmware's and the
         TPM's: boot-authority, unlock-policy, tpm-parameters
 topics: firmware, display, frames (--samples: each latency claim's motions,
@@ -164,7 +167,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 37] = [
+pub const CLAIMS: [&str; 38] = [
     "suspend",
     "power",
     "thermal",
@@ -202,6 +205,7 @@ pub const CLAIMS: [&str; 37] = [
     "seal-opening",
     "restore-rate",
     "undriven-graphics",
+    "docking-station",
 ];
 
 /// The claims that take `--app`: the app they open at once after Super.
@@ -579,7 +583,7 @@ pub enum Error {
     AppUntaken(&'static str),
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate or undriven-graphics)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate, undriven-graphics or docking-station)"
     )]
     Claim(String),
     /// A topic the harness does not capture.

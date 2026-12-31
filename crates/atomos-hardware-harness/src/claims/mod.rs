@@ -18,6 +18,7 @@ pub mod camera_app;
 pub mod click_after_drag;
 pub mod clicks;
 pub mod cursor;
+pub mod docking_station;
 pub mod gestures;
 pub mod gpu;
 pub mod idle;
@@ -111,6 +112,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::SealOpening => opening::run(machine, settings),
         Claim::RestoreRate => restore::run(machine, settings),
         Claim::UndrivenGraphics => undriven_graphics::run(machine, settings),
+        Claim::DockingStation => docking_station::run(machine, settings),
     }
 }
 
@@ -168,6 +170,7 @@ mod tests {
                 Claim::UndrivenGraphics,
                 include_str!("undriven_graphics.rs"),
             ),
+            (Claim::DockingStation, include_str!("docking_station.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {

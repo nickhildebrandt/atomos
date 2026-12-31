@@ -39,7 +39,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\ngestures\nclicks\npointer-motions\noverview\nwindow-switcher\nfiles-resize\nfiles-resize-reference\ntyped-at-once\nclicked-at-once\napp-motion\nclick-after-drag\nlid\ncamera\ncamera-path\ncamera-record\nsound\nwifi\nidle-memory\nrollback-trial\nrollback\nboot-authority\nunlock-policy\ntpm-parameters\nidle-lit\nidle-blanked\nattack-surface\napp-memory\nstorm\nseal-opening\nrestore-rate\nundriven-graphics\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
+        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\ngestures\nclicks\npointer-motions\noverview\nwindow-switcher\nfiles-resize\nfiles-resize-reference\ntyped-at-once\nclicked-at-once\napp-motion\nclick-after-drag\nlid\ncamera\ncamera-path\ncamera-record\nsound\nwifi\nidle-memory\nrollback-trial\nrollback\nboot-authority\nunlock-policy\ntpm-parameters\nidle-lit\nidle-blanked\nattack-surface\napp-memory\nstorm\nseal-opening\nrestore-rate\nundriven-graphics\ndocking-station\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }

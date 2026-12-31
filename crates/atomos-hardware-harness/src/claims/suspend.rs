@@ -13,10 +13,19 @@
 //! again; `/sys/power/mem_sleep` selects s2idle first, and is put back
 //! after. A cycle holds when the kernel counted it, the machine woke at its
 //! alarm and not before, the resume stayed within
-//! [`crate::sleep::RESUME_MOST_US`] and the platform's deepest state held
-//! at least [`crate::sleep::HARDWARE_SLEEP_LEAST`] thousandths of the time
-//! asleep; the claim holds when every cycle did and the compositor that
-//! slept is the one that woke.
+//! [`crate::sleep::RESUME_MOST_US`], the platform's deepest state (S0ix)
+//! held at least [`crate::sleep::HARDWARE_SLEEP_LEAST`] thousandths of the
+//! time asleep and the processor's package was in C10 for at least
+//! [`crate::sleep::PACKAGE_C10_LEAST`] of it; the claim holds when every
+//! cycle did and the compositor that slept is the one that woke. A machine
+//! that does not say its package's C10 ([`crate::sleep::PACKAGE_C10`])
+//! leaves the claim unmet where no cycle failed: half of what it asks went
+//! unanswered.
+//!
+//! Each cycle says what woke it ([`crate::sleep::Wakeup`]), and the record
+//! names the first cycle that failed with its wake: a run of M22.33's 200
+//! cycles (`--cycles 200`) that fails says where it began to, and by what
+//! the machine was woken then.
 //!
 //! Each cycle's resume is split into its phases by the kernel's own trace
 //! of it ([`crate::resume`]), read after the cycle's pause to settle, so
@@ -34,7 +43,7 @@ use crate::record::{Measure, Record, Unit, Verdict};
 use crate::resume::recorder::{Recorder, Span};
 use crate::resume::{self, Split};
 use crate::session;
-use crate::sleep::{self, Slept, Statistics};
+use crate::sleep::{self, Slept, Sources, Statistics, Wakeup};
 
 /// The claim's word.
 pub const CLAIM: &str = "suspend";
@@ -162,21 +171,19 @@ pub fn measured<R: Recorder>(
     // several faults is one failed cycle.
     let mut faults = Vec::new();
     let mut failed: u32 = 0;
+    // The first cycle that failed, with what woke it where it slept.
+    let mut first_failed: Option<(u32, Option<Wakeup>)> = None;
     for number in 1..=cycles {
         let began = recorder
             .as_deref_mut()
             .map(|recorder| recorder.begin(&mut || pace.now()));
         let cycle = one(machine, pace, sleep, seconds);
         pace.pause(SETTLE);
+        let mut woken = None;
         let found = match cycle {
-            Ok(slept) => {
-                record.evidence.push(format!(
-                    "cycle {number}: asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {} per mille",
-                    slept.asleep / 1_000_000,
-                    slept.resume / 1_000_000,
-                    (slept.uncertainty + 999_999) / 1_000_000,
-                    slept.hardware_share()
-                ));
+            Ok((slept, woke)) => {
+                record.evidence.push(cycle_said(number, &slept, &woke));
+                woken = Some(woke);
                 let split = recorder
                     .as_deref_mut()
                     .zip(began)
@@ -202,6 +209,7 @@ pub fn measured<R: Recorder>(
         sleep.woken(machine);
         if !found.is_empty() {
             failed += 1;
+            first_failed.get_or_insert((number, woken));
         }
         faults.extend(
             found
@@ -224,7 +232,22 @@ pub fn measured<R: Recorder>(
             "the compositor's processes were {sessions:?} and are {woke:?}"
         ));
     }
-    judged(record, &measured, (cycles, failed), faults)
+    judged(record, &measured, (cycles, failed, first_failed), faults)
+}
+
+/// What cycle `number` said of its sleep `slept`, woken by `woke`: how
+/// long it slept and resumed, and its shares of the deepest states.
+fn cycle_said(number: u32, slept: &Slept, woke: &Wakeup) -> String {
+    format!(
+        "cycle {number}: asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {} per mille, the package in C10 {}, woken by {woke}",
+        slept.asleep / 1_000_000,
+        slept.resume / 1_000_000,
+        (slept.uncertainty + 999_999) / 1_000_000,
+        slept.hardware_share(),
+        slept
+            .package_share()
+            .map_or_else(|| "unsaid".to_owned(), |share| format!("{share} per mille")),
+    )
 }
 
 /// Each of the kernel's switches of the sleeps' timeline ([`TIMELINE`])
@@ -278,12 +301,18 @@ fn one(
     pace: &mut impl Pace,
     sleep: &mut impl Sleep,
     seconds: u32,
-) -> Result<Slept, Unslept> {
+) -> Result<(Slept, Wakeup), Unslept> {
     let before = Statistics::of(machine).map_err(Unslept::Statistics)?;
+    let sources = Sources::of(machine);
     let alarm = sleep::arm(machine, pace, seconds).map_err(Unslept::Armed)?;
+    // The package's residency is read just around the sleep, so that it is
+    // the sleep's alone: not the wait for the alarm, nor what is read after
+    // the wake.
+    let c10_before = sleep::package_c10(machine);
     let start = pace.now();
     let asleep = sleep.sleep(machine);
     let back = pace.now();
+    let c10_after = sleep::package_c10(machine);
     // The alarm is cleared after every sleep, so that one the machine woke
     // before -- or a failed sleep's -- wakes no later sleep; where the
     // sleep failed too, that is the greater fault, and both are said.
@@ -299,15 +328,19 @@ fn one(
         }
     }
     let after = Statistics::of(machine).map_err(Unslept::Statistics)?;
-    Ok(Slept::measured(&alarm, start, back, &before, &after))
+    Ok((
+        Slept::measured(&alarm, start, back, &before, &after).with_package(c10_before, c10_after),
+        Wakeup::of(machine, &sources),
+    ))
 }
 
 /// The claim's record, its measures and verdict from the cycles
-/// `measured`, the cycles asked and failed, and every fault found.
+/// `measured`, the cycles asked and failed and the first that failed with
+/// what woke it, where it slept, and every fault found.
 fn judged(
     mut record: Record,
     measured: &[Cycle],
-    (cycles, failed): (u32, u32),
+    (cycles, failed, first_failed): (u32, u32, Option<(u32, Option<Wakeup>)>),
     mut faults: Vec<String>,
 ) -> Record {
     let slept: Vec<&Slept> = measured.iter().map(|cycle| &cycle.slept).collect();
@@ -324,6 +357,14 @@ fn judged(
         i64::from(failed),
         Unit::Count,
     ));
+    if let Some((number, woke)) = first_failed {
+        record.measures.push(Measure::new(
+            "first-failed-cycle",
+            i64::from(number),
+            Unit::Count,
+        ));
+        faults.insert(0, first_failed_said(number, woke.as_ref()));
+    }
     if let Ok(resumes) = Sample::of_integers(&resumes) {
         for (name, value) in [
             ("resume-p50", resumes.median_rounded()),
@@ -346,11 +387,21 @@ fn judged(
             Unit::Microseconds,
         ));
     }
-    if let Some(least) = shares.iter().min() {
-        record
-            .measures
-            .push(Measure::new("deepest-state-least", *least, Unit::PerMille));
+    let packages: Vec<i64> = slept
+        .iter()
+        .filter_map(|sleep| sleep.package_share())
+        .collect();
+    for (name, shares) in [
+        ("deepest-state-least", &shares),
+        ("package-c10-least", &packages),
+    ] {
+        if let Some(least) = shares.iter().min() {
+            record
+                .measures
+                .push(Measure::new(name, *least, Unit::PerMille));
+        }
     }
+    let unsaid = slept.len() - packages.len();
     // The slowest resume's phases, where it was split.
     if let Some(split) = measured
         .iter()
@@ -371,15 +422,32 @@ fn judged(
         }
     }
     record.evidence.push(format!(
-        "bounds: a resume within {} ms, the deepest state at least {} per mille of each sleep",
+        "bounds: a resume within {} ms, the deepest state at least {} per mille and the package in C10 at least {} per mille of each sleep",
         sleep::RESUME_MOST_US / 1_000,
-        sleep::HARDWARE_SLEEP_LEAST
+        sleep::HARDWARE_SLEEP_LEAST,
+        sleep::PACKAGE_C10_LEAST
     ));
     if !faults.is_empty() {
         record.verdict = Verdict::Failed;
         record.evidence.extend(faults);
+    } else if unsaid > 0 {
+        record.verdict = Verdict::Unmet;
+        record.evidence.push(format!(
+            "the package's C10 was not said of {unsaid} of the {} sleeps: the machine has no {} -- its firmware names no low-power idle residency -- or it went back",
+            slept.len(),
+            sleep::PACKAGE_C10
+        ));
     }
     record
+}
+
+/// What the first cycle that failed, `number`, says: what woke it, or
+/// that it was not measured.
+fn first_failed_said(number: u32, woke: Option<&Wakeup>) -> String {
+    match woke {
+        Some(woke) => format!("the first cycle that failed: cycle {number}, woken by {woke}"),
+        None => format!("the first cycle that failed: cycle {number}, which was not measured"),
+    }
 }
 
 /// `record` unmet, for `why`.
@@ -400,6 +468,7 @@ mod tests {
     use crate::record::{Unit, Verdict};
     use crate::resume::recorder::{Instance, Recorder};
     use crate::resume::tests::Tracing;
+    use crate::sleep::PACKAGE_C10;
     use crate::sleep::tests::{Ticking, laid_out};
 
     /// No recorder: the claims' tests that are not about the split.
@@ -436,6 +505,14 @@ mod tests {
                 "/sys/power/suspend_stats/last_hw_sleep",
                 &hardware.to_string(),
             )?;
+            // The package in C10 as long as the platform in S0ix, where the
+            // machine says it; the RTC's wakeup source counts its alarm.
+            if let Ok(package) = machine.integer(PACKAGE_C10) {
+                machine.write(PACKAGE_C10, &(package + hardware).to_string())?;
+            }
+            if let Ok(events) = machine.integer(RTC_EVENTS) {
+                machine.write(RTC_EVENTS, &(events + 1).to_string())?;
+            }
             if self.counted {
                 let success = machine.integer("/sys/power/suspend_stats/success")?;
                 machine.write(
@@ -468,9 +545,30 @@ mod tests {
         }
     }
 
+    /// Where the test's RTC counts its wakeup events.
+    const RTC_EVENTS: &str = "/sys/class/wakeup/wakeup1/event_count";
+
+    /// A machine that offers `offered`, says its package's C10 and what
+    /// woke it: the ACPI's interrupt and the RTC's wakeup source.
     fn machine(directory: &std::path::Path, offered: &str) -> Machine {
         let machine = laid_out(directory);
         machine.write(MEM_SLEEP, offered).expect("written");
+        for directory in [
+            "/sys/devices/system/cpu/cpuidle",
+            "/sys/class/wakeup/wakeup1",
+            "/sys/kernel/irq/9",
+        ] {
+            std::fs::create_dir_all(machine.path(directory)).expect("laid out");
+        }
+        for (file, value) in [
+            (PACKAGE_C10, "70000000\n"),
+            ("/sys/class/wakeup/wakeup1/name", "rtc0\n"),
+            (RTC_EVENTS, "3\n"),
+            (crate::sleep::WAKEUP_IRQ, "9\n"),
+            ("/sys/kernel/irq/9/actions", "acpi\n"),
+        ] {
+            machine.write(file, value).expect("written");
+        }
         machine
     }
 
@@ -703,6 +801,87 @@ mod tests {
             "[s2idle] deep\n",
             "a chosen s2idle is left as it was"
         );
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_first_cycle_that_failed_is_named_with_what_woke_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle]\n");
+        let record = asked(&machine, 1_500, 980, true, false);
+        assert_eq!(record.verdict, Verdict::Failed);
+        let value = |name: &str| {
+            record
+                .measures
+                .iter()
+                .find(|measure| measure.name == name)
+                .map(|measure| measure.value)
+        };
+        assert_eq!(value("cycles-failed"), Some(2));
+        assert_eq!(value("first-failed-cycle"), Some(1));
+        assert_eq!(value("package-c10-least"), value("deepest-state-least"));
+        let least = value("deepest-state-least").expect("measured");
+        assert!(
+            record.evidence[0].ends_with(&format!(
+                "the deepest state {least} per mille, the package in C10 {least} per mille, \
+                 woken by IRQ 9 (acpi), the wakeup sources that counted an event over it: rtc0"
+            )),
+            "{:?}",
+            record.evidence
+        );
+        // The first failure leads the faults, after the bounds.
+        let bounds = record
+            .evidence
+            .iter()
+            .position(|line| line.starts_with("bounds: "))
+            .expect("said");
+        assert_eq!(
+            record.evidence[bounds + 1],
+            "the first cycle that failed: cycle 1, woken by IRQ 9 (acpi), the wakeup sources that \
+             counted an event over it: rtc0"
+        );
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_cycle_that_was_not_measured_is_named_first_as_one() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle]\n");
+        let record = asked(&machine, 300, 990, true, true);
+        assert!(
+            record.evidence.contains(
+                &"the first cycle that failed: cycle 1, which was not measured".to_owned()
+            ),
+            "{:?}",
+            record.evidence
+        );
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_machine_that_does_not_say_its_package_s_c10_leaves_good_cycles_unmet() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle]\n");
+        std::fs::remove_file(machine.path(PACKAGE_C10)).expect("removed");
+        let record = asked(&machine, 420, 980, true, false);
+        assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+        assert_eq!(
+            record.evidence.last().map(String::as_str),
+            Some(
+                "the package's C10 was not said of 2 of the 2 sleeps: the machine has no \
+                 /sys/devices/system/cpu/cpuidle/low_power_idle_cpu_residency_us -- its \
+                 firmware names no low-power idle residency -- or it went back"
+            )
+        );
+        assert!(
+            !record
+                .measures
+                .iter()
+                .any(|measure| measure.name == "package-c10-least")
+        );
+        // A cycle that failed outweighs what was not said.
+        let record = asked(&machine, 1_500, 980, true, false);
+        assert_eq!(record.verdict, Verdict::Failed);
     }
 
     #[test]

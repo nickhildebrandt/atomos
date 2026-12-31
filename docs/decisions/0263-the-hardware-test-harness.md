@@ -17,6 +17,13 @@ its SSH controller gone with the block labagent;
 [0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27): the claim
 `undriven-graphics`
 
+> **Amended 2026-12-31** (block devicehwclaims, roadmap M22.33): `suspend`
+> judges each cycle's processor package in C10 beside the platform's S0ix
+> and names the first cycle that failed with what woke it, for M22.33's 200
+> cycles in one run; the claim `docking-station`, a person's plugging of a
+> docking station judged from the kernel's announcements and the session's
+> journal. The amendment at the end says how.
+
 > **Amended 2026-12-29** (block laptopzfs): the claims `seal-opening`
 > and `restore-rate`, what only the test laptop can show of its TPM's
 > opening and its disk's rate before it leaves on 2027-01-02.
@@ -218,7 +225,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 
 | Claim | Asks | Requirements |
 | --- | --- | --- |
-| `suspend` | s2idle cycles woken by the RTC; resume latency by the wall clock, the alarm's instant fixed to the RTC's second tick; the hardware's sleep share from the kernel's `last_hw_sleep`; no failed cycle; the compositor alive after. Sleeps of at least 10 s: the sleep is entered up to 2 s after the alarm is armed, and an alarm that fires first leaves the machine asleep with nothing to wake it | R22.55, SP-16, M22.33 |
+| `suspend` | s2idle cycles woken by the RTC; resume latency by the wall clock, the alarm's instant fixed to the RTC's second tick; the hardware's sleep share from the kernel's `last_hw_sleep` and the processor package's C10 share from the firmware's low-power idle table, each judged per cycle (amendment of 2026-12-31); no failed cycle, the first that failed named with what woke it; the compositor alive after. Sleeps of at least 10 s: the sleep is entered up to 2 s after the alarm is armed, and an alarm that fires first leaves the machine asleep with nothing to wake it | R22.55, SP-16, M22.33 |
 | `lid` | a virtual lid closed makes logind sleep the machine, the RTC wakes it, opened again, the resume within 1.0 s; the lock (R22.48) is named in the evidence, unasked until the lock screen exists (M22.11) | R21.4, M22.33 |
 | `power` | package power by RAPL at idle, the battery's drain where it discharges, interrupts a second | SP-20, SP-11, M22.33 |
 | `thermal` | all cores loaded; the hottest zone against its lowest real trip, no thermal throttling | M22.33 |
@@ -243,6 +250,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `seal-opening` | this start's opening of what the TPM seals, read from this boot's journal alone, the TPM asked nothing: the unit that opens the SSH host key before `sysinit.target`, from systemd's message that it is starting to the one that its start job is done or it failed, and the TPM Software Stack's lines of its process, until its next start, that a session was refused for a PCR measured while it was open (`TPM_RC_PCR_CHANGED`, 0x128), each a session started again; IMA's measurements of the start and how many are kernel modules', and the Secure Boot state; what was not read is said. The vault's openers are not read: the keyring's start is no word that the vault opened, and a passphrase waits on a person. Recorded, run once after each start; an opening that failed or never ended fails it, a start with none is unmet (added 2026-12-29, laptopzfs) | 0065, M8.30, M20.4 |
 | `restore-rate` | one scratch file of the harness's own in `/srv/work`, made new and never one there before: a mebibyte of `SplitMix64`, drawn once and each of its pages numbered, so that neither compression nor deduplication makes it smaller, written a mebibyte at a time for `--seconds` (30) or `--samples` mebibytes (16,384), never past what leaves a fifth of the file system free, synced, read back whole past the page cache (`O_DIRECT`; ZFS's ARC answers it from OpenZFS 2.3 on only, which the claim does not ask), removed by its name, and nothing removed where it could not be made; the time a gibibyte takes each way, recorded; a file left by a run cut short is said, never removed (added 2026-12-29, laptopzfs) | 0054, M19.4 |
 | `undriven-graphics` | every PCI function of every NVIDIA card, which no driver takes (decision 0407): no driver bound to its graphics function, every function's runtime power management suspended, and the card in D3cold where its port has ACPI power resources, with its port's power state and the port's ACPI real power state said; a machine with no NVIDIA card but the one the firmware booted on leaves it unmet; its breaker the kernel's default `on` left in `power/control` | 0407, M22.666 |
+| `docking-station` | a docking station a person plugs in and takes away, each act said to the journal and waited for `--seconds` (120 by default): its monitor lit and the compositor's first frame on it within 8 s of the station's arrival, its wired card joined with a carrier within 10 s; taken away, no monitor but the built-in lit, the windows laid out anew within 2 s and the card's loss said once; plugged in again and taken away while the machine sleeps 60 s, the same from the wake; the compositor alive after (amendment of 2026-12-31) | M22.33, 0341 |
 | `reboot` (controller) | the machine reboots into the same image, its host key unchanged (StrictHostKeyChecking against the key known before), the reason logged in its journal first; files of `/run` named with `--restore` put back after | decisions 0033 and 0065 (the host key sealed to the TPM), M22.33 |
 | `rollback-trial`, `rollback`, and `reboot --rollback` (controller) | a version that cannot start, put on trial through the machine's own boot counting, falls back by itself to the version it runs (below) | Q-320, M9.19, decision 0102, M22.33 |
 
@@ -1433,3 +1441,82 @@ machine. The coordinator's rulings of 2026-12-24 10:05 hold them so:
   past its duration, so that a fade that joins a motion's end has its
   next fade in the trace to prove it. What it cannot tell: a person whose
   blink time is not GTK's default, whose fades the rule does not find.
+
+## Amended 2026-12-31: 200 cycles judged each, and the docking station
+
+Roadmap M22.33 asks 200 suspend cycles with S0ix and PC10 residency, and
+the dock and Thunderbolt cases (block devicehwclaims).
+
+- **Each cycle's package in C10.** The firmware's low-power idle table
+  (ACPI's LPIT) names the processor package's deepest idle residency, on
+  Intel's platforms the package's C10 counter (`MSR_PKG_C10_RESIDENCY`),
+  which the kernel gives in
+  `/sys/devices/system/cpu/cpuidle/low_power_idle_cpu_residency_us` --
+  sysfs, read without debugfs or a reader of `intel_pmc_core`'s own text.
+  `suspend` reads it just before and just after each sleep -- not around
+  the wait for the RTC's tick -- and holds the package's
+  share of the time asleep to 900 per mille, as the platform's S0ix share
+  is held: S0ix is reached only with the package in C10, so a cycle short
+  of S0ix says whether the package itself stayed out of C10 or the
+  platform beyond it held the sleep (the order Intel's own S0ix debugging
+  follows). Measured: `package-c10-least`. A machine that says no package
+  residency leaves the claim unmet where no cycle failed: half of what it
+  asks went unanswered. So does a machine whose firmware has no LPIT --
+  most of AMD's, whose package residency the kernel gives only in
+  debugfs: there `suspend` is unmet until a reader of it is decided. The
+  900 is a first value; the laptop's 200 cycles are its first measure.
+- **What woke each cycle, and the first that failed.** After each sleep the
+  claim reads the interrupt the kernel says woke the machine
+  (`/sys/power/pm_wakeup_irq`) with its handlers' names
+  (`/sys/kernel/irq/<n>/actions`), and every wakeup source of
+  `/sys/class/wakeup` whose count of events grew over the sleep; each
+  cycle's line says it, and the record names the first cycle that failed
+  with its wake (`first-failed-cycle`), so that a run of 200 says where it
+  began to fail and by what the machine woke then. Run as `suspend
+  --cycles 200`, which the controller gives 200 times two minutes and ten
+  minutes besides. A record of 200 cycles is long: where journald refuses
+  it as one message, that is said on standard error, and standard output
+  still carries it whole.
+- **`docking-station`, a claim on a person's hands.** No file of the
+  kernel's plugs or unplugs a docking station as its cable does, so a
+  person at the machine does, told each act in the journal, which they
+  follow on the machine or over its console -- the controller relays
+  nothing; an act not done within `--seconds` leaves the claim unmet. The
+  claim hears the kernel's announcements of its devices on a socket of
+  its own, its buffer raised to 16 MiB so that a station's burst of
+  devices is not lost (a loss all the same is said, never judged): the
+  first USB device or Thunderbolt router announced after the request is
+  the station, its removal the station's leaving, and a network interface
+  without a virtual path its wired card, by the last name it came under
+  (udev's rename is the kernel's move). It reads what the session's
+  programs said by their messages' identifiers -- the compositor's first
+  frame after a mode set and its monitors laid out anew, the network
+  manager's card joined with a carrier and card gone -- and the
+  connectors' `status` and `enabled` from `/sys/class/drm` once each
+  act's 15 s passed. What was said from the request on is the act's -- the
+  compositor may hear a monitor before the claim hears the station's hub
+  -- and each delay is timed from the act heard done, none below nothing.
+  The bounds are first values: decision 0341's point 4
+  applies an arrival 6 s after its change began at the latest, and a USB-C
+  station trains its DisplayPort link after its hub is announced; 10 s for
+  a card's autonegotiation; 2 s for the windows, the built-in panel being
+  a set the layouts know. Where each window goes is decision 0341's point
+  5, which `atomos-monitor`'s property test holds over every sequence of
+  arrivals and departures; the claim holds the compositor to hearing the
+  departure and laying out on what is left: no program of the session
+  says where its windows went to anything but the compositor's monitors,
+  so the claim does not judge it on hardware. The third case asks the
+  person to take the station away once the screen is dark; one gone
+  before the machine slept leaves the claim unmet. Measured:
+  `lit-after-arrival` (the headline), `link-after-arrival`,
+  `laid-out-after-leaving`, `link-loss-said-after-leaving`, the second
+  arrival's as `lit-after-arrival-again` and `link-after-arrival-again`,
+  `laid-out-after-waking`, `link-loss-said-after-waking`. Its breaker is
+  the station's monitor left dark: its cable taken out of the station
+  before the second arrival -- which holds for a station that drives its
+  monitor through a hub of its own (DisplayPort's multi-stream) as for
+  one in alternate mode --, the claim fails with no monitor lit and no
+  first frame said.
+- **The word.** The desktop shell's `dock` is the glossary's; the device
+  is a `docking station` throughout.
+

@@ -22,8 +22,20 @@
 //! `/sys/power/suspend_stats/last_hw_sleep`, the microseconds the last
 //! sleep spent in the deepest hardware state the platform reports (S0ix on
 //! Intel's, from `intel_pmc_core`), read against the wall clock's time
-//! asleep as a share.
+//! asleep as a share; and, where the firmware's low-power idle table
+//! (ACPI's LPIT) names one, the processor package's residency in its
+//! deepest idle state over the sleep ([`PACKAGE_C10`]) -- the package's C10
+//! on Intel's platforms, which S0ix needs, so that a sleep short of S0ix
+//! says whether the processor's package or the platform beyond it held it
+//! awake (the order Intel's own S0ix debugging follows: PC10 first, then
+//! the platform's blockers).
+//!
+//! What woke a sleep is read once it ended ([`Wakeup`]): the interrupt the
+//! kernel says woke the machine and the handlers it serves, and every
+//! wakeup source whose count of events grew over the sleep.
 
+use std::collections::BTreeMap;
+use std::fmt;
 use std::time::Duration;
 
 use crate::machine::{self, Machine};
@@ -53,6 +65,35 @@ pub const RESUME_MOST_US: i64 = 1_000_000;
 /// (874 to 930 over 15 s). A sleep that never reaches S0ix has none; one
 /// that a device holds awake for seconds longer falls below it.
 pub const HARDWARE_SLEEP_LEAST: i64 = 900;
+
+/// The microseconds the processor package spent in its deepest idle state
+/// since the boot, as the firmware's low-power idle table counts them: its
+/// first residency counter, which on Intel's platforms is the package's C10
+/// counter, `MSR_PKG_C10_RESIDENCY` (`drivers/acpi/acpi_lpit.c`). A
+/// machine whose firmware has no such table has no file.
+pub const PACKAGE_C10: &str = "/sys/devices/system/cpu/cpuidle/low_power_idle_cpu_residency_us";
+
+/// The least share of the time asleep, in thousandths, the processor
+/// package must spend in C10 ([`PACKAGE_C10`]) for a sleep to count as
+/// one. S0ix is a state of the platform reached only while the package is
+/// in C10, so the package's share is never below the platform's
+/// ([`HARDWARE_SLEEP_LEAST`]); it is held to the same least share over the
+/// same minute, and the two judged apart tell which of them a sleep fell
+/// short in. A first value: the 200 cycles of M22.33 on the test laptop
+/// are its first measure.
+pub const PACKAGE_C10_LEAST: i64 = 900;
+
+/// The interrupt the kernel says woke the machine from its last sleep:
+/// a number, or no data where none did (`CONFIG_PM_SLEEP_DEBUG`'s file).
+pub const WAKEUP_IRQ: &str = "/sys/power/pm_wakeup_irq";
+
+/// Where an interrupt's handlers are named, by its number: `actions`
+/// under it, the names joined by commas.
+pub const IRQS: &str = "/sys/kernel/irq";
+
+/// The kernel's wakeup sources, a directory each, `name` and `event_count`
+/// in it: the events each signalled since the boot.
+pub const WAKEUP_SOURCES: &str = "/sys/class/wakeup";
 
 /// How long the RTC's second is waited for to change.
 const TICK: Duration = Duration::from_secs(3);
@@ -159,6 +200,101 @@ impl Statistics {
     }
 }
 
+/// The microseconds `machine`'s processor package spent in C10 since the
+/// boot ([`PACKAGE_C10`]); none where the machine does not say them -- its
+/// firmware names no low-power idle residency, as AMD's and a virtual
+/// machine's do not.
+#[must_use]
+pub fn package_c10(machine: &Machine) -> Option<i64> {
+    machine.integer(PACKAGE_C10).ok()
+}
+
+/// The kernel's wakeup sources at one moment: each one's name, by its
+/// directory, and the events it signalled since the boot.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Sources(BTreeMap<String, (String, i64)>);
+
+impl Sources {
+    /// `machine`'s wakeup sources now; one whose name or count does not
+    /// read is left out, and so none where the machine lists none.
+    #[must_use]
+    pub fn of(machine: &Machine) -> Self {
+        Self(
+            machine
+                .names(WAKEUP_SOURCES)
+                .into_iter()
+                .filter_map(|source| {
+                    let at = format!("{WAKEUP_SOURCES}/{source}");
+                    let name = machine.text(&format!("{at}/name")).ok()?;
+                    let events = machine.integer(&format!("{at}/event_count")).ok()?;
+                    Some((source, (name.trim().to_owned(), events)))
+                })
+                .collect(),
+        )
+    }
+
+    /// The names of the sources whose count of events grew since `before`,
+    /// or that were not there before and counted any, in their
+    /// directories' order.
+    #[must_use]
+    pub fn grown_since(&self, before: &Self) -> Vec<String> {
+        self.0
+            .iter()
+            .filter(|(source, (_, events))| {
+                *events > before.0.get(*source).map_or(0, |(_, events)| *events)
+            })
+            .map(|(_, (name, _))| name.clone())
+            .collect()
+    }
+}
+
+/// What woke a sleep, as the kernel says it once the machine runs again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wakeup {
+    /// The interrupt that woke it ([`WAKEUP_IRQ`]) and its handlers' names
+    /// ([`IRQS`]), empty where they do not read; none where the kernel says
+    /// none, or does not say.
+    pub irq: Option<(i64, String)>,
+    /// The wakeup sources that signalled an event over the sleep, by name.
+    pub sources: Vec<String>,
+}
+
+impl Wakeup {
+    /// What woke `machine`'s last sleep, its wakeup sources read against
+    /// `before`, their state as the sleep began.
+    #[must_use]
+    pub fn of(machine: &Machine, before: &Sources) -> Self {
+        let irq = machine.integer(WAKEUP_IRQ).ok().map(|irq| {
+            let handlers = machine
+                .text(&format!("{IRQS}/{irq}/actions"))
+                .map_or_else(|_| String::new(), |actions| actions.trim().to_owned());
+            (irq, handlers)
+        });
+        Self {
+            irq,
+            sources: Sources::of(machine).grown_since(before),
+        }
+    }
+}
+
+impl fmt::Display for Wakeup {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.irq {
+            Some((irq, handlers)) if handlers.is_empty() => write!(formatter, "IRQ {irq}")?,
+            Some((irq, handlers)) => write!(formatter, "IRQ {irq} ({handlers})")?,
+            None => formatter.write_str("no interrupt the kernel names")?,
+        }
+        match self.sources.as_slice() {
+            [] => formatter.write_str(", no wakeup source counting an event"),
+            sources => write!(
+                formatter,
+                ", the wakeup sources that counted an event over it: {}",
+                sources.join(", ")
+            ),
+        }
+    }
+}
+
 /// One sleep, measured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Slept {
@@ -169,6 +305,12 @@ pub struct Slept {
     pub resume: i64,
     /// Microseconds the platform spent in its deepest state.
     pub hardware: i64,
+    /// Microseconds the processor package spent in C10 over the sleep
+    /// ([`PACKAGE_C10`]), read just before the sleep was asked and just
+    /// after it ended ([`Slept::with_package`]); none where it was not
+    /// read, the machine did not say it before and after, or said less
+    /// after.
+    pub package: Option<i64>,
     /// Whether the kernel counted exactly one more successful sleep and no
     /// failed one.
     pub counted: bool,
@@ -196,6 +338,7 @@ impl Slept {
             asleep: alarm.at - start,
             resume: back - alarm.at,
             hardware: after.last_hardware_sleep,
+            package: None,
             counted: after.success == before.success + 1 && after.fail == before.fail,
             uncertainty: alarm.uncertainty,
             alarm: alarm.at,
@@ -211,6 +354,30 @@ impl Slept {
         } else {
             self.hardware.saturating_mul(1_000_000) / self.asleep
         }
+    }
+
+    /// The sleep with the package's C10 residency read `before` and
+    /// `after` it ([`package_c10`]): what it spent, where both were said
+    /// and the counter did not go back.
+    #[must_use]
+    pub fn with_package(self, before: Option<i64>, after: Option<i64>) -> Self {
+        Self {
+            package: before
+                .zip(after)
+                .map(|(before, after)| after - before)
+                .filter(|spent| *spent >= 0),
+            ..self
+        }
+    }
+
+    /// The share of the time asleep the processor package spent in C10,
+    /// in thousandths; none where it was not measured, and none of a sleep
+    /// of no time.
+    #[must_use]
+    pub fn package_share(&self) -> Option<i64> {
+        self.package
+            .filter(|_| self.asleep > 0)
+            .map(|package| package.saturating_mul(1_000_000) / self.asleep)
     }
 
     /// The microseconds of the time asleep the platform was not in its
@@ -247,10 +414,23 @@ impl Slept {
                 RESUME_MOST_US / 1_000
             ));
         }
+        let package = self.package_share();
         if self.hardware_share() < HARDWARE_SLEEP_LEAST {
             faults.push(format!(
-                "the platform's deepest state held {} per mille of the time asleep, less than {HARDWARE_SLEEP_LEAST}",
-                self.hardware_share()
+                "the platform's deepest state held {} per mille of the time asleep, less than {HARDWARE_SLEEP_LEAST}{}",
+                self.hardware_share(),
+                match package {
+                    Some(share) if share >= PACKAGE_C10_LEAST => {
+                        ": the processor's package was in C10, so the platform beyond it held the sleep out of S0ix"
+                    }
+                    Some(_) => ": the processor's package itself was out of C10",
+                    None => "",
+                }
+            ));
+        }
+        if let Some(share) = package.filter(|share| *share < PACKAGE_C10_LEAST) {
+            faults.push(format!(
+                "the processor's package was in C10 for {share} per mille of the time asleep, less than {PACKAGE_C10_LEAST}"
             ));
         }
         faults
@@ -264,7 +444,8 @@ pub(crate) mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Alarm, Error, HARDWARE_SLEEP_LEAST, RTC_SECONDS, Slept, Statistics, WAKE_ALARM, arm, disarm,
+        Alarm, Error, HARDWARE_SLEEP_LEAST, PACKAGE_C10, PACKAGE_C10_LEAST, RTC_SECONDS, Slept,
+        Sources, Statistics, WAKE_ALARM, WAKEUP_IRQ, Wakeup, arm, disarm, package_c10,
     };
     use crate::machine::Machine;
     use crate::pace::Pace;
@@ -389,15 +570,100 @@ pub(crate) mod tests {
             Statistics {
                 success: 4,
                 fail: 1,
-                last_hardware_sleep: 0
+                last_hardware_sleep: 0,
             }
         );
+        // The package's residency, where the firmware's table names it.
+        assert_eq!(package_c10(&machine), None);
+        std::fs::create_dir_all(machine.path("/sys/devices/system/cpu/cpuidle")).expect("laid out");
+        machine.write(PACKAGE_C10, "81234567\n").expect("written");
+        assert_eq!(package_c10(&machine), Some(81_234_567));
         std::fs::remove_file(machine.path("/sys/power/suspend_stats/last_hw_sleep"))
             .expect("removed");
         assert!(Statistics::of(&machine).is_err());
     }
 
+    /// A machine's wakeup sources laid out under `machine`: each its
+    /// directory, its name and its count of events.
+    fn sources(machine: &Machine, laid: &[(&str, &str, &str)]) {
+        for (source, name, events) in laid {
+            let at = format!("/sys/class/wakeup/{source}");
+            std::fs::create_dir_all(machine.path(&at)).expect("laid out");
+            machine
+                .write(&format!("{at}/name"), &format!("{name}\n"))
+                .expect("written");
+            machine
+                .write(&format!("{at}/event_count"), &format!("{events}\n"))
+                .expect("written");
+        }
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn what_woke_a_sleep_is_its_interrupt_and_the_sources_that_counted_an_event() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(directory.path());
+        sources(
+            &machine,
+            &[
+                ("wakeup0", "PNP0C0D:00", "2"),
+                ("wakeup1", "rtc0", "7"),
+                ("wakeup2", "0000:00:14.0", "11"),
+            ],
+        );
+        let before = Sources::of(&machine);
+        sources(
+            &machine,
+            &[
+                ("wakeup1", "rtc0", "8"),
+                ("wakeup3", "alarmtimer.0.auto", "1"),
+                ("wakeup4", "unread", "never"),
+            ],
+        );
+        std::fs::create_dir_all(machine.path("/sys/kernel/irq/9")).expect("laid out");
+        machine.write(WAKEUP_IRQ, "9\n").expect("written");
+        machine
+            .write("/sys/kernel/irq/9/actions", "acpi\n")
+            .expect("written");
+        let woke = Wakeup::of(&machine, &before);
+        assert_eq!(
+            woke,
+            Wakeup {
+                irq: Some((9, "acpi".to_owned())),
+                sources: vec!["rtc0".to_owned(), "alarmtimer.0.auto".to_owned()],
+            }
+        );
+        assert_eq!(
+            woke.to_string(),
+            "IRQ 9 (acpi), the wakeup sources that counted an event over it: rtc0, \
+             alarmtimer.0.auto"
+        );
+        // An interrupt whose handlers do not read, and none at all.
+        std::fs::remove_file(machine.path("/sys/kernel/irq/9/actions")).expect("removed");
+        let unnamed = Wakeup::of(&machine, &Sources::of(&machine));
+        assert_eq!(
+            unnamed.to_string(),
+            "IRQ 9, no wakeup source counting an event"
+        );
+        std::fs::remove_file(machine.path(WAKEUP_IRQ)).expect("removed");
+        assert_eq!(
+            Wakeup::of(&machine, &Sources::of(&machine)).to_string(),
+            "no interrupt the kernel names, no wakeup source counting an event"
+        );
+    }
+
     fn slept(resume_ms: i64, hardware_ms: i64, success: i64, fail: i64) -> Slept {
+        slept_in(resume_ms, (hardware_ms, None), success, fail)
+    }
+
+    /// A sleep of 15 s whose platform spent `hardware_ms` in its deepest
+    /// state and whose package spent `package_ms` in C10, where measured.
+    fn slept_in(
+        resume_ms: i64,
+        (hardware_ms, package_ms): (i64, Option<i64>),
+        success: i64,
+        fail: i64,
+    ) -> Slept {
         let alarm = Alarm {
             at: 20_000_000_000,
             uncertainty: 0,
@@ -418,6 +684,10 @@ pub(crate) mod tests {
             20_000_000_000 + resume_ms * 1_000_000,
             &before,
             &after,
+        )
+        .with_package(
+            package_ms.map(|_| 3_000_000),
+            package_ms.map(|package| 3_000_000 + package * 1_000),
         )
     }
 
@@ -453,11 +723,65 @@ pub(crate) mod tests {
             asleep: 0,
             resume: 0,
             hardware: 5,
+            package: Some(5),
             counted: true,
             uncertainty: 0,
             alarm: 0,
         };
         assert_eq!(instant.hardware_share(), 0);
+        assert_eq!(instant.package_share(), None);
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_package_s_c10_says_which_side_held_a_sleep_out_of_s0ix() {
+        // The package in C10 and the platform in S0ix: no fault.
+        let held = slept_in(640, (14_900, Some(14_950)), 5, 1);
+        assert_eq!(held.package, Some(14_950_000));
+        assert_eq!(held.package_share(), Some(996));
+        assert!(held.faults().is_empty(), "{:?}", held.faults());
+        // The package in C10, the platform not in S0ix: the platform's.
+        assert_eq!(
+            slept_in(640, (1_500, Some(14_950)), 5, 1).faults(),
+            [
+                "the platform's deepest state held 100 per mille of the time asleep, less than \
+                 900: the processor's package was in C10, so the platform beyond it held the \
+                 sleep out of S0ix"
+            ]
+        );
+        // Neither: the package's own, and said as its own fault.
+        assert_eq!(
+            slept_in(640, (1_500, Some(3_000)), 5, 1).faults(),
+            [
+                "the platform's deepest state held 100 per mille of the time asleep, less than \
+                 900: the processor's package itself was out of C10",
+                "the processor's package was in C10 for 200 per mille of the time asleep, less \
+                 than 900"
+            ]
+        );
+        // A counter that went back -- a machine that lost it -- is no
+        // measure.
+        let alarm = Alarm {
+            at: 20_000_000_000,
+            uncertainty: 0,
+        };
+        let counts = |success| Statistics {
+            success,
+            fail: 1,
+            last_hardware_sleep: 14_900_000,
+        };
+        let measured = Slept::measured(
+            &alarm,
+            5_000_000_000,
+            20_500_000_000,
+            &counts(4),
+            &counts(5),
+        );
+        assert_eq!(measured.package, None);
+        let back = measured.with_package(Some(9_000), Some(10));
+        assert_eq!(back.package, None);
+        assert_eq!(measured.with_package(Some(9_000), None).package, None);
+        assert!(back.faults().is_empty(), "{:?}", back.faults());
     }
 
     proptest! {
@@ -468,6 +792,15 @@ pub(crate) mod tests {
         ) {
             let sleep = slept(resume_ms, hardware_ms, 5, 1);
             let low = sleep.hardware_share() < HARDWARE_SLEEP_LEAST;
+            prop_assert_eq!(low, !sleep.faults().is_empty());
+        }
+
+        #[test]
+        fn a_package_share_below_the_least_is_always_a_fault_of_its_own(
+            package_ms in 0_i64..20_000, resume_ms in 0_i64..1_000
+        ) {
+            let sleep = slept_in(resume_ms, (14_900, Some(package_ms)), 5, 1);
+            let low = sleep.package_share().is_some_and(|share| share < PACKAGE_C10_LEAST);
             prop_assert_eq!(low, !sleep.faults().is_empty());
         }
     }
