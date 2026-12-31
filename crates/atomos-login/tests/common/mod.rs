@@ -23,6 +23,7 @@ use atomos_journal::detail::Detail;
 use atomos_journal::{Detailed, Recorded, Recording, Sending};
 use atomos_json::Value;
 use atomos_login::caller::Caller;
+use atomos_login::offline::{OFFLINE, Offline};
 use atomos_login::places::Places;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
@@ -119,20 +120,38 @@ pub(crate) struct Sealed {
     pub(crate) opened: AtomicUsize,
     pub(crate) failures: AtomicU32,
     pub(crate) locked_out: AtomicBool,
+    pub(crate) unorderly: AtomicBool,
+    pub(crate) unread: AtomicBool,
+    /// The file of the tries at the TPM, made a directory as the next
+    /// opening is asked: no line of it can be written after.
+    pub(crate) in_the_way: Mutex<Option<PathBuf>>,
 }
 
 /// The stand-in TPM's dictionary-attack figures, at `counter` failures:
-/// the machine's own, 32 failures to its lockout, one healed each quarter
-/// of an hour.
+/// the machine's own, as its setup sets them -- 32 failures to its
+/// lockout, one healed each quarter of an hour, the lockout's
+/// authorization set --, its last start orderly.
 pub(crate) fn figures(counter: u32) -> Lockout {
     Lockout {
         counter,
         max_tries: 32,
         interval: Duration::from_mins(15),
+        authorization_set: true,
+        orderly: true,
     }
 }
 
 impl Sealed {
+    /// The stand-in TPM, failing as `fault` says of it.
+    fn with(fault: Fault) -> Self {
+        Self {
+            locked_out: AtomicBool::new(fault == Fault::LockedOut),
+            unorderly: AtomicBool::new(fault == Fault::Unorderly),
+            unread: AtomicBool::new(fault == Fault::Unread),
+            ..Self::default()
+        }
+    }
+
     /// How often the TPM was asked to open a store key.
     pub(crate) fn openings(&self) -> usize {
         self.opened.load(Ordering::SeqCst)
@@ -155,6 +174,11 @@ impl store_key::Sealer for Sealer {
 
     fn open(&self, kept: &str, password: &SecretString) -> Result<Key, atomos_tpm::Error> {
         self.0.opened.fetch_add(1, Ordering::SeqCst);
+        if let Some(path) = self.0.in_the_way.lock().expect("not poisoned").take() {
+            std::fs::remove_file(&path).expect("the file of the tries");
+            std::fs::create_dir(&path).expect("a directory in its way");
+            std::fs::write(path.join("in-the-way"), "").expect("written");
+        }
         if self.0.locked_out.load(Ordering::SeqCst) {
             return Err(atomos_cryptography::tpm::Error::LockedOut("TPM2_Unseal").into());
         }
@@ -175,7 +199,17 @@ impl store_key::Sealer for Sealer {
     }
 
     fn lockout(&self) -> Result<Lockout, atomos_tpm::Error> {
-        Ok(figures(self.0.failures.load(Ordering::SeqCst)))
+        if self.0.unread.load(Ordering::SeqCst) {
+            return Err(atomos_cryptography::tpm::Error::Busy {
+                command: "TPM2_GetCapability",
+                answer: "it tests itself".to_owned(),
+            }
+            .into());
+        }
+        Ok(Lockout {
+            orderly: !self.0.unorderly.load(Ordering::SeqCst),
+            ..figures(self.0.failures.load(Ordering::SeqCst))
+        })
     }
 
     fn names(&self, naming: &Key) -> Result<String, atomos_tpm::Error> {
@@ -281,7 +315,7 @@ pub(crate) struct Made {
 }
 
 /// What fails of the store key's way in a bed.
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Fault {
     /// Nothing.
     #[default]
@@ -290,6 +324,10 @@ pub(crate) enum Fault {
     LockedOut,
     /// The stand-in stores refuse every key.
     StoresRefuse,
+    /// The stand-in TPM's last start followed no shutdown.
+    Unorderly,
+    /// The stand-in TPM's figures cannot be read.
+    Unread,
 }
 
 impl Default for Made {
@@ -353,10 +391,7 @@ impl Bed {
             accounts: Mutex::new(Vec::new()),
             refuse: made.refuse,
         });
-        let sealed = Arc::new(Sealed {
-            locked_out: AtomicBool::new(made.fault == Fault::LockedOut),
-            ..Sealed::default()
-        });
+        let sealed = Arc::new(Sealed::with(made.fault));
         let handed = Arc::new(Handed {
             refuse: made.fault == Fault::StoresRefuse,
             ..Handed::default()
@@ -377,7 +412,11 @@ impl Bed {
             list: Blocklist::common().expect("the common list reads"),
             sessions: Box::new(Shared(Arc::clone(&started))),
             clock: || NOW,
-            store_keys: Keys::new(root.join(PERSONS), Box::new(Sealer(Arc::clone(&sealed)))),
+            store_keys: Keys::new(
+                root.join(PERSONS),
+                Offline::new(Throttle::open(&root.join(OFFLINE), NOW).0),
+                Box::new(Sealer(Arc::clone(&sealed))),
+            ),
             stores: Box::new(Stores(Arc::clone(&handed))),
             answer_within: made.answer_within,
             step_within: made.step_within,
@@ -457,6 +496,11 @@ impl Bed {
     /// The attempts' file.
     pub(crate) fn attempts(&self) -> String {
         std::fs::read_to_string(self.directory.path().join("attempts")).unwrap_or_default()
+    }
+
+    /// The file of the tries at the TPM.
+    pub(crate) fn offline(&self) -> String {
+        std::fs::read_to_string(self.directory.path().join(OFFLINE)).unwrap_or_default()
     }
 }
 
