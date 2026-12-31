@@ -7,7 +7,7 @@
 
 use super::common::{self, files::text};
 use super::{
-    CERTIFICATE, CONFIGURATION, DEBIANS_STACK, GRANTED, OpensshPackaging, PROJECT, REVOKED, Stack,
+    CERTIFICATE, CLIENT_CONFIGURATION, CONFIGURATION, DEBIANS_STACK, GRANTED, OpensshPackaging, PROJECT, REVOKED, Stack,
     certified,
 };
 
@@ -257,9 +257,9 @@ fn the_server_and_its_client_offer_ed25519_alone() {
         &certified(Some(CERTIFICATE), &[REVOKED]),
         &OpensshPackaging::default(),
     );
-    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    let client = text(&image, CLIENT_CONFIGURATION);
     assert!(
-        client.ends_with(
+        client.contains(
             "\n    StrictHostKeyChecking yes\n    HostKeyAlgorithms \
              ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n    CASignatureAlgorithms \
              ssh-ed25519\n    PubkeyAcceptedAlgorithms ssh-ed25519,\
@@ -285,10 +285,12 @@ fn the_machine_s_own_client_asks_a_project_s_machine_for_the_register_s_lists() 
         &certified(Some(CERTIFICATE), &[REVOKED]),
         &OpensshPackaging::default(),
     );
-    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    let client = text(&image, CLIENT_CONFIGURATION);
+    // The first `Host` block, to the blank line after it.
     let block = client
         .split_once("\nHost ")
-        .map_or_else(|| panic!("no Host block:\n{client}"), |(_, block)| block);
+        .and_then(|(_, block)| block.split_once("\n\n"))
+        .map_or_else(|| panic!("no Host block:\n{client}"), |(block, _)| block);
     for (keyword, list) in [
         ("KexAlgorithms", SSH.key_exchange),
         ("Ciphers", SSH.ciphers),
