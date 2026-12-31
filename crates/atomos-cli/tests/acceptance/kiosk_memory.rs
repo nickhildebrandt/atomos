@@ -42,7 +42,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop_memory::{
-    READ, cgroup_number, event, events_between, kills_since, lines_said, readout,
+    READ, cgroup_number, event, events_between, kills_between, lines_said, readout,
 };
 use super::kept::SSHD;
 use super::kiosk::on_the_screen;
@@ -194,7 +194,7 @@ pub(crate) fn a_kiosk_of_a_heavy_page(workspace: &Workspace) -> PageKiosk {
         &since,
         READY,
         "the page, its script run",
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     );
     assert!(
         page.served.fetched("kiosk-memory.html") >= 1,
@@ -215,7 +215,7 @@ pub(crate) fn painted(
     since: &Since,
     shown: Shown,
     what: &str,
-    patience: Duration,
+    patience: Timeout,
 ) -> Duration {
     let said = page
         .served
@@ -366,7 +366,7 @@ pub(crate) fn the_page_holds_more_than_a_quarter_and_answers(page: &PageKiosk) {
         &since,
         HOLDING,
         "the page holding what it was asked to",
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
     );
     println!("the page held {HOLD_MIB} MiB in {took:?}");
     // It answers: the key's colour on the screen, waited for as anything a
@@ -374,13 +374,7 @@ pub(crate) fn the_page_holds_more_than_a_quarter_and_answers(page: &PageKiosk) {
     // clock being a measurement and never a gate (§5d).
     let since = Since::now(&page.served);
     pressed(kiosk, &["r"]);
-    let answered = painted(
-        page,
-        &since,
-        ANSWERED,
-        "the page's answer",
-        Timeout::Start.duration(),
-    );
+    let answered = painted(page, &since, ANSWERED, "the page's answer", Timeout::Start);
     println!("the page answered a key in {answered:?}, holding {HOLD_MIB} MiB");
     let after = readout(kiosk.port, &kiosk.root, "the page holding");
     // More than a quarter, in the browser's own group.
@@ -458,10 +452,10 @@ pub(crate) fn a_page_that_grows_without_end_meets_the_seat_session_s_bound(page:
         &since,
         READY,
         "the page again, its browser started anew",
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     );
-    let kills = kills_since(&kiosk.machine, said_before);
     let after = readout(kiosk.port, &kiosk.root, "after the page was killed");
+    let kills = kills_between(kiosk.port, &kiosk.root, &before, &after);
     let group = program_group(&uid);
     assert!(
         !kills.is_empty()
