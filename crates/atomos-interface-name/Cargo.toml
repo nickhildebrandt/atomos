@@ -1,0 +1,51 @@
+[package]
+name = "atomos-interface-name"
+version.workspace = true
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A network interface's name, read once: one to fifteen bytes of printable ASCII but slash, colon and percent sign, neither a word the kernel reserves nor a number -- the kernel's rule and systemd.link(5)'s, held to the kernel and to udev -- laid into the kernel's field as every call that names a card takes it"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# The kernel's own verdict on each name, a card renamed to it in a network
+# of the test's own, which needs what a user namespace gives its creator
+# over that network on the one thread the target's `main` has
+# (atomos_testkit::network_namespace::administered).
+[[test]]
+harness = false
+name = "kernel"
+
+[dependencies]
+# Its refusals' type (CONTRIBUTING.md 5d, rule 22): a derive, run when it
+# is built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal of the kernel's or a test's step said with every cause under it
+# (§5d rule 39).
+atomos-error = { workspace = true }
+# The kind of card the oracles rename and name, a dummy, which needs
+# nothing but its name: the kind as the one netlink layer says it.
+atomos-netlink = { workspace = true }
+# The names the kernel holds for its cards (`if_nameindex(3)`), read back
+# after each rename, and the socket a card's index is asked through.
+atomos-syscall = { workspace = true }
+# A card's index by the name it was renamed to, asked of the kernel as
+# every caller asks it, and the kernel's answers to a refused name.
+atomos-syscall-process = { workspace = true }
+# The network a test administers, the cards it makes and renames there,
+# the property tests' one configuration (§5d rule 51), and Debian's udev
+# laid over the machine's for the oracle (decision 0077).
+atomos-testkit = { workspace = true }
+# The reader held to the kernel's rule over any bytes (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

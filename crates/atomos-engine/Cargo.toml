@@ -164,6 +164,9 @@ atomos-init = { workspace = true }
 # installer's, which the system's verity salt is derived by as well
 # (§13): the build knows what runs on the target, never the other way.
 atomos-installer = { workspace = true }
+# The loopback's name as the one reader of a network card's name holds it,
+# which the calls that raise the sandbox's loopback and read it up take.
+atomos-interface-name = { workspace = true }
 # What it says about itself, for whoever asks with -v: a message of the
 # journal's catalogue said through the build side's events, which a
 # person's display and a test's capture hear (decision 0023 as amended

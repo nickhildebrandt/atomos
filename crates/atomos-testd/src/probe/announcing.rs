@@ -24,6 +24,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_error::said;
+use atomos_interface_name::InterfaceName;
 use atomos_journal::Priority;
 use atomos_syscall::io::{read, retry_on_intr};
 use atomos_syscall::net::{self, AddressFamily, SocketAddrLink, SocketType, eth};
@@ -38,7 +39,7 @@ use atomos_syscall_process::Errno;
 pub(crate) const WORD: &str = atomos_testd::values::AGENT;
 
 /// The card in a side's namespace: the prober's end of the wire.
-pub(super) const CARD: &str = "wire";
+pub(super) const CARD: InterfaceName = InterfaceName::new("wire");
 
 /// How often the agent tells, `msgTxInterval` (clause 9.2.5.7: 1 to 3,600
 /// s, 30 by default): 5 s, so that an engine started at any time -- the
@@ -61,7 +62,7 @@ const NEAREST_BRIDGE: [u8; 6] = [0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e];
 ///
 /// An agent's socket that could not be had.
 pub(crate) fn announced(ports: &[String]) -> Result<(Vec<JoinHandle<()>>, Vec<String>), String> {
-    started(ports, || opened(CARD))
+    started(ports, || opened(&CARD))
 }
 
 /// [`announced`], each agent's socket and where its frames go given by
@@ -95,7 +96,7 @@ fn started(
 /// A packet socket for LLDP's frames on `card`, and the address its frames
 /// go to: the card's index asked on a socket any process may make, then the
 /// packet socket, which needs `CAP_NET_RAW` -- the prober's where it stands.
-fn opened(card: &str) -> Result<(OwnedFd, SocketAddrLink), Errno> {
+fn opened(card: &InterfaceName) -> Result<(OwnedFd, SocketAddrLink), Errno> {
     let asking = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
     let index = atomos_syscall_process::netdevice::name_to_index(asking, card)?;
     let link = SocketAddrLink::new(eth::LLDP, index, NEAREST_BRIDGE);
@@ -156,6 +157,7 @@ mod tests {
     use std::cell::Cell;
     use std::time::{Duration, Instant};
 
+    use atomos_interface_name::InterfaceName;
     use atomos_syscall::net::{SocketAddrLink, eth};
     use atomos_syscall_process::Errno;
 
@@ -243,8 +245,9 @@ mod tests {
     /// Oracle: netdevice(7) and packet(7).
     #[test]
     fn an_agent_s_socket_is_asked_for_by_its_card_and_needs_the_prober_s_capability() {
-        assert_eq!(opened("no-such-card").map(drop), Err(Errno::NODEV));
-        let looped = opened("lo").map(drop);
+        let none = InterfaceName::new("no-such-card");
+        assert_eq!(opened(&none).map(drop), Err(Errno::NODEV));
+        let looped = opened(&InterfaceName::LOOPBACK).map(drop);
         assert!(matches!(looped, Ok(()) | Err(Errno::PERM)), "{looped:?}");
     }
 }
