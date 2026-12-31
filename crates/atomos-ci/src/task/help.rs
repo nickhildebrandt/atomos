@@ -173,6 +173,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 continuous watch <repository> <revision>\n\
     \x20                    each of the router's jobs' last good run from the table at the\n\
     \x20                    commit, one older than a day warned of (0 none warned of, 4 one or more)\n\
+    \x20 explore <generator> [--seed <n>] [--budget <seconds>] [--record <dir>],\n\
+    \x20 explore turn <record> [--budget <seconds>], explore map <record>, explore list\n\
+    \x20                    a generator run from a seed said first and recorded, the job's turn,\n\
+    \x20                    the map (0 explored, 4 found or reached nothing, 1 failed)\n\
     \x20 bench --before <checkout> --candidate <checkout> --into <directory> ...\n\
     \x20                    builds and tests measured, the version before and the candidate\n\
     \x20                    in turn (cargo xtask bench help; its exit codes are the CI's)\n\

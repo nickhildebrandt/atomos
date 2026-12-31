@@ -74,7 +74,7 @@ use proptest::test_runner::{RngAlgorithm, TestRng};
 
 /// The variable that names the one seed a simulation runs, in decimal: a
 /// failure's seed, run again alone.
-pub const SEED_VARIABLE: &str = "ATOMOS_SIMULATION_SEED";
+pub const SEED_VARIABLE: &str = atomos_test_world::exploration::SEED_VARIABLE;
 
 /// The most members a simulation has: a set of them is a 64-bit word.
 pub const MOST_MEMBERS: usize = 64;
@@ -802,7 +802,7 @@ where
 }
 
 /// What a panic said: its message, where it was text.
-fn panicked(panic: &(dyn Any + Send)) -> String {
+pub(crate) fn panicked(panic: &(dyn Any + Send)) -> String {
     panic
         .downcast_ref::<&str>()
         .map(|said| (*said).to_owned())

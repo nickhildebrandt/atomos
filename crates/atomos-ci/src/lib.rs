@@ -150,6 +150,7 @@ pub mod development_machine;
 pub mod digest;
 pub mod docbuild;
 pub mod evidence;
+pub mod explore;
 pub mod features;
 pub mod first_answer;
 pub mod fix;
