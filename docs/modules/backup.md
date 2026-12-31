@@ -407,7 +407,7 @@ to the old one.
 **A deposit is one key of a machine's, wrapped to that public half** by the
 vault's one wrapping to a key (age's `ssh-ed25519` construction, decision
 0060: X25519, HKDF-SHA-256 and ChaCha20-Poly1305) under the label
-`atomos backup deposit ssh-ed25519 <machine> <what it opens>`, so that a
+`"atomos backup deposit ssh-ed25519 <machine> <what it opens>"`, so that a
 deposit put under another machine's or another key's name opens nothing.
 A key is taken by what it opens: a pool's key once for the pool, the key of
 a dataset with one of its own once for that dataset. The public half is
