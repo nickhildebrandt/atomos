@@ -73,7 +73,9 @@ pub(crate) enum Standing {
 /// answer is handed to `tell` once, as soon as it is final: what is settled
 /// at once, what settles when asked again, and at the end what still is not,
 /// as it last answered. A claim `ask` has no answer for keeps the one it
-/// had.
+/// had. Beside each answer `tell` is handed what came before it
+/// ([`held_after`]): of one that held only when asked again, how often it
+/// failed and what it said the first time; nothing of any other.
 ///
 /// The window is looked at before each pass and not within one, so a pass
 /// begun just before it ends is finished: settling takes at most
@@ -88,26 +90,38 @@ pub(crate) fn settle<C>(
     clock: &impl Clock,
     standing: impl Fn(&Answer) -> Standing,
     mut ask: impl FnMut(&C) -> Option<Answer>,
-    mut tell: impl FnMut(&C, &Answer),
+    mut tell: impl FnMut(&C, &Answer, &str),
 ) {
     let until = clock.now() + SETTLING;
     let is = |answer: &Answer, which: Standing| standing(answer) == which;
     for (claim, answer) in answers.iter() {
         if is(answer, Standing::Settled) {
-            tell(claim, answer);
+            tell(claim, answer, "");
         }
     }
     let awaited = answers
         .iter()
         .any(|(_, answer)| is(answer, Standing::Awaited));
+    // Of each claim, how often it failed so far and what its first pass
+    // said, which an answer that holds after it is told beside.
+    let mut before: Vec<(usize, String)> = answers
+        .iter()
+        .map(|(_, answer)| (usize::from(answer.fails()), answer.detail().to_owned()))
+        .collect();
     let mut asked_again = |which: Standing, answers: &mut [(C, Answer)]| {
-        for (claim, answer) in answers.iter_mut() {
+        for ((claim, answer), (failed, first)) in answers.iter_mut().zip(before.iter_mut()) {
             if is(answer, which)
                 && let Some(again) = ask(claim)
             {
                 *answer = again;
+                *failed += usize::from(answer.fails());
                 if is(answer, Standing::Settled) {
-                    tell(claim, answer);
+                    let words = if answer.holds() {
+                        held_after(*failed, first)
+                    } else {
+                        String::new()
+                    };
+                    tell(claim, answer, &words);
                 }
             }
         }
@@ -125,8 +139,26 @@ pub(crate) fn settle<C>(
     }
     for (claim, answer) in answers.iter() {
         if !is(answer, Standing::Settled) {
-            tell(claim, answer);
+            tell(claim, answer, "");
         }
+    }
+}
+
+/// What is said beside an answer that held only when asked again, having
+/// `failed` that often before, its first pass saying `first`: how often,
+/// and what -- so that a claim that holds in the end still shows what it
+/// first found (a SYN proxy's flood, whose first try failed in 6 to 8 of 19
+/// rounds, held when asked again and said nothing of it). Nothing where it
+/// never failed.
+pub(crate) fn held_after(failed: usize, first: &str) -> String {
+    if failed == 0 {
+        return String::new();
+    }
+    let times = crate::answer::counted(failed, "time", "times");
+    if first.is_empty() {
+        format!("held after failing {times}")
+    } else {
+        format!("held after failing {times}; first: {first}")
     }
 }
 
@@ -137,7 +169,7 @@ mod tests {
 
     use atomos_monotonic::{Moved, Now as _};
 
-    use super::{DAEMON_PAUSE, PROBER_PAUSE, SETTLING, Standing, settle};
+    use super::{DAEMON_PAUSE, PROBER_PAUSE, SETTLING, Standing, held_after, settle};
     use crate::answer::Answer;
 
     /// A claim's answer that held, with its raw answer: told as it came.
@@ -181,7 +213,7 @@ mod tests {
                     Answer::Failed("still not".to_owned())
                 })
             },
-            |claim, answer| told.push((*claim, answer.clone())),
+            |claim, answer, _: &str| told.push((*claim, answer.clone())),
         );
         assert_eq!(answers[1].1, held());
         assert_eq!(answers[2].1, held());
@@ -193,6 +225,47 @@ mod tests {
             told,
             [("held", held()), ("late", held()), ("third", held())]
         );
+    }
+
+    #[test]
+    fn what_holds_only_when_asked_again_says_how_often_it_failed_and_what_first() {
+        let clock = Moved::new();
+        let asked = Cell::new(0_usize);
+        let mut told = Vec::new();
+        let mut answers = vec![
+            ("held", held()),
+            ("flood", Answer::Failed("first lost".to_owned())),
+            ("sealed", Answer::Unbuilt("not built".to_owned())),
+        ];
+        settle(
+            &mut answers,
+            PROBER_PAUSE,
+            &clock,
+            failed,
+            |claim| {
+                asked.set(asked.get() + 1);
+                Some(match *claim {
+                    "flood" if asked.get() < 3 => Answer::Failed("lost again".to_owned()),
+                    _ => held(),
+                })
+            },
+            |claim, _: &Answer, words: &str| told.push((*claim, words.to_owned())),
+        );
+        // Failed on its pass and on two asks after it; only the first is
+        // said. What held at once, or was never a failure, says nothing.
+        assert_eq!(
+            told,
+            [
+                ("held", String::new()),
+                (
+                    "flood",
+                    "held after failing 3 times; first: first lost".to_owned()
+                ),
+                ("sealed", String::new()),
+            ]
+        );
+        assert_eq!(held_after(1, ""), "held after failing 1 time");
+        assert_eq!(held_after(0, "never said"), "");
     }
 
     #[test]
@@ -212,7 +285,7 @@ mod tests {
                 asked.set(asked.get() + 1);
                 Some(Answer::Failed(format!("still no, {}", asked.get())))
             },
-            |claim, answer| told.push((*claim, answer.clone())),
+            |claim, answer, _: &str| told.push((*claim, answer.clone())),
         );
         // Once a pause for the whole window, counted from the pass's end.
         let passes = SETTLING.as_secs() / DAEMON_PAUSE.as_secs();
@@ -234,7 +307,7 @@ mod tests {
             &clock,
             failed,
             |_| None,
-            |claim, answer| told.push((*claim, answer.clone())),
+            |claim, answer, _: &str| told.push((*claim, answer.clone())),
         );
         assert_eq!(told, [("unasked", Answer::Failed("first".to_owned()))]);
     }
@@ -251,7 +324,7 @@ mod tests {
             &clock,
             failed,
             |claim| panic!("{claim} asked again"),
-            |claim, answer| told.push((*claim, answer.clone())),
+            |claim, answer, _: &str| told.push((*claim, answer.clone())),
         );
         assert_eq!(told, [("held", held()), ("elsewhere", held())]);
         assert_eq!(clock.now(), started);
@@ -275,7 +348,7 @@ mod tests {
             &clock,
             failed,
             |claim| panic!("{claim} asked again"),
-            |claim, answer| told.push((*claim, answer.clone())),
+            |claim, answer, _: &str| told.push((*claim, answer.clone())),
         );
         assert_eq!(
             told,
@@ -314,7 +387,7 @@ mod tests {
                     _ => held(),
                 })
             },
-            |claim, answer| told.push((*claim, answer.clone())),
+            |claim, answer, _: &str| told.push((*claim, answer.clone())),
         );
         assert_eq!(*asked.borrow(), ["lease", "lease", "lease", "sealed"]);
         assert_eq!(told, [("lease", held()), ("sealed", held())]);
@@ -348,7 +421,7 @@ mod tests {
                     _ => Answer::Unbuilt("not built".to_owned()),
                 })
             },
-            |claim, answer| told.push((*claim, answer.clone())),
+            |claim, answer, _: &str| told.push((*claim, answer.clone())),
         );
         assert_eq!(
             told,

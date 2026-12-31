@@ -2536,3 +2536,34 @@ fn a_kernel_setting_s_claim_is_answered_from_the_kernel_s_own_proc_sys() {
         Answer::Failed(_)
     ));
 }
+
+/// What came before an answer while the machine settled is said after its
+/// reason, as the reason of one that had none, and not at all where nothing
+/// came before it.
+#[test]
+fn what_came_before_an_answer_is_said_after_its_reason() {
+    use atomos_test_world::answer::{Answer as Line, Speaker};
+
+    use super::{Answer, value};
+    let claim = crate::claim::read("a:b\t4\tx:1\tcommand-succeeds\tfalse\n")
+        .0
+        .remove(0);
+    let reason = |answer: &Answer, before: &str| {
+        Line::read(&answer.line_after(
+            Speaker::Prober,
+            &claim,
+            (None, std::time::Duration::ZERO, 1),
+            &OWN,
+            before,
+        ))
+        .expect("an answer line")
+        .reason
+    };
+    let before = "held after failing 1 time; first: lost";
+    assert_eq!(reason(&Answer::Ok(value("held")), before), before);
+    assert_eq!(
+        reason(&Answer::Measured("7 ms".to_owned()), before),
+        format!("7 ms; {before}")
+    );
+    assert_eq!(reason(&Answer::Measured("7 ms".to_owned()), ""), "7 ms");
+}

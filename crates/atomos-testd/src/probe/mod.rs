@@ -1326,9 +1326,10 @@ fn asked_round(
             took.borrow_mut().insert(claim.id.as_str(), again);
             Some(answer)
         },
-        |claim, answer| {
+        |claim, answer, before| {
             let took = took.borrow().get(claim.id.as_str()).cloned();
-            said_probed(prober, claim, answer, &took.unwrap_or_default(), transcript);
+            let took = took.unwrap_or_default();
+            said_probed(prober, claim, (answer, before), &took, transcript);
         },
     );
 
@@ -1340,20 +1341,21 @@ fn asked_round(
 }
 
 /// The prober's answer to `claim`, asking it having taken `took`, said on
-/// its line with the network it was asked from -- after the prober's own
-/// state in each namespace it stands in, where the claim failed asked from
-/// a network ([`beside`]) -- said into `transcript`.
+/// its line with the network it was asked from and what came `before` it
+/// while the machine settled ([`settling::held_after`]) -- after the
+/// prober's own state in each namespace it stands in, where the claim failed
+/// asked from a network ([`beside`]) -- said into `transcript`.
 fn said_probed(
     prober: &Prober,
     claim: &Claim,
-    answer: &Answer,
+    (answer, before): (&Answer, &str),
     took: &Timed,
     transcript: &crate::transcript::Transcript,
 ) {
     for line in probed_lines(
         prober,
         claim,
-        (answer, took, crate::answer::now()),
+        (answer, took, crate::answer::now(), before),
         beside::run,
     ) {
         transcript.say(&line);
@@ -1361,13 +1363,13 @@ fn said_probed(
 }
 
 /// What the prober says of `claim`, its answer, how long asking it took and
-/// what its host took meanwhile, and when it was given: the answer's line,
-/// after the prober's own state, read by `run`, where the claim failed
-/// asked from a network.
+/// what its host took meanwhile, when it was given, and what came before it
+/// while the machine settled: the answer's line, after the prober's own
+/// state, read by `run`, where the claim failed asked from a network.
 fn probed_lines(
     prober: &Prober,
     claim: &Claim,
-    (answer, took, at): (&Answer, &Timed, u64),
+    (answer, took, at, before): (&Answer, &Timed, u64, &str),
     run: impl Fn(&[&str]) -> Result<String, String>,
 ) -> Vec<String> {
     let from = prober.asked_from(claim);
@@ -1376,11 +1378,12 @@ fn probed_lines(
     } else {
         Vec::new()
     };
-    lines.push(answer.line(
+    lines.push(answer.line_after(
         atomos_test_world::answer::Speaker::Prober,
         claim,
         (from, took.took, at),
         &took.hosted,
+        before,
     ));
     lines
 }
@@ -1858,7 +1861,7 @@ mod tests {
             _ => Ok(String::new()),
         };
         let at = 1_798_400_000_000;
-        let said = super::probed_lines(&prober, &claims[0], (&failed, &took, at), addresses);
+        let said = super::probed_lines(&prober, &claims[0], (&failed, &took, at, ""), addresses);
         assert_eq!(
             said,
             [
@@ -1886,14 +1889,14 @@ mod tests {
             super::probed_lines(
                 &prober,
                 &claims[0],
-                (&Answer::Ok(crate::answer::value("")), &took, at),
+                (&Answer::Ok(crate::answer::value("")), &took, at, ""),
                 unread
             )
             .len(),
             1
         );
         assert_eq!(
-            super::probed_lines(&prober, &claims[1], (&failed, &took, at), unread).len(),
+            super::probed_lines(&prober, &claims[1], (&failed, &took, at, ""), unread).len(),
             1
         );
     }

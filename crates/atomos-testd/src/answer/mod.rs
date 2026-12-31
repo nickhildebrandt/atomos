@@ -167,8 +167,23 @@ impl Answer {
         &self,
         speaker: atomos_test_world::answer::Speaker,
         claim: &Claim,
+        asked: (Option<&str>, std::time::Duration, u64),
+        hosted: &crate::taken::Hosted,
+    ) -> String {
+        self.line_after(speaker, claim, asked, hosted, "")
+    }
+
+    /// The line that says it, as [`line`](Self::line) does, with `before`
+    /// -- what came before it while the machine settled
+    /// ([`held_after`](crate::settling::held_after)) -- said after its
+    /// reason, where there is any.
+    pub(crate) fn line_after(
+        &self,
+        speaker: atomos_test_world::answer::Speaker,
+        claim: &Claim,
         (from, took, at): (Option<&str>, std::time::Duration, u64),
         hosted: &crate::taken::Hosted,
+        before: &str,
     ) -> String {
         use atomos_test_world::answer;
         let verdict = match self.word() {
@@ -183,6 +198,11 @@ impl Answer {
             (hosted.before(self.detail()), hosted.taken())
         } else {
             (self.detail().to_owned(), None)
+        };
+        let reason = match (reason.is_empty(), before.is_empty()) {
+            (_, true) => reason,
+            (true, false) => before.to_owned(),
+            (false, false) => format!("{reason}; {before}"),
         };
         answer::Answer {
             reason,
