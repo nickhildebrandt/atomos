@@ -47,6 +47,11 @@ pub struct AlgorithmConfiguration {
     pub range_statistical_weight: f64,
     /// How much of its round trip a source's interval spans besides.
     pub range_delay_weight: f64,
+    /// How many standard deviations around its offset an operator vouches
+    /// for a time others give, its own centre outside the span they agree
+    /// in; none, RFC 5905's select alone (decision 0207, amended
+    /// 2026-12-31).
+    pub vouching_statistical_weight: f64,
     /// An offset more than this many standard deviations away is steered.
     pub steer_offset_threshold: f64,
     /// How many standard deviations of an offset are left unsteered.
@@ -91,6 +96,7 @@ impl Default for AlgorithmConfiguration {
             maximum_source_uncertainty: 0.250,
             range_statistical_weight: 2.,
             range_delay_weight: 0.25,
+            vouching_statistical_weight: 1.,
             steer_offset_threshold: 2.0,
             steer_offset_leftover: 1.0,
             steer_frequency_threshold: 0.0,
