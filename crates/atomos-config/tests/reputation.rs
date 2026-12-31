@@ -847,7 +847,7 @@ fn the_server_that_keeps_the_domain_is_needed_where_it_is_an_address() {
         // A server that names no host -- which reading refuses -- adds
         // nothing.
         if let Some(dyndns) = config.dyndns.as_mut() {
-            dyndns.server.value = String::new();
+            dyndns.server.value = atomos_config::schema::dyndns::Server::Primary(String::new());
         }
         assert!(
             !needs(&config)

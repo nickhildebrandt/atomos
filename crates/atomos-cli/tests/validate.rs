@@ -41,6 +41,9 @@ mod storage;
 // its own.
 #[path = "validate/told.rs"]
 mod told;
+// The refusals of the fields that hold a URL, a seam of their own.
+#[path = "validate/addresses.rs"]
+mod addresses;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -1369,7 +1372,8 @@ const BROKEN: &[(&str, &[Change])] = &[
     ),
 ];
 
-/// Verifies: REQ-CONFIG-708. Technique: partition. Oracle: approved.
+/// Verifies: REQ-CONFIG-708, REQ-CONFIG-727. Technique: partition. Oracle:
+/// approved.
 ///
 /// Each transcript read as the person reads it and approved
 /// (`tests/golden/refusals/`), and the secret's text -- `XYZZY` -- in none
@@ -1380,13 +1384,15 @@ const BROKEN: &[(&str, &[Change])] = &[
 /// the project does not have, a file missing, a removed key, a
 /// contradiction between two files, three mistakes in two files, and a
 /// secret where a reference belongs -- written out, as a reference whose
-/// entry is no name, under a key nobody knows, and as a list. Every
+/// entry is no name, under a key nobody knows, and as a list; and every
+/// field that holds a URL, refused with a user and a password in it, a
+/// token in its query and as the reader refuses it (REQ-CONFIG-727). Every
 /// refusal shows its line with every value masked and what it is about
 /// marked; the three mistakes are three refusals, and the count after them.
 fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
     let office = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
     let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/refusals");
-    for (case, changes) in BROKEN {
+    for (case, changes) in BROKEN.iter().chain(addresses::ADDRESSES) {
         let at = tempfile::Builder::new()
             .prefix("atomos-validate-refusals-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))

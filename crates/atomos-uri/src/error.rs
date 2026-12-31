@@ -31,6 +31,12 @@ impl Error {
     pub fn component(&self) -> Component {
         self.fault.component()
     }
+
+    /// The error said without any text of what was read ([`Unquoted`]).
+    #[must_use]
+    pub fn unquoted(&self) -> Unquoted {
+        Unquoted(self.clone())
+    }
 }
 
 /// What is wrong with a text or a reference, each fault said alone.
@@ -124,6 +130,29 @@ impl Fault {
 
 impl fmt::Display for Fault {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.say(formatter, Quoting::Quoted)
+    }
+}
+
+/// Whether a fault's sentence quotes the text it names -- a host, a port,
+/// an IP literal -- or says the part without it ([`Unquoted`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Quoting {
+    /// The text quoted.
+    Quoted,
+    /// The part named alone.
+    Unquoted,
+}
+
+impl Fault {
+    /// The fault's sentence, quoting the text it names or not.
+    fn say(&self, formatter: &mut fmt::Formatter<'_>, quoting: Quoting) -> Result<(), fmt::Error> {
+        // The text a fault names, in quotes and a space after them, where
+        // it is quoted; nothing where it is not.
+        let quoted = |text: &str| match quoting {
+            Quoting::Quoted => format!("\"{text}\" "),
+            Quoting::Unquoted => String::new(),
+        };
         match self {
             Self::SchemeStart => formatter.write_str("the scheme does not begin with a letter"),
             Self::SchemeByte(byte) => write!(
@@ -146,22 +175,24 @@ impl fmt::Display for Fault {
             Self::Unclosed => formatter.write_str("the IPv6 literal has no closing `]`"),
             Self::Unbracketed(host) => write!(
                 formatter,
-                "the host \"{host}\" is an IPv6 address without its brackets"
+                "the host {}is an IPv6 address without its brackets",
+                quoted(host)
             ),
-            Self::Literal(literal) => {
-                write!(formatter, "the IP literal \"{literal}\" is no IPv6 address")
-            }
+            Self::Literal(literal) => write!(
+                formatter,
+                "the IP literal {}is no IPv6 address",
+                quoted(literal)
+            ),
             Self::AfterLiteral(byte) => write!(
                 formatter,
                 "the IPv6 literal's `]` is followed by {}, where only `:` and the port stand",
                 Shown(*byte)
             ),
-            Self::Port(port) => {
-                write!(
-                    formatter,
-                    "the port \"{port}\" is no number from 0 to 65535"
-                )
-            }
+            Self::Port(port) => write!(
+                formatter,
+                "the port {}is no number from 0 to 65535",
+                quoted(port)
+            ),
             Self::EmptyLabel => formatter.write_str("the host's name has an empty label"),
             Self::LabelByte(byte) => write!(
                 formatter,
@@ -170,8 +201,9 @@ impl fmt::Display for Fault {
             ),
             Self::Numeric(name) => write!(
                 formatter,
-                "the host \"{name}\" ends in a number and is no IPv4 address written as four \
-                 decimal numbers without leading zeros"
+                "the host {}ends in a number and is no IPv4 address written as four decimal \
+                 numbers without leading zeros",
+                quoted(name)
             ),
             Self::EscapedSlash => formatter.write_str("the path holds an escaped `/`, `%2F`"),
             Self::EscapedBackslash => formatter.write_str("the path holds an escaped `\\`, `%5C`"),
@@ -184,6 +216,70 @@ impl fmt::Display for Fault {
                 formatter.write_str("the query holds a name or a value that decodes to no UTF-8")
             }
         }
+    }
+}
+
+/// An [`Error`] said without any text of what was read: the part the fault
+/// stands in, what the part takes, the byte, and where it stands -- the
+/// form for a text that may hold a secret, an address a person wrote with
+/// an account in it, a token in its query.
+///
+/// The plain form quotes a host, a port or an IP literal it refuses
+/// ([`Fault::Port`], [`Fault::Numeric`], [`Fault::Unbracketed`],
+/// [`Fault::Literal`]); a quoted host or port may be user information cut
+/// off before its `@`. The reader ends an authority at the first `/`, `?`
+/// or `#` and looks for its `@` only before them (RFC 3986 section 3.2), so
+/// a password holding one of them is read as a host and a port:
+/// `https://ship:s3cret#PW@example.com` names the port `s3cret`, which this
+/// form leaves out.
+///
+/// ```
+/// use atomos_uri::Reference;
+///
+/// let refused = Reference::read("https://ship:s3cret#PW@example.com").map_err(|error| error.unquoted());
+/// assert_eq!(
+///     refused.map_err(|unquoted| unquoted.to_string()),
+///     Err("the port is no number from 0 to 65535, at byte 13".to_owned()),
+/// );
+/// ```
+#[derive(Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}, at byte {}", Unquoting(&.0.fault), .0.offset)]
+pub struct Unquoted(Error);
+
+impl Unquoted {
+    /// What is wrong, to judge by: its sentence ([`fmt::Display`]) quotes
+    /// what [`Unquoted`] leaves out.
+    #[must_use]
+    pub fn fault(&self) -> &Fault {
+        &self.0.fault
+    }
+
+    /// The component the fault stands in.
+    #[must_use]
+    pub fn component(&self) -> Component {
+        self.0.component()
+    }
+
+    /// The byte it stands at.
+    #[must_use]
+    pub fn offset(&self) -> usize {
+        self.0.offset
+    }
+}
+
+/// A fault's sentence that names its part alone, quoting none of its text.
+struct Unquoting<'a>(&'a Fault);
+
+impl fmt::Display for Unquoting<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.say(formatter, Quoting::Unquoted)
+    }
+}
+
+impl fmt::Debug for Unquoted {
+    /// As it is said: a failed assertion prints no more than a refusal.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Unquoted({self})")
     }
 }
 
@@ -365,6 +461,50 @@ mod tests {
             let error = Error::new(fault, 7);
             assert_eq!(error.component(), component, "{sentence}");
             assert_eq!(atomos_error::said(&error), format!("{sentence}, at byte 7"));
+        }
+    }
+
+    /// Verifies: REQ-FORMAT-290. Technique: partition, every fault once,
+    /// those that quote a text and those that do not. Oracle:
+    /// specification, the fault said by its part, what the part takes and
+    /// its byte, without the text: the same sentence where the plain form
+    /// quotes nothing, and that sentence less its quotation where it does.
+    #[test]
+    fn every_fault_is_said_unquoted_by_its_part() {
+        let unquoted = [
+            (
+                "the host \"::1\" is an IPv6 address without its brackets",
+                "the host is an IPv6 address without its brackets",
+            ),
+            (
+                "the IP literal \"v1.x\" is no IPv6 address",
+                "the IP literal is no IPv6 address",
+            ),
+            (
+                "the port \"x\" is no number from 0 to 65535",
+                "the port is no number from 0 to 65535",
+            ),
+            (
+                "the host \"127.1\" ends in a number and is no IPv4 address written as four \
+                 decimal numbers without leading zeros",
+                "the host ends in a number and is no IPv4 address written as four decimal \
+                 numbers without leading zeros",
+            ),
+        ];
+        for (fault, component, sentence) in every_fault().into_iter().chain(every_later_fault()) {
+            let error = Error::new(fault.clone(), 7);
+            let said = unquoted
+                .iter()
+                .find(|(quoted, _)| *quoted == sentence)
+                .map_or(sentence, |(_, unquoted)| unquoted);
+            let shown = error.unquoted();
+            assert_eq!(atomos_error::said(&shown), format!("{said}, at byte 7"));
+            assert_eq!(format!("{shown:?}"), format!("Unquoted({said}, at byte 7)"));
+            assert_eq!(
+                (shown.fault(), shown.component(), shown.offset()),
+                (&fault, component, 7)
+            );
+            assert!(!shown.to_string().contains('"'), "{shown}");
         }
     }
 }
