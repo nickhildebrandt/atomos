@@ -12,7 +12,7 @@ use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
 use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 use atomos_recipe::plan::{HEAP_STEP, Plan, Step, plan};
-use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
+use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::value::{Moment, Version};
 use atomos_recipe::{Line, Recipe, Refused, read};
@@ -22,6 +22,10 @@ use proptest::prelude::*;
 /// The line's Go recipe planned, and a Go recipe that contradicts itself.
 #[path = "recipes/go.rs"]
 mod go;
+/// What the golden of the line's plans prints beside a recipe's switches
+/// and its plan.
+#[path = "recipes/printed.rs"]
+mod printed;
 
 /// The oracle of atomos's CIL compiler, `secilc`, built in its guest from
 /// the release the line's `SELinux` recipes pin.
@@ -149,7 +153,7 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
             recipe.tag,
             recipe.build.kind(),
         );
-        text.push_str(&tuning(&recipe));
+        text.push_str(&printed::tuning(&recipe));
         let format = Format::of(&recipe.build).expect("every image recipe's record is read");
         for switch in recipe.build.switches() {
             let cited: Vec<String> = switch
@@ -175,6 +179,7 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
                 switch.reason().at(recipe.tag.as_str()),
             );
         }
+        text.push_str(&printed::laid(&recipe));
         text.push_str(&plan(&recipe, &BASE).to_string());
     }
     // The toolchain's recipes are planned by their passes (the toolchain's
@@ -185,71 +190,12 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
             "== {} {} ({}, the toolchain's)",
             recipe.name, recipe.version, recipe.tag
         );
-        text.push_str(&tuning(&recipe));
+        text.push_str(&printed::tuning(&recipe));
     }
     golden::held(
         std::path::Path::new(HERE).join("tests/fixtures/plans/plans.txt"),
         &text,
     );
-}
-
-/// A recipe's tuning row (M24.55), and the flags of its project's release
-/// where its build system has no option for them, as the golden of the
-/// line's plans prints them.
-fn tuning(recipe: &Recipe) -> String {
-    let mut text = String::new();
-    if let Some(kept) = &recipe.profile.kept {
-        let _ = writeln!(text, "tuning: kept -- {kept}");
-    } else {
-        let departures: Vec<String> = recipe
-            .profile
-            .departures
-            .iter()
-            .map(|departure| {
-                let removed = departure
-                    .remove
-                    .as_ref()
-                    .map_or(String::new(), |setting| format!("remove {setting} "));
-                let added = departure
-                    .add
-                    .as_ref()
-                    .map_or(String::new(), |setting| format!("add {setting} "));
-                format!("{removed}{added}by measurement {}", departure.measurement)
-            })
-            .chain(measured_switches(recipe).map(|(switch, measurement)| {
-                format!("switch {switch} by measurement {measurement}")
-            }))
-            .collect();
-        let _ = writeln!(text, "tuning: departs -- {}", departures.join("; "));
-    }
-    if let Some(release) = &recipe.profile.release {
-        let flags: Vec<&str> = release.flags.iter().map(Setting::as_str).collect();
-        let cited: Vec<String> = release
-            .verified_in
-            .iter()
-            .map(|citation| citation.at(recipe.tag.as_str()))
-            .collect();
-        let _ = writeln!(
-            text,
-            "release flags {} -- {}",
-            flags.join(" "),
-            cited.join(" ")
-        );
-    }
-    text
-}
-
-/// Each switch of `recipe` a measurement chose, spelled, with its
-/// measurement.
-fn measured_switches(recipe: &Recipe) -> impl Iterator<Item = (&str, Measurement)> {
-    recipe
-        .build
-        .switches()
-        .iter()
-        .filter_map(|switch| match switch.reason() {
-            Reason::Measurement(measurement) => Some((switch.spelled(), *measurement)),
-            _ => None,
-        })
 }
 
 /// Requirement: a source whose publisher serves it from a host that agrees
@@ -2265,16 +2211,20 @@ proptest! {
     }
 }
 
-/// Requirement: a recipe is refused where it contradicts itself: a claim
-/// about its release with no citation, a `from` outside cargo or missing
-/// in it or leaving the release's directory, a directory of cargo's, a mode
-/// that is not four octal digits, nothing made (Go's own cases:
+/// Verifies: REQ-BUILD-793. Technique: partition. Oracle: specification.
+///
+/// A recipe is refused where it contradicts itself, each a breaker of the
+/// line's own recipe: a claim about its release with no citation, a `from`
+/// missing in cargo, a reason on what cargo leaves or none on a file of the
+/// release an install does not lay, a `from` leaving the release's
+/// directory, a directory of cargo's, a mode that is not four octal
+/// digits, nothing made (Go's own cases:
 /// `go::a_go_recipe_that_contradicts_itself_is_refused_at_its_line`).
-/// Technique: breakers of the line's own recipe. Oracle: the module's rules.
 #[test]
 fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
     let openssl = include_str!("../data/recipes/openssl.yaml");
     let zlib = include_str!("../data/recipes/zlib-rs.yaml");
+    let libpsl = include_str!("../data/recipes/libpsl.yaml");
     // Everything before its outputs, which then make nothing.
     let outputs = zlib.find("outputs:\n").expect("zlib-rs's outputs");
     for (text, says) in [
@@ -2284,16 +2234,32 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
             openssl.replacen("        reason: {decision: D-20261210-0000-2}\n", "", 1),
             "line 46, column 9: missing field `reason`",
         ),
+        // A file of the release laid beside a build's own install says why
+        // (REQ-BUILD-793): libpsl's list without its reason, and OpenSSL's
+        // program taken from its release with none.
+        (
+            libpsl.replace("      reason: {decision: D-20261229-0227}\n", ""),
+            "/usr/share/publicsuffix/public_suffix_list.dat: a file of the release the build \
+             does not install says why it is laid (reason)",
+        ),
         (
             openssl.replace(
                 "    - file: /usr/bin/openssl\n      mode: \"0755\"\n",
                 "    - file: /usr/bin/openssl\n      mode: \"0755\"\n      from: apps/openssl\n",
             ),
-            "only there",
+            "says why it is laid (reason)",
         ),
         (
             zlib.replace("      from: target/release/libz.so.1\n", ""),
-            "only there",
+            "which install nothing themselves",
+        ),
+        // What cargo leaves is what the build makes: no reason.
+        (
+            zlib.replace(
+                "      from: target/release/libz.so.1\n",
+                "      from: target/release/libz.so.1\n      reason: {row: M24.18}\n",
+            ),
+            "is what the build makes and says no reason",
         ),
         // A file taken from outside the release's directory: above it, or
         // by an absolute path.
@@ -2671,7 +2637,7 @@ fn every_departure_s_measurement_is_a_record_of_the_measurements() {
             .departures
             .iter()
             .map(|departure| departure.measurement)
-            .chain(measured_switches(&recipe).map(|(_, measurement)| measurement))
+            .chain(printed::measured_switches(&recipe).map(|(_, measurement)| measurement))
             .collect::<Vec<_>>();
         for measurement in measured {
             assert!(

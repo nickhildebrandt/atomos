@@ -133,9 +133,13 @@ const AUTHORITIES: &str = "ca-certificates";
 /// needs ([`systemd::TPM_STACK`]).
 const TCTI_LOADER: &str = "libtss2-tctildr0t64";
 
-/// Debian's Public Suffix List, which `atomos-time` tells a server's
-/// operator by -- the registrable domain its name lies in, whose servers
-/// count as one vote (decision 0207) -- and refuses to start without.
+/// Debian's package of the Public Suffix List, which `atomos-time` tells a
+/// server's operator by -- the registrable domain its name lies in, whose
+/// servers count as one vote (decision 0207) -- and refuses to start
+/// without: it lays the list where every image carries it
+/// (`atomos_publicsuffix::LIST`) on an image laid from Debian's packages,
+/// as the base line's libpsl recipe does on one laid from the recipes
+/// (D-20261229-0227).
 const SUFFIXES: &str = "publicsuffix";
 
 /// Debian's packages `atomos-time` needs: the authorities, the Public

@@ -2566,6 +2566,7 @@ entered by the block that adds it.
 | M24.99 | - | in force | REQ-BUILD-773 |
 | M22.491 | - | in force | REQ-COMPOSITOR-25, REQ-COMPOSITOR-26 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
+| M24.108 | - | in force | REQ-BUILD-792, REQ-BUILD-793, REQ-NET-638 |
 
 ## Paragraphs of CONTRIBUTING
 

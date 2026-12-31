@@ -131,8 +131,8 @@ pub struct Context {
     /// Where the machine names its resolvers, [`lookup::RESOLV_CONF`] on
     /// the machine.
     pub resolvers: PathBuf,
-    /// The Public Suffix List operators are told by, Debian's
-    /// ([`atomos_publicsuffix::DEBIAN`]) on the machine.
+    /// The Public Suffix List operators are told by, where every image
+    /// carries it ([`atomos_publicsuffix::LIST`]) on the machine.
     pub suffixes: PathBuf,
     /// The port servers' key exchanges are asked on, RFC 8915's
     /// [`atomos_ntp::key_exchange::PORT`] on the machine.
@@ -151,7 +151,7 @@ impl Context {
             status: PathBuf::from(atomos_time_record::FILE),
             socket: PathBuf::from(steering::SOCKET),
             resolvers: PathBuf::from(lookup::RESOLV_CONF),
-            suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
+            suffixes: PathBuf::from(atomos_publicsuffix::LIST),
             key_exchange: atomos_ntp::key_exchange::PORT,
             saved: PathBuf::from(saved::FILE),
         }

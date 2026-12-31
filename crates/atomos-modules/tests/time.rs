@@ -116,6 +116,68 @@ fn every_machine_keeps_time_without_being_asked() {
     }
 }
 
+/// Verifies: REQ-NET-638. Technique: partition. Oracle: specification.
+///
+/// The list the time service reads on every machine -- the path its unit
+/// is given read-only -- is a file a recipe of the base line ships, root's
+/// and `0644`: libpsl's, laid from its signed release (D-20261229-0227), so
+/// that an image whose base is laid from the recipes has it where the
+/// service reads it. Its breaker is libpsl's recipe file with the
+/// output's lines left out: read, it ships nothing at the path -- and the
+/// service refuses to start naming the path (`atomos-time`'s
+/// `a_public_suffix_list_missing_or_none_is_refused_with_its_cause`).
+#[test]
+fn the_list_the_time_service_reads_is_shipped_by_the_line_s_libpsl() {
+    let read = atomos_time::program::Context::of_the_machine().suffixes;
+    let path = read.to_str().expect("a path in UTF-8");
+    let line = atomos_base_line::recipes().expect("the line's recipes");
+    assert_eq!(
+        shipping(&line, path),
+        [("libpsl".to_owned(), "0644".to_owned())]
+    );
+    // The breaker: libpsl's recipe as its file is written, read by the one
+    // reader, ships the list; the same text with the output's lines left
+    // out ships nothing at the path.
+    let text = include_str!("../../atomos-base-line/data/recipes/libpsl.yaml");
+    let output = "    - file: /usr/share/publicsuffix/public_suffix_list.dat\n      \
+                  mode: \"0644\"\n      from: list/public_suffix_list.dat\n      \
+                  reason: {decision: D-20261229-0227}\n      licence: MPL-2.0\n";
+    assert!(
+        text.contains(output),
+        "libpsl's output as the breaker takes it out"
+    );
+    let read = |text: &str| vec![atomos_recipe::read("libpsl", text).expect("libpsl's recipe")];
+    assert_eq!(
+        shipping(&read(text), path),
+        [("libpsl".to_owned(), "0644".to_owned())]
+    );
+    assert_eq!(
+        shipping(&read(&text.replace(output, "")), path),
+        Vec::<(String, String)>::new()
+    );
+}
+
+/// Each recipe of `recipes` that ships a file of root's at `path`, by its
+/// name, with the file's mode.
+fn shipping(recipes: &[atomos_recipe::Recipe], path: &str) -> Vec<(String, String)> {
+    recipes
+        .iter()
+        .flat_map(|recipe| {
+            recipe
+                .outputs
+                .runtime
+                .iter()
+                .filter(|output| output.path.as_str() == path && output.owner.is_none())
+                .filter_map(|output| match output.kind {
+                    atomos_recipe::outputs::Kind::File { mode, .. } => {
+                        Some((recipe.name.to_string(), mode.to_string()))
+                    }
+                    _ => None,
+                })
+        })
+        .collect()
+}
+
 #[test]
 fn the_clock_comes_from_three_keepers_of_legal_time_over_nts() {
     // Q-150, decision 0207: two servers each of three operators of legal
