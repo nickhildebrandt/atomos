@@ -25,7 +25,9 @@
 //!
 //! What is written is written whole: [`replaced`] puts every file a change
 //! touches in place together -- each written beside itself and synced
-//! first, then renamed over it -- or none of them, against any error. A
+//! first, then renamed over it -- or none of them, against any error; and
+//! of two commands that write one file at once, one is made whole and the
+//! other refused whole, never both said done. A
 //! crash between two files leaves a journal of the write, which the next
 //! atomos command that reads a configuration of the directory, or writes
 //! there, finishes ([`recovered`]); a file a person changed in between
@@ -73,7 +75,7 @@ use self::operations::Planned;
 
 pub use self::journal::{Journal, Malformed, Recovered, recovered};
 pub use self::key::{JournalKey, Keyring, Refusal};
-pub use self::replace::{Replacement, replaced};
+pub use self::replace::{Holder, Replacement, TELLING, Waiting, replaced, replaced_saying};
 
 /// One step of a [`Path`]: an entry of a mapping, or an item of a list.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -688,7 +690,10 @@ pub enum Error {
         operation: &'static str,
     },
     /// A file is not what it was when it was read: nothing was written.
-    #[error("{path} changed since it was read, and nothing was written")]
+    #[error(
+        "{path} changed since it was read -- another command wrote it meanwhile, or a person -- \
+         and nothing was written: run the command again"
+    )]
     Changed {
         /// The file.
         path: String,

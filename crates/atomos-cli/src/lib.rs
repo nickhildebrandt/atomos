@@ -60,3 +60,4 @@ mod testing;
 mod together;
 mod validate;
 mod vault;
+mod writing;

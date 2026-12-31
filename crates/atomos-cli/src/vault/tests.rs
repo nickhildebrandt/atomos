@@ -200,6 +200,31 @@ fn an_entry_made_for_a_workload_is_never_set_renamed_or_removed_by_hand() {
     );
 }
 
+/// The review's finding 9 (vaultwrites): a guard opens its vault for the
+/// reading of its own project alone; another project's reading is refused
+/// before the vault is opened, and its own opens.
+#[test]
+fn a_guard_opens_its_vault_for_its_own_project_s_reading_alone() {
+    let (_at, project, _, key) = a_project_s_vault();
+    let (_elsewhere, other, _, _) = a_project_s_vault();
+    let guard = Guard::taken(&project).expect("taken");
+    let refused = guard
+        .opened_as_read(&as_read(&other), &key)
+        .expect_err("another project's reading");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(
+        said.contains("is not the project whose vault")
+            && said.contains(&beside(&project).display().to_string()),
+        "{said}"
+    );
+    assert!(
+        guard
+            .opened_as_read(&as_read(&project), &key)
+            .expect("its own")
+            .holds("tsig")
+    );
+}
+
 /// Verifies: REQ-BUILD-696. Technique: state transition -- the project
 /// read, its vault opened; its file changed by another command; read
 /// anew. Oracle: archreview's finding on the reading held to (the

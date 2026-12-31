@@ -835,7 +835,7 @@ pub(crate) fn replace_file(
     let writing = || format!("putting {} in place", path.display());
     let replacement = atomos_yaml_edit::Replacement::of(&path, Some(contents.to_owned()), mode)
         .with_context(writing)?;
-    atomos_yaml_edit::replaced(&[replacement]).with_context(writing)
+    crate::writing::replaced(&[replacement]).with_context(writing)
 }
 
 /// The directory, at 0700, made if it is not there.

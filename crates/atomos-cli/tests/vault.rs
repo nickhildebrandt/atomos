@@ -897,6 +897,7 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
 
     let at = gw_with_a_tunnel("unwritable");
     let programs = common::stand_ins_but(&at, &[]);
+    let sealed = std::fs::read(at.join("atomos.project.vault")).expect("the vault");
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o500)).expect("read-only");
     let (ok, said) = run(
         &at,
@@ -913,13 +914,18 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     );
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("writable again");
     assert!(!ok, "{said}");
+    // The vault and the keys' public halves are one write: refused as a
+    // whole, before any of them is put in place.
     assert!(
         said.contains(
             "making ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: keeping \
-             ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: writing the vault at \
-             ./atomos.project.vault: ./atomos.project.vault could not be written, and nothing \
-             was changed"
-        ),
+             ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: ./"
+        ) && said.contains("could not be written, and nothing was changed"),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read(at.join("atomos.project.vault")).expect("the vault"),
+        sealed,
         "{said}"
     );
 }

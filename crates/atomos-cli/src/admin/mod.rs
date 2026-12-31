@@ -248,7 +248,7 @@ fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool, Erro
     let writing = || format!("writing {}", public_file.display());
     let replacement = Replacement::of(&public_file, Some(format!("{public}\n")), READABLE)
         .with_context(writing)?;
-    edit::replaced(&[replacement]).with_context(writing)?;
+    crate::writing::replaced(&[replacement]).with_context(writing)?;
     Ok(true)
 }
 
@@ -861,27 +861,30 @@ pub(crate) fn confirmation(
 /// vault's recipients are changed by a holder of its key alone, the file by
 /// anyone who can write to the repository -- a difference is a file changed
 /// behind the vault's back, or a vault behind the file's, and each is said.
+/// But where the file as it is now lists whom the vault is encrypted to,
+/// `listed` was read before another command's change of both -- an
+/// administrator added, removed or appointed anew, or a recovery key made,
+/// while this one ran -- and that is said: nothing written, run it again.
 fn same_recipients(
     project: &Path,
     vault: &project::Vault,
     listed: &[Recipient],
 ) -> Result<(), Error> {
-    let recipients: Vec<&str> = vault.recipients().collect();
-    let unencrypted: Vec<String> = listed
-        .iter()
-        .filter(|each| !recipients.contains(&each.key.fingerprint().as_str()))
-        .map(|each| format!("{} ({})", each.name, each.key.fingerprint()))
-        .collect();
-    let unlisted: Vec<&str> = recipients
-        .iter()
-        .copied()
-        .filter(|fingerprint| {
-            !listed
-                .iter()
-                .any(|each| each.key.fingerprint() == *fingerprint)
-        })
-        .collect();
-    let differ = format!(
+    let (unencrypted, unlisted) = unmatched(vault, listed);
+    if unencrypted.is_empty() && unlisted.is_empty() {
+        return Ok(());
+    }
+    let now = read(project).and_then(|now| recipients(project, &now));
+    let changed = now.is_ok_and(|now| unmatched(vault, &now) == (Vec::new(), Vec::new()));
+    anyhow::ensure!(
+        !changed,
+        "{} was changed by another command while this one ran -- an administrator added, \
+         removed or appointed anew, or a recovery key made -- so that the administrators this \
+         command read are not those the vault is encrypted to now. Nothing was written: run \
+         the command again",
+        project.display()
+    );
+    anyhow::bail!(
         "{} and the administrators {} admits differ -- the file lists, and the vault is not \
          encrypted to: {}; the vault is encrypted to, and the file does not list: {}. Whom the \
          vault is encrypted to changes with `atomos admin add` and `remove` alone: put back the \
@@ -898,9 +901,28 @@ fn same_recipients(
         } else {
             unlisted.join(", ")
         },
-    );
-    anyhow::ensure!(unencrypted.is_empty() && unlisted.is_empty(), differ);
-    Ok(())
+    )
+}
+
+/// Who of `listed` the vault is not encrypted to, by name and fingerprint,
+/// and the fingerprints it is encrypted to that `listed` does not hold.
+fn unmatched(vault: &project::Vault, listed: &[Recipient]) -> (Vec<String>, Vec<String>) {
+    let recipients: Vec<&str> = vault.recipients().collect();
+    let unencrypted: Vec<String> = listed
+        .iter()
+        .filter(|each| !recipients.contains(&each.key.fingerprint().as_str()))
+        .map(|each| format!("{} ({})", each.name, each.key.fingerprint()))
+        .collect();
+    let unlisted: Vec<String> = recipients
+        .iter()
+        .filter(|fingerprint| {
+            !listed
+                .iter()
+                .any(|each| each.key.fingerprint() == **fingerprint)
+        })
+        .map(|fingerprint| (*fingerprint).to_owned())
+        .collect();
+    (unencrypted, unlisted)
 }
 
 /// The owner whose key `own` is, of the project whose file is `project`:
@@ -1501,7 +1523,7 @@ const REMOVING: Undoing = Undoing {
 /// A file changed since it was read, or one that could not be written --
 /// each with every file as it was, or said where one could not be put back.
 pub(crate) fn applied(replacements: &[Replacement], undoing: Undoing) -> Result<(), Error> {
-    edit::replaced(replacements).map_err(|error| undone(error, undoing))
+    crate::writing::replaced(replacements).map_err(|error| undone(error, undoing))
 }
 
 /// `error`, of files that could not all be written, said as `undoing` says
@@ -1566,7 +1588,7 @@ pub(crate) fn taken_away(path: &Path) -> Result<(), Error> {
 /// file says `source` still.
 fn checked_write(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
     readable(project, changed)?;
-    edit::replaced(&[Replacement {
+    crate::writing::replaced(&[Replacement {
         path: project.to_owned(),
         before: Some(source.to_owned()),
         after: Some(changed.to_owned()),
@@ -1591,7 +1613,7 @@ mod tests {
 
     use super::{
         ADMITTING, applied, confirmation, directory_of, expiry, keep_key, public_file, rotation,
-        taken_away, undone,
+        same_recipients, taken_away, undone,
     };
 
     fn entry(name: &str) -> Administrator {
@@ -1603,6 +1625,72 @@ mod tests {
             created: "2026-12-12".parse().expect("a day"),
             expires: "2027-12-12".parse().expect("a day"),
         }
+    }
+
+    /// Technique: an event -- another command's change of the
+    /// administrators while this one ran, against one nobody made. Oracle:
+    /// the vault's recipients held to the file as it is now: where it lists
+    /// them, the command read it before that change, and says so; where it
+    /// does not, the file was changed behind the vault's back.
+    #[test]
+    fn recipients_that_differ_from_a_file_another_command_changed_meanwhile_are_said_so() {
+        use atomos_config::schema::administrators::change::{self, Admission, Change};
+        use atomos_vault::administrator::{Appointment, Day};
+
+        let at = tempfile::Builder::new()
+            .prefix("atomos-recipients-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = at.path().join("atomos.project.yaml");
+        let read = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
+                    machines:\n  - name: gw\n    instances: one\n";
+        std::fs::write(&project, read).expect("a project");
+        // The vault is ada's; the file this command read lists nobody.
+        let key = PrivateKey::generate().expect("a key");
+        let ada = Administrator {
+            name: "ada".to_owned(),
+            key: key.public().expect("public"),
+            created: Day::today(),
+            expires: Day::today().years_later(1),
+        };
+        let vault =
+            atomos_vault::project::Vault::create(std::slice::from_ref(&ada.key)).expect("made");
+        let said = format!(
+            "{:#}",
+            same_recipients(&project, &vault, &[]).expect_err("refused")
+        );
+        assert!(
+            said.contains("admits differ") && said.contains("look at who changed it"),
+            "{said}"
+        );
+        // Another command listed ada, and encrypted the vault to her, while
+        // this one ran: said so, and nothing written.
+        let owner = Appointment::owner("ada@example.org");
+        let signature = ada.admitted_by(&key, &owner).expect("signed").to_string();
+        let listed = change::changed(
+            read,
+            &[Change::Listed {
+                entry: &ada,
+                mail: "ada@example.org",
+                admission: Some(Admission {
+                    by: "ada",
+                    signature: &signature,
+                    appointment: Some(&owner),
+                }),
+            }],
+        )
+        .expect("listed");
+        std::fs::write(&project, listed).expect("changed meanwhile");
+        let said = format!(
+            "{:#}",
+            same_recipients(&project, &vault, &[]).expect_err("refused")
+        );
+        assert!(
+            said.contains("was changed by another command while this one ran")
+                && said.contains("Nothing was written: run the command again")
+                && !said.contains("admits differ"),
+            "{said}"
+        );
     }
 
     /// Verifies: decision 0096. Technique: partition -- admitted and signing

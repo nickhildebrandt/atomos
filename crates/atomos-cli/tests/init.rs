@@ -336,6 +336,42 @@ fn a_founding_cut_short_after_its_vault_leaves_nothing_behind() {
     assert!(ok, "{said}");
 }
 
+/// Technique: fault injection -- the vault's lock cannot be taken, a file
+/// standing where its directory goes, after init wrote the project's and
+/// the machine's files. Oracle: specification (REQ-CONFIG-723): both are
+/// taken back out, the file that stood there is kept, and the lock is
+/// named.
+#[test]
+fn a_vault_lock_that_cannot_be_taken_takes_back_the_files_init_wrote() {
+    let (_parent, at) = named_directory("lab");
+    std::fs::write(at.join("atomos.project.keys"), "a file of the person's\n").expect("written");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--people=4",
+            "--mail",
+            "ada@example.org",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(!ok && said.contains("atomos.project.keys"), "{said}");
+    let mut left: Vec<_> = std::fs::read_dir(&at)
+        .expect("readable")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    left.sort();
+    // The file that stood there alone: not init's to take away. The
+    // person's key is made only once the lock is held.
+    assert_eq!(left, ["atomos.project.keys"], "{said}");
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.keys")).expect("kept"),
+        "a file of the person's\n"
+    );
+}
+
 #[test]
 fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_refused() {
     let (_parent, at) = named_directory("kept");
@@ -630,5 +666,127 @@ fn the_manual_s_agent_guide_shows_the_copy_every_project_s_agents_md_is_held_to(
         [copy],
         "{}: one block showing the copy, whole",
         page.display()
+    );
+}
+
+/// What happens while init waits for its recovery key's words: another
+/// person's `atomos admin init` run, or the project's directory made
+/// read-only, or neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Meanwhile {
+    /// Nothing.
+    Nothing,
+    /// carl's entry listed.
+    Listed,
+    /// The directory made read-only, and nothing in it can be taken away.
+    Unwritable,
+}
+
+/// `atomos init` in `at`, its recovery key's words typed back `right` or
+/// not, once `meanwhile` happened: how it ended, and what it said.
+fn begun_while(at: &Path, meanwhile: Meanwhile, right: bool) -> (Option<i32>, String) {
+    let (place, carl) = (at.to_owned(), at.join(".administrator/carl"));
+    let answer: common::recovery::Typed = Box::new(move |words| {
+        match meanwhile {
+            Meanwhile::Nothing => {}
+            Meanwhile::Listed => {
+                let (ok, said) = common::run_as(
+                    &place,
+                    &carl,
+                    &[
+                        "admin",
+                        "init",
+                        "office.atomos.yaml",
+                        "carl",
+                        "--mail=carl@example.org",
+                    ],
+                    &[PHRASE, PHRASE],
+                );
+                assert!(ok && said.contains("Administrator asked for"), "{said}");
+            }
+            Meanwhile::Unwritable => {
+                std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o555))
+                    .expect("made read-only");
+            }
+        }
+        Some(if right {
+            words.to_owned()
+        } else {
+            "words that are none of them".to_owned()
+        })
+    });
+    let ended = common::answered_in(
+        at,
+        (
+            &common::administrator_key(at),
+            &[
+                "--yes",
+                "init",
+                "--proprietary=true",
+                "--people=4",
+                "--administrator",
+                "ada",
+                "--mail",
+                "ada@example.org",
+            ],
+        ),
+        (&[PHRASE, PHRASE], vec![answer]),
+        &[],
+    );
+    std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o755)).expect("writable");
+    ended
+}
+
+/// Technique: an event -- what happens while init waits for its recovery
+/// key's words typed back from the paper. Oracle: an entry another command
+/// listed meanwhile is kept, whether the key is then made or refused; a
+/// project nobody else touched is taken back out whole; and one that cannot
+/// be taken back out is said, with what to take away.
+#[test]
+fn what_init_made_is_taken_back_only_where_it_is_its_own_still() {
+    let files = |at: &Path| {
+        [
+            "atomos.project.yaml",
+            "office.atomos.yaml",
+            "atomos.project.vault",
+        ]
+        .map(|name| at.join(name).is_file())
+    };
+    for right in [true, false] {
+        let (_parent, at) = named_directory("office");
+        let (code, said) = begun_while(&at, Meanwhile::Listed, right);
+        let project = std::fs::read_to_string(at.join("atomos.project.yaml"))
+            .unwrap_or_else(|error| panic!("{}: {said}", atomos_error::said(&error)));
+        assert!(
+            project.contains("- name: ada") && project.contains("- name: carl"),
+            "{project}"
+        );
+        assert_eq!(files(&at), [true; 3], "{said}");
+        if right {
+            assert_eq!(code, Some(0), "{said}");
+            assert!(project.contains("\nrecovery:"), "{project}");
+        } else {
+            assert_ne!(code, Some(0), "{said}");
+            assert!(
+                said.contains("lists carl beside ada by now")
+                    && said.contains("nothing of it was taken back out"),
+                "{said}"
+            );
+        }
+    }
+    // Nobody else there: taken back out whole, and init runs again.
+    let (_parent, at) = named_directory("office");
+    let (code, said) = begun_while(&at, Meanwhile::Nothing, false);
+    assert_ne!(code, Some(0), "{said}");
+    assert_eq!(files(&at), [false; 3], "{said}");
+    // Nothing can be taken away: said, with what to take away.
+    let (_parent, at) = named_directory("office");
+    let (code, said) = begun_while(&at, Meanwhile::Unwritable, false);
+    assert_ne!(code, Some(0), "{said}");
+    assert_eq!(files(&at), [true; 3], "{said}");
+    assert!(
+        said.contains("what init made could not be taken back out")
+            && said.contains("before init runs again"),
+        "{said}"
     );
 }

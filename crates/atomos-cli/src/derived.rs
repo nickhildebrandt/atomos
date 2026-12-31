@@ -585,6 +585,24 @@ pub(crate) fn renewed(
     keys: &[Key],
     administrator: &atomos_vault::administrator::PrivateKey,
 ) -> Result<Vec<PathBuf>, Error> {
+    renewed_with(project, guard, (keys, Vec::new()), administrator)
+}
+
+/// [`renewed`], with `beside` -- what the change of the keys changes beside
+/// them, the public half a rotation of the SSH host authority keeps of the
+/// one it replaces -- put in place in the same write as the vault and the
+/// public halves: all of them, or none, and none before the vault is held
+/// to the project as the command read it.
+///
+/// # Errors
+///
+/// As [`renewed`].
+pub(crate) fn renewed_with(
+    project: &crate::reading::Resolution,
+    guard: &mut crate::vault::Guard,
+    (keys, beside): (&[Key], Vec<atomos_yaml_edit::Replacement>),
+    administrator: &atomos_vault::administrator::PrivateKey,
+) -> Result<Vec<PathBuf>, Error> {
     let directory = crate::material::beside(project.file());
     let entries = keys
         .iter()
@@ -598,18 +616,21 @@ pub(crate) fn renewed(
         vault
             .put_generated(&key.entry, &secret)
             .context("putting it in")?;
-        public.push(shown);
+        let file = directory.join(&key.file);
+        public.push(atomos_yaml_edit::Replacement::of(
+            &file,
+            Some(shown),
+            0o644,
+        )?);
     }
-    guard
-        .write(&vault)
-        .with_context(|| format!("keeping {entries} in {}", guard.path().display()))?;
-    keys.iter()
-        .zip(public)
-        .map(|(key, shown)| {
-            crate::material::replace_file(&directory, &key.file, &shown, 0o644)?;
-            Ok(directory.join(&key.file))
-        })
-        .collect()
+    let mut files = vec![guard.prepared(&vault)?.replacement()];
+    files.extend(public);
+    files.extend(beside);
+    crate::material::make(&directory)?;
+    let keeping = format!("keeping {entries} in {}", guard.path().display());
+    crate::writing::replaced(&files).context(keeping)?;
+    guard.wrote(&files[0]);
+    Ok(keys.iter().map(|key| directory.join(&key.file)).collect())
 }
 
 /// One key a build made: what it is, and where its two parts are.

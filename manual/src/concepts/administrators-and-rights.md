@@ -578,6 +578,55 @@ day they leave; it reaches an external person only through their employer
 (ISO/IEC 27001:2022, controls 5.19 to 5.22). Give them only the rights their
 contract needs, and let their key expire when the contract ends.
 
+## Two commands at once
+
+Two administrators in two terminals, or a person beside a timer such as a
+nightly `atomos lock update`, can run atomos commands on one project at the
+same moment. atomos keeps the change of each, or refuses one of them whole:
+
+- A command that changes the vault -- `atomos vault set`, `rename`,
+  `delete` and `init`, every `atomos admin` change, `atomos key rotate`, and
+  a build that keeps a machine's passphrase or a key it derives -- reads the
+  vault and writes it under the vault's lock, `vault.lock` in the keys
+  directory beside the project. A second such command waits for the first,
+  for two minutes at most, and then reads the vault as the first left it.
+  Where both change the vault alone, both changes are kept.
+- A command that changes the project's file -- `atomos ssh admit` and
+  `revoke`, and every `atomos admin` change, which changes the vault as
+  well -- writes it only where it still says what the command read. Where
+  another command changed it in between, the second is refused, and says
+  that nothing was written. Run it again: it reads the
+  file as it is now.
+- A build writes back the lock list as it is when the build ends, with
+  what the build pinned put in, and only where it still says what the build
+  read then. Where another build of the project wrote it in between --
+  another machine of the same `atomos build`, or a build in another
+  terminal -- the build reads it again and adds what it pinned, so both
+  builds' pins are kept: each is true, and neither build was for nothing.
+  Two things make it refuse: the nightly `atomos lock update` raised the
+  archive's state, or the other build pinned an input this build pinned --
+  a package, an account's ID, a download -- at another value. Then the
+  build writes nothing to the lock list, does not put its image in place,
+  and names both values. Run it again: it builds from the lock list as it
+  is now.
+  `atomos lock update` itself is refused where a build wrote the list
+  while it ran.
+- `atomos admin init --sign-commits` writes the repository's configuration
+  under Git's own lock, `config.lock`: a `git config` at the same moment is
+  refused by Git, or the command by the lock Git holds.
+
+A command that meets another one's write in the same directory waits for
+it. A write takes a moment; where the wait lasts two seconds, the command
+says which directory it waits for and which command holds it, by its
+process number and name. That one was most likely stopped in the middle of
+its write, by Ctrl-Z, and holds the directory until it goes on: `fg` in its
+terminal, or `kill -CONT` with its process number, lets it finish. The
+waiting command writes once the directory is let go, and never without it.
+
+A refused command writes nothing to the file it was refused at, and says
+so. A build refused at the lock list has already kept the keys it made,
+which the next build takes as they are.
+
 ## What is not built yet
 
 - Closing an alarm of the velocity brake: no command closes one yet, and

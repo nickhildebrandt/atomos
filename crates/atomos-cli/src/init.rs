@@ -89,7 +89,7 @@ pub(crate) fn init(
         after: Some(text),
         mode: 0o644,
     };
-    edit::replaced(&[
+    crate::writing::replaced(&[
         made(&project, project_file(&name, proprietary, facts)?),
         made(&machine, image_file(&name)),
     ])
@@ -97,18 +97,15 @@ pub(crate) fn init(
     // The first administrator, and the vault encrypted to their key; then
     // the project's recovery key (Q-384), which they vouch for and the vault
     // is encrypted to as well -- under the vault's lock, held throughout.
-    // The files taken back out where either cannot be made, the vault by its
-    // guard, so that init can be run again.
-    let founded = crate::vault::Guard::taken(&project).and_then(|mut guard| {
-        match founding(&mut guard, (&administrator, mail, writing), asking, output) {
-            Ok(()) => Ok(()),
-            Err(error) => Err(taken_back(guard, error)),
-        }
-    });
-    if let Err(error) = founded {
-        let _ = std::fs::remove_file(&project);
-        let _ = std::fs::remove_file(&machine);
-        return Err(error);
+    // Where either cannot be made, what init made is taken back out, so that
+    // init can be run again -- only where the project is init's alone still.
+    let files = (project.as_path(), machine.as_path());
+    let mut guard = match crate::vault::Guard::taken(&project) {
+        Ok(guard) => guard,
+        Err(error) => return Err(taken_back(files, &administrator, None, error)),
+    };
+    if let Err(error) = founding(&mut guard, (&administrator, mail, writing), asking, output) {
+        return Err(taken_back(files, &administrator, Some(guard), error));
     }
     let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
@@ -190,18 +187,81 @@ fn founding(
     crate::admin::recovery::made_with(guard, &own, writing, (asking, output))
 }
 
-/// `error`, a founding's, with the vault it made taken back by `guard`, or
-/// said kept where it changed meanwhile.
-fn taken_back(guard: crate::vault::Guard, error: Error) -> Error {
-    let path = guard.path().to_owned();
-    match guard.taken_back() {
-        Ok(()) => error,
-        Err(kept) => error.context(format!(
-            "and {} was kept -- {}: take it away by hand before init runs again",
-            path.display(),
-            atomos_error::said(kept.as_ref())
+/// `error`, which ended init once it had made the project's file `project`
+/// and its machine's file `machine` -- and the vault under `guard`, where
+/// it took the vault's lock -- as `administrator`'s: each taken back out,
+/// so that init can be run again, and only where each is still as read and
+/// the project's file lists nobody but `administrator`. Where another
+/// command listed somebody meanwhile -- an `atomos admin init` while the
+/// recovery key's words were typed back, or one that founded the project
+/// first -- all is left as it is, and said.
+fn taken_back(
+    (project, machine): (&Path, &Path),
+    administrator: &str,
+    guard: Option<crate::vault::Guard>,
+    error: Error,
+) -> Error {
+    match taking_back((project, machine), administrator, guard) {
+        Ok(None) => error,
+        Ok(Some(others)) => error.context(format!(
+            "{} lists {others} beside {administrator} by now, listed by another command \
+             meanwhile, so what init made is left as it is: nothing of it was taken back out",
+            project.display()
+        )),
+        Err(left) => error.context(format!(
+            "what init made could not be taken back out ({}): take away {}, {} and {} \
+             before init runs again",
+            atomos_error::said(left.as_ref()),
+            project.display(),
+            machine.display(),
+            crate::vault::beside(project).display()
         )),
     }
+}
+
+/// [`taken_back`]'s files taken out, the vault by its guard: or the
+/// administrators but `administrator` that the project's file lists
+/// instead, where it lists any.
+///
+/// # Errors
+///
+/// A project's file that does not read, a vault changed since the guard
+/// last held it, or a file that cannot be taken away.
+fn taking_back(
+    (project, machine): (&Path, &Path),
+    administrator: &str,
+    guard: Option<crate::vault::Guard>,
+) -> Result<Option<String>, Error> {
+    // A file that cannot be read is left: what holds it now is not known.
+    let read = |path: &Path| std::fs::read_to_string(path).ok();
+    let text = read(project);
+    let display = project.display().to_string();
+    let parsed = |text: &str| crate::reading::project_read(project, &display, text);
+    let listed = text.as_deref().map(parsed).transpose()?;
+    let others: Vec<String> = listed
+        .iter()
+        .flat_map(|(read, ..)| read.administrators.iter())
+        .map(|entry| entry.name.value.clone())
+        .filter(|name| name != administrator)
+        .collect();
+    if !others.is_empty() {
+        return Ok(Some(others.join(", ")));
+    }
+    guard.map(crate::vault::Guard::taken_back).transpose()?;
+    let gone = |path: &Path, held: Option<String>| {
+        held.map(|held| Replacement {
+            path: path.to_owned(),
+            before: Some(held),
+            after: None,
+            mode: 0o644,
+        })
+    };
+    let files: Vec<Replacement> = [gone(project, text), gone(machine, read(machine))]
+        .into_iter()
+        .flatten()
+        .collect();
+    crate::writing::replaced(&files)?;
+    Ok(None)
 }
 
 /// What `atomos init` says of the project's one consent for everything
@@ -414,7 +474,7 @@ fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>, Error> {
         said.push_str(line);
         said.push('\n');
     }
-    edit::replaced(&[Replacement {
+    crate::writing::replaced(&[Replacement {
         path: file.clone(),
         before,
         after: Some(said),
@@ -583,7 +643,7 @@ fn agents_written(file: &Path, planned: Agents) -> Result<&'static str, Error> {
         Agents::Left(what) => return Ok(what),
     };
     let after = agents_after(before.as_deref());
-    edit::replaced(&[Replacement {
+    crate::writing::replaced(&[Replacement {
         path: file.to_owned(),
         before,
         after: Some(after),
@@ -805,8 +865,13 @@ mod tests {
     fn a_founding_cut_short_takes_back_its_vault_or_says_it_kept_another_s() {
         let at = tempfile::tempdir().expect("a directory of the test's own");
         let project = at.path().join(atomos_config::project::FILE);
-        let guard = Guard::taken(&project).expect("taken");
-        let said = format!("{:#}", taken_back(guard, anyhow::anyhow!("cannot finish")));
+        let files = (project.as_path(), at.path().join("office.atomos.yaml"));
+        let files = (files.0, files.1.as_path());
+        let guard = Some(Guard::taken(&project).expect("taken"));
+        let said = format!(
+            "{:#}",
+            taken_back(files, "ada", guard, anyhow::anyhow!("cannot finish"))
+        );
         assert_eq!(said, "cannot finish");
         assert!(
             std::fs::read_dir(at.path())
@@ -816,11 +881,17 @@ mod tests {
             "nothing left"
         );
 
-        let guard = Guard::taken(&project).expect("taken");
+        let guard = Some(Guard::taken(&project).expect("taken"));
         std::fs::write(beside(&project), "another's\n").expect("made meanwhile");
-        let said = atomos_error::said(taken_back(guard, anyhow::anyhow!("cannot finish")).as_ref());
+        let said = atomos_error::said(
+            taken_back(files, "ada", guard, anyhow::anyhow!("cannot finish")).as_ref(),
+        );
         assert!(
-            said.contains(&format!("and {} was kept", beside(&project).display()))
+            said.contains("what init made could not be taken back out")
+                && said.contains(&format!(
+                    "{} before init runs again",
+                    beside(&project).display()
+                ))
                 && said.contains("cannot finish"),
             "{said}"
         );

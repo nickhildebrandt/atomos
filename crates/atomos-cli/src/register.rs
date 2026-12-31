@@ -72,6 +72,7 @@
 //! it apart -- and whoever can write the vault's file as well can take both
 //! away, an entry's name with them: said, not hidden.
 
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -85,6 +86,7 @@ use atomos_register::identity::{Id, Subject};
 use atomos_register::kept::{self, Kept};
 use atomos_register::standing::{Administrator, Held, Register, Standing};
 use atomos_secret::{Buffer, KEY};
+use atomos_syscall_process::locked::{Locked, Untaken};
 use atomos_vault::administrator::rights::Grants;
 use atomos_vault::administrator::{Day, PrivateKey, PublicKey};
 
@@ -649,7 +651,7 @@ fn writer(
     output: &Output,
 ) -> Result<(Kept<Composite>, atomos_secret::Key), Error> {
     let (mut kept, seed) = opened(guard, read, key, output)?;
-    finished(guard.project(), read, &mut kept, output)?;
+    finished(guard.project(), read, (&mut kept, false), output)?;
     Ok((kept, seed))
 }
 
@@ -1370,23 +1372,52 @@ pub(crate) struct Pending {
     name: String,
     /// The act, signed.
     signed: Signed,
+    /// [`PENDING`], once [`pended`] kept the act there: locked by this
+    /// command until it is logged ([`listed`]), so that another command's
+    /// [`finished`] leaves an act in flight to its own command.
+    held: std::cell::OnceCell<Locked>,
 }
 
 /// `pending`, where there is one, kept in the register's directory as
 /// [`PENDING`]: what the command does right before it writes the project's
 /// file, so that the next one finishes the act where this one stops after
-/// the file is written ([`finished`]).
+/// the file is written ([`finished`]). Kept only where no act is pending
+/// there -- another command's, in flight, is never written over -- and
+/// locked from before it is named until it is logged.
 ///
 /// # Errors
 ///
-/// A register's directory that cannot be written.
+/// Another command's act pending there, and a register's directory that
+/// cannot be written: nothing was written.
 pub(crate) fn pended(pending: Option<&Pending>) -> Result<(), Error> {
-    match pending {
-        Some(pending) => {
-            crate::material::replace_file(&pending.root, PENDING, &pending.signed.text(), 0o644)
-        }
-        None => Ok(()),
+    let Some(pending) = pending else {
+        return Ok(());
+    };
+    let path = pending.root.join(PENDING);
+    let writing = format!("keeping the register's act in {}", path.display());
+    let staged = atomos_syscall_process::replacement::Replacement::beside(
+        &path,
+        atomos_syscall_process::replacement::Attributes::mode(0o644),
+        atomos_syscall_process::replacement::Existing::Refused,
+    )
+    .context(writing.clone())?;
+    let mut file = staged.file();
+    file.write_all(pending.signed.text().as_bytes())
+        .context(writing.clone())?;
+    let lock =
+        Locked::exclusive(file.try_clone().context(writing.clone())?).context(writing.clone())?;
+    match staged.commit() {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => anyhow::bail!(
+            "another command's act of the register waits in {} to be logged once that command \
+             has written the project's file, and nothing was written: run this again once it \
+             ends",
+            path.display()
+        ),
+        committed => committed.context(writing.clone())?,
     }
+    // Set once: a pending act is kept once, right before the file's write.
+    pending.held.get_or_init(|| lock);
+    Ok(())
 }
 
 /// The act of the register of the project whose vault `guard` holds that
@@ -1432,6 +1463,7 @@ fn pending(
         seed,
         name: read.name,
         signed,
+        held: std::cell::OnceCell::new(),
     }))
 }
 
@@ -1517,12 +1549,17 @@ pub(crate) fn listed(
     pending: Option<Pending>,
     output: &Output,
 ) -> Result<(), Error> {
-    let Some(Pending { seed, name, .. }) = pending else {
+    let Some(Pending {
+        seed, name, held, ..
+    }) = pending
+    else {
         return Ok(());
     };
     let read = Project::read(project)?;
     let mut kept = reopened(project, &name, &seed)?;
-    finished(project, &read, &mut kept, output)
+    finished(project, &read, (&mut kept, true), output)?;
+    drop(held);
+    Ok(())
 }
 
 /// Whether the project's file, `read`, whose path is `project`, says the
@@ -1559,7 +1596,9 @@ fn says(project: &Path, read: &Project, register: &Register, act: &Act) -> bool 
 /// by `kept`, the register's writer: logged where the file, `read`, says it
 /// now and the register has not logged it; discarded, and said, where the
 /// file does not, as a run cut short before the file was written leaves
-/// it. Taken away either way.
+/// it. Taken away either way. Where `own`, by the command that pended it
+/// and holds it ([`listed`]); otherwise only where no command holds it
+/// still: another's in flight is its own command's to log.
 ///
 /// # Errors
 ///
@@ -1568,14 +1607,28 @@ fn says(project: &Path, read: &Project, register: &Register, act: &Act) -> bool 
 fn finished(
     project: &Path,
     read: &Project,
-    kept: &mut Kept<Composite>,
+    (kept, own): (&mut Kept<Composite>, bool),
     output: &Output,
 ) -> Result<(), Error> {
     let file = directory(project).join(PENDING);
-    let text = match std::fs::read(&file) {
+    let opened = match std::fs::File::open(&file) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        text => text.with_context(|| format!("reading {}", file.display()))?,
+        opened => opened.with_context(|| format!("reading {}", file.display()))?,
     };
+    let lock = if own {
+        None
+    } else {
+        let locking = format!("locking {}", file.display());
+        match Locked::try_exclusive(opened.try_clone().context(locking.clone())?) {
+            Err(Untaken::Held(_)) => return Ok(()),
+            taken => Some(taken.context(locking)?),
+        }
+    };
+    // Read through what was opened and locked: the name may hold another
+    // command's act by now, once this one was taken away meanwhile.
+    let mut text = Vec::new();
+    let reading = format!("reading {}", file.display());
+    (&opened).read_to_end(&mut text).context(reading)?;
     let signed = atomos_register::act::read(&text)
         .with_context(|| format!("{} holds no act of the register's", file.display()))?;
     let (kind, id) = (signed.act.kind.clone(), signed.act.id);
@@ -1599,7 +1652,31 @@ fn finished(
             ));
         }
     }
-    crate::admin::taken_away(&file)
+    taken_away_if_still(&file, &opened)?;
+    drop(lock);
+    Ok(())
+}
+
+/// `file` taken away where its name still holds `opened`: an act another
+/// command kept there after `opened` was taken away is that command's.
+/// Nothing takes `opened` away meanwhile -- whoever does holds its lock, or
+/// is its own command, done with it.
+///
+/// # Errors
+///
+/// A name that cannot be looked at, or taken away.
+fn taken_away_if_still(file: &Path, opened: &std::fs::File) -> Result<(), Error> {
+    use std::os::unix::fs::MetadataExt as _;
+    let looking = format!("looking at {}", file.display());
+    let held = opened.metadata().context(looking.clone())?;
+    let named = match std::fs::metadata(file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        named => named.context(looking)?,
+    };
+    if (named.dev(), named.ino()) == (held.dev(), held.ino()) {
+        crate::admin::taken_away(file)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1904,5 +1981,34 @@ mod tests {
             assert!(text.ends_with("Nothing was written"), "{text}");
         }
         super::untouched("wlan-office").expect("anyone's");
+    }
+
+    mod pending {
+        //! What becomes of an act pending in the register's directory.
+
+        use super::super::taken_away_if_still;
+
+        #[test]
+        fn an_act_kept_anew_after_the_one_read_was_taken_away_is_left_to_its_command() {
+            let directory = tempfile::tempdir().expect("a directory");
+            let file = directory.path().join("pending");
+            std::fs::write(&file, "one command's act").expect("kept");
+            let opened = std::fs::File::open(&file).expect("opened");
+            // Taken away by its own command, and another command's act kept
+            // under the name meanwhile: left to it.
+            std::fs::remove_file(&file).expect("taken away");
+            std::fs::write(&file, "another command's act").expect("kept");
+            taken_away_if_still(&file, &opened).expect("looked at");
+            assert_eq!(
+                std::fs::read_to_string(&file).expect("still there"),
+                "another command's act"
+            );
+            // The name holding what was opened: taken away.
+            let opened = std::fs::File::open(&file).expect("opened");
+            taken_away_if_still(&file, &opened).expect("taken away");
+            assert!(!file.exists());
+            // Nothing there: nothing to take away.
+            taken_away_if_still(&file, &opened).expect("nothing to take away");
+        }
     }
 }

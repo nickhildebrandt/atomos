@@ -94,28 +94,58 @@ pub(crate) fn configured_key(config: &Path) -> Option<PathBuf> {
 }
 
 /// The repository whose configuration file is `config` told to sign with
-/// the key at `key`.
+/// the key at `key`: written whole, by the one writer of every file atomos
+/// replaces, held to what was read of it, and under Git's own lock of it --
+/// `config.lock`, made where nothing is and taken away once the file is in
+/// place, as Git takes it -- so that a `git config` at the same moment is
+/// refused by Git rather than written over, and this one refused where Git
+/// holds it.
 ///
 /// # Errors
 ///
-/// A configuration that cannot be read or written.
+/// A configuration that cannot be read or written, one Git writes now, or
+/// one changed meanwhile, with nothing written.
 pub(crate) fn configure(config: &Path, key: &Path) -> Result<(), Error> {
     let key = std::path::absolute(key).with_context(|| format!("finding {}", key.display()))?;
-    let said = match std::fs::read_to_string(config) {
-        Ok(said) => said,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+    let before = match std::fs::read_to_string(config) {
+        Ok(said) => Some(said),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error).with_context(|| format!("reading {}", config.display())),
     };
     let wanted = section(&key);
-    if said.contains(&wanted) {
+    let mut written = before.clone().unwrap_or_default();
+    if written.contains(&wanted) {
         return Ok(());
     }
-    let mut written = said;
     if !written.is_empty() && !written.ends_with('\n') {
         written.push('\n');
     }
     written.push_str(&wanted);
-    std::fs::write(config, written).with_context(|| format!("writing {}", config.display()))
+    let mut lock = config.as_os_str().to_owned();
+    lock.push(".lock");
+    let lock = PathBuf::from(lock);
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock)
+    {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => anyhow::bail!(
+            "{} is there: Git writes {} now, or a Git that stopped left it -- run this again \
+             once it is done, or remove it where no Git runs; nothing was written",
+            lock.display(),
+            config.display()
+        ),
+        made => drop(made.with_context(|| format!("making {}", lock.display()))?),
+    }
+    let replaced = crate::writing::replaced(&[atomos_yaml_edit::Replacement {
+        path: config.to_owned(),
+        before,
+        after: Some(written),
+        mode: 0o644,
+    }]);
+    let removed = std::fs::remove_file(&lock);
+    replaced.with_context(|| format!("writing {}", config.display()))?;
+    removed.with_context(|| format!("taking {} away", lock.display()))
 }
 
 #[cfg(test)]
@@ -180,10 +210,33 @@ mod tests {
                 .expect("read")
                 .starts_with(MARK)
         );
+        // Git's lock held: refused, nothing written, the lock left to Git.
+        let lock = repository.join(".git/config.lock");
+        std::fs::write(&lock, "").expect("Git's lock");
+        let said = format!(
+            "{:#}",
+            configure(&config, Path::new("/elsewhere")).expect_err("Git writes it")
+        );
+        assert!(
+            said.contains("Git writes") && said.contains("nothing was written"),
+            "{said}"
+        );
+        assert!(lock.exists());
+        std::fs::remove_file(&lock).expect("let go");
+        // Let go, it is written, and Git's lock taken away again.
+        configure(&config, Path::new("/elsewhere")).expect("configured");
+        assert!(!lock.exists());
         std::fs::remove_file(&config).expect("removed");
         std::fs::create_dir(&config).expect("a directory where it goes");
         assert!(configure(&config, Path::new("/k")).is_err());
         assert_eq!(configured_key(&config), None);
+        std::fs::remove_dir(&config).expect("removed");
+        std::fs::remove_dir(repository.join(".git")).expect("removed");
+        let said = format!(
+            "{:#}",
+            configure(&config, Path::new("/k")).expect_err("no directory")
+        );
+        assert!(said.contains("config.lock"), "{said}");
     }
 
     #[test]

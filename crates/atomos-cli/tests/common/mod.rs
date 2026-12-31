@@ -334,6 +334,39 @@ fn given_in(
     (input, answers): (String, Vec<recovery::Typed>),
     environment: &[(&str, Option<&Path>)],
 ) -> (Option<i32>, String) {
+    followed_through(
+        command_in(at, (key, arguments), answers, environment),
+        input,
+    )
+}
+
+/// [`run_as`], `hearer` told all the command said on standard error so
+/// far each time it said more ([`Run::hearing`]): where it has come to,
+/// while it runs.
+pub(crate) fn run_hearing(
+    at: &Path,
+    (key, arguments): (&Path, &[impl AsRef<std::ffi::OsStr>]),
+    typed: &[&str],
+    hearer: impl FnMut(&str) + Send + 'static,
+) -> (bool, String) {
+    let input = typed
+        .iter()
+        .flat_map(|line| [*line, "\n"])
+        .collect::<String>();
+    let run = command_in(at, (key, arguments), vec![recovery::right()], &[]);
+    let (code, said) = followed_through(run.hearing(hearer), input);
+    (code == Some(0), said)
+}
+
+/// `atomos <arguments>` in `at` as the person whose key is at `key`, each
+/// variable of `environment` set or taken away, and a new recovery key's
+/// words asked back answered with each of `answers` in turn.
+fn command_in(
+    at: &Path,
+    (key, arguments): (&Path, &[impl AsRef<std::ffi::OsStr>]),
+    answers: Vec<recovery::Typed>,
+    environment: &[(&str, Option<&Path>)],
+) -> Run {
     let mut run = atomos()
         .args(arguments)
         .current_dir(at)
@@ -353,6 +386,13 @@ fn given_in(
     if let Some(answering) = recovery::typing_back_as(at, &words, answers) {
         run = run.answering(answering);
     }
+    run
+}
+
+/// `run` to its end within [`Timeout::Start`], with `input` on its
+/// standard input: how it ended, and what it said on standard output and
+/// error.
+fn followed_through(run: Run, input: String) -> (Option<i32>, String) {
     // A command that refuses before it reads ends with its input unread:
     // what it says and how it ends are what is asked, not that it read, and
     // a run takes no unread input for a failure.

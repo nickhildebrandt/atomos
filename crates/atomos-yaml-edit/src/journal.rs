@@ -400,7 +400,78 @@ pub struct Recovered {
 /// ([`Error::Interrupted`]) -- each with nothing changed; or a file that
 /// cannot be read, renamed or taken away ([`Error::Unrecovered`]).
 pub fn recovered(directory: &Path) -> Result<Recovered, Error> {
-    recovered_on(&System, &Keyring::of_user(), directory)
+    recovered_locked(&System, &Keyring::of_user(), directory)
+}
+
+/// [`recovered_on`] under the lock of `directory` every writer takes
+/// ([`super::replace::locked`]), where a name the editor writes is there:
+/// what is finished or taken away is never a file a write running there
+/// compares or renames meanwhile. A directory with none, and one a write
+/// holds now, is left as it is: that write recovered it as it began.
+///
+/// # Errors
+///
+/// As [`recovered`], and a directory that cannot be locked
+/// ([`Error::Unrecovered`]).
+pub(super) fn recovered_locked(
+    disk: &impl Disk,
+    keyring: &Keyring,
+    directory: &Path,
+) -> Result<Recovered, Error> {
+    let canonical = match std::fs::canonicalize(directory) {
+        Ok(canonical) => canonical,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Recovered::default());
+        }
+        Err(error) => return Err(unrecovered(directory, error)),
+    };
+    if written_beside(&canonical)?.is_empty() {
+        return Ok(Recovered::default());
+    }
+    let directory = File::open(&canonical).map_err(|error| unrecovered(&canonical, error))?;
+    let _lock = match Locked::try_exclusive(directory) {
+        // A write runs there now, which recovered what a crash left as it
+        // began, under this lock: nothing of it is a crash's.
+        Err(Untaken::Held(_)) => return Ok(Recovered::default()),
+        taken => taken.map_err(|error| unrecovered(&canonical, error.into()))?,
+    };
+    recovered_on(disk, keyring, &canonical, &[])
+}
+
+/// Every directory but `directory` and those of `held` -- each a canonical
+/// path its caller locks -- that `journal` names a file in, locked, in the
+/// order of their canonical paths, as every writer takes them: none where a
+/// write holds one now, whose compare and rename there a journal finished
+/// meanwhile would come between; the journal is left for the next write or
+/// recovery to finish once it is let go.
+///
+/// # Errors
+///
+/// A directory that cannot be opened or locked ([`Error::Unrecovered`]).
+fn others_locked(
+    directory: &Path,
+    journal: &Journal,
+    held: &[PathBuf],
+) -> Result<Option<Vec<Locked>>, Error> {
+    // A directory that cannot be found is one nothing is renamed into
+    // either: finishing the journal says why.
+    let mut others: Vec<PathBuf> = journal
+        .files
+        .iter()
+        .filter_map(|file| std::fs::canonicalize(file.path.parent()?).ok())
+        .filter(|other| other != directory && !held.contains(other))
+        .collect();
+    others.sort();
+    others.dedup();
+    let mut locks = Vec::with_capacity(others.len());
+    for other in &others {
+        let opened = File::open(other).map_err(|error| unrecovered(other, error))?;
+        match Locked::try_exclusive(opened) {
+            Err(Untaken::Held(_)) => return Ok(None),
+            taken => locks.push(taken.map_err(|error| unrecovered(other, error.into()))?),
+        }
+    }
+    Ok(Some(locks))
 }
 
 /// What a file or directory recovery could not read, rename or take away
@@ -603,11 +674,15 @@ fn unbound<'a>(
 }
 
 /// [`recovered`] on `disk`, under the key `keyring` holds -- read only
-/// where a name the editor writes is there.
+/// where a name the editor writes is there -- by a caller that holds the
+/// directory's lock already, and those of `held`, canonical paths: a
+/// journal is finished only with every other directory it names locked as
+/// well ([`others_locked`]), and left where a write holds one.
 pub(super) fn recovered_on(
     disk: &impl Disk,
     keyring: &Keyring,
     directory: &Path,
+    held: &[PathBuf],
 ) -> Result<Recovered, Error> {
     let directory = &match std::fs::canonicalize(directory) {
         Ok(directory) => directory,
@@ -666,6 +741,9 @@ pub(super) fn recovered_on(
                     why,
                 });
             }
+            let Some(_others) = others_locked(directory, &journal, held)? else {
+                continue;
+            };
             recovered
                 .finished
                 .extend(finished_on(disk, (&path, directory), &journal)?);
@@ -804,7 +882,10 @@ mod tests {
     use atomos_syscall_process::locked::Locked;
     use proptest::prelude::*;
 
-    use super::{HEADER, Journal, Kind, Recorded, Recovered, kind, recovered_on, sealed_text};
+    use super::{
+        HEADER, Journal, Kind, Recorded, Recovered, kind, recovered_locked, recovered_on,
+        sealed_text,
+    };
     use crate::key::{JournalKey, Keyring};
     use crate::{Error, replace::System};
 
@@ -847,7 +928,7 @@ mod tests {
 
         /// What recovery does in `directory` for them.
         fn recovered(&self, directory: &Path) -> Result<Recovered, Error> {
-            recovered_on(&System, &self.keyring, directory)
+            recovered_locked(&System, &self.keyring, directory)
         }
 
         /// The files given their new text in `directory`, nothing foreign
@@ -1243,7 +1324,7 @@ mod tests {
         let state = directory_of_its_own();
         let keyless = Keyring::at(state.path().join("atomos/journal.key"));
         assert_eq!(
-            recovered_on(&System, &keyless, at.path())
+            recovered_on(&System, &keyless, at.path(), &[])
                 .expect("read past")
                 .foreign,
             foreign

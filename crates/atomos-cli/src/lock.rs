@@ -16,11 +16,10 @@
 //! says what changed -- exiting with [`UNCHANGED`] where nothing did, so
 //! that a daily job knows there is nothing to build.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context as _, Error};
 use atomos_engine::lock::{Changes, DownloadChanges, Lock, Locking, Mode};
@@ -135,10 +134,20 @@ impl Whose {
 /// A file that cannot be read, or is no lock list, naming it and what
 /// writes it anew.
 pub(crate) fn read_from(path: &Path, whose: Whose) -> Result<Option<Lock>, Error> {
-    let Some(text) = text_at(path)? else {
+    parsed(path, whose, text_at(path)?.as_deref())
+}
+
+/// The lock list at `path`, `whose` it is, read from its file's `text`;
+/// none where there is no file.
+///
+/// # Errors
+///
+/// A text that is no lock list, naming it and what writes it anew.
+fn parsed(path: &Path, whose: Whose, text: Option<&str>) -> Result<Option<Lock>, Error> {
+    let Some(text) = text else {
         return Ok(None);
     };
-    atomos_engine::lock::read(&text).map(Some).with_context(|| {
+    atomos_engine::lock::read(text).map(Some).with_context(|| {
         format!(
             "reading the lock list {}: it is not as this atomos writes one, and no other is read \
              (decision 0082) -- move it away, and {}",
@@ -212,62 +221,229 @@ pub(crate) fn taken(
 ///
 /// A lock list that does not read.
 fn kept_at(path: PathBuf, whose: Whose) -> Result<Taking, Error> {
+    let read = text_at(&path)?;
     Ok(Taking {
-        lock: read_from(&path, whose)?.unwrap_or_default(),
+        lock: parsed(&path, whose, read.as_deref())?.unwrap_or_default(),
         written_to: Some(path),
         mode: Mode::Kept,
         whose,
     })
 }
 
-/// Write `lock` at `path`, whole or not at all.
+/// Write `lock` at `path`, whole or not at all, by the one writer of every
+/// file atomos replaces -- held to `read`, the file's text as the command
+/// took it, none where there was none: another build, or `atomos lock
+/// update`, that wrote it meanwhile is never written over, and this write
+/// is refused, nothing written, saying so.
 ///
 /// # Errors
 ///
-/// Where it cannot be written, naming it.
-pub(crate) fn write(path: &Path, lock: &Lock) -> Result<(), Error> {
-    let mut placing = crate::placing::Placing::default();
-    placing.write(path, lock.text().as_bytes())?;
-    placing.place()
+/// Where it cannot be written, or was written meanwhile, naming it.
+pub(crate) fn write(path: &Path, read: Option<&str>, lock: &Lock) -> Result<(), Error> {
+    match replaced(path, read, lock) {
+        Err(error @ atomos_yaml_edit::Error::Changed { .. }) => {
+            Err(Error::new(error).context(format!(
+                "the lock list {} was written by another command while this one ran -- a \
+                 build of the project, or `atomos lock update` -- and what this one made of it \
+                 was not written: run this again, which takes the list as it is now",
+                path.display()
+            )))
+        }
+        written => written.with_context(|| format!("writing the lock list {}", path.display())),
+    }
 }
 
-/// One build at a time puts its image into a lock list this process keeps:
-/// it reads the list as it is then, puts its own image in and writes it
-/// back -- so that machines built at once (roadmap M15.50), each of which
-/// began from the list as it was when they all began, each add their own
-/// image and take no other's away.
-static UPDATING: Mutex<()> = Mutex::new(());
+/// `lock` written at `path`, held to `read`, the file's text as the command
+/// took it: [`atomos_yaml_edit::Error::Changed`] where another wrote it
+/// meanwhile, nothing written.
+fn replaced(path: &Path, read: Option<&str>, lock: &Lock) -> Result<(), atomos_yaml_edit::Error> {
+    crate::writing::replaced(&[atomos_yaml_edit::Replacement {
+        path: path.to_owned(),
+        before: read.map(str::to_owned),
+        after: Some(lock.text()),
+        mode: 0o644,
+    }])
+}
 
-/// What a build that keeps the lock list does with it once the image is
-/// built: what the lock list the build left, `left`, says of its image
-/// `image` put into the lock list as it is kept now, and written back where
-/// it is kept when that is another than it was. Answers what changed.
+/// How many times a build that keeps the lock list takes it again after
+/// another command wrote it meanwhile, each time putting in what it pinned:
+/// each time is another command's write ending inside the moment between
+/// this one's reading and writing, so that more than a few in a row is a
+/// writer that does not stop, and the build is refused, saying so, rather
+/// than waiting on it.
+const MEETINGS: usize = 8;
+
+/// What a build of the image `image` that keeps the lock list does with it
+/// once the image is built: what the lock list the build left, `left`, says
+/// of its image put into the list as it is kept now, and written back where
+/// it is kept when that is another than it was -- held to the list as this
+/// build read it now. Answers what changed.
+///
+/// Two builds of the project's machines at once, in one run or in two
+/// processes (roadmap M15.50, M0.646), are one case: each puts its own
+/// image in and takes no other's away, as had one run after the other. A
+/// list written meanwhile is read again and this image put into it as the
+/// other left it. Where the other pinned the same input as this build at
+/// another value -- the archive's state, or one of this image's packages,
+/// accounts' ids or downloads -- nothing is written and the build is
+/// refused, naming both.
 ///
 /// # Errors
 ///
-/// Where it cannot be read or written; and where the lock list kept now
-/// names another state of the archive than the image was built from -- one
-/// built at the same time heard the archive after it had moved.
+/// Where it cannot be read or written, or another command pinned what this
+/// build pinned at another value.
 pub(crate) fn kept(taking: &Taking, image: &str, left: Option<&Lock>) -> Result<Changes, Error> {
+    kept_by(taking, (image, left), &replaced)
+}
+
+/// What writes the lock list at a path, held to what was read there: the
+/// editor's write ([`replaced`]), or a test's.
+type Writer<'a> = &'a dyn Fn(&Path, Option<&str>, &Lock) -> Result<(), atomos_yaml_edit::Error>;
+
+/// [`kept`], each write of the list made by `write`.
+fn kept_by(
+    taking: &Taking,
+    (image, left): (&str, Option<&Lock>),
+    write: Writer<'_>,
+) -> Result<Changes, Error> {
     let (Some(path), Some(left)) = (&taking.written_to, left) else {
         return Ok(Changes::default());
     };
-    let _updating = UPDATING.lock().unwrap_or_else(PoisonError::into_inner);
-    let now = read_from(path, taking.whose)?.unwrap_or_default();
-    let left = left.clone().settled(&now);
-    let Some(updated) = now.clone().with_image_of(image, &left) else {
-        anyhow::bail!(
-            "the lock list {} names another state of Debian's archive than {image} was built \
-             from: a machine built at the same time heard the archive after it had moved -- build \
-             again, and every machine is built from the state it names",
-            path.display()
-        );
-    };
-    let changes = now.changes(&updated);
-    if !changes.is_empty() {
-        write(path, &updated)?;
+    for _ in 0..MEETINGS {
+        let read = text_at(path)?;
+        let now = parsed(path, taking.whose, read.as_deref())?.unwrap_or_default();
+        let left = left.clone().settled(&now);
+        let updated = met(&taking.lock, image, &left, &now).map_err(|twice| match twice {
+            Twice::State(why) => anyhow::anyhow!(
+                "the lock list {} names another state of Debian's archive than {image} was \
+                 built from, {why}: `atomos lock update`, or a machine built at the same time \
+                 that heard the archive after it had moved, moved it while this build ran -- so \
+                 nothing of this build's was written to it, and its image is not put in place: \
+                 build again, and every machine is built from the state it names",
+                path.display()
+            ),
+            Twice::Pinned(why) => anyhow::anyhow!(
+                "the lock list {} was written by another command while this build ran, which \
+                 pinned {why} -- so nothing of this build's was written to it, and its image is \
+                 not put in place: build again, which takes the list as it is now",
+                path.display()
+            ),
+        })?;
+        let changes = now.changes(&updated);
+        if changes.is_empty() {
+            return Ok(changes);
+        }
+        match write(path, read.as_deref(), &updated) {
+            Err(atomos_yaml_edit::Error::Changed { .. }) => {}
+            outcome => {
+                let writing = format!("writing the lock list {}", path.display());
+                return outcome.map(|()| changes).context(writing);
+            }
+        }
     }
-    Ok(changes)
+    anyhow::bail!(
+        "the lock list {} was written by other commands {MEETINGS} times while this build tried \
+         to write it, and nothing of this build's was written to it: build again once they end",
+        path.display()
+    )
+}
+
+/// What a build met in the lock list that it pinned too, at another value:
+/// what no serial order of the two holds, said with both values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Twice {
+    /// The archive's state: the list's, and the one the build was built
+    /// from.
+    State(String),
+    /// One of the image's packages, its accounts' ids or one of its
+    /// downloads.
+    Pinned(String),
+}
+
+/// The lock list `now`, as it is kept when this build of the image `image`
+/// writes it back -- the build took it as `before` -- with what this build
+/// left in `left` put in ([`Lock::with_image_of`]): this image's packages,
+/// downloads and accounts' ids as the build left them, everything else as
+/// `now` has it. Where another command pinned an input of this build's at
+/// another value since -- the archive's state, or one of this image's pins
+/// that the other moved from `before` -- what was pinned twice, both values
+/// said.
+fn met(before: &Lock, image: &str, left: &Lock, now: &Lock) -> Result<Lock, Twice> {
+    let packages = |lock: &Lock| -> BTreeMap<(String, String), String> {
+        lock.pinned_for(image)
+            .map(|package| {
+                (
+                    (package.name.clone(), package.architecture.clone()),
+                    format!("{} ({})", package.version, package.sha256),
+                )
+            })
+            .collect()
+    };
+    let (theirs, ours) = (packages(now), packages(left));
+    if theirs != packages(before) && theirs != ours {
+        let (name, architecture) = theirs
+            .keys()
+            .chain(ours.keys())
+            .find(|key| theirs.get(*key) != ours.get(*key))
+            .cloned()
+            .unwrap_or_default();
+        let at = |pins: &BTreeMap<(String, String), String>| {
+            pins.get(&(name.clone(), architecture.clone()))
+                .map_or_else(|| "none".to_owned(), Clone::clone)
+        };
+        return Err(Twice::Pinned(format!(
+            "{name} ({architecture}) for {image} at {} where this build pinned {}",
+            at(&theirs),
+            at(&ours)
+        )));
+    }
+    if now.ids_of(image) != before.ids_of(image) && now.ids_of(image) != left.ids_of(image) {
+        return Err(Twice::Pinned(format!(
+            "the ids of {image}'s accounts as {:?} where this build kept {:?}",
+            now.ids_of(image),
+            left.ids_of(image)
+        )));
+    }
+    // One name is one file for the whole project: another's pin of it at
+    // another file than this build's is the same input pinned twice.
+    for (name, pin) in downloads_of(left, image) {
+        let theirs = now.download(name).map(|download| &download.pin);
+        let before = before.download(name).map(|download| &download.pin);
+        if let Some(theirs) = theirs
+            && Some(theirs) != before
+            && theirs != pin
+        {
+            return Err(Twice::Pinned(format!(
+                "the download {name} at {} ({}) where this build pinned {} ({})",
+                theirs.url, theirs.sha256, pin.url, pin.sha256
+            )));
+        }
+    }
+    now.clone().with_image_of(image, left).ok_or_else(|| {
+        Twice::State(format!(
+            "{} where {image} was built from {}",
+            state_said(now),
+            state_said(left)
+        ))
+    })
+}
+
+/// The archive's state `lock` names, as a refusal says it: its digest's
+/// first sixteen hexadecimal digits. A refusal names two states, so that
+/// `lock` names one ([`Lock::with_image_of`]).
+fn state_said(lock: &Lock) -> String {
+    let digest = lock
+        .state()
+        .map_or_else(String::new, atomos_hexadecimal::encode);
+    format!("the state {}", digest.get(..16).unwrap_or(&digest))
+}
+
+/// Each download `lock` pins for the image `image`, by name.
+fn downloads_of<'a>(lock: &'a Lock, image: &'a str) -> impl Iterator<Item = (&'a String, &'a Pin)> {
+    lock.downloads()
+        .iter()
+        .filter(move |download| download.images.contains(image))
+        .map(|download| (&download.name, &download.pin))
 }
 
 /// The step of a build's route that writes the lock list back, for a build
@@ -289,8 +465,8 @@ pub(crate) fn planned<'a>(
     ))
 }
 
-/// The step [`planned`] planned, run: the lock list the build left, `left`,
-/// written back -- before the image is put in place, since an image there
+/// The step [`planned`] planned, run: the lock list the build of the image
+/// `image` left, `left`, written back ([`kept`]) -- before the image is put in place, since an image there
 /// whose lock list does not say what it installs is not reproducible from
 /// the repository. Answers what changed, laid out, where anything did.
 ///
@@ -498,7 +674,8 @@ fn raise(
     let project = crate::reading::found(config.as_deref())?;
     let places = crate::reading::places(Some(&project))?;
     let path = kept_beside(&project);
-    let before = read_from(&path, Whose::Project)?.unwrap_or_default();
+    let read = text_at(&path)?;
+    let before = parsed(&path, Whose::Project, read.as_deref())?.unwrap_or_default();
     let asking = crate::vault::Asking::new(yes);
     if places.len() > 1 {
         crate::derived::for_the_project(&places, &asking, output)?;
@@ -541,24 +718,29 @@ fn raise(
             })
         })
     })?;
-    concluded(&path, &before, raised, output)
+    concluded(&path, (read.as_deref(), &before), raised, output)
 }
 
-/// The lock list at `path`, `before` as it was, raised to `raised`: what
-/// changed said, and the file written where anything did. Answers what
-/// `atomos lock update` exits with.
+/// The lock list at `path`, `before` as it was -- its file's text `read` --
+/// raised to `raised`: what changed said, and the file written where
+/// anything did. Answers what `atomos lock update` exits with.
 ///
 /// # Errors
 ///
-/// Where it cannot be written.
-fn concluded(path: &Path, before: &Lock, raised: Lock, output: &Output) -> Result<ExitCode, Error> {
+/// Where it cannot be written, or was written meanwhile.
+fn concluded(
+    path: &Path,
+    (read, before): (Option<&str>, &Lock),
+    raised: Lock,
+    output: &Output,
+) -> Result<ExitCode, Error> {
     let raised = raised.settled(before);
     let changes = before.changes(&raised);
     output.summary(&said(path, &changes));
     if changes.is_empty() {
         return Ok(ExitCode::from(UNCHANGED));
     }
-    write(path, &raised)?;
+    write(path, read, &raised)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -660,7 +842,7 @@ fn raised(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
     use std::process::ExitCode;
 
@@ -671,8 +853,9 @@ mod tests {
     use atomos_output::{Output, Summary};
 
     use super::{
-        Pins, Taken, Taking, UNCHANGED, Whose, abandoned, concluded, images_of, kept, kept_beside,
-        locking, planned, raise, raised, read_from, said, taken, updated, write,
+        Pins, Taken, Taking, Twice, UNCHANGED, Whose, abandoned, concluded, images_of, kept,
+        kept_at, kept_beside, kept_by, locking, met, planned, raise, raised, read_from, said,
+        taken, updated, write,
     };
     use crate::reading::Place;
 
@@ -830,7 +1013,7 @@ mod tests {
             "{refused}"
         );
         // There: taken as it is.
-        write(&path, &pinned_vim()).expect("written");
+        write(&path, None, &pinned_vim()).expect("written");
         let held = taken(&machine(at), Taken::Held, false)
             .expect("taken")
             .expect("a lock list");
@@ -889,7 +1072,7 @@ mod tests {
                 whose: Whose::Prober,
             }
         );
-        write(&path, &pinned_vim()).expect("written back");
+        write(&path, None, &pinned_vim()).expect("written back");
         let taking = kept();
         assert_eq!(
             (taking.lock, taking.mode, taking.written_to),
@@ -960,6 +1143,7 @@ mod tests {
         assert!(
             write(
                 &elsewhere.join("missing/atomos.project.lock"),
+                None,
                 &Lock::default()
             )
             .is_err()
@@ -977,7 +1161,7 @@ mod tests {
             whose: Whose::Project,
         };
         // As it was: nothing written.
-        write(&path, &pinned_vim()).expect("as the build began");
+        write(&path, None, &pinned_vim()).expect("as the build began");
         let began = std::fs::read(&path).expect("read");
         assert!(
             kept(&taking, "gw", Some(&pinned_vim()))
@@ -990,7 +1174,42 @@ mod tests {
         left.pin("gw", vec![vim("2:9.2", &[])]);
         let changes = kept(&taking, "gw", Some(&left)).expect("kept");
         assert_eq!(changes.upgraded.len(), 1);
-        assert_eq!(read_from(&path, Whose::Project).expect("read"), Some(left));
+        assert_eq!(
+            read_from(&path, Whose::Project).expect("read"),
+            Some(left.clone())
+        );
+        // Another build of the same machine from the same start that ends
+        // after it -- what it left is another vim again -- is refused,
+        // saying so, and what the first wrote is kept: never written over.
+        let mut other = pinned_vim();
+        other.pin("gw", vec![vim("2:9.3", &[])]);
+        let said = format!(
+            "{:#}",
+            kept(&taking, "gw", Some(&other)).expect_err("refused")
+        );
+        assert!(
+            said.contains("was written by another command while this build ran")
+                && said.contains(&format!(
+                    "which pinned vim (amd64) for gw at 2:9.2 ({}) where this build pinned 2:9.3 \
+                     ({})",
+                    "1".repeat(64),
+                    "1".repeat(64)
+                ))
+                && said.contains("build again"),
+            "{said}"
+        );
+        assert_eq!(
+            read_from(&path, Whose::Project).expect("read"),
+            Some(left.clone())
+        );
+        // Taken as it is now, it is written.
+        let again = kept_at(path.clone(), Whose::Project).expect("taken again");
+        kept(&again, "gw", Some(&other)).expect("written");
+        let start = other.settled(&left);
+        assert_eq!(
+            read_from(&path, Whose::Project).expect("read"),
+            Some(start.clone())
+        );
         // Nothing to write where nothing was left, or nowhere to write it.
         assert!(kept(&taking, "gw", None).expect("kept").is_empty());
         let held = Taking {
@@ -1001,6 +1220,186 @@ mod tests {
             kept(&held, "gw", Some(&Lock::default()))
                 .expect("kept")
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn two_machines_built_at_once_keep_both_their_pins_in_the_lock_list() {
+        let temporary = directory();
+        let path = temporary.path().join("atomos.project.lock");
+        write(&path, None, &pinned_vim()).expect("a list");
+        // nas's build takes the list; gw's, beside it, writes a newer vim
+        // for gw first.
+        let nas_s = kept_at(path.clone(), Whose::Project).expect("taken");
+        let gw_s = kept_at(path.clone(), Whose::Project).expect("taken");
+        let mut gw_left = pinned_vim();
+        gw_left.pin("gw", vec![vim("2:9.2", &[])]);
+        kept(&gw_s, "gw", Some(&gw_left)).expect("written");
+        // nas's ends after it: its pins are put in the list as gw's left
+        // it, as had one run after the other -- and what it changed is
+        // said as against the list it put them in.
+        let by_gw = read_from(&path, Whose::Project)
+            .expect("read")
+            .expect("a list");
+        let mut nas_left = pinned_vim();
+        nas_left.pin("nas", vec![vim("2:9.1", &[])]);
+        let changes = kept(&nas_s, "nas", Some(&nas_left)).expect("put in");
+        let now = read_from(&path, Whose::Project)
+            .expect("read")
+            .expect("a list");
+        assert_eq!(changes, by_gw.changes(&now));
+        let added: Vec<_> = (changes.added.iter())
+            .map(|package| (package.version.as_str(), package.images.contains("nas")))
+            .collect();
+        assert_eq!(added, [("2:9.1", true)], "nas's vim, and nothing of gw's");
+        let pinned = |image: &str| {
+            now.pinned_for(image)
+                .map(|package| package.version.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            (pinned("gw"), pinned("nas")),
+            (vec!["2:9.2".to_owned()], vec!["2:9.1".to_owned()])
+        );
+        // `atomos lock update` raising the archive's state meanwhile is
+        // what the build was made from moved: refused, nothing written.
+        let nas_s = kept_at(path.clone(), Whose::Project).expect("taken");
+        let state = |date: u64| atomos_engine::upstream::ReleaseFile {
+            path: "debian/dists/trixie/InRelease".to_owned(),
+            date,
+            indexes: vec![atomos_engine::upstream::Named {
+                path: format!("main/binary-amd64/Packages.{date}"),
+                sha256: Some("2".repeat(64)),
+                size: Some(1),
+            }],
+            snapshot: None,
+        };
+        let raised = Lock::of(vec![state(2)], now.packages().to_vec());
+        let read = std::fs::read_to_string(&path).expect("the list");
+        write(&path, Some(&read), &raised).expect("raised");
+        let mut nas_left = Lock::of(vec![state(1)], now.packages().to_vec());
+        nas_left.pin("nas", vec![vim("2:9.2", &[])]);
+        let said = format!(
+            "{:#}",
+            kept(&nas_s, "nas", Some(&nas_left)).expect_err("refused")
+        );
+        assert!(
+            said.contains(
+                "names another state of Debian's archive than nas was built from, the state "
+            ) && said.contains(" where nas was built from the state "),
+            "{said}"
+        );
+        assert_eq!(
+            read_from(&path, Whose::Project).expect("read"),
+            Some(raised.clone())
+        );
+        // A download both pin anew, at two files -- the month turned
+        // between them: the one that ends second is refused, for one name
+        // is one file for the whole project and no serial order pins two.
+        let nas_s = kept_at(path.clone(), Whose::Project).expect("taken");
+        let gw_s = kept_at(path.clone(), Whose::Project).expect("taken");
+        let gw_left = raised
+            .clone()
+            .downloading(vec![dbip("dbip-city", "2026-11", "1", &["gw"])]);
+        kept(&gw_s, "gw", Some(&gw_left)).expect("written");
+        let nas_left =
+            raised
+                .clone()
+                .downloading(vec![dbip("dbip-city", "2026-12", "2", &["nas"])]);
+        let said = format!(
+            "{:#}",
+            kept(&nas_s, "nas", Some(&nas_left)).expect_err("refused")
+        );
+        assert!(
+            said.contains(&format!(
+                "which pinned the download dbip-city at \
+                 https://download.db-ip.com/free/dbip-city-2026-11.csv.gz ({}) where this build \
+                 pinned https://download.db-ip.com/free/dbip-city-2026-12.csv.gz ({})",
+                "1".repeat(64),
+                "2".repeat(64)
+            )),
+            "{said}"
+        );
+        assert_eq!(
+            read_from(&path, Whose::Project).expect("read"),
+            Some(gw_left.settled(&raised))
+        );
+    }
+
+    #[test]
+    fn a_build_that_meets_another_of_its_machine_names_both_pins_and_writes_nothing() {
+        let before = pinned_vim();
+        // The other build of gw took vim away; this one pinned a newer.
+        let mut now = pinned_vim();
+        now.pin("gw", Vec::new());
+        let mut left = pinned_vim();
+        left.pin("gw", vec![vim("2:9.2", &[])]);
+        assert_eq!(
+            met(&before, "gw", &left, &now).expect_err("pinned twice"),
+            Twice::Pinned(format!(
+                "vim (amd64) for gw at none where this build pinned 2:9.2 ({})",
+                "1".repeat(64)
+            ))
+        );
+        // The ids its accounts were given, given otherwise by the other.
+        let mut now = pinned_vim();
+        now.keep_ids("gw", BTreeMap::from([("nick".to_owned(), 1000)]));
+        let mut left = pinned_vim();
+        left.keep_ids("gw", BTreeMap::from([("nick".to_owned(), 1001)]));
+        assert_eq!(
+            met(&before, "gw", &left, &now).expect_err("given twice"),
+            Twice::Pinned(
+                "the ids of gw's accounts as {\"nick\": 1000} where this build kept {\"nick\": 1001}"
+                    .to_owned()
+            )
+        );
+        // The same, as the other left them: nothing pinned twice.
+        assert_eq!(met(&before, "gw", &now, &now).expect("met"), now);
+        // A download this build pinned as the other left it: one file.
+        let downloading =
+            pinned_vim().downloading(vec![dbip("dbip-city", "2026-11", "1", &["gw"])]);
+        let met = met(&before, "gw", &downloading, &downloading).expect("met");
+        assert_eq!(
+            met.download("dbip-city").map(|download| &download.pin),
+            Some(&dbip("dbip-city", "2026-11", "1", &[]).pin)
+        );
+    }
+
+    #[test]
+    fn a_build_whose_list_is_written_meanwhile_time_after_time_gives_up_saying_so() {
+        let temporary = directory();
+        let path = temporary.path().join("atomos.project.lock");
+        let taking = Taking {
+            written_to: Some(path.clone()),
+            lock: pinned_vim(),
+            whose: Whose::Project,
+            mode: Mode::Kept,
+        };
+        let mut left = pinned_vim();
+        left.pin("gw", vec![vim("2:9.2", &[])]);
+        // Each time taken again as it was: the other writer's change is no
+        // pin of this build's inputs, and only its writes in a row refuse.
+        std::fs::write(&path, pinned_vim().text()).expect("the list as another left it");
+        let tried = std::cell::Cell::new(0);
+        let said = format!(
+            "{:#}",
+            kept_by(&taking, ("gw", Some(&left)), &|path, _, _| {
+                tried.set(tried.get() + 1);
+                Err(atomos_yaml_edit::Error::Changed {
+                    path: path.display().to_string(),
+                })
+            })
+            .expect_err("given up")
+        );
+        assert_eq!(tried.get(), 8);
+        assert!(
+            said.contains("was written by other commands 8 times while this build tried"),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("the list"),
+            pinned_vim().text(),
+            "nothing of this build's written"
         );
     }
 
@@ -1320,7 +1719,7 @@ mod tests {
         let output = Output::new(false);
         // Nothing changed: nothing written, and the exit says so.
         assert_eq!(
-            concluded(&path, &pinned_vim(), pinned_vim(), &output).expect("concluded"),
+            concluded(&path, (None, &pinned_vim()), pinned_vim(), &output).expect("concluded"),
             ExitCode::from(UNCHANGED)
         );
         assert!(!path.exists());
@@ -1328,7 +1727,7 @@ mod tests {
         let mut raised = pinned_vim();
         raised.pin("gw", vec![vim("2:9.2", &[])]);
         assert_eq!(
-            concluded(&path, &pinned_vim(), raised.clone(), &output).expect("concluded"),
+            concluded(&path, (None, &pinned_vim()), raised.clone(), &output).expect("concluded"),
             ExitCode::SUCCESS
         );
         assert_eq!(
@@ -1337,7 +1736,16 @@ mod tests {
         );
         // Nowhere to write it.
         let nowhere = temporary.path().join("missing/atomos.project.lock");
-        assert!(concluded(&nowhere, &pinned_vim(), raised, &output).is_err());
+        assert!(concluded(&nowhere, (None, &pinned_vim()), raised.clone(), &output).is_err());
+        // Raised from a list another raise wrote meanwhile: refused.
+        assert!(concluded(&path, (None, &pinned_vim()), pinned_vim(), &output).is_ok());
+        let mut higher = raised.clone();
+        higher.pin("gw", vec![vim("2:9.3", &[])]);
+        assert!(concluded(&path, (None, &pinned_vim()), higher, &output).is_err());
+        assert_eq!(
+            read_from(&path, Whose::Project).expect("read"),
+            Some(raised)
+        );
     }
 
     #[test]
@@ -1352,7 +1760,7 @@ mod tests {
             mode: Mode::Kept,
             whose: Whose::Project,
         };
-        write(&path, &pinned_vim()).expect("as the build began");
+        write(&path, None, &pinned_vim()).expect("as the build began");
         let held = Taking {
             written_to: None,
             ..taking.clone()

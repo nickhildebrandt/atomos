@@ -347,12 +347,19 @@ impl Guard {
     ///
     /// # Errors
     ///
-    /// As [`Guard::opened_unanchored`] and [`opened_as_read`].
+    /// A `project` other than the one whose vault the guard holds, and as
+    /// [`Guard::opened_unanchored`] and [`opened_as_read`].
     pub(crate) fn opened_as_read(
         &self,
         project: &crate::reading::Resolution,
         key: &PrivateKey,
     ) -> Result<project::Vault, Error> {
+        anyhow::ensure!(
+            beside(project.file()) == self.path,
+            "{} is not the project whose vault {} this command holds, and a vault is held to              its own project's file alone: nothing was written",
+            project.display(),
+            self.path.display()
+        );
         held_as_read(project, self.opened_unanchored(key)?)
     }
 
@@ -443,7 +450,7 @@ impl Guard {
     /// `replacement` of the guarded vault put in place alone, and from then
     /// what the guard holds the vault to.
     fn put_in_place(&mut self, replacement: &Replacement) -> Result<(), Error> {
-        atomos_yaml_edit::replaced(std::slice::from_ref(replacement))
+        crate::writing::replaced(std::slice::from_ref(replacement))
             .with_context(|| format!("writing the vault at {}", self.path.display()))?;
         self.wrote(replacement);
         Ok(())
@@ -482,7 +489,7 @@ impl Guard {
             after: None,
             mode: PRIVATE,
         };
-        atomos_yaml_edit::replaced(&[taking])
+        crate::writing::replaced(&[taking])
             .with_context(|| format!("taking back the vault at {}", path.display()))?;
         // What cannot be taken away is left as a crash leaves a lock's file:
         // the next command takes it again.

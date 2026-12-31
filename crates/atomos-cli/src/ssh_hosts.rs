@@ -339,7 +339,7 @@ fn given_key(key: &str) -> Result<PublicKey, Error> {
 fn written(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
     let display = project.display().to_string();
     crate::reading::project_read(project, &display, changed)?;
-    atomos_yaml_edit::replaced(&[Replacement {
+    crate::writing::replaced(&[Replacement {
         path: project.to_owned(),
         before: Some(source.to_owned()),
         after: Some(changed.to_owned()),
@@ -715,7 +715,7 @@ pub(crate) fn trust(
         before,
         mode: 0o600,
     });
-    atomos_yaml_edit::replaced(&replacements).with_context(|| format!("writing in {shown}"))?;
+    crate::writing::replaced(&replacements).with_context(|| format!("writing in {shown}"))?;
     let mut summary = Summary::new("SSH host authority trusted");
     summary.row(["known_hosts", &known.display().to_string()]);
     summary.row(["Settings", &configured.display().to_string()]);
@@ -761,20 +761,19 @@ fn ssh_directory(named: Option<&Path>, home: Option<std::ffi::OsString>) -> Resu
 }
 
 /// What a rotation of the SSH host authority of the project whose file is
-/// `project` keeps of the one it replaces, before it writes the new one's
-/// public half: its public half, trusted beside the new one through the
-/// rotation's transition -- or, `at_once`, where its key left with
-/// somebody, nothing.
+/// `project` keeps of the one it replaces, put in place in the one write of
+/// the new one ([`crate::derived::renewed_with`]): its public half, trusted
+/// beside the new one through the rotation's transition -- or, `at_once`,
+/// where its key left with somebody, nothing.
 ///
 /// # Errors
 ///
-/// A file that cannot be read, written or taken out.
-pub(crate) fn replacing(project: &Path, at_once: bool) -> Result<(), Error> {
+/// A file that cannot be read.
+pub(crate) fn previous_kept(project: &Path, at_once: bool) -> Result<Replacement, Error> {
     let keys = crate::material::beside(project);
     let previous = keys.join(SSH_HOST_AUTHORITY_PREVIOUS_FILE);
     let current = read_if_there(&keys.join(SSH_HOST_AUTHORITY_FILE))?.filter(|_| !at_once);
-    atomos_yaml_edit::replaced(&[Replacement::of(&previous, current, 0o644)?])?;
-    Ok(())
+    Ok(Replacement::of(&previous, current, 0o644)?)
 }
 
 /// `atomos key retire ssh-host-authority`: the transition a rotation of the
@@ -813,7 +812,7 @@ pub(crate) fn retire(project: &Path, output: &Output) -> Result<(), Error> {
         previous.fingerprint()
     );
     let file = keys.join(SSH_HOST_AUTHORITY_PREVIOUS_FILE);
-    atomos_yaml_edit::replaced(&[Replacement::of(&file, None, 0o644)?])?;
+    crate::writing::replaced(&[Replacement::of(&file, None, 0o644)?])?;
     let mut summary = Summary::new("SSH host authority retired");
     summary.row(["Authority", &previous.fingerprint()]);
     summary.section("Next");

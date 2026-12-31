@@ -5,8 +5,12 @@
 //! writes (the explicit-choices design §2.1, "every write is checked
 //! whole").
 //!
-//! First a write of several files records them in a journal beside the
-//! first (the module `journal`). Then every file's new text is written
+//! First every directory the write changes is locked, in one order, against
+//! every other writer of the editor's -- another command of the same person,
+//! a timer's -- for the whole of the write: what is held to what it was read
+//! as is compared and renamed in one step, never with another write between
+//! the two. Then a write of several files records them in a journal beside
+//! the first (the module `journal`). Then every file's new text is written
 //! beside it under a name of its own, given the file's own mode, owner and
 //! group -- a new file the caller's mode -- and synced. A file that is a
 //! symbolic link, one that is not what it was when it was read, or one that
@@ -29,7 +33,7 @@ use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_syscall_process::locked::Locked;
+use atomos_syscall_process::locked::{Locked, Untaken};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::Error;
@@ -73,21 +77,19 @@ impl Replacement {
 
 /// What the file at `path` holds; none where it is not there.
 fn holding(path: &Path) -> Result<Option<String>, Error> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Error::Unwritten {
-            path: path.display().to_string(),
-            source: error,
-        }),
-    }
+    System.read(path).map_err(|source| Error::Unwritten {
+        path: path.display().to_string(),
+        source,
+    })
 }
 
 /// Every one of `replacements` made, together: each file written beside
 /// itself and synced, each held to what it was, then each renamed over its
 /// file and its directory synced -- or, where one fails, every file as it
 /// was. A write of several files cut short by a crash is finished by the
-/// next.
+/// next. Every directory is locked from the first step to the last, so that
+/// of two writes at once of the same file one is made whole and the other
+/// refused whole, never both said done with one of them lost.
 ///
 /// # Errors
 ///
@@ -98,7 +100,65 @@ fn holding(path: &Path) -> Result<Option<String>, Error> {
 /// it could not be, or a directory that could not be synced after every
 /// file was put in place.
 pub fn replaced(replacements: &[Replacement]) -> Result<(), Error> {
-    replaced_on(&System, &Keyring::of_user(), replacements)
+    replaced_saying(replacements, &|_, _| ())
+}
+
+/// [`replaced`], with `waiting` told the directory where another write
+/// holds one this write is to lock and has held it for [`TELLING`] -- and
+/// the command the kernel records as holding it, where it says -- while
+/// this one goes on waiting for it: another command's write is a moment,
+/// but one stopped in the middle of it, by Ctrl-Z, holds it until it goes
+/// on, and the person is told what the command waits for, and on whom,
+/// rather than seeing it hang. No wait ends but by the lock: a write is
+/// never made without it.
+///
+/// # Errors
+///
+/// As [`replaced`].
+pub fn replaced_saying(replacements: &[Replacement], waiting: Waiting<'_>) -> Result<(), Error> {
+    replaced_on_saying(&System, &Keyring::of_user(), replacements, waiting)
+}
+
+/// How long a write waits for a directory another write holds before the
+/// person is told: a write of the editor's holds one for a few file system
+/// steps, well within it, so that what is said is a write that does not go
+/// on -- a command stopped in the middle of it.
+pub const TELLING: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// What a write that waits for a directory is told of it: the directory,
+/// and the command that holds it, where the kernel says.
+pub type Waiting<'a> = &'a dyn Fn(&Path, Option<&Holder>);
+
+/// The command that holds a directory another write waits for, as the
+/// kernel records the lock (`/proc/locks`, proc(5)): its process, and its
+/// name (`/proc/<pid>/comm`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Holder {
+    /// Its process's ID.
+    pub pid: u32,
+    /// Its name, as the kernel keeps it.
+    pub name: String,
+}
+
+/// The command the kernel records as holding the lock of the file
+/// `inode` names -- a flock, not one waited for (`->`) -- and its name:
+/// none where the kernel's record says none, or cannot be read. The file
+/// is found by its inode alone, as the record names it after its device,
+/// which the kernel writes in its own numbering.
+fn holder(inode: u64) -> Option<Holder> {
+    let locks = std::fs::read_to_string("/proc/locks").ok()?;
+    let held = format!(":{inode}");
+    let pid = locks.lines().find_map(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let theirs = fields.get(1) == Some(&"FLOCK")
+            && fields.get(5).is_some_and(|file| file.ends_with(&held));
+        theirs.then(|| fields.get(4)?.parse::<u32>().ok()).flatten()
+    })?;
+    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    Some(Holder {
+        pid,
+        name: name.trim_end().to_owned(),
+    })
 }
 
 /// The mode and the owner a file written beside its place is given.
@@ -127,6 +187,13 @@ pub(super) trait Disk {
     fn remove(&self, path: &Path) -> Result<(), std::io::Error>;
     /// The directory `path` synced.
     fn sync(&self, path: &Path) -> Result<(), std::io::Error>;
+    /// What the file at `path` holds now; none where it is not there.
+    fn read(&self, path: &Path) -> Result<Option<String>, std::io::Error>;
+    /// The directory `path`, a canonical one, locked against every other
+    /// writer of the editor's -- waited for while one writes there, once
+    /// `waiting` is told so -- for as long as the answer is held, let go by
+    /// name as it is dropped (§5d rule 42).
+    fn locked(&self, path: &Path, waiting: Waiting<'_>) -> Result<Locked, std::io::Error>;
 }
 
 /// The file system itself.
@@ -180,6 +247,37 @@ impl Disk for System {
 
     fn sync(&self, path: &Path) -> Result<(), std::io::Error> {
         File::open(path)?.sync_all()
+    }
+
+    fn read(&self, path: &Path) -> Result<Option<String>, std::io::Error> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn locked(&self, path: &Path, waiting: Waiting<'_>) -> Result<Locked, std::io::Error> {
+        // Held for the few file system steps of one write, which wait on
+        // nothing else: waited for as the kernel queues it, on a thread of
+        // its own, so that a wait past [`TELLING`] is told -- and goes on.
+        let file = match Locked::try_exclusive(File::open(path)?) {
+            Err(Untaken::Held(file)) => file,
+            taken => return taken.map_err(std::io::Error::from),
+        };
+        let inode = file.metadata()?.ino();
+        std::thread::scope(|scope| {
+            let (taken, waited) = std::sync::mpsc::channel();
+            scope.spawn(move || taken.send(Locked::exclusive(file)));
+            let told = || waiting(path, holder(inode).as_ref());
+            waited
+                .recv_timeout(TELLING)
+                .or_else(|_| {
+                    told();
+                    waited.recv()
+                })
+                .map_err(std::io::Error::other)?
+        })
     }
 }
 
@@ -336,21 +434,80 @@ fn directories(replacements: &[Replacement]) -> Vec<&Path> {
     directories
 }
 
+/// The directory of each of `replacements` locked ([`Disk::locked`], told
+/// `waiting`), in the order of their canonical paths -- the one order every
+/// writer takes them in, so that two writes of several directories never
+/// each wait for the other -- each by its canonical path, held until what
+/// is answered is dropped.
+///
+/// # Errors
+///
+/// A directory that is not there, or cannot be opened or locked, named by
+/// the first file of `replacements` in it: nothing was changed.
+pub(super) fn locked(
+    disk: &impl Disk,
+    replacements: &[Replacement],
+    waiting: Waiting<'_>,
+) -> Result<Vec<(PathBuf, Locked)>, Error> {
+    let mut canonical = Vec::new();
+    for replacement in replacements {
+        let found = std::fs::canonicalize(directory(&replacement.path));
+        let unwritten = |source| Error::Unwritten {
+            path: replacement.path.display().to_string(),
+            source,
+        };
+        canonical.push((found.map_err(unwritten)?, &replacement.path));
+    }
+    canonical.sort();
+    canonical.dedup_by(|one, two| one.0 == two.0);
+    canonical
+        .into_iter()
+        .map(|(directory, path)| {
+            let locked = disk
+                .locked(&directory, waiting)
+                .map_err(|source| Error::Unwritten {
+                    path: path.display().to_string(),
+                    source,
+                })?;
+            Ok((directory, locked))
+        })
+        .collect()
+}
+
 /// [`replaced`] on `disk`, under the key `keyring` holds -- made where it
-/// is not there yet.
-pub(super) fn replaced_on(
+/// is not there yet: the tests' way to a disk of their own, where nobody
+/// is told of a wait.
+#[cfg(test)]
+fn replaced_on(
     disk: &impl Disk,
     keyring: &Keyring,
     replacements: &[Replacement],
 ) -> Result<(), Error> {
+    replaced_on_saying(disk, keyring, replacements, &|_, _| ())
+}
+
+/// [`replaced_saying`] on `disk`, under the key `keyring` holds -- made
+/// where it is not there yet.
+fn replaced_on_saying(
+    disk: &impl Disk,
+    keyring: &Keyring,
+    replacements: &[Replacement],
+    waiting: Waiting<'_>,
+) -> Result<(), Error> {
     let Some(first) = replacements.first() else {
         return Ok(());
     };
+    // Held to the last step: what is compared below is what is renamed.
+    let locks = locked(disk, replacements, waiting)?;
+    let held: Vec<PathBuf> = locks
+        .iter()
+        .map(|(directory, _)| directory.clone())
+        .collect();
     let directories = directories(replacements);
     // What is foreign there is left, and never in the way: no name this
     // write gives a file can be one somebody else foresaw.
     for directory in &directories {
-        journal::recovered_on(disk, keyring, directory)?;
+        journal::recovered_on(disk, keyring, directory, &held)?;
     }
     let mut accesses = Vec::with_capacity(replacements.len());
     for replacement in replacements {
@@ -405,7 +562,7 @@ pub(super) fn replaced_on(
         }
     }
     for replacement in replacements {
-        let now = holding(&replacement.path);
+        let now = disk.read(&replacement.path);
         if !now.as_ref().is_ok_and(|now| *now == replacement.before) {
             forget(replacements.len());
             return Err(Error::Changed {
@@ -545,8 +702,11 @@ mod tests {
     use atomos_syscall_process::locked::Locked;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Access, Disk, Replacement, System, directory, kept, replaced, replaced_on};
-    use crate::journal::{Recovered, recovered_on};
+    use super::{
+        Access, Disk, Holder, Replacement, System, TELLING, Waiting, directory, kept, replaced,
+        replaced_on, replaced_on_saying,
+    };
+    use crate::journal::{Recovered, recovered_locked, recovered_on};
     use crate::key::Keyring;
     use crate::{Error, recovered};
 
@@ -556,6 +716,21 @@ mod tests {
             .prefix("atomos-edit-replaced-")
             .tempdir()
             .expect("a directory of the test's own")
+    }
+
+    /// The file at `path`, read as `before`, to hold `after` at `mode`.
+    fn checked(
+        path: &Path,
+        before: Option<String>,
+        after: Option<String>,
+        mode: u32,
+    ) -> Replacement {
+        Replacement {
+            path: path.to_owned(),
+            before,
+            after,
+            mode,
+        }
     }
 
     /// A user's journal key, in a state directory of the test's own.
@@ -579,7 +754,7 @@ mod tests {
 
         /// What recovery does in `directory` for them.
         fn recovered(&self, directory: &Path) -> Result<Recovered, Error> {
-            recovered_on(&System, &self.keyring, directory)
+            recovered_locked(&System, &self.keyring, directory)
         }
     }
 
@@ -653,7 +828,7 @@ mod tests {
         );
         replaced(&[]).expect("nothing");
         let error = replaced_on(
-            &Failing::new([0, 1, 0, 0]),
+            &Failing::new([0, 1, 0, 0, 0, 0]),
             &User::new().keyring,
             &[Replacement::of(&project, Some("name: not\n".to_owned()), 0o644).expect("read")],
         )
@@ -794,17 +969,18 @@ mod tests {
 
     /// A disk that fails its `failing`th call of each kind.
     struct Failing {
-        /// Calls so far, of each kind: written, rename, remove, sync.
-        calls: Cell<[usize; 4]>,
+        /// Calls so far, of each kind: written, rename, remove, sync, read,
+        /// locked.
+        calls: Cell<[usize; 6]>,
         /// The call of each kind that fails, counting from 1; 0 for none.
-        failing: [usize; 4],
+        failing: [usize; 6],
     }
 
     impl Failing {
         /// A disk whose `failing`th call of each kind fails.
-        fn new(failing: [usize; 4]) -> Self {
+        fn new(failing: [usize; 6]) -> Self {
             Self {
-                calls: Cell::new([0; 4]),
+                calls: Cell::new([0; 6]),
                 failing,
             }
         }
@@ -841,6 +1017,16 @@ mod tests {
             self.fails(3)?;
             System.sync(path)
         }
+
+        fn read(&self, path: &Path) -> std::io::Result<Option<String>> {
+            self.fails(4)?;
+            System.read(path)
+        }
+
+        fn locked(&self, path: &Path, waiting: Waiting<'_>) -> std::io::Result<Locked> {
+            self.fails(5)?;
+            System.locked(path, waiting)
+        }
     }
 
     /// Three files: `a`, there, `m` and `c`, new.
@@ -858,7 +1044,7 @@ mod tests {
         let at = directory_of_its_own();
         // The journal's rename is the first; the third file's the fourth.
         let error = replaced_on(
-            &Failing::new([0, 4, 0, 0]),
+            &Failing::new([0, 4, 0, 0, 0, 0]),
             &User::new().keyring,
             &three(at.path()),
         )
@@ -875,7 +1061,7 @@ mod tests {
         assert_eq!(names(at.path()), ["a"]);
         // A journal that cannot begin its write: nothing changed.
         let error = replaced_on(
-            &Failing::new([0, 1, 0, 0]),
+            &Failing::new([0, 1, 0, 0, 0, 0]),
             &User::new().keyring,
             &three(at.path()),
         )
@@ -888,7 +1074,7 @@ mod tests {
         assert_eq!(names(at.path()), ["a"]);
         // Nor a journal that cannot be written.
         let error = replaced_on(
-            &Failing::new([1, 0, 0, 0]),
+            &Failing::new([1, 0, 0, 0, 0, 0]),
             &User::new().keyring,
             &three(at.path()),
         )
@@ -908,7 +1094,7 @@ mod tests {
         // it again, the fifth write after the journal and three files --
         // fails too, and the second, which was not there, is taken away.
         let error = replaced_on(
-            &Failing::new([5, 4, 0, 0]),
+            &Failing::new([5, 4, 0, 0, 0, 0]),
             &User::new().keyring,
             &three(at.path()),
         )
@@ -928,7 +1114,7 @@ mod tests {
         // fails -- the second removal, the first being the third file's
         // text beside it, forgotten.
         let error = replaced_on(
-            &Failing::new([0, 4, 2, 0]),
+            &Failing::new([0, 4, 2, 0, 0, 0]),
             &User::new().keyring,
             &three(at.path()),
         )
@@ -950,8 +1136,12 @@ mod tests {
             Replacement::of(&second, Some("new".to_owned()), 0o644).expect("read"),
         ];
         let user = User::new();
-        let error = replaced_on(&Failing::new([0, 2, 0, 0]), &user.keyring, &replacements)
-            .expect_err("refused");
+        let error = replaced_on(
+            &Failing::new([0, 2, 0, 0, 0, 0]),
+            &user.keyring,
+            &replacements,
+        )
+        .expect_err("refused");
         assert!(
             matches!(error, Error::Restored { .. }),
             "{}",
@@ -961,8 +1151,12 @@ mod tests {
         assert_eq!(names(at.path()), ["a"]);
         // Two syncs begin the write; the third, after every rename, fails:
         // done, and said so -- its journal left for the next run.
-        let error = replaced_on(&Failing::new([0, 0, 0, 3]), &user.keyring, &replacements)
-            .expect_err("unsynced");
+        let error = replaced_on(
+            &Failing::new([0, 0, 0, 3, 0, 0]),
+            &user.keyring,
+            &replacements,
+        )
+        .expect_err("unsynced");
         assert!(
             matches!(error, Error::Undurable { .. }),
             "{}",
@@ -1127,15 +1321,15 @@ mod tests {
         // the journal away, its directory's sync -- and then a file a crash
         // left.
         for failing in [
-            [0, 1, 0, 0],
-            [0, 0, 1, 0],
-            [0, 0, 2, 0],
-            [0, 0, 0, 1],
-            [0, 0, 1, 0],
-            [0, 0, 0, 2],
-            [0, 0, 1, 0],
+            [0, 1, 0, 0, 0, 0],
+            [0, 0, 1, 0, 0, 0],
+            [0, 0, 2, 0, 0, 0],
+            [0, 0, 0, 1, 0, 0],
+            [0, 0, 1, 0, 0, 0],
+            [0, 0, 0, 2, 0, 0],
+            [0, 0, 1, 0, 0, 0],
         ] {
-            let error = recovered_on(&Failing::new(failing), &user.keyring, at.path())
+            let error = recovered_on(&Failing::new(failing), &user.keyring, at.path(), &[])
                 .expect_err(&format!("{failing:?} failed"));
             assert!(
                 matches!(error, Error::Unrecovered { .. }),
@@ -1157,12 +1351,7 @@ mod tests {
         let closed = at.path().join("closed");
         std::fs::create_dir(&closed).expect("made");
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o600)).expect("closed");
-        let replacement = Replacement {
-            path: closed.join("a"),
-            before: None,
-            after: Some("new".to_owned()),
-            mode: 0o644,
-        };
+        let replacement = checked(&closed.join("a"), None, Some("new".to_owned()), 0o644);
         let refused = replaced(&[replacement]);
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("opened");
         // Root searches it all the same.
@@ -1216,6 +1405,14 @@ mod tests {
 
         fn sync(&self, path: &Path) -> std::io::Result<()> {
             System.sync(path)
+        }
+
+        fn read(&self, path: &Path) -> std::io::Result<Option<String>> {
+            System.read(path)
+        }
+
+        fn locked(&self, path: &Path, waiting: Waiting<'_>) -> std::io::Result<Locked> {
+            System.locked(path, waiting)
         }
     }
 
@@ -1324,7 +1521,7 @@ mod tests {
         writer.wait().expect("ended");
         let keyring = stopped_keyring(at.path());
         half_written(&files, &keyring);
-        let finished = recovered_on(&System, &keyring, &files).expect("finished");
+        let finished = recovered_on(&System, &keyring, &files, &[]).expect("finished");
         assert_eq!(
             finished.finished,
             [std::fs::canonicalize(&files).expect("there").join("b")]
@@ -1348,7 +1545,7 @@ mod tests {
         let keyring = stopped_keyring(at.path());
         half_written(&files, &keyring);
         assert_eq!(
-            recovered_on(&System, &keyring, &files).expect("left"),
+            recovered_on(&System, &keyring, &files, &[]).expect("left"),
             Recovered::default()
         );
         half_written(&files, &keyring);
@@ -1358,5 +1555,559 @@ mod tests {
             stopped: at.path().join("never"),
         };
         disk.remove(&files.join("never")).expect("nothing there");
+    }
+
+    #[test]
+    fn a_directory_a_write_holds_is_left_by_recovery_and_taken_once_let_go() {
+        let (at, user) = (directory_of_its_own(), User::new());
+        let key = user.keyring.made().expect("a key");
+        let id = key.identity().expect("a write's name");
+        // What a crash left: a new text beside a file, under the user's
+        // own name.
+        let left = at.path().join(format!(".atomos-edit.{id}.staged.a"));
+        std::fs::write(&left, "new a").expect("written");
+        let lock = System
+            .locked(
+                &std::fs::canonicalize(at.path()).expect("there"),
+                &|_, _| (),
+            )
+            .expect("locked");
+        assert_eq!(
+            user.recovered(at.path()).expect("left"),
+            Recovered::default()
+        );
+        assert!(left.exists());
+        drop(lock);
+        user.recovered(at.path()).expect("taken away");
+        assert_eq!(names(at.path()), Vec::<String>::new());
+        // A directory that is no directory cannot be recovered.
+        let file = at.path().join("file");
+        std::fs::write(&file, "").expect("written");
+        let error = user
+            .recovered(&file.join("below"))
+            .expect_err("no directory");
+        assert!(
+            matches!(error, Error::Unrecovered { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    /// The file system itself, but for its `at`th rename, where the write
+    /// stops as a crash stops it: nothing after it done, nothing undone.
+    struct Crashing {
+        /// The renames so far.
+        renames: Cell<usize>,
+        /// The rename it stops at.
+        at: usize,
+    }
+
+    impl Disk for Crashing {
+        fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<Locked> {
+            System.written(path, contents, access)
+        }
+
+        fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+            self.renames.set(self.renames.get() + 1);
+            assert!(self.renames.get() < self.at, "the machine stopped");
+            System.rename(from, to)
+        }
+
+        fn remove(&self, path: &Path) -> std::io::Result<()> {
+            System.remove(path)
+        }
+
+        fn sync(&self, path: &Path) -> std::io::Result<()> {
+            System.sync(path)
+        }
+
+        fn read(&self, path: &Path) -> std::io::Result<Option<String>> {
+            System.read(path)
+        }
+
+        fn locked(&self, path: &Path, waiting: Waiting<'_>) -> std::io::Result<Locked> {
+            System.locked(path, waiting)
+        }
+    }
+
+    #[test]
+    fn a_journal_naming_a_directory_another_write_holds_is_left_until_it_is_let_go() {
+        let (at, user) = (directory_of_its_own(), User::new());
+        let (one, two) = (at.path().join("one"), at.path().join("two"));
+        for (directory, name) in [(&one, "a"), (&two, "c")] {
+            std::fs::create_dir(directory).expect("made");
+            std::fs::write(directory.join(name), "old").expect("written");
+        }
+        let write = |names: [&str; 2], text: &str| {
+            [
+                Replacement::of(&one.join(names[0]), Some(format!("{text} a")), 0o644)
+                    .expect("read"),
+                Replacement::of(&two.join(names[1]), Some(format!("{text} c")), 0o644)
+                    .expect("read"),
+            ]
+        };
+        // The journal's rename, the first file's, and here the second's:
+        // the write stops there, as a crash stops it.
+        let disk = Crashing {
+            renames: Cell::new(0),
+            at: 3,
+        };
+        let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            replaced_on(&disk, &user.keyring, &write(["a", "c"], "new"))
+        }));
+        assert!(crashed.is_err(), "stopped");
+        let read = |path: PathBuf| std::fs::read_to_string(path).expect("read");
+        assert_eq!(
+            (read(one.join("a")), read(two.join("c"))),
+            ("new a".to_owned(), "old".to_owned())
+        );
+        // A write holds `two`: recovering `one` leaves the journal, and
+        // nothing is renamed in `two` under it.
+        let lock = System
+            .locked(&std::fs::canonicalize(&two).expect("there"), &|_, _| ())
+            .expect("locked");
+        assert_eq!(user.recovered(&one).expect("left"), Recovered::default());
+        assert_eq!(read(two.join("c")), "old");
+        assert!(names(&one).len() > 1, "{:?}", names(&one));
+        drop(lock);
+        // The next write of both, which holds both, finishes it first: on
+        // the same disk, past its stop now.
+        let disk = Crashing {
+            renames: Cell::new(0),
+            at: usize::MAX,
+        };
+        replaced_on(&disk, &user.keyring, &write(["b", "d"], "next")).expect("written");
+        assert_eq!(
+            (read(two.join("c")), read(two.join("d"))),
+            ("new c".to_owned(), "next c".to_owned())
+        );
+        assert_eq!(
+            (names(&one), names(&two)),
+            (
+                vec!["a".to_owned(), "b".to_owned()],
+                vec!["c".to_owned(), "d".to_owned()]
+            )
+        );
+    }
+
+    #[test]
+    fn a_write_that_meets_a_directory_another_holds_says_so_and_waits_for_it() {
+        let (at, user) = (directory_of_its_own(), User::new());
+        let file = at.path().join("a");
+        let canonical = std::fs::canonicalize(at.path()).expect("there");
+        let replacement =
+            |text: &str| [Replacement::of(&file, Some(text.to_owned()), 0o644).expect("read")];
+        let (told, heard) = std::sync::mpsc::channel();
+        let tell = |directory: &Path, holder: Option<&Holder>| {
+            told.send((directory.to_owned(), holder.cloned()))
+                .expect("heard");
+        };
+        // Free: nothing is said.
+        replaced_on_saying(&System, &user.keyring, &replacement("first"), &tell).expect("written");
+        assert!(heard.try_recv().is_err(), "said where nothing waited");
+        // Held -- here by this process, as a command stopped by Ctrl-Z
+        // holds it: once the write has waited for it as long as a write
+        // takes, the directory is said, and who holds it as the kernel
+        // records it; and the write waits on until it is let go.
+        let lock = System.locked(&canonical, &|_, _| ()).expect("locked");
+        let ourselves = std::fs::read_to_string("/proc/self/comm").expect("our name");
+        std::thread::scope(|scope| {
+            let began = std::time::Instant::now();
+            let writing = scope.spawn(|| {
+                replaced_on_saying(&System, &user.keyring, &replacement("second"), &tell)
+            });
+            let waited = heard.recv_timeout(Timeout::Start.duration()).expect("told");
+            assert!(began.elapsed() >= TELLING, "told before a write's moment");
+            assert_eq!(
+                waited,
+                (
+                    canonical.clone(),
+                    Some(Holder {
+                        pid: std::process::id(),
+                        name: ourselves.trim_end().to_owned(),
+                    })
+                )
+            );
+            assert_eq!(
+                std::fs::read_to_string(&file).expect("read"),
+                "first",
+                "nothing written while it waits"
+            );
+            drop(lock);
+            writing.join().expect("ended").expect("written");
+        });
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "second");
+    }
+
+    #[test]
+    fn a_directory_that_cannot_be_locked_and_a_file_that_cannot_be_compared_change_nothing() {
+        let at = directory_of_its_own();
+        let file = at.path().join("a");
+        std::fs::write(&file, "before").expect("written");
+        let replacement = || {
+            checked(
+                &file,
+                Some("before".to_owned()),
+                Some("after".to_owned()),
+                0o644,
+            )
+        };
+        let error = replaced_on(
+            &Failing::new([0, 0, 0, 0, 0, 1]),
+            &User::new().keyring,
+            &[replacement()],
+        )
+        .expect_err("unlocked");
+        assert!(
+            matches!(&error, Error::Unwritten { path, .. } if path.ends_with("/a")),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // A file that cannot be read as it is compared is no file as it was.
+        let error = replaced_on(
+            &Failing::new([0, 0, 0, 0, 1, 0]),
+            &User::new().keyring,
+            &[replacement()],
+        )
+        .expect_err("unread");
+        assert!(
+            matches!(&error, Error::Changed { path } if path.ends_with("/a")),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "before");
+        assert_eq!(names(at.path()), ["a"]);
+    }
+
+    mod interleaved {
+        //! Writes at once, through an order of their steps a seed draws:
+        //! the files end as one serial order of those written leaves them,
+        //! each refused write refused whole for a file another changed, and
+        //! nothing beside them.
+
+        use std::path::Path;
+        use std::sync::{Condvar, Mutex, MutexGuard};
+
+        use atomos_syscall_process::locked::{Locked, Untaken};
+        use atomos_testkit::timeout::Timeout;
+        use proptest::prelude::*;
+
+        use super::super::{Access, Disk, Replacement, System, Waiting, replaced_on};
+        use super::{User, checked, directory_of_its_own, names};
+        use crate::Error;
+
+        /// Whose turn it is: one writer let go to its next step, every
+        /// other waiting at one -- so that the order of all their steps is
+        /// the draw's alone.
+        struct Schedule {
+            /// The turns.
+            turns: Mutex<Turns>,
+            /// Said at every change of turn.
+            turned: Condvar,
+        }
+
+        /// The turns of the writers of one case.
+        struct Turns {
+            /// The writer let go, none while it is drawn.
+            running: Option<usize>,
+            /// The writers waiting at a step.
+            waiting: Vec<usize>,
+            /// The writers not done.
+            live: usize,
+            /// The draw: `SplitMix64` of the seed.
+            draw: u64,
+        }
+
+        impl Turns {
+            /// The next writer let go, where every writer not done waits.
+            fn drawn(&mut self) {
+                if self.running.is_some() || self.waiting.len() != self.live || self.live == 0 {
+                    return;
+                }
+                self.draw = self.draw.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                let mut mixed = self.draw;
+                mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                mixed ^= mixed >> 31;
+                self.waiting.sort_unstable();
+                let count = u64::try_from(self.waiting.len()).expect("a few");
+                let at = usize::try_from(mixed % count).expect("a few");
+                self.running = Some(self.waiting.remove(at));
+            }
+        }
+
+        impl Schedule {
+            /// `writers` writers, drawn from `seed`.
+            fn new(writers: usize, seed: u64) -> Self {
+                Self {
+                    turns: Mutex::new(Turns {
+                        running: None,
+                        waiting: Vec::new(),
+                        live: writers,
+                        draw: seed,
+                    }),
+                    turned: Condvar::new(),
+                }
+            }
+
+            /// The turns, once it is `writer`'s or another's.
+            fn waited<'a>(
+                &self,
+                mut turns: MutexGuard<'a, Turns>,
+                until: impl Fn(&Turns) -> bool,
+            ) -> MutexGuard<'a, Turns> {
+                while !until(&turns) {
+                    let (again, waited) = self
+                        .turned
+                        .wait_timeout(turns, Timeout::Answer.duration())
+                        .expect("the turns");
+                    assert!(!waited.timed_out(), "no writer was let go");
+                    turns = again;
+                }
+                turns
+            }
+
+            /// `writer` at a step, waiting until it is drawn.
+            fn step(&self, writer: usize) {
+                let mut turns = self.turns.lock().expect("the turns");
+                if turns.running == Some(writer) {
+                    turns.running = None;
+                }
+                turns.waiting.push(writer);
+                turns.drawn();
+                self.turned.notify_all();
+                drop(self.waited(turns, |turns| turns.running == Some(writer)));
+            }
+
+            /// `writer` done.
+            fn done(&self, writer: usize) {
+                let mut turns = self.turns.lock().expect("the turns");
+                turns.live -= 1;
+                // Its last step left it running: every writer steps before
+                // its write begins, and is let go at each.
+                debug_assert_eq!(turns.running, Some(writer));
+                turns.running = None;
+                turns.drawn();
+                self.turned.notify_all();
+            }
+        }
+
+        /// The file system, one writer's every step a turn of `schedule`.
+        struct Scheduled<'a> {
+            /// The turns.
+            schedule: &'a Schedule,
+            /// The writer.
+            writer: usize,
+        }
+
+        impl Disk for Scheduled<'_> {
+            fn written(
+                &self,
+                path: &Path,
+                contents: &[u8],
+                access: Access,
+            ) -> std::io::Result<Locked> {
+                self.schedule.step(self.writer);
+                System.written(path, contents, access)
+            }
+
+            fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+                self.schedule.step(self.writer);
+                System.rename(from, to)
+            }
+
+            fn remove(&self, path: &Path) -> std::io::Result<()> {
+                self.schedule.step(self.writer);
+                System.remove(path)
+            }
+
+            fn sync(&self, path: &Path) -> std::io::Result<()> {
+                self.schedule.step(self.writer);
+                System.sync(path)
+            }
+
+            fn read(&self, path: &Path) -> std::io::Result<Option<String>> {
+                self.schedule.step(self.writer);
+                System.read(path)
+            }
+
+            fn locked(&self, path: &Path, _: Waiting<'_>) -> std::io::Result<Locked> {
+                // Tried at a turn, and tried again at the next while another
+                // holds it: the kernel's wait, in turns.
+                loop {
+                    self.schedule.step(self.writer);
+                    match Locked::try_exclusive(std::fs::File::open(path)?) {
+                        Err(Untaken::Held(_)) => {}
+                        taken => return taken.map_err(std::io::Error::from),
+                    }
+                }
+            }
+        }
+
+        /// The files a case writes, by their place under its directory: two
+        /// in one directory, one in another.
+        const FILES: [&str; 3] = ["one/a", "one/b", "two/c"];
+
+        /// What the files hold, in the order of [`FILES`].
+        type State = [Option<String>; 3];
+
+        /// What the files under `at` hold.
+        fn state(at: &Path) -> State {
+            FILES.map(|file| std::fs::read_to_string(at.join(file)).ok())
+        }
+
+        /// One write: each file it replaces, by its number in [`FILES`],
+        /// and whether it is given a text or taken away.
+        type Write = Vec<(usize, bool)>;
+
+        /// What writer `writer` gives file `file`, where it gives it one.
+        fn given(writer: usize, (file, kept): (usize, bool)) -> Option<String> {
+            kept.then(|| format!("{} by {writer}", FILES[file]))
+        }
+
+        /// `writes`, applied in `order` to `start`: the files they leave,
+        /// where each finds every file it replaces as it read it, `start`.
+        fn serially(start: &State, writes: &[Write], order: &[usize]) -> Option<State> {
+            let mut files = start.clone();
+            for &writer in order {
+                if writes[writer]
+                    .iter()
+                    .any(|&(file, _)| files[file] != start[file])
+                {
+                    return None;
+                }
+                for &replaced in &writes[writer] {
+                    files[replaced.0] = given(writer, replaced);
+                }
+            }
+            Some(files)
+        }
+
+        /// Every order of `writers`.
+        fn orders(writers: &[usize]) -> Vec<Vec<usize>> {
+            if writers.is_empty() {
+                return vec![Vec::new()];
+            }
+            let mut every = Vec::new();
+            for (at, &first) in writers.iter().enumerate() {
+                let mut rest = writers.to_vec();
+                rest.remove(at);
+                for mut order in orders(&rest) {
+                    order.insert(0, first);
+                    every.push(order);
+                }
+            }
+            every
+        }
+
+        /// A write: one to three of the files, each at most once, in any
+        /// order, most given a text and some taken away.
+        fn write() -> impl Strategy<Value = Write> {
+            (
+                Just(vec![0_usize, 1, 2]).prop_shuffle(),
+                1..=3_usize,
+                proptest::collection::vec(proptest::bool::weighted(0.8), 3),
+            )
+                .prop_map(|(files, count, kept)| files.into_iter().take(count).zip(kept).collect())
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+            /// Technique: interleaving -- every step of two or three writes
+            /// at once (each lock, write beside, comparison, rename, removal
+            /// and sync) a turn, the order of the turns drawn from a seed.
+            /// Oracle: linearisability -- the files end as one serial order
+            /// of the writes made leaves them, each write refused is refused
+            /// for a file one made changed, and nothing else is left.
+            #[test]
+            fn writes_at_once_end_as_one_order_of_them_or_refused_whole(
+                start in proptest::collection::vec(proptest::bool::ANY, 3),
+                writes in proptest::collection::vec(write(), 2..=3),
+                seed in proptest::num::u64::ANY,
+            ) {
+                let (at, user) = (directory_of_its_own(), User::new());
+                user.keyring.made().expect("a key");
+                for directory in ["one", "two"] {
+                    std::fs::create_dir(at.path().join(directory)).expect("made");
+                }
+                for (file, there) in FILES.iter().zip(&start) {
+                    if *there {
+                        std::fs::write(at.path().join(file), format!("{file} before")).expect("written");
+                    }
+                }
+                let before = state(at.path());
+                let schedule = Schedule::new(writes.len(), seed);
+                let outcomes: Vec<Result<(), Error>> = std::thread::scope(|scope| {
+                    let running: Vec<_> = writes
+                        .iter()
+                        .enumerate()
+                        .map(|(writer, write)| {
+                            let (schedule, user, at, before) = (&schedule, &user, at.path(), &before);
+                            scope.spawn(move || {
+                                let replacements: Vec<Replacement> = write
+                                    .iter()
+                                    .map(|&(file, kept)| {
+                                        checked(
+                                            &at.join(FILES[file]),
+                                            before[file].clone(),
+                                            given(writer, (file, kept)),
+                                            0o644,
+                                        )
+                                    })
+                                    .collect();
+                                let disk = Scheduled { schedule, writer };
+                                schedule.step(writer);
+                                let outcome = replaced_on(&disk, &user.keyring, &replacements);
+                                schedule.done(writer);
+                                outcome
+                            })
+                        })
+                        .collect();
+                    running.into_iter().map(|writer| writer.join().expect("a writer")).collect()
+                });
+                let made: Vec<usize> = (0..writes.len()).filter(|&writer| outcomes[writer].is_ok()).collect();
+                for (writer, outcome) in outcomes.iter().enumerate() {
+                    if let Err(error) = outcome {
+                        prop_assert!(matches!(error, Error::Changed { .. }), "{}", atomos_error::said(error));
+                        // Refused for a file a write that was made replaced.
+                        prop_assert!(
+                            writes[writer].iter().any(|&(file, _)| made
+                                .iter()
+                                .any(|&other| writes[other].iter().any(|&(theirs, _)| theirs == file))),
+                            "writer {writer} refused for nothing: {writes:?}"
+                        );
+                    }
+                }
+                let after = state(at.path());
+                prop_assert!(
+                    orders(&made).iter().any(|order| serially(&before, &writes, order).as_ref() == Some(&after)),
+                    "{after:?} is no serial order of {made:?} of {writes:?} from {before:?}"
+                );
+                for directory in ["one", "two"] {
+                    let left: Vec<String> = names(&at.path().join(directory));
+                    let files: Vec<&str> = FILES
+                        .iter()
+                        .zip(&after)
+                        .filter(|(file, held)| held.is_some() && file.starts_with(directory))
+                        .map(|(file, _)| &file[directory.len() + 1..])
+                        .collect();
+                    prop_assert_eq!(left, files);
+                }
+            }
+        }
+
+        #[test]
+        fn every_order_of_writers_is_drawn_from() {
+            assert_eq!(orders(&[0, 1, 2]).len(), 6);
+            assert_eq!(orders(&[]), [Vec::<usize>::new()]);
+            let writes = vec![vec![(0, true)], vec![(0, false), (2, true)]];
+            let start: State = [Some("one/a before".to_owned()), None, None];
+            // The second after the first finds `a` changed.
+            assert_eq!(serially(&start, &writes, &[0, 1]), None);
+            assert_eq!(
+                serially(&start, &writes, &[1]),
+                Some([None, None, Some("two/c by 1".to_owned())])
+            );
+        }
     }
 }
