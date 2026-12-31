@@ -127,6 +127,7 @@ fn main() -> ExitCode {
     tests.extend(print_preview::print_preview_tests());
     tests.extend(read_bound::read_bound_tests());
     tests.extend(restoring::restoring_tests());
+    tests.extend(restoring::unread::unread_tests());
     tests.extend(shell::shell_tests());
     tests.extend(views::view_tests());
     Harness::new(tests)
