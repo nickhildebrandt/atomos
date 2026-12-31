@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The person's sound read and changed on a connection that never waits,
-//! against PipeWire's own daemon (`common::daemon`, of the configuration
-//! [`POLICY`], which holds the `default` metadata): two sinks of SPA's null
-//! sink and a stream, made by a second client of the test's as a session
-//! manager would host them, read by a [`Session`] whose program waits on
-//! the connection's descriptor alone; each change a person makes written
-//! and answered, the default read back as the daemon tells it; and the
-//! daemon gone under it.
+//! against PipeWire's own daemon (`atomos_testkit::pipewire::daemon`, of
+//! the configuration [`POLICY`], which holds the `default` metadata): two
+//! sinks of SPA's null sink and a stream, made by a second client of the
+//! test's as a session manager would host them, read by a [`Session`]
+//! whose program waits on the connection's descriptor alone; each change a
+//! person makes written and answered, the default read back as the daemon
+//! tells it; and the daemon gone under it.
 
 mod common;
 
@@ -22,9 +22,11 @@ use atomos_pipewire::registry::Global;
 use atomos_pipewire::sound::channels::NORM;
 use atomos_pipewire::sound::session::{self, Session};
 use atomos_pipewire::sound::{CONFIGURED_SINK, Change, DEFAULT_SINK, Direction, JSON, Sound};
+use atomos_testkit::pipewire::daemon::{CLIENTS, Daemon, MANAGER, named, properties, text};
 use atomos_testkit::timeout::Timeout;
 
-use common::daemon::{Daemon, MANAGER, POLICY, RESTRICTED, client_named, named, properties, text};
+use common::policy::POLICY;
+use common::registry::client_named;
 
 /// A node of SPA's null sink in SPA's converter, of the class `class`,
 /// named `name`, made by `maker` through the `adapter` factory, its ports
@@ -396,7 +398,7 @@ fn a_default_metadata_another_client_makes_is_never_read() {
     let app = std::thread::spawn(move || {
         Connection::open(
             directory.as_fd(),
-            RESTRICTED,
+            CLIENTS,
             &properties(&[
                 ("application.name", "an app"),
                 ("pipewire.sec.socket", MANAGER),
@@ -411,7 +413,7 @@ fn a_default_metadata_another_client_makes_is_never_read() {
     // whatever it said of itself.
     assert_eq!(
         property(&app_client, "pipewire.sec.socket").as_deref(),
-        Some(RESTRICTED)
+        Some(CLIENTS)
     );
     assert_eq!(
         property(&policy, "pipewire.sec.socket").as_deref(),
