@@ -114,7 +114,9 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
         ("backup:bounded/files", 1),
         ("backup:current/files", 1),
         ("backup:thinned/backups", 1),
-        // The machine's, on `files`.
+        // The machine's, on `files`: its snapshots' timer on the schedule's
+        // time, as systemd shows it back.
+        ("backup:scheduled/data", 1),
         ("backup:snapshotted/data", 1),
         ("backup:raw_only/data", 1),
         ("backup:restorable/data", 1),

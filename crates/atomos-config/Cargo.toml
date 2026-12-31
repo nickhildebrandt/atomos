@@ -252,6 +252,11 @@ atomos-yaml-edit = { workspace = true }
 # the backup's accounts' sets are written once as that type, a leaf of
 # the binding's that links nothing.
 atomos-zfs-model = { workspace = true }
+# The one calendar (decision 0107): the backup's schedule's runs counted on
+# its days of UTC (`schema::backup::schedule`, roadmap M10.24); and, in the
+# tests, Debian's dates and a debt row's last day counted as days and
+# seconds since 1970, and the zones a run is seen in.
+jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
@@ -270,9 +275,6 @@ atomos-syscall-process = { workspace = true }
 # 32).
 atomos-testkit = { workspace = true }
 indoc = { workspace = true }
-# The one calendar (decision 0107): Debian's dates and a debt row's last
-# day counted as days and seconds since 1970.
-jiff = { workspace = true }
 # The derivation's string literals, read as its tokens (tests/registry,
 # the expectations' claims of every field of the schema).
 proc-macro2 = { workspace = true }
