@@ -115,7 +115,7 @@ fn probed<'a>(said: &'a str, probe: &str) -> &'a str {
 /// Requirement Q-193 with M3.22's devices, on a running kernel: the
 /// pooled machine serving the project's own services
 /// ([`crate::common::fixtures::pooled_serving`]), every claim it makes holding but the probes'
-/// running, which end by design; then each probe started again once its
+/// running and steady, which end by design; then each probe started again once its
 /// file is there. Technique: a positive pair per lock, each with its
 /// control -- the GPIO file of `atomos-gpio`'s, `0660`, opened past both
 /// locks by `gpio` and refused by its group to `serial`; the file of
@@ -148,14 +148,18 @@ fn probed<'a>(said: &'a str, probe: &str) -> &'a str {
 /// Where any of that is not so, naming what was found.
 pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path) {
     let (machine, port, root, said) = started_on_its_pool_as(at, None, Some(&POOLED_SERVING));
+    // A probe ends by design, so its manager starts it again until it
+    // gives up: neither running nor steady (REQ-SERVICES-35).
     let running: Vec<(String, &str)> = PROBES
         .iter()
-        .map(|probe| {
-            (
-                format!("services:running/{probe}"),
-                "a probe that runs once, against a file the test makes after the boot or one it is \
-                 refused",
-            )
+        .flat_map(|probe| {
+            ["running", "steady"].map(|claim| {
+                (
+                    format!("services:{claim}/{probe}"),
+                    "a probe that runs once, against a file the test makes after the boot or one it \
+                     is refused",
+                )
+            })
         })
         .collect();
     let not_running: Vec<(&str, &str)> = running
