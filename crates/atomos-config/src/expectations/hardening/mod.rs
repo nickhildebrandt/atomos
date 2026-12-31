@@ -231,10 +231,13 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
 /// vault's two units (D-20261225-0413-3), the observer of overlaps, a
 /// unit that came after the rule that a new unit brings its own profile
-/// (D-20261230-0038-3), and the atomos Network Manager, which holds
+/// (D-20261230-0038-3), the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
-/// debt row): each runs under its profile,
+/// debt row), and the template of the founding's answers on a cluster's
+/// member, which came after the same rule -- a template by its file
+/// (`<name>@.service`), its instances under the one profile of its name
+/// ([`enforced_profile`]): each runs under its profile,
 /// loaded into the kernel by a unit of its own before it starts
 /// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
 /// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
@@ -248,6 +251,7 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
+    crate::project::FOUNDING_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
@@ -255,13 +259,29 @@ pub const ENFORCED: &[&str] = &[
 /// unit comes from -- the device vault's, the observer of overlaps, what
 /// owns the links and the sizing units -- and not the whole list, which
 /// every machine's claims and its hardening module's packages ask this of.
+/// On a cluster's member, also the template of the founding's answers,
+/// whose instances, one a connection k3s's unit makes, no daemon's claim
+/// asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
     units.extend(overlap_observer(config));
     units.extend(links_owner(config));
     units.extend(sizing(config));
-    enforced_among(&units)
+    let mut enforced = enforced_among(&units);
+    if config.cluster.is_some() {
+        enforced.push(crate::project::FOUNDING_UNIT.to_owned());
+    }
+    enforced
+}
+
+/// The profile the enforced unit `unit` runs under: its name -- a
+/// template's, `<name>@.service`, without its `@`, the one profile of all
+/// its instances.
+#[must_use]
+pub fn enforced_profile(unit: &str) -> &str {
+    let name = unit.strip_suffix(".service").unwrap_or(unit);
+    name.strip_suffix('@').unwrap_or(name)
 }
 
 /// Whether `AppArmor`'s parser is in the image of `config`'s machine: where
@@ -291,9 +311,7 @@ fn enforced_among(daemons: &[String]) -> Vec<String> {
 pub fn profile_loader_unit(unit: &str) -> String {
     format!(
         "{}.service",
-        atomos_program_manifest::facts::profile_loader(
-            unit.strip_suffix(".service").unwrap_or(unit)
-        )
+        atomos_program_manifest::facts::profile_loader(enforced_profile(unit))
     )
 }
 
@@ -1805,7 +1823,7 @@ fn confined(config: &Config) -> Vec<String> {
     let mut daemons = confined_daemons(config);
     // And the loader of each enforced profile, which runs to its end before
     // the service it loads for (roadmap M4.9).
-    let loaders: Vec<String> = enforced_among(&daemons)
+    let loaders: Vec<String> = enforced_on(config)
         .iter()
         .map(|unit| profile_loader_unit(unit))
         .collect();

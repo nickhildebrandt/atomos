@@ -108,6 +108,20 @@ pub(crate) enum Error {
         /// The file.
         path: PathBuf,
     },
+    /// The file is not there on an ESP whose pools' record names a pool:
+    /// the machine ran, so its ID is lost (the owner's D-20261225-0413-3).
+    #[error(
+        "{} is not there, and {} names a pool this machine created, so it ran before: its ID \
+         is lost, and no new one is written in its place",
+        path.display(),
+        record.display()
+    )]
+    Lost {
+        /// The ID's file.
+        path: PathBuf,
+        /// The pools' record.
+        record: PathBuf,
+    },
     /// The kernel's randomness could not be drawn.
     #[error("drawing the kernel's randomness: {why}")]
     Undrawn {
@@ -259,6 +273,9 @@ enum Kept {
     Read { id: String, booted: Booted },
     /// There was none, and one was made and written there.
     Made { id: String, booted: Booted },
+    /// There was none, on an ESP of a machine that ran: lost, and none
+    /// made; the ESP kept mounted for the machine.
+    Lost { lost: Error, booted: Booted },
     /// The firmware named no partition: the machine did not boot from a
     /// disk.
     NoDisk,
@@ -272,8 +289,9 @@ pub(crate) struct Booted {
 /// Put the machine's ID into the new root, under `root`, and say what came of
 /// it.
 pub(crate) fn keep(lower: &Path, root: &Path) {
-    use atomos_journal::Priority::{Info, Warning};
+    use atomos_journal::Priority::{Error as Grave, Info, Warning};
     let (said, priority) = match kept(lower, root) {
+        Ok(Kept::Lost { lost, booted }) => (lost_said(&lost, &booted), Grave),
         Ok(Kept::Read { id, booted }) => (
             format!(
                 "atomos-init: the machine ID is {id}, kept on {}, which is at {} for the machine\n",
@@ -306,6 +324,27 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
         ),
     };
     crate::say(priority, &said);
+}
+
+/// What is said of a machine ID lost on the ESP `booted`: an error, on the
+/// console and in the journal, with what this boot runs on, what waits, and
+/// the ways back (the owner's D-20261225-0413-3: "what is missing is an
+/// error ..., never created empty").
+fn lost_said(lost: &Error, booted: &Booted) -> String {
+    format!(
+        "atomos-init: the machine ID is lost: {}. This boot runs on an ID systemd makes for it \
+         alone; the host ID every pool of this machine was imported under is not this boot's, \
+         so no pool is imported -- never by force -- and nothing kept on one starts, the \
+         journal staying in memory; and the machine asks for its network addresses under \
+         another identity. \
+         Put the machine's ID back as {} on {}, which is at {} -- from another disk of its boot \
+         set, which keeps the same file, or from the machine's records -- and start the \
+         machine again\n",
+        atomos_error::said(lost),
+        esp::ID_FILE,
+        booted.partition,
+        esp::RUNNING_AT
+    )
 }
 
 /// A class's device named from its ID (Q-273), under `root`: the `?` of the
@@ -473,6 +512,16 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
     });
     let (id, made) = match kept {
         Ok(kept) => kept,
+        // The machine's own ESP: kept mounted for it -- its updates and its
+        // boot's assessment are there -- and nothing written on it.
+        Err(lost @ Error::Lost { .. }) => {
+            return Ok(Kept::Lost {
+                lost,
+                booted: Booted {
+                    partition: partition.display().to_string(),
+                },
+            });
+        }
         Err(error) => {
             // Nothing of the machine's is kept on an ESP its ID is not.
             return Err(match sys::unmount(&at) {
@@ -689,17 +738,34 @@ fn drawn() -> Result<[u8; 16], Error> {
 }
 
 /// The ID on the ESP mounted at `at`, or a new one written there where there
-/// is no file, on the disk before this returns -- the directory made for it
-/// and the table that gives it room, then the file by the one replacement
+/// is no file and the ESP records no pool -- the machine's first start --,
+/// on the disk before this returns -- the directory made for it and the
+/// table that gives it room, then the file by the one replacement
 /// (CONTRIBUTING.md §5d rule 52), never over one there -- as the ESP stays
 /// mounted for the running machine; and whether it was made. A cut power
 /// leaves no file or the whole ID, never one cut short, which every later
 /// boot would read as [`Error::NotAnId`]; a file written meanwhile is read.
+///
+/// # Errors
+///
+/// [`Error::Lost`] where there is no file and the ESP records a pool the
+/// machine created ([`esp::names_a_pool`]): it ran, and its ID is lost --
+/// never made again; and what could not be read or written.
 fn read_or_make(at: &Path) -> Result<(String, bool), Error> {
     let file = &at.join(esp::ID_FILE);
     match std::fs::read(file) {
         Ok(content) => read_id(file, &content),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let record = at.join(esp::POOLS_FILE);
+            if esp::names_a_pool(at).map_err(|why| Error::Unread {
+                path: record.clone(),
+                why,
+            })? {
+                return Err(Error::Lost {
+                    path: file.to_owned(),
+                    record,
+                });
+            }
             let id = esp::fresh_machine_id(drawn()?);
             // The ID's own directory, spelt as [`esp::ID_FILE`] and every
             // unit spell it: the kernel names it so from here on.
@@ -1173,8 +1239,8 @@ mod tests {
     use atomos_fat::medium::{Medium, Source};
 
     use super::{
-        Error, Kernel, Modules, Priority, each_forgotten, esp, made, read_or_make, read_variable,
-        repairs,
+        Booted, Error, Kernel, Modules, Priority, each_forgotten, esp, lost_said, made,
+        read_or_make, read_variable, repairs,
     };
 
     /// The size of the ESP the tests make.
@@ -1650,6 +1716,65 @@ mod tests {
                 file.display()
             )
         );
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: state transition of the
+    /// ESP (no ID and no pool recorded, a pool's record cut before its
+    /// line ended, a pool recorded; then the ID there). Oracle: the brief of
+    /// madeonce, item 4 -- where the ESP's pools record names a pool, an
+    /// absent `machine.id` is a loss: no new ID written, said as an error
+    /// with the ways back; a first start's ID made once.
+    #[test]
+    fn an_id_lost_on_the_esp_of_a_machine_that_ran_is_said_and_never_made_again() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-machine-id-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let file = at.join(esp::ID_FILE);
+        let record = at.join(esp::POOLS_FILE);
+        std::fs::create_dir_all(record.parent().expect("a directory")).expect("made");
+        // A record a crash cut before its line ended records no pool: the
+        // first start's ID is made.
+        std::fs::write(&record, b"data 1234").expect("written");
+        let (id, fresh) = read_or_make(at).expect("made");
+        assert!(fresh);
+        // A pool recorded, and the ID gone: lost, nothing written.
+        std::fs::write(&record, b"data 1234\n").expect("written");
+        std::fs::remove_file(&file).expect("the ID lost");
+        let lost = read_or_make(at).expect_err("lost");
+        assert!(matches!(lost, Error::Lost { .. }), "{lost:?}");
+        assert!(!file.exists(), "no ID made in its place");
+        assert_eq!(std::fs::read(&record).expect("there"), b"data 1234\n");
+        let said = lost_said(
+            &lost,
+            &Booted {
+                partition: "/dev/vda1".to_owned(),
+            },
+        );
+        let back = format!("Put the machine's ID back as {} on /dev/vda1", esp::ID_FILE);
+        for needle in [
+            "the machine ID is lost: ",
+            "is not there, and ",
+            "names a pool this machine created, so it ran before",
+            "no new one is written in its place",
+            "This boot runs on an ID systemd makes for it alone",
+            "no pool is imported",
+            back.as_str(),
+            "from another disk of its boot set",
+        ] {
+            assert!(said.contains(needle), "{needle}: {said}");
+        }
+        // Put back: read, as before.
+        std::fs::write(&file, format!("{id}\n")).expect("put back");
+        assert_eq!(read_or_make(at).expect("read"), (id, false));
+        // A record that cannot be read is said, never taken for none.
+        std::fs::remove_file(&file).expect("the ID lost");
+        std::fs::remove_file(&record).expect("removed");
+        std::fs::create_dir(&record).expect("a directory in its place");
+        let unread = read_or_make(at).expect_err("unread");
+        assert!(matches!(unread, Error::Unread { .. }), "{unread:?}");
+        assert!(!file.exists());
     }
 
     /// Verifies: REQ-BOOT-74. Technique: property. Oracle: specification.

@@ -27,6 +27,13 @@ pub enum Made {
     /// name (the owner's D-20261224-0145, -0146). Both are set once, at
     /// the making, and never again.
     NamesInFormD,
+    /// Never mounted (`mountpoint=none`) and written by a receive alone
+    /// (`readonly=on`), each set locally as it is made: a place that only
+    /// holds what is received below it, as a backup hub's tree does
+    /// (D-20261225-0413-3). `readonly` is an index the kernel reads as its
+    /// number, `on` 1 (`boolean_table`, `module/zcommon/zfs_prop.c`);
+    /// `mountpoint` a string.
+    Apart,
 }
 
 /// `U8_TEXTPREP_NFD`, `U8_CANON_DECOMP` of OpenZFS 2.4.5's
@@ -45,6 +52,10 @@ impl Made {
                 ("normalization", Value::Uint64(FORM_D)),
                 ("utf8only", Value::Uint64(1)),
             ],
+            Self::Apart => vec![
+                ("mountpoint", Value::String("none".to_owned())),
+                ("readonly", Value::Uint64(1)),
+            ],
         }
     }
 }
@@ -62,14 +73,16 @@ mod tests {
     use super::{Made, listed};
     use crate::nvlist::{NvList, Value};
 
-    /// Verifies: Q-509 (the headroom made with its `refreservation`) and
-    /// the owner's D-20261224-0145/-0146 (a person's files made with names
-    /// in form D, UTF-8 alone). Technique: equivalence partitioning of a
+    /// Verifies: Q-509 (the headroom made with its `refreservation`), the
+    /// owner's D-20261224-0145/-0146 (a person's files made with names in
+    /// form D, UTF-8 alone) and D-20261225-0413-3 (a hub's tree made apart,
+    /// once). Technique: equivalence partitioning of a
     /// list given each property, both, and none. Oracle: specification
     /// (`zfs_prop_init()` of OpenZFS 2.4.5 `module/zcommon/zfs_prop.c`:
     /// `refreservation` a number, `normalization` an index whose `formD`
-    /// is `U8_TEXTPREP_NFD`, 0x10, and `utf8only` an index whose `on` is 1,
-    /// each read by the kernel as a `uint64`).
+    /// is `U8_TEXTPREP_NFD`, 0x10, and `utf8only` and `readonly` indexes
+    /// whose `on` is 1, each read by the kernel as a `uint64`; `mountpoint`
+    /// a string).
     #[test]
     fn each_property_is_listed_as_the_number_the_kernel_reads() {
         assert_eq!(
@@ -81,6 +94,13 @@ mod tests {
             [
                 ("normalization", Value::Uint64(0x10)),
                 ("utf8only", Value::Uint64(1))
+            ]
+        );
+        assert_eq!(
+            Made::Apart.properties(),
+            [
+                ("mountpoint", Value::String("none".to_owned())),
+                ("readonly", Value::Uint64(1))
             ]
         );
         let list = listed(NvList::new(), &[Made::Refreservation(7)]);

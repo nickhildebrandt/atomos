@@ -112,10 +112,30 @@ snapshot from the one before, from its bookmark where the machine has one;
 whole where it holds nothing. It receives each with `zfs receive -u`, never
 `-F`, into a **generation**:
 `<pool>/atomos-backups/<machine>/<its pool>/<dataset>/<generation>`, named
-for the snapshot it began with. A machine that holds neither the snapshot
+for the snapshot it began with. The tree above the generations --
+`atomos-backups`, each machine's, each of its pools' and the parent of each
+dataset its backup takes, all named from the project -- is made once, apart
+(`mountpoint=none`, `readonly=on`, set as it is made), as the hub's pool is
+imported, by what gives a pool its datasets as its record says, and
+recorded there; a part of it that is not there after it was made is said as
+an error, by the delegation and by the pull, never made anew, empty: the
+machine it is of is given no power to receive and is not pulled until a
+person puts it back. The delegation reads the tree's properties and says a
+departure as a warning, never setting it back (D-20261223-0423-2). A
+parent that holds no generation is said as a warning as its first is
+received: the machine's first backup, or the earlier generations lost. A machine that holds neither the snapshot
 nor the bookmark the newest generation goes on from -- a pool made anew, a
-restore -- begins a new generation, whole, and says so in its journal
-(`<4>`). Each snapshot received is held to the GUID it was listed with and
+restore -- begins a new generation, whole, beside the earlier one, and says
+so as an error (`<3>`): the earlier generation's newest snapshot is held
+first (`atomos-broken-chain`), so that nothing of it is thinned and ZFS
+destroys none of it. The pull ends as it pulled; the machine's unit of its
+own, `atomos-backup-undecided-<machine>.service`, started after each of its
+pulls, says each undecided break again and fails -- what the hub's health
+shows, beside a pull's own outage -- until a person lets the earlier
+generation age out by releasing that hold (the owner's
+D-20261225-0413-3: what a machine lost is never let go unsaid; no command
+does it yet, `zfs release atomos-broken-chain <snapshot>` as root on the
+hub). Each snapshot received is held to the GUID it was listed with and
 to being no clone, given the time the hub received it
 (`atomos:backup-received`, the time the hub's time service trusts, none
 where none is) and the signature it was listed
@@ -159,7 +179,8 @@ that trusts one, once.
 
 **The hub thins by its own trusted time**: a snapshot received longer ago
 than `backup.keep` is destroyed, never the newest of the newest generation;
-an earlier generation is thinned whole, and destroyed once it holds nothing.
+an earlier generation is thinned whole, and destroyed once it holds nothing
+-- never one held for a break no person decided.
 As on the machine, nothing is destroyed where no time is trusted or the
 clock jumped in this boot, and a snapshot received without a date is dated
 at the first trusted thinning and kept from then.
@@ -175,10 +196,11 @@ restore:
 
 | Unit | Account | What it does | Its powers (`zfs allow`) |
 | --- | --- | --- | --- |
-| `atomos-backup-delegation.service`, as the machine starts | root, `Root::Storage`, no network | `delegate-the-backup`: every power the accounts held taken back (`zfs unallow -r`), a hold a send cut short left let go (`atomos-send-*`), the backup's datasets made where they are not, never mounted, each account's powers granted where it needs them, and on a hub each machine's quota | -- |
+| `atomos-backup-delegation.service`, as the machine starts | root, `Root::Storage`, no network | `delegate-the-backup`: every power the accounts held taken back (`zfs unallow -r`), a hold a send cut short left let go (`atomos-send-*`), on a machine its staging dataset made where it is not, never mounted, on a hub each part of its tree not there said as an error and its machine given no power, the tree's properties read and a departure said, each account's powers granted where it needs them, and on a hub each machine's quota | -- |
 | `atomos-backup-endpoint.service` | `atomos-backup`, its shell `send-a-backup` | `sshd` with `/etc/atomos/backup/sshd_config`: keys alone, `authorized_keys` its own, every key forced to one scope | `hold,release,send:encrypted` on each of the machine's datasets; on a hub, on what it received |
 | `atomos-backup-snapshot-<pool>.service`, by its timer | `atomos-snapshot`, no network | `snapshot-a-pool <pool>`: the snapshots, their bookmarks and signatures, and what is past keeping | `bookmark,destroy,mount,snapshot,userprop` on each dataset |
 | `atomos-backup-pull-<machine>.service`, by its timer, on the hub | `atomos-receive-<n>`, one per machine | `pull-a-backup <machine>` | `create,hold,mount,receive:append,release,userprop` below that machine's part alone |
+| `atomos-backup-undecided-<machine>.service`, after each pull of the machine, on the hub | `atomos-receive-<n>`, the machine's | `pull-a-backup <machine> undecided`: each break no person decided said, failed while one stands | none beyond reading |
 | `atomos-backup-thin.service`, daily, on the hub | `atomos-thin`, no network | `thin-the-backups` | `destroy,mount,userprop` below `atomos-backups` |
 | `atomos-restore-fetch-<pool>.service` | `atomos-restore` | `fetch-a-restore <pool> newest`: what an earlier fetch left taken away, then every dataset of the pool's key received whole from the hub as of **one moment** -- the machine's own newest that the hub holds of every one, by the machine's bookmarks -- below `<pool>/atomos-restore` | `create,destroy,mount,receive:append,userprop` there |
 | `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `check-a-restore <pool> asked`: each dataset fetched held to being sealed, to being a snapshot this machine took, and read whole | -- |

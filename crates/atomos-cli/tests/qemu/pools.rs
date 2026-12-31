@@ -24,7 +24,8 @@
 //! own mount without set-user-ID programs or devices, a full pool given
 //! room by the command its warning names (roadmap M19.20); and, measured
 //! on demand, what each `failmode`, normalised names and `/dev/zfs` do
-//! (0529).
+//! (0529). And a cluster's founding made once: a member whose etcd's data,
+//! on its pool, are lost founds nothing on empty data (M19.73).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, workspace};
@@ -39,8 +40,10 @@ use crate::acceptance::building::{
     signing_keys, started_from,
 };
 use crate::acceptance::device_vault_lost::never_makes_anew_a_device_vault_it_lost;
+use crate::acceptance::founding_lost::founds_nothing_on_empty_data_after_its_data_are_lost;
 use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, machine_own, with_ssh_forwarded};
 use crate::acceptance::login::logged_in_as;
+use crate::acceptance::machine_id_lost::never_makes_anew_an_id_it_lost;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_dataset;
 use crate::acceptance::pooled::asked_again::{
@@ -359,6 +362,27 @@ fn a_device_vault_its_pool_lost_holds_ssh_and_is_never_made_anew() {
     // under their AppArmor profiles, enforced, and nothing is refused
     // (roadmap M4.9).
     never_makes_anew_a_device_vault_it_lost(&workspace());
+}
+
+#[test]
+fn a_machine_id_its_esp_lost_is_said_and_never_made_anew() {
+    // Roadmap M19.73, the owner's D-20261225-0413-3: a machine that ran --
+    // its ESP records the pool it created -- whose machine ID is taken off
+    // the ESP makes none in its place: the loss is said with the ways back,
+    // the pool is not imported, and the start after says it again; the ID
+    // put back, the machine is itself again.
+    never_makes_anew_an_id_it_lost(&workspace());
+}
+
+#[test]
+fn a_member_whose_etcd_data_are_lost_founds_nothing_and_holds_k3s_until_they_are_back() {
+    // Roadmap M19.73, the owner's D-20261225-0413-3 (madeonce, item 1): the
+    // one member of its site's cluster, which founded it and keeps an object
+    // in it, its etcd's data moved aside and started again, founds nothing on
+    // empty data -- k3s held, the loss said with the ways back, the rest of
+    // the machine running; the data put back, k3s starts from them and the
+    // object is there.
+    founds_nothing_on_empty_data_after_its_data_are_lost(&workspace());
 }
 
 #[test]

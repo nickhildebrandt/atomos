@@ -123,7 +123,7 @@ use std::time::Duration;
 use atomos_composition::ResourceKind;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
-use atomos_config::project::CLUSTER_DATA;
+use atomos_config::project::{CLUSTER_DATA, CLUSTER_DATASET};
 use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::role::Role;
@@ -143,6 +143,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_objects::KernelDirectory;
+use atomos_pools_model::acts::APART;
 use atomos_pools_model::datasets::things;
 use atomos_pools_model::headroom::Share;
 use atomos_program_manifest::{
@@ -167,6 +168,39 @@ const POOL: &str = "pool:";
 /// The input the device vault's dataset is under, where a plain pool keeps
 /// it: `kept:<pool>`, saying the dataset as ZFS names it.
 const KEPT: &str = "kept:";
+
+/// The input a hub's tree is under, where its backups are received below:
+/// `received:<pool>`, saying its datasets as ZFS names them
+/// ([`Holding::tree`](atomos_config::schema::backup::Holding::tree)), apart
+/// by spaces -- made once, as the pool is imported, never anew, empty (the
+/// owner's D-20261225-0413-3).
+const RECEIVED_TREE: &str = "received:";
+
+/// `step` given a hub's tree ([`RECEIVED_TREE`]) where `config` holds the
+/// backups: none for any other machine.
+fn with_the_received_tree(step: Step, config: &Config) -> Step {
+    match config
+        .backup_carried()
+        .and_then(|backup| backup.holding.as_ref())
+    {
+        Some(holding) => step.with(
+            format!("{RECEIVED_TREE}{}", holding.pool),
+            holding.tree().join(" "),
+        ),
+        None => step,
+    }
+}
+
+/// A hub's tree on the pool `pool`, as `step` says it ([`RECEIVED_TREE`]):
+/// made apart, never mounted and written by a receive alone, by the
+/// import, once; none on any other pool.
+fn received_tree(step: &Step, pool: &str) -> Vec<String> {
+    step.inputs
+        .get(&format!("{RECEIVED_TREE}{pool}"))
+        .into_iter()
+        .flat_map(|tree| tree.split(' ').map(str::to_owned))
+        .collect()
+}
 
 /// The input a dataset's mount is under: `mount:/srv`, saying
 /// `<pool>\n<dataset>\n<noexec>\n<key>\n<why>`, `noexec` `0` or `1` and
@@ -572,6 +606,7 @@ fn pools(config: &Config) -> Option<Step> {
             dataset(&pool.name.value, DEVICE_VAULT_DATASET),
         );
     }
+    step = with_the_received_tree(step, config);
     step = with_the_device_vault(step, config);
     if let Some(pool) = config.early_key_pool() {
         step = step
@@ -1143,6 +1178,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     for declared in &pools {
         let pool = declared.name;
         created(build.image, declared, &planned(step, pool))?;
+        let apart = received_tree(step, pool);
         // What has no key of its own: made by the import, where it is not
         // there yet.
         // Each marked where it holds people's files, which the act makes
@@ -1152,8 +1188,9 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             .filter(|one| one.pool == pool && one.encrypted.is_none())
             .map(|one| named(pool, one))
             .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
+            .chain(apart.iter().cloned())
             .collect();
-        imported(build.image, declared, &plain)?;
+        imported(build.image, declared, (&plain, &apart))?;
         let keyed: Vec<String> = datasets
             .iter()
             .filter(|one| one.pool == pool && one.encrypted == Some(Key::Pool))
@@ -1500,7 +1537,9 @@ fn create(declared: &Declared<'_>, planned: &[String]) -> Vec<String> {
 /// the pool as its record of its datasets says
 /// (`atomos_pools_model::datasets`): made, never mounted, where the record
 /// never had it -- a new pool, or a dataset a configuration added since --
-/// or a start cut short its creation; said where the pool lost it, never
+/// or a start cut short its creation, those of `apart` -- a backup hub's
+/// tree -- made apart, never mounted and written by a receive alone, as
+/// they are made; said where the pool lost it, never
 /// made again, empty (the owner's D-20261225-0413-3), its mount held
 /// ([`holds`]) and nothing that keeps its state there started, while the
 /// rest starts. Run
@@ -1508,7 +1547,11 @@ fn create(declared: &Declared<'_>, planned: &[String]) -> Vec<String> {
 /// holding the right to administer alone, with `/dev/zfs` and the disks
 /// alone of the devices: root owns every disk's node, and every file of the
 /// ESP it reads.
-fn imported(image: &mut Rootfs, declared: &Declared<'_>, plain: &[String]) -> Result<(), Error> {
+fn imported(
+    image: &mut Rootfs,
+    declared: &Declared<'_>,
+    (plain, apart): (&[String], &[String]),
+) -> Result<(), Error> {
     let pool = declared.name;
     let properties: Vec<String> = ROOT_PROPERTIES
         .iter()
@@ -1517,7 +1560,19 @@ fn imported(image: &mut Rootfs, declared: &Declared<'_>, plain: &[String]) -> Re
     let share = declared.headroom.word();
     let mut start = vec![CHECKER, "import", pool, carried(declared.external), &share];
     start.extend(properties.iter().map(String::as_str));
-    start.extend(plain.iter().map(String::as_str));
+    let named: Vec<String> = plain
+        .iter()
+        .map(|one| {
+            if apart.contains(one) {
+                format!("{one}{APART}")
+            } else {
+                one.clone()
+            }
+        })
+        .collect();
+    start.extend(named.iter().map(String::as_str));
+    let things = planned_with(pool, plain);
+    start.extend(things.iter().map(String::as_str));
     let mut program = ProgramManifest::new(
         import_unit(pool).trim_end_matches(".service"),
         format!("Import the pool {pool}"),
@@ -1697,6 +1752,7 @@ struct Loading<'a> {
 /// vault's derive it, and so does the unlock key the early key comes from.
 fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     let start = load(loading);
+    let start: Vec<&str> = start.iter().map(String::as_str).collect();
     let import = import_unit(loading.pool);
     let socket = if loading.early { EARLY_GIVE } else { GIVE };
     let mut program = ProgramManifest::new(
@@ -1800,12 +1856,34 @@ fn lost_said(image: &mut Rootfs, pool: &str, after: Vec<String>) -> Result<(), E
 /// is not carried out (`atomos_pools_model::restoring`) -- a restore systemd
 /// counted done while it still ran leaves a pool half restored --, and
 /// `atomos-pools early-key` for the early key, whose datasets no restore
-/// puts back.
-fn load<'a>(loading: &Loading<'a>) -> Vec<&'a str> {
+/// puts back; the datasets, then the things made in them, each planned
+/// with its dataset where the record never had it ([`planned_with`]).
+fn load(loading: &Loading<'_>) -> Vec<String> {
     let verb = if loading.early { "early-key" } else { "key" };
-    let mut start = vec![CHECKER, verb, loading.pool, ENCRYPTION];
-    start.extend(loading.datasets.iter().map(String::as_str));
+    let mut start: Vec<String> = [CHECKER, verb, loading.pool, ENCRYPTION]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    start.extend(loading.datasets.iter().cloned());
+    start.extend(planned_with(loading.pool, loading.datasets));
     start
+}
+
+/// The things made in each of `datasets` of the pool `pool` -- each an
+/// act's word, marked where it holds people's files -- that its record
+/// plans with the dataset (the device vault's form, the
+/// coordinator's rulings of 2026-12-29): etcd's data in k3s's dataset
+/// (`atomos_pools_model::datasets::things::founding`), so that a member
+/// that founded or joined its cluster tells a loss of them from a cluster
+/// never founded (the owner's D-20261225-0413-3).
+fn planned_with(pool: &str, datasets: &[String]) -> Vec<String> {
+    let k3s = dataset(pool, CLUSTER_DATASET);
+    datasets
+        .iter()
+        .map(|one| one.trim_start_matches(atomos_pools_model::datasets::PEOPLE_S))
+        .filter(|one| *one == k3s)
+        .map(|one| things::key(one, things::founding::ETCD))
+        .collect()
 }
 
 /// What looks after each pool, each a service of atomos's and its timer,
@@ -2140,11 +2218,28 @@ mod tests {
                 early,
                 beside_the_early: false,
             })
-            .iter()
-            .map(|word| (*word).to_owned())
-            .collect::<Vec<_>>()
         };
         let journal = vec!["data/atomos-journal".to_owned()];
+        // A member's k3s's dataset, the early key's: etcd's data planned
+        // with it, after the datasets (D-20261225-0413-3).
+        assert_eq!(
+            loading(
+                &[
+                    "data/atomos-journal".to_owned(),
+                    "data/atomos-k3s".to_owned()
+                ],
+                true
+            ),
+            [
+                super::CHECKER,
+                "early-key",
+                "data",
+                super::ENCRYPTION,
+                "data/atomos-journal",
+                "data/atomos-k3s",
+                "data/atomos-k3s#etcd"
+            ]
+        );
         // The early key and a key the vault derives are loaded alike: the
         // early key is kept nowhere (decision 0258 as amended 2026-12-23).
         // The pool's own key's act alone waits for the pool's restore

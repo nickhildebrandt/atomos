@@ -1,3 +1,56 @@
+== /etc/apparmor.d/atomos-cluster-founding  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-cluster-founding service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-cluster-founding service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-cluster-founding" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # ReadOnlyPaths=/var/lib/rancher/k3s
+  /var/lib/rancher/k3s r,
+  /var/lib/rancher/k3s/ r,
+  /var/lib/rancher/k3s/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The sockets its manager binds and hands it (ListenStream= and the others).
+  unix,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-cluster-founding",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-k3s-authorities  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-k3s-authorities service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -279,6 +332,84 @@ spec:
 # Written by atomos: the objects of the workloads the cluster runs, derived from their lines (roadmap M5.87).
 # Changes here are replaced on the next build; change the configuration instead.
 == /etc/rancher/node  link to /var/lib/rancher/k3s/node, 0777, 0:0
+== /etc/systemd/system/atomos-cluster-founding.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-cluster-founding service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Answer k3s what this member's pool records of etcd's data
+
+[Socket]
+ListenStream=/run/atomos-founding/socket
+Accept=yes
+SocketUser=root
+SocketGroup=root
+SocketMode=0600
+DirectoryMode=0755
+MaxConnections=2
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-cluster-founding@.service  file, 0644, 0:0
+# Written by atomos: the atomos-cluster-founding service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Answer k3s what this member's pool records of etcd's data
+After=atomos-pool-import-data.service atomos-early-key.service atomos-pool-key-data.service atomos-device-vault-record.service
+Requires=atomos-profile@atomos-cluster-founding.service
+After=atomos-profile@atomos-cluster-founding.service
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-pools founding data data/atomos-k3s /var/lib/rancher/k3s/server/db/etcd/member
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadOnlyPaths=/var/lib/rancher/k3s
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-cluster-founding
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.5
 == /etc/systemd/system/atomos-k3s-authorities.service  file, 0644, 0:0
 # Written by atomos: the atomos-k3s-authorities service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -337,6 +468,64 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.1
+== /etc/systemd/system/atomos-profile@atomos-cluster-founding.service  file, 0644, 0:0
+# Written by atomos: the atomos-profile@atomos-cluster-founding service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Load the AppArmor profile of the atomos-cluster-founding service
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-cluster-founding
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit loads a service's AppArmor profile into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the service starts under it.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/sys/kernel/security/apparmor
+ReadOnlyPaths=/etc/apparmor.d/atomos-cluster-founding /etc/apparmor.d/abi/4.0
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_MAC_ADMIN
+AmbientCapabilities=CAP_MAC_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.3
 == /etc/systemd/system/k3s.service  file, 0644, 0:0
 # Written by atomos: the k3s service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -344,10 +533,10 @@ X-AtomosExposure=1.1
 Description=Run k3s, a server of the site's cluster
 DefaultDependencies=no
 StartLimitIntervalSec=0
-Requires=basic.target atomos-k3s-authorities.service
+Requires=basic.target atomos-k3s-authorities.service atomos-cluster-founding.socket
 Conflicts=shutdown.target
 Wants=network-online.target
-After=basic.target atomos-k3s-authorities.service network-online.target nftables.service
+After=basic.target atomos-k3s-authorities.service atomos-cluster-founding.socket network-online.target nftables.service
 Before=shutdown.target
 RequiresMountsFor=/var/lib/rancher/k3s
 
@@ -358,6 +547,7 @@ Slice=workload.slice
 UnsetEnvironment=JOURNAL_STREAM
 ExecStartPre=/usr/lib/atomos/atomos-node cluster-join founder 10.9.1.12 10.9.1.13
 ExecStart=/usr/bin/k3s server
+ExecStartPost=/usr/lib/atomos/atomos-node cluster-founded
 ExecStartPost=/usr/lib/atomos/atomos-node cluster-pods 10.42.0.0/16 120
 ExecStartPost=/usr/sbin/nft -f /run/atomos-k3s-pods/own.nft
 Restart=on-failure
@@ -402,6 +592,7 @@ X-AtomosExposure=9.6
 WantedBy=multi-user.target
 X-AtomosStartedBecause=a server of the site's cluster, which its members and workloads reach at any time
 == /etc/systemd/system/multi-user.target.wants/k3s.service  link to ../k3s.service, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-cluster-founding.socket  link to ../atomos-cluster-founding.socket, 0777, 0:0
 == /usr/bin/k3s  file, 0755, 0:0
 k3s, as a test's build stands it in
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
@@ -434,6 +625,7 @@ enable run-atomos\x2dingress-bpf.mount
 enable atomos-time-retain-journal.timer
 
 # The units the k3s module runs:
+enable atomos-cluster-founding.socket
 enable k3s.service
 
 # The units the keyboard module runs:

@@ -342,7 +342,9 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-backup-pull-files.service` | the machine's | backup | by its timer |  |
 | `atomos-backup-snapshot-data.service` | the machine's | backup | by its timer |  |
 | `atomos-backup-thin.service` | the machine's | backup | by its timer |  |
+| `atomos-backup-undecided-files.service` | the machine's | backup | when another unit or a program asks for it |  |
 | `atomos-clipboard-history.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-cluster-founding@.service` | the machine's | k3s | by its socket, an instance for each connection |  |
 | `atomos-connection-table.service` | the machine's | firewall | at every boot, `sysinit.target` | the connection table is sized for this machine's memory before the kernel's settings and the ruleset load |
 | `atomos-consoles.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-desktop-console.service` | the machine's | desktop | when another unit or a program asks for it |  |
@@ -389,6 +391,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-pool-room-data.service` | the machine's | storage | by its timer |  |
 | `atomos-pool-room-system.service` | the machine's | storage | by its timer |  |
 | `atomos-power.service` | the machine's | sleep | at every boot, `multi-user.target`; by its socket | the power profile is held, and an empty battery powers the machine off, whether or not a person asks anything of it |
+| `atomos-profile@atomos-cluster-founding.service` | the machine's | k3s | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-device-vault-kept.service` | the machine's | keyring | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-device-vault-record.service` | the machine's | keyring | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-zfs-arc.service` | the machine's | storage | when another unit or a program asks for it |  |

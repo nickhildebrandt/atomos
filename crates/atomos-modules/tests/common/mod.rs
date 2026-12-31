@@ -782,13 +782,19 @@ pub(crate) fn member(address: &str) -> String {
 
 /// [`CLUSTERED`]'s members, assembled, in the block's order.
 pub(crate) fn cluster() -> Vec<atomos_config::schema::Config> {
+    cluster_of(CLUSTERED)
+}
+
+/// The members of `project`, [`CLUSTERED`] or a version of it, assembled,
+/// in the block's order.
+pub(crate) fn cluster_of(project: &str) -> Vec<atomos_config::schema::Config> {
     let files = [
         member("10.9.1.11"),
         member("10.9.1.12"),
         member("10.9.1.13"),
     ];
     projects::every(
-        CLUSTERED,
+        project,
         &[files[0].as_str(), files[1].as_str(), files[2].as_str()],
     )
     .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)))

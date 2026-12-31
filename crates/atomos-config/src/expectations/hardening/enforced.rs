@@ -9,7 +9,7 @@
 
 use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE, profile_loader};
 
-use super::{enforced_on, parser_on, profile_loader_unit};
+use super::{enforced_on, enforced_profile, parser_on, profile_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
 
@@ -17,6 +17,10 @@ use crate::schema::Config;
 /// `/etc/systemd/system` in systemd's search path (`systemd.unit(5)`), gone
 /// with the machine's next start.
 const CONTROL: &str = "/run/systemd/system.control";
+
+/// The instance of an enforced template its order is asked of: one systemd
+/// loads from the template for `systemctl show`, and never starts.
+const ASKED: &str = "asked";
 
 /// The claims of each unit whose profile is enforced on a machine of
 /// `config` ([`super::ENFORCED`], roadmap M4.9; the coordinator's ruling of
@@ -37,6 +41,13 @@ const CONTROL: &str = "/run/systemd/system.control";
 ///   only once what confines it is loaded), as systemd holds it; broken by
 ///   a copy of the unit without that order laid above the image's.
 ///
+/// A template's (`<name>@.service`) instances, each started by a connection
+/// its socket accepts and ending with it, run under the one profile of its
+/// name: the profile is taken away with no unit stopped, and mended by its
+/// loader alone -- the next connection starts the next instance under it;
+/// the order is asked of an instance systemd loads for the question
+/// ([`ASKED`]), and broken by a copy of the template.
+///
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Class P.
 pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
@@ -44,16 +55,30 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
         out.push(parser_run_by_loaders_alone());
     }
     for unit in enforced_on(config) {
-        let profile = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
+        let profile = enforced_profile(&unit).to_owned();
         let loader = profile_loader_unit(&unit);
-        out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
-                mends: format!(
+        let template = unit.ends_with("@.service");
+        let (breaks, mends) = if template {
+            (
+                format!("printf %s {profile} > {POLICY_REMOVE}"),
+                format!("systemctl restart {loader}"),
+            )
+        } else {
+            (
+                format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
+                format!(
                     "systemctl restart {loader} && systemctl reset-failed {unit} && systemctl \
                      restart {unit}"
                 ),
-            },
+            )
+        };
+        let asked = if template {
+            format!("{profile}@{ASKED}.service")
+        } else {
+            unit.clone()
+        };
+        out.push(Expectation {
+            breaker: Breaker::Commands { breaks, mends },
             id: format!("hardening:apparmor/enforced/{profile}"),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
@@ -77,7 +102,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                     "systemctl".to_owned(),
                     "show".to_owned(),
                     "--property=After".to_owned(),
-                    unit.clone(),
+                    asked,
                 ],
                 needle: loader,
             },

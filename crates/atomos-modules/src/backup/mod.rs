@@ -41,8 +41,11 @@
 //!   allow, keeps its newest snapshot of each dataset under a hold, checks
 //!   that each snapshot it received is the one it asked for, by its GUID,
 //!   and that it is no clone; a chain the machine broke -- a pool made anew,
-//!   a restore -- begins a new generation, and the old one is thinned by
-//!   keeping.
+//!   a restore -- begins a new generation, said as an error, and the old one
+//!   is kept whole under a hold of its own
+//!   ([`atomos_config::schema::backup::BROKEN_CHAIN`]), never thinned,
+//!   and said again at every pull until a person lets it age out by
+//!   keeping (the owner's D-20261225-0413-3).
 //! - **A machine takes back only what it took**: a backup fetched is
 //!   accepted where a bookmark of the live dataset has its GUID, and where
 //!   the pool lost its bookmarks, where the machine's own signature holds
@@ -80,7 +83,7 @@ use atomos_config::schema::backup::{
     PORT, RESTORE_ACCOUNT, SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit, fetch_unit,
     host_entry, mark_unit, marker_directory, order_check_unit, order_checked_target,
     order_fetch_unit, order_restart_unit, pull_entry, pull_unit, release_unit, restore_entry,
-    restore_unit, signer_entry, snapshot_unit,
+    restore_unit, signer_entry, snapshot_unit, undecided_unit,
 };
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
 use atomos_config::schema::vault::GIVE;
@@ -222,12 +225,13 @@ impl Legacy for Backup {
                 step = step.with(
                     format!("{SOURCE}{}", source.name),
                     format!(
-                        "{}\n{}\n{}\n{}\n{}",
+                        "{}\n{}\n{}\n{}\n{}\n{}",
                         source.address,
                         source.host_key.clone().unwrap_or_default(),
                         source.key.clone().unwrap_or_default(),
                         source.account,
-                        source.pools.join(" ")
+                        source.pools.join(" "),
+                        holding.machine_tree(source).join(" ")
                     ),
                 );
             }
@@ -409,6 +413,9 @@ struct Pulled<'a> {
     account: &'a str,
     /// Its pools.
     pools: Vec<&'a str>,
+    /// Its part of the hub's tree, made once by the import of the hub's
+    /// pool ([`atomos_config::schema::backup::Holding::machine_tree`]).
+    tree: Vec<&'a str>,
 }
 
 impl<'a> Inputs<'a> {
@@ -486,7 +493,7 @@ impl<'a> Inputs<'a> {
                         continue;
                     };
                     let lines: Vec<&str> = value.split('\n').collect();
-                    let [address, host_key, key, account, pools] = lines[..] else {
+                    let [address, host_key, key, account, pools, tree] = lines[..] else {
                         return Err(unplanned(&format!("the machine {name} said as {value:?}")));
                     };
                     if !account.starts_with(atomos_config::schema::backup::RECEIVE_ACCOUNTS) {
@@ -501,6 +508,7 @@ impl<'a> Inputs<'a> {
                         key: public(key, "a machine's key it fetches its backups with")?,
                         account,
                         pools: pools.split(' ').collect(),
+                        tree: tree.split(' ').collect(),
                     });
                 }
                 Some(Held { pool, sources })
@@ -650,9 +658,10 @@ fn install_settings(build: &mut Build<'_>, inputs: &Inputs<'_>) -> Result<(), Er
                 &SystemFile {
                     path: format!("{SOURCES}/{}", source.name),
                     contents: format!(
-                        "address={}\npools=\"{}\"\naccount={}\n",
+                        "address={}\npools=\"{}\"\ntree=\"{}\"\naccount={}\n",
                         source.address,
                         source.pools.join(" "),
+                        source.tree.join(" "),
                         source.account
                     ),
                     because: format!(
@@ -1110,12 +1119,33 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
     systemd::install(build.image, ID, &service)
 }
 
+/// The argument by which the pull says the machine's undecided breaks
+/// alone.
+const UNDECIDED: &str = "undecided";
+
 /// The unit by which a hub pulls the machine `source`, and its timer: as the
 /// account the hub receives that machine as, reaching the network with the
-/// key it pulls with.
+/// key it pulls with; and the machine's unit of its own that says each
+/// break of its backups no person has decided, failed while one stands,
+/// wanted by the pull and started after it, as the same account, reaching
+/// nothing (the coordinator's decision 6 of 2026-12-30 on madeonce).
 fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) -> Result<(), Error> {
     let machine = source.name;
     let unit = pull_unit(machine);
+    let undecided = undecided_unit(machine);
+    let mut watch = ProgramManifest::new(
+        undecided.trim_end_matches(".service"),
+        format!("Say each break of the backups of {machine} no person decided"),
+    )
+    .running(&[PULL_PROGRAM, machine, UNDECIDED]);
+    watch.kind = Kind::Oneshot;
+    watch.restart = Restart::Never;
+    watch.user = User::Fixed(source.account.to_owned());
+    watch.devices = vec![Device::Zfs];
+    let mut watching = Service::declared(watch).in_layer(Layer::Agent);
+    watching.requires = vec![DELEGATION_UNIT.to_owned()];
+    watching.after = vec![DELEGATION_UNIT.to_owned(), unit.clone()];
+    systemd::install(build.image, ID, &watching)?;
     let name = unit.trim_end_matches(".service");
     let mut program = ProgramManifest::new(name, format!("Pull the backups of {machine}"))
         .running(&[PULL_PROGRAM, machine])
@@ -1135,7 +1165,7 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
         import_unit(pool),
         "network-online.target".to_owned(),
     ];
-    service.wants = vec!["network-online.target".to_owned()];
+    service.wants = vec!["network-online.target".to_owned(), undecided];
     systemd::timer(
         build.image,
         ID,
@@ -1229,7 +1259,10 @@ mod tests {
 
     #[test]
     fn a_hub_s_step_said_otherwise_than_the_planner_says_it_is_refused() {
-        let fine = format!("10.9.0.20\n{KEY}\n{KEY}\natomos-receive-1\ndata");
+        let fine = format!(
+            "10.9.0.20\n{KEY}\n{KEY}\natomos-receive-1\ndata\nbackups/atomos-backups/files \
+             backups/atomos-backups/files/data backups/atomos-backups/files/data/srv"
+        );
         assert!(Inputs::read(&a_hub_s_step("1", &fine)).is_ok());
         for (step, said) in [
             (
@@ -1241,7 +1274,7 @@ mod tests {
                 "the machine files said as",
             ),
             (
-                a_hub_s_step("1", &format!("10.9.0.20\n{KEY}\n{KEY}\nroot\ndata")),
+                a_hub_s_step("1", &format!("10.9.0.20\n{KEY}\n{KEY}\nroot\ndata\n")),
                 "the machine files received as \"root\"",
             ),
         ] {

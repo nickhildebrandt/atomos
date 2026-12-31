@@ -133,7 +133,9 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
                 program.class()
             ));
         }
-        let unit = format!("{}.service", program.name);
+        // By the file its unit is written in: a template's, whose instances
+        // run under the profile of its name, by `<name>@.service`.
+        let unit = super::file_of(service);
         if !atomos_config::expectations::ENFORCED.contains(&unit.as_str()) {
             return Some(format!(
                 "its AppArmor profile is enforced, and {unit} is not among the units the claims \

@@ -82,6 +82,16 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-early-key.service", true, Layer::Storage),
     ("atomos-early-unlock.service", true, Layer::Storage),
     ("atomos-scrub-", false, Layer::Storage),
+    // The pools' act that answers k3s what its pool records of etcd's data
+    // (D-20261225-0413-3), an instance for each connection.
+    ("atomos-cluster-founding@.service", true, Layer::Storage),
+    // The loader of its instances' enforced profile, in its layer
+    // (D-20261230-0038-3).
+    (
+        "atomos-profile@atomos-cluster-founding.service",
+        true,
+        Layer::Storage,
+    ),
     ("atomos-trim-", false, Layer::Storage),
     ("atomos-device-errors-", false, Layer::Storage),
     ("atomos-restore-", false, Layer::Storage),
