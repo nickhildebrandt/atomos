@@ -5,8 +5,65 @@
 //! reference (decision 0366, amended 2026-12-29): by the check, and by every
 //! claim built from what the check let through, so that an IPv6 literal's
 //! colons are never taken for a port's and a host is read alike everywhere.
+//!
+//! A field that holds a URL holds it read, as [`Url`]: read when the
+//! document is read, by atomos-uri's one reader, into the reference as a
+//! person wrote it ([`Written`]), whose `Display` and `Debug` are the form a
+//! refusal shows -- no user, password, query or fragment, and no text at
+//! all where it holds an `@` -- and whose text as written is handed only to
+//! what sends to it (decision 0366, amended 2026-12-29; the coordinator's
+//! ruling of 2026-12-28 00:32).
 
-use atomos_uri::{Authority, Host, Reference};
+use std::fmt;
+use std::ops::Deref;
+
+use atomos_uri::{Authority, Host, Reference, Written};
+use serde::{Deserialize, Deserializer};
+
+/// A URL a field holds, read as written ([`Written`]): the schema's value
+/// `url`, its `Display` and `Debug` the form a refusal shows.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Url(Written);
+
+impl Url {
+    /// `text` read as a URL a field holds.
+    #[must_use]
+    pub fn read(text: impl Into<String>) -> Self {
+        Self(Written::read(text))
+    }
+}
+
+impl Deref for Url {
+    type Target = Written;
+
+    /// The reference as written, read.
+    fn deref(&self) -> &Written {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for Url {
+    /// Any text, read by the one reader: what it refuses is the field's
+    /// check to say, at the field's place, in the field's words.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(Self::read)
+    }
+}
+
+impl fmt::Display for Url {
+    /// As a refusal shows it ([`Written`]).
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, formatter)
+    }
+}
+
+impl fmt::Debug for Url {
+    /// As a refusal shows it: a derived `Debug` of the block that holds
+    /// it prints no more ([`Written`]).
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.0, formatter)
+    }
+}
 
 /// A host and the port it is reached on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +128,12 @@ impl Page {
     /// The page `url` names: none for anything but an `http` or `https`
     /// URI with a host, no user information and no port 0.
     pub(crate) fn read(url: &str) -> Option<Self> {
-        let reference = Reference::read(url).ok()?;
+        Self::of(&Reference::read(url).ok()?)
+    }
+
+    /// The page `reference` names: none for anything but an `http` or
+    /// `https` URI with a host, no user information and no port 0.
+    pub(crate) fn of(reference: &Reference) -> Option<Self> {
         let secure = match reference.scheme()? {
             "https" => true,
             "http" => false,
@@ -102,7 +164,7 @@ mod tests {
 
     use atomos_uri::Host;
 
-    use super::{Page, Site, site_or_written};
+    use super::{Page, Site, Url, site_or_written};
 
     /// Verifies: REQ-FORMAT-279. Technique: partition, each kind of host
     /// with and without a port, and the refusals. Oracle: specification,
@@ -191,5 +253,22 @@ mod tests {
         );
         assert_eq!(site_or_written("[::1]", 443), ("::1".to_owned(), 443));
         assert_eq!(site_or_written("h:x", 443), ("h:x".to_owned(), 443));
+    }
+
+    /// Verifies: REQ-CONFIG-727. Technique: partition, an address with a
+    /// user and a password, with a query, and one the reader refuses.
+    /// Oracle: atomos-uri's shown form, which a derived `Debug` of a block
+    /// that holds the field prints as well.
+    #[test]
+    fn a_url_is_debugged_as_it_is_shown() {
+        for text in [
+            "https://ship:s3cret@example.com/",
+            "https://example.com/?token=s3cret",
+            "https://ship:s3cret#PW@example.com/",
+        ] {
+            let url = Url::read(text);
+            assert_eq!(format!("{url:?}"), url.to_string(), "{text}");
+            assert!(!format!("{url:?}").contains("s3cret"), "{text}");
+        }
     }
 }

@@ -442,7 +442,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             Check::Page(PageFrom {
                 network: from(test)?,
                 on: test.asked_at()?.value.clone(),
-                url: url.value.clone(),
+                url: url.value.as_written().to_owned(),
                 method: test.method_or_default().to_owned(),
                 body: test.body.as_ref().map(|body| Body {
                     from: body.value.clone(),

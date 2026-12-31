@@ -15,7 +15,7 @@ use std::path::Path;
 use atomos_uri::file::{self, Host};
 use atomos_uri::form::{self, Field, Limits};
 use atomos_uri::percent::{self, Bare};
-use atomos_uri::{Authority, Parameters, Query, Reference};
+use atomos_uri::{Authority, Parameters, Query, Reference, Written};
 use proptest::prelude::*;
 
 /// A segment of a path, of the characters a path's segment takes and
@@ -267,6 +267,27 @@ proptest! {
         prop_assert_eq!(shown, format!("https://h{path}"));
     }
 
+    /// Verifies: REQ-FORMAT-290. Technique: property, addresses with a
+    /// user and a password drawn of RFC 3986's general delimiters and of
+    /// digits alone, a token in the query and a fragment, read or refused
+    /// as the delimiters fall. Oracle: relation, the shown form against
+    /// the parts: no three characters of a secret in it, and not even the
+    /// scheme named, as the text holds an `@`.
+    #[test]
+    fn a_written_address_shows_no_three_characters_of_its_secrets(
+        (user, password, token, fragment, path) in secrets(),
+    ) {
+        let text = format!(
+            "https://{user}:{password}@telemetry.example.com:4318{path}?token={token}#{fragment}"
+        );
+        let shown = Written::read(text.as_str()).to_string();
+        for secret in [&user, &password, &token, &fragment] {
+            prop_assert!(three_of(secret).all(|three| !shown.contains(three)), "{text:?}: {shown:?}");
+        }
+        prop_assert!(!shown.contains("https"), "{text:?}: {shown:?}");
+        prop_assert_eq!(format!("{:?}", Written::read(text.as_str())), shown);
+    }
+
     // Requirement: any names and values written as a query read back as
     // themselves. Technique: property, any text. Oracle: relation, the
     // round trip.
@@ -480,4 +501,25 @@ proptest! {
             }
         }
     }
+}
+
+/// A user, a password, a token and a fragment, each of RFC 3986's general
+/// delimiters and capital letters, or of digits alone, and a path. No three
+/// characters of them are words of the shown form, which writes in small
+/// letters, and its numbers -- 65535, a byte's place below 777 -- hold no
+/// three of the digits 7, 8 and 9 in a row, of which the digits are drawn.
+fn secrets() -> impl Strategy<Value = (String, String, String, String, String)> {
+    let secret = || prop_oneof!["[A-Z:/?#\\[\\]@]{3,12}", "[7-9]{3,8}"];
+    (
+        secret(),
+        secret(),
+        "[A-Z7-9]{3,12}",
+        "[A-Z7-9]{3,12}",
+        "(/[a-z]{1,4}){0,2}",
+    )
+}
+
+/// Every three characters in a row of `secret`.
+fn three_of(secret: &str) -> impl Iterator<Item = &str> {
+    (0..secret.len().saturating_sub(2)).map(move |at| &secret[at..at + 3])
 }

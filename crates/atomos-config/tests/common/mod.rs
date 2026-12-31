@@ -9,6 +9,7 @@
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
+pub(crate) mod addresses;
 pub(crate) mod administrators;
 pub(crate) mod claims;
 pub(crate) mod fields;

@@ -1,0 +1,12 @@
+Validate ./gw01.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[value-refused]: dyndns.address_from: not a URL the address can be asked of
+  --> ./gw01.atomos.yaml:23:17
+   |
+23 |   address_from: **********************************************
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = expected: https://, a host and a path: https://checkip.example.net
+   = found:    an address with a user and a password before its host (not shown)
+   = help: HTTPS, so that nobody between can tell the machine another address
+error: refused: 1 refusal above

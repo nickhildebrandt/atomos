@@ -4,8 +4,10 @@
 //! program it runs.
 
 use atomos_config::error::Error;
+use atomos_config::schema::registry::File;
 
 use super::expect_unreadable;
+use crate::common::addresses::url_paths_of;
 use crate::common::projects::alone;
 use crate::common::refusals::expect_invalid;
 
@@ -17,6 +19,10 @@ fn showing(url: &str) -> String {
 
 #[test]
 fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
+    // The page's field, as the registry finds it: the kiosk's one URL.
+    let [page] = url_paths_of(File::Image, "Kiosk", false)
+        .try_into()
+        .expect("the kiosk's one URL field");
     for url in [
         "https://intranet.example.com/lobby",
         "http://10.0.2.2:8080/page.html?screen=1#top",
@@ -36,14 +42,48 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         ("'https://intranet.example.com:443:80/'", "not a port"),
         ("'https://intranet.example.com:65536/'", "not a port"),
         ("'https://intranet.example.com:0/'", "not a port"),
-        ("'https://example.com/a b'", "' ' is not a character"),
-        ("'https://example.com/caf\u{e9}'", "is not a character"),
-        ("'https://example.com/\"x\"'", "is not a character"),
-        ("'https://[fd00::2/lobby'", "no closing `]`"),
     ] {
         let invalid = expect_invalid(&showing(url));
-        assert_eq!(invalid.field, "kiosk.url");
+        assert_eq!(invalid.field, page);
         assert!(invalid.problem.contains(why), "{url}: {}", invalid.problem);
+    }
+    // What the one reader refuses: the problem in the field's words, and
+    // `found:` the fault at its byte, quoting no text of the address.
+    for (url, why, found) in [
+        (
+            "'https://example.com/a b'",
+            "a character an address does not hold as it is",
+            "the path holds the byte 0x20, a byte it does not take, at byte 21",
+        ),
+        (
+            "'https://example.com/caf\u{e9}'",
+            "a character an address does not hold as it is",
+            "the path holds the byte 0xC3, a byte it does not take, at byte 23",
+        ),
+        (
+            "'https://example.com/\"x\"'",
+            "a character an address does not hold as it is",
+            "the path holds `\"`, a byte it does not take, at byte 20",
+        ),
+        (
+            "'https://[fd00::2/lobby'",
+            "not an address as RFC 3986 writes one",
+            "the IPv6 literal has no closing `]`, at byte 16",
+        ),
+        (
+            "'https://kiosk:s3cret#pw@intranet.example.com/lobby'",
+            "not a port",
+            "the port is no number from 0 to 65535, at byte 14 (the address holds an `@` after \
+             it)",
+        ),
+    ] {
+        let invalid = expect_invalid(&showing(url));
+        assert_eq!(invalid.field, page);
+        assert_eq!(
+            (invalid.problem.as_str(), invalid.found.as_str()),
+            (why, found),
+            "{url}"
+        );
     }
 }
 
@@ -66,59 +106,47 @@ fn a_kiosk_s_address_holds_no_user_name_or_password() {
         (
             "https://olaf@h/",
             written,
-            "a user name before its host (not shown)",
+            Some("a user name before its host (not shown)"),
         ),
         // An empty password is none.
         (
             "'https://olaf:@h/'",
             written,
-            "a user name before its host (not shown)",
+            Some("a user name before its host (not shown)"),
         ),
         (
             "'https://olaf:Wq7xZ@h/'",
             written,
-            "a user name and a password before its host (not shown)",
+            Some("a user name and a password before its host (not shown)"),
         ),
         (
             "'https://:Wq7xZ@h/'",
             written,
-            "a password before its host (not shown)",
+            Some("a user name left empty and a password before its host (not shown)"),
         ),
         (
             "https://@h/",
             nothing,
-            "an `@` and no user name or password before it",
+            Some("an `@` and no user name or password before it"),
         ),
         (
             "'https://:@h/'",
             nothing,
-            "an `@` and no user name or password before it",
+            Some("an `@` and no user name or password before it"),
         ),
         // What the reader refuses in it -- a byte, an escape -- is said as
         // a user name or a password all the same.
-        (
-            "'https://olaf:Wq7 xZ@h/'",
-            written,
-            "a user name or a password before its host (not shown)",
-        ),
+        ("'https://olaf:Wq7 xZ@h/'", written, None),
         // A password holding an `@`: the user information ends at the
         // last one, as a browser ends it.
-        (
-            "'https://olaf:Wq7@xZ@h/'",
-            written,
-            "a user name or a password before its host (not shown)",
-        ),
-        (
-            "'https://olaf:Wq7xZ%zz@h/'",
-            written,
-            "a user name or a password before its host (not shown)",
-        ),
+        ("'https://olaf:Wq7@xZ@h/'", written, None),
+        ("'https://olaf:Wq7xZ%zz@h/'", written, None),
         // A port 0 the reader takes and the check refuses after it: the
         // user information is said first.
         (
             "'https://olaf:Wq7xZ@h:0/'",
             written,
-            "a user name and a password before its host (not shown)",
+            Some("a user name and a password before its host (not shown)"),
         ),
     ] {
         let source = showing(url);
@@ -136,7 +164,13 @@ fn a_kiosk_s_address_holds_no_user_name_or_password() {
             "{url}"
         );
         assert_eq!(invalid.problem, problem, "{url}");
-        assert_eq!(invalid.found, format!("an address with {found}"), "{url}");
+        // What the reader refuses in the user information is said as
+        // atomos-uri says a refusal, by its part and byte alone.
+        let found = found.map_or_else(
+            || atomos_uri::Written::read(url.trim_matches('\'')).to_string(),
+            |found| format!("an address with {found}"),
+        );
+        assert_eq!(invalid.found, found, "{url}");
         assert!(
             invalid
                 .remedy
@@ -193,11 +227,15 @@ fn the_entry_that_says_most_about_an_address_decides_it_and_a_tie_denies() {
         ("intranet.example.com/lobby", false),
         ("https://kiosk@intranet.example.com/lobby", false),
     ] {
-        assert_eq!(listed.allows(address), allowed, "{address}");
+        assert_eq!(
+            listed.allows(&atomos_uri::Written::read(address)),
+            allowed,
+            "{address}"
+        );
     }
     // Two entries that say as much: denied.
     let tied = rules("  allow: [https://tie.example.com]\n  deny: [https://tie.example.com/]\n");
-    assert!(!tied.allows("https://tie.example.com/page"));
+    assert!(!tied.allows(&atomos_uri::Written::read("https://tie.example.com/page")));
 }
 
 #[test]

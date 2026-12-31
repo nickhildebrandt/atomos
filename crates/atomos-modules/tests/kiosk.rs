@@ -942,6 +942,7 @@ fn chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else() {
     // an `https` address reaches the loopback's plain server and fails on
     // its handshake, which is past every check of the policy -- and a
     // redirect blocked where it leads somewhere denied.
+    use atomos_config::schema::address::Url;
     use atomos_config::schema::kiosk::Rules;
     let port = served();
     for rest in [
@@ -985,10 +986,11 @@ fn chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else() {
         assert_eq!(said.len(), addresses.len(), "{said:?}");
         for (address, what) in addresses.iter().zip(&said) {
             // Through a redirect, both ends.
-            let allowed = rules.allows(address)
+            let allows = |text: &str| rules.allows(&Url::read(text));
+            let allowed = allows(address)
                 && address
                     .split_once("/redirect?to=")
-                    .is_none_or(|(_, to)| rules.allows(to));
+                    .is_none_or(|(_, to)| allows(to));
             let reached = matches!(what.as_str(), "loaded" | "ERR_SSL_PROTOCOL_ERROR");
             assert!(
                 what == "blocked" || reached,
