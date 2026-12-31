@@ -10,10 +10,13 @@
 //! whose names are normalised refuses and costs, and what a process
 //! without privileges reads through `/dev/zfs`.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use atomos_qemu::machine::{Bus, Disk};
+use atomos_qemu::monitor::Failing;
 use atomos_testkit::qemu::{beside, plain, serial_number};
+use atomos_testkit::timeout::Timeout;
 
 use super::booted::{reported, tail};
 use super::login::logged_in_as;
@@ -392,71 +395,789 @@ pub(crate) fn pool_states_measured(at: &Path) {
     drop(machine);
 }
 
-/// The serial of the disk [`data_pool_failing_writes_measured`] makes its
+/// The serial of the disk [`failing_beneath_a_pool_of_data`] makes its
 /// pool of data on.
 const DATA_SERIAL: &str = "ATOMOS-FM-DATA";
 
-/// Root's script that makes a pool of data on the disk of [`DATA_SERIAL`],
-/// `failmode=wait`, a writer of 64 MiB at a time on it, and every write to
-/// its member failed by `zinject`, a unit of systemd's timer clearing the
-/// fault and the pool 240 seconds on. A sampler, a unit of its own, says
-/// every five seconds for five minutes what holds the machine's memory --
-/// `/proc/meminfo`'s figures, the ARC's size and dirty data, the three
-/// largest caches of the kernel's slab and of OpenZFS's own -- and the
-/// pool's state, each line to the console as well (`/dev/kmsg`), so that
-/// what is said outlives a machine that ends; ten seconds into the
-/// fault, the allocations of 64, 96 and 128 bytes from the kernel's
-/// caches -- OpenZFS's own among them -- for two seconds, counted by their
-/// callers' stacks in the kernel's own histogram (its event trigger), the
-/// most frequent first; OpenZFS's fault-management counters each sample,
-/// and the tunables that bound its queue of events, read before the fault.
-/// Ends at once.
-const DATA_FAILING: &str = "set -u
+/// Root's script that makes a pool of data, `atomos-measured-data`, on
+/// the disk of [`DATA_SERIAL`], `failmode=wait`, and starts a writer of 64
+/// MiB at a time on it, each written with `fsync`, over and over; and a
+/// sampler, a unit of its own, that says every five seconds, until it is
+/// stopped, what holds the machine's memory -- `/proc/meminfo`'s figures,
+/// the ARC's size and dirty data, the three largest caches of the
+/// kernel's slab and of OpenZFS's own, OpenZFS's fault-management
+/// counters, the tasks the machine has -- and the pool's last transaction
+/// group and its state, to the console (`/dev/kmsg`), so that what is said
+/// outlives a machine that ends. Says the machine's boot and its memory,
+/// and OpenZFS's tunables of its queue of events. Ends five seconds after
+/// the writer began.
+const DATA_FAILING: &str = r#"set -u
 echo on > /proc/sys/kernel/printk_devkmsg
 pool=atomos-measured-data
 at=/run/$pool
 zpool create -o failmode=wait -O mountpoint=$at $pool /dev/disk/by-id/virtio-ATOMOS-FM-DATA || exit 1
 cat > /run/atomos-measured-sample <<'SAMPLE'
-for i in $(seq 60); do
-  memory=$(awk '/^(MemAvailable|Dirty|Writeback|Slab|SUnreclaim|AnonPages|Percpu):/ {printf \"%s %s \", $1, $2}' /proc/meminfo)
-  arc=$(awk '$1 == \"size\" || $1 == \"anon_size\" || $1 == \"memory_free_bytes\" {printf \"%s %s \", $1, $3}' /proc/spl/kstat/zfs/arcstats)
-  slab=$(awk 'NR > 2 {print $1, $3 * $4}' /proc/slabinfo | sort -k2 -n -r | head -n 3 | tr '\\n' ' ')
-  spl=$(awk 'NR > 2 {print $1, $3}' /proc/spl/kmem/slab | sort -k2 -n -r | head -n 3 | tr '\\n' ' ')
-  fm=$(awk 'NR > 2 {printf \"%s %s \", $1, $3}' /proc/spl/kstat/zfs/fm)
-  line=\"atomos-measured sample $i $(date +%s) $memory arc $arc slab $slab spl $spl fm $fm pool $(zpool list -H -o health atomos-measured-data)\"
-  echo \"$line\"
-  echo \"$line\" > /dev/kmsg
-  if [ \"$i\" = 1 ]; then
-    echo \"atomos-measured tunables $(cd /sys/module/zfs/parameters && grep . zfs_zevent_len_max zfs_zevent_retain_max zfs_zevent_retain_expire_secs | tr '\\n' ' ')\" > /dev/kmsg
-  fi
-  if [ \"$i\" = 3 ]; then
-    t=/sys/kernel/tracing
-    [ -d $t/events ] || mount -t tracefs tracefs $t
-    echo 64 > $t/buffer_size_kb
-    k=$t/events/kmem/kmem_cache_alloc
-    echo 'hist:keys=common_stacktrace:vals=hitcount:sort=hitcount.descending:size=512 if bytes_alloc == 64 || bytes_alloc == 96 || bytes_alloc == 128' > $k/trigger
-    echo 1 > $k/enable; sleep 2; echo 0 > $k/enable
-    grep -v '^#' $k/hist | head -n 240 | while IFS= read -r said; do
-      echo \"atomos-measured cached $said\" > /dev/kmsg
-    done
-  fi
+i=0
+while :; do
+  i=$((i+1))
+  memory=$(awk '/^(MemAvailable|Dirty|Writeback|Slab|SUnreclaim|AnonPages|Percpu):/ {printf "%s %s ", $1, $2}' /proc/meminfo)
+  arc=$(awk '$1 == "size" || $1 == "anon_size" {printf "%s %s ", $1, $3}' /proc/spl/kstat/zfs/arcstats)
+  slab=$(awk 'NR > 2 {print $1, $3 * $4}' /proc/slabinfo | sort -k2 -n -r | head -n 3 | tr '\n' ' ')
+  spl=$(awk 'NR > 2 {print $1, $3}' /proc/spl/kmem/slab | sort -k2 -n -r | head -n 3 | tr '\n' ' ')
+  fm=$(awk 'NR > 2 {printf "%s %s ", $1, $3}' /proc/spl/kstat/zfs/fm)
+  echo "atomos-measured sample $i $(date +%s) $memory arc $arc slab $slab spl $spl fm $fm tasks $(cut -d ' ' -f 4 /proc/loadavg) txg $(tail -n 1 /proc/spl/kstat/zfs/atomos-measured-data/txgs | cut -d ' ' -f 1) pool $(timeout -k 1 5 zpool list -H -o health atomos-measured-data)" > /dev/kmsg
   sleep 5
 done
 SAMPLE
 systemd-run -q --unit=atomos-measured-sampler sh /run/atomos-measured-sample
-systemd-run -q --on-active=240 --unit=atomos-measured-cleared sh -c 'zinject -c all; zpool clear atomos-measured-data'
-systemd-run -q --unit=atomos-measured-writer sh -c \"while dd if=/dev/urandom of=$at/f bs=1M count=64 conv=fsync status=none; do :; done; echo writer ended \\$?\"
+systemd-run -q --unit=atomos-measured-writer sh -c "while dd if=/dev/urandom of=$at/f bs=1M count=64 conv=fsync status=none; do :; done; echo writer ended \$?"
 sleep 5
-zinject -d /dev/disk/by-id/virtio-ATOMOS-FM-DATA-part1 -e io -T write -f 100 $pool
-echo \"MEASURED data injected at $(date +%s)\"
-";
+echo "MEASURED data boot $(cat /proc/sys/kernel/random/boot_id)"
+echo "MEASURED data memory $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) kB"
+echo "MEASURED data tunables $(cd /sys/module/zfs/parameters && grep . zfs_zevent_len_max zfs_zevent_retain_max zfs_zevent_retain_expire_secs | tr '\n' ' ')"
+"#;
+
+/// Root's script that counts, for two seconds, the allocations of 64,
+/// 96 and 128 bytes from the kernel's caches and from `kmalloc` -- where
+/// [`DATA_FAILING`]'s growth was, OpenZFS's own caches merged into them --
+/// by their callers' stacks, and the frees of each, each free matched to
+/// its allocation by its address and counted by the allocation's stack:
+/// the kernel's histograms with a variable kept per address and a
+/// synthetic event of the stack it held (Documentation/trace/histogram.rst,
+/// "stacktrace" variables, Linux 6.5 and later). Each histogram counts
+/// from its attaching -- whether its event is enabled or not -- for two
+/// seconds and while it is read, and the script's own allocations, the
+/// tracer's maps among them, are left out. (Attached paused and counted
+/// between `cont` and `pause`, they counted next to nothing and could not
+/// be taken away after: measurement 0529.) Says each histogram's hits, entries and drops -- a map of
+/// addresses full (131,072) drops what it cannot hold, said as `Dropped`
+/// -- and the forty stacks most allocated, each with its allocations and
+/// its frees, `HELD` before each: what was allocated and not freed within
+/// the two seconds is what grows. Every trigger taken away after, in the
+/// reverse order, each free's before the allocation's whose variable it
+/// reads.
+const PINNED: &str = r#"set -u
+t=/sys/kernel/tracing
+[ -d $t/events ] || mount -t tracefs tracefs $t
+cd $t
+echo 's:atomos_freed unsigned long[] stack' >> dynamic_events
+sizes="(bytes_alloc == 64 || bytes_alloc == 96 || bytes_alloc == 128) && common_pid != $$"
+triggers() {
+  for pair in kmem_cache_alloc:kmem_cache_free kmalloc:kfree; do
+    a=${pair%%:*}; f=${pair##*:}
+    printf '%s\n' "events/kmem/$a/trigger;hist:keys=ptr:st=common_stacktrace:size=131072$1 if $sizes" \
+      "events/kmem/$a/trigger;hist:keys=common_stacktrace:vals=hitcount:sort=hitcount.descending:size=4096$1 if $sizes" \
+      "events/kmem/$f/trigger;hist:keys=ptr:s=\$st:size=131072$1:onmatch(kmem.$a).trace(atomos_freed,\$s)"
+  done
+  printf '%s\n' "events/synthetic/atomos_freed/trigger;hist:keys=stack.stacktrace:vals=hitcount:sort=hitcount.descending:size=4096$1"
+}
+told() { while IFS=';' read -r file spec; do echo "$1$spec" >> "$file"; done; }
+triggers '' | told ''
+sleep 2
+flat() { awk '/^\{/ {k=""; on=1; next} on && /^\}/ {sub(/.*hitcount: */, ""); print $1 "\t" k; on=0; next} on {gsub(/^[ \t]+|[ \t]+$/, ""); sub(/\+0x[0-9a-f]+\/0x[0-9a-f]+/, ""); k = k (k == "" ? "" : "<") $0}' "$@"; }
+flat events/kmem/kmem_cache_alloc/hist events/kmem/kmalloc/hist > /run/atomos-measured-allocated
+flat events/synthetic/atomos_freed/hist > /run/atomos-measured-freed
+grep -h -E 'Hits|Entries|Dropped' events/kmem/*/hist events/synthetic/atomos_freed/hist | sed 's/^/MEASURED pinned counts /'
+awk -F '\t' 'NR == FNR {freed[$2] += $1; next} {allocated[$2] += $1} END {for (k in allocated) printf "%d\t%d\t%s\n", allocated[k], (k in freed ? freed[k] : 0), k}' /run/atomos-measured-freed /run/atomos-measured-allocated | sort -n -r | head -n 40 | sed 's/^/MEASURED pinned HELD /'
+triggers '' | tac | told '!'
+echo '-:atomos_freed' >> dynamic_events
+rm /run/atomos-measured-allocated /run/atomos-measured-freed
+"#;
+
+/// Root's script, once the disk is given back: the pool cleared, as an
+/// administrator clears it, in a unit of its own -- a call into a
+/// suspended pool may never end -- waited for until the unit ends, its
+/// output piped back, a minute at most; the pool's resilver, which the
+/// clearing starts, waited for by OpenZFS's own `zpool wait`, a minute at
+/// most; a scrub of every block, waited for by `zpool scrub -w`, two
+/// minutes at most; then what the pool and the writer said. The clearing
+/// starts its resilver later, on a thread of OpenZFS's, so the wait may
+/// find none and the scrub be refused, the resilver running, or give way
+/// to it (measurement 0529): then the resilver, begun by then, is waited for and
+/// the scrub asked once more.
+const GIVEN_BACK: &str = "timeout -k 1 60 systemd-run -q --wait --pipe \
+     --unit=atomos-measured-cleared-$(date +%s) \
+     sh -c 'zpool clear atomos-measured-data; echo clear ended $?' | sed 's/^/MEASURED data cleared /'; \
+     for attempt in 1 2; do \
+     timeout -k 1 60 zpool wait -t resilver atomos-measured-data; \
+     timeout -k 1 120 zpool scrub -w atomos-measured-data \
+     && zpool status atomos-measured-data | grep -q 'scan: scrub repaired' && break; \
+     done; \
+     zpool status atomos-measured-data | sed 's/^/MEASURED data pool /'; \
+     journalctl -q -o cat -u atomos-measured-writer.service | tail -n 4 | sed 's/^/MEASURED data writer /'";
+
+/// How long, in seconds, each round of [`failing_beneath_a_pool_of_data`]
+/// holds the disk's writes failing: four minutes, in which the growth
+/// measured with OpenZFS's own injector filled two gigabytes in four runs
+/// of five (measurement 0529).
+const FAILING_SECONDS: u64 = 240;
+
+/// The rounds of [`failing_beneath_a_pool_of_data`] that the claim and the
+/// measurement ask, in turn: every write failing; about one in three; and
+/// a disk gone bad at fixed places ([`BAD_SECTORS`]), whose probe passes.
+const ROUNDS: [Failing; 3] = [Failing::Every, Failing::OneIn(3), BAD_SECTORS];
+
+/// The bad places of the pool of data's disk in the third of [`ROUNDS`]:
+/// 64 sectors 15 MiB apart from 16 MiB on, up to 961 MiB -- within the
+/// room the pool has on its disk of [`MODE_DISK_BYTES`], past its two front
+/// labels and its boot block (the first 4 MiB of the partition OpenZFS
+/// lays from 1 MiB on) and short of its two back labels (the last 512 KiB
+/// of that partition, which ends before the 8 MiB OpenZFS keeps at the
+/// disk's end) -- so that OpenZFS's probe, which writes to its labels
+/// alone, passes, and every 64 MiB the writer's blocks are laid on crosses
+/// some four of them.
+const BAD_SECTORS: Failing = Failing::Sectors {
+    first: 16 * 2048,
+    apart: 15 * 2048,
+    count: 64,
+};
+
+/// How long, in seconds, [`failing_beneath_a_pool_of_data`] samples after
+/// the last round: what the machine holds once its disk is whole again.
+const SETTLED_SECONDS: u64 = 90;
+
+/// Root's script that starts a timer of the machine's own: `seconds` on,
+/// the console says `atomos-measured <what> over <seconds since the
+/// epoch>`, the event the test waits for -- its unit described apart, so
+/// that the journal's line of its start, on the console as well, never
+/// says it. Says when it was started.
+fn machine_timer(what: &str, seconds: u64) -> String {
+    format!(
+        "systemd-run -q --on-active={seconds} --unit=atomos-measured-{what} \
+         --description=atomos-measured-{what} sh -c 'echo \"atomos-measured {what} over $(date +%s)\" > /dev/kmsg'; date +%s"
+    )
+}
+
+/// One sample of [`DATA_FAILING`]'s sampler, read from the console.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Sample {
+    /// When, in seconds since the epoch on the machine's clock.
+    pub(crate) at: u64,
+    /// `/proc/meminfo`'s `MemAvailable`, in KiB.
+    pub(crate) available: u64,
+    /// `/proc/meminfo`'s `SUnreclaim`, in KiB.
+    pub(crate) unreclaimable: u64,
+    /// The pool's last transaction group, where it was read.
+    pub(crate) txg: Option<u64>,
+    /// The pool's health, as `zpool list` says it -- its capitals alone, as
+    /// another line of the console may follow it on the same line -- or
+    /// nothing, where `zpool list` said nothing within its bound.
+    pub(crate) pool: String,
+}
+
+/// The samples the console `console` holds, in the order said: each line
+/// `atomos-measured sample <n> <seconds> ... MemAvailable: <KiB> ...
+/// SUnreclaim: <KiB> ... txg <n> pool <health>`; a line cut short before
+/// its memory is passed over.
+pub(crate) fn memory_samples(console: &str) -> Vec<Sample> {
+    console
+        .lines()
+        .filter_map(|line| {
+            let (_, said) = line.split_once("atomos-measured sample ")?;
+            let words: Vec<&str> = said.split_whitespace().collect();
+            let after = |name: &str| {
+                words
+                    .iter()
+                    .position(|word| *word == name)
+                    .and_then(|at| words.get(at + 1))
+            };
+            Some(Sample {
+                at: words.get(1)?.parse().ok()?,
+                available: after("MemAvailable:")?.parse().ok()?,
+                unreclaimable: after("SUnreclaim:")?.parse().ok()?,
+                txg: after("txg").and_then(|txg| txg.parse().ok()),
+                pool: after("pool").map_or_default(|health| {
+                    health
+                        .chars()
+                        .take_while(char::is_ascii_uppercase)
+                        .collect()
+                }),
+            })
+        })
+        .collect()
+}
+
+/// What [`failing_beneath_a_pool_of_data`] saw.
+#[derive(Debug)]
+pub(crate) struct Failed {
+    /// The machine's boot as it began, and as it ended.
+    pub(crate) boots: (String, String),
+    /// Its memory, `MemTotal`, in KiB.
+    pub(crate) memory: u64,
+    /// Each round's moments on the machine's clock, in seconds since the
+    /// epoch: its timer started, just before its writes failed, and its
+    /// end, just before the disk was given back.
+    pub(crate) rounds: Vec<(u64, u64)>,
+    /// What [`GIVEN_BACK`] said after each round.
+    pub(crate) cleared: Vec<String>,
+    /// What its console said, plain.
+    pub(crate) console: String,
+    /// What root's scripts said, each in turn.
+    pub(crate) said: Vec<String>,
+}
+
+/// The seconds since the epoch at the start of `said`, before whatever
+/// else the console set on the same line.
+fn leading_seconds(said: &str) -> Option<u64> {
+    let digits = said.trim_start();
+    let end = digits
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(digits.len());
+    digits.get(..end)?.parse().ok()
+}
+
+/// The first line of root's script `script` on the machine through `port`,
+/// as seconds since the epoch.
+fn said_seconds(port: u16, root: &Path, script: &str) -> u64 {
+    let said = as_root(port, root, script);
+    said.lines()
+        .find_map(|line| line.trim().parse().ok())
+        .unwrap_or_else(|| panic!("no moment was said:\n{said}"))
+}
+
+/// The pooled machine built in `at`, a disk of [`MODE_DISK_BYTES`] beside
+/// its own and a pool of data on it ([`DATA_FAILING`]), under a writer;
+/// then, for each of `rounds`, the disk's writes failing as it says, from
+/// outside the machine -- QEMU's `blkdebug` beneath the disk, nothing in
+/// the machine injected -- for [`FAILING_SECONDS`] on the machine's own
+/// timer, [`PINNED`] run ten seconds in where `pinned`, and the disk given
+/// back and the pool cleared ([`GIVEN_BACK`]); sampled [`SETTLED_SECONDS`]
+/// after the last. What was seen, the machine stopped.
+///
+/// # Panics
+///
+/// Where the machine does not boot, root's first script does not run or
+/// says no boot or memory, QEMU does not take the act, a timer's end is
+/// not said with its moment within [`Timeout::Scenario`], or root cannot
+/// log in to clear the pool or at the end.
+pub(crate) fn failing_beneath_a_pool_of_data(
+    at: &Path,
+    rounds: &[Failing],
+    pinned: bool,
+) -> Failed {
+    let file = at.join("measured-data.img");
+    std::fs::File::create(&file)
+        .and_then(|made| made.set_len(MODE_DISK_BYTES))
+        .unwrap_or_else(|why| panic!("{}: {why}", file.display()));
+    let disk = Disk {
+        serial: Some(serial_number(DATA_SERIAL)),
+        ..beside(&file, Bus::Virtio, 0)
+    };
+    let (machine, port, root, _) = started_on_its_pool_beside(at, None, &[disk]);
+    // The machine's own disk is its first; the pool's beside it, its second.
+    let member = 1;
+    let begun = as_root(port, &root, DATA_FAILING);
+    let said_after = |what: &str| {
+        begun
+            .lines()
+            .find_map(|line| line.strip_prefix(what))
+            .map_or_else(|| panic!("{what} was not said:\n{begun}"), str::to_owned)
+    };
+    let boot = said_after("MEASURED data boot ");
+    let memory: u64 = said_after("MEASURED data memory ")
+        .trim_end_matches(" kB")
+        .parse()
+        .unwrap_or_else(|why| panic!("the machine's memory: {why}\n{begun}"));
+    let patience = Timeout::Scenario.duration();
+    let mut said = vec![begun.clone()];
+    let mut moments = Vec::new();
+    let mut cleared = Vec::new();
+    for (round, failing) in rounds.iter().enumerate() {
+        let what = format!("round-{round}");
+        let from = said_seconds(port, &root, &machine_timer(&what, FAILING_SECONDS));
+        machine
+            .writes_failing(member, Some(*failing))
+            .unwrap_or_else(|why| panic!("the disk's writes failing: {why}"));
+        if pinned {
+            said.push(logged_in_as("root", port, &root, &format!("sleep 10; {PINNED}")).1);
+        }
+        let over = format!("atomos-measured {what} over ");
+        let ended = machine.until(&[&over], patience).plain();
+        let to = ended
+            .console()
+            .lines()
+            .find_map(|line| line.split_once(&over))
+            .and_then(|(_, moment)| leading_seconds(moment))
+            .unwrap_or_else(|| panic!("{over} said no moment:\n{}", ended.console()));
+        machine
+            .writes_failing(member, None)
+            .unwrap_or_else(|why| panic!("the disk given back: {why}"));
+        cleared.push(as_root(port, &root, GIVEN_BACK));
+        moments.push((from, to));
+    }
+    said_seconds(port, &root, &machine_timer("settled", SETTLED_SECONDS));
+    drop(machine.until(&["atomos-measured settled over "], patience));
+    let ended = as_root(
+        port,
+        &root,
+        "systemctl stop atomos-measured-sampler.service atomos-measured-writer.service; \
+         cat /proc/sys/kernel/random/boot_id",
+    );
+    let last = ended.lines().next().unwrap_or_default().trim().to_owned();
+    said.push(ended);
+    let console = plain(&machine.said());
+    drop(machine);
+    Failed {
+        boots: (boot, last),
+        memory,
+        rounds: moments,
+        cleared,
+        console,
+        said,
+    }
+}
+
+/// The least share of its memory a machine keeps available while a
+/// disk of its pool fails its writes: a quarter of `MemTotal`. Before the
+/// fault the pooled machine has some four fifths of it available; the
+/// growth measured with OpenZFS's own injector, 5 to 17 MB a second, took
+/// a machine of 2 GiB below a quarter within two minutes (measurement
+/// 0529).
+const AVAILABLE_FLOOR_PER_TOTAL: u64 = 4;
+
+/// What the kernel's unreclaimable slab may hold more, in KiB, once the
+/// disk is given back and the pool cleared, than before its writes
+/// failed: 64 MiB, less than a twentieth of what the growth measured with
+/// OpenZFS's own injector held after the fault cleared (1.45 GB,
+/// measurement 0529).
+const UNRECLAIMABLE_KEPT_KIB: u64 = 64 * 1024;
+
+/// The longest a machine of [`failing_beneath_a_pool_of_data`] may go
+/// unsampled while its disk fails, in seconds: three of the sampler's
+/// rounds of five seconds, each with `zpool list` bounded at six.
+const SAMPLED_WITHIN: u64 = 33;
+
+/// Whether `sampled` holds a sample after `last` and one at most
+/// [`SAMPLED_WITHIN`] after `first`, before `last` and after each other
+/// from `first` to `last`.
+fn sampled_throughout(sampled: &[Sample], (first, last): (u64, u64)) -> bool {
+    let within: Vec<u64> = sampled
+        .iter()
+        .map(|sample| sample.at)
+        .filter(|moment| (first..=last).contains(moment))
+        .collect();
+    sampled.iter().any(|sample| sample.at > last)
+        && within.windows(2).all(|pair| {
+            pair.first()
+                .zip(pair.last())
+                .is_some_and(|(earlier, later)| apart_within(*earlier, *later))
+        })
+        && within.first().is_some_and(|at| apart_within(first, *at))
+        && within.last().is_some_and(|at| apart_within(*at, last))
+}
+
+/// Whether `later` is at most [`SAMPLED_WITHIN`] after `earlier`: not where
+/// it is before it, the machine's clock set back between two lines.
+fn apart_within(earlier: u64, later: u64) -> bool {
+    later
+        .checked_sub(earlier)
+        .is_some_and(|apart| apart <= SAMPLED_WITHIN)
+}
+
+/// Verifies: Q-499. Technique: boundary. Oracle: specification.
+#[test]
+fn a_machine_sampled_throughout_has_no_gap_too_long_and_no_clock_set_back() {
+    // Samples at most SAMPLED_WITHIN apart from the round's start to its
+    // end, and one after it; a clock set back between two samples is no
+    // sampling throughout, said as such, not an overflow. The inputs: each
+    // gap at 33 s and 34 s, no sample after, a step back. Decided by: the
+    // rule, by hand.
+    let at = |at| Sample {
+        at,
+        available: 1,
+        unreclaimable: 1,
+        txg: None,
+        pool: String::new(),
+    };
+    let sampled = |moments: &[u64]| moments.iter().copied().map(at).collect::<Vec<_>>();
+    assert!(sampled_throughout(
+        &sampled(&[100, 133, 166, 199, 200]),
+        (100, 199)
+    ));
+    assert!(sampled_throughout(
+        &sampled(&[133, 166, 199, 200]),
+        (100, 199)
+    ));
+    assert!(!sampled_throughout(
+        &sampled(&[134, 166, 199, 200]),
+        (100, 199)
+    ));
+    assert!(!sampled_throughout(
+        &sampled(&[100, 134, 166, 199, 200]),
+        (100, 199)
+    ));
+    assert!(!sampled_throughout(
+        &sampled(&[100, 133, 165, 200]),
+        (100, 199)
+    ));
+    assert!(!sampled_throughout(
+        &sampled(&[100, 133, 166, 199]),
+        (100, 199)
+    ));
+    assert!(!sampled_throughout(
+        &sampled(&[100, 133, 120, 150, 170, 199, 200]),
+        (100, 199)
+    ));
+}
+
+/// The least times one place of the disk fails a write in the third of
+/// [`ROUNDS`] for the claim to hold its blocks written again without end:
+/// a hundred, where the measurement counted 1,874 and the claim 2,462 at
+/// one place in four minutes, and a block failed once and written
+/// elsewhere fails once.
+const SENT_AGAIN_LEAST: usize = 100;
+
+/// The most times one place of the pool of data's disk failed a write,
+/// by the kernel's line for each (`zio pool=atomos-measured-data ...
+/// error=5 type=2 offset=<place>`, OpenZFS's, which the kernel may
+/// rate-limit; `zed`'s reports of them are far fewer, 34 against 2,462
+/// in one run), in what `console` said after its line holding `from` and
+/// before its next holding `to`.
+fn most_failed_at_one_place(console: &str, from: &str, to: &str) -> usize {
+    let mut failed: BTreeMap<&str, usize> = BTreeMap::new();
+    for line in console
+        .lines()
+        .skip_while(|line| !line.contains(from))
+        .skip(1)
+        .take_while(|line| !line.contains(to))
+        .filter(|line| {
+            line.contains("zio pool=atomos-measured-data ") && line.contains(" error=5 type=2 ")
+        })
+    {
+        if let Some(place) = line
+            .split_whitespace()
+            .find_map(|word| word.strip_prefix("offset="))
+        {
+            *failed.entry(place).or_default() += 1;
+        }
+    }
+    failed.into_values().max().unwrap_or_default()
+}
+
+/// Verifies: Q-499. Technique: partition. Oracle: specification.
+#[test]
+fn the_place_failing_most_is_counted_between_its_markers_alone() {
+    // The places of the kernel's lines of failed writes between two
+    // markers counted, the most a place failed said; lines before the
+    // first marker, after the second, of another pool, of a read, or with
+    // no place pass uncounted; none is nought. The inputs: example, as the
+    // kernel says them on the console. Decided by: the lines by hand.
+    let zio = |pool: &str, kind: &str, place: &str| {
+        format!(
+            "[  562.5] zio pool={pool} vdev=/dev/disk/by-id/virtio-ATOMOS-FM-DATA-part1 \
+             error=5 type={kind} {place} size=131072 flags=3178625"
+        )
+    };
+    let data = "atomos-measured-data";
+    let console = [
+        zio(data, "2", "offset=4096"),
+        "[  576.1] atomos-measured round-1 over 1798707117".to_owned(),
+        zio(data, "2", "offset=880803840"),
+        zio(data, "2", "offset=4096"),
+        zio(data, "2", "offset=880803840"),
+        zio("elsewhere", "2", "offset=4096"),
+        zio(data, "1", "offset=4096"),
+        zio(data, "2", "offset=880803840"),
+        zio(data, "2", "size=1"),
+        "[  818.2] atomos-measured round-2 over 1798707359".to_owned(),
+        zio(data, "2", "offset=4096"),
+        zio(data, "2", "offset=4096"),
+        zio(data, "2", "offset=4096"),
+    ]
+    .join("\n");
+    let round = |from, to| most_failed_at_one_place(&console, from, to);
+    assert_eq!(round("round-1 over", "round-2 over"), 3);
+    assert_eq!(round("round-2 over", "round-3 over"), 3);
+    assert_eq!(round("round-0 over", "round-1 over"), 0);
+    assert_eq!(
+        most_failed_at_one_place("", "round-1 over", "round-2 over"),
+        0
+    );
+}
+
+/// The samples `sampled`, a line each, to be said with a claim that fails.
+fn samples_listed(sampled: &[Sample]) -> String {
+    sampled
+        .iter()
+        .map(|sample| format!("{sample:?}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Holds that the fault reached the pool in each of [`ROUNDS`], by what
+/// `failed` saw and `sampled` holds: every write failing, it was
+/// suspended; about one in three failing, it was suspended too, the probe's
+/// three writes failing together; its bad sectors failing, it was online
+/// in every sample -- never degraded nor suspended, the probe passing --
+/// and a block laid on one was written there again, at least
+/// [`SENT_AGAIN_LEAST`] times.
+///
+/// # Panics
+///
+/// Where it did not, naming what was sampled or said.
+fn reached_each_round(failed: &Failed, sampled: &[Sample]) {
+    assert_eq!(failed.rounds.len(), ROUNDS.len());
+    let within = |(from, to): (u64, u64)| move |sample: &&Sample| (from..=to).contains(&sample.at);
+    for round in failed.rounds.iter().take(2) {
+        assert!(
+            sampled
+                .iter()
+                .filter(within(*round))
+                .any(|sample| sample.pool == "SUSPENDED"),
+            "the pool was not suspended between {round:?}:\n{}",
+            samples_listed(sampled)
+        );
+    }
+    let bad_sectors: Vec<&Sample> = failed
+        .rounds
+        .last()
+        .map_or_default(|round| sampled.iter().filter(within(*round)).collect());
+    assert!(
+        !bad_sectors.is_empty() && bad_sectors.iter().all(|sample| sample.pool == "ONLINE"),
+        "the pool was not online in every sample while its disk failed at its bad sectors \
+         alone:\n{}",
+        samples_listed(sampled)
+    );
+    let sent_again = most_failed_at_one_place(
+        &failed.console,
+        "atomos-measured round-1 over",
+        "atomos-measured round-2 over",
+    );
+    assert!(
+        sent_again >= SENT_AGAIN_LEAST,
+        "no place of the disk failed a write {SENT_AGAIN_LEAST} times while it failed at its bad \
+         sectors alone, the most {sent_again}:\n{}",
+        failed.console
+    );
+}
+
+/// What a claim of three rounds saw where each reached its pool as it
+/// should: rounds of 100 s from 1000 on, two samples each -- the first two
+/// rounds `SUSPENDED`, the third `ONLINE` -- and the kernel's line of a
+/// write failed at one place [`SENT_AGAIN_LEAST`] times in the third.
+fn seen_reaching_each_round() -> (Failed, Vec<Sample>) {
+    let sample = |at, pool: &str| Sample {
+        at,
+        available: 1,
+        unreclaimable: 1,
+        txg: None,
+        pool: pool.to_owned(),
+    };
+    let failed_write = "[  562.5] zio pool=atomos-measured-data vdev=part1 error=5 type=2 \
+                        offset=880803840 size=131072";
+    let console = std::iter::once("atomos-measured round-1 over 1200")
+        .chain(std::iter::repeat_n(failed_write, SENT_AGAIN_LEAST))
+        .chain(std::iter::once("atomos-measured round-2 over 1300"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let failed = Failed {
+        boots: (String::new(), String::new()),
+        memory: 1,
+        rounds: vec![(1000, 1100), (1100, 1200), (1200, 1300)],
+        cleared: Vec::new(),
+        console,
+        said: Vec::new(),
+    };
+    let sampled = vec![
+        sample(1010, "ONLINE"),
+        sample(1050, "SUSPENDED"),
+        sample(1110, "ONLINE"),
+        sample(1150, "SUSPENDED"),
+        sample(1210, "ONLINE"),
+        sample(1250, "ONLINE"),
+    ];
+    (failed, sampled)
+}
+
+/// Verifies: Q-499. Technique: partition. Oracle: specification.
+#[test]
+fn each_round_reached_its_pool_as_it_should_holds() {
+    // The rounds as the claim's runs measured them hold: suspended, then
+    // suspended, then online in every sample with a block failing again at
+    // one place. Decided by: the rule, by hand.
+    let (failed, sampled) = seen_reaching_each_round();
+    reached_each_round(&failed, &sampled);
+}
+
+/// Verifies: Q-499. Technique: partition. Oracle: specification.
+#[test]
+#[should_panic(expected = "the pool was not suspended between (1100, 1200)")]
+fn a_share_of_failing_writes_that_only_degrades_its_pool_fails_the_claim() {
+    // About one write in three that leaves the pool degraded, not
+    // suspended -- the probe's writes no longer failing together -- is
+    // not what the pages say the claim holds.
+    let (failed, mut sampled) = seen_reaching_each_round();
+    sampled[3].pool = "DEGRADED".to_owned();
+    reached_each_round(&failed, &sampled);
+}
+
+/// Verifies: Q-499. Technique: partition. Oracle: specification.
+#[test]
+#[should_panic(expected = "the pool was not online in every sample")]
+fn bad_sectors_that_degrade_their_pool_fail_the_claim() {
+    // A pool degraded while its disk fails at its bad sectors alone is not
+    // the online pool the pages say the claim holds.
+    let (failed, mut sampled) = seen_reaching_each_round();
+    sampled[5].pool = "DEGRADED".to_owned();
+    reached_each_round(&failed, &sampled);
+}
+
+/// Verifies: Q-499. Technique: boundary. Oracle: specification.
+#[test]
+#[should_panic(expected = "the pool was not online in every sample")]
+fn a_sample_with_no_health_in_the_bad_sectors_round_fails_the_claim() {
+    // A sample whose `zpool list` said nothing within its bound is no
+    // sample of an online pool.
+    let (failed, mut sampled) = seen_reaching_each_round();
+    sampled[4].pool = String::new();
+    reached_each_round(&failed, &sampled);
+}
+
+/// Verifies: Q-499. Technique: boundary. Oracle: specification.
+#[test]
+#[should_panic(expected = "the pool was not online in every sample")]
+fn a_bad_sectors_round_with_no_sample_fails_the_claim() {
+    // A round of bad sectors that nothing sampled -- its window empty, the
+    // sampler stopped once the round before was cleared -- shows no online
+    // pool, and every sample of none is not one.
+    let (failed, mut sampled) = seen_reaching_each_round();
+    sampled.truncate(4);
+    reached_each_round(&failed, &sampled);
+}
+
+/// Holds that each time `failed`'s disk was given back, its pool was
+/// cleared, online, and a scrub found every block whole. OpenZFS logs each
+/// failed write as a data error before it sends the write again
+/// (`zio_done`), so the error log, and `zpool status -x` with it, is no
+/// measure of the data here; the scrub, which reads every block, is.
+///
+/// # Panics
+///
+/// Where it was not, naming what [`GIVEN_BACK`] said.
+fn given_back_whole(failed: &Failed) {
+    assert_eq!(failed.cleared.len(), failed.rounds.len());
+    for cleared in &failed.cleared {
+        let pool: Vec<&str> = cleared
+            .lines()
+            .filter_map(|said| said.strip_prefix("MEASURED data pool "))
+            .map(str::trim)
+            .collect();
+        assert!(
+            cleared
+                .lines()
+                .any(|said| said == "MEASURED data cleared clear ended 0"),
+            "the pool given back was not cleared:\n{cleared}"
+        );
+        assert!(
+            pool.contains(&"state: ONLINE"),
+            "the pool given back is not online:\n{cleared}"
+        );
+        assert!(
+            pool.iter()
+                .any(|said| said.starts_with("scan: scrub repaired 0B in ")
+                    && said.contains(" with 0 errors on ")),
+            "the pool given back was not scrubbed whole:\n{cleared}"
+        );
+    }
+}
+
+/// Q-499 on a pooled machine (roadmap M19.71): a disk of its pool of data
+/// that fails every write, then about one write in three, then the writes
+/// that touch its bad sectors ([`ROUNDS`]), each for four minutes, from
+/// outside the machine as hardware fails
+/// ([`failing_beneath_a_pool_of_data`]), never takes the machine down.
+/// The fault reached the pool -- every write failing, the pool suspended,
+/// so that its `failmode` holds its writers; one in three, the pool
+/// suspended too; its bad sectors, the pool online in every sample,
+/// OpenZFS's probe of the disk passing, and a block laid on one written there again
+/// at least [`SENT_AGAIN_LEAST`] times ([`reached_each_round`]) -- and the
+/// machine was sampled throughout, never more than
+/// [`SAMPLED_WITHIN`] apart; in every sample `MemAvailable` at least a
+/// quarter of its memory ([`AVAILABLE_FLOOR_PER_TOTAL`]); the kernel's
+/// out-of-memory killer never called; the boot it began in the boot it
+/// ends in; each time its disk is given back, its pool cleared, online,
+/// and every block of it whole by a scrub; and once whole, its pool online
+/// and writing -- its transaction groups moving on -- and its
+/// unreclaimable slab within [`UNRECLAIMABLE_KEPT_KIB`] of what it held
+/// before.
+///
+/// Verifies: Q-499. Technique: fault injection (the emulated disk's write
+/// errors, every write, a share and fixed places), boundary (the probe
+/// failing, the pool suspended; the probe passing, its blocks written
+/// again without end),
+/// state transition (online, suspended, cleared). Oracle: specification: Q-499's "failure is
+/// local", decision 0054's `failmode` by role, and the bounds above.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was sampled; as
+/// [`failing_beneath_a_pool_of_data`].
+pub(crate) fn a_disk_that_fails_its_writes_never_takes_its_machine_down(at: &Path) {
+    let failed = failing_beneath_a_pool_of_data(at, &ROUNDS, false);
+    let sampled = memory_samples(&failed.console);
+    let said = || samples_listed(&sampled);
+    let (Some((first, _)), Some((_, last))) = (failed.rounds.first(), failed.rounds.last()) else {
+        panic!("no round was measured: {:?}", failed.rounds);
+    };
+    reached_each_round(&failed, &sampled);
+    // Sampled throughout: before the first round, through each, and after.
+    let before = sampled.iter().rfind(|sample| sample.at < *first);
+    assert!(
+        before.is_some() && sampled_throughout(&sampled, (*first, *last)),
+        "the machine was not sampled every {SAMPLED_WITHIN} s from before its first round to \
+         after its last:\n{}",
+        said()
+    );
+    let floor = failed.memory / AVAILABLE_FLOOR_PER_TOTAL;
+    let lowest = sampled.iter().map(|sample| sample.available).min();
+    assert!(
+        lowest.is_some_and(|lowest| lowest >= floor),
+        "MemAvailable fell below a quarter of {} KiB, {floor} KiB:\n{}",
+        failed.memory,
+        said()
+    );
+    for killed in ["invoked oom-killer", "Out of memory"] {
+        assert!(
+            !failed.console.contains(killed),
+            "the out-of-memory killer was called ({killed}):\n{}",
+            failed.console
+        );
+    }
+    assert_eq!(
+        failed.boots.0, failed.boots.1,
+        "the machine started anew:\n{}",
+        failed.console
+    );
+    given_back_whole(&failed);
+    // Whole again: its pool online and writing.
+    let last_failing = sampled.iter().rfind(|sample| sample.at <= *last);
+    let settled = sampled.last();
+    assert!(
+        settled.is_some_and(|settled| settled.pool == "ONLINE")
+            && last_failing
+                .and_then(|sample| sample.txg)
+                .zip(settled.and_then(|sample| sample.txg))
+                .is_some_and(|(failing, settled)| settled > failing),
+        "the pool was not online and writing once its disk was whole:\n{}",
+        said()
+    );
+    let kept = before.map(|sample| sample.unreclaimable + UNRECLAIMABLE_KEPT_KIB);
+    assert!(
+        kept.zip(settled.map(|sample| sample.unreclaimable))
+            .is_some_and(|(kept, settled)| settled <= kept),
+        "SUnreclaim stayed above {kept:?} KiB once the disk was whole:\n{}",
+        said()
+    );
+}
 
 /// What of the console [`data_pool_failing_writes_measured`] says: the
-/// sampler's lines, OpenZFS's, the kernel's out-of-memory killer and hung
+/// sampler's and the timers' lines, OpenZFS's suspensions and its failed
+/// writes (`zio pool=...`), the kernel's out-of-memory killer and hung
 /// tasks, a panic, and a new boot.
-const DATA_CONSOLE: [&str; 9] = [
+const DATA_CONSOLE: [&str; 10] = [
     "atomos-measured",
     "suspended",
+    "zio pool=atomos-measured-data",
     "Out of memory",
     "blocked for more than",
     "Kernel panic",
@@ -467,49 +1188,35 @@ const DATA_CONSOLE: [&str; 9] = [
 ];
 
 /// Measurement 0529, the pool of data: on the pooled machine built in
-/// `at`, a disk of [`MODE_DISK_BYTES`] beside its own, a pool of data on
-/// it whose every write fails under a writer ([`DATA_FAILING`]), the
-/// kernel's allocations of 64, 96 and 128 bytes traced for a second each
-/// with their stacks, the functions most on them said; five
-/// minutes on, whether root logs in, what the pool and the writer said,
-/// and what the console said. Every line `MEASURED ...`.
+/// `at`, its pool of data under a writer, every write of its disk failed
+/// from outside the machine for four minutes ([`failing_beneath_a_pool_of_data`]),
+/// what was held pinned ten seconds in ([`PINNED`]); then about one write in
+/// three; then the writes that touch its bad sectors ([`ROUNDS`]). What root's scripts said, the moments of each round and what
+/// the console said. Every line `MEASURED ...`.
 ///
 /// # Panics
 ///
-/// Where the machine does not boot, or root's first script does not run.
+/// As [`failing_beneath_a_pool_of_data`].
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn data_pool_failing_writes_measured(at: &Path) {
-    let file = at.join("measured-data.img");
-    std::fs::File::create(&file)
-        .and_then(|made| made.set_len(MODE_DISK_BYTES))
-        .unwrap_or_else(|why| panic!("{}: {why}", file.display()));
-    let disk = Disk {
-        serial: Some(serial_number(DATA_SERIAL)),
-        ..beside(&file, Bus::Virtio, 0)
-    };
-    let (machine, port, root, _) = started_on_its_pool_beside(at, None, &[disk]);
-    println!("{}", as_root(port, &root, DATA_FAILING));
-    let (ran, after) = logged_in_as(
-        "root",
-        port,
-        &root,
-        "while systemctl -q is-active atomos-measured-sampler.service; do sleep 5; done; \
-         zpool status -x atomos-measured-data; journalctl -q -o cat -u atomos-measured-writer.service \
-         | tail -n 4; cat /proc/sys/kernel/panic /proc/sys/kernel/hung_task_panic \
-         /proc/sys/vm/panic_on_oom /sys/module/zfs/parameters/zfs_dirty_data_max \
-         /sys/module/zfs/parameters/zfs_deadman_failmode",
+    let failed = failing_beneath_a_pool_of_data(at, &ROUNDS, true);
+    for said in failed.said.iter().chain(&failed.cleared) {
+        println!("{said}");
+    }
+    println!(
+        "MEASURED data boots {} {} memory {} kB rounds {:?}",
+        failed.boots.0, failed.boots.1, failed.memory, failed.rounds
     );
-    println!("MEASURED data after ran {ran}\n{after}");
-    for line in plain(&machine.said())
+    for line in failed
+        .console
         .lines()
         .filter(|line| DATA_CONSOLE.iter().any(|kept| line.contains(kept)))
     {
         println!("MEASURED data console {line}");
     }
-    drop(machine);
 }
 
 /// Measurement 0529, `/dev/zfs` narrowed: the pooled machine built in
