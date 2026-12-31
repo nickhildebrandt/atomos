@@ -28,8 +28,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 use atomos_programs::{
-    Datum, PROGRAMS, Reach, Role, Session, Set, TESTED_TOOLS, beside, closure, constant, desktop,
-    every_image, program, tested_tool,
+    Area, COMPONENTS, Datum, PROGRAMS, Reach, Role, Session, Set, TESTED_TOOLS, beside, closure,
+    commands_of, constant, desktop, every_image, program, tested_tool,
 };
 
 /// The workspace's crates, whose manifests declare the programs.
@@ -76,6 +76,8 @@ struct Declared {
     desktop: bool,
     set: Option<Set>,
     needs: Vec<String>,
+    recommends: Vec<String>,
+    command: Option<DeclaredCommand>,
     packages: Vec<String>,
     opens: Vec<String>,
     reach: Reach,
@@ -88,6 +90,15 @@ struct Declared {
     /// What it is, as its desktop entry says, where a project names it
     /// ([`nameable`]); none for every other program.
     help: Option<String>,
+}
+
+/// What a command declares of itself to the command line
+/// ([`atomos_programs::Command`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DeclaredCommand {
+    noun: Option<(String, Area)>,
+    summary: String,
+    names: Vec<String>,
 }
 
 /// What a package declares of its one tool a machine's test runs.
@@ -105,7 +116,7 @@ struct DeclaredTool {
 /// the host's alone, in no table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declaration {
-    Program(Declared),
+    Program(Box<Declared>),
     TestedTool(DeclaredTool),
     Host,
 }
@@ -128,7 +139,7 @@ const RELEASE: &str = "release";
 /// that it does without, each with the roadmap row that lays it -- are the
 /// rule of §5's "Shipping"'s (`atomos-conformance`'s provision), which
 /// reads them with the code; the table carries neither.
-const FACTS: [&str; 19] = [
+const FACTS: [&str; 24] = [
     "role",
     "host",
     "identifier",
@@ -148,6 +159,11 @@ const FACTS: [&str; 19] = [
     "waits",
     "undumpable",
     "session",
+    "recommends",
+    "noun",
+    "area",
+    "summary",
+    "names",
 ];
 
 /// Whether `package`'s identifier `identifier` is a name within atomos's
@@ -243,6 +259,19 @@ fn declared(
         Some(_) => Err(format!("{package} declares `{key}`, which is strings")),
     };
     let needs = texts("needs")?;
+    let recommends = texts("recommends")?;
+    if role != Role::App && !recommends.is_empty() {
+        return Err(format!(
+            "{package} declares `recommends`, which only an app has: the commands of its \
+             functions"
+        ));
+    }
+    let command = command_of(
+        package,
+        role,
+        (text("noun")?, text("area")?, text("summary")?),
+        texts("names")?,
+    )?;
     texts("serves")?;
     if !matches!(facts.get("waits"), None | Some(Fact::Pairs(_))) {
         return Err(format!(
@@ -268,6 +297,8 @@ fn declared(
         desktop: truth("desktop", false)?,
         set,
         needs,
+        recommends,
+        command,
         packages: texts("packages")?,
         opens: Vec::new(),
         reach: reach(package, carried, tested)?,
@@ -279,7 +310,137 @@ fn declared(
         session,
         help: None,
     };
-    held_to_its_set(package, declared).map(Declaration::Program)
+    held_to_its_set(package, declared)
+        .and_then(|declared| held_to_its_command(package, declared))
+        .map(|declared| Declaration::Program(Box::new(declared)))
+}
+
+/// What `package`, of the role `role`, declares of itself to the command
+/// line -- its noun, its area and its summary, and the names it answers
+/// to -- where it is a command; or why it is refused: a command says what
+/// it does and is reached by a noun with its area, by names, or by both,
+/// and no other program declares any of it.
+fn command_of(
+    package: &str,
+    role: Role,
+    (noun, area, summary): (Option<String>, Option<String>, Option<String>),
+    names: Vec<String>,
+) -> Result<Option<DeclaredCommand>, String> {
+    if role != Role::Command {
+        return match [
+            noun.is_some(),
+            area.is_some(),
+            summary.is_some(),
+            !names.is_empty(),
+        ] {
+            [false, false, false, false] => Ok(None),
+            _ => Err(format!(
+                "{package} declares `noun`, `area`, `summary` or `names`, which only a command has"
+            )),
+        };
+    }
+    let summary = summary.filter(|summary| phrase(summary)).ok_or_else(|| {
+        format!(
+            "{package} builds a command, which declares its `summary`: one phrase, \
+                 capitalised, with no full stop"
+        )
+    })?;
+    let noun = match (noun, area) {
+        (None, None) => None,
+        (Some(noun), Some(area)) => {
+            if !noun_word(&noun) {
+                return Err(format!(
+                    "{package} declares the noun `{noun}`, which is lower-case words joined by \
+                     single hyphens"
+                ));
+            }
+            let area = Area::ALL
+                .into_iter()
+                .find(|known| known.word() == area)
+                .ok_or_else(|| {
+                    format!(
+                        "{package} declares the area `{area}`, of none known: {}",
+                        Area::ALL.map(Area::word).join(", ")
+                    )
+                })?;
+            Some((noun, area))
+        }
+        _ => {
+            return Err(format!(
+                "{package} declares a `noun` and an `area` together, or neither"
+            ));
+        }
+    };
+    if let Some(name) = names.iter().find(|name| !path_component(name)) {
+        return Err(format!(
+            "{package} declares the name `{name}`, which is one part of a path"
+        ));
+    }
+    if let Some((at, name)) = names
+        .iter()
+        .enumerate()
+        .find(|(at, name)| names[..*at].contains(name))
+    {
+        return Err(format!(
+            "{package} declares the name `{name}` twice, the second at {}",
+            at + 1
+        ));
+    }
+    if noun.is_none() && names.is_empty() {
+        return Err(format!(
+            "{package} builds a command, which is reached by its `noun` and `area`, by its \
+             `names`, or by both"
+        ));
+    }
+    Ok(Some(DeclaredCommand {
+        noun,
+        summary,
+        names,
+    }))
+}
+
+/// Whether `text` is a phrase as an option's help is written (0409 point
+/// 10): it begins with a capital and ends with no full stop.
+fn phrase(text: &str) -> bool {
+    text.starts_with(|character: char| character.is_ascii_uppercase()) && !text.ends_with('.')
+}
+
+/// Whether `text` is a noun of the command line: lower-case letters and
+/// digits in words joined by single hyphens, the first beginning with a
+/// letter, as the ruled tree's nouns are (`database-cluster`).
+fn noun_word(text: &str) -> bool {
+    text.starts_with(|character: char| character.is_ascii_lowercase())
+        && text.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit())
+        })
+}
+
+/// Whether `text` is one part of a path, as a name in `/usr/bin` is:
+/// printable ASCII, no `/`, and neither `.` nor `..`.
+fn path_component(text: &str) -> bool {
+    !text.is_empty()
+        && text != "."
+        && text != ".."
+        && text
+            .chars()
+            .all(|character| character.is_ascii_graphic() && character != '/')
+}
+
+/// `declared`, where a command carries no data beside its binary -- no
+/// desktop entry, no icons, no catalogue, no settings schema: decision
+/// 0409 point 11's English command line reads none -- and is no part of
+/// every desktop session; or why `package` is refused.
+fn held_to_its_command(package: &str, declared: Declared) -> Result<Declared, String> {
+    if declared.role == Role::Command && (!declared.data.is_empty() || declared.desktop) {
+        return Err(format!(
+            "{package} builds a command, which carries no `data` and is no part of every \
+             `desktop`: an app recommends it, or an image will name it alone in `components`"
+        ));
+    }
+    Ok(declared)
 }
 
 /// What `package`, of the crate at `directory`, declares its one binary
@@ -448,7 +609,7 @@ fn derived(root: &Path) -> Result<Derived, String> {
                 Declaration::Program(mut declared) => {
                     declared.opens = opened(&directory, &declared)?;
                     declared.help = helped(&directory, &declared)?;
-                    programs.insert(name.clone(), declared);
+                    programs.insert(name.clone(), *declared);
                 }
                 Declaration::TestedTool(declared) => {
                     tools.insert(name.clone(), declared);
@@ -467,7 +628,130 @@ fn derived(root: &Path) -> Result<Derived, String> {
             ));
         }
     }
+    held_to_the_commands(&programs)?;
     Ok(Derived { programs, tools })
+}
+
+/// Whether the edges into and out of the commands of `programs` hold: an
+/// app recommends commands alone, and nothing needs one -- the one edge to
+/// a command is an app's recommendation or an image's `components`
+/// (decision 0409 point 7) --; a command needs no app, whose window it
+/// never drives (point 3); and no helper a command starts is one the
+/// Desktop root takes: an image without a desktop lays the command with
+/// its helpers from beside the command line, where the release ships every
+/// program in one place (decision 0069). Or the first that does not.
+fn held_to_the_commands(programs: &BTreeMap<String, Declared>) -> Result<(), String> {
+    let is_command = |name: &str| {
+        programs
+            .get(name)
+            .is_some_and(|known| known.role == Role::Command)
+    };
+    for declared in programs.values() {
+        if let Some(recommended) = declared.recommends.iter().find(|name| !is_command(name)) {
+            return Err(format!(
+                "{} recommends {recommended}, which is no command of atomos's",
+                declared.name
+            ));
+        }
+        if let Some(need) = declared.needs.iter().find(|need| is_command(need)) {
+            return Err(format!(
+                "{} needs {need}, a command: an app recommends a command, and an image will name \
+                 one alone in `components`",
+                declared.name
+            ));
+        }
+        if declared.role == Role::Command
+            && let Some(app) = declared
+                .needs
+                .iter()
+                .find(|need| programs[need.as_str()].role == Role::App)
+        {
+            return Err(format!(
+                "{} needs {app}, an app: a command never drives a window (decision 0409 point 3)",
+                declared.name
+            ));
+        }
+    }
+    held_to_one_name(programs)?;
+    let desktop = desktop_taken(programs);
+    for declared in programs
+        .values()
+        .filter(|declared| declared.role == Role::Command)
+    {
+        let mut open: Vec<&str> = declared.needs.iter().map(String::as_str).collect();
+        let mut walked: Vec<&str> = Vec::new();
+        while let Some(name) = open.pop() {
+            let need = &programs[name];
+            if need.role == Role::Service || walked.contains(&name) {
+                continue;
+            }
+            walked.push(name);
+            if desktop.contains(&name) {
+                return Err(format!(
+                    "{} starts {name}, which the Desktop root takes: a command and what it starts \
+                     are shipped beside the command line, every program in one place",
+                    declared.name
+                ));
+            }
+            open.extend(need.needs.iter().map(String::as_str));
+        }
+    }
+    Ok(())
+}
+
+/// Whether each word `atomos` reaches a command by is one command's, and
+/// each name in `/usr/bin` one program's: an app's own file or one
+/// command's name -- a second would replace the first in the image.
+fn held_to_one_name(programs: &BTreeMap<String, Declared>) -> Result<(), String> {
+    let mut nouns: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut names: BTreeMap<&str, &str> = programs
+        .values()
+        .filter(|declared| declared.role == Role::App)
+        .map(|declared| (declared.name.as_str(), declared.name.as_str()))
+        .collect();
+    for declared in programs.values() {
+        let Some(command) = &declared.command else {
+            continue;
+        };
+        if let Some((noun, _)) = &command.noun
+            && let Some(holder) = nouns.insert(noun, &declared.name)
+        {
+            return Err(format!(
+                "{} is `atomos {noun}`, which {holder} is already: one noun reaches one program",
+                declared.name
+            ));
+        }
+        for name in &command.names {
+            if let Some(holder) = names.insert(name, &declared.name) {
+                return Err(format!(
+                    "{} names {name}, which is {holder}'s in /usr/bin already: one name is one \
+                     program's",
+                    declared.name
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The programs the Desktop root takes, by name: the closure, along the
+/// need edges, of the services it takes (`desktop`) and its apps.
+fn desktop_taken(programs: &BTreeMap<String, Declared>) -> Vec<&str> {
+    let mut open: Vec<&str> = programs
+        .values()
+        .filter(|declared| {
+            declared.reach == Reach::Carried && (declared.desktop || declared.role == Role::App)
+        })
+        .map(|declared| declared.name.as_str())
+        .collect();
+    let mut desktop = Vec::new();
+    while let Some(name) = open.pop() {
+        if !desktop.contains(&name) {
+            desktop.push(name);
+            open.extend(programs[name].needs.iter().map(String::as_str));
+        }
+    }
+    desktop
 }
 
 /// The media types the desktop entry of `declared`, in the crate at
@@ -602,6 +886,12 @@ fn identifier_written(identifier: Option<&str>) -> String {
     )
 }
 
+/// Each of `items` as `each` writes it, joined by commas: a list's
+/// entries in the table's text.
+fn joined<T>(items: &[T], each: impl Fn(&T) -> String) -> String {
+    items.iter().map(each).collect::<Vec<_>>().join(", ")
+}
+
 /// The table's text, of what the workspace declares.
 fn written(derived: &Derived) -> String {
     let Derived { programs, tools } = derived;
@@ -617,28 +907,9 @@ fn written(derived: &Derived) -> String {
             Role::Service => "Service",
             Role::Helper => "Helper",
             Role::App => "App",
+            Role::Command => "Command",
         };
         let identifier = identifier_written(declared.identifier.as_deref());
-        let needs: Vec<String> = declared
-            .needs
-            .iter()
-            .map(|need| format!("&{}", constant(need)))
-            .collect();
-        let data: Vec<String> = declared
-            .data
-            .iter()
-            .map(|kind| format!("Datum::{kind:?}"))
-            .collect();
-        let packages: Vec<String> = declared
-            .packages
-            .iter()
-            .map(|package| format!("{package:?}"))
-            .collect();
-        let opens: Vec<String> = declared
-            .opens
-            .iter()
-            .map(|media_type| format!("{media_type:?}"))
-            .collect();
         let _ = write!(
             text,
             "\n/// `{name}`, built by `{directory}`.\n\
@@ -649,6 +920,8 @@ fn written(derived: &Derived) -> String {
              desktop: {desktop},
     set: {set},
     needs: &[{needs}],
+    recommends: &[{recommends}],
+    command: {command},
     packages: &[{packages}],
     \
              opens: &[{opens}],
@@ -671,10 +944,18 @@ fn written(derived: &Derived) -> String {
             set = declared
                 .set
                 .map_or_else(|| "None".to_owned(), |set| format!("Some(Set::{set:?})")),
-            needs = needs.join(", "),
-            packages = packages.join(", "),
-            opens = opens.join(", "),
-            data = data.join(", "),
+            needs = joined(&declared.needs, |need| format!("&{}", constant(need))),
+            recommends = joined(&declared.recommends, |command| format!(
+                "&{}",
+                constant(command)
+            )),
+            command = declared
+                .command
+                .as_ref()
+                .map_or_else(|| "None".to_owned(), command_written),
+            packages = joined(&declared.packages, |package| format!("{package:?}")),
+            opens = joined(&declared.opens, |media_type| format!("{media_type:?}")),
+            data = joined(&declared.data, |kind| format!("Datum::{kind:?}")),
             reach = declared.reach,
             preview = declared
                 .preview
@@ -698,9 +979,64 @@ fn written(derived: &Derived) -> String {
         let _ = writeln!(text, "    {},", constant(&declared.name));
     }
     applications_written(&mut text, programs);
-    text.push_str("];\n");
+    components_written(&mut text, programs);
     written_tools(&mut text, tools);
     text
+}
+
+/// A command's row of the table, as the table writes it.
+fn command_written(command: &DeclaredCommand) -> String {
+    let noun = command.noun.as_ref().map_or_else(
+        || "None".to_owned(),
+        |(noun, area)| format!("Some(({noun:?}, crate::Area::{area:?}))"),
+    );
+    let names: Vec<String> = command
+        .names
+        .iter()
+        .map(|name| format!("{name:?}"))
+        .collect();
+    format!(
+        "Some(crate::Command {{\n        noun: {noun},\n        summary: {:?},\n        \
+         names: &[{}],\n    }})",
+        command.summary,
+        names.join(", ")
+    )
+}
+
+/// The list of the components an image file names, after `text`'s list of
+/// the applications: every command an image carries, by its word and with
+/// its summary ([`atomos_programs::COMPONENTS`]).
+fn components_written(text: &mut String, programs: &BTreeMap<String, Declared>) {
+    text.push_str(
+        "];\n\n\
+         /// The components an image file will name in `components`, in the\n\
+         /// table's order: every command an image carries, by its word and with\n\
+         /// its summary -- the one list of them.\n\
+         pub const COMPONENTS: &[crate::Component] = &[\n",
+    );
+    for declared in programs
+        .values()
+        .filter(|declared| nameable_alone(declared))
+    {
+        let _ = writeln!(
+            text,
+            "    crate::Component {{\n        word: {:?},\n        help: {:?},\n        \
+             program: &{},\n    }},",
+            word(declared),
+            declared
+                .command
+                .as_ref()
+                .map_or("", |command| command.summary.as_str()),
+            constant(&declared.name)
+        );
+    }
+    text.push_str("];\n");
+}
+
+/// Whether an image file names `declared` in `components`: a command an
+/// image carries (decision 0409 point 7).
+fn nameable_alone(declared: &Declared) -> bool {
+    declared.reach == Reach::Carried && declared.role == Role::Command
 }
 
 /// The table's part of the tools a machine's test runs, `tools`, written
@@ -767,20 +1103,7 @@ fn applications_written(text: &mut String, programs: &BTreeMap<String, Declared>
 fn sets(derived: &Derived) -> BTreeMap<&str, &'static str> {
     let Derived { programs, tools } = derived;
     let base: Vec<&str> = every_image().iter().map(|program| program.name).collect();
-    let mut open: Vec<&str> = programs
-        .values()
-        .filter(|declared| {
-            declared.reach == Reach::Carried && (declared.desktop || declared.role == Role::App)
-        })
-        .map(|declared| declared.name.as_str())
-        .collect();
-    let mut desktop = Vec::new();
-    while let Some(name) = open.pop() {
-        if !desktop.contains(&name) {
-            desktop.push(name);
-            open.extend(programs[name].needs.iter().map(String::as_str));
-        }
-    }
+    let desktop = desktop_taken(programs);
     programs
         .values()
         .map(|declared| {
@@ -921,6 +1244,29 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
                 .collect::<Vec<_>>(),
             declared.needs
         );
+        assert_eq!(
+            program
+                .recommends
+                .iter()
+                .map(|command| command.name)
+                .collect::<Vec<_>>(),
+            declared.recommends
+        );
+        assert_eq!(
+            program.command.map(|command| (
+                command.noun.map(|(noun, area)| (noun.to_owned(), area)),
+                command.summary.to_owned(),
+                command
+                    .names
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect::<Vec<_>>()
+            )),
+            declared
+                .command
+                .clone()
+                .map(|command| (command.noun, command.summary, command.names))
+        );
         assert_eq!(program.packages, declared.packages.as_slice());
         assert_eq!(program.set, declared.set);
         assert_eq!(program.opens, declared.opens.as_slice());
@@ -949,6 +1295,7 @@ fn every_program_lives_in_its_role_s_directory_under_its_name() {
             Role::Service => "/usr/lib/atomos",
             Role::Helper => "/usr/libexec/atomos",
             Role::App => "/usr/bin",
+            Role::Command => "/usr/libexec/atomos/commands",
         };
         assert_eq!(program.path, format!("{directory}/{}", program.name));
         assert_eq!(program.path, program.role.path(program.name));
@@ -992,6 +1339,22 @@ fn the_facts_of_every_program_hold_together() {
             assert!(
                 PROGRAMS.iter().all(|other| other.preview.is_some()
                     || !other.needs.iter().any(|need| need.name == program.name)),
+                "{program:?}"
+            );
+        }
+        // A command is a command's row, and nothing else is; an app an
+        // image carries brings only commands an image carries.
+        assert_eq!(
+            program.role == Role::Command,
+            program.command.is_some(),
+            "{program:?}"
+        );
+        if program.carried() {
+            assert!(
+                program
+                    .recommends
+                    .iter()
+                    .all(|command| command.carried() && command.role == Role::Command),
                 "{program:?}"
             );
         }
@@ -1045,7 +1408,7 @@ fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 25] = [
+const REFUSALS: [(&str, bool, &str); 40] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -1168,6 +1531,81 @@ const REFUSALS: [(&str, bool, &str); 25] = [
         "role = \"app\"\nset = \"utilities\"\n",
         false,
         "declares a program and builds none",
+    ),
+    (
+        "role = \"service\"\nnoun = \"pack\"\n",
+        true,
+        "declares `noun`, `area`, `summary` or `names`, which only a command has",
+    ),
+    (
+        "role = \"command\"\nnoun = \"pack\"\narea = \"files\"\n",
+        true,
+        "builds a command, which declares its `summary`: one phrase, capitalised",
+    ),
+    (
+        "role = \"command\"\nsummary = \"pack files\"\nnames = [\"pack\"]\n",
+        true,
+        "builds a command, which declares its `summary`",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files.\"\nnames = [\"pack\"]\n",
+        true,
+        "builds a command, which declares its `summary`",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\nnoun = \"pack\"\n",
+        true,
+        "declares a `noun` and an `area` together, or neither",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\nnoun = \"Pack\"\narea = \"files\"\n",
+        true,
+        "the noun `Pack`, which is lower-case words joined by single hyphens",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\nnoun = \"pack--it\"\narea = \"files\"\n",
+        true,
+        "the noun `pack--it`, which is lower-case words",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\nnoun = \"pack\"\narea = \"desk\"\n",
+        true,
+        "the area `desk`, of none known: project, fleet, state, this-machine, files",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\nnames = [\"bin/pack\"]\n",
+        true,
+        "the name `bin/pack`, which is one part of a path",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\nnames = [\"pack\", \"tar\", \"pack\"]\n",
+        true,
+        "the name `pack` twice, the second at 3",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\n",
+        true,
+        "is reached by its `noun` and `area`, by its `names`, or by both",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\nnames = [\"pack\"]\ndata = [\"catalogue\"]\n",
+        true,
+        "builds a command, which carries no `data` and is no part of every `desktop`",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\nnames = [\"pack\"]\ndesktop = true\n",
+        true,
+        "builds a command, which carries no `data` and is no part of every `desktop`",
+    ),
+    (
+        "role = \"service\"\nrecommends = [\"atomos-b\"]\n",
+        true,
+        "declares `recommends`, which only an app has",
+    ),
+    (
+        "role = \"command\"\nsummary = \"Pack files\"\nnames = \"pack\"\n",
+        true,
+        "`names`, which is strings",
     ),
 ];
 
@@ -1523,34 +1961,7 @@ fn an_application_whose_entry_says_not_what_it_is_is_refused_naming_its_package(
 /// `[package.metadata.atomos]`, with the desktop entry of
 /// `de.ts13.atomos.A`, and building `src/main.rs` where `binary` says so.
 fn tempfile_workspace(declared: &str, binary: bool) -> Scratch {
-    let scratch = Scratch::new();
-    let member = scratch.path().join("crates/atomos-a");
-    std::fs::create_dir_all(member.join("src"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    std::fs::write(
-        scratch.path().join("Cargo.toml"),
-        "[workspace]\nmembers = [\"crates/atomos-a\"]\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    std::fs::write(
-        member.join("Cargo.toml"),
-        format!("[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos]\n{declared}\n"),
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // The desktop entry an application a project names says what it is by:
-    // read where the manifest declares the identifier and the entry.
-    std::fs::create_dir_all(member.join("data"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    std::fs::write(
-        member.join("data/de.ts13.atomos.A.desktop.in"),
-        "[Desktop Entry]\nName=A\nComment=Do a thing\n\n[Desktop Action new]\nName=New\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    if binary {
-        std::fs::write(member.join("src/main.rs"), "fn main() {}\n")
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    }
-    scratch
+    tempfile_members(&[("atomos-a", declared)], binary)
 }
 
 /// A directory of a test's own, taken away when it ends.
@@ -1682,5 +2093,286 @@ proptest::proptest! {
             }
         }
         proptest::prop_assert_eq!(closure(reached.iter().copied()), reached);
+    }
+}
+
+/// A workspace of `members`, each `(name, declared)`: a crate
+/// `crates/<name>` of the package `name`, declaring `declared` in
+/// `[package.metadata.atomos]` and building `src/main.rs`, with the desktop
+/// entry of `de.ts13.atomos.A` an app a project names reads.
+fn tempfile_members(members: &[(&str, &str)], binary: bool) -> Scratch {
+    let scratch = Scratch::new();
+    let listed: Vec<String> = members
+        .iter()
+        .map(|(name, _)| format!("\"crates/{name}\""))
+        .collect();
+    std::fs::write(
+        scratch.path().join("Cargo.toml"),
+        format!("[workspace]\nmembers = [{}]\n", listed.join(", ")),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for (name, declared) in members {
+        let member = scratch.path().join("crates").join(name);
+        std::fs::create_dir_all(member.join("src"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        std::fs::write(
+            member.join("Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\n\n[package.metadata.atomos]\n{declared}\n"),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // The desktop entry an application a project names says what it is
+        // by: read where the manifest declares the identifier and the entry.
+        std::fs::create_dir_all(member.join("data"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        std::fs::write(
+            member.join("data/de.ts13.atomos.A.desktop.in"),
+            "[Desktop Entry]\nName=A\nComment=Do a thing\n\n[Desktop Action new]\nName=New\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        if binary {
+            std::fs::write(member.join("src/main.rs"), "fn main() {}\n")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+    }
+    scratch
+}
+
+/// An app of the Utilities a project names, as a manifest of the cases
+/// declares it, recommending `recommends` and needing `needs`.
+fn app(recommends: &str, needs: &str) -> String {
+    format!(
+        "role = \"app\"\nset = \"utilities\"\nidentifier = \"de.ts13.atomos.A\"\n\
+         data = [\"entry\"]\nrecommends = [{recommends}]\nneeds = [{needs}]\n"
+    )
+}
+
+/// A command of the cases, `atomos pack`, typed as `pack` too, needing
+/// `needs`.
+fn command(needs: &str) -> String {
+    format!(
+        "role = \"command\"\nnoun = \"pack\"\narea = \"files\"\nsummary = \"Pack files into \
+         an archive\"\nnames = [\"pack\"]\nneeds = [{needs}]\n"
+    )
+}
+
+/// Requirement: a command is a row of the one table with its noun, its
+/// area, its summary and its names; an app recommends it, which the table
+/// writes as the app's edge; and an image file names it alone by the one
+/// list of components the table writes (decision 0409 point 7).
+/// Technique: a workspace of an app and the command it recommends, the
+/// table written of it. Oracle: the manifests, as written.
+#[test]
+fn a_command_an_app_recommends_is_its_row_and_a_component_an_image_names() {
+    let workspace = tempfile_members(
+        &[
+            ("atomos-a", &app("\"atomos-pack\"", "")),
+            ("atomos-pack", &command("")),
+        ],
+        true,
+    );
+    let made = derived(workspace.path()).unwrap_or_else(|why| panic!("{why}"));
+    let text = written(&made);
+    assert!(
+        text.contains("    needs: &[],\n    recommends: &[&PACK],\n    command: None,\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "    role: Role::Command,\n    path: \"/usr/libexec/atomos/commands/atomos-pack\",\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "    command: Some(crate::Command {\n        noun: Some((\"pack\", \
+             crate::Area::Files)),\n        summary: \"Pack files into an archive\",\n        \
+             names: &[\"pack\"],\n    }),\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "pub const COMPONENTS: &[crate::Component] = &[\n    crate::Component {\n        \
+             word: \"pack\",\n        help: \"Pack files into an archive\",\n        program: \
+             &PACK,\n    },\n];\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        lines(&made)
+            .contains("atomos-pack\tatomos-pack\tusr/libexec/atomos/commands\trelease\tbeside\n"),
+        "{}",
+        lines(&made)
+    );
+    // A command no image carries yet is no component an image names.
+    let uncarried = tempfile_members(
+        &[("atomos-pack", &format!("carried = false\n{}", command("")))],
+        true,
+    );
+    let made = derived(uncarried.path()).unwrap_or_else(|why| panic!("{why}"));
+    assert!(
+        written(&made).contains("pub const COMPONENTS: &[crate::Component] = &[\n];\n"),
+        "{}",
+        written(&made)
+    );
+}
+
+/// Requirement: the one edge to a command is an app's recommendation, a
+/// command drives no window, and what a command starts is shipped in one
+/// place with it, never the Desktop root's (decision 0409 points 3 and 7,
+/// decision 0069). Technique: one breaker per refusal, on a workspace of
+/// the programs it relates. Oracle: the rules, as `held_to_the_commands`'
+/// documentation states them.
+#[test]
+fn an_edge_a_command_cannot_have_is_refused_naming_both_ends() {
+    for (members, refused) in [
+        (
+            vec![
+                ("atomos-a", app("\"atomos-b\"", "")),
+                ("atomos-b", "role = \"service\"\n".to_owned()),
+            ],
+            "atomos-a recommends atomos-b, which is no command of atomos's",
+        ),
+        (
+            vec![
+                (
+                    "atomos-b",
+                    "role = \"service\"\nneeds = [\"atomos-pack\"]\n".to_owned(),
+                ),
+                ("atomos-pack", command("")),
+            ],
+            "atomos-b needs atomos-pack, a command: an app recommends a command",
+        ),
+        (
+            vec![
+                ("atomos-a", app("", "")),
+                ("atomos-pack", command("\"atomos-a\"")),
+            ],
+            "atomos-pack needs atomos-a, an app: a command never drives a window",
+        ),
+        (
+            vec![
+                ("atomos-a", app("", "\"atomos-c\"")),
+                ("atomos-c", "role = \"helper\"\n".to_owned()),
+                (
+                    "atomos-h",
+                    "role = \"helper\"\nneeds = [\"atomos-c\"]\n".to_owned(),
+                ),
+                ("atomos-pack", command("\"atomos-h\"")),
+            ],
+            "atomos-pack starts atomos-c, which the Desktop root takes",
+        ),
+    ] {
+        let named: Vec<(&str, &str)> = members
+            .iter()
+            .map(|(name, declared)| (*name, declared.as_str()))
+            .collect();
+        let workspace = tempfile_members(&named, true);
+        let why = derived(workspace.path()).expect_err(refused);
+        assert!(why.contains(refused), "{why}");
+    }
+    // A service a command asks is the machine's or the session's, which
+    // its own root lays: the Desktop root's is no refusal, nor what it
+    // starts, nor a helper of the command's that is nobody else's.
+    let asking = tempfile_members(
+        &[
+            ("atomos-c", "role = \"helper\"\n"),
+            ("atomos-h", "role = \"helper\"\n"),
+            (
+                "atomos-s",
+                "role = \"service\"\ndesktop = true\nneeds = [\"atomos-c\"]\n",
+            ),
+            (
+                "atomos-pack",
+                &command("\"atomos-s\", \"atomos-h\", \"atomos-h\""),
+            ),
+        ],
+        true,
+    );
+    assert!(derived(asking.path()).is_ok());
+}
+
+/// Requirement: one noun reaches one command, and one name in `/usr/bin`
+/// is one program's -- an app's own file or one command's name -- since a
+/// second would replace the first in the image (decision 0409 point 7,
+/// CLI-174). Technique: one breaker per collision, and a passer of two
+/// commands apart. Oracle: the rules, as `held_to_one_name`'s
+/// documentation states them.
+#[test]
+fn a_noun_or_a_name_two_programs_would_share_is_refused_naming_both() {
+    let other = |noun: &str, names: &str| {
+        format!(
+            "role = \"command\"\nnoun = \"{noun}\"\narea = \"files\"\nsummary = \"Zip files\"\n\
+             names = [{names}]\n"
+        )
+    };
+    for (members, refused) in [
+        (
+            vec![
+                ("atomos-pack", command("")),
+                ("atomos-zip", other("pack", "")),
+            ],
+            "atomos-zip is `atomos pack`, which atomos-pack is already: one noun reaches one \
+             program",
+        ),
+        (
+            vec![
+                ("atomos-pack", command("")),
+                ("atomos-zip", other("zip", "\"pack\"")),
+            ],
+            "atomos-zip names pack, which is atomos-pack's in /usr/bin already",
+        ),
+        (
+            vec![
+                ("atomos-a", app("", "")),
+                ("atomos-zip", other("zip", "\"atomos-a\"")),
+            ],
+            "atomos-zip names atomos-a, which is atomos-a's in /usr/bin already",
+        ),
+    ] {
+        let named: Vec<(&str, &str)> = members
+            .iter()
+            .map(|(name, declared)| (*name, declared.as_str()))
+            .collect();
+        let workspace = tempfile_members(&named, true);
+        let why = derived(workspace.path()).expect_err(refused);
+        assert!(why.contains(refused), "{why}");
+    }
+    let apart = tempfile_members(
+        &[
+            ("atomos-pack", &command("")),
+            ("atomos-zip", &other("zip", "\"zip\"")),
+        ],
+        true,
+    );
+    assert!(derived(apart.path()).is_ok());
+}
+
+/// Requirement: every component an image names is a command an image
+/// carries, by its program's word, with its summary; and the commands an
+/// image carries of the table's are the closure of what it names and what
+/// its apps recommend (decision 0409 point 7). Technique: invariants over
+/// the table's lists. Oracle: the table's rows.
+#[test]
+fn every_component_is_a_carried_command_by_its_word() {
+    for component in COMPONENTS {
+        assert_eq!(component.program.role, Role::Command, "{component:?}");
+        assert!(component.program.carried(), "{component:?}");
+        assert_eq!(component.word, component.program.word().replace('-', "_"));
+        assert_eq!(
+            Some(component.help),
+            component.program.command.map(|command| command.summary)
+        );
+    }
+    let every: Vec<&atomos_programs::Program> = COMPONENTS
+        .iter()
+        .map(|component| component.program)
+        .collect();
+    let recommending: Vec<&atomos_programs::Program> = PROGRAMS
+        .iter()
+        .filter(|program| !program.recommends.is_empty())
+        .collect();
+    for carried in commands_of(every.iter().copied(), recommending, &[]) {
+        assert!(carried.carried(), "{carried:?}");
     }
 }

@@ -629,6 +629,31 @@ const EXPECTED: &[(&str, &str, &str)] = &[
         "its one entry, and the workspace has no such member",
     ),
     (
+        "C-CRATES-6",
+        "the toolkit reached through the app's kit by the library the command links",
+        "atomos-desktop-kit links gtk4, a toolkit's crate, and a command links it",
+    ),
+    (
+        "C-CRATES-6",
+        "GLib linked by the command itself, under a target's dependencies",
+        "atomos-pack links glib, a toolkit's crate, and a command links it (atomos-pack -> glib)",
+    ),
+    (
+        "C-CRATES-6",
+        "GTK beneath a crate of crates.io the command links, in the lock",
+        "atomos-pack links relm4, which brings gtk4, a toolkit's crate, and a command links it",
+    ),
+    (
+        "C-CRATES-6",
+        "a crate of the own user interface library linked by the command",
+        "atomos-pack links atomos-layout, a crate of atomos's own user interface library",
+    ),
+    (
+        "C-CRATES-6",
+        "a crate of the own user interface library on no toolkit, linked by the command",
+        "atomos-pack links atomos-components, a crate of atomos's own user interface library",
+    ),
+    (
         "C-DEPS-2",
         "a member's dependency with a version of its own",
         "[dependencies] syn is written \"2\", not { workspace = true }",

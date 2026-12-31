@@ -20,6 +20,7 @@ pub mod block;
 pub mod caveats;
 pub mod choices;
 mod coherence;
+pub mod commands;
 pub mod conflicts;
 pub mod country;
 pub mod coverage;

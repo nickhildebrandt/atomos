@@ -407,6 +407,12 @@ pub enum Error {
     )]
     PlaneProgram(&'static str, &'static str),
 
+    /// The image carries a command its apps recommend, or a helper such a
+    /// command starts ([`atomos_config::commands::laid`]), and the build was
+    /// handed none of that name.
+    #[error("the image carries {0}, which its apps' commands bring, and the build was handed none")]
+    Command(&'static str),
+
     /// No version for the image: none was asked for, and nothing the build
     /// takes in has a moment -- no archive was asked -- so the image would
     /// say no version, which no machine takes (decision 0078).
@@ -649,7 +655,9 @@ pub struct Prepared {
     /// from Debian's network -- a test's.
     pub(crate) reaching: Option<crate::mirror::race::Setting>,
     /// The programs of atomos's own the configuration's modules run
-    /// ([`Registry::runs`]), by name: what the stage that lays them names.
+    /// ([`Registry::runs`]) and the commands its apps bring with the
+    /// helpers they start ([`atomos_config::commands::laid`]), by name: what
+    /// the stage that lays them names.
     pub(crate) programs: Vec<&'static str>,
 }
 
@@ -764,11 +772,18 @@ pub fn prepare(
         locking: None,
         fetcher: None,
         reaching: None,
-        programs: registry
-            .runs(config)
-            .iter()
-            .map(|run| run.program.name)
-            .collect(),
+        programs: {
+            let runs: Vec<&'static atomos_programs::Program> = registry
+                .runs(config)
+                .iter()
+                .map(|run| run.program)
+                .collect();
+            runs.iter()
+                .copied()
+                .chain(crate::commands::carried(config, &runs))
+                .map(|program| program.name)
+                .collect()
+        },
     })
 }
 
@@ -1602,7 +1617,8 @@ fn seconds_now() -> i64 {
 }
 
 /// What goes into the image once its steps have run and its kernel is out:
-/// the programs of atomos's own its modules run ([`programs_laid`]), the
+/// the programs of atomos's own its modules run and the commands its apps
+/// bring ([`programs_laid`]), the
 /// atomos Manual and the atomos Desktop -- the Clocks' alarms among its
 /// programs -- for one with a desktop session, and the vault, for a vault
 /// that opens at boot.
@@ -1630,18 +1646,20 @@ fn fit_out(
 }
 
 /// Every program of atomos's own the configuration's modules run
-/// ([`Registry::runs`]) written where the table of programs places it, with
-/// the mode its module gives it -- less the bits an undumpable program's own
-/// mode withholds ([`atomos_programs::Program::mode`]) -- and linked against the image's own
-/// libraries (decision 0039) -- or the build stops here rather than the
-/// machine at its first start. A program a module runs and the build was
-/// not handed, or one handed that no module runs nor packs into a
-/// container image, is the caller's mistake, said. The one way a program
-/// of atomos's enters an image beside the Desktop's, which takes none of
-/// the plane's: so a component of the
-/// Management Plane is laid on the plane's machine alone, and a consumer's
-/// image, or an image project's, is refused one (`plane:consumers-lean`,
-/// Q-511, roadmap M9.61).
+/// ([`Registry::runs`]), and every command its apps bring with the helpers
+/// each starts ([`crate::commands`]), written where the table of programs
+/// places it, with the mode its module gives it -- less the bits an
+/// undumpable program's own mode withholds
+/// ([`atomos_programs::Program::mode`]) -- and linked against the image's
+/// own libraries (decision 0039) -- or the build stops here rather than the
+/// machine at its first start. A program a module runs or the image
+/// carries as a command and the build was not handed, or one handed that
+/// no module runs nor packs into a container image and no command brings,
+/// is the caller's mistake, said. The one way a program of atomos's enters
+/// an image beside the Desktop's, which takes none of the plane's: so a
+/// component of the Management Plane is laid on the plane's machine alone,
+/// and a consumer's image, or an image project's, is refused one
+/// (`plane:consumers-lean`, Q-511, roadmap M9.61).
 fn programs_laid(
     config: &Config,
     registry: &Registry,
@@ -1657,16 +1675,22 @@ fn programs_laid(
     if let (Some(machine), Some(run)) = (machine, runs.iter().find(|run| run.program.plane)) {
         return Err(Error::PlaneProgram(run.program.name, machine));
     }
+    let run: Vec<&'static atomos_programs::Program> = runs.iter().map(|run| run.program).collect();
     // A program an image packs is handed for the image, and laid in no
     // system ([`crate::containers`]).
     let packed = registry.images(config);
-    let asked = |name: &str| {
-        runs.iter().any(|run| run.program.name == name)
-            || packed.iter().any(|image| image.program.name == name)
-    };
-    if let Some(name) = handed.keys().find(|name| !asked(name)) {
-        return Err(Error::Program(name.clone(), false));
-    }
+    let asked: Vec<&'static atomos_programs::Program> = run
+        .iter()
+        .copied()
+        .chain(packed.iter().map(|image| image.program))
+        .collect();
+    // The commands the configuration's apps bring, each with its names and
+    // completions, and the helpers they start (decision 0409 point 7).
+    crate::commands::laid(
+        rootfs,
+        (&crate::commands::carried(config, &run), &asked),
+        handed,
+    )?;
     for run in runs {
         let name = run.program.name;
         let program = handed

@@ -32,8 +32,20 @@
 //! gives `/usr/libexec` to "internal binaries that are not intended to be
 //! executed directly by users or shell scripts", and the split between the
 //! two is atomos's, not the standard's --; one a person starts by name is
-//! an app, in `/usr/bin`. Every place is [`Program::path`], derived from
-//! the role and the name; none is written a second time.
+//! an app, in `/usr/bin`; and one a person types at a command line is a
+//! command, in `/usr/libexec/atomos/commands`, which `atomos <noun>`
+//! reaches -- each name the ruled tree keeps for it a hard link in
+//! `/usr/bin` ([`Command`], decision 0409 point 7). Every place is
+//! [`Program::path`], derived from the role and the name; none is written a
+//! second time.
+//!
+//! **An app brings its commands** (D-20261227-1526-25): it recommends them
+//! ([`Program::recommends`], decision 0264's `recommends`), and an image
+//! that carries the app carries them unless it leaves one out; an image
+//! will name a command alone by its word in `components` ([`COMPONENTS`]),
+//! a key of the image file still to come with the first command (roadmap
+//! M3.401); what it carries of them is the closure of those roots
+//! ([`commands_of`]).
 //!
 //! **What an image carries is the closure of its roots** (decision 0264,
 //! proposed), by need edges alone: a module instance names the program it
@@ -119,11 +131,19 @@ pub enum Role {
     Helper,
     /// Started by a person, by its name: `/usr/bin`.
     App,
+    /// Typed by a person at a command line, never a window: reached as
+    /// `atomos <noun>` by the root's exec of its one path beneath
+    /// `/usr/libexec/atomos/commands` (CLI-174, R1: every command of
+    /// atomos's own is `atomos ...`), and typed by its own names only where
+    /// R1 (a) or (c) keeps them, each a hard link in `/usr/bin`
+    /// ([`Command::names`]). An app recommends it, or an image will name
+    /// it alone, by its word in `components` (decision 0409 point 7).
+    Command,
 }
 
 impl Role {
     /// Every role, in the order they are declared.
-    pub const ALL: [Self; 3] = [Self::Service, Self::Helper, Self::App];
+    pub const ALL: [Self; 4] = [Self::Service, Self::Helper, Self::App, Self::Command];
 
     /// The directory a program of this role lives in.
     #[must_use]
@@ -131,7 +151,8 @@ impl Role {
         match self {
             Self::Service => "/usr/lib/atomos",
             Self::Helper => "/usr/libexec/atomos",
-            Self::App => "/usr/bin",
+            Self::App => BINARIES,
+            Self::Command => "/usr/libexec/atomos/commands",
         }
     }
 
@@ -141,15 +162,158 @@ impl Role {
         format!("{}/{name}", self.directory())
     }
 
-    /// The role as a manifest declares it: `service`, `helper`, `app`.
+    /// The role as a manifest declares it: `service`, `helper`, `app`,
+    /// `command`.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::Service => "service",
             Self::Helper => "helper",
             Self::App => "app",
+            Self::Command => "command",
         }
     }
+}
+
+/// Where a person's programs are typed from: the directory of a person's
+/// commands on `PATH` (the Filesystem Hierarchy Standard 3.0, §4.4) -- an
+/// app's, and each name a command answers to ([`Command::names`]).
+pub const BINARIES: &str = "/usr/bin";
+
+/// Where the atomos Shell finds the completions programs bring, one file a
+/// name, `<name>.fish`: the vendor directory of `/usr/share` its
+/// `config.fish` searches, `$XDG_DATA_DIRS`' `fish/vendor_completions.d`,
+/// naming no directory of its own (programs install where fish's upstream
+/// ones do). On an image the one shell is the atomos Shell
+/// (D-20261223-0301), and a name a person types lays its completion there
+/// alone (CLI-129).
+pub const COMPLETIONS: &str = "/usr/share/fish/vendor_completions.d";
+
+/// The area a command of `atomos` is shown in (CLI-178, R6 of the ruled
+/// tree, D-20261229-2331): `atomos --help` lists in full the areas usable
+/// where it runs, and every other in one line of its words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Area {
+    /// What an administrator does with a project.
+    Project,
+    /// The project's machines and what they hold.
+    Fleet,
+    /// What a machine says of itself.
+    State,
+    /// The machine a person sits at.
+    ThisMachine,
+    /// A person's files and what is made of them.
+    Files,
+    /// A person's everyday tools.
+    Everyday,
+    /// Development environments (decision 0298).
+    Development,
+    /// `atomos` itself.
+    ThisTool,
+}
+
+impl Area {
+    /// Every area, in the order `--help` lists them (CLI-178's table).
+    pub const ALL: [Self; 8] = [
+        Self::Project,
+        Self::Fleet,
+        Self::State,
+        Self::ThisMachine,
+        Self::Files,
+        Self::Everyday,
+        Self::Development,
+        Self::ThisTool,
+    ];
+
+    /// The area as a manifest declares it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Project => "project",
+            Self::Fleet => "fleet",
+            Self::State => "state",
+            Self::ThisMachine => "this-machine",
+            Self::Files => "files",
+            Self::Everyday => "everyday",
+            Self::Development => "development",
+            Self::ThisTool => "this-tool",
+        }
+    }
+
+    /// Its title, as `--help` heads it (CLI-178's table).
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Project => "Project",
+            Self::Fleet => "Fleet",
+            Self::State => "State",
+            Self::ThisMachine => "This machine",
+            Self::Files => "Files",
+            Self::Everyday => "Everyday",
+            Self::Development => "Development",
+            Self::ThisTool => "This tool",
+        }
+    }
+}
+
+/// What a program of the role [`Role::Command`] is to the command line: the
+/// row of the index of carried commands that `atomos --help`, its
+/// completion and the root's exec read (04-commanddispatch), and the names
+/// a person types it by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Command {
+    /// The noun `atomos <noun>` reaches it by, with the area it is shown
+    /// in; none for a command typed by its names alone.
+    pub noun: Option<(&'static str, Area)>,
+    /// What it does, one phrase: the help of its row in `--help` and of its
+    /// component ([`Component::help`]).
+    pub summary: &'static str,
+    /// The names a person types it by, each a hard link in [`BINARIES`] to
+    /// its one file, only where R1 (a) or (c) of the ruled tree keeps one
+    /// (CLI-174): a name a standard or the platform's reference tool
+    /// defines, or one a foreign program calls -- a multi-call program's
+    /// every name, dispatched on the name it was started by.
+    pub names: &'static [&'static str],
+}
+
+impl Command {
+    /// Where each of its names is: a hard link in [`BINARIES`].
+    #[must_use]
+    pub fn named(&self) -> Vec<String> {
+        self.names
+            .iter()
+            .map(|name| format!("{BINARIES}/{name}"))
+            .collect()
+    }
+
+    /// Where the completion of each of its names is ([`COMPLETIONS`]). A
+    /// command reached as `atomos <noun>` alone lays none: the root
+    /// completes the noun and asks the noun's program for every word after
+    /// it (CLI-129, 04-machinecli).
+    #[must_use]
+    pub fn completions(&self) -> Vec<String> {
+        self.names
+            .iter()
+            .map(|name| format!("{COMPLETIONS}/{name}.fish"))
+            .collect()
+    }
+}
+
+/// A component an image file will name in `components`, as the table's
+/// generator writes it ([`COMPONENTS`]): a command an image may carry
+/// alone, without the app that recommends it (decision 0409 point 7; the
+/// word of the project's layout, decision 0282). Its word and its help are
+/// the one list's, for the configuration's schema, its reader and its
+/// refusals to read once the image file has the key (roadmap M3.401).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Component {
+    /// The word an image file names it by: its program's one word
+    /// ([`Program::word`]) in `snake_case`.
+    pub word: &'static str,
+    /// What it is: its command's summary.
+    pub help: &'static str,
+    /// The program.
+    pub program: &'static Program,
 }
 
 /// The set of applications an app of the atomos Desktop is one of, as its
@@ -297,6 +461,14 @@ pub struct Program {
     /// The programs it needs where it is carried: the helpers it starts and
     /// the services it asks -- its need edges.
     pub needs: &'static [&'static Program],
+    /// The commands of its functions, where it is an app: each comes with
+    /// it where an image carries it, unless the image leaves it out --
+    /// decision 0264's `recommends`, followed one level from what a person
+    /// chooses (decision 0409 point 7; [`commands_of`]).
+    pub recommends: &'static [&'static Program],
+    /// What it is to the command line, where its role is
+    /// [`Role::Command`]; none for every other program.
+    pub command: Option<Command>,
     /// The Debian packages it needs beyond the atomos Desktop's toolkit,
     /// which every desktop installs: the libraries it links and the data of
     /// theirs it reads (libgweather's catalogues, the Clocks'), each named by
@@ -728,6 +900,62 @@ pub fn program(name: &str) -> Option<&'static Program> {
     PROGRAMS.iter().find(|program| program.name == name)
 }
 
+/// What an image carries of the commands, in the table's order: the
+/// closure of its roots -- each command `named` alone, and each command one
+/// of `apps` recommends that `without` does not leave out, its direct
+/// recommendation followed one level and never further (decision 0264's
+/// policy for what a person chooses, Q-646's Q1 (a)) -- along the need
+/// edges, through commands and helpers: each command and every helper it
+/// starts, which the image lays with it, and each service it asks, which
+/// is not laid by it -- a service is the machine's or the session's, laid
+/// and run by its own root with what it needs, so a walk stops at one
+/// ([`Role::Service`]). The image carries a command only where each such
+/// service is carried by another root, which the configuration's check
+/// holds. `named` and `without` are the image file's `components` and its
+/// own `without`, which come with the first command (roadmap M3.401);
+/// until then every caller hands none.
+///
+/// Walked as [`closure`] is, by the one walk of the need edges, until
+/// decision 0264's graph draws atomos's own programs as packages (roadmap
+/// M15.64), which replaces both.
+#[must_use]
+pub fn commands_of(
+    named: impl IntoIterator<Item = &'static Program>,
+    apps: impl IntoIterator<Item = &'static Program>,
+    without: &[&Program],
+) -> Vec<&'static Program> {
+    let recommended = apps
+        .into_iter()
+        .flat_map(|app| app.recommends.iter().copied())
+        .filter(|command| !without.contains(command));
+    let mut reached = walked(named.into_iter().chain(recommended), |program| {
+        program.role != Role::Service
+    });
+    // In the table's order, which is its names'.
+    reached.sort_unstable_by_key(|program| program.name);
+    reached
+}
+
+/// The programs reached from `roots` along the need edges, once each, in
+/// the order reached: the edges of a program `through` holds followed, a
+/// program it does not hold reached and left there.
+fn walked<'a>(
+    roots: impl IntoIterator<Item = &'a Program>,
+    through: impl Fn(&Program) -> bool,
+) -> Vec<&'a Program> {
+    let mut reached: Vec<&'a Program> = Vec::new();
+    let mut open: Vec<&'a Program> = roots.into_iter().collect();
+    while let Some(next) = open.pop() {
+        if !reached.iter().any(|known| known.name == next.name) {
+            reached.push(next);
+            if through(next) {
+                open.extend(next.needs.iter().copied());
+            }
+        }
+    }
+    reached
+}
+
 /// The tool of the build host's named `name` that a machine's test runs,
 /// where atomos has one.
 #[must_use]
@@ -739,17 +967,10 @@ pub fn tested_tool(name: &str) -> Option<&'static Tool> {
 /// order: each root, and everything it needs, once.
 #[must_use]
 pub fn closure<'a>(roots: impl IntoIterator<Item = &'a Program>) -> Vec<&'static Program> {
-    let mut reached: Vec<&str> = Vec::new();
-    let mut open: Vec<&Program> = roots.into_iter().collect();
-    while let Some(next) = open.pop() {
-        if !reached.contains(&next.name) {
-            reached.push(next.name);
-            open.extend(next.needs.iter().copied());
-        }
-    }
+    let reached = walked(roots, |_| true);
     PROGRAMS
         .iter()
-        .filter(|program| reached.contains(&program.name))
+        .filter(|program| reached.iter().any(|known| known.name == program.name))
         .collect()
 }
 
@@ -830,10 +1051,10 @@ pub fn every_image() -> [&'static Program; 5] {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCKS, COMPOSITOR_HOME_PLACES, Datum, HomeBase, POWER, Program, Reach, Role, SETTINGSD,
-        SHELL, SHELL_HOME_PLACES, SHELL_PARTS, SHELL_UNITS, SOUND_HOME_PLACES, SYSTEM_SETTINGS,
-        TEXT_EDITOR, UNITS, applications, beside, closure, constant, desktop, desktop_of,
-        every_image, joined, program,
+        Area, CLOCKS, COMPOSITOR_HOME_PLACES, Command, Datum, HomeBase, POWER, Program, Reach,
+        Role, SETTINGSD, SHELL, SHELL_HOME_PLACES, SHELL_PARTS, SHELL_UNITS, SOUND_HOME_PLACES,
+        SYSTEM_SETTINGS, TEXT_EDITOR, UNITS, applications, beside, closure, commands_of, constant,
+        desktop, desktop_of, every_image, joined, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -848,6 +1069,8 @@ mod tests {
         desktop: true,
         set: None,
         needs: &[],
+        recommends: &[],
+        command: None,
         packages: &[],
         opens: &[],
         reach: Reach::Carried,
@@ -858,6 +1081,158 @@ mod tests {
         opens_beneath: false,
         session: None,
     };
+
+    /// A helper of the test's own, which a command and a service start.
+    const HELPER: Program = Program {
+        name: "atomos-example-helper",
+        role: Role::Helper,
+        path: "/usr/libexec/atomos/atomos-example-helper",
+        identifier: None,
+        data: &[],
+        desktop: false,
+        ..SERVICE
+    };
+
+    /// The service a command of the test's asks, which starts its own
+    /// helper: the session's.
+    const ASKED: Program = Program {
+        name: "atomos-example-asked",
+        needs: &[&HELPER_OF_THE_SERVICE],
+        ..SERVICE
+    };
+
+    /// The helper only the asked service starts.
+    const HELPER_OF_THE_SERVICE: Program = Program {
+        name: "atomos-example-served",
+        ..HELPER
+    };
+
+    /// A command of the test's own, reached as `atomos pack`, which starts
+    /// a helper and asks a service.
+    const PACK: Program = Program {
+        name: "atomos-pack",
+        role: Role::Command,
+        path: "/usr/libexec/atomos/commands/atomos-pack",
+        needs: &[&HELPER, &ASKED],
+        command: Some(Command {
+            noun: Some(("pack", Area::Files)),
+            summary: "Pack files into an archive",
+            names: &[],
+        }),
+        ..HELPER
+    };
+
+    /// A command of the test's own typed by two names of its own.
+    const OPEN: Program = Program {
+        name: "atomos-open",
+        path: "/usr/libexec/atomos/commands/atomos-open",
+        needs: &[],
+        command: Some(Command {
+            noun: None,
+            summary: "Open a file with its application",
+            names: &["xdg-open", "open"],
+        }),
+        ..PACK
+    };
+
+    /// An app of the test's own that recommends both commands.
+    const APP: Program = Program {
+        name: "atomos-files-example",
+        role: Role::App,
+        path: "/usr/bin/atomos-files-example",
+        needs: &[],
+        recommends: &[&PACK, &OPEN],
+        command: None,
+        ..HELPER
+    };
+
+    /// Requirement: a command is a row of the one table, laid beneath
+    /// `/usr/libexec/atomos/commands` and typed by its names alone where it
+    /// has some, each a hard link in `/usr/bin` with its completion for the
+    /// atomos Shell; a command reached as `atomos <noun>` lays no
+    /// completion of its own (CLI-174, CLI-129, decision 0409 point 7).
+    /// Technique: equivalence classes -- a noun's command, a named one.
+    /// Oracle: the FHS's `/usr/bin`, the vendor directory the atomos
+    /// Shell's `config.fish` searches (`/usr/share/fish/vendor_completions.d`,
+    /// of `$XDG_DATA_DIRS`), and the rule's text.
+    #[test]
+    fn a_command_lives_beneath_the_commands_and_its_names_in_the_binaries() {
+        assert_eq!(
+            Role::Command.path("atomos-pack"),
+            "/usr/libexec/atomos/commands/atomos-pack"
+        );
+        let [pack, open] = [PACK, OPEN].map(|program| program.command.expect("a command"));
+        assert_eq!(pack.named(), Vec::<String>::new());
+        assert_eq!(pack.completions(), Vec::<String>::new());
+        assert_eq!(pack.noun, Some(("pack", Area::Files)));
+        assert_eq!(open.named(), ["/usr/bin/xdg-open", "/usr/bin/open"]);
+        assert_eq!(
+            open.completions(),
+            [
+                "/usr/share/fish/vendor_completions.d/xdg-open.fish",
+                "/usr/share/fish/vendor_completions.d/open.fish"
+            ]
+        );
+    }
+
+    /// Requirement: the eight areas of the ruled tree, in the order help
+    /// lists them, each with its word and its title (CLI-178). Technique:
+    /// one case an area. Oracle: CLI-178's table of areas.
+    #[test]
+    fn each_area_says_its_word_and_its_title_in_the_order_help_lists_them() {
+        assert_eq!(
+            Area::ALL.map(|area| (area.word(), area.title())),
+            [
+                ("project", "Project"),
+                ("fleet", "Fleet"),
+                ("state", "State"),
+                ("this-machine", "This machine"),
+                ("files", "Files"),
+                ("everyday", "Everyday"),
+                ("development", "Development"),
+                ("this-tool", "This tool"),
+            ]
+        );
+        let mut sorted = Area::ALL;
+        sorted.sort_unstable();
+        assert_eq!(sorted, Area::ALL);
+    }
+
+    /// Requirement: an image carries the commands it names alone and those
+    /// its apps recommend but those it leaves out, each with the helpers it
+    /// starts and the services it asks -- a service's own needs are its
+    /// root's, never laid by a command (decision 0264's `recommends`, one
+    /// level; decision 0409 point 7). Technique: equivalence classes --
+    /// nothing, named alone, recommended, recommended and left out, named
+    /// twice. Oracle: the fixtures' declared edges.
+    #[test]
+    fn an_image_carries_the_commands_named_and_recommended_with_what_they_need() {
+        let names = |programs: Vec<&Program>| -> Vec<&str> {
+            programs.into_iter().map(|program| program.name).collect()
+        };
+        assert_eq!(names(commands_of([], [], &[])), Vec::<&str>::new());
+        assert_eq!(names(commands_of([&OPEN], [], &[])), ["atomos-open"]);
+        assert_eq!(
+            names(commands_of([], [&APP], &[])),
+            [
+                "atomos-example-asked",
+                "atomos-example-helper",
+                "atomos-open",
+                "atomos-pack"
+            ]
+        );
+        assert_eq!(names(commands_of([], [&APP], &[&PACK])), ["atomos-open"]);
+        assert_eq!(
+            names(commands_of([&PACK, &PACK], [&APP], &[&OPEN, &PACK])),
+            [
+                "atomos-example-asked",
+                "atomos-example-helper",
+                "atomos-pack"
+            ]
+        );
+        // The app itself, a root of the desktop's, is no command.
+        assert!(!commands_of([], [&APP], &[]).contains(&&APP));
+    }
 
     /// Requirement: each kind of data a program carries is laid where the
     /// freedesktop.org specifications have a session read it. Technique:
@@ -964,7 +1339,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the three directories of atomos's rule. Technique: one
+    /// Requirement: the four directories of atomos's rule. Technique: one
     /// case a role. Oracle: the rule's text.
     #[test]
     fn each_role_says_its_directory_and_its_word() {
@@ -974,6 +1349,10 @@ mod tests {
                 ("service", "/usr/lib/atomos/atomos-a".to_owned()),
                 ("helper", "/usr/libexec/atomos/atomos-a".to_owned()),
                 ("app", "/usr/bin/atomos-a".to_owned()),
+                (
+                    "command",
+                    "/usr/libexec/atomos/commands/atomos-a".to_owned()
+                ),
             ]
         );
     }
@@ -1181,6 +1560,96 @@ mod tests {
         for carried in every {
             assert_eq!(program(carried.name), Some(carried), "{carried:?}");
             assert!(carried.carried(), "{carried:?}");
+        }
+    }
+
+    /// A table of the property's own, `roles` long: program `n` of the
+    /// role `roles[n]`, needing each earlier program `needs` marks for it,
+    /// and an app recommending each command `recommends` marks for it --
+    /// leaked, as the table's rows are `'static`.
+    fn generated(
+        roles: &[Role],
+        needs: &[Vec<bool>],
+        recommends: &[Vec<bool>],
+    ) -> Vec<&'static Program> {
+        let mut made: Vec<&'static Program> = Vec::new();
+        for (at, role) in roles.iter().enumerate() {
+            let earlier = |marks: &[Vec<bool>],
+                           wanted: fn(&Program) -> bool|
+             -> &'static [&'static Program] {
+                let picked: Vec<&'static Program> = made
+                    .iter()
+                    .zip(&marks[at])
+                    .filter(|(program, marked)| **marked && wanted(program))
+                    .map(|(program, _)| *program)
+                    .collect();
+                Vec::leak(picked)
+            };
+            let program = Program {
+                name: String::leak(format!("atomos-{at:02}")),
+                role: *role,
+                needs: earlier(needs, |_| true),
+                recommends: if *role == Role::App {
+                    earlier(recommends, |program| program.role == Role::Command)
+                } else {
+                    &[]
+                },
+                ..HELPER
+            };
+            made.push(Box::leak(Box::new(program)));
+        }
+        made
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Requirement: what an image carries of the commands is the
+        /// closure of its roots -- the commands it names, and those its
+        /// apps recommend but those it leaves out -- along the need edges
+        /// through every program but a service, and never another set
+        /// (decision 0264's `recommends`, one level; decision 0409 point
+        /// 7). Technique: property test over generated tables and choices
+        /// of roots, apps and programs left out. Oracle: the closure's
+        /// definition, as a fixpoint computed here apart.
+        #[test]
+        fn the_commands_carried_are_the_closure_of_the_roots_and_followed_recommends(
+            roles in proptest::collection::vec(
+                proptest::sample::select(Role::ALL.to_vec()), 1..12),
+            needs in proptest::collection::vec(proptest::collection::vec(proptest::bool::ANY, 12), 12),
+            recommends in proptest::collection::vec(proptest::collection::vec(proptest::bool::ANY, 12), 12),
+            chosen in proptest::collection::vec(0..3_u8, 12),
+        ) {
+            let table = generated(&roles, &needs, &recommends);
+            let pick = |wanted: u8| -> Vec<&'static Program> {
+                table.iter().zip(&chosen).filter(|(_, mark)| **mark == wanted).map(|(program, _)| *program).collect()
+            };
+            let (named, apps, without) = (pick(0), pick(1), pick(2));
+            let carried = commands_of(named.iter().copied(), apps.iter().copied(), &without);
+            let mut fixpoint: Vec<&str> = named.iter().map(|program| program.name).collect();
+            for app in &apps {
+                for command in app.recommends {
+                    if !without.contains(command) {
+                        fixpoint.push(command.name);
+                    }
+                }
+            }
+            loop {
+                let more: Vec<&str> = table
+                    .iter()
+                    .filter(|program| fixpoint.contains(&program.name) && program.role != Role::Service)
+                    .flat_map(|program| program.needs.iter().map(|need| need.name))
+                    .filter(|name| !fixpoint.contains(name))
+                    .collect();
+                if more.is_empty() {
+                    break;
+                }
+                fixpoint.extend(more);
+            }
+            fixpoint.sort_unstable();
+            fixpoint.dedup();
+            let names: Vec<&str> = carried.iter().map(|program| program.name).collect();
+            proptest::prop_assert_eq!(names, fixpoint);
         }
     }
 }

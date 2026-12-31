@@ -58,6 +58,7 @@ mod change;
 pub mod character_database;
 mod checksums;
 mod closure;
+mod commands;
 pub mod commits;
 pub mod coverage;
 pub mod cryptography;
@@ -720,6 +721,7 @@ pub const RULES: &[Rule] = &[
     program_libraries::RULE,
     shipped::RULE,
     closure::RULE,
+    commands::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
     dependency_names::RULE,
@@ -1362,6 +1364,7 @@ mod tests {
                 "C-DEPS-3",
                 "C-CRATES-4",
                 "C-CRATES-5",
+                "C-CRATES-6",
                 "C-DEPS-2",
                 "C-MANIFEST-1",
                 "C-DEPS-4",
