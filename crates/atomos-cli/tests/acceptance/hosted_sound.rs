@@ -1514,20 +1514,11 @@ fn the_headset_plugged_in(desktop: &Desktop) -> Qmp {
 /// second card is gone.
 fn the_headset_pulled_out(desktop: &Desktop, qmp: &mut Qmp) {
     let bound = Timeout::Answer.duration().as_secs();
-    qmp.execute(&format!(
-        r#"{{"execute": "device_del", "arguments": {{"id": "{HEADSET}"}}}}"#
-    ))
-    .unwrap_or_else(|why| {
-        panic!(
-            "the headset was not pulled out: {}",
-            atomos_error::said(&why)
-        )
-    });
     let deleted = qmp
-        .awaited("DEVICE_DELETED", Timeout::Answer.duration())
+        .unplugged(HEADSET, Timeout::Answer.duration())
         .unwrap_or_else(|why| {
             panic!(
-                "QEMU did not say the headset gone: {}",
+                "the headset was not pulled out: {}",
                 atomos_error::said(&why)
             )
         });

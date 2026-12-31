@@ -24,7 +24,10 @@
 //! folder with everything in it -- after one `syncfs(2)` of each file
 //! system the batch wrote on has put their data on the disk (each file's
 //! own `fsync(2)` on FUSE, whose `syncfs` may do nothing), and each folder
-//! a name was given in is synced once after: a copy cancelled, failed or
+//! a name was given in is synced once after -- on FAT after what was named,
+//! a folder by `replacement::moved_durably` and a file by its replacement,
+//! is synced under its name, as FAT's rename leaves the name's first
+//! cluster and length to that write-back: a copy cancelled, failed or
 //! cut off by a power loss never leaves half a file under a name that
 //! looks complete. Upstream shows a folder fill while it copies; here it
 //! appears whole. A cancel or an error removes the hidden copies it
@@ -44,13 +47,15 @@
 //! so a link swapped in meanwhile is copied as a link, never what it names.
 //!
 //! **A move renames first.** A file or folder moved within its file system
-//! is renamed, whole and at once; across file systems it is copied as
-//! above, and only once the copy has its name and that name is on the
-//! disk is what was copied removed from the source: each file and link
-//! whose name still holds the very file copied, its size and time of
-//! modification unchanged, and each folder once that has left it empty,
-//! never with what is in it. What no copy took stays where it was and is
-//! said ([`Outcome::skipped`]): a device, a pipe or a socket, a file
+//! is renamed, whole and at once (on FAT synced under its new name,
+//! `replacement::moved_durably`), and each folder the renames left, then
+//! each they came to, synced before the move is done; across file systems
+//! it is copied as above, and only once the copy has its name and that
+//! name is on the disk is what was copied removed from the source: each
+//! file and link whose name still holds the very file copied, its size
+//! and time of modification unchanged, and each folder once that has left
+//! it empty, never with what is in it. What no copy took stays where it
+//! was and is said ([`Outcome::skipped`]): a device, a pipe or a socket, a file
 //! changed or a folder replaced since it was copied, and what came into a
 //! folder after it was read, as a browser saving into it while the batch
 //! fills. Upstream likewise deletes each file after its copy and a source
@@ -512,34 +517,44 @@ pub fn move_to(
 }
 
 /// Renames `path` to `name` in its folder, never over what is there
-/// (`RENAME_NOREPLACE`): the path it has now. A name it has already is no
-/// change.
+/// (`RENAME_NOREPLACE`), and syncs the folder: the name given -- the path
+/// it has now, and where a sync after the name failed (on a FAT stick that
+/// answers `EIO`), that failure, the name given all the same. A name it
+/// has already is no change.
 ///
 /// # Errors
 ///
 /// [`Error::Name`] for a name that names no one file, [`Error::Unnamed`]
 /// for a path that names no file in a folder, and what the system said,
-/// [`Error::Write`] with `EEXIST` where the name is taken.
-pub fn rename(path: &Path, name: &str) -> Result<PathBuf, Error> {
+/// [`Error::Write`] with `EEXIST` where the name is taken: no name given.
+pub fn rename(path: &Path, name: &str) -> Result<Given, Error> {
     renamed_as(path, OsStr::new(name))
 }
 
 /// [`rename`], to a name that may be no UTF-8.
-pub(crate) fn renamed_as(path: &Path, name: &OsStr) -> Result<PathBuf, Error> {
+pub(crate) fn renamed_as(path: &Path, name: &OsStr) -> Result<Given, Error> {
     let name = single(name)?;
     let (folder, old) = parent_of(path)?;
     let to = path.with_file_name(name);
     if old == name {
-        return Ok(to);
+        return given(to, Ok(()));
     }
-    replacement::moved(
-        Name::in_directory(folder.as_fd(), &old),
-        Name::in_directory(folder.as_fd(), name),
-        Existing::Refused,
-    )
-    .map_err(writing(&to))?;
-    replacement::directory_synced(Name::directory(folder.as_fd())).map_err(writing(&to))?;
-    Ok(to)
+    let given = given(
+        to,
+        replacement::moved_durably(
+            Name::in_directory(folder.as_fd(), &old),
+            Name::in_directory(folder.as_fd(), name),
+            Existing::Refused,
+        ),
+    )?;
+    // Its folder synced also where the sync under the name failed: the
+    // name is given either way, the first failure kept.
+    let folder_synced = replacement::directory_synced(Name::directory(folder.as_fd()))
+        .map_err(writing(&given.path));
+    Ok(Given {
+        unsynced: given.unsynced.or(folder_synced.err()),
+        path: given.path,
+    })
 }
 
 /// Makes the folder `name` in `parent`, never over what is there, with
@@ -763,31 +778,30 @@ enum Written {
 impl Written {
     /// Gives the copy its name in `to`, one `taken` does not hold, never
     /// over what appeared there meanwhile, once `on_disk` proves its data
-    /// on the disk: its path.
+    /// on the disk: the name given ([`given`]).
     fn named(
         self,
         to: &Destination,
         on_disk: &Synced<'_>,
         appendix: &Appendix<'_>,
         taken: &dyn Fn(&OsStr) -> bool,
-    ) -> Result<PathBuf, Error> {
+    ) -> Result<Given, Error> {
         let mut written = self;
         loop {
             let (chosen, path) = to.chosen(appendix, taken)?;
             written = match written {
                 Self::File(replacement) => match replacement.commit_in(on_disk, &chosen) {
-                    Ok(()) => return Ok(path),
+                    Ok(()) => return given(path, Ok(())),
                     // Taken meanwhile: another name.
                     Err(Uncommitted::Taken(replacement)) => Self::File(*replacement),
-                    Err(Uncommitted::Failed(error)) => return Err(writing(&path)(error)),
+                    Err(Uncommitted::Failed(error)) => return given(path, Err(error)),
                 },
                 Self::Hidden(mut hidden) => match hidden.named(&chosen) {
-                    Ok(()) => return Ok(path),
                     // Taken meanwhile: another name.
                     Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                         Self::Hidden(hidden)
                     }
-                    Err(error) => return Err(writing(&path)(error)),
+                    named => return given(path, named),
                 },
             };
         }
@@ -837,14 +851,19 @@ impl HiddenCopy {
         }
     }
 
-    /// Gives it `name` in its folder, never over what is there.
+    /// Gives it `name` in its folder, never over what is there: on FAT,
+    /// synced under it (`replacement::moved_durably`), so that the sync of
+    /// the folder after it holds the name with its first cluster.
     fn named(&mut self, name: &OsStr) -> Result<(), io::Error> {
-        let moved = replacement::moved(
+        let moved = replacement::moved_durably(
             Name::in_directory(self.folder.as_fd(), &self.name),
             Name::in_directory(self.folder.as_fd(), name),
             Existing::Refused,
         );
-        self.hidden = moved.is_err();
+        // Named, also where its sync under the name failed after.
+        self.hidden = moved
+            .as_ref()
+            .is_err_and(|error| !replacement::Unflushed::is(error));
         moved
     }
 }
@@ -917,43 +936,165 @@ impl Batch {
             return Ok(());
         };
         let on_disk = self.files.synced().map_err(writing(&first.to.path))?;
-        let mut folders: Vec<(PathBuf, OwnedFd)> = Vec::new();
-        for Staged {
-            written,
-            to,
-            from,
-            moved,
-        } in self.staged.drain(..)
-        {
-            let path = written.named(&to, &on_disk, appendix, &taken_in(&to.folder))?;
-            run.outcome.placed.push(Placed {
-                from: from.clone(),
-                to: path,
-            });
-            if let Some(held) = &moved {
-                // The copy's name on the disk before its source goes.
-                replacement::directory_synced(Name::directory(to.folder.as_fd()))
-                    .map_err(writing(&to.path))?;
-                let (folder, name) = parent_of(&from)?;
-                let source = Place {
-                    folder: &folder,
-                    name: &name,
-                    path: &from,
-                };
-                removed_moved(&source, held, run.bounds, &mut run.outcome.skipped)?;
-            }
-            if folders.iter().all(|(path, _)| *path != to.path) {
-                folders.push((to.path, to.folder));
-            }
-        }
-        for (path, folder) in &folders {
-            replacement::directory_synced(Name::directory(folder.as_fd()))
-                .map_err(writing(path))?;
-        }
+        let mut folders: Folders = Vec::new();
+        let named = self.staged.drain(..).try_for_each(
+            |Staged {
+                 written,
+                 to,
+                 from,
+                 moved,
+             }| {
+                // A copy not proven on the disk under its name: its source
+                // stays.
+                written
+                    .named(&to, &on_disk, appendix, &taken_in(&to.folder))?
+                    .placed(&from, &mut run.outcome.placed, || {
+                        if folders.iter().all(|(path, _)| *path != to.path) {
+                            let held =
+                                atomos_syscall::io::dup(&to.folder).map_err(writing(&to.path))?;
+                            folders.push((to.path.clone(), held));
+                        }
+                        Ok(())
+                    })?;
+                if let Some(held) = &moved {
+                    // The copy's name on the disk before its source goes.
+                    replacement::directory_synced(Name::directory(to.folder.as_fd()))
+                        .map_err(writing(&to.path))?;
+                    let (folder, name) = parent_of(&from)?;
+                    let source = Place {
+                        folder: &folder,
+                        name: &name,
+                        path: &from,
+                    };
+                    removed_moved(&source, held, run.bounds, &mut run.outcome.skipped)?;
+                }
+                Ok(())
+            },
+        );
+        // Each folder a name was given in, once, also where a later name
+        // failed: every name the operation says it placed on the disk.
+        synced_after(named, &folders)?;
         self.files = replacement::Batch::new();
         self.bytes = 0;
         Ok(())
     }
+}
+
+/// Folders an operation changed, each by its path and its descriptor, to
+/// be synced once each.
+type Folders = Vec<(PathBuf, OwnedFd)>;
+
+/// A name given: where, and the failure of a sync after the name was
+/// given (on FAT, [`replacement::Unflushed`]) -- the name stands, and is
+/// to be recorded as given -- where one failed.
+#[derive(Debug)]
+pub struct Given {
+    /// Its path.
+    pub path: PathBuf,
+    /// The sync after it that failed: the name given, and not proven on
+    /// the disk.
+    pub unsynced: Option<Error>,
+}
+
+impl Given {
+    /// Recorded in `placed` as what became of `from`, and the folders the
+    /// name changed recorded by `folders`, also where a sync after the name
+    /// failed -- the name is given: an undo has to find it, and its
+    /// folders are synced --: then that failure, else what `folders`
+    /// answered.
+    fn placed(
+        self,
+        from: &Path,
+        placed: &mut Vec<Placed>,
+        folders: impl FnOnce() -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        placed.push(Placed {
+            from: from.to_owned(),
+            to: self.path,
+        });
+        let recorded = folders();
+        self.unsynced.map_or(recorded, Err)
+    }
+}
+
+/// What a naming at `path` answered: the name given, also where only the
+/// sync under it failed after ([`replacement::Unflushed`]), else the
+/// failure.
+fn given(path: PathBuf, named: Result<(), io::Error>) -> Result<Given, Error> {
+    match named {
+        Ok(()) => Ok(Given {
+            path,
+            unsynced: None,
+        }),
+        Err(error) if replacement::Unflushed::is(&error) => Ok(Given {
+            unsynced: Some(writing(&path)(error)),
+            path,
+        }),
+        Err(error) => Err(writing(&path)(error)),
+    }
+}
+
+/// The folders renames changed, each held once as it is added -- a move
+/// of thousands of files out of one folder holds that folder once --, and
+/// given in the order they are synced (REQ-FILE-10): each folder a rename
+/// left, then each it came to, a folder both left and come to among the
+/// first.
+#[derive(Debug)]
+struct Changed<T> {
+    /// The folders left, each by its path, in the order first left.
+    left: Vec<(PathBuf, T)>,
+    /// The folders come to and never left, in the order first come to.
+    came: Vec<(PathBuf, T)>,
+}
+
+impl<T> Changed<T> {
+    /// None yet.
+    const fn new() -> Self {
+        Self {
+            left: Vec::new(),
+            came: Vec::new(),
+        }
+    }
+
+    /// The rename out of the folder `left` into the folder `came`, each
+    /// held only where it is not already.
+    fn add(&mut self, left: (PathBuf, T), came: (PathBuf, T)) {
+        if self.left.iter().all(|(path, _)| *path != left.0) {
+            // Left now: among the first.
+            self.came.retain(|(path, _)| *path != left.0);
+            self.left.push(left);
+        }
+        if self
+            .left
+            .iter()
+            .chain(&self.came)
+            .all(|(path, _)| *path != came.0)
+        {
+            self.came.push(came);
+        }
+    }
+
+    /// Each folder, in the order they are synced.
+    fn in_sync_order(self) -> Vec<(PathBuf, T)> {
+        self.left.into_iter().chain(self.came).collect()
+    }
+}
+
+/// Each of `folders` synced once `done` -- what changed them -- has ended,
+/// whether it ended well or not, so that a name given before a failure or
+/// a cancel is on the disk too: `done`'s error first, else the first
+/// sync's.
+fn synced_after<'f>(
+    done: Result<(), Error>,
+    folders: impl IntoIterator<Item = &'f (PathBuf, OwnedFd)>,
+) -> Result<(), Error> {
+    let mut all = Ok(());
+    for (path, folder) in folders {
+        let each =
+            replacement::directory_synced(Name::directory(folder.as_fd())).map_err(writing(path));
+        all = all.and(each);
+    }
+    done.and(all)
 }
 
 /// One copy or move under way.
@@ -1084,7 +1225,9 @@ impl<'a> Run<'a> {
         self.state.total_items = items.len();
         self.report();
         let mut across = Vec::new();
-        for item in items {
+        // The folders the renames left and came to.
+        let mut changed = Changed::new();
+        let renamed = items.iter().try_for_each(|item| {
             let (parent, name, folder) = opened(item)?;
             self.cancelled()?;
             if name == item.wanted && same_file(&parent, &folder, &item.folder)? {
@@ -1097,20 +1240,30 @@ impl<'a> Run<'a> {
                     name: &name,
                     path: &item.source,
                 };
-                let renamed = renamed_into(&from, &folder, item, is_folder, &taken_in(&folder))?;
-                if let Some(to) = renamed {
-                    self.outcome.placed.push(Placed {
-                        from: item.source.clone(),
-                        to,
-                    });
-                } else {
+                let Some(given) =
+                    renamed_into(&from, &folder, item, is_folder, &taken_in(&folder))?
+                else {
                     across.push(item);
-                    continue;
-                }
+                    return Ok(());
+                };
+                let source = item
+                    .source
+                    .parent()
+                    .unwrap_or(item.source.as_path())
+                    .to_owned();
+                given.placed(&item.source, &mut self.outcome.placed, || {
+                    changed.add((source, parent), (item.folder.clone(), folder));
+                    Ok(())
+                })?;
             }
             self.state.items += 1;
             self.report();
-        }
+            Ok(())
+        });
+        // The renames' names on the disk before the move says it is done,
+        // or stops: each folder they left, then each they came to -- on FAT
+        // after what was moved, synced under its new name by the rename.
+        synced_after(renamed, &changed.in_sync_order())?;
         for item in &across {
             let (parent, name) = parent_of(&item.source)?;
             self.counted(
@@ -1455,15 +1608,15 @@ fn kept(target: &File, metadata: &Metadata) -> Result<(), io::Error> {
 }
 
 /// Renames `from` into `folder` under the item's wanted name, or one
-/// `taken` does not hold: its path, nothing where the two are on different
-/// file systems.
+/// `taken` does not hold: the name given ([`given`]), nothing where the two
+/// are on different file systems.
 fn renamed_into(
     from: &Place<'_>,
     folder: &OwnedFd,
     item: &Item,
     is_folder: bool,
     taken: &dyn Fn(&OsStr) -> bool,
-) -> Result<Option<PathBuf>, Error> {
+) -> Result<Option<Given>, Error> {
     loop {
         let Some(chosen) = conflict::keep_both(&item.wanted, is_folder, taken) else {
             return Err(Error::NoFreeName {
@@ -1472,17 +1625,16 @@ fn renamed_into(
             });
         };
         let to = item.folder.join(&chosen);
-        let moved = replacement::moved(
+        let moved = replacement::moved_durably(
             Name::in_directory(from.folder.as_fd(), from.name),
             Name::in_directory(folder.as_fd(), &chosen),
             Existing::Refused,
         );
         match moved {
-            Ok(()) => return Ok(Some(to)),
             // Taken meanwhile: another name.
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) if error.kind() == io::ErrorKind::CrossesDevices => return Ok(None),
-            Err(error) => return Err(writing(&to)(error)),
+            named => return given(to, named).map(Some),
         }
     }
 }
@@ -1794,8 +1946,8 @@ mod tests {
     use atomos_syscall_process::replacement::{self, Attributes, Existing, Replacement};
 
     use super::{
-        Batch, Bounds, Destination, Error, HiddenCopy, Item, Naming, Place, Run, TEMPORARY_PREFIX,
-        Written, created, folder_at, opened, renamed_into,
+        Batch, Bounds, Changed, Destination, Error, HiddenCopy, Item, Naming, Place, Placed, Run,
+        TEMPORARY_PREFIX, Written, created, folder_at, given, opened, renamed_into,
     };
     use crate::conflict::Appendix;
 
@@ -1918,7 +2070,8 @@ mod tests {
                     &racing(at),
                 )
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            assert_eq!(named, at.join(format!("{wanted} (2)")));
+            assert_eq!(named.path, at.join(format!("{wanted} (2)")));
+            assert!(named.unsynced.is_none(), "unsynced");
             assert_eq!(
                 std::fs::read(at.join(wanted)).ok(),
                 Some(wanted.as_bytes().to_vec())
@@ -2038,7 +2191,112 @@ mod tests {
         };
         let renamed = renamed_into(&from, &opened, &item, false, &racing(folder.path()))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(renamed, Some(folder.path().join("a (2)")));
+        assert_eq!(
+            renamed.map(|given| given.path),
+            Some(folder.path().join("a (2)"))
+        );
+    }
+
+    /// What a stick answers a sync of what was named, after the name is
+    /// given: [`replacement::Unflushed`] around `EIO`.
+    fn unflushed() -> std::io::Error {
+        std::io::Error::other(replacement::Unflushed {
+            source: Errno::IO.into(),
+        })
+    }
+
+    /// Verifies: REQ-FILE-10. Technique: fault injection -- a naming whose
+    /// sync under the name failed after the name was given (a stick that
+    /// answers `EIO`), beside one that went well, one whose folders could
+    /// not be recorded, and one that failed outright. Oracle:
+    /// specification -- the name given is placed, so that an undo finds
+    /// it, and the folders it changed recorded, to be synced, before its
+    /// failure is said; a name not given is never placed.
+    #[test]
+    fn a_name_whose_sync_failed_after_it_was_given_is_placed_and_its_failure_said() {
+        let (from, to) = (
+            Path::new("/home/ada/Photos"),
+            Path::new("/media/stick/Photos"),
+        );
+        let (mut placed, mut folders) = (Vec::new(), Vec::new());
+        let unsynced = given(to.to_owned(), Err(unflushed()))
+            .and_then(|given| {
+                given.placed(from, &mut placed, || {
+                    folders.push(to);
+                    Ok(())
+                })
+            })
+            .expect_err("its failure said");
+        let said = atomos_error::said(&unsynced);
+        assert!(
+            matches!(&unsynced, Error::Write { path, source } if path == to && replacement::Unflushed::is(source)),
+            "{said}"
+        );
+        let whole = given(to.to_owned(), Ok(())).and_then(|given| {
+            given.placed(from, &mut placed, || {
+                folders.push(to);
+                Ok(())
+            })
+        });
+        assert!(whole.is_ok(), "{whole:?}");
+        let unrecorded = given(to.to_owned(), Ok(()))
+            .and_then(|given| given.placed(from, &mut placed, || Err(Error::Cancelled)));
+        assert!(
+            matches!(unrecorded, Err(Error::Cancelled)),
+            "{unrecorded:?}"
+        );
+        let refused = given(to.to_owned(), Err(Errno::ACCESS.into())).expect_err("not given");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(&refused, Error::Write { source, .. } if Errno::from_io_error(source) == Some(Errno::ACCESS)),
+            "{said}"
+        );
+        let each = Placed {
+            from: from.to_owned(),
+            to: to.to_owned(),
+        };
+        assert_eq!(placed, [each.clone(), each.clone(), each]);
+        assert_eq!(folders, [to, to]);
+    }
+
+    /// Verifies: REQ-FILE-10. Technique: equivalence partitioning -- a move
+    /// by rename into another folder, two out of one folder into one,
+    /// one within its folder, and one out of a folder another came to.
+    /// Oracle: specification (acts-r18's note of 2026-12-31, item 2) --
+    /// each folder a rename left synced before each it came to, each once.
+    #[test]
+    fn a_move_by_rename_syncs_each_folder_it_left_then_each_it_came_to_once() {
+        let renamed = |pairs: &[(&str, &str)]| {
+            let mut changed = Changed::new();
+            for (left, came) in pairs {
+                changed.add((PathBuf::from(left), "left"), (PathBuf::from(came), "came"));
+            }
+            changed.in_sync_order()
+        };
+        let folder = |path: &str, side| (PathBuf::from(path), side);
+        assert_eq!(
+            renamed(&[("/home/ada", "/media/stick")]),
+            [folder("/home/ada", "left"), folder("/media/stick", "came")]
+        );
+        assert_eq!(
+            renamed(&[("/home/ada", "/media/stick"), ("/home/ada", "/media/stick")]),
+            [folder("/home/ada", "left"), folder("/media/stick", "came")]
+        );
+        assert_eq!(
+            renamed(&[("/media/stick", "/media/stick")]),
+            [folder("/media/stick", "left")]
+        );
+        assert_eq!(
+            renamed(&[
+                ("/home/ada", "/media/stick"),
+                ("/media/stick", "/media/stick/Archive"),
+            ]),
+            [
+                folder("/home/ada", "left"),
+                folder("/media/stick", "left"),
+                folder("/media/stick/Archive", "came"),
+            ]
+        );
     }
 
     #[test]
