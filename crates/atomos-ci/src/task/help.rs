@@ -71,6 +71,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 first-answer       a change's first answer: the crates it affects checked, then\n\
     \x20                    their tests run the nearest first, ending at the first red with\n\
     \x20                    the command that repeats it; stage 2 named next\n\
+    \x20 machine-tests [<root> [<base>]], machine-tests --programs [<root>]\n\
+    \x20                    the machine tests a change reaches: those that see what it\n\
+    \x20                    changed through their own module, or a part few share, first;\n\
+    \x20                    then those reached through a shared part, a line each; or the\n\
+    \x20                    tests a change to each program alone reaches\n\
     \x20 gating [--ignored] <ignored>,\n\
     \x20 gating --measured <package> <target> <ignored>\n\
     \x20                    the tests a stage runs of a test program: its listing, read\n\

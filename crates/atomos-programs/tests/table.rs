@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 use atomos_programs::{
-    Datum, PROGRAMS, Reach, Role, Session, Set, TESTED_TOOLS, beside, closure, desktop,
+    Datum, PROGRAMS, Reach, Role, Session, Set, TESTED_TOOLS, beside, closure, constant, desktop,
     every_image, program, tested_tool,
 };
 
@@ -576,15 +576,6 @@ fn helped(directory: &Path, declared: &Declared) -> Result<Option<String>, Strin
             declared.package
         )),
     }
-}
-
-/// The name of a program's constant: its name without `atomos-`, in
-/// capitals, `-` as `_`.
-fn constant(name: &str) -> String {
-    name.strip_prefix("atomos-")
-        .unwrap_or(name)
-        .to_uppercase()
-        .replace('-', "_")
 }
 
 /// A program's identifier as the table writes it: built from the

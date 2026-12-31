@@ -1393,6 +1393,7 @@ mod tests {
             ],
             findings: Vec::new(),
             measured: std::collections::BTreeMap::new(),
+            roots: std::collections::BTreeMap::new(),
         };
         let programs = [
             program("a", "lib/a"),
@@ -2643,6 +2644,7 @@ mod tests {
                 ],
                 findings: Vec::new(),
                 measured: std::collections::BTreeMap::new(),
+                roots: std::collections::BTreeMap::new(),
             };
             let mut crates = Tree::new();
             crates.insert(
@@ -2800,6 +2802,7 @@ mod tests {
                 units: vec![unit("atomos-g", "lib", "atomos_g", Suite::Ordinary)],
                 findings: Vec::new(),
                 measured: std::collections::BTreeMap::new(),
+                roots: std::collections::BTreeMap::new(),
             };
             let programs = [listing(root, "g", "atomos-g", "lib/atomos_g", "x: test\n")];
             let crates = Tree::new();
