@@ -42,7 +42,7 @@ pub(crate) fn read_credentials(arguments: &[String]) -> ExitCode {
         .split_first()
         .filter(|(_, names)| !names.is_empty())
     else {
-        return crate::exited(VERB, Err(format!("usage: {VERB} <default> <name>...")));
+        return crate::program::exited(VERB, Err(format!("usage: {VERB} <default> <name>...")));
     };
     let directory = std::env::var_os(DIRECTORY);
     let (said, handed) = read(directory.as_deref().map(Path::new), default, declared);
