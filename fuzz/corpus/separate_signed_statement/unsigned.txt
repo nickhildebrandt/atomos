@@ -1,4 +1,5 @@
-atomos-update
+atomos-statement
+namespace atomos-update/manifest
 project office
 machine gw
 version 20261213t1200z

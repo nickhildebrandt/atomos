@@ -176,8 +176,8 @@ covered by this argument; it is the model's, in the preceding section.
 The third model is how a machine's TPM keys come to be trusted. A machine
 is admitted by an act of the project's admission register
 (decision 0379).
-An administrator signs it in the namespace of its kind,
-`atomos-register-admit`. It names the project, the machine's identity --
+An administrator signs it as a statement of atomos's one signed form, in
+the namespace of its kind, `atomos-register/admit`. It names the project, the machine's identity --
 the hash of the project, the kind and the TPM's endorsement key -- the
 endorsement key itself, and the hash of each key bound to the machine, its
 attestation key among them. The act counts only once the register has
