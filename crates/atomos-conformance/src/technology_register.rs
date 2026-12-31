@@ -2,40 +2,16 @@
 
 //! The register of technology choices, read: the table under the heading
 //! `## Technology choices` of [`REGISTER`], its rows and the day each was
-//! last looked at, and [`lapsed`], the rows whose look is more than
-//! [`LOOK_DAYS`] days old, which the CI's scheduled job `technology-choices`
-//! says. The one reader of the register: the rules C-TECHNOLOGY-1 and
-//! C-TECHNOLOGY-2 read it by it too (`documents::technology`).
-//!
-//! The scheduled job's program counts this reader as its own code
-//! ([`SOURCES`]): a program that cannot read a line's register fails that
-//! line's job until it is renewed, and a machine renews it when the line
-//! changed its own code. So the reader reaches no module of the crate but
-//! the page's reader and the day's, and a change elsewhere in the crate
-//! renews no machine's program.
+//! last looked at, and [`looks`], each row's look with the day it lapses,
+//! [`LOOK_DAYS`] days after it, which the CI's upstream watch makes a dated
+//! work item of (decision 0412 point 3). The one reader of the register:
+//! the rules C-TECHNOLOGY-1 and C-TECHNOLOGY-2 read it by it too
+//! (`documents::technology`).
 
 use pulldown_cmark::HeadingLevel;
 
 use crate::day::Day;
 use crate::markdown::{cells, read};
-
-/// The files of this reader, each by its path in the workspace and as the
-/// crate was built from it: this module, the page's reader and the day's,
-/// which together reach no other module of the crate.
-pub const SOURCES: [(&str, &[u8]); 3] = [
-    (
-        "crates/atomos-conformance/src/technology_register.rs",
-        include_bytes!("technology_register.rs"),
-    ),
-    (
-        "crates/atomos-conformance/src/markdown.rs",
-        include_bytes!("markdown.rs"),
-    ),
-    (
-        "crates/atomos-conformance/src/day.rs",
-        include_bytes!("day.rs"),
-    ),
-];
 
 /// The page that keeps the register, from the repository's root.
 pub const REGISTER: &str = "docs/planning/performance.md";
@@ -215,8 +191,8 @@ pub(crate) fn register(text: &str) -> Register<'_> {
 }
 
 /// Why the register could not be read for its looks: a gate refuses each
-/// of these as C-TECHNOLOGY-1's, so that the scheduled job meets one only
-/// where the commit it reads was never gated.
+/// of these as C-TECHNOLOGY-1's, so that the watch meets one only where the
+/// checkout it reads was never gated.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unread {
     /// The page is not there.
@@ -235,17 +211,39 @@ pub enum Unread {
     Empty,
 }
 
+/// A row's look: where the row stands, what it names, and the day it was
+/// last looked at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Look {
+    /// Its line, from one.
+    pub line: usize,
+    /// Its layer.
+    pub layer: String,
+    /// Its choice.
+    pub choice: String,
+    /// The day it was last looked at.
+    pub looked: Day,
+}
+
+impl Look {
+    /// The first day the look has lapsed: more than [`LOOK_DAYS`] days
+    /// after it.
+    #[must_use]
+    pub fn lapses(&self) -> Day {
+        self.looked.plus(LOOK_DAYS + 1)
+    }
+}
+
 /// Each row of the register `page` holds -- the bytes of [`REGISTER`], none
-/// where the tree has no such file -- last looked at more than
-/// [`LOOK_DAYS`] days before `today`, as the scheduled job says it. A row
-/// whose day is no day of the calendar is C-TECHNOLOGY-1's, which every
-/// gate holds.
+/// where the tree has no such file -- with the day it was last looked at.
+/// A row whose day is no day of the calendar is C-TECHNOLOGY-1's, which
+/// every gate holds, and has no look.
 ///
 /// # Errors
 ///
 /// The page is not there, its register is out of its form, or holds no
-/// row: no look of it can be counted.
-pub fn lapsed(page: Option<&[u8]>, today: Day) -> Result<Vec<String>, Unread> {
+/// row: no look of it can be read.
+pub fn looks(page: Option<&[u8]>) -> Result<Vec<Look>, Unread> {
     let bytes = page.ok_or(Unread::Absent)?;
     let text = String::from_utf8_lossy(bytes);
     let register = register(&text);
@@ -263,16 +261,12 @@ pub fn lapsed(page: Option<&[u8]>, today: Day) -> Result<Vec<String>, Unread> {
         .rows
         .iter()
         .filter_map(|row| {
-            let day = Day::written(row.looked_at())?;
-            let age = today.days_since(day);
             let (layer, choice) = row.key();
-            (age > LOOK_DAYS).then(|| {
-                format!(
-                    "{REGISTER}:{}: {layer}, \"{choice}\": last looked at on {day}, {age} days ago, \
-                     more than {LOOK_DAYS}: look at it again against the newest stable state of \
-                     the art (D-20261224-0545-5)",
-                    row.line
-                )
+            Some(Look {
+                line: row.line,
+                layer: layer.to_owned(),
+                choice: choice.to_owned(),
+                looked: Day::written(row.looked_at())?,
             })
         })
         .collect())

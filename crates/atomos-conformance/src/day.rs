@@ -56,6 +56,13 @@ impl Day {
         Date::new(year, month, day).ok().map(Self)
     }
 
+    /// The day as the workspace's library of time holds it: what a reader
+    /// that times its own work by the calendar takes it as.
+    #[must_use]
+    pub const fn date(self) -> Date {
+        self.0
+    }
+
     /// The whole days from `earlier` to this day, negative where `earlier`
     /// is the later one.
     #[must_use]
@@ -94,6 +101,12 @@ mod tests {
         for leap in ["2024-02-29", "2000-02-29", "0000-02-29", "9999-12-31"] {
             assert_eq!(read(leap).as_deref(), Some(leap));
         }
+        // The day as the library of time holds it, as a reader that times
+        // its own work by the calendar takes it.
+        assert_eq!(
+            Day::written("2024-02-29").map(Day::date),
+            Some(jiff::civil::date(2024, 2, 29))
+        );
         for wrong in [
             "1900-02-29",
             "2027-02-30",

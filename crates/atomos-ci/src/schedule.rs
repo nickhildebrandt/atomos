@@ -170,15 +170,11 @@ pub enum Work {
     /// by its own units where it runs (`ci/jobs/atomos-release-*`, decision
     /// 0115), never by `schedule run`.
     Lane(&'static str),
-    /// The looks of the register of technology choices counted, in the
-    /// commit of the checkout the job runs in: each row looked at too long
-    /// ago said ([`atomos_conformance::technology_register::lapsed`]) --
-    /// the lapse a date makes, which no gate refuses (C-TECHNOLOGY-2).
-    Looks,
-    /// The upstreams the checkout the job runs in follows, and the crates
-    /// its locks pin, read for newer releases, each a dated work item
-    /// (`atomos-watch`, a program of its own the job builds and starts
-    /// with `cargo run`): the items said, and every source not read.
+    /// The upstreams the checkout the job runs in follows, the crates its
+    /// locks pin and the dated facts it holds, read for newer releases and
+    /// their days, each a dated work item (`atomos-watch`, a program of its
+    /// own the job builds and starts with `cargo run`): the items said and
+    /// published, and every source not read.
     Watch,
     /// Every absolute budget of the checkout the job runs in found judged
     /// in the last run of stage 3's `budgets` step, by the record the step
@@ -223,12 +219,7 @@ impl Job {
             // A stage's too: the run that installs what the stage builds
             // with and runs it under the pinned release, never the stage
             // alone, which would build with whatever rustup chooses.
-            Work::Refresh(_)
-            | Work::Looks
-            | Work::Watch
-            | Work::Judged
-            | Work::Stage(_)
-            | Work::Compared => {
+            Work::Refresh(_) | Work::Watch | Work::Judged | Work::Stage(_) | Work::Compared => {
                 format!("cargo xtask schedule run {}", self.name)
             }
             Work::Lane(command) | Work::Step(command) => command.to_owned(),
@@ -372,28 +363,20 @@ pub const TOOLCHAIN_SNAPSHOT: Job = Job {
     place: Place::GateMachines,
 };
 
-/// The register of technology choices looked at again (the owner,
-/// D-20261224-0545-5: "everywhere and always, look for old technology in
-/// use and for speed to gain").
-pub const TECHNOLOGY_CHOICES: Job = Job {
-    name: "technology-choices",
-    title: "Technology choices",
-    does: "reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look",
-    work: Work::Looks,
-    schedule: Schedule::Every { hours: 24 },
-    needs: "a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it",
-    place: Place::RouterVm,
-};
+/// The hours between two runs of the upstream watch, by which the watch
+/// stamps its published tables stale (`atomos-watch`).
+pub const WATCH_HOURS: u8 = 24;
 
-/// The upstream watch (decision 0125 §6, changed 2026-12-22; roadmap
-/// M24.9): the one watcher of what atomos follows.
+/// The upstream watch (decision 0125 §6, changed 2026-12-22; decision 0412
+/// point 3; roadmap M24.9): the one watcher of what atomos follows and of
+/// every date it keeps.
 pub const UPSTREAM_WATCH: Job = Job {
     name: "upstream-watch",
     title: "Upstream watch",
-    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask schedule read-item` marking it read), falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run",
+    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule; each dated fact of the checkout -- a row of the register of technology choices looked at more than 60 days ago, a module's page cut to atomos checked more than half a year ago -- an item opened at its lead, 14 days before it lapses; each part's lag, and an upstream quiet for a year with an open advisory an item; each said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask schedule read-item` marking it read), falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`), the open items, the lag per part and per kind published beside it in `published/`, stamped with when they go stale, two periods later; a source it could not read is said with the day it was last read, stale past two days, and fails the run",
     work: Work::Watch,
-    schedule: Schedule::Every { hours: 24 },
-    needs: "the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does",
+    schedule: Schedule::Every { hours: WATCH_HOURS },
+    needs: "the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run",
     place: Place::RouterVm,
 };
 
@@ -423,7 +406,7 @@ pub const RELEASE_SIGNATURE: Job = Job {
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 13] = [
+pub const JOBS: [Job; 12] = [
     FUZZING,
     MUTATION,
     AFTER_LANDING,
@@ -433,7 +416,6 @@ pub const JOBS: [Job; 13] = [
     STEPS_COMPARED,
     ADVISORY_SNAPSHOT,
     TOOLCHAIN_SNAPSHOT,
-    TECHNOLOGY_CHOICES,
     UPSTREAM_WATCH,
     RELEASE_BUILD,
     RELEASE_SIGNATURE,
@@ -542,10 +524,7 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// (`atomos_conformance::origin`, with the declaration in each member's
 /// manifest read by `atomos-cargo-workspace`'s `origin` on its reading of
 /// TOML), the pin's (`atomos-toolchain-file`, and the TOML strings of `atomos-cargo`'s
-/// `configuration` it reads the pin's with) and the register of technology
-/// choices' (`atomos_conformance::technology_register`, with the page's reader
-/// and the day's, which the job `technology-choices` counts its looks by), the
-/// one reader of a lock (`atomos-cargo`'s `lock`), which the snapshot reads an
+/// `configuration` it reads the pin's with), the one reader of a lock (`atomos-cargo`'s `lock`), which the snapshot reads an
 /// adopted crate's `Cargo.lock` with, and the reader of upstream versions
 /// the snapshot orders the index's releases by (`atomos_intake::version`)
 /// -- a program that cannot read a line's
@@ -563,7 +542,7 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// of the machine's own files the setup looks with, dpkg's status by
 /// `atomos-debian` and a program's ELF header by `atomos-elf`) are not the
 /// schedule's own: a change to them renews no machine's program.
-pub const CODE: [(&str, &[u8]); 21] = [
+pub const CODE: [(&str, &[u8]); 18] = [
     (
         "crates/atomos-ci/src/schedule.rs",
         include_bytes!("schedule.rs"),
@@ -597,9 +576,6 @@ pub const CODE: [(&str, &[u8]); 21] = [
     atomos_conformance::origin::SOURCES[2],
     atomos_cargo_workspace::origin::SOURCES[0],
     atomos_cargo_workspace::origin::SOURCES[1],
-    atomos_conformance::technology_register::SOURCES[0],
-    atomos_conformance::technology_register::SOURCES[1],
-    atomos_conformance::technology_register::SOURCES[2],
     (
         "crates/atomos-toolchain-file/src/lib.rs",
         atomos_toolchain_file::SOURCE,
@@ -718,20 +694,6 @@ pub enum Failed {
     /// The checkout the job runs in could not be found.
     #[error("the checkout the job runs in could not be found")]
     Unrooted(#[source] crate::repository::Error),
-    /// The commit of the checkout the job runs in could not be read.
-    #[error("the commit of the checkout the job runs in could not be read")]
-    Uncommitted(#[source] crate::repository::Error),
-    /// The commit's register of technology choices could not be counted.
-    #[error("the looks of the register of technology choices could not be counted")]
-    Uncounted(#[source] atomos_conformance::technology_register::Unread),
-    /// Looks of the register are due.
-    #[error(
-        "{count} row(s) of the register of technology choices want a look: look at each again and write the day (D-20261224-0545-5)"
-    )]
-    Lapsed {
-        /// How many.
-        count: usize,
-    },
     /// The guard's directory of compared steps could not be made.
     #[error("the directory the run's image steps are compared in could not be made")]
     Uncompared(#[source] std::io::Error),
@@ -934,12 +896,9 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         ["check", name] => match job(name)?.work {
             Work::Refresh(kind) => Ok(Command::Check(kind)),
             Work::Compared => Ok(Command::CheckGuard),
-            Work::Stage(_)
-            | Work::Lane(_)
-            | Work::Looks
-            | Work::Watch
-            | Work::Judged
-            | Work::Step(_) => Err(Misused::NoSnapshot((*name).to_owned())),
+            Work::Stage(_) | Work::Lane(_) | Work::Watch | Work::Judged | Work::Step(_) => {
+                Err(Misused::NoSnapshot((*name).to_owned()))
+            }
         },
         ["check", name, checkout] if advisories(name) => path(checkout)
             .map(Command::CheckAdopted)
@@ -1097,7 +1056,6 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
             job: job.name,
             place: job.place.said(),
         }),
-        Work::Looks => looks(Path::new("."), crate::rules::today(), output),
         Work::Watch => watched(Program::cargo(), Path::new("."), places.home.as_deref()),
         Work::Judged => budgets_judged(
             crate::budgets::record::daily(Path::new("."), std::time::SystemTime::now()),
@@ -1312,30 +1270,6 @@ const WATCH: &str = "atomos-watch";
 
 /// The command of the upstream watch's program that says an item read.
 const READ_ITEM: &str = "read-item";
-
-/// The looks of the register of technology choices in the commit the
-/// checkout at `root` holds: each row looked at more than
-/// [`atomos_conformance::technology_register::LOOK_DAYS`] days before
-/// `today` said, and failed where one is.
-fn looks(root: &Path, today: atomos_conformance::Day, output: &Output) -> Result<(), Failed> {
-    use atomos_conformance::technology_register::{LOOK_DAYS, REGISTER, lapsed};
-    let tree =
-        crate::repository::committed(root, "HEAD", &[REGISTER]).map_err(Failed::Uncommitted)?;
-    let lapses = lapsed(tree.file(REGISTER), today).map_err(Failed::Uncounted)?;
-    for lapse in &lapses {
-        output.note(lapse);
-    }
-    if lapses.is_empty() {
-        output.note(&format!(
-            "every row of {REGISTER} was looked at within {LOOK_DAYS} days of {today}"
-        ));
-        Ok(())
-    } else {
-        Err(Failed::Lapsed {
-            count: lapses.len(),
-        })
-    }
-}
 
 /// Where the program the timers run is copied to, under the person's
 /// home.
@@ -1703,24 +1637,6 @@ mod tests {
     use crate::snapshot::adopted::Given;
     use crate::snapshot::{Kind, Places};
 
-    /// Git asked in the repository at `root`, its own variables left out,
-    /// which must succeed.
-    fn git(root: &Path, arguments: &[&str]) {
-        let said = atomos_testkit::run::Run::new("git")
-            .args(arguments)
-            .current_dir(root)
-            .env_remove("GIT_DIR")
-            .env_remove("GIT_INDEX_FILE")
-            .timeout(atomos_testkit::timeout::Timeout::Start)
-            .output()
-            .expect("asked");
-        assert!(
-            said.status.success(),
-            "{}",
-            String::from_utf8_lossy(&said.stderr)
-        );
-    }
-
     /// Verifies: REQ-CI-15, REQ-CI-16. Technique: boundary values -- a
     /// schedule that divides the day and keeps three missed runs within
     /// the snapshot's 24 hours. Oracle: specification -- Q-625's refresh at
@@ -2014,9 +1930,9 @@ mod tests {
             );
         }
         assert_eq!(
-            read(&words("check technology-choices 1.101.0")),
+            read(&words("check upstream-watch 1.101.0")),
             Err(Misused::NoCommand(
-                "check technology-choices 1.101.0".to_owned()
+                "check upstream-watch 1.101.0".to_owned()
             ))
         );
         assert_eq!(
@@ -2032,139 +1948,6 @@ mod tests {
             Err(Misused::NoCommand("again".to_owned()))
         );
         assert!(super::USAGE.starts_with("usage: cargo xtask schedule"));
-    }
-
-    /// Verifies: C-TECHNOLOGY-2. Technique: state transition with a set
-    /// clock -- no repository, a commit without the register, the register
-    /// committed and read on its 60th day and its 61st, then a row changed
-    /// in the working tree that the commit does not hold. Oracle:
-    /// specification -- a lapse fails the scheduled job, never a gate; the
-    /// job reads the commit, not the working tree, and says why it could
-    /// not count.
-    #[test]
-    fn the_scheduled_job_fails_on_a_look_older_than_sixty_days() {
-        use atomos_conformance::technology_register::REGISTER;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let root = directory.path();
-        let (output, _kept) = Output::kept(false);
-        let day = |text: &str| atomos_conformance::Day::written(text).expect("a day");
-        let said = |looked: &str| {
-            super::looks(root, day(looked), &output).map_err(|failed| atomos_error::said(&failed))
-        };
-        let commit = |text: &str| {
-            std::fs::create_dir_all(root.join("docs/planning")).expect("made");
-            std::fs::write(root.join(REGISTER), text).expect("written");
-            git(root, &["add", "."]);
-            git(
-                root,
-                &[
-                    "-c",
-                    "user.name=test",
-                    "-c",
-                    "user.email=",
-                    "-c",
-                    "commit.gpgsign=false",
-                    "commit",
-                    "-q",
-                    "-m",
-                    "a register",
-                ],
-            );
-        };
-        let why = said("2026-12-24").expect_err("no repository");
-        assert!(
-            why.starts_with("the commit of the checkout the job runs in could not be read: "),
-            "{why}"
-        );
-        atomos_testkit::repository::made(root, &[]);
-        commit("# Performance\n");
-        assert_eq!(
-            said("2026-12-24"),
-            Err(
-                "the looks of the register of technology choices could not be counted: \
-                 docs/planning/performance.md:0: has no \"## Technology choices\" section, the \
-                 register of D-20261224-0545-5 (C-TECHNOLOGY-1)"
-                    .to_owned()
-            )
-        );
-        let register = "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives \
-                        compared | Open gap, carried by | Looked at |\n| --- | --- | --- | --- | \
-                        --- | --- |\n| Build | rust-lld | Q-1 | GNU ld | none | 2026-12-24 |\n";
-        commit(register);
-        assert_eq!(said("2027-02-22"), Ok(()));
-        let due = "1 row(s) of the register of technology choices want a look: look at each again \
-                   and write the day (D-20261224-0545-5)";
-        assert_eq!(said("2027-02-23"), Err(due.to_owned()));
-        // A look written in the working tree and not committed is no look
-        // of the commit the job reads.
-        std::fs::write(
-            root.join(REGISTER),
-            register.replace("2026-12-24", "2027-02-23"),
-        )
-        .expect("written");
-        assert_eq!(said("2027-02-23"), Err(due.to_owned()));
-    }
-
-    /// Verifies: C-TECHNOLOGY-2. Technique: specification walk of the job's
-    /// definition -- its command, its words, its row of the table, its
-    /// router's units. Oracle: specification -- the definition and the
-    /// units say one job, run on the router's VM in a checkout brought to
-    /// develop first, and installed by no gate machine.
-    #[test]
-    fn the_technology_choices_job_is_the_router_s_and_its_units_say_it() {
-        use atomos_conformance::technology_register::LOOK_DAYS;
-        let job = &super::TECHNOLOGY_CHOICES;
-        assert_eq!(job.command(), "cargo xtask schedule run technology-choices");
-        assert!(
-            job.does
-                .contains(&format!("more than {LOOK_DAYS} days ago"))
-        );
-        assert_eq!(
-            read(&["run".to_owned(), job.name.to_owned()]),
-            Ok(Command::Run(job, Given::Recorded))
-        );
-        assert_eq!(
-            read(&["check".to_owned(), job.name.to_owned()]),
-            Err(Misused::NoSnapshot(job.name.to_owned()))
-        );
-        assert!(table().contains(&format!(
-            "| {} | `{}`: reads the register",
-            job.title,
-            job.command()
-        )));
-        // The router's own units, as the definition says them; installed by
-        // no gate machine.
-        let service = include_str!("../../../ci/jobs/atomos-technology-choices.service");
-        let timer = include_str!("../../../ci/jobs/atomos-technology-choices.timer");
-        assert!(
-            service.contains(&format!("\nExecStart=%h/.cargo/bin/{}\n", job.command())),
-            "{service}"
-        );
-        // Its checkout brought to develop first, where its needs say.
-        assert!(
-            service.contains(
-                "\nWorkingDirectory=%h/atomos-develop/atomos\n\
-                 Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin\n\
-                 ExecStartPre=/usr/bin/git -C %h/atomos-develop/atomos pull --ff-only --quiet \
-                 %h/atomos.bundle develop\n"
-            ),
-            "{service}"
-        );
-        // A run that hangs ends and fails, so the timer starts the next.
-        assert!(service.contains("\nTimeoutStartSec=2h\n"), "{service}");
-        assert!(job.needs.contains("`~/atomos-develop/atomos`"));
-        assert!(job.needs.contains("`~/atomos.bundle`"));
-        let calendar = job.schedule.calendar().expect("a job of times");
-        assert!(
-            timer.contains(&format!("\nOnCalendar={calendar}\n")),
-            "{timer}"
-        );
-        assert_eq!(job.place, Place::RouterVm);
-        assert!(
-            installed(Path::new("/l"), Path::new("/u"))
-                .iter()
-                .all(|(path, _)| !path.to_string_lossy().contains("technology"))
-        );
     }
 
     /// Verifies: REQ-CI-6141. Technique: specification walk of the job's
@@ -2647,34 +2430,6 @@ mod tests {
                 reached.contains(file) && own.contains(&file),
                 "{file}: {reached:?}"
             );
-        }
-        // The technology register's reader reaches nothing of its crate but
-        // its own files -- itself, the page's reader and the day's -- so
-        // that the job counts as its own code three files, not the rules of
-        // the documents: a reader that came to use a larger module would
-        // count it, and every change to that module would renew every
-        // machine's program.
-        let register: Vec<&str> = atomos_conformance::technology_register::SOURCES
-            .iter()
-            .map(|(path, _)| *path)
-            .collect();
-        assert_eq!(
-            register,
-            [
-                "crates/atomos-conformance/src/technology_register.rs",
-                "crates/atomos-conformance/src/markdown.rs",
-                "crates/atomos-conformance/src/day.rs",
-            ]
-        );
-        for (path, bytes) in atomos_conformance::technology_register::SOURCES {
-            for (head, file) in reached_from(path, bytes) {
-                assert!(
-                    register.contains(&file.as_str()),
-                    "{path} reaches {file} by {head}: the technology register's reader reaches \
-                     no module of its crate but the page's reader and the day's"
-                );
-            }
-            assert!(own.contains(&path), "{path} is not of the schedule's code");
         }
         // Every file it names exists in this workspace, the units among them.
         for (path, _) in super::CODE {
