@@ -38,11 +38,12 @@
 use std::io::{BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::Instant;
 
 use atomos_ci::conservation;
 use atomos_ci::process::{Exit, Program};
 use atomos_ci::shares;
+use atomos_syscall::seccomp::SystemCall;
+use atomos_testkit::blocked::Task;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -672,14 +673,15 @@ impl Measured {
             .read_line(&mut answer)
             .expect("read");
         assert_eq!(answer, "nothing yet\n");
-        // In the read of its standard input (system call 0 on descriptor
+        // Asleep in the read of its standard input (`read(2)` of descriptor
         // 0), as the kernel has it: inside the loop, the look begun.
-        let syscall = format!("/proc/{}/syscall", child.id());
-        let deadline = Instant::now() + Timeout::Start.duration();
-        while !std::fs::read_to_string(&syscall).is_ok_and(|now| now.starts_with("0 0x0 ")) {
-            assert!(Instant::now() < deadline, "it never waited for a line");
-            std::thread::yield_now();
-        }
+        let task = Task::first_of(child.id());
+        let read: SystemCall = "read".parse().expect("a call");
+        let reading = task.until(Timeout::Start.duration(), |now| {
+            now.arguments_in(read)
+                .is_some_and(|[descriptor, ..]| descriptor == 0)
+        });
+        assert!(reading.is_ok(), "it never waited for a line: {reading:?}");
         child.kill().expect("killed");
         let ended = child.wait().expect("reaped");
         assert_eq!(
