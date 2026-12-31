@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::OwnedFd;
 
 use atomos_error::said;
+use atomos_interface_name::InterfaceName;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::datagrams::{Room, recvmmsg};
 use atomos_syscall::net::filter::{Filter, Instruction};
@@ -142,8 +143,10 @@ fn fragment_mark(frame: &[u8]) -> Option<u32> {
 fn capture(card: &str) -> Result<OwnedFd, String> {
     let probe = socket(AddressFamily::INET, SocketType::DGRAM, None)
         .map_err(|error| format!("a probe: {}", said(&error)))?;
-    let index =
-        name_to_index(&probe, card).map_err(|error| format!("no card {card}: {}", said(&error)))?;
+    let name = InterfaceName::read(card.as_bytes())
+        .map_err(|error| format!("no card's name {card:?}: {}", said(&error)))?;
+    let index = name_to_index(&probe, &name)
+        .map_err(|error| format!("no card {card}: {}", said(&error)))?;
     let everything = Filter::new(&[Instruction::accept()])
         .map_err(|error| format!("a filter: {}", said(&error)))?;
     packet_socket(

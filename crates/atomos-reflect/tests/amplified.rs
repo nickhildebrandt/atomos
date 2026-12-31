@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use atomos_dns::message::{CLASS_IN, Data, Flags, Message, Question, Record, TYPE_PTR, TYPE_SRV};
 use atomos_dns::name::Name;
+use atomos_interface_name::InterfaceName;
 use atomos_mdns::browse::PORT;
 use atomos_reflect::mdns::{
     AMPLIFICATION, Allowance, DATAGRAM, MOST_PASSED, MOST_QUESTIONS, REPEATED_WITHIN, Reflector,
@@ -34,7 +35,8 @@ const UNIQUE: u16 = 0x8000;
 /// archreview-r123 F2's table.
 fn ipp_from_printers_into_office() -> Table {
     let on = |name: &str, third: u8| Network {
-        name: name.to_owned(),
+        name: InterfaceName::read(name.as_bytes())
+            .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused))),
         address: Ipv4Addr::new(10, 0, third, 1),
         prefix: 24,
         routers: Vec::new(),

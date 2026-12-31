@@ -27,6 +27,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_interface_name::InterfaceName;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Personal};
@@ -65,7 +66,7 @@ pub trait Kernel {
     /// # Errors
     ///
     /// Where it could not be asked.
-    fn link(&mut self, name: &str) -> Result<Option<u32>, kernel::Error>;
+    fn link(&mut self, name: &InterfaceName) -> Result<Option<u32>, kernel::Error>;
 
     /// Until the table changes, or `longest` passes: whether it changed.
     ///
@@ -102,7 +103,7 @@ impl Kernel for Machine {
         kernel::neighbours()
     }
 
-    fn link(&mut self, name: &str) -> Result<Option<u32>, kernel::Error> {
+    fn link(&mut self, name: &InterfaceName) -> Result<Option<u32>, kernel::Error> {
         kernel::link(name)
     }
 
@@ -450,6 +451,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr};
     use std::time::{Duration, Instant};
 
+    use atomos_interface_name::InterfaceName;
     use atomos_journal::notify::{ALIVE, RESTING, Told};
     use atomos_netlink::route::KernelNeighbour;
     use atomos_netlink::route::NeighbourState;
@@ -480,7 +482,7 @@ mod tests {
             self.tables.pop_front().unwrap_or_else(|| Ok(Vec::new()))
         }
 
-        fn link(&mut self, _name: &str) -> Result<Option<u32>, kernel::Error> {
+        fn link(&mut self, _name: &InterfaceName) -> Result<Option<u32>, kernel::Error> {
             Ok(self.link)
         }
 
@@ -516,7 +518,7 @@ mod tests {
         Observer::new(
             Settings {
                 networks: vec![Kept {
-                    network: "lan".to_owned(),
+                    network: InterfaceName::new("lan"),
                     answers: Vec::new(),
                     providers: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 10, 1))],
                 }],
@@ -768,7 +770,7 @@ mod tests {
             (3, ", and 2 other neighbours as well:"),
         ] {
             let change = Change::Raised {
-                network: "lan".to_owned(),
+                network: InterfaceName::new("lan"),
                 leak: Leak {
                     peer: IpAddr::V4(Ipv4Addr::new(192, 168, 10, 23)),
                     hardware: HardwareAddress(vec![2, 0, 0, 0, 0, 23]),

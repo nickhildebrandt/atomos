@@ -49,6 +49,7 @@ use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 
+use atomos_interface_name::InterfaceName;
 use atomos_objects::{
     InetSocket, NetworkNamespace, Port, SocketKey, SocketPath, Transport, UnixType,
 };
@@ -384,11 +385,14 @@ fn inet(socket: &InetSocket, leeway: Leeway, pair: Pair<'_>) -> Result<OwnedFd, 
     });
     let scope = match socket.device() {
         Some(device) => {
+            let card = InterfaceName::read(device.text().as_bytes()).unwrap_or_else(|error| {
+                panic!("{socket}: {device}: {}", atomos_error::said(&error))
+            });
             set(
                 "SO_BINDTODEVICE",
-                sockopt::set_socket_bindtodevice(&made, Some(device.text())),
+                sockopt::set_socket_bindtodevice(&made, Some(&card)),
             );
-            netdevice::name_to_index(&made, device.text())
+            netdevice::name_to_index(&made, &card)
                 .unwrap_or_else(|errno| panic!("{socket}: {device}'s index: {errno:?}"))
         }
         None => 0,

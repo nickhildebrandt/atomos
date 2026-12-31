@@ -21,6 +21,7 @@ mod common;
 
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_interface_name::InterfaceName;
 use atomos_netlink::attributes::Writer;
 use atomos_netlink::route::{
     KernelNeighbour, NeighbourMessage, NeighbourState, RouteNetlinkMessage, neighbour_attribute,
@@ -79,7 +80,9 @@ fn wire(name: &str) -> Result<u32, String> {
     for end in [other.as_str(), name] {
         atomos_testkit::card::up(end).map_err(|error| atomos_error::said(&error))?;
     }
-    kernel::link(name)
+    let named =
+        InterfaceName::read(name.as_bytes()).map_err(|refused| atomos_error::said(&refused))?;
+    kernel::link(&named)
         .map_err(|error| atomos_error::said(&error))?
         .ok_or_else(|| format!("{name} is not there"))
 }
@@ -148,7 +151,8 @@ fn removed(link: u32, address: Ipv4Addr) -> Result<(), String> {
 /// The network `name` kept apart, its provider at [`PROVIDER`].
 fn kept(name: &str) -> Kept {
     Kept {
-        network: name.to_owned(),
+        network: InterfaceName::read(name.as_bytes())
+            .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused))),
         answers: Vec::new(),
         providers: vec![IpAddr::V4(PROVIDER)],
     }

@@ -63,6 +63,10 @@ atomos-error = { workspace = true }
 atomos-event-loop = { workspace = true }
 # A person's profile's SSID and file name, in hexadecimal (roadmap M21.31).
 atomos-hexadecimal = { workspace = true }
+# A PPPoE unit's interface and a test's cards, named by the one reader of a
+# network card's name, which the calls that ask a card's index and set its
+# MTU take.
+atomos-interface-name = { workspace = true }
 # The prefixes and families every address and route is said in (decision
 # 0364).
 atomos-ip-address = { workspace = true }

@@ -28,6 +28,7 @@ use atomos_dns::message::{self, CLASS_IN, Data, Flag, Flags, Message, Question, 
 use atomos_event_loop::{
     EventSource, Poll, PostAction, Readiness, Sender, Token, TokenFactory, channel,
 };
+use atomos_interface_name::InterfaceName;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::reflect::{
     REFLECTION_IN_FORCE, REFLECTOR_CARD_ABSENT, REFLECTOR_COUNTS, REFLECTOR_LOOP_FAILED,
@@ -53,13 +54,13 @@ const ASKER: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 3);
 fn networks() -> Vec<Network> {
     vec![
         Network {
-            name: "lo".to_owned(),
+            name: InterfaceName::LOOPBACK,
             address: ROUTER,
             prefix: 8,
             routers: Vec::new(),
         },
         Network {
-            name: "atomosgone0".to_owned(),
+            name: InterfaceName::new("atomosgone0"),
             address: Ipv4Addr::new(10, 9, 9, 1),
             prefix: 24,
             routers: Vec::new(),

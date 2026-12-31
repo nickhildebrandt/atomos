@@ -16,6 +16,7 @@ use std::os::unix::net::UnixDatagram;
 use std::process::Stdio;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_interface_name::InterfaceName;
 use atomos_journal::message::reflect::{REFLECTOR_CARD_ABSENT, REFLECTOR_NOT_STARTED};
 use atomos_reflect::table::{Network, Table};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
@@ -38,7 +39,7 @@ fn table_file(directory: &std::path::Path, networks: Vec<Network>) -> std::path:
 
 fn absent() -> Network {
     Network {
-        name: "atomosgone0".to_owned(),
+        name: InterfaceName::new("atomosgone0"),
         address: Ipv4Addr::new(10, 9, 9, 1),
         prefix: 24,
         routers: Vec::new(),
@@ -120,7 +121,7 @@ fn a_network_whose_socket_cannot_be_joined_ends_it_said() {
     let path = table_file(
         directory.path(),
         vec![Network {
-            name: "lo".to_owned(),
+            name: InterfaceName::LOOPBACK,
             address: Ipv4Addr::new(10, 255, 255, 1),
             prefix: 24,
             routers: Vec::new(),

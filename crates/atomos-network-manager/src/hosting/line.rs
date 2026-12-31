@@ -57,6 +57,7 @@
 use std::num::NonZeroU16;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
+use atomos_interface_name::InterfaceName;
 use atomos_network_pppoe::{Established, Fact};
 use atomos_syscall::net::{self, AddressFamily, SocketAddrPppoe, SocketType, Waiting};
 use atomos_syscall::ppp::{self, NetworkProtocol, NetworkProtocolMode, Unit};
@@ -177,7 +178,10 @@ impl Kernel for Machine {
         established: &Established,
     ) -> Result<OwnedFd, Errno> {
         let session = NonZeroU16::new(established.session.get()).ok_or(Errno::INVAL)?;
-        let address = SocketAddrPppoe::new(session, established.concentrator, card)?;
+        // The card as the one reader of a network card's name reads it: a
+        // name no card can have is no card.
+        let card = InterfaceName::read(card.as_bytes()).map_err(|_| Errno::NODEV)?;
+        let address = SocketAddrPppoe::new(session, established.concentrator, &card);
         let socket = net::socket(AddressFamily::PPPOX, SocketType::STREAM, None)?;
         net::connect(&socket, &address)?;
         let channel = ppp::attach_channel(ppp::get_channel(&socket)?, Waiting::Returns)?;
@@ -199,11 +203,11 @@ impl Kernel for Machine {
 
     fn set_mtu(&mut self, unit: &Unit, _: &OwnedFd, mtu: u16) -> Result<(), Errno> {
         let asked = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
-        atomos_syscall_process::netdevice::set_interface_mtu(
-            &asked,
-            format!("ppp{}", unit.number()),
-            u32::from(mtu),
-        )
+        // The unit's interface, `ppp` and its number: a name the reader
+        // always takes.
+        let interface = InterfaceName::read(format!("ppp{}", unit.number()).as_bytes())
+            .map_err(|_| Errno::NODEV)?;
+        atomos_syscall_process::netdevice::set_interface_mtu(&asked, &interface, u32::from(mtu))
     }
 
     fn set_ipv4(&mut self, unit: &Unit, mode: NetworkProtocolMode) -> Result<(), Errno> {
