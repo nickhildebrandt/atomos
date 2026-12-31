@@ -359,6 +359,8 @@ impl ClientAccess {
     /// its buffer's writers waited for ([`crate::compositor::Unready`]):
     /// said once of each client, as [`Self::first_dmabuf_refusal`] is.
     pub fn first_unready(&self) -> bool {
+        // Ordering: Relaxed -- the swap is atomic, so exactly one call sees `false`; only
+        // the flag's own value is read and no other data is published through it.
         !self.dmabuf_unready.swap(true, Ordering::Relaxed)
     }
 }

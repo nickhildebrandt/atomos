@@ -75,7 +75,7 @@ fn in_her_terminal(script: &str) -> String {
 }
 
 /// The line of `said` that begins with `way` and a space, after them.
-fn tried<'a>(said: &'a str, way: &str) -> &'a str {
+fn way_said<'a>(said: &'a str, way: &str) -> &'a str {
     said.lines()
         .find_map(|line| line.strip_prefix(&format!("{way} ")))
         .unwrap_or_else(|| panic!("{way} not tried:\n{said}"))
@@ -121,7 +121,7 @@ fn stopped_at_the_breakpoint(said: &str, word: &str) -> bool {
             .lines()
             .any(|line| line.starts_with("#0 ") && line.contains("write"))
         && said.contains("exited normally]")
-        && tried(said, "wrote") == word
+        && way_said(said, "wrote") == word
 }
 
 /// `strace` of `/bin/echo` and its calls of `write`, as its manual shows
@@ -250,7 +250,7 @@ fn she_traces_what_she_starts(desktop: &Desktop) {
     println!("ada's strace, from her terminal:\n{traced}");
     assert!(traced_the_write(&traced, "traced-by-strace"), "{traced}");
     assert!(traced.contains("+++ exited with 0 +++"), "{traced}");
-    assert_eq!(tried(&traced, "strace"), "0", "{traced}");
+    assert_eq!(way_said(&traced, "strace"), "0", "{traced}");
 }
 
 /// The breakers of a desktop session that are no program of hers: another
@@ -313,7 +313,7 @@ fn nothing_else_is_hers_to_trace(desktop: &Desktop) {
         assert!(refused.contains(ATTACH_REFUSED), "{holder}: {refused}");
         assert!(!refused.contains("#0 "), "{holder}: {refused}");
         assert!(
-            tried(&refused, "environment").ends_with("Permission denied"),
+            way_said(&refused, "environment").ends_with("Permission denied"),
             "{holder}: {refused}"
         );
     }
@@ -364,7 +364,7 @@ fn without_a_desktop_session_nothing_of_a_person_s_traces_and_nobody_forces_a_wr
     println!("ada's strace, without a desktop session:\n{traced}");
     assert!(traced.contains("Operation not permitted"), "{traced}");
     assert!(!traced_the_write(&traced, "traced-by-strace"), "{traced}");
-    assert_ne!(tried(&traced, "strace"), "0", "{traced}");
+    assert_ne!(way_said(&traced, "strace"), "0", "{traced}");
 
     // Measurement 0063's amendment: root's gdb starts the program -- it
     // holds CAP_SYS_PTRACE -- and under `never` writes no breakpoint into
@@ -382,7 +382,7 @@ fn without_a_desktop_session_nothing_of_a_person_s_traces_and_nobody_forces_a_wr
     println!("MEASURED 0063 root's gdb under proc_mem.force_override=never:\n{pending}");
     assert!(!pending.contains("Breakpoint 1, "), "{pending}");
     assert!(pending.contains("exited normally]"), "{pending}");
-    assert_eq!(tried(&pending, "wrote"), "debugged-by-root", "{pending}");
+    assert_eq!(way_said(&pending, "wrote"), "debugged-by-root", "{pending}");
     let written = as_root(&a_byte_written_back());
     println!(
         "MEASURED 0063 root's gdb, a byte of code written back, under \
