@@ -433,12 +433,14 @@ pub enum Enrolling {
 
 /// Whether `register`'s list lets `key` sign the admission of the machine
 /// at `place`: admitted, holding `enrol` there, and no other right
-/// anywhere (roadmap M8.14).
+/// anywhere, a right this version does not know among them (roadmap
+/// M8.14).
 ///
 /// # Errors
 ///
 /// [`Enrolling`]: a key the list does not hold, one suspended or removed,
-/// one with a right beside `enrol`, and one whose `enrol` does not reach
+/// one with a right beside `enrol` (one this version does not know too),
+/// and one whose `enrol` does not reach
 /// the machine.
 pub fn enrolling(register: &Register, key: &PublicKey, place: Place<'_>) -> Result<(), Enrolling> {
     let fingerprint = key.fingerprint();
@@ -451,11 +453,16 @@ pub fn enrolling(register: &Register, key: &PublicKey, place: Place<'_>) -> Resu
             standing: listed.standing,
         });
     }
-    let beyond: Vec<&str> = listed
-        .rights
+    // A right this version does not know is beyond `enrol` too: held
+    // nowhere here, it is held by a version that knows it, which may be
+    // the one shown the key to sign (decision 0379 item 3).
+    let rights = &listed.rights;
+    let beyond: Vec<&str> = rights
+        .known()
         .iter()
-        .filter(|grant| grant.right != Right::Enrol)
         .map(|grant| grant.right.word())
+        .chain(rights.unknown().map(act::Unknown::right))
+        .filter(|right| *right != Right::Enrol.word())
         .collect();
     if !beyond.is_empty() {
         return Err(Enrolling::Beyond {
@@ -467,7 +474,7 @@ pub fn enrolling(register: &Register, key: &PublicKey, place: Place<'_>) -> Resu
                 .join(", "),
         });
     }
-    if !listed.rights.on(place).holds(Right::Enrol) {
+    if !rights.known().on(place).holds(Right::Enrol) {
         return Err(Enrolling::Elsewhere {
             fingerprint,
             machine: place.machine.to_owned(),

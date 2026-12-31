@@ -49,6 +49,13 @@
 //! signature an act carries holds, and is a signer's the register knows:
 //! one that does not is refused, never passed over, as the log holds only
 //! what each acceptor can judge alike.
+//!
+//! **A right this reader does not know** ([`crate::act::Unknown`]) is held
+//! nowhere: every question above asks an administrator's rights as the
+//! catalogue this reader knows grants them ([`Rights::known`]), so that a
+//! key granted only such rights is an administrator -- a person among the
+//! administrators, and a signer the register knows -- who holds nothing
+//! here. A renewal's "the same rights" compares them as written.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -57,7 +64,9 @@ use atomos_cryptography::identity::Public as Seeded;
 use atomos_vault::administrator::rights::{Grants, Place, Right, Scope};
 use atomos_vault::administrator::{Day, PublicKey, Schemed};
 
-use crate::act::{Act, ActId, Admission, Body, Kind, Person, Proposed, Role, Signed, namespace};
+use crate::act::{
+    Act, ActId, Admission, Body, Kind, Person, Proposed, Rights, Role, Signed, namespace,
+};
 use crate::identity::{Id, Subject};
 
 /// Where a subject or an administrator's key stands.
@@ -127,8 +136,9 @@ pub struct Administrator {
     /// their composite key, a key wrapped to their HPKE key and their SSH
     /// login are judged by.
     pub seeded: Seeded,
-    /// What it holds.
-    pub rights: Grants,
+    /// What it was granted, as written: the rights this reader knows hold,
+    /// and those it does not are held nowhere ([`Rights::known`]).
+    pub rights: Rights,
     /// The day it expires on.
     pub expires: Day,
     /// Where it stands: admitted, suspended or removed.
@@ -140,7 +150,7 @@ impl Administrator {
     /// there, or `full`.
     #[must_use]
     pub fn holds(&self, right: Right) -> bool {
-        holds(&self.rights, right, None)
+        holds(self.rights.known(), right, None)
     }
 }
 
@@ -612,7 +622,7 @@ impl Register {
                     || eyes
                         .administrators
                         .iter()
-                        .any(|administrator| holds(&administrator.rights, right, place))
+                        .any(|administrator| holds(administrator.rights.known(), right, place))
             }
             Need::Four { right } => self.four(&eyes, right, place),
             Need::Recovery => eyes.recovery,
@@ -632,14 +642,14 @@ impl Register {
         let actor = eyes.actor.clone().unwrap_or(Actor::Recovery);
         let full = match &actor {
             Actor::Person(person) => eyes.administrators.iter().any(|administrator| {
-                administrator.person == *person && administrator.rights.is_full()
+                administrator.person == *person && administrator.rights.known().is_full()
             }),
             Actor::Recovery | Actor::Founder(_) => true,
             Actor::Owner(_) => false,
         };
         let mut holders: Vec<Person> = Vec::new();
         for administrator in &eyes.administrators {
-            if holds(&administrator.rights, right, place)
+            if holds(administrator.rights.known(), right, place)
                 && !holders.contains(&administrator.person)
             {
                 holders.push(administrator.person);
@@ -842,7 +852,7 @@ impl Register {
         let persons: BTreeSet<Person> = eyes
             .administrators
             .iter()
-            .filter(|administrator| holds(&administrator.rights, right, place))
+            .filter(|administrator| holds(administrator.rights.known(), right, place))
             .map(|administrator| administrator.person)
             .collect();
         eyes.recovery || persons.len() >= 2 || (persons.len() == 1 && self.persons() <= 1)
@@ -1136,9 +1146,9 @@ impl Register {
     /// Who grants `person` a key with `rights`: the first administrator's
     /// own key, `full`; the one administrator's own second key, or the
     /// recovery key (0097); four eyes for any other.
-    fn granted(&self, person: &Person, rights: &Grants) -> Result<Need, Refusal> {
+    fn granted(&self, person: &Person, rights: &Rights) -> Result<Need, Refusal> {
         if self.administrators.is_empty() {
-            if !rights.is_full() {
+            if !rights.known().is_full() {
                 return Err(Refusal::Founder);
             }
             // The key it grants is an eye of `full` for it alone
@@ -1160,13 +1170,15 @@ impl Register {
 
     /// Who renews the key `replaces` to `person` with `rights` (Q-389):
     /// that key alone if it is admitted and the person and the rights are
-    /// its own, four eyes for anything beyond.
+    /// its own, four eyes for anything beyond. The rights are compared as
+    /// written, a right this reader does not know by its words, so that a
+    /// reader that knows it judges the renewal alike.
     fn renewed(
         &self,
         kind: &Kind,
         replaces: &Id,
         person: &Person,
-        rights: &Grants,
+        rights: &Rights,
     ) -> Result<Need, Refusal> {
         let old = self
             .administrators
