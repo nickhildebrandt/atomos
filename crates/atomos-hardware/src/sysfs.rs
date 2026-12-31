@@ -388,6 +388,66 @@ pub fn device_type(uevent: &str) -> Option<&str> {
         .find_map(|line| line.strip_prefix("DEVTYPE="))
 }
 
+/// What the kernel says of the processor it booted on in the CPU modalias,
+/// `/sys/devices/system/cpu/modalias` -- the features it uses, after it
+/// cleared those the firmware or its own settings left off.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CpuModalias {
+    /// The kernel's number for the vendor (`X86_VENDOR_*`: Intel 0, AMD 2).
+    pub vendor: u16,
+    /// The family, as the kernel computes it.
+    pub family: u16,
+    /// The model, as the kernel computes it.
+    pub model: u16,
+    /// Each feature the boot processor has (`boot_cpu_has`), by the
+    /// kernel's number for it (`X86_FEATURE_*`: a word of 32, the bit in
+    /// it), each once and in their order.
+    pub features: std::collections::BTreeSet<u16>,
+}
+
+/// The CPU modalias as the kernel writes it (`print_cpu_modalias`,
+/// `drivers/base/cpu.c`, Linux 7.3.10, lines 359-380; the format x86's
+/// `CPU_FEATURE_TYPEFMT`, `arch/x86/include/asm/cpufeature.h`:136):
+/// `cpu:type:x86,ven<4>fam<4>mod<4>:feature:`, then `,<4>` for every
+/// feature it has, in ascending order, and a line's end -- each `<4>` four
+/// uppercase hexadecimal digits (`%04X`). None for anything else, a feature
+/// twice or out of order among it.
+#[must_use]
+pub fn cpu_modalias(text: &str) -> Option<CpuModalias> {
+    let rest = text.strip_suffix('\n')?.strip_prefix("cpu:type:x86,ven")?;
+    let word = |digits: &str| {
+        let upper = digits.len() == 4
+            && digits
+                .bytes()
+                .all(|digit| digit.is_ascii_digit() || (b'A'..=b'F').contains(&digit));
+        upper
+            .then(|| u16::from_str_radix(digits, 16).ok())
+            .flatten()
+    };
+    let vendor = word(rest.get(..4)?)?;
+    let rest = rest.get(4..)?.strip_prefix("fam")?;
+    let family = word(rest.get(..4)?)?;
+    let rest = rest.get(4..)?.strip_prefix("mod")?;
+    let model = word(rest.get(..4)?)?;
+    let listed = rest.get(4..)?.strip_prefix(":feature:")?;
+    let mut features = std::collections::BTreeSet::new();
+    if !listed.is_empty() {
+        for feature in listed.strip_prefix(',')?.split(',') {
+            let number = word(feature)?;
+            if features.last().is_some_and(|last| *last >= number) {
+                return None;
+            }
+            features.insert(number);
+        }
+    }
+    Some(CpuModalias {
+        vendor,
+        family,
+        model,
+        features,
+    })
+}
+
 /// Whether Secure Boot is there and enforced, as the firmware says it in
 /// the EFI global variables (UEFI 2.11, §3.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
@@ -459,10 +519,10 @@ pub(crate) mod tests {
     use atomos_uefi_variables::{Attributes, Value};
 
     use super::{
-        RuntimeStatus, SecureBoot, ZoneCapability, acpi_address, ata_identify, block_size, byte,
-        count, device_type, eui64, guid, line, microcode, pci_byte, pci_class, pci_word,
-        raid_level, runtime_status, scsi_address, sector_size, secure_boot, switch, unit_serial,
-        usb_word, write_cache, zone_capability, zoned,
+        CpuModalias, RuntimeStatus, SecureBoot, ZoneCapability, acpi_address, ata_identify,
+        block_size, byte, count, cpu_modalias, device_type, eui64, guid, line, microcode, pci_byte,
+        pci_class, pci_word, raid_level, runtime_status, scsi_address, sector_size, secure_boot,
+        switch, unit_serial, usb_word, write_cache, zone_capability, zoned,
     };
     use crate::disk::WriteCache;
 
@@ -881,5 +941,57 @@ pub(crate) mod tests {
         let mut sorted = SecureBoot::ALL;
         sorted.sort();
         assert_eq!(sorted, SecureBoot::ALL);
+    }
+
+    /// Verifies: M4.202. Technique: partition. Oracle: specification.
+    ///
+    /// M4.202 -- the kernel's word on the processor's features is read as the kernel writes it.
+    /// Inputs: the line atomos-build11 wrote (an AMD EPYC 9V45 under Hyper-V, 2026-12-31), cut
+    /// short, and equivalence classes of what the kernel never writes. Decided by:
+    /// `print_cpu_modalias`, `drivers/base/cpu.c` of Linux 7.3.10.
+    #[test]
+    fn the_cpu_modalias_is_read_as_the_kernel_writes_it() {
+        let azure = "cpu:type:x86,ven0002fam001Amod0002:feature:,0000,0080,009F,020D,0260\n";
+        assert_eq!(
+            cpu_modalias(azure),
+            Some(CpuModalias {
+                vendor: 2,
+                family: 0x1a,
+                model: 2,
+                features: [0, 0x80, 0x9f, 0x20d, 0x260].into(),
+            })
+        );
+        // A processor of no feature at all.
+        assert_eq!(
+            cpu_modalias("cpu:type:x86,ven0000fam0006mod00B7:feature:\n").map(|said| (
+                said.vendor,
+                said.family,
+                said.model,
+                said.features.len()
+            )),
+            Some((0, 6, 0xb7, 0))
+        );
+        for never in [
+            // No line's end, lowercase digits, three digits, five.
+            azure.trim_end(),
+            "cpu:type:x86,ven0002fam001amod0002:feature:,0000\n",
+            "cpu:type:x86,ven0002fam001Amod0002:feature:,000\n",
+            "cpu:type:x86,ven0002fam001Amod0002:feature:,00000\n",
+            // A feature twice, out of order, no comma before the first, a
+            // comma after the last.
+            "cpu:type:x86,ven0002fam001Amod0002:feature:,0080,0080\n",
+            "cpu:type:x86,ven0002fam001Amod0002:feature:,0080,0000\n",
+            "cpu:type:x86,ven0002fam001Amod0002:feature:0080\n",
+            "cpu:type:x86,ven0002fam001Amod0002:feature:,0080,\n",
+            // Another architecture's, and the fields cut short.
+            "cpu:type:aarch64:feature:,0000\n",
+            "cpu:type:x86,ven0002fam001Amod02:feature:\n",
+            "cpu:type:x86,ven0002fam001A\n",
+            "cpu:type:x86,ven0002\n",
+            "cpu:type:x86,ven",
+            "",
+        ] {
+            assert_eq!(cpu_modalias(never), None, "{never:?}");
+        }
     }
 }
