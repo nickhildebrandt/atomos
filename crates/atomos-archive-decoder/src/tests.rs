@@ -1156,6 +1156,27 @@ pub(crate) mod built {
             }
         }
 
+        /// Verifies: REQ-SEC-13. Technique: worked example. Oracle: the
+        /// measurement `DEFLATE_MEMORY` was taken by -- zlib-rs 0.6.10's
+        /// peak through atomos-zlib's account (roadmap M3.308), the base's
+        /// `libz.so.1`, which no build host's zlib takes and so no other
+        /// test holds. A recipe of another version reddens it until the
+        /// peak is measured again and both are set: a version that takes a
+        /// byte more would refuse every stream a reader bounds by it.
+        #[test]
+        fn deflate_s_least_memory_is_measured_on_the_version_of_zlib_rs_the_base_builds() {
+            let recipe = include_str!("../../atomos-base-line/data/recipes/zlib-rs.yaml");
+            let version = recipe
+                .lines()
+                .find_map(|line| line.strip_prefix("version: "));
+            assert_eq!(
+                (version, DEFLATE_MEMORY),
+                (Some("0.6.10"), 47_561),
+                "zlib-rs's recipe names another version than DEFLATE_MEMORY was measured on: \
+                 measure its peak through atomos-zlib's account again and set both"
+            );
+        }
+
         /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: specification.
         #[test]
         fn a_bound_of_memory_below_what_a_format_always_takes_is_refused_before_a_byte_is_read() {
@@ -1465,6 +1486,104 @@ pub(crate) mod built {
             ));
         }
 
+        /// Verifies: REQ-SEC-13. Technique: fault-injection. Oracle: specification.
+        #[test]
+        fn zlib_and_libbzip2_held_below_what_they_take_to_begin_refuse_by_the_bound() {
+            use crate::library::Begin;
+            let small = Bounds {
+                expanded_bytes: 1,
+                memory_bytes: 1000,
+            };
+            let gzip = crate::Gzip(6).begin(Tapped::new(&b""[..]), small).err();
+            assert!(matches!(
+                gzip,
+                Some(Error::Memory {
+                    encoding: Encoding::Gzip,
+                    limit: 1000
+                })
+            ));
+            let raw = crate::DeflateZeroDictionary
+                .begin(Tapped::new(&b""[..]), small)
+                .err();
+            assert!(matches!(raw, Some(Error::Memory { limit: 1000, .. })));
+            let bzip2 = crate::Bzip2(9).begin(Tapped::new(&b""[..]), small).err();
+            assert!(matches!(
+                bzip2,
+                Some(Error::Memory {
+                    encoding: Encoding::Bzip2,
+                    limit: 1000
+                })
+            ));
+        }
+
+        /// The failure `error` carries, said again as `into`'s kind.
+        fn rewrapped<F, E>(into: fn(F) -> E, error: &dyn std::error::Error) -> Option<E>
+        where
+            F: std::error::Error + Clone + 'static,
+        {
+            error
+                .source()
+                .and_then(|source| source.downcast_ref::<F>())
+                .cloned()
+                .map(into)
+        }
+
+        /// Verifies: REQ-SEC-13. Technique: fault-injection. Oracle: specification.
+        #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "zlib's inflater and libbzip2's decompressor, each made to fail of the \
+                      data, in the decoder's tests: the owner table grants this file"
+        )]
+        fn a_library_s_word_of_memory_it_was_not_given_is_untaken_and_of_data_none() {
+            use crate::library::{bzip2, deflate};
+            let mut room = [0_u8; 64];
+            let inflated = atomos_zlib::Inflate::new(atomos_zlib::Framing::Zlib, PRESET_MEMORY)
+                .map(|mut inflate| inflate.inflate(b"not a zlib stream", &mut room).ended.err());
+            let data = inflated.ok().flatten();
+            assert_eq!(data.as_ref().map(deflate::want), Some(None));
+            let untaken = data
+                .as_ref()
+                .and_then(|data| rewrapped(atomos_zlib::Error::Unallocated, data));
+            assert_eq!(
+                untaken.as_ref().map(deflate::want),
+                Some(Some(Want::Untaken))
+            );
+            let decompressed =
+                atomos_bzip2::Decompress::new(PRESET_MEMORY).map(|mut decompress| {
+                    decompress
+                        .decompress(b"not a bzip2 stream", &mut room)
+                        .ended
+                        .err()
+                });
+            let data = decompressed.ok().flatten();
+            assert_eq!(data.as_ref().map(bzip2::want), Some(None));
+            let untaken = data
+                .as_ref()
+                .and_then(|data| rewrapped(atomos_bzip2::Error::Unallocated, data));
+            assert_eq!(untaken.as_ref().map(bzip2::want), Some(Some(Want::Untaken)));
+        }
+
+        /// Verifies: REQ-SEC-13. Technique: state-transition -- the next
+        /// stream's decompressor refused its memory. Oracle: specification
+        /// -- the ended stream's memory is given back before the next's is
+        /// taken, and where the next could not be made, a later step is
+        /// refused, never taken for the file's end.
+        #[test]
+        fn a_file_whose_next_decompressor_could_not_be_made_refuses_a_step() {
+            use crate::library::bzip2::Decompressing;
+            use crate::streams::Stream;
+            let mut file = Decompressing::new(BZIP2_MEMORY).expect("a decompressor");
+            file.limit = 1000;
+            assert!(file.again().is_err());
+            let (read, written, ended) = file.step(b"BZh9", &mut [0; 8]);
+            assert_eq!((read, written), (0, 0));
+            assert_eq!(
+                ended.expect_err("refused").to_string(),
+                "no decompressor was made"
+            );
+        }
+
         /// What the format named by its type, `format`, makes of a stream
         /// in `encoding`: what the encoding makes of it, its refusal naming
         /// the encoding.
@@ -1641,9 +1760,9 @@ pub(crate) mod built {
         fn referenced(encoding: Encoding, stream: &[u8]) -> Option<Vec<u8>> {
             let mut reader: Box<dyn Read + '_> = match encoding {
                 Encoding::Plain => Box::new(stream),
-                Encoding::Gzip => Box::new(flate2::read::MultiGzDecoder::new(stream)),
-                Encoding::Zlib => Box::new(flate2::read::ZlibDecoder::new(stream)),
-                Encoding::Deflate => Box::new(flate2::read::DeflateDecoder::new(stream)),
+                Encoding::Gzip => return zlib_referenced(atomos_zlib::Framing::Gzip, stream),
+                Encoding::Zlib => return zlib_referenced(atomos_zlib::Framing::Zlib, stream),
+                Encoding::Deflate => return zlib_referenced(atomos_zlib::Framing::Raw, stream),
                 Encoding::Xz => Box::new(liblzma::read::XzDecoder::new_stream(
                     stream,
                     liblzma::stream::Stream::new_stream_decoder(
@@ -1657,13 +1776,75 @@ pub(crate) mod built {
                     liblzma::stream::Stream::new_lzma_decoder(PRESET_MEMORY).ok()?,
                 )),
                 Encoding::Zstd => return zstandard_referenced(stream),
-                Encoding::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(stream)),
+                Encoding::Bzip2 => return bzip2_referenced(stream),
                 Encoding::Brotli => return brotli_referenced(stream),
                 Encoding::Lzw => return None,
             };
             let mut out = Vec::new();
             reader.read_to_end(&mut out).ok()?;
             Some(out)
+        }
+
+        /// What zlib makes of `stream` in `framing`, handed whole and held
+        /// to the preset memory, with room for all it decodes to: one
+        /// stream, which ends where it ends, and for gzip every member to the
+        /// input's end, as gzip(1) reads them; nothing where zlib refuses it
+        /// or the input ends first. The reference of the deflate framings.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "zlib's own inflater, the reference the decoder is held to in its tests: the \
+                      owner table grants this file"
+        )]
+        fn zlib_referenced(framing: atomos_zlib::Framing, stream: &[u8]) -> Option<Vec<u8>> {
+            let mut inflate = atomos_zlib::Inflate::new(framing, PRESET_MEMORY).ok()?;
+            let (mut out, mut rest) = (Vec::new(), stream);
+            let mut room = vec![0_u8; 1 << 16];
+            loop {
+                let step = inflate.inflate(rest, &mut room);
+                out.extend_from_slice(&room[..step.written]);
+                rest = &rest[step.read..];
+                if !step.ended.ok()? {
+                    if step.read == 0 && step.written == 0 {
+                        return None;
+                    }
+                } else if framing == atomos_zlib::Framing::Gzip && !rest.is_empty() {
+                    inflate.reset().ok()?;
+                } else {
+                    return Some(out);
+                }
+            }
+        }
+
+        /// What libbzip2 makes of `stream`, handed whole, each of its
+        /// streams by a decompressor of its own held to the preset memory,
+        /// with room for all it decodes to: every stream to the input's end,
+        /// as bzip2(1) reads them; nothing where libbzip2 refuses one or the
+        /// input ends first. The reference of bzip2.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "libbzip2's own decompressor, the reference the decoder is held to in its \
+                      tests: the owner table grants this file"
+        )]
+        fn bzip2_referenced(stream: &[u8]) -> Option<Vec<u8>> {
+            let (mut out, mut rest) = (Vec::new(), stream);
+            let mut room = vec![0_u8; 1 << 16];
+            loop {
+                let mut decompress = atomos_bzip2::Decompress::new(PRESET_MEMORY).ok()?;
+                loop {
+                    let step = decompress.decompress(rest, &mut room);
+                    out.extend_from_slice(&room[..step.written]);
+                    rest = &rest[step.read..];
+                    if step.ended.ok()? {
+                        break;
+                    }
+                    if step.read == 0 && step.written == 0 {
+                        return None;
+                    }
+                }
+                if rest.is_empty() {
+                    return Some(out);
+                }
+            }
         }
 
         /// What libzstd makes of `stream` both ways it reads a frame, where

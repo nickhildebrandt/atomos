@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# libbzip2's C objects, as `cargo xtask binding atomos-bzip2` writes their
+# owners into src/raw/handles.rs (decision 0422 section 4): one per line,
+# `<C type>[/<role>] <kind> <release fn> <reference> <threads>
+# <precondition>`, sorted by bytes by the first column. A `bz_stream` is
+# storage of its owner's own, which libbzip2 initialises and ends, in two
+# roles: compressing, made by `BZ2_bzCompressInit` and ended by
+# `BZ2_bzCompressEnd`, and decompressing, made by `BZ2_bzDecompressInit`
+# and ended by `BZ2_bzDecompressEnd`; each init answers `BZ_OK`, 0, on
+# success.
+bz_stream/compress value:BZ2_bzCompressInit=0 BZ2_bzCompressEnd - Send BZ-6
+bz_stream/decompress value:BZ2_bzDecompressInit=0 BZ2_bzDecompressEnd - Send BZ-6

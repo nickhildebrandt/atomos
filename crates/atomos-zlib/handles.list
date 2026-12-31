@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# zlib's C objects, as `cargo xtask binding atomos-zlib` writes their
+# owners into src/raw/handles.rs (decision 0422 section 4): one per line,
+# `<C type>[/<role>] <kind> <release fn> <reference> <threads>
+# <precondition>`, sorted by bytes by the first column. A `z_stream` is
+# storage of its owner's own, which zlib initialises and ends, in two
+# roles: deflating, made by `deflateInit2_` and ended by `deflateEnd`, and
+# inflating, made by `inflateInit2_` and ended by `inflateEnd`; each init
+# answers `Z_OK`, 0, on success.
+z_stream/deflate value:deflateInit2_=0 deflateEnd - Send ZL-7
+z_stream/inflate value:inflateInit2_=0 inflateEnd - Send ZL-7

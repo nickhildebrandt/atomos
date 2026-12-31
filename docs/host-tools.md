@@ -48,8 +48,8 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `libxkbcommon-dev` | Debian 13's | workspace, effect, package, measurements, bench | xkbcommon, the compositor's keymaps (block D-3) |
 | `liblzma-dev` | Debian 13's | compile | liblzma, the one LZMA (decision 0039) |
 | `libzstd-dev` | Debian 13's | compile | libzstd, which images and the cache are compressed with (decision 0039) |
-| `zlib1g-dev` | Debian 13's | compile | zlib, deflate for DB-IP's database and the Archive Manager (decision 0039) |
-| `libbz2-dev` | Debian 13's | compile | libbz2, the Archive Manager's .bz2 (decision 0114) and a recipe's release compressed by bzip2, which the engine's runner unpacks (roadmap M24.4) |
+| `zlib1g-dev` | Debian 13's | compile, deps | zlib, deflate for DB-IP's database and the Archive Manager (decision 0039); atomos-zlib links it for the one decoder and the one encoder, its binding generated from its headers again in the deps stage (decision 0422) |
+| `libbz2-dev` | Debian 13's | compile, deps | libbz2, the Archive Manager's .bz2 (decision 0114) and a recipe's release compressed by bzip2, which the engine's runner unpacks (roadmap M24.4); atomos-bzip2 links it for the one decoder and the one encoder, its binding generated from its headers again in the deps stage (decision 0422) |
 | `libjemalloc-dev` | Debian 13's | compile | jemalloc, the allocator atomos links (decision 0039) |
 | `libgstreamer1.0-dev` | Debian 13's | workspace, effect, package, measurements, bench | GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111) |
 | `libgstreamer-plugins-base1.0-dev` | Debian 13's | workspace, effect, package, measurements, bench | GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111) |

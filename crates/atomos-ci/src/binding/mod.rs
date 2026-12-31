@@ -306,6 +306,44 @@ pub const BINDINGS: &[Binding] = &[
         macros: Macros::Signed,
         precondition: "SC-22",
     },
+    // zlib's, which the one decoder and the one encoder alone depend on
+    // (decisions 0300 and 0422): on an image the shared libz.so.1 is
+    // zlib-rs's C interface, built to the same header.
+    Binding {
+        path: bindings::ZLIB.path,
+        library: "zlib",
+        licence: "under the zlib licence",
+        source: Source::Package {
+            package: "zlib1g-dev",
+            release: "zlib 1.3",
+            headers: "/usr/include",
+        },
+        defines: &[],
+        opaque: &["internal_state"],
+        renamed: &[],
+        enumerators: Enumerators::Prefixed,
+        macros: Macros::Signed,
+        precondition: "ZL-1",
+    },
+    // libbzip2's, which the one decoder and the one encoder alone depend on
+    // (decisions 0300 and 0422): on an image the shared libbz2.so.1.0 is
+    // libbz2-rs's C interface, built to the same header.
+    Binding {
+        path: bindings::BZIP2.path,
+        library: "libbzip2",
+        licence: "under the bzip2-1.0.6 licence",
+        source: Source::Package {
+            package: "libbz2-dev",
+            release: "libbzip2 1.0",
+            headers: "/usr/include",
+        },
+        defines: &[],
+        opaque: &[],
+        renamed: &[],
+        enumerators: Enumerators::Prefixed,
+        macros: Macros::Signed,
+        precondition: "BZ-1",
+    },
 ];
 
 /// What a binding is generated from, and what the generator writes, under

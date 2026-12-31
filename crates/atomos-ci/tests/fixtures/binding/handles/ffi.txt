@@ -35,6 +35,13 @@ pub struct fx_number {
 }
 /// The fixture's `fx_number_t`.
 pub type fx_number_t = fx_number;
+/// The fixture's `fx_stream`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct fx_stream {
+    pub next: *mut ::core::ffi::c_uchar,
+    pub opaque: *mut ::core::ffi::c_void,
+}
 /// The fixture's `fx_surface`.
 #[repr(C)]
 #[derive(Debug)]
@@ -79,6 +86,21 @@ unsafe extern "C" {
     pub fn fx_number_set(number: *mut fx_number_t) -> ::core::ffi::c_int;
     /// The fixture's `fx_size`.
     pub safe fn fx_size(number: ::core::ffi::c_int) -> ::core::ffi::c_int;
+    /// The fixture's `fx_stream_close`.
+    pub fn fx_stream_close(stream: *mut fx_stream) -> ::core::ffi::c_int;
+    /// The fixture's `fx_stream_count`.
+    pub fn fx_stream_count() -> ::core::ffi::c_int;
+    /// The fixture's `fx_stream_open`.
+    pub fn fx_stream_open(
+        stream: *mut fx_stream,
+        level: ::core::ffi::c_int,
+        name: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+    /// The fixture's `fx_stream_read_close`.
+    pub fn fx_stream_read_close(stream: *mut fx_stream) -> ::core::ffi::c_int;
+    /// The fixture's `fx_stream_read_open`.
+    pub fn fx_stream_read_open(stream: *mut fx_stream, windowBits: ::core::ffi::c_int)
+    -> ::core::ffi::c_int;
     /// The fixture's `fx_surface_destroy`.
     pub fn fx_surface_destroy(bus: *mut fx_bus, surface: *mut fx_surface);
     /// The fixture's `fx_window_destroy`.
