@@ -39,9 +39,11 @@ fn said(certificate: &certificate::Certificate) {
     let _ = certificate.not_before();
     let _ = certificate.not_after();
     let _ = certificate.fingerprint();
-    let _ = certificate.dns_names();
-    let uris = certificate.uris();
-    assert!(uris.len() + certificate.dns_names().len() <= certificate.alternative_names());
+    // A name no IA5String holds is refused, the certificate's other names
+    // with it; what is read counts no more names than the extension holds.
+    if let (Ok(dns), Ok(uris)) = (certificate.dns_names(), certificate.uris()) {
+        assert!(uris.len() + dns.len() <= certificate.alternative_names());
+    }
     if let Ok(public) = certificate.public_key() {
         let _ = public.kind();
         let _ = public.bits();

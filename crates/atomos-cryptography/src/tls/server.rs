@@ -23,6 +23,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::sync::Arc;
 
+use atomos_openssl::error::ErrorStack;
 use atomos_openssl::pkey::{PKey, PKeyRef, Private};
 use atomos_openssl::ssl::{
     Ssl, SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslSessionCacheMode,
@@ -118,7 +119,7 @@ impl Server {
                 asking: None,
                 certificate: String::from_utf8_lossy(&certificate.to_pem()?).into_owned(),
                 fingerprint: Fingerprint::of(&certificate.public_key()?.public_key_to_der()?),
-                site: site_of(certificate),
+                site: site_of(certificate)?,
             })
         })();
         made.map_err(unmade)
@@ -133,8 +134,9 @@ impl Server {
     ///
     /// # Errors
     ///
-    /// [`Error::Unmade`] where OpenSSL read no certificate or key, or the key
-    /// is not the certificate's.
+    /// [`Error::Unmade`] where OpenSSL read no certificate or key, the key
+    /// is not the certificate's, or a DNS name of the certificate holds a
+    /// NUL or a byte past 0x7F.
     pub fn presenting(certificate: &[u8], key: &[u8]) -> Result<Self, Error> {
         Self::presented(certificate, key, None)
     }
@@ -195,7 +197,7 @@ impl Server {
                 asking: checked,
                 certificate: String::from_utf8_lossy(&own.to_pem()?).into_owned(),
                 fingerprint: Fingerprint::of(&own.public_key()?.public_key_to_der()?),
-                site: site_of(&own),
+                site: site_of(&own)?,
             })
         })();
         made.map_err(unmade)
@@ -291,22 +293,29 @@ pub(super) fn acceptor(
 
 /// The site `certificate` is for, as a refusal of its visitors names it:
 /// its first DNS name, else none.
-pub(super) fn site_of(certificate: &X509Ref) -> Option<String> {
-    sites_of(certificate).into_iter().next()
+///
+/// # Errors
+///
+/// As [`sites_of`].
+pub(super) fn site_of(certificate: &X509Ref) -> Result<Option<String>, ErrorStack> {
+    Ok(sites_of(certificate)?.into_iter().next())
 }
 
 /// The sites `certificate` is for: its DNS names, in lower case, in its
 /// order -- each a site a visitor may ask for by name, whose declared
 /// exception an [`super::NtsServer`] serves it by.
-pub(super) fn sites_of(certificate: &X509Ref) -> Vec<String> {
-    certificate
-        .subject_alt_names()
-        .map_or_else(Vec::new, |names| {
-            names
-                .iter()
-                .filter_map(|name| name.dnsname().map(str::to_ascii_lowercase))
-                .collect()
-        })
+///
+/// # Errors
+///
+/// The binding's refusal, by its words, where one of them holds a NUL or a
+/// byte past 0x7F, which no `dNSName` does (RFC 5280, 4.2.1.6): a server
+/// is not made under such a certificate, as [`Certificate::dns_names`]
+/// hands out none of its names.
+pub(super) fn sites_of(certificate: &X509Ref) -> Result<Vec<String>, ErrorStack> {
+    Ok(certificate::dns_names_of(certificate)?
+        .iter()
+        .map(|name| name.to_ascii_lowercase())
+        .collect())
 }
 
 /// The test's server's certificate for `name`, signed by its own `key`:
@@ -1224,5 +1233,95 @@ mod tests {
                 .and_then(|client| client.offering(&[&longest]))
                 .is_ok()
         );
+    }
+
+    /// Verifies: REQ-CRYPTO-291. Technique: fault injection of a DNS name
+    /// holding a NUL, and one holding a byte past 0x7F, in the server's own
+    /// certificate -- made by the `openssl` command, as atomos writes no
+    /// such name. Oracle: specification (RFC 5280, 4.2.1.6: a `dNSName` is
+    /// an `IA5String`) -- no server is made under it, a blocking one, one
+    /// of many connections or a time server's key exchange, each refused
+    /// by the name's words, where the same certificate naming text is
+    /// served.
+    #[test]
+    fn no_server_is_made_under_a_dns_name_no_ia5_string_holds() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path();
+        let made = |names: &str| {
+            crate::key::tests::openssl(
+                path,
+                &[
+                    "req",
+                    "-x509",
+                    "-nodes",
+                    "-newkey",
+                    "ec",
+                    "-pkeyopt",
+                    "ec_paramgen_curve:P-384",
+                    "-keyout",
+                    "key.pem",
+                    "-out",
+                    "cert.pem",
+                    "-subj",
+                    "/CN=site.test",
+                    "-days",
+                    "1",
+                    "-addext",
+                    &format!("subjectAltName=DER:{names}"),
+                ],
+            );
+            (
+                std::fs::read(path.join("cert.pem")).expect("the certificate"),
+                std::fs::read(path.join("key.pem")).expect("the key"),
+            )
+        };
+        // Each server's refusal where it is not made: whether it is the
+        // server's unmade, and what it says.
+        let servers = |certificate: &[u8], key: &[u8]| {
+            use super::super::nonblocking;
+            [
+                Server::presenting(certificate, key)
+                    .map(|_| ())
+                    .map_err(|why| {
+                        (
+                            matches!(why, Error::Unmade { .. }),
+                            atomos_error::said(&why),
+                        )
+                    }),
+                nonblocking::Acceptor::presenting(certificate, key, &[])
+                    .map(|_| ())
+                    .map_err(|why| {
+                        let unmade = matches!(why, nonblocking::Error::Unmade { .. });
+                        (unmade, atomos_error::said(&why))
+                    }),
+                super::super::NtsServer::presenting(certificate, key)
+                    .map(|_| ())
+                    .map_err(|why| {
+                        (
+                            matches!(why, Error::Unmade { .. }),
+                            atomos_error::said(&why),
+                        )
+                    }),
+            ]
+        };
+        // `site.test` beside `a\0b.test`, then beside `caf\xc3\xa9.test`,
+        // each a `subjectAltName` written as DER.
+        for names in [
+            "30158209736974652E7465737482086100622E74657374",
+            "30178209736974652E74657374820A636166C3A92E74657374",
+        ] {
+            let (certificate, key) = made(names);
+            for server in servers(&certificate, &key) {
+                let (unmade, said) = server.expect_err("refused");
+                assert!(
+                    unmade && said.contains("a DNS name holding a NUL or a byte past 0x7F"),
+                    "{names}: {said}"
+                );
+            }
+        }
+        let (certificate, key) = made("300B8209736974652E74657374");
+        for server in servers(&certificate, &key) {
+            server.expect("served");
+        }
     }
 }
