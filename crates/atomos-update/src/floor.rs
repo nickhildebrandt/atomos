@@ -2,7 +2,7 @@
 
 //! The minimum version the machine's TPM holds (roadmap M9.19, Q-383,
 //! decision 0078), as the updater reads it: a day, counted in an NV counter
-//! nothing lowers ([`atomos_image::floor`]). What its units read of the TPM
+//! nothing lowers ([`atomos_version_floor`]). What its units read of the TPM
 //! the program holds to what runs and to what a manifest brings:
 //!
 //! - **held**: before `boot-complete.target`, the version that runs -- as
@@ -21,7 +21,7 @@
 //! start and not enforced -- never a version refused, nor a trial failed,
 //! for it. Beside it, and in its place, the check holds the version that
 //! runs to the last version the machine marked good, as the TPM records it
-//! beside the counter ([`Proven`], [`atomos_image::floor::proven`],
+//! beside the counter ([`Proven`], [`atomos_version_floor::proven`],
 //! decision 0094) -- written only under atomos's Secure Boot state, by a
 //! policy over PCR 7: a version of an earlier day fails it. With no record
 //! to hold to -- none, taken away, written under another Secure Boot state,
@@ -38,8 +38,8 @@
 //! a trial holds a version below the minimum to it where its keeper did not
 //! set the clock -- closed, not open.
 
-use atomos_image::floor::Floor;
 use atomos_vault::administrator::Day;
+use atomos_version_floor::Floor;
 
 /// How many days before today, by the clock its keeper set, the moment of a
 /// version may be and still admit it while the minimum is ahead of the
@@ -236,7 +236,7 @@ pub enum Clock {
     /// today is the day it gives.
     Synchronised(Day),
     /// Not set by the clock's keeper within the unit's wait
-    /// ([`atomos_image::floor::CLOCK_PATIENCE`]): the firmware's, which
+    /// ([`atomos_version_floor::CLOCK_PATIENCE`]): the firmware's, which
     /// whoever reaches its setup may set to any day.
     Unsynchronised,
 }
@@ -285,7 +285,7 @@ pub enum Error {
          back, would make any minimum look ahead -- so the version is held below it. One on \
          trial falls back; one started by hand from the boot menu is said so, and judged again \
          once the clock is set, by a start of atomos-update-floor.service",
-        seconds = atomos_image::floor::CLOCK_PATIENCE
+        seconds = atomos_version_floor::CLOCK_PATIENCE
     )]
     Unsynchronised {
         /// The version that runs.
@@ -417,7 +417,7 @@ pub fn target(floor: Floor, running: &str, today: Day) -> Result<u64, Error> {
             tomorrow,
         });
     }
-    Ok(atomos_image::floor::count(built.number()).max(floor.count))
+    Ok(atomos_version_floor::count(built.number()).max(floor.count))
 }
 
 /// The raise of the minimum that is outstanding while the clock is not
@@ -498,8 +498,8 @@ pub fn outstanding(floor: Floor, running: &str, settable: bool) -> Option<Outsta
 
 #[cfg(test)]
 mod tests {
-    use atomos_image::floor::{EPOCH_DAY, Floor};
     use atomos_vault::administrator::Day;
+    use atomos_version_floor::{EPOCH_DAY, Floor};
 
     use super::{
         Ahead, Clock, Error, Lost, Minimum, Outstanding, Proven, day, day_of, held, outstanding,
@@ -513,7 +513,7 @@ mod tests {
     /// The counter of the day `day`.
     fn of(day: &str) -> Floor {
         Floor {
-            count: atomos_image::floor::count(on(day).number()),
+            count: atomos_version_floor::count(on(day).number()),
         }
     }
 
