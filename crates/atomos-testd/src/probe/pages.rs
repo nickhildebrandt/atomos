@@ -16,7 +16,7 @@ use atomos_cryptography::tls::GROUPS;
 use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_json::Value;
 
-use super::{Prober, RUN, itself};
+use super::{Prober, RUN, itself, tls};
 use crate::answer::{Answer, Ran, Unran, content, shorten};
 
 /// What a page is asked with: its method, and the content its request
@@ -54,7 +54,8 @@ pub(super) enum Held<'a> {
 /// Debian's curl on OpenSSL -- with the method and the content `requested`
 /// says, a `HEAD` as curl asks one, for its header alone -- the page
 /// printed, and its media type and its status on lines of their own after
-/// it.
+/// it; and, over TLS, the certificates it was sent written out beside it
+/// ([`tls::CURL_CERTIFICATES`]).
 fn curl_asking<'a>(
     resolve: &'a str,
     limit: &'a str,
@@ -62,6 +63,10 @@ fn curl_asking<'a>(
     url: &'a str,
     requested: &Requested<'a>,
 ) -> Vec<String> {
+    let written = format!(
+        "\\n%{{content_type}}\\n%{{http_code}}{}",
+        roots.map_or("", |_| tls::CURL_CERTIFICATES)
+    );
     let mut argv: Vec<String> = [
         "curl",
         "--silent",
@@ -73,7 +78,7 @@ fn curl_asking<'a>(
         "--output",
         "-",
         "--write-out",
-        "\\n%{content_type}\\n%{http_code}",
+        written.as_str(),
         "--curves",
         GROUPS,
     ]
@@ -282,13 +287,43 @@ impl Prober {
             );
             run(&own, patience)
         };
+        // A page over TLS whose certificate names no host fails: curl
+        // answered it, and the name it answered for is none.
+        let ran = match run(&argv, patience) {
+            Ok(ran) => match over_tls(page.https, ran, &asked) {
+                Ok(ran) => Ok(ran),
+                Err(unnamed) => return Answer::Failed(unnamed),
+            },
+            Err(why) => Err(why),
+        };
         answered(
-            run(&argv, patience),
+            ran,
             (!page.https).then_some(read),
             (requested.method, &asked),
             (status, held),
             should,
         )
+    }
+}
+
+/// What curl came to, `ran`, asking a page `asked` -- where it is over TLS,
+/// `https` -- held to the certificate it was served naming the host among
+/// its subject alternative names (RFC 9525, section 2): curl, as OpenSSL's
+/// client, takes the subject's common name where the certificate names no
+/// DNS name there, and has no option to keep it from that; so the
+/// certificate is read from what curl wrote out of it
+/// ([`tls::curl_served_names`]), and a page whose certificate names none,
+/// or is not read, is not answered.
+fn over_tls(https: bool, ran: Ran, asked: &str) -> Result<Ran, String> {
+    if !(https && ran.worked) {
+        return Ok(ran);
+    }
+    match tls::curl_served_names(ran.complained()) {
+        Some(names) if !names.is_empty() => Ok(ran),
+        Some(_) => Err(format!("{asked} is not answered: {}", tls::UNNAMED)),
+        None => Err(format!(
+            "{asked} is not answered: no certificate the server sent is read from curl's"
+        )),
     }
 }
 
@@ -485,11 +520,13 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Held, Requested, agreed, answered, ask, curl_asking, is_value, judged, own_asking,
-        page_said,
+        Held, Requested, agreed, answered, ask, curl_asking, is_value, judged, over_tls,
+        own_asking, page_said,
     };
     use crate::answer::{Answer, Ran, Unran, content, ran_once};
+    use crate::probe::tls::UNNAMED;
     use crate::probe::tls::s_client_asking;
+    use crate::probe::tls::tests::{issued, openssl_certified, openssl_serving};
 
     /// A page asked as GET, carrying nothing.
     const GET: Requested<'static> = Requested {
@@ -643,6 +680,93 @@ mod tests {
         );
         assert_eq!(page_said(&missing).map(|(_, _, status)| status), Some(404));
         assert!(!nobody, "nothing answers where nothing listens");
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: decision table. Oracle:
+    /// specification, RFC 9525 section 2. A page curl was answered over TLS
+    /// is answered where the certificate curl wrote out names the host
+    /// among its subject alternative names, and not answered -- either way
+    /// the claim is turned -- where it names none or is not read; a page in
+    /// the clear, or one curl was not answered, is as curl came to it.
+    #[test]
+    fn a_page_over_tls_is_answered_by_its_certificate_s_alternative_names_alone() {
+        let asked = "GET https://wiki.example/ at 10.0.0.1 from lan";
+        let complaining = |said: &str, ends: &str| {
+            ran_once(
+                &[
+                    "sh",
+                    "-c",
+                    "printf '%s' \"$0\" >&2; exit \"$1\"",
+                    said,
+                    ends,
+                ],
+                Timeout::Start.duration(),
+            )
+            .expect("sh runs")
+        };
+        let named = format!("1\n{}", issued(&["wiki.example"]).1);
+        let unnamed = format!("1\n{}", issued(&[]).1);
+        assert!(over_tls(true, complaining(&named, "0"), asked).is_ok());
+        assert_eq!(
+            over_tls(true, complaining(&unnamed, "0"), asked).map(|_| ()),
+            Err(format!("{asked} is not answered: {UNNAMED}"))
+        );
+        assert_eq!(
+            over_tls(true, complaining("0\n", "0"), asked).map(|_| ()),
+            Err(format!(
+                "{asked} is not answered: no certificate the server sent is read from curl's"
+            ))
+        );
+        for (https, ends) in [(false, "0"), (true, "1")] {
+            let ran =
+                over_tls(https, complaining(&unnamed, ends), asked).expect("as curl came to it");
+            assert_eq!(ran.worked, ends == "0");
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: equivalence partitioning.
+    /// Oracle: reference, OpenSSL's `s_server`, asked by curl. The prober's
+    /// own arguments over TLS: a page whose certificate names the host among
+    /// its subject alternative names answered; one whose certificate names
+    /// it in its common name alone -- which curl itself takes -- not.
+    #[test]
+    #[ignore = "an oracle: needs curl and openssl's command, and the mechanism stage runs it"]
+    fn a_page_over_tls_is_asked_as_curl_meets_its_certificate() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-page-tls-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let asked = |served: &(std::path::PathBuf, std::path::PathBuf)| {
+            let (mut server, port) = openssl_serving(served);
+            let (resolve, url) = (
+                format!("wiki.example:{port}:127.0.0.1"),
+                format!("https://wiki.example:{port}/"),
+            );
+            let roots = served.0.display().to_string();
+            let argv = curl_asking(&resolve, "5", Some(&roots), &url, &GET);
+            let ran = crate::answer::output_within(
+                &argv.iter().map(String::as_str).collect::<Vec<_>>(),
+                Timeout::Start.duration(),
+            )
+            .expect("curl runs");
+            let _ = server.kill();
+            let _ = server.wait();
+            ran
+        };
+        let named = asked(&openssl_certified(at, "named", "wiki.example", true));
+        let common = asked(&openssl_certified(at, "common", "wiki.example", false));
+        assert!(
+            named.worked && common.worked,
+            "{}\n{}",
+            named.said,
+            common.said
+        );
+        assert!(over_tls(true, named, "wiki.example").is_ok());
+        assert_eq!(
+            over_tls(true, common, "wiki.example").map(|_| ()),
+            Err(format!("wiki.example is not answered: {UNNAMED}"))
+        );
     }
 
     #[test]

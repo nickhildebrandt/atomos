@@ -30,7 +30,6 @@ use crate::ssl::{
     Ssl, SslContext, SslContextBuilder, SslContextRef, SslMethod, SslMode, SslOptions, SslRef,
     SslStream, SslVerifyMode, SslVersion, Unfinished,
 };
-use crate::x509::verify::X509CheckFlags;
 
 /// The ciphers a connector offers below TLS 1.3: OpenSSL's defaults
 /// without those with no authentication or encryption and the broken ones.
@@ -220,7 +219,10 @@ impl ConnectConfiguration {
     /// `X509_VERIFY_PARAM_set1_ip()` (`openssl/x509_vfy.h`): the session,
     /// configured to ask for `domain` and verify it as configured, its
     /// handshake not begun: for a stream that does not wait, over which
-    /// [`SslStream::connect`] makes it a step at a time.
+    /// [`SslStream::connect`] makes it a step at a time. A name is matched
+    /// against the certificate's subject alternative names alone, never its
+    /// subject's Common Name, and a wildcard only as a whole left-most label
+    /// (RFC 9525 sections 2 and 6.3); an address against its addresses.
     ///
     /// # Errors
     ///
@@ -236,7 +238,6 @@ impl ConnectConfiguration {
         }
         if self.verify_hostname {
             let parameters = self.ssl.param_mut();
-            parameters.set_hostflags(X509CheckFlags::NO_PARTIAL_WILDCARDS);
             match address {
                 Some(address) => parameters.set_ip(address)?,
                 None => parameters.set_host(domain)?,

@@ -47,7 +47,7 @@ mod ssh;
 mod standing;
 pub(crate) mod starvation;
 pub(crate) mod timing;
-mod tls;
+pub(crate) mod tls;
 mod tunnels;
 mod unleased;
 mod world;
