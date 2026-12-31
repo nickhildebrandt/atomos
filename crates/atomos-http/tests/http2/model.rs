@@ -9,7 +9,8 @@
 //! closed before the step; content comes only on a stream the model holds
 //! open for it, never more than its window and the connection's allowed;
 //! the windows the server grants, read off its `WINDOW_UPDATE` frames, never
-//! open past what it announced (a window granted twice would); a window
+//! open past what it announced (a window granted twice would); a malformed
+//! request's content never handed out; a window
 //! never passes 2^31-1; the receive buffer never takes more than a frame
 //! and its head; the streams kept and the resets remembered stay within
 //! their bounds, and nothing waits once transmitted; and the connection,
@@ -47,8 +48,13 @@ const LIMITS: Limits = Limits {
 /// One step: a frame the client sends, or what the server's caller does.
 #[derive(Debug, Clone)]
 enum Step {
-    /// A request on the next stream, its content following unless `end`.
-    Open { end: bool, length: Option<u8> },
+    /// A request on the next stream, its content following unless `end`;
+    /// malformed, a field's name in capitals, where `malformed`.
+    Open {
+        end: bool,
+        length: Option<u8>,
+        malformed: bool,
+    },
     /// Content on the `pick`th stream the model knows.
     Data { pick: usize, length: u16, end: bool },
     /// Trailers on it.
@@ -73,7 +79,7 @@ enum Step {
 
 fn steps() -> impl Strategy<Value = Vec<Step>> {
     let step = prop_oneof![
-        3 => (any::<bool>(), proptest::option::of(0_u8..=40)).prop_map(|(end, length)| Step::Open { end, length }),
+        3 => (any::<bool>(), proptest::option::of(0_u8..=40), proptest::bool::weighted(0.2)).prop_map(|(end, length, malformed)| Step::Open { end, length, malformed }),
         4 => (0_usize..8, 0_u16..3000, any::<bool>()).prop_map(|(pick, length, end)| Step::Data { pick, length, end }),
         1 => (0_usize..8).prop_map(|pick| Step::Trailers { pick }),
         2 => (0_usize..8).prop_map(|pick| Step::Reset { pick }),
@@ -160,8 +166,11 @@ proptest! {
             let pick = |index: usize| ids.get(index % ids.len().max(1)).copied().unwrap_or(1);
             let mut caller = None;
             match step {
-                Step::Open { end, length } => {
+                Step::Open { end, length, malformed } => {
                     let mut fields = request_fields("POST", "/");
+                    if malformed {
+                        fields.push(("X-Bad", "1"));
+                    }
                     let length_text = length.map(|length| length.to_string());
                     if let Some(length) = &length_text {
                         fields.push(("content-length", length.as_str()));
@@ -245,8 +254,15 @@ proptest! {
                                 entry.receiving = false;
                             }
                         }
+                        Event::Malformed { stream, .. } => {
+                            // Handed out to be answered: its content never
+                            // comes.
+                            let number = stream.value();
+                            prop_assert!(!known.get(&number).is_some_and(|entry| entry.delivered), "a malformed head on {number}, open");
+                            known.insert(number, Known { id: stream, receiving: false, delivered: true });
+                        }
                         Event::Ended(_) => ended = true,
-                        Event::Malformed { .. } | Event::Window { .. } | Event::GoAway { .. } | Event::Interim { .. } => {}
+                        Event::Window { .. } | Event::GoAway { .. } | Event::Interim { .. } => {}
                     }
                 }
                 if taken == 0 || rest.is_empty() {
