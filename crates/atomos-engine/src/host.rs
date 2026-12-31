@@ -296,11 +296,12 @@ pub const REQUIREMENTS: [Requirement; 12] = [
     Requirement {
         id: "test.firmware",
         role: Role::Test,
-        holds: "QEMU, the OVMF firmware built for Secure Boot with its variables, and swtpm \
-                with what manufactures its TPM are installed",
+        holds: "QEMU and swtpm with what manufactures its TPM are installed, and atomos's OVMF, \
+                built for Secure Boot, is laid in atomos's sysroot as its pin",
         runs: Runs::TestStart,
         failing: Failing::Refuses,
-        remedy: "install the Debian packages named beside each file missing",
+        remedy: "install the Debian packages named beside each file missing; lay atomos's OVMF \
+                 with `cargo xtask setup`",
         check: Check::Firmware,
     },
 ];
@@ -354,9 +355,11 @@ pub struct Found {
     pub processor: Option<bool>,
     /// KVM.
     pub kvm: Option<Kvm>,
-    /// Of QEMU's, its firmware's and swtpm's files, each missing with the
-    /// Debian package that installs it.
-    pub firmware: Option<Vec<(String, String)>>,
+    /// What is missing of QEMU's and swtpm's files and of atomos's OVMF,
+    /// each said in a sentence of its own with what puts it there: the
+    /// Debian package that installs a file, or the task that lays the
+    /// firmware.
+    pub firmware: Option<Vec<String>>,
 }
 
 /// A row judged.
@@ -466,17 +469,13 @@ pub fn judged(requirement: &Requirement, found: &Found) -> Outcome {
             .map_or(Outcome::NotAsked, |missing| {
                 if missing.is_empty() {
                     Outcome::Held {
-                        found: "QEMU, OVMF and swtpm are installed".to_owned(),
+                        found: "QEMU and swtpm are installed, and atomos's OVMF is laid as its \
+                                pin"
+                        .to_owned(),
                     }
                 } else {
                     Outcome::Short {
-                        found: missing
-                            .iter()
-                            .map(|(file, package)| {
-                                format!("{file} is not there: Debian's {package} installs it")
-                            })
-                            .collect::<Vec<_>>()
-                            .join("; "),
+                        found: missing.join("; "),
                     }
                 }
             }),
@@ -1330,7 +1329,10 @@ mod tests {
             virtual_machine: true,
             in_the_group: false,
         });
-        found.firmware = Some(vec![("/usr/bin/swtpm".to_owned(), "swtpm".to_owned())]);
+        found.firmware = Some(vec![
+            "/usr/bin/swtpm is not there: Debian's swtpm installs it".to_owned(),
+            "atomos's OVMF is not laid as its pin".to_owned(),
+        ]);
         for id in [
             "build.trust-store",
             "build.network",
@@ -1371,7 +1373,9 @@ mod tests {
         assert_eq!(
             judged(row("test.firmware"), &found),
             Outcome::Short {
-                found: "/usr/bin/swtpm is not there: Debian's swtpm installs it".to_owned()
+                found: "/usr/bin/swtpm is not there: Debian's swtpm installs it; atomos's OVMF \
+                        is not laid as its pin"
+                    .to_owned()
             }
         );
         // Every row of a role, in the table's order; a reserved row says

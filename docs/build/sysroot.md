@@ -29,12 +29,115 @@ image takes it (roadmap M24.4).
 | Component | Its pin | Laid from |
 | --- | --- | --- |
 | OpenZFS's userland | `crates/atomos-sysroot/data/openzfs.pin` | The `zfs` module's userland half, `atomos_modules::zfs::userland`: `--with-config=user`, built once for every kernel, by the very key an image's build of OpenZFS keeps it under ([the recipe](../modules/zfs.md#the-recipe)) |
+| atomos's OVMF | `crates/atomos-sysroot/data/ovmf.pin` | The builder `ovmf` ([below](#atomoss-ovmf)), `atomos_modules::ovmf::firmware`: edk2's OVMF built for Secure Boot from edk2 at `60c71ec693` ([decision 0300](../decisions/0300-the-exit-from-debian.md) §1's exception of 2026-12-30), its two flash images and the record of its start-up IPI resend |
 
-The sysroot takes from each result only what a compile and a link read.
-It takes `usr/include/**`, each `lib*.so` and `lib*.so.*` directly under
-`usr/lib/x86_64-linux-gnu`, and `usr/lib/x86_64-linux-gnu/pkgconfig/*.pc`.
+The sysroot takes from each result only what a compile and a link read,
+and the firmware every test machine starts on. It takes `usr/include/**`,
+each `lib*.so` and `lib*.so.*` directly under `usr/lib/x86_64-linux-gnu`,
+`usr/lib/x86_64-linux-gnu/pkgconfig/*.pc`, and each file directly under
+`usr/share/OVMF` (`atomos_sysroot::FIRMWARE`). No build links the
+firmware: `atomos_qemu` starts every machine on it, each file held to the
+pin first (`atomos_qemu::firmware::Firmware::laid`), so a copy laid over
+it by hand, or another build's, starts nothing.
 It takes no program, no static archive and no libtool file: atomos links
 dynamically, one copy of each library ([CONTRIBUTING.md §3](../../CONTRIBUTING.md#3-unsafe-and-the-no-c-policy)).
+
+### atomos's OVMF
+
+The firmware is built by a builder of `atomos-modules` that the build
+facility alone runs, `atomos_modules::ovmf`, its identity
+`ModuleId::builder("ovmf")`: no image composes it, so it is no module of
+the registry and has no page among the modules', and this section is its
+documentation. A machine atomos builds never runs it; it is the firmware
+of the machines that test those images, the same on every host that
+builds or tests atomos, never a distribution's
+([decision 0300](../decisions/0300-the-exit-from-debian.md) point 12;
+[decision 0063](../decisions/0063-one-machine-type.md)).
+
+Its source is decision 0300 §1's one exception (2026-12-30; the
+coordinator's ruling D-20261229-1353-2): edk2's main branch pinned at
+`60c71ec6935d309e7fb85b0ec2342cc44046840a`, which holds edk2's three
+commits that resend a start-up IPI a processor missed (`e49e1842c3`,
+`48a80b65d6`, `60c71ec693`; edk2 PR #13164). Without them a machine with
+two processors on a loaded host can hang before its kernel, saying
+nothing ([measurement 0548](../measurements/0548-the-early-boot-stop-on-debian-s-ovmf-and-on-atomos-s.md)).
+The exception ends when an edk2 release tag holds all three --
+edk2-stable202702 -- and [the sources' runbook](../upkeep/sources.md)
+watches for it.
+
+It lays, below `usr/share/OVMF`:
+
+- `OVMF_CODE_4M.secboot.fd`: the firmware, read-only to a machine, built
+  with system management mode, Secure Boot, a TPM 2.0 and no shell, in a
+  4 MiB flash (`atomos_modulekit::recipes::Ovmf::DEFINES`, each switch
+  cited). TPM 1.2 is left out (`TPM1_ENABLE=FALSE`), and so is the shell,
+  which would start past Secure Boot's check (`BUILD_SHELL=FALSE`);
+- `OVMF_VARS_4M.fd`: the empty variable store of the same build, which
+  every machine's own store is enrolled from;
+- `OVMF_CODE_4M.secboot.record`: the lines of edk2's own build report that
+  name `PcdCpuApSipiResendIntervalInMicroSeconds`, the resend's interval,
+  for the platform and for each module that takes it. A build whose report
+  names it nowhere for the platform or for no module, or says any value of
+  it but `= 0x2710 (10000)`, is refused and never laid.
+
+**Every build of it is the same bytes**, since edk2's code generation runs
+in one worker (`atomos_modulekit::recipes::Ovmf::AUTOGEN_WORKERS`): the
+platform's code and makefiles are generated first, by one worker, which
+also writes the build's report (`build -n 1 -y <report> -Y PCD genmake`),
+then built in parallel from them (`build -n <jobs> -u`). edk2's AutoGen
+hands its modules to as many worker processes as the build has jobs, and a
+worker keeps each library's PCDs from one module to the next, so a `VOID*`
+PCD whose size no DSC gives takes the size of the first value that worker
+met it with. `PcdEntryPointOverrideDefaultValue` is `"yes"` by `OvmfPkg`'s
+declaration and `"no"` for `IScsiDxe`, whose buffer was therefore 3 bytes
+or 4 as the workers took the modules: one build in five to ten made the
+other firmware, one byte apart (2026-12-30: 4 of 19 builds through the
+facility, 6 of 60 by hand). One worker takes the modules in one order,
+which follows from the tree's path and the seed of Python's hashes alone;
+the recipe fixes both (`/source/edk2`, `PYTHONHASHSEED=1`). Since, 20
+builds through the facility on two machines made one firmware, and 60 by
+hand on two others, in one path, made one `IScsiDxe` and one firmware. The
+one worker costs the generation's parallelism alone: a median of 13 to
+15 s of a build, the firmware's size the same.
+A build that makes other bytes than the pin's is refused, never laid, and
+taken out of the store again ([how it is laid](#how-it-is-laid)).
+
+Its sources are forge archives of commits, each pinned by its git tree and
+atomos's SHA-256 over its files in canonical form
+(`atomos_modulekit::facility::Content`), built in an environment of
+Debian's `acpica-tools`, `build-essential`, `nasm`, `python3` and
+`uuid-dev`:
+
+| Source | Commit | Where edk2 has it |
+| --- | --- | --- |
+| edk2 | `60c71ec6935d309e7fb85b0ec2342cc44046840a` | -- |
+| OpenSSL | `8cf17aaeb4599f8af87fefd810b5b5fee90fe69e` (`openssl-3.5.7`) | `CryptoPkg/Library/OpensslLib/openssl` |
+| Brotli | `db24a98aed38a16de78cc05ca15cdd8dc2a0d92d` (`v1.2.1`) | `BaseTools/Source/C/BrotliCompress/brotli`, `MdeModulePkg/Library/BrotliCustomDecompressLib/brotli` |
+| MIPI SyS-T | `370b5944c046bab043dd8b133727b2135af7747a` (`v1.1+edk2`) | `MdePkg/Library/MipiSysTLib/mipisyst` |
+| Mbed TLS | `0bebf8b8c7f07abe3571ded48a11aa907a1ffb20` (`v3.6.6`) | `CryptoPkg/Library/MbedTlsLib/mbedtls` |
+| libspdm | `f55cf6d48ec69b4ac60a63903e9c6a2cb0fd155d` (`3.8.2`) | `SecurityPkg/DeviceSecurity/SpdmLib/libspdm` |
+
+OpenSSL is compiled into the firmware and Brotli into edk2's own
+compressor; the other three are no part of it, but a package the
+platform's modules name declares an include directory in each, and edk2's
+build refuses a package whose directory is missing.
+
+Its tests:
+
+| Test | Level | What it proves |
+| --- | --- | --- |
+| `ovmf_is_built_from_its_pinned_sources_through_the_recipe_and_kept_with_its_record` (`atomos-modules`) | unit | the six sources fetched as pinned, the recipe's commands, the images and the record kept, the report taken away |
+| `the_record_holds_each_line_of_the_report_that_names_the_resend_with_its_scope`, `a_report_that_names_the_resend_for_no_module_or_not_for_the_platform_is_refused`, `a_report_that_says_any_other_interval_of_the_resend_is_refused` (`atomos-modules`) | unit | the record's form, and no firmware laid whose build names no resend or another interval |
+| `ovmf_is_unpacked_with_its_submodules_built_for_secure_boot_and_put_in_place` (`atomos-modulekit`) | unit | the recipe's commands, each define cited |
+| `the_record_lies_beside_the_firmware_the_recipe_puts`, `ovmf_is_the_commit_the_exception_names` (`atomos-modules`) | integration | the record where the firmware is, in the directory the sysroot takes; the exception's commit |
+| `a_machine_starts_on_atomos_s_ovmf_by_the_sha256_its_pin_names` (`atomos-qemu`) | integration, on the build host | the firmware laid is the pinned build, by digest, and the harness's machines start on it |
+| `atomos_s_ovmf_resends_a_missed_start_up_ipi_every_10000_microseconds_as_its_build_recorded` (`atomos-qemu`) | integration, on the build host | the build's own report says 10,000 microseconds for the platform, `CpuMpPei` and `CpuDxe` |
+| `atomos_s_ovmf_never_stops_before_the_kernel_where_debian_s_does` (`atomos-cli`, ignored) | QEMU, [measurement 0548](../measurements/0548-the-early-boot-stop-on-debian-s-ovmf-and-on-atomos-s.md) | the two firmwares started in turn on a loaded build VM: Debian's stops, atomos's never |
+
+An `atomos test` without a checkout has no sysroot, so it refuses, saying
+so, until atomos's test tools bring the firmware to every host (roadmap
+M15.114). One run from a checkout finds the sysroot through
+`ATOMOS_SYSROOT`, which `.cargo/config.toml` sets for what cargo runs.
 
 A pin lists every path a component lays. A file is listed with its mode
 and SHA-256, and a link with its target. The paths are sorted and each
@@ -59,7 +162,7 @@ hand.
 The environments the components are built in are pinned too, by
 `ci/sysroot.lock`. That file is a lock list like a project's: the archive's
 state, and each package by version and SHA-256, under each component's
-name, `sysroot-openzfs`.
+name, `sysroot-openzfs` and `sysroot-ovmf`.
 A laying holds the build to it, so two machines lay the same bytes.
 
 ## How it is laid
@@ -128,7 +231,9 @@ compared, and the pin's bytes kept under the pin's key never stand in for
 it. A sysroot already laid as its pins is not built again. So a
 build that is not reproducible is told as such only under the pin's own
 key: on a machine whose store keeps that key's result, or from a checkout
-of the pin's own commit.
+of the pin's own commit. A result built for the laying and refused is
+taken out of the store again, so that the next laying builds it anew
+rather than being served the refused bytes until the key moves.
 A new sysroot is written beside the old one and checked; then the old one
 is moved aside, the new one renamed into its place, and the old one
 removed. One laying runs at a time: a second waits on the first's lock,
@@ -149,9 +254,12 @@ fn main() {
 ```
 
 `link` reads `ATOMOS_SYSROOT`, which `.cargo/config.toml` sets for every
-compile, and holds every file of every component to its pin. It then makes
-a directory in the build script's `OUT_DIR` that holds a link to each
-library the pins name, by the names the loader asks for, and nothing else.
+compile, and holds every file of each component that lays a library the
+crate links to its pin -- that component alone, so that a crate linking
+OpenZFS neither waits for the firmware's build nor is built again when the
+firmware is pinned anew. It then makes a directory in the build script's
+`OUT_DIR` that holds a link to each library those pins name, by the names
+the loader asks for, and nothing else.
 Each library a crate links is given to the linker by its pinned file's
 own name, `libzfs-<SHA-256>.so`, which no other directory holds:
 `rustc-link-lib=dylib:+verbatim=libzfs-<SHA-256>.so`, which rustc hands

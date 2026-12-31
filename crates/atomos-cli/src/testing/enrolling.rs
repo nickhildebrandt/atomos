@@ -2,9 +2,11 @@
 
 //! The firmware every machine of a test starts in (roadmap M0.47, [decision
 //! 0062](../../../../docs/decisions/0062-an-ovmf-variable-store-of-our-own.md)):
-//! Secure Boot always, enforced (owner, 2026-12-13). Debian's OVMF built for
-//! Secure Boot, starting from variables that enrol the project's db
-//! certificate in PK, KEK and db ([`atomos_qemu::variables`]). So the machine
+//! Secure Boot always, enforced (owner, 2026-12-13). atomos's own OVMF,
+//! built for Secure Boot and laid by atomos's sysroot
+//! ([`atomos_qemu::firmware::Firmware::laid`]), starting from variables that
+//! enrol the project's db certificate in PK, KEK and db
+//! ([`atomos_qemu::variables`]). So the machine
 //! starts as it would on hardware that trusts its project's key, and loads
 //! the modules its build signed under `module.sig_enforce=1`, OpenZFS's among
 //! them. Every project has its keys, its db key in its keys directory above
@@ -87,7 +89,8 @@ impl Enrolled {
     /// a disk installed beside another system starts by ([`with_entry`]).
     fn starting(mut self, entry: Option<&LoadOption>) -> Result<Self, Error> {
         if let Some(entry) = entry {
-            self.firmware = Firmware::of(with_entry(self.firmware.variables(), entry)?)?;
+            let variables = with_entry(self.firmware.variables(), entry)?;
+            self.firmware = Firmware::of(&self.firmware.code, variables)?;
         }
         Ok(self)
     }
@@ -152,7 +155,8 @@ pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>
 ///
 /// No keys directory named, or no db certificate in it; one that is no
 /// certificate of a key firmware verifies; a run's key OpenSSL could not
-/// make; or Debian's empty store that cannot be read or enrolled.
+/// make; atomos's OVMF not laid as its pin; or its empty store that cannot
+/// be read or enrolled.
 pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, Error> {
     use crate::material::SECURE_BOOT_CERTIFICATE;
     let keys = keys.ok_or_else(|| {
@@ -178,8 +182,8 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
         .with_context(|| format!("the db certificate in {}", keys.display()))?;
     let signer = Signer::of_a_test_run().context("a key of the run's own")?;
     let policy = PolicyKey::generate().context("a PCR policy key of the run's own")?;
-    let blank = std::fs::read(atomos_qemu::VARIABLES)
-        .context("reading OVMF's empty variables, which Debian's ovmf installs")?;
+    let laid = atomos_qemu::firmware::Firmware::laid().map_err(unlaid)?;
+    let blank = empty_variables(laid.variables())?;
     // The keys directory's first certificate as PK, KEK and db, any other
     // it names in db beside it, and the run's own.
     let beside: Vec<&[u8]> = project
@@ -199,11 +203,26 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
     Ok(Enrolled {
         signer,
         policy,
-        firmware: Firmware::of(variables)?,
+        firmware: Firmware::of(laid.code(), variables)?,
         keys: keys.to_owned(),
         project,
         signers,
     })
+}
+
+/// `short`, said as what the firmware every machine starts on is short of.
+fn unlaid(short: atomos_qemu::firmware::Unlaid) -> Error {
+    Error::new(short).context("the firmware every machine starts on")
+}
+
+/// OVMF's empty variables, the store at `path`, read.
+///
+/// # Errors
+///
+/// The store that cannot be read, said with its path.
+fn empty_variables(path: &Path) -> Result<Vec<u8>, Error> {
+    std::fs::read(path)
+        .with_context(|| format!("reading OVMF's empty variables, {}", path.display()))
 }
 
 /// As [`enrolled`], for the image `carried`, and said: what the test
@@ -561,6 +580,32 @@ pub(crate) mod tests {
         assert!(
             said(super::with_entry(&odd.bytes(), &entry).expect_err("odd"))
                 .starts_with("the firmware's boot order")
+        );
+    }
+
+    /// Requirement: a firmware not laid as its pin, and an empty store that
+    /// cannot be read, each refuse the machine saying which (the `# Errors`
+    /// of `enrolled`). Technique: error guessing, a sysroot and a store
+    /// where there is none. Oracle: the words the refusal begins with.
+    #[test]
+    fn a_firmware_not_laid_and_a_store_unread_are_each_said() {
+        let short = atomos_qemu::firmware::Firmware::laid_in(Path::new("/nonexistent"))
+            .expect_err("no sysroot there");
+        let said = format!("{:#}", super::unlaid(short));
+        assert!(
+            said.starts_with(
+                "the firmware every machine starts on: atomos's OVMF is not laid as its pin"
+            ),
+            "{said}"
+        );
+        let said = format!(
+            "{:#}",
+            super::empty_variables(Path::new("/nonexistent/OVMF_VARS_4M.fd"))
+                .expect_err("nothing there")
+        );
+        assert!(
+            said.starts_with("reading OVMF's empty variables, /nonexistent/OVMF_VARS_4M.fd: "),
+            "{said}"
         );
     }
 

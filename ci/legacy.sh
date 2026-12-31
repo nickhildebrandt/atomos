@@ -5934,24 +5934,24 @@ breaker_fuzz_seeds_named() {
 machine_host_ready() {
     local who="$1"
     shift
-    # The hypervisor and its firmware where atomos-qemu says they are, the
-    # one place their paths are written: the product and the harness start a
-    # machine by those paths and never along PATH, so one found on PATH
-    # elsewhere is not one they can run. The firmware is OVMF built for
-    # Secure Boot, whose empty store atomos's own writer enrols a db key in
-    # (roadmap M0.47): no machine starts on any other (decision 0063).
-    # Each is read wherever atomos-qemu keeps it: the crate's modules move
-    # (B1 moved QEMU into machine.rs), and the check follows the constant,
-    # not a file. Exactly one definition each, or the stage says which.
+    # The hypervisor where atomos-qemu says it is, the one place its path is
+    # written: the product and the harness start a machine by that path and
+    # never along PATH, so one found on PATH elsewhere is not one they can
+    # run. Its firmware is atomos's own OVMF, laid in atomos's sysroot with
+    # the libraries every build links (`cargo xtask setup`) and held to its
+    # pin by atomos-qemu itself before any machine starts on it: no check
+    # of it here. The path is read wherever atomos-qemu keeps it: the
+    # crate's modules move (B1 moved QEMU into machine.rs), and the check
+    # follows the constant, not a file. Exactly one, or the stage says so.
     local qemu_sources=() hypervisor=() constant values value entry
     while IFS= read -r entry; do
         qemu_sources+=("$entry")
     done < <(tracked_files 'crates/atomos-qemu/src/*.rs' | sort)
-    for constant in "QEMU:QEMU" "SECURE_FIRMWARE:OVMF built for Secure Boot" "VARIABLES:OVMF's empty variables, to enrol a db key in"; do
+    for constant in "QEMU:QEMU"; do
         values="$(sed -n "s/^pub const ${constant%%:*}: &str = \"\(.*\)\";$/\1/p" "${qemu_sources[@]}" 2>/dev/null)"
         if [ -z "$values" ] || [ "$(printf '%s\n' "$values" | wc -l)" -ne 1 ]; then
             fail "$who: atomos-qemu's src/ names the path ${constant%%:*} $(printf '%s\n' "$values" | grep -c .) times, where the effect stage needs it once"
-            action "keep each of QEMU, SECURE_FIRMWARE and VARIABLES one \`pub const NAME: &str = \"/path\";\` line in crates/atomos-qemu/src/, or change this check with it"
+            action "keep QEMU one \`pub const QEMU: &str = \"/path\";\` line in crates/atomos-qemu/src/, or change this check with it"
             return 1
         fi
         value="$values"

@@ -81,6 +81,22 @@ impl ModuleId {
         Self(name)
     }
 
+    /// A builder named `name` that the build facility alone runs: the
+    /// identity its steps, its build log and its cache key take, of
+    /// something no image composes -- atomos's OVMF, which the sysroot
+    /// lays. It is no module of the registry, so it has no page among the
+    /// modules' and no golden cases (C-DOCS-3, C-MODULES-2), and its cache
+    /// epoch is a module's all the same (atomos-modules' `build.rs`): each
+    /// of them reads this call where a module's `ID` is declared.
+    ///
+    /// # Panics
+    ///
+    /// Where `name` is not kebab-case, as [`Self::new`].
+    #[must_use]
+    pub const fn builder(name: &'static str) -> Self {
+        Self::new(name)
+    }
+
     /// The name, as the configuration and the build log write it.
     #[must_use]
     pub const fn word(self) -> &'static str {
@@ -751,6 +767,23 @@ mod tests {
     #[should_panic(expected = "a module's name is kebab-case")]
     fn a_name_that_is_not_kebab_case_is_no_module_s() {
         let _ = ModuleId::new("Not_Kebab");
+    }
+
+    /// Requirement: a builder the facility alone runs has the identity a
+    /// module of its name has (`builder`'s documentation). Technique:
+    /// example, made at run time rather than in a constant. Oracle:
+    /// `ModuleId::new` of the same name.
+    #[test]
+    fn a_builder_is_the_identity_of_its_name() {
+        let name = std::hint::black_box("ovmf");
+        assert_eq!(ModuleId::builder(name), ModuleId::new("ovmf"));
+        assert_eq!(ModuleId::builder(name).word(), "ovmf");
+    }
+
+    #[test]
+    #[should_panic(expected = "a module's name is kebab-case")]
+    fn a_builder_s_name_is_kebab_case_too() {
+        let _ = ModuleId::builder(std::hint::black_box("Not_Kebab"));
     }
 
     /// Requirement: an identity says its name, and only its name, wherever

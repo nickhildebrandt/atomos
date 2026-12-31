@@ -890,6 +890,22 @@ impl Cache {
         kept_in(store, &under, &sealed(&under, result))
     }
 
+    /// What a recipe built under `key` taken out of the store, where a build
+    /// kept it: a result its user refused -- one whose bytes the sysroot's
+    /// pin does not name -- which, kept, every later build would be served
+    /// and refuse again until the key moved. Taken away as a collection
+    /// takes an entry ([`atomos_cache::Store::held`]); nothing where the
+    /// store keeps no recipes, or serves them only.
+    pub fn refuse_recipe_result(&self, key: &[u8; 32]) {
+        if let Some(store) = self.recipes.as_ref().filter(|_| !self.recipes_served_only) {
+            // `held` refuses only a key that is no name, which a recipe's
+            // never is, and marks only what it serves: an entry it is told
+            // does not hold, as every one is here, is taken away, and
+            // nothing else comes of it.
+            let _taken_away = store.held(&recipe_key(key), |_| false);
+        }
+    }
+
     /// The file a download of `digest` is, from the store `kept` names --
     /// the blob store, or the source store for a recipe's pinned source --
     /// where it is kept and holds, or fetched by `fetch` and kept there: the
@@ -1811,5 +1827,41 @@ mod tests {
         assert_eq!(leases(), 1, "held by the fresh clone");
         drop(fresh);
         assert_eq!(leases(), 0, "given up with the last");
+    }
+
+    /// Requirement: a recipe's result its user refused is not kept, so that
+    /// the next build makes it again rather than being served it (the
+    /// coordinator's ruling of 2026-12-30, ovmfsipi fix round 2); a store
+    /// that keeps no recipes, or serves them only, is left as it is.
+    /// Technique: one result kept, refused, and asked again; the same asked
+    /// of a store of no recipes and of one served only. Oracle: the store's
+    /// answer.
+    #[test]
+    fn a_refused_recipe_result_is_taken_out_of_the_store() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-refused-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let cache = Cache::at(temporary.path()).expect("a cache");
+        cache.keep_recipe_result(&[5; 32], b"made").expect("kept");
+        cache.keep_recipe_result(&[6; 32], b"made").expect("kept");
+        assert_eq!(
+            cache.recipe_result(&[5; 32]).as_deref(),
+            Some(b"made".as_slice())
+        );
+        cache.refuse_recipe_result(&[5; 32]);
+        assert_eq!(cache.recipe_result(&[5; 32]), None, "refused, so gone");
+        assert!(cache.recipe_result(&[6; 32]).is_some(), "the other kept");
+        // Nothing kept under a key is nothing taken away.
+        cache.refuse_recipe_result(&[7; 32]);
+        Cache::none().refuse_recipe_result(&[6; 32]);
+        std::fs::write(temporary.path().join(super::RECIPES_SERVED_ONLY), b"")
+            .expect("the flag written");
+        let served = Cache::at(temporary.path()).expect("a cache");
+        served.refuse_recipe_result(&[6; 32]);
+        assert!(
+            served.recipe_result(&[6; 32]).is_some(),
+            "a store served only keeps"
+        );
     }
 }

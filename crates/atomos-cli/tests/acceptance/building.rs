@@ -1717,7 +1717,7 @@ pub(crate) fn machine_keys(project: &Path, machine: &str) -> PathBuf {
         .join(machine)
 }
 
-/// Debian's OVMF built for Secure Boot, starting from variables that enrol
+/// atomos's OVMF built for Secure Boot, starting from variables that enrol
 /// the db certificate in `keys` -- [`signing_keys`]'s -- in PK, KEK and db, as
 /// `atomos test` starts a machine whose keys hold one (roadmap M0.47); its
 /// store written into `workspace`.

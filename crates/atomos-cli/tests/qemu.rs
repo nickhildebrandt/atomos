@@ -316,6 +316,11 @@ mod from_outside;
 // to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
 #[path = "qemu/ubuntu.rs"]
 mod ubuntu;
+// The early boot stop on two firmwares, atomos's OVMF that resends a
+// start-up IPI a processor missed and Debian's that does not, interleaved
+// on a loaded build VM (measurement 0548; decision 0300 §1's exception).
+#[path = "qemu/early_stop.rs"]
+mod early_stop;
 // The hardware's rules on a real guest: a virtual machine judged one, with
 // no finding only its host can have (D-20261224-0220).
 #[path = "qemu/judged.rs"]

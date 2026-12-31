@@ -12,8 +12,8 @@
 //! ## One PC, its differences fields
 //!
 //! Every machine is decision 0063's one machine type: Q35 with the system
-//! management mode, OVMF built for Secure Boot
-//! ([`crate::SECURE_FIRMWARE`]) on a variable store of the machine's own, a
+//! management mode, atomos's OVMF built for Secure Boot
+//! ([`crate::firmware`]) on a variable store of the machine's own, a
 //! TPM 2.0 on the CRB interface ([`crate::tpm`]), a serial line and QMP,
 //! and where a test asks for them two serial lines more, joined to each
 //! other ([`Machine::serial_loop`]).
@@ -446,6 +446,12 @@ pub struct Machine {
     /// below it, and QEMU is told each by its name there (the module says
     /// why) -- so the side that starts QEMU starts it here.
     pub directory: PathBuf,
+    /// The firmware it starts on, the first flash, read-only: the code of
+    /// a [`crate::firmware::Firmware`], held to its pin when that was made
+    /// -- atomos's OVMF as the sysroot lays it
+    /// ([`crate::firmware::Firmware::laid`]) for every machine but the one
+    /// lab's comparison arm.
+    pub firmware: PathBuf,
     /// Its firmware's variable store, the second flash: written by the
     /// firmware, so a file of the machine's own.
     pub variables: PathBuf,

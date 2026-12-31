@@ -387,6 +387,7 @@ disallowed-methods = [
     { path = "atomos_modulekit::packages::Installation::installed", reason = "runs dpkg and the maintainer scripts in the image: the package module's dpkg step alone (§15.5)", allow-invalid = true },
     { path = "atomos_modules::apt::install_local", reason = "installs a package atomos built, its maintainer scripts run by dpkg: the module that built it alone (§15.5)", allow-invalid = true },
     { path = "atomos_modulekit::recipes::OpenZfs::build", reason = "builds OpenZFS's recipe in the build facility: the OpenZFS module alone (§15.11)", allow-invalid = true },
+    { path = "atomos_modulekit::recipes::Ovmf::build", reason = "builds OVMF's recipe in the build facility: the OVMF module alone (§15.11)", allow-invalid = true },
     { path = "atomos_modulekit::recipes::XdpIngress::build", reason = "builds the XDP program's recipe in the build facility: the ingress module alone (§15.11)", allow-invalid = true },
     { path = "atomos_modulekit::sandbox::Cache::made", reason = "runs the image's seven cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18)", allow-invalid = true },
     # The one accept loop (decision 0381; acceptspin, the coordinator's word of

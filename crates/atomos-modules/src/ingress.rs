@@ -1045,7 +1045,9 @@ mod tests {
 
     use atomos_ingress_definition::layout::{COMPILER, OBJECT};
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned, Recipe};
+    use atomos_modulekit::facility::{
+        Facility, Lay, Listed, Made, Package, Pinned, Recipe, Vouched,
+    };
     use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
     use atomos_modulekit::packages::{Chosen, Packages};
     use atomos_modulekit::recipes;
@@ -2024,11 +2026,13 @@ mod tests {
             .0
             .source(&Pinned {
                 url: "",
-                sha256: "",
-                size: 0,
-                checksums: "",
-                key: b"",
-                key_sha256: "",
+                vouched: Vouched::Listed(Listed {
+                    sha256: "",
+                    size: 0,
+                    checksums: "",
+                    key: b"",
+                    key_sha256: "",
+                }),
             })
             .expect_err("nothing fetched");
         assert!(source.0.contains("atomos's own"));

@@ -87,6 +87,43 @@ fn laid(directory: &Path) -> (Pin, PathBuf) {
 }
 
 #[test]
+fn a_link_is_held_to_the_components_that_lay_its_libraries_alone() {
+    // Requirement: a build that links libzfs neither waits for the
+    // firmware's component nor follows its files (ovmfsipi's review,
+    // finding 4). Technique: a sysroot laid with OpenZFS alone, the
+    // firmware's pin beside it and none of its files laid. Oracle: the pins
+    // -- the link is made, and no line names a file of the firmware's.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (pin, root) = laid(directory.path());
+    let firmware = Pin::new(
+        "ovmf",
+        "60c71ec6935d309e7fb85b0ec2342cc44046840a",
+        [0x2b; 32],
+        BTreeMap::from([(
+            "usr/share/OVMF/OVMF_CODE_4M.secboot.fd".to_owned(),
+            Content::File {
+                bytes: b"firmware".to_vec(),
+                mode: 0o644,
+            }
+            .entry(),
+        )]),
+    );
+    let out = directory.path().join("out");
+    let lines = directives(&[pin, firmware], &["zfs"], (&root, &out))
+        .expect("linkable with the firmware not laid");
+    assert!(lines.iter().all(|line| !line.contains("OVMF")), "{lines:?}");
+    assert!(
+        lines.iter().any(|line| line
+            == &format!(
+                "cargo:rerun-if-changed={}",
+                root.join("usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0")
+                    .display()
+            )),
+        "{lines:?}"
+    );
+}
+
+#[test]
 fn the_linker_is_pointed_at_links_to_the_sysroot_s_libraries_and_nothing_else() {
     // Requirement: cargo links through the sysroot alone (zfssysroot, item
     // 3). Technique: the directives of a laid sysroot, read back. Oracle:
@@ -260,13 +297,15 @@ fn a_changed_sysroot_an_unknown_library_or_none_ends_the_build_in_one_sentence()
 }
 
 #[test]
-fn two_components_that_lay_one_library_are_refused_by_its_link() {
-    // Requirement: every failure says where. Technique: the one component
-    // twice, so that its libraries' links collide. Oracle: the link's path.
+fn a_library_asked_for_twice_is_refused_by_its_link() {
+    // Requirement: every failure says where. Technique: the one library
+    // asked for twice, so that its two links collide (two components that
+    // lay one library no longer do: the first lays it, and the link is held
+    // to that one alone). Oracle: the link's path.
     let directory = tempfile::tempdir().expect("a directory");
     let (pin, root) = laid(directory.path());
     let out = directory.path().join("out");
-    let refused = directives(&[pin.clone(), pin], &["zfs"], (&root, &out)).expect_err("refused");
+    let refused = directives(&[pin], &["zfs", "zfs"], (&root, &out)).expect_err("refused");
     assert!(
         matches!(&refused, Unlinkable::Linked { path, .. } if *path == out.join(LINKED)),
         "{refused:?}"

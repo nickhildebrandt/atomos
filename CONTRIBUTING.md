@@ -1077,8 +1077,10 @@ calls. There are three:
 - **The closed list of recipes**, `atomos_modulekit::recipes`, whose
   doors alone call the facility's `build` (§15.11), each recipe's door a
   row of its own, granted to its module: OpenZFS's `build`
-  (`atomos_modules::zfs`) and the XDP ingress program's `build`
-  (`atomos_modules::ingress`). The image programs' recipe, the facility's
+  (`atomos_modules::zfs`), the XDP ingress program's `build`
+  (`atomos_modules::ingress`) and OVMF's `build` (`atomos_modules::ovmf`,
+  the firmware every machine of atomos's starts on, decision 0300 point
+  12, P5). The image programs' recipe, the facility's
   `run` and `ask` and the one question went with their one caller,
   decision 0045's builder `atomos_engine::programs` (decision 0045 as
   amended 2026-12-26); the base line's Cargo recipe compiles the image
@@ -2393,7 +2395,7 @@ can test.
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer above Ethernet's, `atomos-packet`'s, and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
-| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
+| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and swtpm, where Debian installs them, atomos's own OVMF, as atomos's sysroot lays it, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line, or by the build side to whoever listens, with the spans of its work; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-text-location` | Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value |
@@ -10335,7 +10337,9 @@ makes each a few lines.
 **Enforcement:** the `lint` stage refuses (C-MODULES-2) a module without golden cases
 in `crates/atomos-modules/tests/golden/<id>/`, unless the golden test lists it
 among the modules that write nothing of their own, which that test holds true
-([golden cases](docs/build/modules.md#golden-cases)). Every claim's breaker is
+([golden cases](docs/build/modules.md#golden-cases)); a builder the build
+facility alone runs (`ModuleId::builder`, §8) composes into no image and
+needs neither. Every claim's breaker is
 held by `atomos-config`'s breakers test, and the rest by
 `crates/atomos-modules/tests/contract.rs`: a row for every module naming the
 tests that are its oracle, its virtual-machine scenario and its fault
@@ -11293,7 +11297,13 @@ the brain; §8a binds the manual.
   `atomos_modules::registry` -- the set the build composes -- each linked
   from the index and with the sections the index names; a page of a module
   still to come says `**Status:** planned` under its title, and loses the
-  mark when its module is built. The manual's command reference is
+  mark when its module is built. A builder the build facility alone runs,
+  which no image composes, declares `ModuleId::builder("<id>")` where a
+  module declares `ModuleId::new("<id>")`: no module of the registry, it
+  has no page here -- its documentation stands where its result is used
+  (atomos's OVMF's in `docs/build/sysroot.md`) -- and no golden cases
+  (C-MODULES-2), while its cache epoch is a module's (atomos-modules'
+  `build.rs`). The manual's command reference is
   generated from the grammar, so every command has its page by
   construction (§8a).
 - **Every runbook its eleven sections** (C-DOCS-3, decision 0412): each
@@ -17301,13 +17311,15 @@ and the fifth narrowed to dpkg when apt left:
    synchronous, with nothing async in it, and needs no exception.
 
 9. **`atomos test` and `atomos build --test` may start QEMU** -- Debian's
-   `qemu-system-x86_64`, on Debian's OVMF firmware built for Secure Boot
-   (decision 0063: no machine starts on any other), with Debian's `swtpm`
-   as each machine's TPM (decision 0063, Q-343: no machine without one) and
-   `swtpm_setup`, which manufactures it as a PC's TPM is -- its endorsement
-   keys certified by a certificate authority of the run's own, its PCR banks
-   SHA-256 and SHA-384 -- from the paths Debian installs them at and never
-   along `PATH` -- and nothing else, from one file (Q-144).
+   `qemu-system-x86_64`, on atomos's own OVMF firmware built for Secure
+   Boot as atomos's sysroot lays it, each file held to its pin (decision
+   0063: no machine starts on any other; decision 0300 §1's exception of
+   2026-12-30), with Debian's `swtpm` as each machine's TPM (decision 0063,
+   Q-343: no machine without one) and `swtpm_setup`, which manufactures it
+   as a PC's TPM is -- its endorsement keys certified by a certificate
+   authority of the run's own, its PCR banks SHA-256 and SHA-384 -- QEMU
+   and swtpm from the paths Debian installs them at and never along `PATH`
+   -- and nothing else, from one file (Q-144).
 
    A test of a machine is a machine started, and a second one on every wire
    to ask what only a network can answer. There is no starting one without a
@@ -17352,7 +17364,16 @@ and the fifth narrowed to dpkg when apt left:
       its size, and believed only through its project's signed list of
       checksums, under the release key atomos carries and holds to a
       fingerprint written beside it; fetched over HTTPS once, and kept
-      with the downloads.
+      with the downloads. A forge's archive of a commit a project names
+      and signs nothing for -- edk2 and the submodules it pins, for OVMF
+      (decision 0300 §1 as excepted on 2026-12-30) -- is pinned instead
+      by the content it holds, its git tree and atomos's SHA-256 over it
+      in canonical form, as a branch's commit of the base line is
+      (`atomos_modulekit::facility::Content`, the one verifier
+      `atomos_engine::release::held_to_content`), the tree proven the
+      commit's once in the project's repository when it is pinned;
+      fetched on every build that asks for it, an archive made anew each
+      time having no bytes to keep it under.
     - **The environment** is a root of Debian's essential and required
       packages at the lock list's state (Q-400) -- never the image -- given
       the recipe's packages by dpkg, under the same rules as every package
