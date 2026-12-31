@@ -269,11 +269,12 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
 /// debt row), the watch of a cluster member's pods' tasks (decision
 /// 0152 as amended 2026-12-28; the coordinator's note of 2026-12-30
-/// 05:32), and the updater's wait for the moment a machine starts again
+/// 05:32), the updater's wait for the moment a machine starts again
 /// (M9.63), which reads logind on the system bus, wherever an
 /// administrator signs versions (the coordinator's ruling of 2027-01-01
-/// that it gets its own profile and no debt row): each runs under its
-/// profile,
+/// that it gets its own profile and no debt row), and the holder of the
+/// way to sleep and back, a new unit too (decision 0400): each runs under
+/// its profile,
 /// loaded into the kernel before it starts by the one loader of every
 /// enforced profile of the machine ([`profiles_loader_unit`]) and attached
 /// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
@@ -295,17 +296,20 @@ pub const ENFORCED: &[&str] = &[
     crate::machine::NETWORK_MANAGER_UNIT,
     crate::project::POD_TASKS_UNIT,
     crate::schema::update::RESTARTER,
+    super::SLEEP_RESIDENT_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the observer of overlaps, the
-/// watch of the pods' tasks, what owns the links, the sizing units and
-/// the restart's wait -- and not the whole list, which every machine's
-/// claims and its hardening module's packages ask this of.
+/// unit comes from -- the device vault's, the holder of the way to sleep,
+/// the observer of overlaps, the watch of the pods' tasks, what owns the
+/// links, the sizing units and the restart's wait -- and not the whole
+/// list, which every machine's claims and its hardening module's packages
+/// ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
+    units.extend(resident(config));
     units.extend(overlap_observer(config));
     units.extend(pod_tasks_watch(config));
     units.extend(links_owner(config));
@@ -2087,6 +2091,7 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     if config.keeps_its_domain() {
         daemons.push(crate::schema::dyndns::UNIT.to_owned());
     }
+    daemons.extend(resident(config));
     daemons.extend(shipping(config));
     // And the observer of the networks kept apart it is a client of,
     // where there is one (roadmap M5.74).
@@ -2197,6 +2202,14 @@ fn device_vault(config: &Config) -> Vec<String> {
     } else {
         Vec::new()
     }
+}
+
+/// The holder of the way to sleep and back, where it is held: a machine of
+/// hardware that may sleep (decision 0400).
+fn resident(config: &Config) -> Option<String> {
+    config
+        .holds_the_way_to_sleep()
+        .then(|| super::SLEEP_RESIDENT_UNIT.to_owned())
 }
 
 /// The observer of its leased ways out, where one may be numbered into
