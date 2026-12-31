@@ -439,7 +439,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "backup",
         "reference.atomos.yaml backup:endpoint",
-        "pools.holds:297:13",
+        "pools.holds:306:13",
     ),
     ("base", "reference.atomos.yaml base:firmware", "target:40:9"),
     (
@@ -450,7 +450,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "cryptography",
         "reference.atomos.yaml cryptography:excepted/server/s3.storage.example.net",
-        "atomos.project.yaml: cryptographic_exceptions.server:123:13",
+        "atomos.project.yaml: cryptographic_exceptions.server:124:13",
     ),
     (
         "desktop",
@@ -460,12 +460,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "dns",
         "reference.atomos.yaml dns:the_machine_asks_itself",
-        "networks.role:123:11",
+        "networks.role:126:11",
     ),
     (
         "dyndns",
         "reference.atomos.yaml dyndns:reads/protocol",
-        "dyndns.dyndns2:250:12",
+        "dyndns.dyndns2:253:12",
     ),
     (
         "files",
@@ -475,32 +475,32 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "firewall",
         "reference.atomos.yaml firewall:routes/lan->fibre",
-        "firewall.routes.from:207:13",
+        "firewall.routes.from:210:13",
     ),
     (
         "hardening",
         "reference.atomos.yaml hardening:ip_forward",
-        "networks.role:123:11",
+        "networks.role:126:11",
     ),
     (
         "hardware",
         "reference.atomos.yaml hardware:intel_graphics/installed",
-        "hardware:182:12",
+        "hardware:185:12",
     ),
     (
         "identity",
         "reference.atomos.yaml identity:image_id",
-        "atomos.project.yaml: machines.name:323:11",
+        "atomos.project.yaml: machines.name:328:11",
     ),
     (
         "image",
         "reference.atomos.yaml image:receiver_only_on_named_networks",
-        "updates.reachable_from:658:28",
+        "updates.reachable_from:671:28",
     ),
     (
         "ingress",
         "reference.atomos.yaml ingress:verdicts",
-        "networks.role:123:11",
+        "networks.role:126:11",
     ),
     (
         "isolation",
@@ -510,42 +510,42 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "journal",
         "reference.atomos.yaml journal:keep",
-        "atomos.project.yaml: retention.security_evidence:304:22",
+        "atomos.project.yaml: retention.security_evidence:309:22",
     ),
     (
         "k3s",
         "node.atomos.yaml k3s:release",
-        "atomos.project.yaml: sites.cluster:200:7",
+        "atomos.project.yaml: sites.cluster:201:7",
     ),
     (
         "kiosk",
         "reference.atomos.yaml kiosk:shows",
-        "kiosk.url:376:8",
+        "kiosk.url:385:8",
     ),
     (
         "links",
         "reference.atomos.yaml links:listens/berlin-vaduz",
-        "atomos.project.yaml: links.port:373:11",
+        "atomos.project.yaml: links.port:380:11",
     ),
     (
         "media",
-        "reference.atomos.yaml media:sound/starts_for_a_person",
-        "hardware:182:28",
+        "reference.atomos.yaml media:sound/starts_for_a_person/ada",
+        "hardware:185:28",
     ),
     (
         "memory",
         "reference.atomos.yaml memory:logins/bounded",
-        "kiosk:374:3",
+        "kiosk:383:3",
     ),
     (
         "mounts",
         "reference.atomos.yaml mounts:mounted/var/lib/cache",
-        "mounts.path:305:11",
+        "mounts.path:314:11",
     ),
     (
         "networks",
         "reference.atomos.yaml networks:backend",
-        "networks.network:121:14",
+        "networks.network:124:14",
     ),
     (
         "output",
@@ -560,37 +560,37 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "reflect",
         "reference.atomos.yaml reflect:same_network/lan",
-        "atomos.project.yaml: machines.name:346:11",
+        "atomos.project.yaml: machines.name:351:11",
     ),
     (
         "services",
         "reference.atomos.yaml services:dhcp/lan",
-        "atomos.project.yaml: networks.dhcp:224:11",
+        "atomos.project.yaml: networks.dhcp:226:11",
     ),
     (
         "sockets",
         "reference.atomos.yaml sockets:listeners_declared",
-        "networks.network:121:14",
+        "networks.network:124:14",
     ),
     (
         "ssh",
         "reference.atomos.yaml ssh:reachable/lan",
-        "ssh.reachable_from:236:20",
+        "ssh.reachable_from:239:20",
     ),
     (
         "state",
         "reference.atomos.yaml state:outlived/var/lib/kea",
-        "pools.name:266:11",
+        "pools.name:269:11",
     ),
     (
         "storage",
         "reference.atomos.yaml storage:imported/system",
-        "pools.name:266:11",
+        "pools.name:269:11",
     ),
     (
         "system",
         "reference.atomos.yaml system:hostname/file",
-        "atomos.project.yaml: machines.name:323:11",
+        "atomos.project.yaml: machines.name:328:11",
     ),
     (
         "target",
@@ -600,22 +600,22 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "telemetry",
         "reference.atomos.yaml telemetry:reads/to",
-        "atomos.project.yaml: telemetry.to:509:7",
+        "atomos.project.yaml: telemetry.to:516:7",
     ),
     (
         "tests",
         "reference.atomos.yaml tests:nightly-check",
-        "tests.command:399:14",
+        "tests.command:408:14",
     ),
     (
         "time",
         "reference.atomos.yaml time:synchronised",
-        "atomos.project.yaml: time.servers:109:13",
+        "atomos.project.yaml: time.servers:108:13",
     ),
     (
         "traffic",
         "reference.atomos.yaml traffic:encrypted",
-        "networks.network:121:14",
+        "networks.network:124:14",
     ),
     (
         "updates",
@@ -625,16 +625,16 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "users",
         "reference.atomos.yaml users:exists/ada",
-        "users.name:95:11",
+        "users.name:98:11",
     ),
     (
         "vault",
         "reference.atomos.yaml vault:held_open/passphrase",
-        "vault.unlock:261:11",
+        "vault.unlock:264:11",
     ),
     (
         "wireguard",
         "reference.atomos.yaml wireguard:listens/vpn",
-        "atomos.project.yaml: networks.wireguard.port:270:13",
+        "atomos.project.yaml: networks.wireguard.port:277:13",
     ),
 ];

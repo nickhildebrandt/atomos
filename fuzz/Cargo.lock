@@ -4132,7 +4132,6 @@ dependencies = [
  "jiff",
  "serde",
  "thiserror",
- "toml",
 ]
 
 [[package]]
