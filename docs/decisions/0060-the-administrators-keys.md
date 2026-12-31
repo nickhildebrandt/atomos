@@ -10,7 +10,8 @@ engine, roadmap M4.166); the blank sheet's command line amended
 the project vault's generations amended 2026-12-30 (roadmap M5.37);
 the words' language named in English alone 2026-12-31 by
 [0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
-(roadmap M3.396) ·
+(roadmap M3.396); the emergency sheet's print signed, amended 2026-12-31
+(roadmap M18.28) ·
 **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
@@ -199,6 +200,18 @@ and its passphrase in `machines/<machine>`
 > -- a version is the moment of its inputs, not of its build (Q-325), and
 > no clock tells what an image holds.
 
+> **Amended 2026-12-31** (emergencysheet; roadmap M18.28,
+> D-20261229-2152-17): a fifth statement, `atomos-recovery-sheet`, is
+> signed by the administrator who holds `full` and prints the recovery
+> key's emergency sheet: `atomos recovery sheet`, the key's fingerprint,
+> the day, and what the sheet says of the project -- its name, its domain
+> and its root's fingerprint, a field it lacks empty. The project's file
+> keeps each print under `recovery.printed`; `validate`, `build` and
+> `test` say `emergency-sheet-outdated` where the last print of the
+> current key is not signed by such an administrator or says otherwise
+> than the project now does. The blank sheet of `--blank-sheet-output` is
+> that emergency sheet, a file of PDF with the cold-start card after it.
+
 **Admission is a chain to the first administrator.** The project's first
 administrator admits themselves; every other admission is signed by an
 administrator, on a day their key signed, and leads back to the first. An
@@ -254,8 +267,9 @@ projects keep would be a dependency for sixty lines. The project's file
 keeps its public half under `recovery`, the uses under `recovery.used`, and
 each key it replaced under `recovery.rotated`.
 
-**Nothing of the recovery key is taken on the file's word.** Four statements
-are signed, each in a namespace of its own, one field a line:
+**Nothing of the recovery key is taken on the file's word.** Five statements
+are signed, each in a namespace of its own, one field a line (the fifth
+amended 2026-12-31, roadmap M18.28):
 
 | Namespace | Signed by | Over |
 | --- | --- | --- |
@@ -263,6 +277,7 @@ are signed, each in a namespace of its own, one field a line:
 | `atomos-recovery-use` | the recovery key | `atomos recovery use`, the day, whom it admitted, their key's fingerprint, and the digest of the admission's signature |
 | `atomos-recovery-rotation` | the administrator who replaces it | `atomos recovery rotation`, the key replaced and its day, the key after and its day, how many uses stood, and the digest of those uses -- each record and its signature, in order |
 | `atomos-recovery-confirmation` | an administrator admitted independently of the use: whose admission leads back neither through the one it admitted nor through another use nobody independent confirmed | `atomos recovery confirmation`, the use's fields, and the reason |
+| `atomos-recovery-sheet` | the administrator who holds `full` and prints the emergency sheet | `atomos recovery sheet`, the key's fingerprint, the day, and the project's name, domain and root's fingerprint as the sheet says them |
 
 A digest is written as a fingerprint is, `SHA256:` and base64 without its
 padding, of the armoured signature, or of the uses one after another. The
@@ -273,7 +288,15 @@ of the uses its replacement covers, or the admission such a use names -- a
 day is its signer's word, a digest is not. Every signature an administrator
 made here is made again by whoever removes them, and by their key renewed,
 as `made` is -- but a confirmation, a person's word that a use was
-right, is withdrawn with them. The administrator who vouched for the current
+right, is withdrawn with them, and a print of the emergency sheet by one
+removed is not signed again: they handled the paper, so the sheet is said
+to be printed anew (`emergency-sheet-outdated`). An administrator whose key
+is renewed still holds the project, so each print they made is signed
+again by their key renewed, as the rest of what they signed is, and the
+sheet stays taken -- but only a print their old key signed as it stands:
+one edited or written by hand in their name is left as it is, still not
+taken, so that the new key never certifies what no paper says. The
+administrator who vouched for the current
 key is removed only with the key replaced (`--rotate-recovery`): they may
 hold its paper.
 

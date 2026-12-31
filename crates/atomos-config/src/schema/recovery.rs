@@ -38,6 +38,14 @@
 //!       by: ada
 //!       signature: |
 //!         ...
+//!   printed:
+//!     - on: 2026-12-12
+//!       by: ada
+//!       key: SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw
+//!       name: office
+//!       domain: office.example
+//!       signature: |
+//!         ...
 //! ```
 //!
 //! Nothing in the block is taken on the file's word. The key is a root of
@@ -53,6 +61,15 @@
 //! use and the reason: an acknowledgement by the warning's identifier in
 //! `acknowledge` would silence the next use, unread, and one written by hand
 //! is anyone's.
+//!
+//! Each print of the emergency sheet (roadmap M18.28) -- the paper the
+//! key's words are written on by hand -- is recorded under `printed`,
+//! signed by the administrator who printed it, with what the paper says of
+//! the project that may change after: its name, its domain and its root's
+//! fingerprint. Where the last print of the current key says otherwise than
+//! the project now does, `validate`, `build` and `test` say so
+//! ([`outdated`]): a paper that names another domain or another root
+//! misleads whoever holds it on the day it is needed.
 
 use atomos_brake::kept::NAME;
 use atomos_vault::administrator::{
@@ -92,11 +109,14 @@ pub struct Recovery {
     /// The keys it replaced, oldest first.
     #[serde(default)]
     pub rotated: Vec<Rotated>,
+    /// Every print of its emergency sheet, oldest first.
+    #[serde(default)]
+    pub printed: Vec<Printed>,
 }
 
 impl Described for Recovery {
     const BLOCK: &'static Block = {
-        let (key, created, scope, made, used, rotated) = match None::<&Self> {
+        let (key, created, scope, made, used, rotated, printed) = match None::<&Self> {
             Some(Self {
                 key,
                 created,
@@ -104,6 +124,7 @@ impl Described for Recovery {
                 made,
                 used,
                 rotated,
+                printed,
             }) => (
                 Some(key),
                 Some(created),
@@ -111,8 +132,9 @@ impl Described for Recovery {
                 Some(made),
                 Some(used),
                 Some(rotated),
+                Some(printed),
             ),
-            None => (None, None, None, None, None, None),
+            None => (None, None, None, None, None, None, None),
         };
         &Block {
             name: "Recovery",
@@ -169,6 +191,13 @@ impl Described for Recovery {
                     Kind::Record,
                     Absence::Nothing("none: the first recovery key"),
                     "The keys it replaced, oldest first.",
+                ),
+                Field::of(
+                    printed,
+                    "printed",
+                    Kind::Record,
+                    Absence::Nothing("none: no emergency sheet printed"),
+                    "Every print of its emergency sheet, oldest first.",
                 ),
             ],
         }
@@ -458,6 +487,125 @@ impl Described for Rotated {
                     ),
                     "Their signature over the key, the next, and the uses, armoured as `ssh-keygen \
                         -Y sign -n atomos-recovery-rotation` writes it.",
+                ),
+            ],
+        }
+    };
+}
+
+/// One print of the emergency sheet: the record the signature of the
+/// administrator who printed it makes.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Printed {
+    /// The day it was printed.
+    pub on: Spanned<String>,
+    /// The administrator who printed it: one who holds `full`.
+    pub by: Spanned<String>,
+    /// The fingerprint of the recovery key it is the paper of, `SHA256:…`.
+    pub key: Spanned<String>,
+    /// The project's name it says.
+    pub name: Spanned<String>,
+    /// The project's domain it says, where the project named one.
+    #[serde(default)]
+    pub domain: Option<Spanned<String>>,
+    /// The fingerprint of the project's root it says, where the project
+    /// had one: the SHA-256 of its certificate, as a browser shows it.
+    #[serde(default)]
+    pub root: Option<Spanned<String>>,
+    /// Their signature over the print, armoured as `ssh-keygen -Y sign -n
+    /// atomos-recovery-sheet` writes it.
+    pub signature: Spanned<String>,
+}
+
+impl Described for Printed {
+    const BLOCK: &'static Block = {
+        let (on, by, key, name, domain, root, signature) = match None::<&Self> {
+            Some(Self {
+                on,
+                by,
+                key,
+                name,
+                domain,
+                root,
+                signature,
+            }) => (
+                Some(on),
+                Some(by),
+                Some(key),
+                Some(name),
+                Some(domain),
+                Some(root),
+                Some(signature),
+            ),
+            None => (None, None, None, None, None, None, None),
+        };
+        &Block {
+            name: "Printed",
+            help: "One print of the emergency sheet: the record the signature of the \
+                   administrator who printed it makes.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    on,
+                    "on",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The day it was printed.",
+                ),
+                Field::of(
+                    by,
+                    "by",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The administrator who printed it: one who holds `full`.",
+                ),
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The fingerprint of the recovery key it is the paper of, `SHA256:\u{2026}`.",
+                ),
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The project's name it says.",
+                ),
+                Field::of(
+                    domain,
+                    "domain",
+                    Kind::Record,
+                    Absence::Nothing("none: the project named no domain"),
+                    "The project's domain it says, where the project named one.",
+                ),
+                Field::of(
+                    root,
+                    "root",
+                    Kind::Record,
+                    Absence::Nothing("none: the project had no root yet"),
+                    "The fingerprint of the project's root it says, where the project had one: \
+                        the SHA-256 of its certificate, as a browser shows it.",
+                ),
+                Field::of(
+                    signature,
+                    "signature",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Their signature over the print, armoured as `ssh-keygen -Y sign -n \
+                        atomos-recovery-sheet` writes it.",
                 ),
             ],
         }
@@ -1241,15 +1389,201 @@ pub fn notices(
         .collect())
 }
 
+/// What the project says now that its emergency sheet says too: its name,
+/// its domain where it names one, and its root's fingerprint where the
+/// root is there to read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Now<'a> {
+    /// The project's name.
+    pub name: &'a str,
+    /// The project's domain; none where it names none.
+    pub domain: Option<&'a str>,
+    /// The fingerprint of the project's root; none where it is not made, or
+    /// not read here.
+    pub root: Option<&'a str>,
+}
+
+/// The print `printed` of the emergency sheet as the record its
+/// signature is over.
+///
+/// # Errors
+///
+/// [`Error`] at its `on`, where it is no day.
+fn print_record(path: &str, printed: &Printed) -> Result<administrator::Sheet, Error> {
+    Ok(administrator::Sheet {
+        key: printed.key.value.clone(),
+        on: day(path, &printed.on, "recovery.printed.on")?,
+        name: printed.name.value.clone(),
+        domain: printed.domain.as_ref().map(|domain| domain.value.clone()),
+        root: printed.root.as_ref().map(|root| root.value.clone()),
+    })
+}
+
+/// The print `printed` of the emergency sheet as the record its signature
+/// is over, and the signature, where both read: none where a field does
+/// not.
+fn sheet_of(path: &str, printed: &Printed) -> Option<(administrator::Sheet, Signature)> {
+    Some((
+        print_record(path, printed).ok()?,
+        Signature::read(&printed.signature.value).ok()?,
+    ))
+}
+
+/// Why a print of the emergency sheet is not taken.
+#[derive(Debug, thiserror::Error)]
+enum Untaken {
+    /// Its record or its signature does not read.
+    #[error("its record does not read")]
+    Unread,
+    /// Who printed it is no administrator of the list who holds `full`.
+    #[error(transparent)]
+    Printer(Error),
+    /// Their key did not sign it as it stands.
+    #[error(transparent)]
+    Unsigned(administrator::Error),
+}
+
+/// The print `print` of the emergency sheet as the record its signature
+/// is over, where it is taken: its record reads, its printer is an
+/// administrator of `list` who holds `full`, and their key signed it.
+///
+/// # Errors
+///
+/// [`Untaken`], why it is not.
+fn judged(
+    path: &str,
+    print: &Printed,
+    list: &[Administrator],
+) -> Result<administrator::Sheet, Untaken> {
+    let signer = administrator_named(
+        path,
+        list,
+        (&print.by, "recovery.printed.by"),
+        "an administrator who holds `full` prints the sheet",
+    );
+    match (sheet_of(path, print), signer) {
+        (Some((sheet, signature)), Ok(signer)) => sheet
+            .is_signed(&signature, &signer)
+            .map(|()| sheet)
+            .map_err(Untaken::Unsigned),
+        (None, _) => Err(Untaken::Unread),
+        (_, Err(error)) => Err(Untaken::Printer(error)),
+    }
+}
+
+/// The print `printed` of the emergency sheet as the record its signature
+/// is over, where `list` takes it as [`outdated`] judges it -- its record
+/// reads and an administrator who holds `full` signed it -- and none where
+/// it does not: what a renewal of its printer's key signs again, so that a
+/// record edited or written by hand is never certified by the new key, and
+/// stays said as not taken.
+#[must_use]
+pub fn taken(
+    path: &str,
+    printed: &Printed,
+    list: &[Administrator],
+) -> Option<administrator::Sheet> {
+    judged(path, printed, list).ok()
+}
+
+/// The finding of the emergency sheet of `recovery` against the project
+/// as it is `now` (roadmap M18.28), an operational event said by every
+/// command that reads a machine of the project, as a use of the key is:
+/// none where no sheet of the current key was printed; else the last print
+/// of the current key, where it is not taken -- not signed by an
+/// administrator of `list` who holds `full` -- or where it says another
+/// name or domain than the project, or another root than the one read. A
+/// root the sheet does not say, as one printed before the first build made
+/// it, is nothing it says wrong: a sheet of the same words printed again,
+/// and a warning for one that names no root where one is read, wait for
+/// roadmap M18.66.
+///
+/// # Errors
+///
+/// [`Error`] at the recovery key's own fields, where one is not what it
+/// says.
+pub fn outdated(
+    path: &str,
+    (recovery, list): (Option<&Recovery>, &[Administrator]),
+    now: Now<'_>,
+) -> Result<Option<Warning>, Error> {
+    let Some(recovery) = recovery else {
+        return Ok(None);
+    };
+    let current = read(path, recovery)?.key.fingerprint();
+    let Some(print) = recovery
+        .printed
+        .iter()
+        .rev()
+        .find(|printed| printed.key.value == current)
+    else {
+        return Ok(None);
+    };
+    let said = judged(path, print, list);
+    let differs = match &said {
+        Ok(sheet) => [
+            (sheet.name != now.name).then(|| format!("the name {}", sheet.name)),
+            (sheet.domain.as_deref() != now.domain).then(|| {
+                sheet.domain.as_ref().map_or_else(
+                    || "no domain".to_owned(),
+                    |domain| format!("the domain {domain}"),
+                )
+            }),
+            sheet
+                .root
+                .as_deref()
+                .zip(now.root)
+                .filter(|(was, is)| was != is)
+                .map(|(was, _)| format!("the root {was}")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>(),
+        Err(_) => Vec::new(),
+    };
+    let what = match said {
+        Err(why) => format!(
+            "the emergency sheet printed on {} by {} is not taken: {}",
+            print.on.value,
+            print.by.value,
+            atomos_error::said(&why)
+        ),
+        Ok(_) if differs.is_empty() => return Ok(None),
+        Ok(sheet) => format!(
+            "the emergency sheet printed on {} by {} says {}, and the project is {}{}{}",
+            sheet.on,
+            print.by.value,
+            differs.join(" and "),
+            now.name,
+            now.domain
+                .map_or_else(String::new, |domain| format!(" at {domain}")),
+            now.root
+                .map_or_else(String::new, |root| format!(" under the root {root}")),
+        ),
+    };
+    Ok(Some(
+        Warning::new(
+            &warnings::EMERGENCY_SHEET_OUTDATED,
+            format!(
+                "{what}. Whoever holds the paper on the day it is needed is misled by it: an \
+                 administrator who holds `full` prints a new one with `atomos key rotate recovery \
+                 --blank-sheet-output <file>`, writes the new words in by hand, and destroys \
+                 the old paper"
+            ),
+        )
+        .at("recovery.printed.on", at(&print.on)),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_vault::administrator::rights::Grants;
     use atomos_vault::administrator::{
         Administrator, Appointment, Confirmation, PrivateKey, Recovery, RecoveryKey, RecoveryUse,
-        Rotation, Signature, covered,
+        Rotation, Sheet, Signature, covered,
     };
 
-    use super::{notices, read};
+    use super::{Now, notices, outdated, read, taken};
     use crate::project::Project;
 
     const YEAR: (&str, &str) = ("2026-12-12", "2027-12-12");
@@ -1598,6 +1932,254 @@ mod tests {
             &read_project.administrators,
         );
         assert_eq!(admitted.len(), 3);
+    }
+
+    /// The print `sheet` of the emergency sheet, by `by` -- a name and the
+    /// key that signs -- as the file's `printed` writes it.
+    fn printed(sheet: &Sheet, (by, signer): (&str, &PrivateKey)) -> String {
+        let field = |name: &str, value: Option<&str>| {
+            value.map_or_else(String::new, |value| format!("      {name}: {value}\n"))
+        };
+        let signature = sheet.signed_by(signer).expect("signed").to_string();
+        format!(
+            "    - on: {}\n      by: {by}\n      key: {}\n      name: {}\n{}{}      signature: \
+             |\n{}",
+            sheet.on,
+            sheet.key,
+            sheet.name,
+            field("domain", sheet.domain.as_deref()),
+            field("root", sheet.root.as_deref()),
+            indented(&signature, 8)
+        )
+    }
+
+    /// A sheet of the project `office` at `office.example` under the root
+    /// `AB:CD`, of `it`'s key, printed on 2027-01-05.
+    fn office_sheet(it: &Recovered) -> Sheet {
+        Sheet {
+            key: it.key.public().expect("public").fingerprint(),
+            on: "2027-01-05".parse().expect("a day"),
+            name: "office".to_owned(),
+            domain: Some("office.example".to_owned()),
+            root: Some("AB:CD".to_owned()),
+        }
+    }
+
+    /// The project of `it` whose recovery key's sheet was printed as
+    /// `prints` say.
+    fn with_prints(it: &Recovered, prints: &[String]) -> Project {
+        let block = format!(
+            "{}  printed:\n{}",
+            it.block(&[written(&it.bert_s(), None)]),
+            prints.concat()
+        );
+        project(&it.entries(), &block).expect("it reads")
+    }
+
+    /// What `read` says of its sheet, the project being `now`.
+    fn sheet_said(read: &Project, now: Now<'_>) -> Option<crate::warnings::Warning> {
+        outdated(
+            "atomos.project.yaml",
+            (read.recovery.as_ref(), &read.administrators),
+            now,
+        )
+        .expect("read")
+    }
+
+    /// The project `office` at `office.example` under the root `AB:CD`.
+    const NOW: Now<'static> = Now {
+        name: "office",
+        domain: Some("office.example"),
+        root: Some("AB:CD"),
+    };
+
+    /// Verifies: REQ-STATUS-40. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_last_sheet_of_the_key_is_said_outdated_where_the_project_says_otherwise() {
+        // Oracle: roadmap M18.28 -- a stale sheet is reported -- and the
+        // coordinator's ruling 1 of 2026-12-31: a warning of `validate`,
+        // `build` and `test`, worded as `recovery-key-used` is.
+        let it = Recovered::new();
+        let sheet = office_sheet(&it);
+        let read_project = with_prints(&it, &[printed(&sheet, ("ada", &it.ada))]);
+        assert_eq!(sheet_said(&read_project, NOW), None);
+        // A root not read here, or one the sheet does not say, as before the
+        // first build made it, is nothing the sheet says wrong.
+        assert_eq!(sheet_said(&read_project, Now { root: None, ..NOW }), None);
+        let rootless = Sheet {
+            root: None,
+            ..sheet.clone()
+        };
+        assert_eq!(
+            sheet_said(
+                &with_prints(&it, &[printed(&rootless, ("ada", &it.ada))]),
+                NOW
+            ),
+            None
+        );
+        // Another domain, another root or another name: said, at the print.
+        let moved = sheet_said(
+            &read_project,
+            Now {
+                domain: Some("example.org"),
+                root: Some("EF:01"),
+                ..NOW
+            },
+        )
+        .expect("said");
+        assert_eq!(moved.id(), "emergency-sheet-outdated");
+        assert!(
+            moved.text.starts_with(
+                "the emergency sheet printed on 2027-01-05 by ada says the domain \
+                 office.example and the root AB:CD, and the project is office at example.org \
+                 under the root EF:01. "
+            ) && moved
+                .text
+                .contains("`atomos key rotate recovery --blank-sheet-output <file>`"),
+            "{}",
+            moved.text
+        );
+        assert_eq!(
+            moved.at.as_ref().map(|(field, _)| field.as_str()),
+            Some("recovery.printed.on")
+        );
+        let renamed = sheet_said(
+            &read_project,
+            Now {
+                name: "home",
+                ..NOW
+            },
+        )
+        .expect("said");
+        assert!(
+            renamed.text.contains("says the name office,"),
+            "{}",
+            renamed.text
+        );
+        let undomained = sheet_said(
+            &read_project,
+            Now {
+                domain: None,
+                ..NOW
+            },
+        )
+        .expect("said");
+        assert!(
+            undomained
+                .text
+                .contains("says the domain office.example, and the project is office under"),
+            "{}",
+            undomained.text
+        );
+        // A sheet that names no domain, the project one since.
+        let no_domain = Sheet {
+            domain: None,
+            ..sheet.clone()
+        };
+        let domained = sheet_said(
+            &with_prints(&it, &[printed(&no_domain, ("ada", &it.ada))]),
+            NOW,
+        )
+        .expect("said");
+        assert!(
+            domained
+                .text
+                .contains("says no domain, and the project is office at office.example"),
+            "{}",
+            domained.text
+        );
+    }
+
+    /// Verifies: REQ-STATUS-40. Technique: partition. Oracle: specification.
+    #[test]
+    fn only_the_last_print_of_the_current_key_signed_by_an_owner_is_the_sheet() {
+        let it = Recovered::new();
+        let sheet = office_sheet(&it);
+        // The last print is the one judged: one after, as the project is,
+        // answers one before that is not.
+        let older = Sheet {
+            on: "2027-01-02".parse().expect("a day"),
+            name: "old".to_owned(),
+            ..sheet.clone()
+        };
+        let read_project = with_prints(
+            &it,
+            &[
+                printed(&older, ("ada", &it.ada)),
+                printed(&sheet, ("ada", &it.ada)),
+            ],
+        );
+        assert_eq!(sheet_said(&read_project, NOW), None);
+        // A print of a key the project holds no more is no sheet of it.
+        let other = Sheet {
+            key: "SHA256:another".to_owned(),
+            name: "old".to_owned(),
+            ..sheet.clone()
+        };
+        assert_eq!(
+            sheet_said(&with_prints(&it, &[printed(&other, ("ada", &it.ada))]), NOW),
+            None
+        );
+        // A print nobody of the list signed, or one by an administrator who
+        // is no owner of the list, is not taken: said as such.
+        let forged = sheet_said(
+            &with_prints(&it, &[printed(&sheet, ("ada", &it.carl))]),
+            NOW,
+        )
+        .expect("said");
+        assert!(
+            forged
+                .text
+                .starts_with("the emergency sheet printed on 2027-01-05 by ada is not taken: "),
+            "{}",
+            forged.text
+        );
+        let unlisted = sheet_said(
+            &with_prints(&it, &[printed(&sheet, ("dora", &it.carl))]),
+            NOW,
+        )
+        .expect("said");
+        assert!(
+            unlisted.text.contains("by dora is not taken: "),
+            "{}",
+            unlisted.text
+        );
+        // A project without a recovery key says nothing of a sheet.
+        assert_eq!(
+            outdated("atomos.project.yaml", (None, &[]), NOW).expect("read"),
+            None
+        );
+    }
+
+    /// Verifies: REQ-STATUS-40. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_print_is_taken_only_as_its_printer_signed_it() {
+        // Oracle: decision 0060 as amended 2026-12-31: a renewal signs again
+        // only the prints its printer signed, so a record edited or written
+        // by hand stays not taken.
+        let it = Recovered::new();
+        let sheet = office_sheet(&it);
+        let print = |read: &Project| {
+            let recovery = read.recovery.as_ref().expect("a recovery key");
+            taken(
+                "atomos.project.yaml",
+                &recovery.printed[0],
+                &read.administrators,
+            )
+        };
+        let signed = with_prints(&it, &[printed(&sheet, ("ada", &it.ada))]);
+        assert_eq!(print(&signed), Some(sheet.clone()));
+        // Its name edited by hand after ada signed it.
+        let edited = printed(&sheet, ("ada", &it.ada)).replace("name: office", "name: moved");
+        assert_eq!(print(&with_prints(&it, &[edited])), None);
+        // Written in her name, signed by another key.
+        assert_eq!(
+            print(&with_prints(&it, &[printed(&sheet, ("ada", &it.carl))])),
+            None
+        );
+        // Its day mangled: it does not read, and is not taken.
+        let mangled = printed(&sheet, ("ada", &it.ada)).replace("on: 2027-01-05", "on: someday");
+        assert_eq!(print(&with_prints(&it, &[mangled])), None);
     }
 
     #[test]

@@ -12,6 +12,7 @@
 //! manual's rules in CONTRIBUTING §8a, each with what it holds.
 
 mod book;
+mod cards;
 mod commands;
 mod configuration;
 mod diagrams;
@@ -310,8 +311,8 @@ pub(crate) const GENERATED: &str = "generated";
 /// The pages the build generates for the manual in `source`, from
 /// `grammar`, the diagrams rendered beneath `target` and the pictures'
 /// list, written as Markdown under `into`, which is emptied first: each
-/// diagram's words and each picture's alt text and caption are prose of
-/// the manual's as its pages are.
+/// diagram's words, each picture's alt text and caption and each card's
+/// text are prose of the manual's as its pages are.
 fn copied_generated(
     source: &Path,
     grammar: &clap::Command,
@@ -336,6 +337,7 @@ fn copied_generated(
         &into.join(format!("{}.md", pictures::BUILT)),
         pictures::worded(&entries).as_bytes(),
     )?;
+    write(&into.join("cards.md"), cards::worded().as_bytes())?;
     let glossary = format!("# Glossary\n{}", terminology::glossary(&terms(source)?));
     write(&into.join("reference/glossary.md"), glossary.as_bytes())
 }

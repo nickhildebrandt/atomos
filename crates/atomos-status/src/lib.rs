@@ -21,10 +21,14 @@
 //! - **A deviation** from the plan has one type, [`Deviation`].
 //! - **The pages and the JSON** of `atomos status` render it
 //!   ([`first_page`], [`category_page`], [`item_page`], [`json`]).
+//! - **The cold-start card** ([`card`]): how a site comes back when
+//!   everything was off and where a person is needed, one text, which the
+//!   manual's page and its paper show.
 //!
 //! It reads nothing: the agent, `atomos-node`, reads, and hands this model
-//! its readings. It writes no threshold and no explanation: those are the
-//! runtime catalogue's.
+//! its readings. It writes no threshold, and no explanation but the
+//! cold-start card's: the thresholds and the explanations of the checks are
+//! the runtime catalogue's.
 //!
 //! ```
 //! use std::time::Duration;
@@ -59,6 +63,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod card;
 mod deviation;
 mod item;
 mod json;

@@ -68,6 +68,7 @@ atomos Manual
 [Cc]ertificate
 [Cc]ertificate authority
 [Cc]laim
+[Cc]old-start card
 [Cc]ompositor
 [Cc]onnection table
 [Cc]ontainer
@@ -83,6 +84,7 @@ atomos Manual
 [Dd]omain
 [Dd]rain
 eSCL
+[Ee]mergency sheet
 [Ee]ncryption root
 [Ee]nvelope encryption
 [Ee]xpectation
