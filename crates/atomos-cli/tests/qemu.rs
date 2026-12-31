@@ -852,8 +852,9 @@ fn its_journal_came_out_of_its_last_start(at: &Path, said: &str) {
 /// of it bound, it reaches no time server, so its clock is never set --
 /// the service says so, the updater's units wait for it in vain, and its
 /// writer hears so of the kernel; and no mark of the clock synchronised
-/// reaches the target that would start the raise of the minimum.
-const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 4] = [
+/// reaches the target that would start the raise of the minimum; and the
+/// journal's retention, judging no file by a clock not set, gives no verdict.
+const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 5] = [
     (
         "time:synchronised",
         "no network of it is bound, and it reaches no time server",
@@ -869,6 +870,10 @@ const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 4] = [
     (
         "updates:writer_clock",
         "its writer hears that the clock is not set",
+    ),
+    (
+        "journal:keep",
+        "nothing sets the clock, so the retention judges no file and gives no verdict",
     ),
 ];
 

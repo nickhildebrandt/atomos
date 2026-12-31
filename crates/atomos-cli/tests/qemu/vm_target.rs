@@ -26,8 +26,10 @@ use crate::acceptance::vm::{
 /// the time service, ends at once, so that `time-sync.target` and the
 /// calendar timers behind it hold (decision 0207); and nothing marks its
 /// clock synchronised, so the target of the clock synchronised, which waits
-/// for no wait to run out, is never reached (the brief raiseunsaid).
-const UNSET_ON_A_BENCH: [(&str, &str); 2] = [
+/// for no wait to run out, is never reached (the brief raiseunsaid). And
+/// the journal's retention, which judges its files by the clock, judges
+/// none while the clock is not set, so it gives no verdict.
+const UNSET_ON_A_BENCH: [(&str, &str); 3] = [
     (
         "time:synchronised",
         "a bench has no hypervisor's clock, and the image no server to ask",
@@ -35,6 +37,10 @@ const UNSET_ON_A_BENCH: [(&str, &str); 2] = [
     (
         "time:synchronised_target",
         "nothing sets the clock on a bench, so no mark of it reaches the target",
+    ),
+    (
+        "journal:keep",
+        "nothing sets the clock on a bench, so the retention judges no file and gives no verdict",
     ),
 ];
 
