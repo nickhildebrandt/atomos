@@ -16,6 +16,7 @@
 
 mod counted;
 mod imp;
+mod stamp;
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -35,6 +36,7 @@ use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
 use self::counted::{converted, read_whole, within};
+use self::stamp::{identity_in, identity_of, stamp_after_failure, stamp_of, wrote_nothing};
 use crate::consent::Consent;
 use crate::messages::{self, filled, translated};
 use crate::worker::{Examined, Kind};
@@ -1636,6 +1638,27 @@ impl Document {
         self.end_user_action();
     }
 
+    /// The text as the settings ask before a save that writes, made as
+    /// `saving` says. By hand every line is trimmed and the byte order mark
+    /// put or taken; by itself every line is trimmed but those the cursor
+    /// and the selection occupy, which a person may be typing on.
+    fn tidy_for(&self, saving: Saving) {
+        match saving {
+            Saving::ByHand => {
+                if self.trim_trailing_whitespace() {
+                    trim_trailing_whitespace(self, None);
+                }
+                if let Some(marked) = self.imp().byte_order_mark.get() {
+                    self.mark_byte_order(marked);
+                }
+            }
+            Saving::Automatically if self.trim_trailing_whitespace() => {
+                trim_trailing_whitespace(self, Some(self.occupied_lines()));
+            }
+            Saving::Automatically => {}
+        }
+    }
+
     /// The one way a document is saved: [`Self::save`], made by hand or by
     /// itself as `saving` says.
     async fn saved_as(
@@ -1702,28 +1725,18 @@ impl Document {
             | (Saving::Automatically, Ok(Elsewhere::Gone) | Err(_)) => true,
             (_, Ok(Elsewhere::Unchanged)) | (Saving::ByHand, Ok(Elsewhere::Gone) | Err(_)) => false,
         };
+        // Only a save neither refused nor stopped by its question of the
+        // file writes, and so may leave the file other than it was.
+        let writes = !refused && elsewhere.is_ok();
+        // A file gone since is made anew by the write.
+        let anew = matches!(elsewhere, Ok(Elsewhere::Gone));
         // A text whose read failed, and a wrapped one, is written as it
         // stands: its edits are locked (`Self::is_locked`). A save that
-        // writes makes the text as the settings ask once the file is known
-        // to be the one it read: a save refused edits nothing. By hand every
-        // line is trimmed and the byte order mark put or taken; by itself
-        // every line is trimmed but those the cursor and the selection
-        // occupy, which a person may be typing on.
-        if !refused && elsewhere.is_ok() && !failed && !self.is_wrapped() {
-            match saving {
-                Saving::ByHand => {
-                    if self.trim_trailing_whitespace() {
-                        trim_trailing_whitespace(self, None);
-                    }
-                    if let Some(marked) = self.imp().byte_order_mark.get() {
-                        self.mark_byte_order(marked);
-                    }
-                }
-                Saving::Automatically if self.trim_trailing_whitespace() => {
-                    trim_trailing_whitespace(self, Some(self.occupied_lines()));
-                }
-                Saving::Automatically => {}
-            }
+        // writes makes the text as the settings ask (`Self::tidy_for`) once
+        // the file is known to be the one it read: a save refused edits
+        // nothing.
+        if writes && !failed && !self.is_wrapped() {
+            self.tidy_for(saving);
         }
         let changes = self.imp().changes.get();
         let written = if refused {
@@ -1756,6 +1769,12 @@ impl Document {
             let info = asked(file, WRITTEN).await.ok().flatten();
             self.set_read_only(info.as_ref().is_some_and(unwritable));
             self.watch(info.as_ref().and_then(stamp_of));
+        }
+        if writes
+            && written.as_ref().is_err_and(|error| !wrote_nothing(error))
+            && self.file().is_some_and(|file| file.equal(&target))
+        {
+            self.failed_on_own_file(&target, anew).await;
         }
         self.unmark_busy();
         written.map(|_| ())
@@ -1799,6 +1818,32 @@ impl Document {
             self.set_reading(None);
         }
         self.found_charset(charset, true);
+    }
+
+    /// After a write of `file`, the document's own, that failed -- made
+    /// `anew` where the save found it gone: the stamp the file then has is
+    /// kept and watched from where it is still the file the document wrote
+    /// into ([`stamp_after_failure`]). GIO writes a file in place where it is
+    /// reached through a symbolic link, has a second hard link, or lies in a
+    /// folder the person may not write in, so that a write that fails part
+    /// way -- a full disk -- leaves it cut, and one that makes a file anew
+    /// leaves what it wrote: that is the editor's own change, and neither the
+    /// next save nor the watch takes it for another program's (clarity round
+    /// 68, V68-2), nor is a change told before it -- a file gone, which the
+    /// write made anew -- still said. The next save writes the whole text,
+    /// and a change another program makes after it is told as any. Where
+    /// the stamp cannot be read, or another file stands in the place, the
+    /// stamp kept before stays, the text unsaved, and the save's error is
+    /// the write's.
+    async fn failed_on_own_file(&self, file: &gio::File, anew: bool) {
+        let before = if anew { None } else { self.stamp() };
+        let now = stamp(file).await;
+        if let Some(now) = stamp_after_failure(before.as_deref(), now) {
+            // What the file was told before -- changed, or gone -- the
+            // write has replaced, as a save that succeeds does.
+            self.set_externally_modified(false);
+            self.watch(Some(now));
+        }
     }
 
     /// The lines the cursor and the selection occupy
@@ -2562,56 +2607,6 @@ fn separator(character: char) -> bool {
                 character.script(),
                 glib::UnicodeScript::Common | glib::UnicodeScript::Latin
             ))
-}
-
-/// The stamp of the file `info` tells of: its entity tag -- a local file's
-/// modification time --, its size, and a local file's device and inode,
-/// which tell a file another program put in its place -- written beside it
-/// and moved over it, as most programs save -- whatever time and size that
-/// one was given. `None` where the file system gave no entity tag (a
-/// resource's): such a file is not told changed. The tag is read as an
-/// attribute, for `g_file_info_get_etag` is a critical where the file
-/// system leaves it out of the attributes it answers. A file written again
-/// in its own inode, its time set back and its size kept, is not told
-/// apart, as GIO's own tag does not tell it.
-fn stamp_of(info: &gio::FileInfo) -> Option<String> {
-    let etag = info.attribute_string(gio::FILE_ATTRIBUTE_ETAG_VALUE)?;
-    let size = info.attribute_uint64(gio::FILE_ATTRIBUTE_STANDARD_SIZE);
-    Some(match identity_of(info) {
-        Some(identity) => format!("{etag} {size} {identity}"),
-        None => format!("{etag} {size}"),
-    })
-}
-
-/// The identity of the file `info` tells of, its device and inode as a
-/// stamp writes them (`2049:131`): what a file keeps whatever name it is
-/// given within its file system. `None` where the file system tells no
-/// inode.
-fn identity_of(info: &gio::FileInfo) -> Option<String> {
-    info.has_attribute(gio::FILE_ATTRIBUTE_UNIX_INODE).then(|| {
-        let device = info.attribute_uint32(gio::FILE_ATTRIBUTE_UNIX_DEVICE);
-        let inode = info.attribute_uint64(gio::FILE_ATTRIBUTE_UNIX_INODE);
-        format!("{device}:{inode}")
-    })
-}
-
-/// The identity a stamp ([`stamp_of`]) names, where it names one: its
-/// third part, after the entity tag and the size. A stamp of a file system
-/// that tells no inode has two parts and names none; an entity tag of a
-/// local file, its modification time, holds no space.
-fn identity_in(stamp: &str) -> Option<&str> {
-    let mut parts = stamp.rsplitn(3, ' ');
-    let identity = parts.next()?;
-    let size = parts.next()?;
-    let tag = parts.next()?;
-    (!tag.is_empty()
-        && size.bytes().all(|byte| byte.is_ascii_digit())
-        && identity.split_once(':').is_some_and(|(device, inode)| {
-            [device, inode]
-                .iter()
-                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-        }))
-    .then_some(identity)
 }
 
 /// The stamp of `file` as it is now -- its entity tag, its size, and a
