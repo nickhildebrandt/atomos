@@ -7,14 +7,27 @@
 //! household's is the household's inbound and the guests' outbound, as a
 //! tenant per network would judge it, at the memory of one engine.
 //!
+//! A network also names the router's socket its frames come by, as the
+//! machine's settings name it, and this machine's own IPv4 addresses on
+//! it, so that what the engine says of a server of the link that is not
+//! this machine ([`crate::servers`]) names the port to look at and tells a
+//! client's request of this machine's DHCP server from one of another's.
+//! It says whether this machine serves it -- its DHCP server and its
+//! router -- or joins it, as an uplink is joined: only on a network it
+//! serves is another server a rogue, as on an uplink the provider's server
+//! is the one the machine asks. And it names the cards of this machine's
+//! partners there, the other member of a router pair, whose DHCP server
+//! is the project's own (decision 0128).
+//!
 //! A network also says how its hosts join overlapping fragments and
 //! segments: a [`Policy`] per prefix of its destinations, the longest
 //! prefix deciding, and [`Policy::Linux`] where none is named -- a router
 //! knows its networks' hosts only by their class.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_ip_address::Prefix;
+use atomos_packet::ethernet;
 
 use crate::policy::Policy;
 
@@ -28,6 +41,10 @@ pub struct Network {
     name: String,
     home: Vec<Prefix>,
     policies: Vec<(Prefix, Policy)>,
+    socket: String,
+    own: Vec<Ipv4Addr>,
+    serves: bool,
+    partners: Vec<ethernet::Address>,
 }
 
 impl Network {
@@ -39,7 +56,55 @@ impl Network {
             name: name.to_owned(),
             home: home.into_iter().map(Prefix::network).collect(),
             policies: Vec::new(),
+            socket: String::new(),
+            own: Vec::new(),
+            serves: false,
+            partners: Vec::new(),
         }
+    }
+
+    /// The network with its frames coming by the router's socket
+    /// `socket`, as the machine's settings name it -- its card's hardware
+    /// address or its slot -- and `own` this machine's IPv4 addresses on
+    /// it, none where it holds none there.
+    #[must_use]
+    pub fn on(mut self, socket: &str, own: Vec<Ipv4Addr>) -> Self {
+        socket.clone_into(&mut self.socket);
+        self.own = own;
+        self
+    }
+
+    /// The network served by this machine, `partners` the cards of the
+    /// other members of its router pair there, none where it has none.
+    #[must_use]
+    pub fn serving(mut self, partners: Vec<ethernet::Address>) -> Self {
+        self.serves = true;
+        self.partners = partners;
+        self
+    }
+
+    /// Whether this machine serves it, rather than joins it.
+    #[must_use]
+    pub const fn serves(&self) -> bool {
+        self.serves
+    }
+
+    /// The cards of this machine's partners on it.
+    #[must_use]
+    pub fn partners(&self) -> &[ethernet::Address] {
+        &self.partners
+    }
+
+    /// The router's socket its frames come by; empty where none is named.
+    #[must_use]
+    pub fn socket(&self) -> &str {
+        &self.socket
+    }
+
+    /// This machine's own IPv4 addresses on it.
+    #[must_use]
+    pub fn own(&self) -> &[Ipv4Addr] {
+        &self.own
     }
 
     /// The network with the hosts of `prefix` joining by `policy`.
@@ -169,7 +234,7 @@ mod tests {
         text.parse().expect("an address")
     }
 
-    /// Verifies: REQ-IDS-20. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-IDS-20, REQ-IDS-41. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_s_variables_are_its_own_prefixes_and_everything_else() {
         let network = Network::new(
@@ -185,6 +250,24 @@ mod tests {
             ]
         );
         assert_eq!(network.home().len(), 2);
+        assert_eq!((network.socket(), network.own()), ("", &[][..]));
+        let on = network.clone().on(
+            "pci-0000:03:00.0",
+            vec!["192.168.1.1".parse().expect("an address")],
+        );
+        assert_eq!(on.socket(), "pci-0000:03:00.0");
+        assert_eq!(
+            on.own(),
+            ["192.168.1.1"
+                .parse::<std::net::Ipv4Addr>()
+                .expect("an address")]
+        );
+        // Joined, as an uplink is, until served; served with its partners.
+        assert!(!on.serves());
+        let partner = [0x02, 0, 0, 0, 0, 0x02];
+        let served = on.serving(vec![partner]);
+        assert!(served.serves());
+        assert_eq!(served.partners(), [partner]);
         assert!(network.is_home(address("192.168.1.200")));
         assert!(network.is_home(address("2001:db8:1::9")));
         assert!(!network.is_home(address("192.168.2.1")));

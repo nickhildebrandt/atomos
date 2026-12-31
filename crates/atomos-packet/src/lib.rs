@@ -7,7 +7,10 @@
 //!   ([`arp`]), IPv4 with its options ([`ipv4`]) and IPv6 with its
 //!   extension headers ([`ipv6`]), ICMP ([`icmp`]), UDP ([`udp`]) and TCP
 //!   with its options ([`tcp`]; the list of options IPv4 and TCP share,
-//!   [`options`]). A reader refuses
+//!   [`options`]); and Neighbor Discovery's router advertisement with its
+//!   options' lifetimes ([`discovery`], RFC 4861), the `ICMPv6` message a
+//!   reader of a served network's frames tells a foreign router by. A
+//!   reader refuses
 //!   only what no such header can be and reads the rest as far as the
 //!   bytes go, saying whether they held all its lengths say; a writer
 //!   writes the fields it is given as they are -- a test that forges a
@@ -74,6 +77,7 @@
 pub mod arp;
 pub mod capture;
 pub mod checksum;
+pub mod discovery;
 pub mod ethernet;
 pub mod frame;
 pub mod icmp;

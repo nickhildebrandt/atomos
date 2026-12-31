@@ -145,6 +145,9 @@ pub struct Observed<'a> {
     pub network: NetworkId,
     /// The packet: a frame read, or a datagram joined from its fragments.
     pub packet: &'a Packet<'a>,
+    /// Whether it is a datagram joined from its fragments, which no frame
+    /// carried whole.
+    pub joined: bool,
     /// Its flow, where it has one.
     pub flow: Option<Followed>,
 }
@@ -229,7 +232,7 @@ impl Engine {
             Family::V6 => self.counters.ipv6 += 1,
         }
         if ip.fragment.is_none() {
-            self.follow(network, &packet, now, &mut visit);
+            self.follow(network, &packet, false, now, &mut visit);
             return;
         }
         self.counters.fragments += 1;
@@ -251,12 +254,14 @@ impl Engine {
         }
     }
 
-    /// `packet`, read on `network` at `now`, counted, followed in its flow
-    /// and handed to `visit`.
+    /// `packet`, read on `network` at `now` -- `joined` where it is a datagram
+    /// joined from its fragments -- counted, followed in its flow and handed
+    /// to `visit`.
     fn follow(
         &mut self,
         network: NetworkId,
         packet: &Packet<'_>,
+        joined: bool,
         now: Moment,
         visit: &mut impl FnMut(Observed<'_>),
     ) {
@@ -266,6 +271,7 @@ impl Engine {
         visit(Observed {
             network,
             packet,
+            joined,
             flow,
         });
     }
@@ -310,13 +316,14 @@ impl Engine {
             // No fragment, or behind an atomic fragment header: whole.
             let Some(inner) = ip.filter(|ip| ip.fragment.is_some()) else {
                 let whole = Packet {
+                    source: frame.source,
                     tags: frame.tags,
                     ethertype: frame.ethertype,
                     ip,
                     transport,
                     events,
                 };
-                self.follow(network, &whole, now, visit);
+                self.follow(network, &whole, true, now, visit);
                 return;
             };
             self.counters.fragments += 1;

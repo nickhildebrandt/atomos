@@ -11,6 +11,12 @@
 //! sockets together, and on the next second at the most: the flows' and
 //! fragments' timeouts are counted in seconds, so that each second the idle
 //! ones are given up and the kernel's counts of each socket taken.
+//!
+//! Every frame followed is also judged for a server of the link that is
+//! not this machine ([`crate::servers`]): a new one is said on the journal
+//! at once, as `rogue-ipv6-router` or `rogue-dhcp-server` of its network,
+//! and a finding whose servers' lifetimes have all run out is said cleared
+//! at the second it is found so.
 
 use std::ops::ControlFlow;
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
@@ -19,13 +25,17 @@ use std::time::{Duration, Instant};
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_confinement::layers::{self, Confinement};
+use atomos_dhcp::message::HardwareAddress;
 use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::intrusion_detection::{
     INTRUSION_DETECTION_CONNECTION_FAILED, INTRUSION_DETECTION_COUNTS_UNTAKEN,
     INTRUSION_DETECTION_MISPLACED, INTRUSION_DETECTION_SOCKET_UNREAD,
     INTRUSION_DETECTION_UNCONFINABLE, INTRUSION_DETECTION_UNREAD, INTRUSION_DETECTION_UNSERVED,
-    INTRUSION_DETECTION_WATCHING,
+    INTRUSION_DETECTION_WATCHING, ROGUE_DHCP_SERVER, ROGUE_DHCP_SERVER_CLEARED, ROGUE_IPV6_ROUTER,
+    ROGUE_IPV6_ROUTER_CLEARED,
 };
+use atomos_journal::message::{PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::packet::set_packet_auxdata;
 use atomos_syscall::time::Timespec;
@@ -39,8 +49,19 @@ use super::interface::{self, Counts, LONGEST_CALL};
 use super::reader::{Handed, Reader};
 use super::slot::{CONNECTION, place};
 use crate::Moment;
+use crate::decode::link::{Evidence, Role};
 use crate::engine::{Engine, Limits};
 use crate::network::{NetworkId, Networks};
+use crate::servers::{Change, MOST_SERVERS, Servers};
+
+/// The field naming the network a finding is of.
+pub const NETWORK: FieldName = FieldName::new("ATOMOS_NETWORK");
+
+/// The field naming the router's socket a server was seen on.
+pub const SOCKET: FieldName = FieldName::new("ATOMOS_SOCKET");
+
+/// The field naming the client whose request chose a server.
+pub const CLIENT_HARDWARE_ADDRESS: FieldName = FieldName::new("ATOMOS_CLIENT_HARDWARE_ADDRESS");
 
 /// How long the engine waits for the reconciler's call after its start:
 /// the reconciler sends it as soon as its connection is accepted.
@@ -208,6 +229,7 @@ pub fn serve(connection: OwnedFd, memory: u64, journal: &mut dyn atomos_journal:
         format_args!("watching {} networks, confined", sockets.len()),
     );
     let mut serving = Serving {
+        servers: Servers::new(engine.networks()),
         engine,
         reader: Reader::new(sockets),
         start: Instant::now(),
@@ -232,6 +254,7 @@ fn waited_out(waited: Result<(), Errno>) -> Result<(), Errno> {
 #[derive(Debug)]
 struct Serving {
     engine: Engine,
+    servers: Servers,
     reader: Reader,
     start: Instant,
     said: Vec<Counts>,
@@ -338,7 +361,9 @@ impl Serving {
     }
 
     /// One turn: the connection read for its end, then every socket's
-    /// frames read and followed.
+    /// frames read and followed, each whole frame taken in by the findings
+    /// of the link's servers, and every server whose lifetime has run out
+    /// let go -- each change said.
     fn turn(
         &mut self,
         connection: &mut Connection,
@@ -369,9 +394,28 @@ impl Serving {
         }
         let now = self.now();
         let engine = &mut self.engine;
-        if let Err(error) = self.reader.turn(FRAMES_A_TURN, |frame| {
-            engine.frame(frame.network, frame.bytes, frame.tag, now);
-        }) {
+        let servers = &mut self.servers;
+        let mut changes = Vec::new();
+        let read = self.reader.turn(FRAMES_A_TURN, |frame| {
+            engine.observe(frame.network, frame.bytes, frame.tag, now, |observed| {
+                // A datagram joined from fragments is no server's word: a
+                // host drops a fragmented router advertisement (RFC 6980),
+                // and a client reading by packet socket joins no fragment.
+                if !observed.joined {
+                    changes.extend(servers.observe(
+                        observed.network,
+                        observed.packet,
+                        frame.direction,
+                        now,
+                    ));
+                }
+            });
+        });
+        changes.extend(self.servers.expire(now));
+        for change in &changes {
+            say(change, self.engine.networks(), journal);
+        }
+        if let Err(error) = read {
             journal.say(
                 Priority::Notice,
                 &INTRUSION_DETECTION_SOCKET_UNREAD,
@@ -385,20 +429,151 @@ impl Serving {
     }
 }
 
+/// How a finding ended, `what` its servers gave: as a partner's address
+/// a client's choice alone had found (`partner`), or by every lifetime run
+/// out, `unkept` frames of servers past the sixteen it kept counted, whose
+/// servers may serve still. Neither the network nor an address is named:
+/// the record's fields carry them (coretech-r107 E-3).
+fn ended(what: &str, unkept: u64, partner: bool) -> String {
+    match (partner, unkept) {
+        (true, _) => "the server a client chose is this machine's partner's".to_owned(),
+        (false, 0) => format!("every {what} seen on the network has run out"),
+        (false, unkept) => format!(
+            "every {what} of the sixteen kept has run out; {unkept} frames of servers past \
+             them were counted, not said, and those servers may serve still"
+        ),
+    }
+}
+
+/// `change` said on the journal: a server raised, by its finding's
+/// message with the network, the router's socket, the server and how it was
+/// seen, and what to switch on at the switch; a finding cleared, by its
+/// own. The text names the socket and what to do, never the network or an
+/// address: those are the record's fields alone, which are pseudonymised
+/// when an entry leaves the machine and the text is not (coretech-r107
+/// E-3, the coordinator's ruling of 2026-12-31 02:18).
+fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::Journal) {
+    let named = |network: NetworkId| {
+        networks.get(network).map_or_else(
+            || (String::new(), String::new()),
+            |network| (network.name().to_owned(), network.socket().to_owned()),
+        )
+    };
+    match *change {
+        Change::Raised {
+            network,
+            role,
+            server,
+            first,
+        } => {
+            let (network, socket) = named(network);
+            let address = server.address.to_string();
+            let (seen, field, hardware) = match server.evidence {
+                Evidence::Sent(hardware) => (
+                    "heard from its own card",
+                    PEER_HARDWARE_ADDRESS,
+                    HardwareAddress(hardware).to_string(),
+                ),
+                Evidence::Named(client) => (
+                    "chosen by a client's broadcast request",
+                    CLIENT_HARDWARE_ADDRESS,
+                    HardwareAddress(client).to_string(),
+                ),
+            };
+            let (message, what, remedy) = match role {
+                Role::Ipv6Router => (
+                    &ROGUE_IPV6_ROUTER,
+                    "advertises itself as an IPv6 router",
+                    "switch on RA guard and DHCPv6-Shield",
+                ),
+                Role::DhcpServer => (
+                    &ROGUE_DHCP_SERVER,
+                    "serves as a DHCP server",
+                    "switch on DHCP snooping with ARP inspection",
+                ),
+            };
+            let also = if first { "" } else { " (one more)" };
+            let text = format!(
+                "atomos-intrusion-detection: {finding}{also}: a device ({seen}) {what} on a \
+                 network this machine serves, seen on this machine's socket {socket}: {remedy} on \
+                 the switch's ports behind it, this machine's port alone trusted",
+                finding = role.finding(),
+            );
+            let fields = [
+                (NETWORK, network.as_str()),
+                (SOCKET, socket.as_str()),
+                (PEER_ADDRESS, address.as_str()),
+                (field, hardware.as_str()),
+            ];
+            journal.record(&Entry::new(Priority::Warning, message, &text).with(&fields));
+        }
+        Change::Crowded { network, role } => {
+            let (network, socket) = named(network);
+            let (message, what) = match role {
+                Role::Ipv6Router => (&ROGUE_IPV6_ROUTER, "IPv6 routers"),
+                Role::DhcpServer => (&ROGUE_DHCP_SERVER, "DHCP servers"),
+            };
+            let text = format!(
+                "atomos-intrusion-detection: {finding} (crowded): more {what} than the \
+                 {MOST_SERVERS} said announce themselves on a network this machine serves, seen on \
+                 this machine's socket {socket}: each further one is counted, not said, until one \
+                 of these runs out -- a device forging its addresses, most likely",
+                finding = role.finding(),
+            );
+            let fields = [(NETWORK, network.as_str()), (SOCKET, socket.as_str())];
+            journal.record(&Entry::new(Priority::Warning, message, &text).with(&fields));
+        }
+        Change::Cleared {
+            network,
+            role,
+            unkept,
+            partner,
+        } => {
+            let (network, _) = named(network);
+            let (message, what) = match role {
+                Role::Ipv6Router => (&ROGUE_IPV6_ROUTER_CLEARED, "router advertisement"),
+                Role::DhcpServer => (&ROGUE_DHCP_SERVER_CLEARED, "DHCP server's lease"),
+            };
+            let ended = ended(what, unkept, partner.is_some());
+            let text = format!(
+                "atomos-intrusion-detection: {finding} cleared: {ended}",
+                finding = role.finding(),
+            );
+            let partner = partner.map(|partner| partner.to_string());
+            let mut fields = vec![(NETWORK, network.as_str())];
+            fields.extend(partner.as_deref().map(|partner| (PEER_ADDRESS, partner)));
+            journal.record(&Entry::new(Priority::Notice, message, &text).with(&fields));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read as _;
-    use std::os::unix::net::UnixStream;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+    use std::ops::ControlFlow;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::{UnixDatagram, UnixStream};
     use std::time::Instant;
 
     use atomos_budget::{Budget, Limits as BudgetLimits};
+    use atomos_dhcp::message::Kind;
+    use atomos_journal::Priority;
+    use atomos_journal::Recording;
+    use atomos_journal::message::intrusion_detection::{
+        ROGUE_DHCP_SERVER, ROGUE_DHCP_SERVER_CLEARED, ROGUE_IPV6_ROUTER, ROGUE_IPV6_ROUTER_CLEARED,
+    };
+    use atomos_packet::{ethernet, ipv4, protocol};
     use atomos_syscall_process::Errno;
     use atomos_varlink::connection::{Connection, Descriptors};
 
-    use super::{LONGEST_CALL, Serving, waited_out};
-    use crate::capture::reader::Reader;
+    use super::{LONGEST_CALL, Serving, say, waited_out};
+    use crate::capture::reader::{Handed, Reader};
+    use crate::decode::link::tests::{BROADCAST, CLIENT, OWN, ROGUE, ROGUE_ADDRESS, answer, dhcp};
+    use crate::decode::link::{Evidence, Role};
     use crate::engine::{Engine, Limits};
-    use crate::network::Networks;
+    use crate::network::{Network, NetworkId, Networks};
+    use crate::servers::{Change, Kept, Servers, Until};
 
     /// Verifies: REQ-IDS-19. Technique: boundary. Oracle: specification.
     /// Counts no other than those last answered are not answered again:
@@ -413,6 +588,7 @@ mod tests {
             work: u64::MAX,
         });
         let mut serving = Serving {
+            servers: Servers::new(&Networks::new()),
             engine: Engine::new(Networks::new(), Limits::within(32 << 20), &budget).expect("made"),
             reader: Reader::new(Vec::new()),
             start: Instant::now(),
@@ -428,6 +604,97 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-IDS-39, REQ-IDS-40, REQ-IDS-41. Technique: scenario.
+    /// Oracle: RFC 2131 section 3.3 (a lease of nought seconds has run out
+    /// as it is given): a turn reads every frame its sockets hold, follows
+    /// each, takes it in by the findings of its network and says each
+    /// change -- a rogue's offer of such a lease is said raised and, its
+    /// lease run out, cleared in the one turn --; the same offer in two
+    /// fragments, which the engine joins, is no server's word (RFC 6980,
+    /// and a client reading by packet socket joins none) and says nothing.
+    #[test]
+    fn a_turn_says_each_server_its_frames_bring_and_each_finding_run_out() {
+        let (ours, theirs) = UnixDatagram::pair().expect("a pair");
+        ours.set_nonblocking(true).expect("not waiting");
+        let mut networks = Networks::new();
+        networks
+            .add(
+                Network::new(
+                    "household",
+                    vec!["192.168.1.0/24".parse().expect("a prefix")],
+                )
+                .on("pci-0000:03:00.0", vec![OWN])
+                .serving(Vec::new()),
+            )
+            .expect("added");
+        let budget = Budget::new(BudgetLimits {
+            bytes: 32 << 20,
+            work: u64::MAX,
+        });
+        let engine = Engine::new(networks, Limits::within(32 << 20), &budget).expect("made");
+        let mut serving = Serving {
+            servers: Servers::new(engine.networks()),
+            engine,
+            reader: Reader::new(vec![Handed {
+                network: NetworkId(0),
+                socket: OwnedFd::from(ours),
+            }]),
+            start: Instant::now(),
+            said: Vec::new(),
+        };
+        let (stream, _reconciler) = UnixStream::pair().expect("a pair");
+        stream.set_nonblocking(true).expect("not waiting");
+        let mut connection = Connection::new(stream, LONGEST_CALL, Descriptors::Taken);
+        let offer = dhcp(
+            ROGUE,
+            ROGUE_ADDRESS,
+            (67, 68),
+            BROADCAST,
+            &answer(Kind::Offer, Some(ROGUE_ADDRESS), Some(0)),
+        );
+        assert_eq!(theirs.send(&offer).expect("sent"), offer.len());
+        let mut journal = Recording::default();
+        assert_eq!(
+            serving.turn(&mut connection, &mut journal),
+            ControlFlow::Continue(())
+        );
+        assert_eq!(
+            journal.said(),
+            [ROGUE_DHCP_SERVER.name, ROGUE_DHCP_SERVER_CLEARED.name]
+        );
+        let datagram = offer.get(14 + 20..).expect("its datagram");
+        let (head, tail) = datagram.split_at(16);
+        let part = |fragment: u16, data: &[u8]| {
+            let packet = ipv4::Header {
+                version: ipv4::VERSION,
+                header_words: 5,
+                type_of_service: 0,
+                total_length: u16::try_from(20 + data.len()).expect("short"),
+                identification: 9,
+                fragment,
+                time_to_live: 64,
+                protocol: protocol::UDP,
+                checksum: 0,
+                source: ROGUE_ADDRESS,
+                destination: Ipv4Addr::BROADCAST,
+            }
+            .sealed(&[])
+            .write(&[], data);
+            ethernet::write(ethernet::BROADCAST, ROGUE, ethernet::IPV4, &packet)
+        };
+        // More fragments follow the first; the second at 16 bytes, two
+        // units of eight.
+        for fragment in [part(ipv4::MORE_FRAGMENTS, head), part(2, tail)] {
+            assert_eq!(theirs.send(&fragment).expect("sent"), fragment.len());
+        }
+        assert_eq!(
+            serving.turn(&mut connection, &mut journal),
+            ControlFlow::Continue(())
+        );
+        assert_eq!(journal.entries.len(), 2);
+        assert_eq!(serving.engine.counters().joined, 1);
+    }
+
     /// Verifies: REQ-IDS-19. Technique: partition. Oracle: specification.
     /// A wait interrupted by a signal is a wait that ended early; a wait
     /// that ended is one; any other error is the loop's failure.
@@ -436,5 +703,187 @@ mod tests {
         assert_eq!(waited_out(Ok(())), Ok(()));
         assert_eq!(waited_out(Err(Errno::INTR)), Ok(()));
         assert_eq!(waited_out(Err(Errno::NOSYS)), Err(Errno::NOSYS));
+    }
+
+    /// Verifies: REQ-IDS-41. Technique: partition. Oracle: the
+    /// coordinator's ruling of 2026-12-29 21:37 (rulings-1229-2145.md
+    /// item 6): each finding says the network, the router's socket it was
+    /// seen on, the server's address and hardware -- or the client that
+    /// chose it --, and what to switch on at the switch; a finding
+    /// crowded past the servers it keeps says so once, with its network
+    /// and socket; its end says the network, that the servers past the
+    /// sixteen may serve still where any was counted, and the partner's
+    /// address where it ended as a partner's; each by its catalogue
+    /// message.
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a table of eight changes and the line and fields each says"
+    )]
+    fn a_server_is_said_with_its_network_socket_sender_and_remedy_and_its_end_with_its_network() {
+        let mut networks = Networks::new();
+        let lan = networks
+            .add(
+                Network::new(
+                    "household",
+                    vec!["192.168.1.0/24".parse().expect("a prefix")],
+                )
+                .on("pci-0000:03:00.0", vec![OWN]),
+            )
+            .expect("added");
+        let router = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0xff, 0xfe00, 0x6601);
+        let mut journal = Recording::default();
+        for change in [
+            Change::Raised {
+                network: lan,
+                role: Role::Ipv6Router,
+                server: Kept {
+                    address: IpAddr::V6(router),
+                    evidence: Evidence::Sent(ROGUE),
+                    until: Until::Unsaid,
+                },
+                first: true,
+            },
+            Change::Raised {
+                network: lan,
+                role: Role::DhcpServer,
+                server: Kept {
+                    address: IpAddr::V4(ROGUE_ADDRESS),
+                    evidence: Evidence::Named(CLIENT),
+                    until: Until::Unsaid,
+                },
+                first: false,
+            },
+            Change::Cleared {
+                network: lan,
+                role: Role::Ipv6Router,
+                unkept: 0,
+                partner: None,
+            },
+            Change::Cleared {
+                network: lan,
+                role: Role::DhcpServer,
+                unkept: 3,
+                partner: None,
+            },
+            // A network the engine was never told of is said by no name.
+            Change::Cleared {
+                network: NetworkId(9),
+                role: Role::DhcpServer,
+                unkept: 0,
+                partner: None,
+            },
+            Change::Crowded {
+                network: lan,
+                role: Role::Ipv6Router,
+            },
+            Change::Crowded {
+                network: lan,
+                role: Role::DhcpServer,
+            },
+            Change::Cleared {
+                network: lan,
+                role: Role::DhcpServer,
+                unkept: 0,
+                partner: Some(IpAddr::V4(ROGUE_ADDRESS)),
+            },
+        ] {
+            say(&change, &networks, &mut journal);
+        }
+        assert_eq!(
+            journal.said(),
+            [
+                ROGUE_IPV6_ROUTER.name,
+                ROGUE_DHCP_SERVER.name,
+                ROGUE_IPV6_ROUTER_CLEARED.name,
+                ROGUE_DHCP_SERVER_CLEARED.name,
+                ROGUE_DHCP_SERVER_CLEARED.name,
+                ROGUE_IPV6_ROUTER.name,
+                ROGUE_DHCP_SERVER.name,
+                ROGUE_DHCP_SERVER_CLEARED.name,
+            ]
+        );
+        let field = |entry: usize| {
+            journal.entries[entry]
+                .fields
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
+        assert_eq!(
+            journal.entries[0].text,
+            "atomos-intrusion-detection: rogue-ipv6-router: a device (heard from its own card) \
+             advertises itself as an IPv6 router on a network this machine serves, seen on this \
+             machine's socket pci-0000:03:00.0: switch on RA guard and DHCPv6-Shield on the \
+             switch's ports behind it, this machine's port alone trusted"
+        );
+        assert_eq!(
+            field(0),
+            [
+                "ATOMOS_NETWORK=household",
+                "ATOMOS_SOCKET=pci-0000:03:00.0",
+                "ATOMOS_PEER_ADDRESS=fe80::ff:fe00:6601",
+                "ATOMOS_PEER_HARDWARE_ADDRESS=02:00:00:00:66:01",
+            ]
+        );
+        assert_eq!(
+            journal.entries[1].text,
+            "atomos-intrusion-detection: rogue-dhcp-server (one more): a device (chosen by a \
+             client's broadcast request) serves as a DHCP server on a network this machine \
+             serves, seen on this machine's socket pci-0000:03:00.0: switch on DHCP snooping \
+             with ARP inspection on the switch's ports behind it, this machine's port alone \
+             trusted"
+        );
+        assert_eq!(
+            field(1)[3],
+            "ATOMOS_CLIENT_HARDWARE_ADDRESS=02:00:00:00:10:01"
+        );
+        assert_eq!(journal.entries[2].priority, Priority::Notice);
+        assert_eq!(
+            journal.entries[2].text,
+            "atomos-intrusion-detection: rogue-ipv6-router cleared: every router \
+             advertisement seen on the network has run out"
+        );
+        assert_eq!(field(2), ["ATOMOS_NETWORK=household"]);
+        assert_eq!(
+            journal.entries[3].text,
+            "atomos-intrusion-detection: rogue-dhcp-server cleared: every DHCP server's lease \
+             of the sixteen kept has run out; 3 frames of servers past them were counted, not \
+             said, and those servers may serve still"
+        );
+        assert_eq!(field(4), ["ATOMOS_NETWORK="]);
+        assert_eq!(journal.entries[5].priority, Priority::Warning);
+        assert_eq!(
+            journal.entries[5].text,
+            "atomos-intrusion-detection: rogue-ipv6-router (crowded): more IPv6 routers than \
+             the 16 said announce themselves on a network this machine serves, seen on this \
+             machine's socket pci-0000:03:00.0: each further one is counted, not said, until \
+             one of these runs out -- a device forging its addresses, most likely"
+        );
+        assert_eq!(
+            field(5),
+            ["ATOMOS_NETWORK=household", "ATOMOS_SOCKET=pci-0000:03:00.0"]
+        );
+        assert!(
+            journal.entries[6].text.starts_with(
+                "atomos-intrusion-detection: rogue-dhcp-server (crowded): more DHCP servers \
+                 than the 16 said"
+            ),
+            "{}",
+            journal.entries[6].text
+        );
+        assert_eq!(
+            journal.entries[7].text,
+            "atomos-intrusion-detection: rogue-dhcp-server cleared: the server a client chose \
+             is this machine's partner's"
+        );
+        assert_eq!(
+            field(7),
+            [
+                "ATOMOS_NETWORK=household",
+                "ATOMOS_PEER_ADDRESS=192.168.1.66"
+            ]
+        );
     }
 }

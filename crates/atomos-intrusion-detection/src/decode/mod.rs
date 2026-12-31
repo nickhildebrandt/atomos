@@ -27,9 +27,14 @@
 //! it beside the frame ([`atomos_syscall::net::packet::Tag`]); [`read`]
 //! puts it back in front of the tags the frame still carries, so that a
 //! frame says the same virtual networks whatever the card did.
+//!
+//! Beside the anomalies, a frame may say a server of the link that is not
+//! this machine -- a `DHCPv4` server's message or a router advertisement --
+//! which [`link::server`] reads off it by the way the frame came.
 
 mod ipv4;
 mod ipv6;
+pub mod link;
 mod transport;
 
 use std::net::IpAddr;
@@ -157,6 +162,9 @@ pub enum Transport<'a> {
 /// A frame read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Packet<'a> {
+    /// The hardware address it was sent from; noughts where the frame is
+    /// too short to say one.
+    pub source: ethernet::Address,
     /// The virtual networks it came on.
     pub tags: Tags,
     /// The Ethernet type past its tags; nought where the frame is too short.
@@ -174,6 +182,7 @@ pub struct Packet<'a> {
 #[must_use]
 pub fn read(frame: &[u8], tag: Option<Tag>) -> Packet<'_> {
     let mut packet = Packet {
+        source: [0; 6],
         tags: Tags::NONE,
         ethertype: 0,
         ip: None,
@@ -187,6 +196,7 @@ pub fn read(frame: &[u8], tag: Option<Tag>) -> Packet<'_> {
         packet.events.insert(DecodeEvent::EthernetTooSmall);
         return packet;
     };
+    packet.source = layer.source;
     loop {
         match ethernet::untag_any(layer) {
             Ok((None, _)) => break,

@@ -20,10 +20,12 @@
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
+use atomos_syscall::net::SocketAddrAny;
 use atomos_syscall::net::datagrams::{Room, recvmmsg};
-use atomos_syscall::net::packet::{Tag, packet_statistics};
+use atomos_syscall::net::packet::{PacketType, Tag, packet_statistics};
 use atomos_syscall_process::Errno;
 
+use crate::decode::link::Direction;
 use crate::network::NetworkId;
 
 /// The frames one call reads at the most: the prototype's 64 measured at
@@ -62,6 +64,21 @@ pub struct Received<'a> {
     pub tag: Option<Tag>,
     /// Whether it was longer than its room, and cut.
     pub cut: bool,
+    /// The way it came by the card: sent by this machine, as the kernel
+    /// says of the sender's address it writes beside it, or arrived.
+    pub direction: Direction,
+}
+
+/// The way a frame received with the sender's address `from` came: sent
+/// by this machine where the kernel says so (`PACKET_OUTGOING`), arrived
+/// otherwise -- a frame the kernel names no way of is no frame of this
+/// machine's that the kernel knows.
+#[must_use]
+pub fn direction(from: Option<SocketAddrAny>) -> Direction {
+    match from.and_then(|from| from.packet_type()) {
+        Some(PacketType::Outgoing) => Direction::Sent,
+        _ => Direction::Arrived,
+    }
 }
 
 /// What one socket's reading has counted.
@@ -149,6 +166,7 @@ impl Reader {
                         bytes: frame.bytes,
                         tag: frame.tag,
                         cut: frame.cut,
+                        direction: direction(frame.from),
                     });
                 }
                 this += came;
@@ -176,7 +194,33 @@ impl Reader {
 
 #[cfg(test)]
 mod tests {
-    use super::{FRAME_ROOM, FRAMES_A_CALL};
+    use atomos_syscall::net::SocketAddrAny;
+
+    use super::{FRAME_ROOM, FRAMES_A_CALL, direction};
+    use crate::decode::link::Direction;
+
+    /// Verifies: REQ-IDS-39. Technique: partition. Oracle: packet(7): a
+    /// frame's `sll_pkttype` is `PACKET_OUTGOING` where this machine sent
+    /// it, another type where it arrived; an address that says no type
+    /// is none of this machine's the kernel knows.
+    #[test]
+    fn a_frame_is_this_machine_s_only_where_the_kernel_says_it_sent_it() {
+        // `AF_PACKET`, 17, in the machine's order.
+        let family = 17_u16.to_ne_bytes();
+        let link = |kind: u8| {
+            let bytes = [
+                &family[..],
+                &[0, 3, 1, 0, 0, 0, 1, 0, kind, 6, 2, 0, 0, 0, 0, 1, 0, 0],
+            ]
+            .concat();
+            Some(SocketAddrAny::read(&bytes).expect("an address"))
+        };
+        assert_eq!(direction(link(4)), Direction::Sent);
+        for kind in [0, 1, 2, 3, 5] {
+            assert_eq!(direction(link(kind)), Direction::Arrived, "{kind}");
+        }
+        assert_eq!(direction(None), Direction::Arrived);
+    }
 
     /// Verifies: REQ-IDS-19. Technique: boundary. Oracle: specification.
     /// The longest packet receive offload hands a packet socket is IPv6's:
