@@ -388,10 +388,38 @@ impl Trees for GitTrees {
         )
         .is_err()
         {
+            let note = note_of(&self.repository, tree);
             let _ = std::fs::remove_dir_all(tree);
+            // This tree's note alone: a prune of the whole repository
+            // would take the note of every other worktree whose folder
+            // is away at that moment.
+            if let Some(note) = note {
+                let _ = std::fs::remove_dir_all(note);
+            }
         }
-        let _ = git_in(&self.repository, &["worktree", "prune"]);
     }
+}
+
+/// Git's note of the worktree `tree` of `repository`: the directory
+/// below the common directory's `worktrees/` whose `gitdir` names the
+/// tree's `.git`, as Git writes it (the real path). None where no note
+/// names it, or the common directory cannot be asked.
+fn note_of(repository: &Path, tree: &Path) -> Option<PathBuf> {
+    let common = repository.join(git_in(repository, &["rev-parse", "--git-common-dir"]).ok()?);
+    let wanted = tree
+        .parent()?
+        .canonicalize()
+        .ok()?
+        .join(tree.file_name()?)
+        .join(".git");
+    std::fs::read_dir(common.join("worktrees"))
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|note| {
+            std::fs::read_to_string(note.join("gitdir"))
+                .is_ok_and(|said| Path::new(said.trim()) == wanted)
+        })
 }
 
 /// Where a runner works.

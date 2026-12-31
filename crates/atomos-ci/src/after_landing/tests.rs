@@ -169,6 +169,58 @@ fn a_culprit_planted_in_a_scratch_repository_is_found_in_fresh_trees() {
     );
 }
 
+/// Verifies: a probe's tree leaves with Git's note of it alone -- a
+/// second worktree of the repository whose folder is away keeps its
+/// registration through a probe, and through the removal of a tree Git
+/// cannot remove itself (its folder gone first), whose note goes all
+/// the same. Technique: state transition of Git's list of worktrees.
+/// Oracle: the coordinator's note of 2026-12-31 05:08 (no prune of the
+/// whole repository); Git's own list.
+#[test]
+fn a_probe_s_tree_leaves_another_tree_s_registration_alone() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let repository = directory.path().join("repository");
+    std::fs::create_dir_all(&repository).expect("made");
+    git(&repository, &["init", "-q", "-b", "develop"]);
+    std::fs::write(repository.join("file"), "one\n").expect("written");
+    git(&repository, &["add", "--all"]);
+    git(&repository, &["commit", "-q", "-m", "one"]);
+    let commit = git(&repository, &["rev-parse", "HEAD"]);
+    // Another lane's worktree, its folder away (a disk not mounted).
+    let other = directory.path().join("other");
+    let path = other.display().to_string();
+    git(
+        &repository,
+        &["worktree", "add", "--detach", "--quiet", &path, &commit],
+    );
+    std::fs::remove_dir_all(&other).expect("away");
+    let registered = |repository: &Path| {
+        let listed = git(repository, &["worktree", "list", "--porcelain"]);
+        listed
+            .lines()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .map(PathBuf::from)
+            .collect::<Vec<_>>()
+    };
+    let scratch = directory.path().join("trees");
+    let mut trees = GitTrees::of(&repository, &scratch).expect("trees");
+    let tree = trees.laid(&commit).expect("laid");
+    assert_eq!(registered(&repository).len(), 3);
+    trees.removed(&tree);
+    assert!(!tree.exists());
+    let left = registered(&repository);
+    assert_eq!(left.len(), 2, "{left:?}");
+    assert!(left.iter().any(|kept| kept.ends_with("other")), "{left:?}");
+    // A tree whose folder went first: Git's remove refuses it, its note
+    // goes alone.
+    let tree = trees.laid(&commit).expect("laid");
+    std::fs::remove_dir_all(&tree).expect("removed");
+    trees.removed(&tree);
+    let left = registered(&repository);
+    assert_eq!(left.len(), 2, "{left:?}");
+    assert!(left.iter().any(|kept| kept.ends_with("other")), "{left:?}");
+}
+
 /// Verifies: the coalescing of moves -- every move in the spool taken
 /// by one start, each once; a move written during a run stays for the
 /// next start; a move of no top is taken and said as nothing. Technique:
