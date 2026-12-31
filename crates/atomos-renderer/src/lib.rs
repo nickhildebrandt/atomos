@@ -33,10 +33,11 @@
 //! union of the bounds of the fragments that changed, moved, came or went,
 //! and of the textures whose pixels changed, each rectangle cleared and
 //! drawn under its scissor; a fragment whose bounds miss it is passed over,
-//! children and all, and what reaches past a fragment's bounds is cut
-//! there. A scene drawn so over its last frame is the scene drawn whole. Until a target says its age (roadmap M22.476), a frame
-//! drawn into the target the last one was drawn into is drawn by damage,
-//! and one drawn into another target whole.
+//! children and all, and what reaches past a fragment's bounds -- a child's
+//! fragment too -- is cut there. A scene drawn so over its last frame is
+//! the scene drawn whole. Until a target says its age (roadmap M22.476), a
+//! frame drawn into the target the last one was drawn into is drawn by
+//! damage, and one drawn into another target whole.
 //!
 //! # Clips, transforms and groups
 //!
