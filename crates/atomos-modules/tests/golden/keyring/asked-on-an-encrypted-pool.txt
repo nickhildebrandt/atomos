@@ -340,6 +340,7 @@ profile "atomos-vault-opened" {
 Description=Ask on the serial line while the system asks for a password
 ConditionKernelCommandLine=!console=ttyS0
 ConditionPathExists=/dev/ttyS0
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Path]
 DirectoryNotEmpty=/run/systemd/ask-password
@@ -412,6 +413,7 @@ Requires=atomos-vault-opened.service
 Wants=atomos-keyring.service atomos-device-vault-record.service
 After=atomos-keyring.service atomos-vault-opened.service atomos-device-vault-record.service
 ConditionPathExists=/run/atomos-keyring/give
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Wants=atomos-apparmor-profiles.service
 After=atomos-apparmor-profiles.service
 
@@ -484,6 +486,7 @@ Requires=atomos-vault-opened.service
 Wants=atomos-keyring.service
 After=atomos-keyring.service atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Wants=atomos-apparmor-profiles.service
 After=atomos-apparmor-profiles.service
 
@@ -626,6 +629,7 @@ Description=Open this machine's vault and hold it
 Wants=systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount keyboard-setup.service
 After=dbus.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount keyboard-setup.service
 Before=systemd-ask-password-wall.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=notify
@@ -769,6 +773,7 @@ StartLimitIntervalSec=infinity
 StartLimitBurst=1
 Wants=atomos-keyring.service
 After=atomos-keyring.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot

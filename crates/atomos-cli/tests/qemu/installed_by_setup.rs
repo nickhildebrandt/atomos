@@ -60,7 +60,7 @@ use crate::common::value_of;
 const SERIAL: &str = "TEST-DISK-1";
 
 /// systemd-boot's vendor GUID, its variables' (the Boot Loader Interface).
-const LOADER_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
+pub(super) const LOADER_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
     0x4a67_b082,
     0x0a4c,
     0x41cf,
@@ -182,7 +182,7 @@ fn started_into_setup(
 
 /// `text` as UTF-16, its nought after it: as systemd-boot reads an entry's
 /// name from a variable.
-fn utf_16(text: &str) -> Vec<u8> {
+pub(super) fn utf_16(text: &str) -> Vec<u8> {
     format!("{text}\0")
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
@@ -305,24 +305,33 @@ fn reached(said: &str) -> Vec<&str> {
 /// login -- and after it only those of the restart Setup asks for once it
 /// installed.
 fn setup_s_targets_alone(said: &str) {
-    let targets = reached(said);
-    let Some(setup) = targets.iter().position(|target| *target == "atomos Setup") else {
-        panic!("Setup's target was not reached: {targets:?}");
-    };
-    let (started, restarted) = (&targets[..setup], &targets[setup + 1..]);
-    for target in started {
-        assert!(
-            SYSINIT.contains(target),
-            "{target} was reached in Setup: {targets:?}"
-        );
-    }
-    for target in restarted {
+    let (targets, restarted) = setup_s_target_reached(said);
+    for target in &restarted {
         assert!(
             RESTART.contains(target),
             "{target} was reached after Setup: {targets:?}"
         );
     }
     assert_eq!(restarted.last(), Some(&"System Reboot"), "{targets:?}");
+}
+
+/// Setup's target reached in what the console `said`, every target reached
+/// before it one `sysinit.target` pulls in: every target reached, and those
+/// reached after Setup's.
+pub(super) fn setup_s_target_reached(said: &str) -> (Vec<&str>, Vec<&str>) {
+    let targets = reached(said);
+    let Some(setup) = targets.iter().position(|target| *target == "atomos Setup") else {
+        panic!("Setup's target was not reached: {targets:?}");
+    };
+    let (started, after) = targets.split_at(setup);
+    for target in started {
+        assert!(
+            SYSINIT.contains(target),
+            "{target} was reached in Setup: {targets:?}"
+        );
+    }
+    let after = after.iter().skip(1).copied().collect();
+    (targets, after)
 }
 
 #[test]
@@ -1394,7 +1403,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
 /// which the firewall's `nftables.service`, wanted by `sysinit.target`,
 /// pulls in and loads its ruleset before -- the ruleset up before any
 /// interface, in Setup as everywhere; no network itself.
-const SYSINIT: &[&str] = &[
+pub(super) const SYSINIT: &[&str] = &[
     "Preparation for Network",
     "Preparation for Local File Systems",
     "Local File Systems",
