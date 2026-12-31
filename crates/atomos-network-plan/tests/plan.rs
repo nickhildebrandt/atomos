@@ -10,8 +10,8 @@ use atomos_ip_address::Family;
 use atomos_network_plan::{
     Address, Addressing, Authentication, BondMode, Card, CongestionControl, Country, Error,
     InterfaceName, Link, LinkKind, MacvlanMode, Network, Peer, Place, Plan, Port, PortFlag,
-    Renewal, Route, Rule, SecretReference, Session, Span, Veto, VlanId, Vlans, Vrrp, VrrpGroup,
-    WAY_OUT_CONGESTION, WORLD, WayOut, Wlan, Work, read,
+    Renewal, Route, Rule, Secret, SecretReference, Session, Span, Veto, VlanId, Vlans, Vrrp,
+    VrrpGroup, WAY_OUT_CONGESTION, WORLD, WayOut, Wlan, Work, read,
 };
 use proptest::prelude::{any, proptest};
 
@@ -1525,4 +1525,130 @@ fn neighbours_are_heard_on_every_wired_card_and_on_nothing_else() {
     let heard: Vec<&str> = plan.neighbours_heard().map(InterfaceName::word).collect();
     assert_eq!(heard, ["lan_a", "lan_b", "dsl_port", "cable", "lab_port"]);
     assert_eq!(of_links(Vec::new()).neighbours_heard().count(), 0);
+}
+
+/// Verifies: REQ-VAULT-138. Technique: partition -- a session's network, a
+/// wireless one, a `WireGuard` link's, one that needs no secret, and one
+/// the plan does not declare. Oracle: specification (decision 0032 as
+/// amended 2026-12-31: the keyring answers a network's secret by the plan
+/// alone).
+///
+/// A network's secret is what brings it up: a session's password, a
+/// wireless network's passphrase, its `WireGuard` link's private key -- each
+/// with its own entry --, and none where it needs none or is not declared.
+#[test]
+fn a_network_s_secret_is_what_brings_it_up_and_its_entry() {
+    let plan = gateway();
+    let secret = |network: &str| {
+        plan.secret(&name(network))
+            .map(|(secret, entry)| (secret, entry.word().to_owned()))
+    };
+    assert_eq!(
+        secret("dsl"),
+        Some((Secret::Password, "dsl_password".to_owned()))
+    );
+    assert_eq!(
+        secret("guest"),
+        Some((Secret::Passphrase, "guest_passphrase".to_owned()))
+    );
+    assert_eq!(
+        secret("vpn"),
+        Some((Secret::PrivateKey, "vpn_key".to_owned()))
+    );
+    for needs_none in ["lan", "cable", "lab", "iot"] {
+        assert_eq!(secret(needs_none), None, "{needs_none}");
+    }
+    // Declared on no network: a link's name, and none of the plan's.
+    assert_eq!(secret("lan-wg"), None);
+    assert_eq!(secret("nowhere"), None);
+    let words: Vec<&str> = Secret::ALL.iter().map(|secret| secret.word()).collect();
+    assert_eq!(words, ["password", "passphrase", "private key"]);
+}
+
+/// A plan of `networks`, each with the secret of its kind --
+/// 0 a session's, 1 a wireless network's, 2 a `WireGuard` link's, 3 none --
+/// in an entry named for it.
+fn of_secrets(networks: &[(String, u8)]) -> Plan {
+    let mut plan = of_links(Vec::new());
+    for (slot, (network, kind)) in (1_u8..).zip(networks) {
+        let wire = format!("{network}-w");
+        plan.networks
+            .push(self::network(network, network, Addressing::Fixed));
+        match kind {
+            0 => {
+                plan.links.push(link(&wire, wired(slot)));
+                plan.sessions.push(Session {
+                    network: name(network),
+                    over: name(&wire),
+                    username: "account".to_owned(),
+                    authentication: Authentication::Chap,
+                    password: entry(&format!("{network}_secret")),
+                    renewal: Renewal::Never,
+                });
+            }
+            1 => {
+                plan.links.push(link(
+                    network,
+                    LinkKind::Wireless {
+                        card: card(&format!("pci-0000:00:{slot:02x}.0")),
+                    },
+                ));
+                plan.wlans.push(Wlan {
+                    network: name(network),
+                    link: name(network),
+                    ssid: network.clone(),
+                    passphrase: entry(&format!("{network}_secret")),
+                });
+            }
+            2 => plan.links.push(link(
+                network,
+                LinkKind::Wireguard {
+                    port: 51820,
+                    key: entry(&format!("{network}_secret")),
+                    peers: Vec::new(),
+                    beside: None,
+                },
+            )),
+            _ => plan.links.push(link(network, LinkKind::Dummy)),
+        }
+    }
+    plan
+}
+
+proptest! {
+    // 256 cases: each is a plan held in memory and asked once per network,
+    // cheap enough to meet every kind of secret beside every other often.
+    #![proptest_config(atomos_testkit::properties::with_cases(256))]
+
+    /// Verifies: REQ-VAULT-138. Technique: property. Oracle: specification
+    /// (decision 0032 as amended 2026-12-31: the keyring answers a network's
+    /// secret alone).
+    ///
+    /// Whatever networks a plan holds and whatever secret each needs, a
+    /// network's secret is its own entry -- never another network's -- and
+    /// one the plan does not declare has none.
+    #[test]
+    fn a_network_s_secret_is_never_another_network_s(
+        networks in proptest::collection::btree_map("[a-z]{1,8}", 0u8..4, 1..8),
+        stranger in "[a-z]{1,8}",
+    ) {
+        let networks: Vec<(String, u8)> = networks.into_iter().collect();
+        let plan = of_secrets(&networks);
+        for (network, kind) in &networks {
+            let secret = plan.secret(&name(network));
+            let expected = match kind {
+                0 => Some(Secret::Password),
+                1 => Some(Secret::Passphrase),
+                2 => Some(Secret::PrivateKey),
+                _ => None,
+            };
+            assert_eq!(secret.map(|(secret, _)| secret), expected, "{network}");
+            if let Some((_, entry)) = secret {
+                assert_eq!(entry.word(), format!("{network}_secret"));
+            }
+        }
+        if !networks.iter().any(|(network, _)| *network == stranger) {
+            assert_eq!(plan.secret(&name(&stranger)), None);
+        }
+    }
 }

@@ -24,7 +24,7 @@ use atomos_network_manager::engine::lldp::{
 use atomos_network_manager::engine::neighbours::Change;
 use atomos_network_manager::engine::serve;
 use atomos_network_manager::engine::slot::{CONNECTION, FIRST, Slot, UnknownSlot};
-use atomos_network_plan::{Authentication, SecretReference};
+use atomos_network_plan::Authentication;
 use atomos_network_pppoe::{Established, Fact, LeftBehind};
 use atomos_pppoe::session::Id;
 use atomos_syscall::seccomp::{Argument, SystemCall};
@@ -57,10 +57,16 @@ fn the_reconciler_s_call_reads_back_as_it_was_written() {
         })
     );
     for line in [bare_line(), full_line()] {
-        let slots = [Slot::Neighbours, Slot::Discovery, Slot::Session, Slot::Unit];
+        let slots = [
+            Slot::Neighbours,
+            Slot::Discovery,
+            Slot::Session,
+            Slot::Unit,
+            Slot::Secret,
+        ];
         let written = serve_call(&name("eth0"), &slots, Some(&line));
         assert_eq!(
-            read_serve(&written, 4),
+            read_serve(&written, 5),
             Ok(Serve {
                 link: name("eth0"),
                 slots: slots.to_vec(),
@@ -76,7 +82,6 @@ fn bare_line() -> Line {
         network: name("uplink"),
         hardware: [0x52, 0x54, 0, 0, 3, 1],
         account: "atomos@provider".to_owned(),
-        password: SecretReference::try_from("pppoe_password".to_owned()).unwrap(),
         authentication: Authentication::Chap,
         larger_payload: false,
         preferred: None,
@@ -108,7 +113,7 @@ fn full_line() -> Line {
 
 /// The slots of a line, as a call names them.
 fn line_slots() -> Value {
-    json!(["discovery", "session", "unit"])
+    json!(["discovery", "session", "unit", "secret"])
 }
 
 /// The call of [`full_line`] with its `field` written as `value`, or left
@@ -172,11 +177,6 @@ fn a_line_the_engine_cannot_dial_is_refused_naming_why() {
             invalid_parameter("line.account"),
         ),
         (
-            "a password named as no entry is",
-            line("password", json!("Password")),
-            invalid_parameter("line.password"),
-        ),
-        (
             "MS-CHAPv2",
             line("authentication", json!("ms_chap_v2")),
             invalid_parameter("line.authentication"),
@@ -234,16 +234,17 @@ fn a_line_the_engine_cannot_dial_is_refused_naming_why() {
             invalid_parameter("line"),
         ),
     ] {
-        assert_eq!(read_serve(&asked, 3), expected, "{what}");
+        assert_eq!(read_serve(&asked, 4), expected, "{what}");
     }
 }
 
-/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification
-/// (decision 0145, as amended 2026-12-30).
+/// Verifies: REQ-NET-10, REQ-VAULT-138. Technique: partition. Oracle:
+/// specification (decision 0145, as amended 2026-12-30; decision 0032, as
+/// amended 2026-12-31: the line's password at the slot `secret`).
 ///
-/// A line comes with its three slots, and its three slots with a line.
+/// A line comes with its four slots, and its four slots with a line.
 #[test]
-fn a_line_without_its_three_slots_is_refused() {
+fn a_line_without_its_four_slots_is_refused() {
     let without_unit = serve_call(
         &name("eth0"),
         &[Slot::Discovery, Slot::Session],
@@ -253,6 +254,16 @@ fn a_line_without_its_three_slots_is_refused() {
         read_serve(&without_unit, 2),
         invalid_parameter("line"),
         "a line without its unit"
+    );
+    let without_secret = serve_call(
+        &name("eth0"),
+        &[Slot::Discovery, Slot::Session, Slot::Unit],
+        Some(&full_line()),
+    );
+    assert_eq!(
+        read_serve(&without_secret, 3),
+        invalid_parameter("line"),
+        "a line without its password"
     );
     let without_slots = serve_call(&name("eth0"), &[Slot::Neighbours], Some(&full_line()));
     assert_eq!(

@@ -115,7 +115,9 @@ use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::state::{self, Cause, Gate, Held};
-use atomos_keyring::{VAULT, decided, early, give, keep, networkmanager, sealed, wrapped};
+use atomos_keyring::{
+    VAULT, decided, early, give, keep, networkmanager, networks, sealed, wrapped,
+};
 use atomos_secret::SecretBox;
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::{MasterWrap, UnlockKey, Vault};
@@ -354,6 +356,7 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
     // The table beside the profiles, and the bus NetworkManager asks on.
     let answering = (Path::new(TABLE), SYSTEM_BUS);
     let held = configured(Path::new(configuration::FILE), journal).and_then(|periods| {
+        let asking = networks::bound_on_the_machine(journal);
         open(
             way,
             (Path::new(VAULT), &ways),
@@ -364,7 +367,7 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
         .and_then(|opening| match opening {
             Opening::Opened(vault, entries) => answering::answer(
                 vault,
-                (entries, periods),
+                (entries, periods, asking),
                 kept_in.as_deref(),
                 &systemd,
                 journal,
@@ -384,6 +387,7 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
                 journal,
             )
             .and_then(|status| {
+                networks::answering(asking, networks::Holding::Shut(cause.clone()));
                 hold(
                     &Secrets::Shut(cause),
                     &Mutex::new(Status::new(status)),

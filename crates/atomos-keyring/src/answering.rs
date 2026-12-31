@@ -19,7 +19,7 @@ use atomos_journal::{Journal, Priority};
 use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{self, Kept, MARKS, Place, Status};
 use atomos_keyring::periods::Periods;
-use atomos_keyring::{PROCESSES, decided, give, issue, keep, watch};
+use atomos_keyring::{PROCESSES, decided, give, issue, keep, networks, watch};
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::Vault;
 
@@ -38,7 +38,7 @@ use crate::Failure;
 /// sockets' threads say, in the process's.
 pub(crate) fn answer(
     vault: Vault,
-    (entries, periods): (usize, Periods),
+    (entries, periods, asking): (usize, Periods, Option<networks::Bound>),
     kept_in: Option<&Path>,
     systemd: &Systemd,
     journal: &mut dyn Journal,
@@ -121,6 +121,7 @@ pub(crate) fn answer(
             decided::serve(&deciding, &decider, &mut atomos_journal::Process);
         });
     }
+    networks::answering(asking, networks::Holding::open(&vault, &kept, &table));
     let keeper = keep::Keeper {
         table,
         vault: Arc::clone(&vault),

@@ -719,6 +719,7 @@ fn a_packet_is_explained_by_the_image_s_ruleset() {
         devices: &elsewhere,
         profiles: None,
         engines: &elsewhere,
+        keyring: &elsewhere,
         rfkill: &elsewhere,
         root: root.path(),
         sys: &elsewhere,
