@@ -17,8 +17,9 @@
 //! flags, read and set by its name ([`netdevice`]) -- the loopback of a
 //! network of its own brought up -- and the control groups its processes
 //! are measured in ([`control_group`]) (decision 0200); and the one way a
-//! file's content is replaced and a name moved ([`replacement`]), with the
-//! calls it makes in a directory and a file opened beneath one through no
+//! file's content is replaced and a name moved ([`replacement`]), and the
+//! one handle a kept place is reached by, whose one write that is
+//! ([`kept`]), with the calls it makes in a directory and a file opened beneath one through no
 //! symbolic link ([`file`](mod@file)), the kernel's randomness it names its
 //! files by ([`random`]) and the temporary directory ([`temporary`]) --
 //! beneath atomos-syscall, so that the CI's driver replaces as every
@@ -54,6 +55,7 @@
 pub mod control_group;
 mod errno;
 pub mod file;
+pub mod kept;
 pub mod limit;
 pub mod locked;
 pub mod mapping;

@@ -73,6 +73,7 @@ use atomos_journal::{Journal, Priority, Said};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_serving::{Caps, Place, Served, Serving};
+use atomos_syscall_process::kept::Directory;
 
 use crate::service::{Caller, Outcome, Program, Service};
 use crate::store::{self, Store};
@@ -365,8 +366,8 @@ fn serving(
     atomos_syscall::process::set_dumpable(false)
         .map_err(std::io::Error::from)
         .map_err(Error::Undumpable)?;
-    made(&places.data)?;
-    let key = unlock::kept(&places.data)?;
+    let kept = made(&places.data)?;
+    let key = unlock::kept(&kept)?;
     let store = Store::open(&places.data, &key, now())?;
     let mut bus = Connection::open(&places.bus, PATIENCE).map_err(|source| Error::Unreached {
         address: places.bus.clone(),
@@ -449,12 +450,15 @@ fn listening(runtime: &Path) -> Result<UnixListener, Error> {
     })
 }
 
-/// `directory` made the person's alone.
-fn made(directory: &Path) -> Result<(), Error> {
-    store::directory(directory).map_err(|source| Error::Directory {
-        path: directory.to_owned(),
-        source,
-    })
+/// `directory` made the person's alone, and opened as the provider's kept
+/// place ([`atomos_syscall_process::kept`]).
+fn made(directory: &Path) -> Result<Directory, Error> {
+    store::directory(directory)
+        .and_then(|()| Directory::handed(directory))
+        .map_err(|source| Error::Directory {
+            path: directory.to_owned(),
+            source,
+        })
 }
 
 impl Provider {

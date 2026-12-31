@@ -1221,7 +1221,7 @@ mod tests {
         );
         assert_eq!(sampler.receiver.sent, [b"first".to_vec()]);
         // Away: the next reading's file is in the way, and it is lost.
-        std::fs::create_dir(state.join("00000000000000000001.new")).expect("made");
+        std::fs::create_dir(state.join("00000000000000000001")).expect("made");
         sampler.away = Some("away".to_owned());
         sampler.sources = Vec::new();
         assert_eq!(sampler.sampled(&mut out, 3, 1.0), None);
@@ -1233,7 +1233,7 @@ mod tests {
              directory (os error 21)\n\
              <3>atomos-node: a reading kept that cannot be read cannot be taken away: Is a \
              directory (os error 21)\n\
-             <3>atomos-node: a reading cannot be kept, and is lost: File exists (os error 17)\n"
+             <3>atomos-node: a reading cannot be kept, and is lost: Is a directory (os error 21)\n"
         );
     }
 

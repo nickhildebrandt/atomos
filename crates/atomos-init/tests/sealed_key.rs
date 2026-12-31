@@ -395,6 +395,41 @@ fn the_installation_s_mark_is_taken_away_once_and_said_where_it_cannot_be() {
     assert!(mark.exists());
 }
 
+/// Verifies: REQ-FILE-4. Technique: fault injection -- the directory's
+/// sync after the mark is taken away fails, through the one directory
+/// sync's seam (`fault-injection`). Oracle: specification (CONTRIBUTING.md
+/// §5d rule 52): the removal goes through the kept place's handle, whose
+/// one directory sync is the one that ran -- counted once, and its failure
+/// said, never a removal said done whose name a cut power may bring back.
+#[test]
+fn the_installation_s_mark_is_taken_away_by_the_one_directory_sync() {
+    use atomos_syscall_process::replacement::injected;
+    let esp = directory();
+    let mark = esp.path().join(HOST_KEY.mark);
+    std::fs::create_dir_all(mark.parent().expect("a directory")).expect("made");
+    std::fs::write(&mark, b"").expect("laid");
+    let counted = injected::syncs_counted();
+    assert!(atomos_init::sealed_key::unmarked(&mark).expect("taken"));
+    assert_eq!(
+        counted.taken(),
+        1,
+        "the directory synced once, by the one sync"
+    );
+    drop(counted);
+    std::fs::write(&mark, b"").expect("laid again");
+    let failing = injected::syncs_failing(0, 1);
+    let said = atomos_init::sealed_key::unmarked(&mark).expect_err("the sync failed");
+    drop(failing);
+    assert_eq!(
+        atomos_syscall_process::Errno::from_io_error(&said),
+        Some(atomos_syscall_process::Errno::IO),
+        "{}",
+        atomos_error::said(&said)
+    );
+    // Where its directory is not there, nor is the mark.
+    assert!(!atomos_init::sealed_key::unmarked(&esp.path().join("absent/host.new")).expect("none"));
+}
+
 #[test]
 fn a_file_too_large_or_unreadable_is_refused_and_said() {
     // Larger than any sealed key, by a byte.

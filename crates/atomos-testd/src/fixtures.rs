@@ -43,7 +43,7 @@ use atomos_syscall::fs::{
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{
-    Attributes, Existing, Owner, Permissions, Replacement, STAGING_PREFIX,
+    Attributes, Existing, Name, Owner, Permissions, Replacement, STAGING_PREFIX, directory_synced,
 };
 
 use crate::answer::Answer;
@@ -120,7 +120,8 @@ impl Way {
 
     /// The directories made for the file removed, the deepest first, each
     /// where it is empty -- one something else was written in meanwhile is
-    /// kept -- and each removal made to last, its directory synchronised.
+    /// kept -- and each removal made to last, its directory synchronised by
+    /// the one directory sync (CONTRIBUTING.md §5d rule 52).
     fn unmade(&self) {
         let parents = std::iter::once(&self.root).chain(self.below.iter().map(|(_, at)| at));
         let made: Vec<_> = parents
@@ -130,7 +131,7 @@ impl Way {
         for (parent, (name, _)) in made.into_iter().rev() {
             let _ = unlinkat(parent, name, AtFlags::REMOVEDIR)
                 .map_err(std::io::Error::from)
-                .and_then(|()| parent.sync_all());
+                .and_then(|()| directory_synced(Name::directory(parent.as_fd())));
         }
     }
 }
@@ -466,7 +467,7 @@ fn removed(placed: Vec<Placed>) -> Result<(), String> {
                 // not find the file again, which its placing made last.
                 if let Err(error) = unlinkat(directory, &one.name, AtFlags::empty())
                     .map_err(std::io::Error::from)
-                    .and_then(|()| directory.sync_all())
+                    .and_then(|()| directory_synced(Name::directory(directory.as_fd())))
                 {
                     failed.push(format!("{} could not be removed: {}", one.to, said(&error)));
                 }
