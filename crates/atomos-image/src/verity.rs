@@ -146,7 +146,7 @@ impl Verity {
              data-block-size={BLOCK},hash-block-size={BLOCK},data-blocks={},hash-offset={},\
              salt={},fec-offset={},fec-roots={ROOTS}",
             self.root_hash(),
-            atomos_init::verity::HASH,
+            atomos_boot_disk::verity::HASH,
             self.data_blocks,
             self.hash_offset(),
             atomos_hexadecimal::encode(self.salt),
@@ -173,7 +173,7 @@ impl Verity {
 /// that does not say it as a build of atomos does.
 #[must_use]
 pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
-    let root = atomos_init::verity::read(cmdline).ok()??;
+    let root = atomos_boot_disk::verity::read(cmdline).ok()??;
     let (hash, salt) = digests(&root)?;
     let (parity_at, _) = root.parity();
     let hash_blocks = (parity_at / BLOCK as u64).checked_sub(1)?;
@@ -194,14 +194,14 @@ pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
 /// the disks it installs, from the system it started (roadmap M8.29).
 /// Nothing for a line that names no root, or one that does not say it as a
 /// build of atomos does. Both read as PID 1 reads the line it verifies the
-/// root by ([`atomos_init::verity::read`]).
+/// root by ([`atomos_boot_disk::verity::read`]).
 #[must_use]
 pub fn rooted(cmdline: &str) -> Option<([u8; DIGEST], [u8; SALT])> {
-    digests(&atomos_init::verity::read(cmdline).ok()??)
+    digests(&atomos_boot_disk::verity::read(cmdline).ok()??)
 }
 
 /// The root hash and the salt of `root`, as bytes.
-fn digests(root: &atomos_init::verity::Root) -> Option<([u8; DIGEST], [u8; SALT])> {
+fn digests(root: &atomos_boot_disk::verity::Root) -> Option<([u8; DIGEST], [u8; SALT])> {
     let hash = atomos_hexadecimal::decode(root.root_hash()).ok()?;
     let salt = atomos_hexadecimal::decode(root.salt()).ok()?;
     Some((hash, salt))
@@ -396,7 +396,7 @@ fn superblock(salt: &[u8; SALT], uuid: [u8; 16], data_blocks: u64) -> Vec<u8> {
     block.extend_from_slice(&1u32.to_le_bytes());
     block.extend_from_slice(&uuid);
     let mut algorithm = [0u8; 32];
-    let hash = atomos_init::verity::HASH.as_bytes();
+    let hash = atomos_boot_disk::verity::HASH.as_bytes();
     algorithm[..hash.len()].copy_from_slice(hash);
     block.extend_from_slice(&algorithm);
     let size = BLOCK_FIELD.to_le_bytes();

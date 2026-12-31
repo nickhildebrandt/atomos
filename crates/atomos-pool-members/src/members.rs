@@ -141,11 +141,11 @@ mod tests {
     fn the_list_is_on_the_esp_beside_the_machine_s_id() {
         // In the ID's directory, byte for byte as its one spelling has it:
         // the unit that reaches it is let write there only where its place
-        // is spelt as the kernel names the directory (atomos_init::esp::DIRECTORY).
+        // is spelt as the kernel names the directory (atomos_boot_disk::esp::DIRECTORY).
         let beside = format!(
             "{}/{}/members.id",
-            atomos_init::esp::RUNNING_AT,
-            atomos_init::esp::DIRECTORY
+            atomos_boot_disk::esp::RUNNING_AT,
+            atomos_boot_disk::esp::DIRECTORY
         );
         assert_eq!(FILE, beside);
     }
@@ -164,13 +164,13 @@ mod tests {
                 Listed {
                     pool: "data".to_owned(),
                     number: 1,
-                    partition: atomos_init::esp::guid(ONE).expect("a GUID"),
+                    partition: atomos_boot_disk::esp::guid(ONE).expect("a GUID"),
                     transport: Transport::Internal,
                 },
                 Listed {
                     pool: "system".to_owned(),
                     number: 2,
-                    partition: atomos_init::esp::guid(TWO).expect("a GUID"),
+                    partition: atomos_boot_disk::esp::guid(TWO).expect("a GUID"),
                     transport: Transport::External,
                 },
             ]

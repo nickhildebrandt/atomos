@@ -865,7 +865,7 @@ pub(crate) fn outside_setup() -> (String, String) {
 /// conditions for the build's whole length (a path unit's,
 /// [`Watch::conditions`]): `systemd.unit=` and Setup's target, as
 /// `atomos-init` admits them as the kernel's line's last
-/// (`atomos_init::boot::SETUP_PARAMETER`), negated.
+/// (`atomos_boot_disk::boot::SETUP_PARAMETER`), negated.
 pub(crate) const OUTSIDE_SETUP: (&str, &str) = (
     "ConditionKernelCommandLine",
     "!systemd.unit=atomos-setup.target",

@@ -98,7 +98,7 @@ pub(crate) enum Error {
         path: PathBuf,
         /// Why it names none.
         #[source]
-        source: atomos_init::verity::identifier::Error,
+        source: atomos_boot_disk::verity::identifier::Error,
     },
     /// What the running image believes or says of itself, not read.
     #[error(
@@ -125,7 +125,7 @@ pub(crate) enum Error {
         path: PathBuf,
         /// Why.
         #[source]
-        source: atomos_init::slot::Entry,
+        source: atomos_boot_disk::slot::Entry,
     },
 }
 
@@ -162,7 +162,7 @@ impl Origin {
             "the entry systemd-boot says it started",
         )?;
         let entry = variable.text().unwrap_or_default();
-        match atomos_init::slot::version(&variable) {
+        match atomos_boot_disk::slot::version(&variable) {
             Ok(_) => Ok((Self::Installed, entry)),
             Err(_) if entry.eq_ignore_ascii_case(&atomos_image::installer::entry_id(machine)) => {
                 Ok((
@@ -192,7 +192,7 @@ impl Origin {
     /// started the machine.
     fn images(&self, esp: &Path) -> PathBuf {
         esp.join(match self {
-            Self::Installed => atomos_init::esp::BOOT_IMAGES.to_owned(),
+            Self::Installed => atomos_boot_disk::esp::BOOT_IMAGES.to_owned(),
             Self::Medium { machine } => atomos_image::installer::directory(machine),
         })
     }
@@ -335,7 +335,9 @@ fn uki_naming(images: &Path, hash: &str) -> Result<(PathBuf, Vec<u8>, String), E
     let mut found = Vec::new();
     for path in names {
         let uki = read(&path, "a version's UKI")?;
-        let Ok(line) = atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline) else {
+        let Ok(line) =
+            atomos_boot_disk::uki::carried(&uki, atomos_boot_disk::uki::Section::Cmdline)
+        else {
             continue;
         };
         let line = String::from_utf8_lossy(line).into_owned();
@@ -402,12 +404,12 @@ fn loader(esp: &Path, variables: &Variables) -> Result<Vec<u8>, Error> {
 }
 
 /// The device under `root` the device-mapper names as `atomos-init` named
-/// the root it verified ([`atomos_init::verity::NAME`]), its size in bytes,
+/// the root it verified ([`atomos_boot_disk::verity::NAME`]), its size in bytes,
 /// and the root hash it was verified against, hexadecimal as a command line
 /// names it: found by the name the kernel lists beside it, as `atomos-init`
 /// found it, never by a link someone else makes; the root hash by the
 /// identifier the kernel keeps for the device's life
-/// ([`atomos_init::verity::identifier`]), as the updater reads it.
+/// ([`atomos_boot_disk::verity::identifier`]), as the updater reads it.
 ///
 /// # Errors
 ///
@@ -424,13 +426,13 @@ fn verified(root: &Path) -> Result<(PathBuf, u64, String), Error> {
         .flatten()
         .find(|device| {
             std::fs::read_to_string(device.path().join("dm/name"))
-                .is_ok_and(|name| name.trim_end() == atomos_init::verity::NAME)
+                .is_ok_and(|name| name.trim_end() == atomos_boot_disk::verity::NAME)
         })
         .ok_or_else(|| {
             Error::Unsaid(format!(
                 "no device in {} is the device-mapper's {}, the system atomos-init verified",
                 block.display(),
-                atomos_init::verity::NAME
+                atomos_boot_disk::verity::NAME
             ))
         })?;
     let size = device.path().join("size");
@@ -444,7 +446,7 @@ fn verified(root: &Path) -> Result<(PathBuf, u64, String), Error> {
         &identified,
         "the identifier of the system atomos-init verified",
     )?;
-    let root_hash = atomos_init::verity::identifier::read(&String::from_utf8_lossy(&shown))
+    let root_hash = atomos_boot_disk::verity::identifier::read(&String::from_utf8_lossy(&shown))
         .map_err(|source| Error::Unrooted {
             path: identified.clone(),
             source,
@@ -614,13 +616,13 @@ pub(crate) mod tests {
     /// A UKI of `stub` whose command line is `line`, as a build closes one,
     /// its `.osrel` `release`: unsigned.
     fn unsigned(line: &str, release: &str) -> Vec<u8> {
-        let (mut uki, opened) = atomos_image::uki::open(
+        let (mut uki, opened) = atomos_boot_disk::uki::open(
             &stub(),
-            &[atomos_image::uki::Payload {
-                section: atomos_image::uki::Section::OsRelease,
+            &[atomos_boot_disk::uki::Payload {
+                section: atomos_boot_disk::uki::Section::OsRelease,
                 data: release.as_bytes(),
             }],
-            atomos_image::uki::Section::Cmdline,
+            atomos_boot_disk::uki::Section::Cmdline,
             &[],
         )
         .expect("opened");
@@ -824,7 +826,7 @@ pub(crate) mod tests {
     /// hash its identifier names, beside another disk, the UKI that names
     /// it and the boot loader on the ESP, and systemd-boot's variables.
     pub(crate) fn laid(root: &Path) -> Laid {
-        let esp = root.join(atomos_init::esp::RUNNING_AT.trim_start_matches('/'));
+        let esp = root.join(atomos_boot_disk::esp::RUNNING_AT.trim_start_matches('/'));
         let efivars = root.join(atomos_uefi_variables::EFIVARS.trim_start_matches('/'));
         let image = vec![5; 16 * atomos_image::verity::BLOCK];
         let built = atomos_image::verity::write(&image, [9; 32]).expect("whole blocks");
@@ -832,14 +834,14 @@ pub(crate) mod tests {
             &root.join("sys/block/dm-1/dm/uuid"),
             format!(
                 "{}{}\n",
-                atomos_init::verity::identifier::PREFIX,
+                atomos_boot_disk::verity::identifier::PREFIX,
                 built.verity.root_hash()
             )
             .as_bytes(),
         );
         let started = uki(&format!("quiet {}", built.verity.cmdline()));
         made(
-            &esp.join(atomos_init::esp::BOOT_IMAGES)
+            &esp.join(atomos_boot_disk::esp::BOOT_IMAGES)
                 .join("atomos_20261223t0900z.efi"),
             &started,
         );
@@ -998,7 +1000,7 @@ pub(crate) mod tests {
         assert_eq!(
             read.uki().0,
             laid.esp
-                .join(atomos_init::esp::BOOT_IMAGES)
+                .join(atomos_boot_disk::esp::BOOT_IMAGES)
                 .join("atomos_20261223t0900z.efi")
         );
         assert_eq!(read.entry(), "atomos_20261223t0900z-setup.conf");
@@ -1028,7 +1030,8 @@ pub(crate) mod tests {
             atomos_error::said(&started(root, &laid).expect_err("refused"))
         };
         let images = refused(&|_, laid| {
-            std::fs::remove_dir_all(laid.esp.join(atomos_init::esp::BOOT_IMAGES)).expect("gone");
+            std::fs::remove_dir_all(laid.esp.join(atomos_boot_disk::esp::BOOT_IMAGES))
+                .expect("gone");
         });
         assert!(images.contains("where the versions' UKIs are"), "{images}");
         let unheld = refused(&|_, laid| {
@@ -1036,7 +1039,7 @@ pub(crate) mod tests {
             made(
                 &laid
                     .esp
-                    .join(atomos_init::esp::BOOT_IMAGES)
+                    .join(atomos_boot_disk::esp::BOOT_IMAGES)
                     .join("atomos_20261223t0900z.efi"),
                 &uki(&line),
             );
@@ -1101,7 +1104,7 @@ pub(crate) mod tests {
         let line = format!("quiet {}", laid.built.verity.cmdline());
         let at = laid
             .esp
-            .join(atomos_init::esp::BOOT_IMAGES)
+            .join(atomos_boot_disk::esp::BOOT_IMAGES)
             .join("atomos_20261223t0900z.efi");
         let signers = root.join(atomos_image::admission::SIGNERS.trim_start_matches('/'));
         let tried = |uki: &[u8]| {
@@ -1275,7 +1278,7 @@ pub(crate) mod tests {
         // The installed version's UKI taken away by its name: the directory
         // holds the machine's ID beside it.
         std::fs::remove_file(
-            esp.join(atomos_init::esp::BOOT_IMAGES)
+            esp.join(atomos_boot_disk::esp::BOOT_IMAGES)
                 .join("atomos_20261223t0900z.efi"),
         )
         .expect("gone");

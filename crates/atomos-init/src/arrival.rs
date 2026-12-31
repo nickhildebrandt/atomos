@@ -22,9 +22,8 @@
 use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
+use atomos_boot_disk::esp;
 use atomos_syscall::net::netlink::uevent::{Action, Announcement, Heard, Matcher};
-
-use crate::esp;
 
 /// The announcements the kernel keeps on PID 1's socket: every device
 /// added -- whether its modalias is of storage is judged here, as no

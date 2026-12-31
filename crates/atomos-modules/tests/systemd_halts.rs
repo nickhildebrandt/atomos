@@ -282,7 +282,7 @@ fn the_pcr_barrier_is_laid_only_for_a_step_that_uses_the_tpm_stack() {
 /// lays a drop-in over read as systemd reads it -- decision 0065's barrier,
 /// a package's unit, among them; and a breaker, the desktop's every unit
 /// that puts them back laid again without that line, judged the same way.
-/// Oracle: `atomos_init::slot::stops_the_machine`, the trial generator's
+/// Oracle: `atomos_boot_disk::slot::stops_the_machine`, the trial generator's
 /// reading of what stops a machine; systemd.unit(5)'s `OnFailure=`, a list
 /// an empty assignment empties; and whether the machine has a desktop as
 /// the build decides its kernel line's screen words
@@ -476,7 +476,7 @@ fn halting(units: &std::collections::BTreeMap<String, String>) -> Vec<(String, V
             .map(String::as_str)
             .collect::<Vec<_>>()
             .join("\n");
-        if !atomos_init::slot::stops_the_machine(&read) {
+        if !atomos_boot_disk::slot::stops_the_machine(&read) {
             continue;
         }
         let mut started: Vec<String> = Vec::new();

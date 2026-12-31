@@ -62,6 +62,11 @@ atomos-archive-methods = { workspace = true }
 # A program's start lines read by its command line's tree, and its answers
 # to `--help` and `--version` held to it (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # The D-Bus bus of a test's own: atomos's own broker, the one the images
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
@@ -124,12 +129,10 @@ atomos-hexadecimal = { workspace = true }
 # atomos (decision 0336): what a test's server is held to is what the
 # product's are.
 atomos-http = { workspace = true }
-# The image the acceptance tests boot: its initramfs, squashfs, verity
-# and UKI, as the build writes them; and the UKIs an ESP's tests lay, made
-# by its one writer of a UKI's sections, of which systemd-boot makes an
-# entry (`uki`, roadmap M9.84); and a test's `.pcrsig` written by the
-# build's one writer of it. §5 permits this edge: atomos-testkit holds the
-# harness, so it may depend on the crates it boots.
+# A test's `.pcrsig` written by the build's one writer of it, and the
+# entries systemd-boot makes of the UKIs an ESP's tests lay
+# (`boot_entries`, roadmap M9.84). §5 permits this edge: atomos-testkit
+# holds the harness, so it may depend on the crates it boots.
 atomos-image = { workspace = true }
 # The words a test image's command line ends in -- the kernel's log let
 # through unlimited among them, which a harness's own line names

@@ -10,14 +10,44 @@
 //! which is somebody else's implementation of reading one (§7), and to
 //! `sfdisk`, which writes one too: Debian's, pinned (decision 0077).
 
-mod common;
-
 use std::io::Write as _;
 
-use atomos_image::gpt::{self, Error, Guid, Kind, Partition, Table};
-use atomos_image::sector::Size;
+use atomos_boot_disk::gpt::{self, Error, Guid, Kind, Partition, Table};
+use atomos_boot_disk::sector::Size;
 
-use common::{guid, resealed, u32_at, u64_at};
+/// An identifier a caller would have derived, ending in `last`. Written out
+/// so that the bytes of a table are a function of the test and nothing else.
+fn guid(last: u8) -> Guid {
+    let mut bytes = [0x11; 16];
+    bytes[15] = last;
+    Guid::from_bytes(bytes)
+}
+
+/// `front`, the front of a disk of `sector`-byte sectors, changed by
+/// `change` and sealed again: the entry array's CRC32 and then the header's
+/// taken anew, as a tool that writes such a table would. What reaches the
+/// checks behind the checksums.
+fn resealed(front: &[u8], sector: Size, change: impl FnOnce(&mut [u8])) -> Vec<u8> {
+    let one = usize::try_from(sector.bytes()).expect("a sector");
+    let mut changed = front.to_vec();
+    change(&mut changed);
+    let entries = atomos_checksum::IEEE.checksum(&changed[2 * one..gpt::front_bytes(sector)]);
+    changed[one + 88..one + 92].copy_from_slice(&entries.to_le_bytes());
+    changed[one + 16..one + 20].fill(0);
+    let header = atomos_checksum::IEEE.checksum(&changed[one..one + 92]);
+    changed[one + 16..one + 20].copy_from_slice(&header.to_le_bytes());
+    changed
+}
+
+/// The little-endian `u32` at `at`.
+fn u32_at(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
+}
+
+/// The little-endian `u64` at `at`.
+fn u64_at(bytes: &[u8], at: usize) -> u64 {
+    u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
+}
 
 /// A disk of sixty-four mebibytes, which is more than a table needs and less
 /// than a test should write.
@@ -1406,5 +1436,109 @@ fn sfdisk_reads_a_table_of_4096_byte_sectors_as_it_was_written() {
         !String::from_utf8_lossy(&misread.stdout).contains("first-lba: 6"),
         "{}",
         said(&misread)
+    );
+}
+
+/// Verifies: REQ-BOOT-164. The one checked reader of a table, as the image
+/// reader takes it: its header by [`gpt::header`], the entries it says by
+/// [`gpt::Header::partitions`], of whatever count and size the header
+/// says -- the partitions [`gpt::read`] finds in the usual table, each by
+/// its entry's place in an array of entries the size the header says; an
+/// array of another length than the header's, or whose checksum fails,
+/// refused as one; entries shorter than an entry's 128 bytes refused as
+/// unusual. Technique: example-based, the header's count and size changed
+/// and sealed again over the same bytes. Oracle: the UEFI Specification
+/// 2.10, 5.3.2 and 5.3.3 -- the array is the header's count times its
+/// size, an entry at least 128 bytes, its name the 72 bytes from byte 56.
+#[test]
+fn the_header_says_the_entries_and_the_one_reader_reads_them_at_any_size() {
+    let front = gpt::write(&two()).expect("a table").front;
+    let array = &front[1024..gpt::front_bytes(Size::Bytes512)];
+    let header = gpt::header(&front[512..]).expect("the header");
+    assert_eq!(
+        (header.at, header.entries_at, header.count, header.size),
+        (1, 2, 128, 128)
+    );
+    assert_eq!(header.array_length(), 128 * 128);
+    let found = gpt::read(&front, Size::Bytes512).expect("the table");
+    assert_eq!(
+        header.partitions(array).expect("its partitions"),
+        found.held()
+    );
+
+    // Another length than the header's, and one byte changed: neither is
+    // the array the header was sealed over.
+    let entry_array = Err(gpt::Malformed::Checksum {
+        what: "entry array",
+    });
+    assert_eq!(header.partitions(&array[..array.len() - 128]), entry_array);
+    let mut changed = array.to_vec();
+    changed[56] ^= 0x01;
+    assert_eq!(header.partitions(&changed), entry_array);
+
+    // The same bytes as 64 entries of 256: the first partition is entry 1
+    // still, the second -- the array's second 128 bytes -- inside it, so
+    // that only the first is read, by its entry's place.
+    let counted = |count: u32, size: u32| {
+        let front = resealed(&front, Size::Bytes512, |front| {
+            front[512 + 80..512 + 84].copy_from_slice(&count.to_le_bytes());
+            front[512 + 84..512 + 88].copy_from_slice(&size.to_le_bytes());
+        });
+        gpt::header(&front[512..]).expect("the header sealed again")
+    };
+    let wider = counted(64, 256)
+        .partitions(array)
+        .expect("entries of 256 bytes");
+    assert_eq!(wider, found.held()[..1]);
+    assert_eq!(
+        counted(256, 64).partitions(array),
+        Err(gpt::Malformed::Unusual {
+            why: "entries shorter than the 128 bytes an entry is",
+        })
+    );
+    assert_eq!(
+        gpt::header(&front[512..600]),
+        Err(gpt::Malformed::Unpartitioned)
+    );
+}
+
+/// Verifies: REQ-BOOT-164. A header that says it is longer than 92 bytes
+/// is refused, sealed over all it says or over the 92 read: the one
+/// checked reader -- the image reader's, since this change -- reads the 92
+/// bytes every tool atomos reads a table of writes, and no other.
+/// Technique: example-based, the written header's size changed to 96 and
+/// 512 and its checksum taken anew over that many bytes, as UEFI says it is
+/// taken, and to 96 with its checksum over 92, which the size alone
+/// refuses. Oracle: the UEFI
+/// Specification 2.10, 5.3.2 -- `HeaderSize` is at least 92 and at most
+/// the block's size, the header's CRC32 over `HeaderSize` bytes; the kernel's
+/// `block/partitions/efi.c` reads such a header, atomos refuses it.
+#[test]
+fn a_header_longer_than_92_bytes_is_refused_though_sealed_over_its_length() {
+    let front = gpt::write(&two()).expect("a table").front;
+    assert!(gpt::header(&front[512..]).is_ok(), "the header as written");
+    for size in [96u32, 512] {
+        let mut longer = front.clone();
+        longer[512 + 12..512 + 16].copy_from_slice(&size.to_le_bytes());
+        longer[512 + 16..512 + 20].fill(0);
+        let length = usize::try_from(size).expect("a length");
+        let crc = atomos_checksum::IEEE.checksum(&longer[512..512 + length]);
+        longer[512 + 16..512 + 20].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(
+            gpt::header(&longer[512..]),
+            Err(gpt::Malformed::Checksum { what: "header" }),
+            "{size}"
+        );
+    }
+    // The size alone refuses it: 96 said, the checksum over the 92 read.
+    let mut longer = front.clone();
+    longer[512 + 12..512 + 16].copy_from_slice(&96u32.to_le_bytes());
+    longer[512 + 16..512 + 20].fill(0);
+    let crc = atomos_checksum::IEEE.checksum(&longer[512..512 + 92]);
+    longer[512 + 16..512 + 20].copy_from_slice(&crc.to_le_bytes());
+    assert_eq!(
+        gpt::header(&longer[512..]),
+        Err(gpt::Malformed::Checksum { what: "header" }),
+        "96 sealed over 92"
     );
 }

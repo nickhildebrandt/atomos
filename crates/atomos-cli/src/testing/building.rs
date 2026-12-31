@@ -29,7 +29,7 @@ use crate::program::{Wanted, Where};
 /// presents a disk unless it is told otherwise (decision 0133). A disk
 /// image handed to a test is presented in the sectors its table is laid out
 /// in ([`laid_in`]).
-pub(super) const SECTOR: atomos_image::sector::Size = atomos_image::sector::Size::Bytes512;
+pub(super) const SECTOR: atomos_boot_disk::sector::Size = atomos_boot_disk::sector::Size::Bytes512;
 
 /// The prober as a test starts it ([`prober`]): a machine of its own keys,
 /// started as any machine of a project is.
@@ -705,7 +705,7 @@ pub(super) fn around(
         std::fs::File::create(&path).with_context(|| format!("creating {}", path.display()))?;
     let beside: Vec<atomos_fat::write::File<'_>> = (!listed.is_empty())
         .then_some(atomos_fat::write::File {
-            path: disk::MEMBERS_FILE,
+            path: atomos_boot_disk::disk::MEMBERS_FILE,
             contents: listed,
         })
         .into_iter()
@@ -732,7 +732,7 @@ pub(super) fn around(
 /// # Errors
 ///
 /// An image that is no disk with a partition table this reads.
-pub(super) fn laid_in(image: &Path) -> Result<atomos_image::sector::Size, Error> {
+pub(super) fn laid_in(image: &Path) -> Result<atomos_boot_disk::sector::Size, Error> {
     atomos_image::read::sector(image)
         .with_context(|| format!("reading the sectors {} is laid out in", image.display()))
 }
@@ -1136,7 +1136,7 @@ pub(super) mod tests {
         // A virtual machine's pools, partitions of its own disk as the
         // installer lays them (decision 0141): each after the slots, by its
         // name and GUID, of its size -- the disk the larger for them.
-        let guid = atomos_image::gpt::Guid::from_bytes([9; 16]);
+        let guid = atomos_boot_disk::gpt::Guid::from_bytes([9; 16]);
         let data = [atomos_image::disk::Data {
             name: "data:1".to_owned(),
             bytes: 24 << 30,
@@ -1211,7 +1211,7 @@ pub(super) mod tests {
         )
         .expect("written");
         let beside = [atomos_fat::write::File {
-            path: atomos_image::disk::MEMBERS_FILE,
+            path: atomos_boot_disk::disk::MEMBERS_FILE,
             contents: listed.as_bytes(),
         }];
         let installed = temporary.path().join("installed.raw");
@@ -1259,7 +1259,7 @@ pub(super) mod tests {
         // and its system entry with all three tries to count.
         let version = atomos_image::entries::Version::new("20261215t0900z").expect("a version");
         let (uki_at, entry) = (
-            atomos_image::disk::boot_image(version.as_str()),
+            atomos_boot_disk::disk::boot_image(version.as_str()),
             atomos_image::entries::installed(version, atomos_image::entries::Kind::System),
         );
         let updated = [
@@ -1275,9 +1275,9 @@ pub(super) mod tests {
         let disk = temporary.path().join("prober.qcow2");
         atomos_image::disk::write(
             &atomos_image::disk::Layout {
-                sector: atomos_image::sector::Size::Bytes512,
-                guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
-                esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
+                sector: atomos_boot_disk::sector::Size::Bytes512,
+                guid: atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
+                esp: atomos_boot_disk::gpt::Guid::from_bytes([2; 16]),
                 uki: &built,
                 beside: &updated,
                 system: Some(a_system(&image, &written)),
@@ -2716,7 +2716,7 @@ pub(super) mod tests {
     /// A UKI as a build lays one out, of a stub at its least: each section
     /// the fitting of a test image carries over, and an initrd last.
     fn a_uki_to_fit() -> Vec<u8> {
-        use atomos_image::uki::{Payload, Section, open};
+        use atomos_boot_disk::uki::{Payload, Section, open};
         let payloads: Vec<Payload<'_>> = [
             (Section::OsRelease, &b"ID=atomos\n"[..]),
             (Section::Cmdline, b"quiet"),

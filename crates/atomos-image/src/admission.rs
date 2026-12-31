@@ -30,10 +30,10 @@
 
 use std::path::Path;
 
+use atomos_boot_disk::uki::{self, Section};
 use atomos_syscall_process::bounded;
 
 use crate::signed_data::{self, Unvouched, Vouching};
-use crate::uki::{self, Section};
 
 /// Where an image keeps the certificates of the keys its project signs its
 /// UKIs with, in PEM, one or more (Q-323): in `/usr`, which dm-verity
@@ -194,7 +194,7 @@ pub fn admitted(uki: &[u8], signers: &Vouching) -> Result<Admitted, Refusal> {
     let version = uki::carried(uki, Section::OsRelease)
         .ok()
         .and_then(|release| std::str::from_utf8(release).ok())
-        .and_then(|release| atomos_init::slot::field(release, atomos_init::slot::VERSION))
+        .and_then(|release| atomos_boot_disk::slot::field(release, atomos_boot_disk::slot::VERSION))
         .filter(|version| atomos_update_interface::is_version(version))
         .ok_or(Refusal::Unversioned)?;
     Ok(Admitted {

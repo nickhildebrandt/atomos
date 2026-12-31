@@ -22,7 +22,7 @@ fn exercise(data: &[u8]) {
         );
         let _ = option.to_string();
         let _ = option.names(
-            atomos_image::gpt::Guid::from_bytes([0; 16]),
+            atomos_boot_disk::gpt::Guid::from_bytes([0; 16]),
             atomos_image::load_option::LOADER,
         );
     }

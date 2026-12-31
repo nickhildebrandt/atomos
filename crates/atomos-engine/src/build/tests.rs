@@ -1536,7 +1536,7 @@ fn every_image_carries_atomos_init_in_its_root_root_s_alone_to_run() {
     // the words the declared consoles run it with, and the units of the
     // two modes they are laid over.
     let path = atomos_programs::INIT.path;
-    assert_eq!(path, atomos_init::boot::IN_THE_ROOT);
+    assert_eq!(path, atomos_boot_disk::boot::IN_THE_ROOT);
     for mode in atomos_init::emergency::Mode::ALL {
         let runs = match mode {
             atomos_init::emergency::Mode::Emergency => atomos_config::expectations::EMERGENCY_RUNS,
@@ -1546,17 +1546,17 @@ fn every_image_carries_atomos_init_in_its_root_root_s_alone_to_run() {
     }
     assert_eq!(
         atomos_config::schema::desktop::RESCUE_UNITS,
-        atomos_init::slot::RESCUE_UNITS
+        atomos_boot_disk::slot::RESCUE_UNITS
     );
     // And the desktop's: the word that puts the consoles back on the
     // screen, and its unit.
     assert_eq!(
         atomos_config::schema::desktop::CONSOLES_WORD,
-        atomos_init::boot::CONSOLES_ONTO_THE_SCREEN
+        atomos_boot_disk::boot::CONSOLES_ONTO_THE_SCREEN
     );
     assert_eq!(
         atomos_config::schema::desktop::CONSOLES_UNIT,
-        atomos_init::boot::CONSOLES_UNIT
+        atomos_boot_disk::boot::CONSOLES_UNIT
     );
     let init = crate::desktop::tests::program();
     let mut rootfs = Rootfs::new();
