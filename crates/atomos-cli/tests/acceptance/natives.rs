@@ -49,7 +49,8 @@ const PROBES: [&str; 6] = [
 /// atomos's own kernel builds `gpio-sim` for tests (roadmap M24.16). Then
 /// each probe started again, once its file is there, and
 /// what it said read from the journal written after it, its exit and its
-/// reason, a line each.
+/// reason, a line each; and how often its manager started it again by
+/// itself since, which a start by hand counts from nought.
 const PROBED: &str = "set -e
 modprobe snd-aloop
 udevadm settle
@@ -71,6 +72,7 @@ for probe in chip-owned chip-unowned chip-unallowed listener player player-out; 
   done
   said=$(journalctl -q -u $unit --after-cursor=\"$cursor\" -o cat | grep -m 1 'failed to open' || true)
   echo \"probe $probe $(systemctl show -p ExecMainStatus --value $unit) ${said:-opened}\"
+  echo \"restarted $probe $(systemctl show -p NRestarts --value $unit)\"
 done";
 
 /// What root asks as `keeper`, in its unit's own view of the files -- its
@@ -122,13 +124,23 @@ fn probed<'a>(said: &'a str, probe: &str) -> &'a str {
 /// Where any of that is not so, naming what was found.
 pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path) {
     let (machine, port, root, said) = started_on_its_pool_as(at, None, Some(&POOLED_SERVING));
+    // The probes alone, by name: none runs, and each is started again by
+    // its manager as it fails at the boot, its file not yet there -- which
+    // the steady run asked of each below, once the file is, makes good.
     let running: Vec<(String, &str)> = PROBES
         .iter()
-        .map(|probe| {
-            (
-                format!("services:running/{probe}"),
-                "a probe that runs once against a file the test makes after the boot",
-            )
+        .flat_map(|probe| {
+            [
+                (
+                    format!("services:running/{probe}"),
+                    "a probe that runs once against a file the test makes after the boot",
+                ),
+                (
+                    format!("services:steady/{probe}"),
+                    "a probe that fails at the boot, its file not yet there, and is started \
+                     again by its manager until the start limit",
+                ),
+            ]
         })
         .collect();
     let not_running: Vec<(&str, &str)> = running
@@ -165,6 +177,17 @@ pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path)
     // `audio` plays, and does not listen.
     refused("player", "Permission denied");
     assert_eq!(probed(&probes, "player-out"), "0 opened", "{probes}");
+    // Steady, once its file is there: a probe that opens it ends well and
+    // is never started again by its manager; one a lock refuses is, by its
+    // unit's restart rule, as it fails.
+    for probe in ["listener", "player-out"] {
+        assert!(
+            probes
+                .lines()
+                .any(|line| line == format!("restarted {probe} 0")),
+            "{probe} was started again by its manager:\n{probes}"
+        );
+    }
 
     // Requirement M3.22: a service writes nothing but its runtime
     // directory and what it keeps -- and the memory its sandbox gives it
