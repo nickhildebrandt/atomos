@@ -690,7 +690,11 @@ mod tests {
     /// the list.
     #[test]
     fn each_test_the_stage_runs_by_its_name_is_an_ignored_measurement_that_names_it() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        // The repository's root as Git says it, the one way both rules allow:
+        // no literal that climbs to it (M0.27), none into another crate's
+        // tests/ (C-DATA-1).
+        let root = crate::repository::root(Path::new(env!("CARGO_MANIFEST_DIR")))
+            .expect("the repository's root");
         let mut directories = BTreeSet::new();
         for row in NAMED {
             let file = Path::new(row.file);
