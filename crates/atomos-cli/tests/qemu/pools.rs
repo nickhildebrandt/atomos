@@ -65,6 +65,7 @@ use crate::acceptance::pooled::{
 };
 use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
 use crate::acceptance::pooled_states::{
+    a_disk_that_fails_its_writes_never_takes_its_machine_down,
     a_full_pool_takes_writes_again_by_the_command_its_warning_names,
     data_pool_failing_writes_measured, dev_zfs_narrowed_measured,
     everybody_granted_snapshot_and_send, nobody_opens_zfs_s_device, pool_states_measured,
@@ -497,11 +498,26 @@ fn a_pool_full_of_what_snapshots_hold_takes_writes_again_by_the_command_its_warn
 }
 
 #[test]
+fn a_disk_of_a_pool_that_fails_its_writes_never_takes_its_machine_down() {
+    // Q-499, roadmap M19.71 (the coordinator's ruling 1 (a) of
+    // 2026-12-29; writefaultbound's review, decision 1): a pool of data
+    // whose disk fails every write, then one write in three, then at bad
+    // sectors outside its labels (online, never degraded or suspended, the
+    // probe passing, one block written again at one place), four
+    // minutes each, from outside the machine: its memory never below a
+    // quarter, no out-of-memory kill, no new boot, and the kernel's
+    // unreclaimable memory back once the disk is whole.
+    a_disk_that_fails_its_writes_never_takes_its_machine_down(&workspace());
+}
+
+#[test]
 #[ignore = "a measurement: run it with --ignored when what a pool of data whose every write fails does to its machine is asked again (measurement 0529)"]
 fn what_a_pool_of_data_whose_writes_fail_does_to_its_machine_is_measured() {
     // Measurement 0529, the coordinator's ruling 1 of 2026-12-29: a pool
-    // of data on a disk of its own, every write to it failed, and what
-    // holds the machine's memory sampled every five seconds.
+    // of data on a disk of its own, every write to it failed from outside
+    // the machine, then about one in three, then at bad sectors outside its
+    // labels, what holds the machine's memory
+    // sampled every five seconds and what the kernel keeps pinned.
     data_pool_failing_writes_measured(&workspace());
 }
 
