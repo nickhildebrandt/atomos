@@ -4874,7 +4874,9 @@ inherited from the workspace, each by the crate it is:
   watch of every upstream is to read (02-watchall). A
   leaf, so that both may link it and the driver still links nothing of
   the product; severe is no word of its own, but the finding's predicate
-  it asks (`Finding::urgent`).
+  it asks, with the source of each rating (`Finding::severe_by`); only a
+  rating by a source other than the releasing project opens the fast
+  lane.
 - `atomos-tsv` depends on nothing of this project: the one reader of
   tab-separated values (roadmap M0.296) -- a table's form, the columns its
   reader declares once, every row read and written by it, and the

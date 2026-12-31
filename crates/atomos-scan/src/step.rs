@@ -689,6 +689,7 @@ mod tests {
                 vector: String::new(),
                 score,
                 source: "nvd.nist.gov".to_owned(),
+                primary: true,
             });
             digest(scored)
         };

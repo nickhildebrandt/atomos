@@ -33,6 +33,7 @@
 //! A + 7 whatever came after 1.99.1. A pin made on a release's own day is
 //! current that day.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::path::Path;
 
@@ -203,6 +204,7 @@ pub fn currency(pin: &Version, releases: &[Stable], today: Date) -> Result<Strin
         depth: Depth::TWO,
         odd_minors: false,
         ceiling: None,
+        authorities: BTreeSet::new(),
     };
     let release = Release {
         version: oldest.version.clone(),

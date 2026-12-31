@@ -265,6 +265,7 @@ mod tests {
             vector: String::new(),
             score: 93,
             source: "nvd.nist.gov".to_owned(),
+            primary: true,
         });
         assert_eq!(
             levelled(&scored, HOUSEHOLD),

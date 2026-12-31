@@ -1671,3 +1671,50 @@ fn the_guard_of_repeatable_steps_runs_the_effect_stage_here_and_judges_nothing_i
         "each run's directory taken away, and nothing of the hold on the place left"
     );
 }
+
+/// Verifies: REQ-DEP-271. Technique: scenario -- an item the upstream
+/// watch does not keep said read, then one it keeps. Oracle: the
+/// coordinator's ruling of 2026-12-30 20:55 on the review of fastlane,
+/// finding 2 (a) -- an urgent item is said read by a person, the day kept
+/// in the watch's own state, and a key no item is of fails, named.
+#[test]
+fn an_item_of_the_upstream_watch_is_said_read_in_its_state() {
+    let home = Home::new();
+    let arguments = ["schedule", "read-item", "Cargo.lock", "syn", "2.0.1"];
+    let said = home.run(&arguments, &[], &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all
+            .contains("the upstream watch keeps no item of Cargo.lock syn 2.0.1"),
+        "{}",
+        said.all
+    );
+    let items = home.path("home/.local/state/atomos-watch/items.tsv");
+    std::fs::create_dir_all(items.parent().expect("a directory")).expect("made");
+    std::fs::write(
+        &items,
+        "2099-01-10\t2099-01-10\t2099-01-12\t2099-01-12\turgent\topened\t-\tCargo.lock\tsyn\t\
+         2.0.1\t\"w\"\n",
+    )
+    .expect("written");
+    let said = home.run(&arguments, &[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains("Cargo.lock syn 2.0.1: said read on "),
+        "{}",
+        said.all
+    );
+    let day = said
+        .all
+        .split("said read on ")
+        .nth(1)
+        .expect("a day")
+        .trim();
+    let kept = std::fs::read_to_string(&items).expect("read");
+    assert!(
+        kept.contains(&format!(
+            "\turgent\topened\t{day}\tCargo.lock\tsyn\t2.0.1\t\"w\"\n"
+        )),
+        "{kept}"
+    );
+}

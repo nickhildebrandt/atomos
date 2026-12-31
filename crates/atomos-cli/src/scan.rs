@@ -944,6 +944,7 @@ mod tests {
             fixed: fixed.map(str::to_owned),
             rating: Rating::High,
             cvss: None,
+            nvd: None,
             exploited: None,
             epss: None,
             debian: None,

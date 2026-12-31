@@ -27,7 +27,8 @@ there is nothing to do yet but wait for the day the note names. That
 holds of a newer milestone's first release too: the intake holds it a
 week as every release (the coordinator's ruling of 2026-12-28, point 1).
 A release due at once -- a vulnerability of the browser's package is
-urgent -- or a week passed, is a warning,
+urgent, rated so by a source other than its maker -- or a week passed, is
+a warning,
 [`browser-behind`](browser-behind.md).
 
 ## What to do

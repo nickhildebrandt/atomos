@@ -16,9 +16,12 @@
 //! generated crate by its tags; and each crate of crates.io that
 //! `Cargo.lock` or `fuzz/Cargo.lock` pins ([`dependencies`]). When each is
 //! due is the intake's rule ([`atomos_intake::rule::due`]): a release taken
-//! a week after it came out, at once where a line it changes speaks of
-//! security; its deadline [`items::ROUTINE_DAYS`] or [`items::URGENT_DAYS`]
-//! after that.
+//! a week after it came out -- where a line it changes speaks of security
+//! too, for that is the project's own word, which opens no fast lane (rule
+//! 2 as amended 2026-12-30): such an item is urgent, opened and said the
+//! day it is first found. Its deadline is [`items::ROUTINE_DAYS`], or
+//! [`items::URGENT_DAYS`] where urgent, after the later of its due day and
+//! the day first found.
 //!
 //! The items and the day each source was last read are kept in the job's
 //! state, `~/.local/state/atomos-watch/` ([`items`]); each change of an item
@@ -127,6 +130,9 @@ pub enum Error {
     /// The network could not be prepared.
     #[error(transparent)]
     Unprepared(#[from] upstreams::Unread),
+    /// A person said an item read that the watch does not keep.
+    #[error(transparent)]
+    NoItem(#[from] items::NoItem),
 }
 
 /// What a run said: the changes of the items, a line each, and what it
@@ -442,6 +448,29 @@ fn write(path: &Path, text: &str) -> Result<(), Error> {
         path: path.to_owned(),
         source,
     })
+}
+
+/// The item of `key` the watch keeps in `state` said read by a person on
+/// `today` -- the day first said so kept -- and written back: the item as
+/// it is after it. An urgent item read is never said unread past its day
+/// to be read ([`items::READ_DAYS`]).
+///
+/// # Errors
+///
+/// [`Error`]: the items file could not be read, is out of its form, keeps
+/// no item of `key`, or could not be written.
+pub fn read_item(state: &Path, key: &Key, today: Date) -> Result<items::Item, Error> {
+    let items_path = state.join(ITEMS);
+    let text = read_if_there(state, ITEMS)?.unwrap_or_default();
+    let mut kept = items::read(&text).map_err(|error| Error::Kept {
+        path: items_path.clone(),
+        error,
+    })?;
+    let item = items::marked_read(&mut kept, key, today)?;
+    let mut ordered: Vec<items::Item> = kept.into_values().collect();
+    ordered.sort_by(|one, other| (one.deadline, &one.key).cmp(&(other.deadline, &other.key)));
+    write(&items_path, &items::written(&ordered))?;
+    Ok(item)
 }
 
 /// The watch run as the scheduled job runs it: over the checkout at
@@ -800,6 +829,65 @@ mod tests {
         assert!(items.contains("\tCargo.lock\tdep\t0.2.0\t"), "{items}");
     }
 
+    /// Verifies: REQ-DEP-271, REQ-DEP-275.
+    /// Technique: scenario -- an urgent item the watch opened, said read by
+    /// a person through the state, then unread past its two days by a later
+    /// run says nothing of reading; a key no item is of, an items file out
+    /// of its form and a state with no items file are refused. Oracle: the
+    /// coordinator's ruling of 2026-12-30 20:55 on the review of fastlane,
+    /// finding 2 (a).
+    #[test]
+    fn a_person_says_an_item_read_through_the_state() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        let state = directory.path().join("state");
+        std::fs::create_dir_all(&state).expect("made");
+        checkout(&root);
+        written(
+            &root,
+            &[("Cargo.lock", &lock(&[("listed-nowhere", "1.0.0")]))],
+        );
+        watch(&root, &state, &Stand, TODAY).expect("ran");
+        let key = super::Key::new(
+            "Cargo.lock",
+            "listed-nowhere",
+            super::dependencies::UNLISTED,
+        );
+        let item = super::read_item(&state, &key, TODAY).expect("an item");
+        assert_eq!((item.urgency, item.read), (Urgency::Urgent, Some(TODAY)));
+        let items = std::fs::read_to_string(state.join(ITEMS)).expect("read");
+        assert!(
+            items.contains(&format!("\topened\t{TODAY}\tCargo.lock\tlisted-nowhere\t")),
+            "{items}"
+        );
+        let later = TODAY.checked_add(jiff::Span::new().days(5)).expect("a day");
+        let report = watch(&root, &state, &Stand, later).expect("ran");
+        assert!(
+            report
+                .said
+                .iter()
+                .all(|said| said.change != super::items::Change::ReadOverdue),
+            "{:?}",
+            report.said
+        );
+        let other = super::Key::new("Cargo.lock", "listed-nowhere", "9.9.9");
+        assert!(matches!(
+            super::read_item(&state, &other, TODAY),
+            Err(Error::NoItem(super::items::NoItem(refused))) if refused == other
+        ));
+        std::fs::write(state.join(ITEMS), "not an item\n").expect("written");
+        assert!(matches!(
+            super::read_item(&state, &key, TODAY),
+            Err(Error::Kept { .. })
+        ));
+        let empty = directory.path().join("empty");
+        std::fs::create_dir_all(&empty).expect("made");
+        assert!(matches!(
+            super::read_item(&empty, &key, TODAY),
+            Err(Error::NoItem(_))
+        ));
+    }
+
     /// Verifies: REQ-DEP-274.
     /// Technique: partition -- each record a run cannot read is an error,
     /// never a verdict: a lock gone, a lock that is none, a manifest whose
@@ -910,5 +998,119 @@ mod tests {
             run(&root, &directory.path().join("plain"), TODAY),
             Err(Error::Unprepared(_))
         ));
+    }
+
+    /// Verifies: REQ-DEP-269, REQ-DEP-274. Technique: scenario -- the
+    /// upstream watch's job as its definition, its units and the table say
+    /// it; run over a checkout that follows nothing, it reads nothing and
+    /// passes; a run without a home has no state; a report with a source
+    /// not read fails, one without passes. Oracle: specification (decision
+    /// 0125 section 6, decision 0147: never a silent pass on a source not
+    /// read).
+    #[test]
+    fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read() {
+        let job = &crate::schedule::UPSTREAM_WATCH;
+        assert_eq!(job.command(), "cargo xtask schedule run upstream-watch");
+        // Run as the job runs, with no home to keep its state beneath.
+        assert!(matches!(
+            crate::schedule::run(
+                job,
+                &crate::snapshot::adopted::Given::Recorded,
+                &crate::snapshot::Places::default(),
+                &atomos_output::Output::kept(false).0
+            ),
+            Err(crate::schedule::Failed::Homeless)
+        ));
+        assert_eq!(
+            crate::schedule::read(&["run".to_owned(), job.name.to_owned()]),
+            Ok(crate::schedule::Command::Run(
+                job,
+                crate::snapshot::adopted::Given::Recorded
+            ))
+        );
+        assert_eq!(
+            crate::schedule::read(&["check".to_owned(), job.name.to_owned()]),
+            Err(crate::schedule::Misused::NoSnapshot(job.name.to_owned()))
+        );
+        assert_eq!(job.place, crate::schedule::Place::RouterVm);
+        assert!(crate::schedule::table().contains(
+            "| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream"
+        ));
+        let service = include_str!("../../../../ci/jobs/atomos-upstream-watch.service");
+        let timer = include_str!("../../../../ci/jobs/atomos-upstream-watch.timer");
+        assert!(
+            service.contains(&format!("\nExecStart=%h/.cargo/bin/{}\n", job.command())),
+            "{service}"
+        );
+        assert!(
+            service.contains("\nWorkingDirectory=%h/atomos-develop/atomos\n"),
+            "{service}"
+        );
+        let calendar = job.schedule.calendar().expect("a job of times");
+        assert!(
+            timer.contains(&format!("\nOnCalendar={calendar}\n")),
+            "{timer}"
+        );
+        let (output, _kept) = atomos_output::Output::kept(false);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        std::fs::create_dir_all(root.join("crates")).expect("made");
+        std::fs::create_dir_all(root.join("fuzz")).expect("made");
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::write(root.join("ci/generated.tsv"), "").expect("written");
+        for lock in ["Cargo.lock", "fuzz/Cargo.lock"] {
+            std::fs::write(root.join(lock), "version = 4\n").expect("written");
+        }
+        assert!(matches!(
+            crate::schedule::watched(&root, None, &output),
+            Err(crate::schedule::Failed::Homeless)
+        ));
+        let home = directory.path().join("home");
+        crate::schedule::watched(&root, Some(&home), &output)
+            .expect("nothing to read, nothing unread");
+        assert!(home.join(super::STATE).join(super::ITEMS).exists());
+        assert!(matches!(
+            crate::schedule::watched(&directory.path().join("none"), Some(&home), &output),
+            Err(crate::schedule::Failed::Unwatched(_))
+        ));
+        let unread = super::Report {
+            said: Vec::new(),
+            readings: vec![super::items::Reading::Unread {
+                source: "crates.io lib".to_owned(),
+                why: "lib could not be read: timed out".to_owned(),
+                last: None,
+            }],
+            open: 0,
+        };
+        assert!(matches!(
+            crate::schedule::told(&unread, &output),
+            Err(crate::schedule::Failed::SourcesUnread { count: 1 })
+        ));
+        // An item said read by a person: through the state the run keeps,
+        // and refused without a home or an item of the key.
+        let key = super::items::Key::new("Cargo.lock", "syn", "2.0.1");
+        let day = jiff::civil::date(2099, 1, 10);
+        assert!(matches!(
+            crate::schedule::read_item(None, &key, day, &output),
+            Err(crate::schedule::Failed::Homeless)
+        ));
+        assert!(matches!(
+            crate::schedule::read_item(Some(&home), &key, day, &output),
+            Err(crate::schedule::Failed::Unwatched(super::Error::NoItem(_)))
+        ));
+        std::fs::write(
+            home.join(super::STATE).join(super::ITEMS),
+            "2099-01-10\t2099-01-10\t2099-01-12\t2099-01-12\turgent\topened\t-\tCargo.lock\tsyn\t2.0.1\t\"w\"\n",
+        )
+        .expect("written");
+        let (output, kept) = atomos_output::Output::kept(false);
+        crate::schedule::read_item(Some(&home), &key, day, &output).expect("said read");
+        drop(output);
+        assert!(
+            kept.answered()
+                .contains("Cargo.lock syn 2.0.1: said read on 2099-01-10"),
+            "{}",
+            kept.answered()
+        );
     }
 }

@@ -12,7 +12,10 @@ by the owner (2026-12-27 09:45, D-20261227-0946; point 2, the runtime); amended
 builds it, fdisk included); amended 2026-12-30 by the coordinator's brief
 fixedsortkey (point 11: the boot menu's one sort key, M9.105) and
 2026-12-30 by 0451 (the owner, D-20261229-2247; point 7: SELinux, not
-AppArmor, in the kernel once it enforces); accepted
+AppArmor, in the kernel once it enforces); amended 2026-12-30 under the
+owner's D-20261230-0003 (block fastlane, the study intakecare's finding
+10; point 9: a fix taken at once only where a source other than the
+project rates it severe); accepted
 2026-12-23 -- decided by the owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
@@ -481,7 +484,12 @@ commands (0299) are estimated in their own record.
    a release carrying a fix that the one severity predicate holds (in
    CISA's KEV, CVSS 9 or above, exploited, or an embargo lifted) for code
    atomos builds is taken at once, whatever upstream calls it (a point, a
-   new series, a major); other releases after about seven days; where a
+   new series, a major) -- *amended 2026-12-30 under the owner's
+   D-20261230-0003 (block fastlane): where a source other than the project
+   rates it so, KEV, NVD or a numbering authority not the project's own;
+   the project's own rating counts for the week's hold alone, and the fast
+   lane skips the waiting alone ([0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)'s
+   amendment of that day)*; other releases after about seven days; where a
    project's fixes come only in new minors or majors (curl, OpenSSH,
    Unbound; Chromium follows Google's Stable channel), those are its normal
    updates; a new series of a project with maintained series (the kernel's
@@ -503,7 +511,10 @@ commands (0299) are estimated in their own record.
    only a typed request whose every condition it checks itself and logs the
    leaf in the release transparency log before the signature leaves it
    (M24.11); publication (M0.88) and the waves (M9.20) carry the version
-   out, the emergency profile where the item was urgent. A monitor alarms
+   out, the emergency profile where the item was urgent (*since
+   2026-12-30 the intake sets no profile: what reaches machines is what
+   the owner signs into the index, D-20261229-2350-5; block fastlane*). A
+   monitor alarms
    on any leaf without its intake item and its build's statement, and on
    any watch source or feed past its freshness lifetime. The step table
    with each step's one owner is
