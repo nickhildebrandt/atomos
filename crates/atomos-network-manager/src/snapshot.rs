@@ -35,7 +35,7 @@
 
 use std::ffi::CStr;
 use std::fs::File;
-use std::io::{self, Read as _, Seek as _};
+use std::io::{self, Seek as _};
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::str::FromStr;
@@ -43,6 +43,7 @@ use std::str::FromStr;
 use atomos_ip_address::Prefix;
 use atomos_journal::notify::notify_with;
 use atomos_network_plan::InterfaceName;
+use atomos_syscall_process::bounded;
 use serde::{Deserialize, Serialize};
 
 use crate::intended::{Hardware, Lease, LeaseRoute, Served};
@@ -240,19 +241,15 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
     Ok(layers)
 }
 
-/// What the descriptor `memfd` holds, [`LONGEST`] bytes at most.
+/// What the descriptor `memfd` holds, [`LONGEST`] bytes at most, read from
+/// its start through the one bounded read (`atomos_syscall_process::bounded`).
 fn contents(memfd: OwnedFd) -> Result<Vec<u8>, Error> {
     let mut file = File::from(memfd);
     file.rewind().map_err(Error::Unread)?;
-    let mut bytes = Vec::new();
-    (&mut file)
-        .take(LONGEST + 1)
-        .read_to_end(&mut bytes)
-        .map_err(Error::Unread)?;
-    if bytes.len() as u64 > LONGEST {
-        return Err(Error::TooLong);
+    match bounded::read(file, LONGEST) {
+        Err(bounded::Error::Longer { .. }) => Err(Error::TooLong),
+        held => held.map_err(io::Error::from).map_err(Error::Unread),
     }
-    Ok(bytes)
 }
 
 /// A model taken up at a start.

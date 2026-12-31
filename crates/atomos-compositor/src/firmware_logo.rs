@@ -26,8 +26,9 @@
 //! opaque, and so is it here. [`place`] says where it goes on a
 //! screen of another size than the firmware's.
 
-use std::io::Read as _;
 use std::path::Path;
+
+use atomos_syscall_process::bounded;
 
 /// Where Linux describes the BGRT: `drivers/acpi/bgrt.c`.
 pub const DIRECTORY: &str = "/sys/firmware/acpi/bgrt";
@@ -168,13 +169,17 @@ pub fn read(directory: &Path) -> Result<Option<Logo>, Error> {
     let x = clamp(number("xoffset")?);
     let y = clamp(number("yoffset")?);
     // The file's size is the firmware's word (Linux sizes it from the
-    // bitmap's header): read no more of it than a logo holds, and one byte
-    // over, which [`decode`] refuses.
-    let mut bytes = Vec::new();
-    let bound = u64::try_from(LARGEST_FILE).map_or(u64::MAX, |largest| largest + 1);
-    std::fs::File::open(directory.join("image"))
-        .and_then(|file| file.take(bound).read_to_end(&mut bytes))
-        .map_err(|error| unread(directory, "image", &error))?;
+    // bitmap's header): read through the one bounded read
+    // (`atomos_syscall_process::bounded`) no further than a logo holds and
+    // one byte over, and refused as [`decode`] refuses it.
+    let largest = u64::try_from(LARGEST_FILE).unwrap_or(u64::MAX);
+    let image = directory.join("image");
+    let bytes = bounded::read_file(&image, largest).map_err(|error| match error {
+        bounded::Error::Longer { .. } => Error::TooLarge(LARGEST_FILE + 1),
+        error @ bounded::Error::Unread { .. } => {
+            unread(directory, "image", &std::io::Error::from(error))
+        }
+    })?;
     Ok(Some(Logo {
         image: decode(&bytes)?,
         x,

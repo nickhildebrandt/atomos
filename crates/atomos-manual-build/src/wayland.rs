@@ -303,11 +303,11 @@ pub(crate) fn every_construct(root: &Path) -> Result<Tree, Error> {
         .filter(|pinned| pinned.module == "wayland")
         .map(|core| {
             let path = protocols.join(core.file());
-            pins::source(core, &path, pins::bounded(&path)?)
+            pins::source(core, &path, pins::contents(&path)?)
         })
         .collect::<Result<Vec<Source>, pins::Error>>()?;
     let path = root.join(EVERY_CONSTRUCT);
-    let text = String::from_utf8(pins::bounded(&path)?)
+    let text = String::from_utf8(pins::contents(&path)?)
         .map_err(|_| pins::Error::Encoding { path: path.clone() })?;
     let protocol =
         read(&text, EVERY_CONSTRUCT).map_err(|refused| pins::Error::Refused(Box::new(refused)))?;
@@ -497,7 +497,7 @@ pub(crate) fn update(
         let path = protocols.join(pinned.file());
         let bytes = match files.iter().find(|(file, _)| *file == path) {
             Some((_, bytes)) => bytes.clone(),
-            None => pins::bounded(&path)?,
+            None => pins::contents(&path)?,
         };
         sources.push(pins::source(pinned, &path, bytes)?);
     }

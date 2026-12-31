@@ -23,12 +23,12 @@
 //! [`read`] is pure, and fuzzed (`read_renewal_state`, §7).
 
 use std::fs::{self, File};
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Write as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_network_plan::InterfaceName;
-use atomos_syscall_process::replacement;
+use atomos_syscall_process::{bounded, replacement};
 use serde::{Deserialize, Serialize};
 
 use crate::renewal::activity::{CEILING, SLOTS, Week};
@@ -182,7 +182,9 @@ pub fn path(directory: &Path, network: &InterfaceName) -> PathBuf {
     directory.join(format!("{network}.json"))
 }
 
-/// The state kept for `network` in `directory`: none where no file is.
+/// The state kept for `network` in `directory`, its file read through the
+/// one bounded read (`atomos_syscall_process::bounded`) and refused past
+/// [`LONGEST`]: none where no file is.
 ///
 /// # Errors
 ///
@@ -198,10 +200,10 @@ pub fn load(directory: &Path, network: &InterfaceName) -> Result<Option<Kept>, E
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(failed(error)),
     };
-    let mut bytes = Vec::new();
-    file.take(LONGEST + 1)
-        .read_to_end(&mut bytes)
-        .map_err(failed)?;
+    let bytes = bounded::read(file, LONGEST).map_err(|error| match error {
+        bounded::Error::Longer { .. } => Error::Long,
+        bounded::Error::Unread { .. } => failed(error.into()),
+    })?;
     read(&bytes).map(Some)
 }
 
@@ -408,6 +410,10 @@ mod tests {
             load(directory.path(), &network),
             Err(Error::Malformed { .. })
         ));
+        // One byte past the longest: refused as read, read no further.
+        let long = vec![b' '; usize::try_from(LONGEST).expect("small") + 1];
+        std::fs::write(&file, long).expect("written");
+        assert!(matches!(load(directory.path(), &network), Err(Error::Long)));
         // A directory not made yet is made, the service's alone: the place
         // holds no `renewal/` until the first state is kept.
         let gone = directory.path().join("place").join("renewal");

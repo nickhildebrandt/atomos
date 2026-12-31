@@ -60,12 +60,13 @@
 //! much the other asked.
 
 use std::fs::{DirBuilder, File};
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_forecasts_interface::forecast::{self, Forecast, LARGEST, invalid, object};
 use atomos_json::{Map, Value};
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{
     Attributes, Existing, Name, Replacement, STAGING_PREFIX, directory_synced,
 };
@@ -446,9 +447,10 @@ impl Cache {
         }
     }
 
-    /// The bytes of `path`, `part` of the cache, at most `most` and one
-    /// more, and its time of modification, read from the one file opened;
-    /// none where it is not there.
+    /// The bytes of `path`, `part` of the cache, read through the one
+    /// bounded read (`atomos_syscall_process::bounded`) to `most`, and its
+    /// time of modification, read from the one file opened; none where it
+    /// is not there, and [`Unread::TooLarge`] where it is longer.
     fn bytes(path: &Path, part: Part, most: usize) -> Result<Option<Read>, Error> {
         let file = match File::open(path) {
             Ok(file) => file,
@@ -459,10 +461,15 @@ impl Cache {
             .metadata()
             .and_then(|metadata| metadata.modified())
             .map_err(Self::failed(part))?;
-        let mut bytes = Vec::new();
-        file.take(u64::try_from(most).unwrap_or(u64::MAX) + 1)
-            .read_to_end(&mut bytes)
-            .map_err(Self::failed(part))?;
+        let bytes = match bounded::read(file, u64::try_from(most).unwrap_or(u64::MAX)) {
+            Err(bounded::Error::Longer { .. }) => {
+                return Err(Error::Unreadable {
+                    part,
+                    why: Unread::TooLarge,
+                });
+            }
+            other => other.map_err(|error| Self::failed(part)(error.into()))?,
+        };
         Ok(Some(Read {
             bytes,
             asked: crate::time::since_1970(asked),

@@ -34,7 +34,7 @@
 //! entry planned: the maker holds it and makes nothing, and it is recorded
 //! made.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -43,6 +43,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
 use atomos_journal::message::pools::THING_MAKER_NOT_ANSWERED;
+use atomos_syscall_process::bounded;
 
 use super::{PROPERTY, Record, Stage, Store, key_of_the_pool, written};
 use crate::acts::Told;
@@ -167,7 +168,9 @@ impl<'a> Keyring<'a> {
 /// systemd ends it.
 const ANSWERED_WITHIN: Duration = Duration::from_secs(50);
 
-/// The longest answer read: a word, or a refusal and why.
+/// The longest answer read, through the one bounded read
+/// (`atomos_syscall_process::bounded`): a word, or a refusal and why. An
+/// answer longer is refused, never cut.
 const LONGEST: u64 = 4096;
 
 /// Why the keyring did not answer.
@@ -203,10 +206,8 @@ impl Maker for Keyring<'_> {
             .write_all(format!("{}\n", word.said()).as_bytes())
             .and_then(|()| stream.get_ref().shutdown(Shutdown::Write))
             .map_err(unreached)?;
-        let mut answer = String::new();
-        (&mut stream)
-            .take(LONGEST)
-            .read_to_string(&mut answer)
+        let answer = bounded::read_text(&mut stream, LONGEST)
+            .map_err(std::io::Error::from)
             .map_err(unreached)?;
         Answer::of(&answer).ok_or(Unanswered::Unread(answer))
     }

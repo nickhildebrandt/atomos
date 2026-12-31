@@ -813,23 +813,38 @@ fn a_device_whose_files_do_not_read_is_passed_over_with_why() {
     assert!(listed.is_empty() && unread.is_empty());
 }
 
-// Requirement: a file is read up to its bound. Technique: boundary; a
-// string past MOST_TEXT is cut there, descriptors past MOST_DESCRIPTORS
-// read as far as the bound holds them.
+// Requirement: a file is read whole to its bound, through the one bounded
+// read, and refused past it, never cut. Technique: boundary; a string of
+// MOST_TEXT bytes is read whole, and a string a byte longer or descriptors
+// a byte past MOST_DESCRIPTORS each pass the device over, naming the file.
 #[test]
-fn each_file_is_read_up_to_its_bound() {
-    let sysfs = tempfile::tempdir().expect("a sysfs");
-    let mut files = lide_400_files();
-    let long = vec![b'x'; 2000];
-    files.push(("serial", long));
-    let mut descriptors = lide_400();
-    descriptors.resize(70_000, 0);
-    files[2] = ("descriptors", descriptors);
-    plugged(sysfs.path(), "1-2", &borrowed(&files));
-    let (listed, unread) = attached::listed(sysfs.path());
+fn each_file_is_read_whole_to_its_bound_and_refused_past_it() {
+    let listed_with = |file: &'static str, bytes: Vec<u8>| {
+        let sysfs = tempfile::tempdir().expect("a sysfs");
+        let mut files = lide_400_files();
+        files.retain(|(name, _)| *name != file);
+        files.push((file, bytes));
+        plugged(sysfs.path(), "1-2", &borrowed(&files));
+        attached::listed(sysfs.path())
+    };
+    let most_text = usize::try_from(attached::MOST_TEXT).expect("small");
+    let (listed, unread) = listed_with("serial", vec![b'x'; most_text]);
     assert!(unread.is_empty(), "{unread:?}");
-    assert_eq!(
-        listed[0].serial.as_ref().map(String::len),
-        Some(usize::try_from(attached::MOST_TEXT).expect("small"))
+    assert_eq!(listed[0].serial.as_ref().map(String::len), Some(most_text));
+    let mut descriptors = lide_400();
+    descriptors.resize(
+        usize::try_from(attached::MOST_DESCRIPTORS).expect("small") + 1,
+        0,
     );
+    for (file, bytes) in [
+        ("serial", vec![b'x'; most_text + 1]),
+        ("descriptors", descriptors),
+    ] {
+        let (listed, unread) = listed_with(file, bytes);
+        assert_eq!(listed, [], "{file}");
+        assert!(
+            matches!(&unread[..], [Unread::File { file: named, .. }] if *named == file),
+            "{unread:?}"
+        );
+    }
 }

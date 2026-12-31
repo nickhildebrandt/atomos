@@ -54,6 +54,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::digest::SHA256;
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::locked::{Locked, Untaken, Unwaited};
 
 use super::Error;
@@ -545,8 +546,9 @@ fn found(path: &Path) -> Result<Found, Error> {
 
 /// The file at `path`, opened to be read as a regular file of its own:
 /// never through a symbolic link, never waiting on a pipe or a device --
-/// and read by [`read_within`], to at most [`LARGEST`] bytes, however large
-/// it says it is. None where nothing is there.
+/// and read to at most [`LARGEST`] bytes, however large it says it is --
+/// whole through the one bounded read ([`contents`]), or a piece at a time
+/// into a digest ([`read_within`]). None where nothing is there.
 fn opened(path: &Path) -> Result<Option<File>, std::io::Error> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
@@ -597,14 +599,16 @@ fn read_within(
 }
 
 /// What `file` holds, where it is no larger than [`LARGEST`] bytes: none
-/// where it is.
-fn contents(file: &File) -> Result<Option<Vec<u8>>, std::io::Error> {
+/// where it is. Read whole through the one bounded read
+/// (`atomos_syscall_process::bounded`): a file grown past the bound since
+/// its length was asked is refused.
+fn contents(path: &Path, file: &File) -> Result<Option<Vec<u8>>, std::io::Error> {
     if file.metadata()?.len() > LARGEST {
         return Ok(None);
     }
-    let mut bytes = Vec::new();
-    read_within(file, LARGEST, |part| bytes.extend_from_slice(part))?;
-    Ok(Some(bytes))
+    Ok(Some(
+        bounded::read(file, LARGEST).map_err(|error| error.at(path))?,
+    ))
 }
 
 /// The digest of what the file at `path` holds, opened as [`opened`] opens
@@ -714,7 +718,7 @@ pub(super) fn recovered_on(
             removed(disk, &path)?;
             continue;
         }
-        let bytes = contents(file.file()).map_err(|error| unrecovered(&path, error))?;
+        let bytes = contents(&path, file.file()).map_err(|error| unrecovered(&path, error))?;
         let text = bytes
             .as_deref()
             .and_then(|bytes| Journal::authenticated(key, directory, id, bytes));
@@ -1926,5 +1930,23 @@ mod tests {
                 Some(text.as_bytes())
             );
         }
+    }
+
+    #[test]
+    fn a_file_that_says_it_is_small_and_holds_more_is_refused_naming_it() {
+        // Requirement: roadmap M3.403 -- a bounded read's refusal says the
+        // bound and the file. Technique: a device whose length is said as
+        // none and which never ends. Oracle: the refusal names it and the
+        // bound.
+        let path = Path::new("/dev/zero");
+        let file = std::fs::File::open(path).expect("opened");
+        let refused = super::contents(path, &file).expect_err("past its bound");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "/dev/zero holds more than the {} bytes it is read to",
+                super::LARGEST
+            )
+        );
     }
 }

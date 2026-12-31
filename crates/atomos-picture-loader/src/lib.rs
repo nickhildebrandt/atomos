@@ -67,6 +67,7 @@ use atomos_picture::protocol::{
     Request, Requests, Size,
 };
 use atomos_resample::Layout;
+use atomos_syscall_process::bounded;
 
 use crate::decode::Raster;
 
@@ -162,17 +163,13 @@ pub fn serve(image: &mut impl Read, channel: &dyn Serving) -> Ended<Malformed> {
     })
 }
 
-/// The picture's bytes, all of them up to [`MAXIMUM_IMAGE_BYTES`].
+/// The picture's bytes, all of them up to [`MAXIMUM_IMAGE_BYTES`], read
+/// through the one bounded read (`atomos_syscall_process::bounded`).
 fn read_picture(image: &mut impl Read) -> Result<Vec<u8>, Refusal> {
-    let mut bytes = Vec::new();
-    image
-        .take(MAXIMUM_IMAGE_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| Refusal::Unreadable)?;
-    if u64::try_from(bytes.len()).map_or(true, |length| length > MAXIMUM_IMAGE_BYTES) {
-        return Err(Refusal::TooLarge);
-    }
-    Ok(bytes)
+    bounded::read(image, MAXIMUM_IMAGE_BYTES).map_err(|error| match error {
+        bounded::Error::Longer { .. } => Refusal::TooLarge,
+        bounded::Error::Unread { .. } => Refusal::Unreadable,
+    })
 }
 
 /// A frame made: the orientation the picture is shown in, the frame's

@@ -22,7 +22,8 @@
 //!   derivation and cipher measurements.
 
 use std::fmt::Write as _;
-use std::io::Read as _;
+
+use atomos_syscall_process::bounded;
 
 use super::Captured;
 use super::archive::Archive;
@@ -159,13 +160,13 @@ pub fn captured(machine: &Machine) -> Captured {
 }
 
 /// The first [`CONFIGURATION_HEADER`] bytes of the configuration space at
-/// `absolute`, read alone: what lies beyond is never read.
+/// `absolute`, read alone as a prefix through the one bounded read
+/// (`atomos_syscall_process::bounded`): what lies beyond is never read.
 fn header(machine: &Machine, absolute: &str) -> Result<Vec<u8>, std::io::Error> {
-    let mut header = Vec::new();
-    std::fs::File::open(machine.path(absolute))?
-        .take(CONFIGURATION_HEADER as u64)
-        .read_to_end(&mut header)?;
-    Ok(header)
+    bounded::prefix(
+        std::fs::File::open(machine.path(absolute))?,
+        CONFIGURATION_HEADER as u64,
+    )
 }
 
 /// The processor's features and kinds of core copied in, the features'
