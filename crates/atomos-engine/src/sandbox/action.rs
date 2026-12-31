@@ -60,9 +60,10 @@ const PROGRAM_ACTION: atomos_confinement::program::Limits = atomos_confinement::
     // (`DefaultLimitNOFILE=1024:524288`): select(2)'s `FD_SETSIZE` as the
     // soft limit, which a program that needs more raises to the hard one,
     // the same everywhere. A build sees it whatever the soft limit it was
-    // started with -- 1024 on a build VM, 524288 on a workstation -- and a
-    // machine whose hard limit is lower refuses the build by name (roadmap
-    // M24.72).
+    // started with -- 1024 on a build VM, 524288 on a workstation --; on a
+    // machine whose hard limit is lower, that limit, which the description
+    // says: a machine is never refused for its settings (acts-r9,
+    // 2026-12-30 07:42; roadmap M24.72).
     descriptors: atomos_syscall_process::limit::Rlimit {
         current: Some(1024),
         maximum: Some(1 << 19),

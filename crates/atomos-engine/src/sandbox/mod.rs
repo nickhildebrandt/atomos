@@ -293,6 +293,9 @@ pub struct Sandbox {
     /// Which image the tree on disk is, and as of when -- or nothing, and it
     /// is written whole at the next run.
     kept: std::sync::Mutex<Option<Mark>>,
+    /// The read-only trees a plan's build is laid, written out once from
+    /// one plan to the next ([`realise::Standing`]).
+    standing: std::sync::Mutex<realise::Standing>,
     /// The helper of each run in progress, this sandbox's and its siblings',
     /// until it has ended -- taken out before it is reaped: what a step past
     /// its limit ends (decision 0051).
@@ -312,10 +315,10 @@ pub struct Sandbox {
     /// step's group, where it has one, before it is told to go on
     /// ([`crate::accounting`]); none for a sandbox nothing measures.
     accounting: Option<std::sync::Arc<crate::accounting::Accounting>>,
-    /// What a recipe's build saw in this sandbox, as its first build
-    /// described it: every later build sees the same, or is refused
-    /// (roadmap M24.72).
-    described: std::sync::Mutex<Option<Description>>,
+    /// What a recipe's build and a plan's steps saw in this sandbox, as
+    /// the first of each described it: every later one sees the same, or
+    /// is refused (roadmap M24.72).
+    described: std::sync::Mutex<description::Described>,
 }
 
 /// The room of a run of nothing: the probe's ([`Sandbox::probe`]), and the
@@ -739,6 +742,7 @@ impl Sandbox {
             packages: packages.into(),
             _held: held,
             kept: std::sync::Mutex::new(None),
+            standing: std::sync::Mutex::default(),
             running: std::sync::Arc::default(),
             warden: std::sync::Mutex::new(None),
             left: Vec::new(),
@@ -842,7 +846,7 @@ impl Sandbox {
         /// The most of [`LEFT`] read after a run, in bytes: a mebibyte.
         const LARGEST: u64 = 1 << 20;
         let read = std::fs::File::open(self.work.join(LEFT))
-            .map_or_default(|file| read_to_a_bound(file, LARGEST));
+            .map_or_default(|file| said::read_to_a_bound(file, LARGEST));
         let written = String::from_utf8_lossy(&read);
         self.left_running
             .lock()
@@ -1956,7 +1960,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     let handed = decoded(commands)?;
     // A plan's sandbox is handed its order and no other is ([`decoded`]).
     if let Some(order) = &handed.order {
-        return realise::first_process(work, commands, &order.placed);
+        return realise::first_process(work, commands, order);
     }
     if handed.shape == Shape::Recipe {
         return recipe::first_process(work, commands);
@@ -2235,13 +2239,15 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
     } else {
         None
     };
-    // And, for a recipe, where it describes what a build sees (roadmap
-    // M24.72).
+    // And where a recipe's or a plan's build is described (roadmap M24.72):
+    // by the shape that runs it, so that a key holds what its steps read.
     let recipe = handed.shape == Shape::Recipe;
-    let description = if recipe {
-        Some(std::fs::File::create(work.join(hermetic::DESCRIPTION)).at(work.display())?)
-    } else {
-        None
+    let machine = handed.shape.machine(work);
+    let description = match machine {
+        Some(_) => {
+            Some(std::fs::File::create(work.join(hermetic::DESCRIPTION)).at(work.display())?)
+        }
+        None => None,
     };
     // A session of its own, with no terminal: the one the build was started
     // from would otherwise be every program's `/dev/tty`, to write to and read
@@ -2270,10 +2276,10 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
         "",
     )
     .in_step(Step::Proc, "/proc could not be mounted in the tree")?;
-    // A recipe's build sees the machine of the sandbox's own, never the
-    // build machine (roadmap M24.72).
-    if recipe {
-        hermetic::the_machine_laid(work, &merged)?;
+    // A recipe's build and a plan's see the machine's files of the
+    // sandbox's own, never the build machine's (roadmap M24.72).
+    if let Some(machine) = &machine {
+        hermetic::the_machine_laid(machine, &merged)?;
     }
     // A recipe's build takes its jobs from the run's job server, found at
     // one path in every build (roadmap M15.122).
@@ -2316,7 +2322,7 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
         action::fixed()
     };
     if let Some(file) = description {
-        hermetic::described(file, &answered)?;
+        hermetic::described(file, recipe, &answered)?;
     }
     let ran = match &handed.order {
         Some(order) => realise::carried_out(order, &mut status_file),
@@ -2917,25 +2923,6 @@ fn roomed(
              may write (`Step::bounded`, Q-308), and this one said nothing, so nothing ran"
         ))
     })
-}
-
-/// What `file` holds, read to `largest` bytes at most: where it reaches the
-/// bound, to its last whole line within it, and what lies beyond is not
-/// said; nothing where it cannot be read
-/// (`Sandbox::note_what_was_left`).
-fn read_to_a_bound(file: impl std::io::Read, largest: u64) -> Vec<u8> {
-    let mut read = Vec::new();
-    if file.take(largest).read_to_end(&mut read).is_err() {
-        return Vec::new();
-    }
-    if u64::try_from(read.len()).is_ok_and(|length| length >= largest) {
-        let whole = read
-            .iter()
-            .rposition(|&byte| byte == b'\n')
-            .map_or(0, |at| at + 1);
-        read.truncate(whole);
-    }
-    read
 }
 
 #[cfg(test)]

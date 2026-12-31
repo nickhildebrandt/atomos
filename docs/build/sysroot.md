@@ -231,9 +231,14 @@ recipes are compiled by the compilers of a Debian environment of their
 own, to be pinned in `ci/sysroot.lock` under `sysroot-ffmpeg`: Debian 13's
 Clang and LLVM tools, laid at `/opt/llvm` where the line lays the
 official release, Rust and cargo, meson and ninja, CMake, NASM, make,
-pkgconf, Python and file. Each recipe's key names the environment's
-content in the place of the line's compilers, so a result of this build
-is never taken for the line's, nor the line's for this one. The C ABI
+pkgconf, Python and file. They are compiled and linked against that
+environment's own headers and libraries, not the toolchain's root the
+line's recipes are built against, so their keys name no root, and their
+results are held to what they declare but not to the line's leak check,
+being the environment's by their making. Each recipe's key names the
+environment's content in the place of the line's compilers, so a result
+of this build is never taken for the line's, nor the line's for this
+one. The C ABI
 of x86-64 is the same under both compilers, so a binding generated from
 these headers and linked against these libraries holds against the
 line's build of the same recipes. When the line runs, the component is
