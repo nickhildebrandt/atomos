@@ -2739,6 +2739,7 @@ entered by the block that adds it.
 | M22.842 | - | in force | REQ-BUS-174, REQ-BUS-175, REQ-PERM-296, REQ-PERM-297, REQ-PERM-298 |
 | M22.843 | - | in force | REQ-COLOUR-12, REQ-COLOUR-13 |
 | M24.106 | - | in force | REQ-BUILD-789, REQ-BUILD-790, REQ-BUILD-791 |
+| M24.108 | - | in force | REQ-BUILD-792, REQ-BUILD-793, REQ-NET-638 |
 
 ## Paragraphs of CONTRIBUTING
 
