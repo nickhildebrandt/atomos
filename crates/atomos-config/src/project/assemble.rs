@@ -578,27 +578,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             take(at(server), "time.servers", "time.servers");
         }
     }
-    for exception in &config.cryptographic_exceptions {
-        if let Some(server) = &exception.server {
-            take(
-                at(server),
-                "cryptographic_exceptions.server",
-                "cryptographic_exceptions.server",
-            );
-        }
-        if let Some(served) = &exception.served {
-            take(
-                at(served),
-                "cryptographic_exceptions.served",
-                "cryptographic_exceptions.served",
-            );
-        }
-        take(
-            at(&exception.allows),
-            "cryptographic_exceptions.allows",
-            "cryptographic_exceptions.allows",
-        );
-    }
+    written_of_the_exceptions(config, &mut take);
     if let Some(recovery) = &config.recovery {
         take(recovery.at, "recovery.key", "recovery.key");
     }
@@ -663,6 +643,38 @@ fn written_of_the_telemetry(
             "telemetry.security.to",
             "telemetry.security.to",
         );
+    }
+}
+
+/// Where the cryptographic exceptions' values were written in the
+/// project file: [`from_the_project`]'s, each field of each exception.
+fn written_of_the_exceptions(
+    config: &Config,
+    take: &mut impl FnMut(Location, &'static str, &'static str),
+) {
+    for exception in &config.cryptographic_exceptions {
+        for (location, field) in [
+            (
+                exception.server.as_ref().map(at),
+                "cryptographic_exceptions.server",
+            ),
+            (
+                exception.served.as_ref().map(at),
+                "cryptographic_exceptions.served",
+            ),
+            (
+                exception.protocol.as_ref().map(at),
+                "cryptographic_exceptions.protocol",
+            ),
+            (
+                Some(at(&exception.allows)),
+                "cryptographic_exceptions.allows",
+            ),
+        ] {
+            if let Some(location) = location {
+                take(location, field, field);
+            }
+        }
     }
 }
 
