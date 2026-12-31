@@ -1,0 +1,71 @@
+[package]
+name = "atomos-testkit-network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The test harness's networks: a network namespace of a test's own and its cards, a server proven listening on a port of its own, a line to it metered and cut, and the kernel's socket diagnostics"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# A network of a test process's own, entered by the target's `main` before
+# any thread is made (network_namespace).
+[[test]]
+harness = false
+name = "network_namespace"
+
+# The cards of a network of the test process's own, made and waited for:
+# its `main` enters a network it administers before any thread is made.
+[[test]]
+harness = false
+name = "card"
+
+[dependencies]
+# A port drawn at random (listening), and the TLS a relay passes on as it
+# was said (line, prefaced), by the one cryptography crate (decision 0074).
+atomos-cryptography = { workspace = true }
+# A server that says something before its first word, its port kept while
+# it is away by the one way a server's port is kept: the simulated
+# device's port module (prefaced).
+atomos-device-simulator = { workspace = true }
+# DNS's wire format (decision 0271): the queries the stand-in resolvers of
+# a network of a test's own read, and their answers (network_namespace).
+atomos-dns = { workspace = true }
+atomos-error = { workspace = true }
+# The kernel's socket diagnostics asked over netlink: each request framed
+# and its answer read by the one netlink layer, `inet_diag`'s messages
+# written and read there too (decision 0312 §4).
+atomos-netlink = { workspace = true }
+# A Unix socket's directory reached by its descriptor, so that a socket
+# whose path is longer than an address holds is still asked (accepting).
+atomos-qemu = { workspace = true }
+# Whose a port is, and a port held that refuses: a socket bound and never
+# listening, which the standard library cannot make.
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The harness of a `harness = false` target whose tests run in a network of
+# their own, which the program's main thread enters before any thread is
+# made.
+atomos-test-harness = { workspace = true }
+# The run, the timeouts and the processes a server started.
+atomos-testkit = { workspace = true }
+# The two requests that make a network of a test's own -- the loopback up,
+# an address on it -- in the kernel's route netlink messages, by the crates
+# the atomos Network Manager writes its own with (decision 0121).
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The draws a port's candidates are held to.
+proptest = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

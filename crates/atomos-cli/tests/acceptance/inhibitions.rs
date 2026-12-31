@@ -30,9 +30,9 @@ use atomos_journal::message::Message;
 use atomos_journal::message::session_manager::{
     SESSION_INHIBITION_HELD, SESSION_INHIBITION_RELEASED,
 };
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_machines::screen::Picture;
 
 use super::desktop::{as_ada, as_ada_until, every_app_stopped, settled};
 use super::desktop_apps::{focused_by_the_person, no_app_ran_since_login};
@@ -410,7 +410,7 @@ fn kept_awake_by_space(machine: &Machine, port: u16, root: &Path, count: usize) 
 /// The pointer moved below the bar, where it hovers over nothing: a bar
 /// compared with another is drawn without the pointer's hover.
 fn pointer_away(machine: &Machine) {
-    atomos_testkit::screen::point(
+    atomos_testkit_machines::screen::point(
         &mut machine.monitor().expect("QMP"),
         (640, 700),
         super::desktop::SCREEN,

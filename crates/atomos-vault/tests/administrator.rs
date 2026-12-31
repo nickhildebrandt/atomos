@@ -38,7 +38,7 @@ fn private(path: &Path, contents: &str) {
 /// the environment's too.
 fn run(program: &str, arguments: &[&str], at: &Path, input: Option<&[u8]>) -> (bool, String) {
     use std::io::Write as _;
-    let mut child = atomos_testkit::run::pinned(program)
+    let mut child = atomos_testkit_oracles::oracle::pinned(program)
         .args(arguments)
         .current_dir(at)
         .env("HOME", at)

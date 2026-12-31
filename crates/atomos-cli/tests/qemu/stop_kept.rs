@@ -37,8 +37,8 @@ use atomos_config::accounts::MACHINE_PIDS;
 use atomos_config::schema::journal::{FLUSH, RELINQUISH};
 use atomos_test_image::fitting::Laid;
 use atomos_test_world::TEST_SLICE;
-use atomos_testkit::qemu::{self, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{self, Machine, plain, workspace};
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
 use crate::acceptance::building::refitted;

@@ -442,7 +442,7 @@ mod tests {
         tree
     }
 
-    /// The adopted crate `crates/atomos-a` of the upstream `up`, its
+    /// The adopted crate `crates/<a>` of the upstream `up`, its
     /// record `read`.
     fn adopted(read: &Attribution) -> Crate<'_> {
         Crate {

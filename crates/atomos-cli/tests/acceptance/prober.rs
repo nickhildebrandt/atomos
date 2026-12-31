@@ -6,8 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Handed, Network};
-use atomos_testkit::qemu::{Machine, Transcript, booted_from, card, described};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Transcript, booted_from, card, described};
 
 use super::booted::{reported, tail};
 use super::building::{built, built_answering, enrolled_firmware, started_from, wire};

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Debian's programs an oracle test asks, as `atomos_testkit::oracle` lays
+//! Debian's programs an oracle test asks, as `atomos_testkit_oracles::oracle` lays
 //! them over the machine's own (decision 0077).
 
 use std::path::{Path, PathBuf};
@@ -99,11 +99,11 @@ pub(crate) fn tried(program: &Program, arguments: &[&str], folder: &Path) -> std
 fn ran(program: &Program, arguments: &[&str], folder: &Path) -> (std::process::Output, String) {
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     // Named, and a directory with its usr: laid_over has seen to both.
     let environment =
-        std::env::var_os(atomos_testkit::oracle::ENVIRONMENT).map_or_default(PathBuf::from);
+        std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT).map_or_default(PathBuf::from);
     for pinned in program.runs {
         assert!(
             environment.join(pinned.trim_start_matches('/')).is_file(),

@@ -216,7 +216,7 @@ fn script(at: &Path, reload: &Path) -> String {
          while read word && [ \"$word\" = reload ]; do r=0; {reload} 2>> \"$at/unit.log\" || r=$?; \
          echo \"reload=$r\"; done\n\
          r=0; wait $unbound || r=$?; echo \"ended=$r\"\n",
-        laid = atomos_testkit::oracle::laid_over(),
+        laid = atomos_testkit_oracles::oracle::laid_over(),
         at = at.display(),
         reload = reload.display(),
     )
@@ -283,7 +283,7 @@ fn the_reload_returns_once_unbound_serves_the_configuration_read_again() {
     let notify = UnixDatagram::bind(at.join("notify"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The program as its unit runs it, built from this checkout.
-    let reload = atomos_testkit::workspace::program(
+    let reload = atomos_testkit_programs::workspace::program(
         "atomos-unbound-reload",
         "atomos-unbound-reload",
         Path::new(env!("CARGO_TARGET_TMPDIR")),

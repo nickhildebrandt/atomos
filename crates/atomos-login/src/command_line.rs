@@ -112,7 +112,7 @@ mod tests {
     use std::path::PathBuf;
 
     use atomos_arguments::faults;
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::{ATTEMPTS, COMMAND_LINE, FAILED, REFUSED, SERVE, SOCKET, VERIFY};
     use crate::verify::Verdict;

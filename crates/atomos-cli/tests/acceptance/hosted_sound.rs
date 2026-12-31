@@ -57,8 +57,8 @@ use std::time::Instant;
 use atomos_json::Value;
 use atomos_qemu::machine;
 use atomos_qemu::monitor::Qmp;
-use atomos_testkit::qemu::{beside, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{beside, workspace};
 use serde::Deserialize;
 
 use super::alarms::{Desktop, a_desktop_with};

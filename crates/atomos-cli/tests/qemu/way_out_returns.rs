@@ -7,8 +7,8 @@
 
 use std::time::{Duration, Instant};
 
-use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, enclosing, plain, workspace};
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::enrolled_firmware;

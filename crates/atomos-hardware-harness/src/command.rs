@@ -662,7 +662,7 @@ mod tests {
     /// What the command line `line` asks, as its tree reads it.
     fn read(line: &str) -> Option<Asked> {
         let words: Vec<&str> = line.split_whitespace().collect();
-        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, &words)
+        let invocation = atomos_testkit_programs::command_line::started(&COMMAND_LINE, &words)
             .unwrap_or_else(|why| panic!("{why}"));
         asked(&invocation)
     }
@@ -676,8 +676,11 @@ mod tests {
         assert_eq!(read("bomb"), Some(Asked::Bomb { fed: false }));
         assert_eq!(read("bomb-fed"), Some(Asked::Bomb { fed: true }));
         assert!(
-            atomos_testkit::command_line::started(&COMMAND_LINE, &["bomb", "--cycles", "1"])
-                .is_err()
+            atomos_testkit_programs::command_line::started(
+                &COMMAND_LINE,
+                &["bomb", "--cycles", "1"]
+            )
+            .is_err()
         );
         assert!(
             !Claim::ALL
@@ -742,8 +745,11 @@ mod tests {
             })
         );
         assert!(
-            atomos_testkit::command_line::started(&COMMAND_LINE, &["sweep", "--samples", "3"])
-                .is_err()
+            atomos_testkit_programs::command_line::started(
+                &COMMAND_LINE,
+                &["sweep", "--samples", "3"]
+            )
+            .is_err()
         );
     }
 
@@ -1079,7 +1085,7 @@ mod tests {
         fn a_claim_read_from_any_words_is_one_of_them(
             line in proptest::collection::vec(a_word(), 0..6)
         ) {
-            if let Ok(invocation) = atomos_testkit::command_line::started(&COMMAND_LINE, &line)
+            if let Ok(invocation) = atomos_testkit_programs::command_line::started(&COMMAND_LINE, &line)
                 && let Some(Asked::Claim { claim, .. }) = asked(&invocation)
             {
                 prop_assert!(line.iter().any(|word| word == claim.word()));

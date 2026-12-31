@@ -23,9 +23,9 @@ use atomos_peer::{
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::peers::{connected_and_ended, own_uid, waiting, written};
 use atomos_testkit::run::{ended, test_started};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::peers::{connected_and_ended, own_uid, waiting, written};
 
 /// The variable that makes this test binary a client that connects to the
 /// socket it names and ends at once: a process that connected and is gone.

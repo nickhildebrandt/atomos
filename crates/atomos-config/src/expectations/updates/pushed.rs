@@ -814,17 +814,17 @@ mod tests {
     fn stick_asked(loaded: &str, account: bool) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("systemctl"),
             format!("#!/bin/sh\ncase \"$4\" in {loaded}) echo loaded;; *) echo not-found;; esac\n"),
             0o755,
         );
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("getent"),
             format!("#!/bin/sh\nexit {}\n", if account { 0 } else { 2 }),
             0o755,
         );
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", &super::listening_for_nothing()])
             .env(
                 "PATH",
@@ -983,7 +983,7 @@ exit 1
 "
             .to_owned(),
         };
-        atomos_testkit::executable::write(at.join("ss"), said, 0o755);
+        atomos_testkit_programs::executable::write(at.join("ss"), said, 0o755);
         let net = at.join("net");
         for interface in there {
             std::fs::create_dir_all(net.join(interface)).expect("an interface of the test's own");
@@ -991,7 +991,7 @@ exit 1
         let named: Vec<String> = named.iter().map(|name| (*name).to_owned()).collect();
         let script = super::on_named_interfaces(&named)
             .replace("/sys/class/net", &net.display().to_string());
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", &script])
             .env(
                 "PATH",
@@ -1168,7 +1168,7 @@ exit 1
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
         let asked = at.join("asked");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("systemctl"),
             format!(
                 "#!/bin/sh\necho \"$*\" >> {}\n[ \"$*\" != '{refused}' ]\n",
@@ -1183,7 +1183,7 @@ exit 1
         let units = at.join("units");
         [breaks, mends].map(|script| {
             let script = script.replace("/run/systemd/system", &units.display().to_string());
-            let out = atomos_testkit::run::pinned("sh")
+            let out = atomos_testkit_oracles::oracle::pinned("sh")
                 .args(["-c", &script])
                 .env(
                     "PATH",
@@ -1379,7 +1379,7 @@ exit 1
         let at = directory.path();
         let known = at.join("loaded");
         std::fs::write(&known, loaded.join("\n") + "\n").expect("written");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("systemctl"),
             format!(
                 "#!/bin/sh\n\
@@ -1400,9 +1400,9 @@ exit 1
             0o755,
         );
         let waiter = at.join("atomos-time");
-        atomos_testkit::executable::write(&waiter, "#!/bin/sh\nexit 0\n", 0o755);
+        atomos_testkit_programs::executable::write(&waiter, "#!/bin/sh\nexit 0\n", 0o755);
         let path = format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", at.display());
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args([
                 "-c",
                 &super::resolved(
@@ -1613,12 +1613,12 @@ exit 1
         let asked = |settable: bool, status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
             let program = at.path().join("atomos-time");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &program,
                 format!("#!/bin/sh\nexit {status}\n"),
                 0o755,
             );
-            let out = atomos_testkit::run::pinned("bash")
+            let out = atomos_testkit_oracles::oracle::pinned("bash")
                 .args([
                     "-c",
                     &super::clock_asked(settable)
@@ -1666,12 +1666,12 @@ exit 1
         let asked = |status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
             let program = at.path().join("atomos-time");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &program,
                 format!("#!/bin/sh\nexit {status}\n"),
                 0o755,
             );
-            let out = atomos_testkit::run::pinned("bash")
+            let out = atomos_testkit_oracles::oracle::pinned("bash")
                 .args([
                     "-c",
                     &format!(
@@ -1866,7 +1866,7 @@ exit 1
     fn reached_asked(said: &str) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("stat"),
             format!(
                 "#!/bin/sh
@@ -1880,7 +1880,7 @@ echo '{said}'
         else {
             panic!("{:?}", claimed(&claims, "updates:receive_reached").check);
         };
-        let out = atomos_testkit::run::pinned(&argv[0])
+        let out = atomos_testkit_oracles::oracle::pinned(&argv[0])
             .args(&argv[1..])
             .env(
                 "PATH",
@@ -1911,7 +1911,7 @@ echo '{said}'
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
         let asked = at.join("asked");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("systemctl"),
             format!(
                 "#!/bin/sh\necho \"$*\" >> {}\n\
@@ -1931,7 +1931,7 @@ echo '{said}'
                 &at.join("units").display().to_string(),
             )
             .replace(&super::WRITER_START.to_string(), "1");
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", &script])
             .env(
                 "PATH",
@@ -2105,7 +2105,7 @@ echo '{said}'
     fn asked_here(script: &str, wrapper: &[&str]) -> (bool, String) {
         let mut argv: Vec<&str> = wrapper.to_vec();
         argv.extend(["bash", "-c", script]);
-        let out = atomos_testkit::run::pinned(argv[0])
+        let out = atomos_testkit_oracles::oracle::pinned(argv[0])
             .args(&argv[1..])
             .env("LC_ALL", "C")
             .output()

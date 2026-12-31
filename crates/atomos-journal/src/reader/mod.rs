@@ -607,7 +607,7 @@ fn read_at(source: &impl Source, buffer: &mut [u8], offset: u64) -> Result<usize
 
 #[cfg(test)]
 mod tests {
-    //! The reader held to journald's own files (`atomos_testkit::journal_files`,
+    //! The reader held to journald's own files (`atomos_testkit_oracles::journal_files`,
     //! systemd 257.13), to what `journalctl` says of them, and to every file
     //! changed where it is not as the format says. Requirements: decision
     //! 0095 (one reader of the format, every byte untrusted), roadmap M7.5
@@ -617,7 +617,7 @@ mod tests {
 
     use std::cell::{Cell, RefCell};
 
-    use atomos_testkit::journal_files::{ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE};
+    use atomos_testkit_oracles::journal_files::{ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE};
     use proptest::prelude::{any, proptest};
 
     use super::siphash::siphash24;

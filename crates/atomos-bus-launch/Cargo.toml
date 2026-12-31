@@ -39,6 +39,8 @@ atomos-version = { workspace = true }
 # The launcher's program started as a test starts every program: its
 # buses closed, its end bounded (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `command_line` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 
 [lints]
 workspace = true

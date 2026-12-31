@@ -20,8 +20,8 @@ use atomos_dbus::specified::{
 };
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_testkit::bus::{Bus, Client, Configuration, Scripted, Service, answer, refusal};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Client, Configuration, Scripted, Service, answer, refusal};
 use atomos_update::networks::{self, Configuration as Reason};
 
 /// NetworkManager's name, its manager's interface and a device's.

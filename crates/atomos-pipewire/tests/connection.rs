@@ -577,7 +577,8 @@ fn a_call_longer_than_the_socket_s_buffer_is_written_whole_as_the_daemon_reads_i
 fn a_socket_whose_queue_stays_full_is_waited_on_until_the_bound() {
     let directory = atomos_testkit::shallow::directory("pipewire-queue")
         .expect("a directory of the test's own");
-    let (_listener, _queued) = atomos_testkit::listening::full(&directory.path().join(SOCKET));
+    let (_listener, _queued) =
+        atomos_testkit_network::listening::full(&directory.path().join(SOCKET));
     let opened = File::open(directory.path()).expect("open");
     let within = Duration::from_millis(200);
     let started = std::time::Instant::now();

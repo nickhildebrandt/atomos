@@ -15,7 +15,7 @@ use std::process::Stdio;
 /// oracle answers each as it reads it: so neither side waits on a full
 /// pipe.
 pub(crate) fn ask(program: &str, requests: &[atomos_json::Value]) -> Vec<atomos_json::Value> {
-    let mut child = atomos_testkit::run::pinned("python3")
+    let mut child = atomos_testkit_oracles::oracle::pinned("python3")
         .args(["-I", program])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

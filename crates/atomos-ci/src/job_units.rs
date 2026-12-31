@@ -720,7 +720,11 @@ mod tests {
             ),
         ] {
             let program = scratch.path().join(result);
-            atomos_testkit::executable::write(&program, format!("#!/bin/sh\n{stand_in}\n"), 0o755);
+            atomos_testkit_programs::executable::write(
+                &program,
+                format!("#!/bin/sh\n{stand_in}\n"),
+                0o755,
+            );
             let name: &'static str =
                 Box::leak(format!("bounded-{unique}-{result}").into_boxed_str());
             let written = units(&bounded(name, measured), Some(&program)).expect("sayable");

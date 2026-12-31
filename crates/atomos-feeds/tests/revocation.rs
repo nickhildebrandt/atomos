@@ -33,7 +33,7 @@ use atomos_feeds::remote_settings::{
 use atomos_https::Client;
 use atomos_json::{Value, json};
 use atomos_revocation::list::List;
-use atomos_testkit::published::{Document, Published};
+use atomos_testkit_servers::published::{Document, Published};
 
 /// The moment the tests' own changesets are judged at: 2026-12-29 12:00
 /// UTC, while the tests' signer is valid (2026 to 2036).

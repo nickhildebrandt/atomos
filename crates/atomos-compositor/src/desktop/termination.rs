@@ -912,7 +912,7 @@ mod tests {
             groups: groups.path().to_owned(),
         };
         let at_connect = |child: &std::process::Child, pidfd: &std::os::fd::OwnedFd| {
-            atomos_testkit::peers::placed(processes.path(), child.id(), &group);
+            atomos_testkit_bus::peers::placed(processes.path(), child.id(), &group);
             placed(pidfd, 1000, &placing)
         };
         let force_quit = |pidfd: &std::os::fd::OwnedFd, placed: Option<&Placed>| {
@@ -987,7 +987,7 @@ mod tests {
             groups: groups.path().to_owned(),
         };
         let at_connect = |child: &std::process::Child, pidfd: &std::os::fd::OwnedFd| {
-            atomos_testkit::peers::placed(processes.path(), child.id(), &group);
+            atomos_testkit_bus::peers::placed(processes.path(), child.id(), &group);
             placed(pidfd, 1000, &placing)
         };
         let force_quit = |pidfd: &std::os::fd::OwnedFd, placed: Option<&Placed>| {

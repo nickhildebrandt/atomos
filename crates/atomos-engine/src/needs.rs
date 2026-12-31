@@ -277,7 +277,7 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_objects::{BusName, NormalPath};
     use atomos_recipe::Recipe;
-    use atomos_testkit::elf::Builder as Object;
+    use atomos_testkit_programs::elf::Builder as Object;
 
     use super::{component, listed, located, needed, owner};
 

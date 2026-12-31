@@ -35,8 +35,8 @@ use std::fmt;
 use std::path::Path;
 
 use atomos_multiprecision::{Complex, Error, Float, Integer, Rational};
-use atomos_testkit::address_space;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::address_space;
 use proptest::array::uniform4;
 use proptest::prelude::{any, prop_assert_eq};
 use proptest::test_runner::{Config, TestCaseError, TestRunner};

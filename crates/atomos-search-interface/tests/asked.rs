@@ -13,8 +13,8 @@ use atomos_dbus::specified::LIMITS_EXCEEDED;
 use atomos_dbus::value::Value;
 use atomos_search_interface::find::{self, Error, Find, Found, Malformed};
 use atomos_search_interface::{FIND, INDEX, NAME};
-use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 /// `RequestName`'s `DO_NOT_QUEUE`: the name now, or not at all.
 const DO_NOT_QUEUE: u32 = 4;

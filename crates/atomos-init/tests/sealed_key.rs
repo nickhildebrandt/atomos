@@ -3,7 +3,7 @@
 //! The SSH host key a machine keeps sealed on its ESP, handed on by PID 1
 //! where it is sealed as atomos seals it, refused and said where it is not
 //! (decision 0065), and the installation's mark of a key to make: held to
-//! credentials systemd 257 sealed itself (`atomos_testkit::credentials`).
+//! credentials systemd 257 sealed itself (`atomos_testkit_oracles::credentials`).
 //! Its form is the interface's, and held there.
 
 use std::os::unix::fs::PermissionsExt as _;
@@ -12,7 +12,7 @@ use std::path::Path;
 use atomos_init::sealed_key::{Handed, hand};
 use atomos_init_interface::policy;
 use atomos_init_interface::sealed_key::{HOST_KEY, LARGEST, Refusal, Sealing};
-use atomos_testkit::credentials::{HOST, NULL, POLICY_KEY, SEALED as SEALED_SO};
+use atomos_testkit_oracles::credentials::{HOST, NULL, POLICY_KEY, SEALED as SEALED_SO};
 
 /// A directory of the test's own.
 fn directory() -> tempfile::TempDir {

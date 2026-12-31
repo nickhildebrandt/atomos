@@ -1212,7 +1212,7 @@ mod tests {
                 return stream;
             }
             assert!(
-                atomos_testkit::peers::readable(&polled, Timeout::Answer),
+                atomos_testkit_bus::peers::readable(&polled, Timeout::Answer),
                 "no client came"
             );
             for taken in polled.taken().expect("what the socket brought") {
@@ -1350,7 +1350,7 @@ mod tests {
             }
             asked
         });
-        let log = atomos_testkit::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         let mut sssd = at(&socket);
         assert_eq!(sssd.name(1000).expect("a name"), Some("ada".to_owned()));
         let ranges = sssd.ranges("ada").expect("ranges");

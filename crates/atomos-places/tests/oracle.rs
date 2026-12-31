@@ -290,7 +290,7 @@ fn every_zone_of_the_table_changes_as_zdump_says() {
     let zones: BTreeSet<&str> = table.places().iter().map(|place| place.zone).collect();
     // The tz database's reader and its zones, an image's: Debian's, pinned
     // (decision 0077).
-    let output = atomos_testkit::run::pinned("/usr/bin/zdump")
+    let output = atomos_testkit_oracles::oracle::pinned("/usr/bin/zdump")
         .args(["-v", "-c", "2026,2028"])
         .args(&zones)
         .env("LC_ALL", "C.UTF-8")

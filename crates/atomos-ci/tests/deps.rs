@@ -266,7 +266,7 @@ impl Repository {
             script = script.replace(placeholder, answer);
         }
         let program = self.path("cargo");
-        atomos_testkit::executable::write(&program, script, 0o755);
+        atomos_testkit_programs::executable::write(&program, script, 0o755);
         program
     }
 
@@ -2087,7 +2087,7 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
     assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
     assert!(
         graph.log.contains(
-            "tempfile is built into no member but atomos-ci, atomos-desktop-testkit, atomos-manual-build, atomos-testkit, atomos-watch, atomos-xtask"
+            "tempfile is built into no member but atomos-ci, atomos-desktop-testkit, atomos-manual-build, atomos-testkit, atomos-testkit-bus, atomos-testkit-machines, atomos-testkit-network, atomos-testkit-oracles, atomos-testkit-programs, atomos-testkit-servers, atomos-testkit-simulation, atomos-watch, atomos-xtask"
         ),
         "{}",
         graph.log
@@ -2124,10 +2124,14 @@ fn a_package_built_from_a_path_no_file_system_holds_is_an_outsider() {
 #[test]
 fn a_configuration_of_cargo_s_holds_the_keys_the_repository_uses_alone() {
     let repository = Repository::new();
-    repository.write(
-        ".cargo/config.toml",
-        include_str!("../../../.cargo/config.toml"),
-    );
+    // Its settings as the repository writes them; its comments name the
+    // workspace's crates, of which the fixture has two (§5d rule 58).
+    let settings: String = include_str!("../../../.cargo/config.toml")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    repository.write(".cargo/config.toml", &settings);
     repository.git(&["add", "."]);
     let cargo = repository.cargo(&[]);
     let cargo = &Program::cargo_at(cargo);

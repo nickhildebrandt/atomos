@@ -21,8 +21,8 @@
 //! groups, the journal lines -- is printed under a line that starts with
 //! `READ greeter`.
 
-use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{plain, workspace};
 
 use crate::acceptance::realtime::{Seated, a_seated_desktop};
 use crate::common::shown_property;

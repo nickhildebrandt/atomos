@@ -17,4 +17,4 @@
 # columns:	path	why
 # subjects:	path: path
 crates/atomos-modules/tests/contract.rs	until: 2027-02-28	row: M0.164	a row of the module contract names the tests that prove it, some in atomos-settings' and atomos-cli's tests, and the claims atomos-config's expectations write, which it reads from their source with syn; ends when a test's name and a claim's text are asked of the crate that owns them -- a list each crate's tests keep, or cargo's own list of tests
-crates/atomos-testkit/src/variants.rs	until: 2027-02-28	row: M0.164	its test reads the configuration's struct in atomos-config's schema to find every block the pairwise rows must vary or excuse; ends when atomos-config names its blocks in its API and the test asks that
+crates/atomos-testkit-machines/src/variants.rs	until: 2027-02-28	row: M0.164	its test reads the configuration's struct in atomos-config's schema to find every block the pairwise rows must vary or excuse; ends when atomos-config names its blocks in its API and the test asks that

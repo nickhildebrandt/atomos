@@ -254,7 +254,7 @@ fn tree(unit: &str, drop_in: Option<&str>) -> tempfile::TempDir {
 /// (decision 0077) -- says of a unit in this tree: whether it is under the
 /// ceiling, the line with the score, and everything it said.
 fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, String) {
-    let out = atomos_testkit::run::pinned("systemd-analyze")
+    let out = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))
@@ -1092,7 +1092,7 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
 /// atomos's reload of the resolver, built from this checkout, laid in the
 /// root `at` at `reload`, where its unit runs it.
 fn reload_laid(at: &std::path::Path, reload: &str) {
-    let built = atomos_testkit::workspace::program(
+    let built = atomos_testkit_programs::workspace::program(
         atomos_programs::UNBOUND_RELOAD.package,
         atomos_programs::UNBOUND_RELOAD.name,
         std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
@@ -1132,7 +1132,7 @@ fn systemd_verifies_the_resolver_s_unit() {
             .replace("=/usr/lib/atomos/atomos-unbound-reload", "=/usr/bin/env"),
     )
     .expect("the unit");
-    let argv = atomos_testkit::systemd::verify(&[&file]);
+    let argv = atomos_testkit_oracles::systemd::verify(&[&file]);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()

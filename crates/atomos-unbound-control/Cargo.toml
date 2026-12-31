@@ -26,6 +26,8 @@ atomos-error = { workspace = true }
 # The pinned Unbound and unbound-control laid over the machine's for the
 # differential oracle (decision 0077).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # Any name written and any answer read held to their invariants (§7); the
 # afl target is fuzz/targets/read_unbound_control_reply.rs.
 proptest = { workspace = true }

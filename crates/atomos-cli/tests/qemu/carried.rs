@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use atomos_concordance::{Carried, Concordance, Identity};
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::building::{built, db_certificate, the_project_keys_of};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};

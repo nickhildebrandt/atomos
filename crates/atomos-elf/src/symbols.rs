@@ -546,7 +546,7 @@ fn visibility(other: u8) -> Visibility {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use atomos_testkit::elf::Builder;
+    use atomos_testkit_programs::elf::Builder;
 
     use super::{Binding, Definition, Kind, Requirement, Symbol, Symbols, Version, Visibility};
     use crate::{Error, symbols};
@@ -1221,7 +1221,7 @@ pub(super) mod tests {
     /// `Vernaux`, which lies under the `Verneed` of its library.
     #[test]
     fn a_symbol_at_a_required_version_names_the_library_it_is_required_of() {
-        use atomos_testkit::elf::{Taken, interface};
+        use atomos_testkit_programs::elf::{Taken, interface};
         let take = |symbol, library, version, copied| Taken {
             symbol,
             library,

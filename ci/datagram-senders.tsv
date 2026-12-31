@@ -22,4 +22,4 @@ crates/atomos-provider-simulator/src/lib.rs	the simulated provider forwards a fr
 crates/atomos-provider-simulator/tests/concentrator.rs	the test sends a frame to the concentrator's card as QEMU does
 crates/atomos-qemu/src/directory.rs	its test sends a frame to a card's socket by the address the directory gives it
 crates/atomos-syscall/src/net/netlink/udev.rs	its tests play udev's monitor through a datagram socket connected to the one they judge
-crates/atomos-testkit/src/held_journald.rs	the held journald's test says READY=1 as a service does, to the notify socket the stand-in watches
+crates/atomos-testkit-oracles/src/held_journald.rs	the held journald's test says READY=1 as a service does, to the notify socket the stand-in watches

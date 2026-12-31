@@ -13,8 +13,8 @@
 
 use atomos_config::expectations::reading;
 use atomos_test_world::answer::{Answer, Verdict};
-use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{plain, workspace};
 
 use crate::acceptance::realtime::a_seated_desktop;
 use crate::acceptance::session_scope::a_kiosk_to_log_in_to;

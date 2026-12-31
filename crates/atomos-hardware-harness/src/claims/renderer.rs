@@ -580,7 +580,7 @@ mod tests {
 
     #[test]
     fn the_compositor_s_entries_are_read_from_the_journal_journald_wrote() {
-        let written = atomos_testkit::journal_files::ARCHIVED;
+        let written = atomos_testkit_oracles::journal_files::ARCHIVED;
         let (boot, message) = first_message(written);
         let pid = message.pid;
         let directory = tempfile::tempdir().expect("a directory");

@@ -21,9 +21,9 @@ use atomos_namespace::ReverseDomainName;
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_testkit::bus::{Call, Service, answer};
-use atomos_testkit::logind::{Inhibitor, Logind};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Call, Service, answer};
+use atomos_testkit_bus::logind::{Inhibitor, Logind};
 
 use super::bus::{self, Bus};
 use super::compositor::{Compositor, Offered, Order};

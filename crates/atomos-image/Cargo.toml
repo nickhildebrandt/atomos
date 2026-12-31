@@ -78,6 +78,10 @@ atomos-syscall-process = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
+# The machines a test boots under QEMU: `secure_boot`, `uki` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The vendors' GUIDs as efivarfs writes them, the stored ones held to them.
 atomos-uefi-variables = { workspace = true }
 proptest = { workspace = true }

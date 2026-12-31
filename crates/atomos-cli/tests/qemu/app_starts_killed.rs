@@ -5,8 +5,8 @@
 //! is left in tracefs that keeps the next claim from measuring (decision
 //! 0263).
 
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance;
 use crate::acceptance::desktop::{DesktopMachine, a_desktop_machine};

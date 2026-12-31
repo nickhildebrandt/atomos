@@ -1310,7 +1310,7 @@ mod tests {
         {
             let read_only =
                 atomos_testkit::read_only::ReadOnly::every_directory_of(&steps).expect("read-only");
-            let log = atomos_testkit::heard::listen();
+            let log = atomos_testkit_programs::heard::listen();
             let won = raced(
                 &in_country("FR"),
                 &cache,

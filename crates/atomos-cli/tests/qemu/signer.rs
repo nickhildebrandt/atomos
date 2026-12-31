@@ -48,7 +48,7 @@ use atomos_modulekit::step::Step;
 use atomos_signer::admission::{Admission, Admissions};
 use atomos_signer::protocol::Operation;
 use atomos_test_image::fitting::{Laid, TestFitting};
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::boot_phases::{Unit, blocks, units_of};
 use crate::{
@@ -1065,7 +1065,7 @@ fn each_caller_s_unit_starts_the_daemon_as_held_for_its_tree() {
     let started: Vec<Vec<String>> = callers()
         .iter()
         .flat_map(|(_, unit, _)| {
-            atomos_testkit::command_line::unit_commands(unit, "ExecStart")
+            atomos_testkit_programs::command_line::unit_commands(unit, "ExecStart")
                 .unwrap_or_else(|why| panic!("{why}"))
         })
         .filter(|(_, words)| {

@@ -49,6 +49,12 @@ atomos-fnmatch = { workspace = true }
 # The pinned ssh-keygen the oracles ask (decision 0077), and the property
 # tests' one configuration.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `faults` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # Property tests over the file format (§7: every parser boundary). A vault
 # file's afl targets stop before the key derivation: a file whose header
 # parses goes on to derive a key with a gigabyte of memory, which no fuzzer

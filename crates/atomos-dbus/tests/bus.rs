@@ -27,7 +27,7 @@ use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::specified::{BUS, BUS_PATH, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, name};
-use atomos_testkit::bus::Configuration;
+use atomos_testkit_bus::bus::Configuration;
 
 use common::bus::{Bus, PATIENCE, connected};
 use common::descriptors::{contents, file};

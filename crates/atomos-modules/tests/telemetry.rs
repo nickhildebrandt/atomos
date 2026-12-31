@@ -295,7 +295,7 @@ fn a_router_whose_sets_are_filled_reports_what_they_hold() {
 #[test]
 fn every_metrics_start_line_is_read_by_its_program_s_tree() {
     use atomos_config::schema::telemetry::{BRAKE, SETS};
-    use atomos_testkit::command_line::{started, unit_commands};
+    use atomos_testkit_programs::command_line::{started, unit_commands};
     let started_by = |image: &Rootfs, unit: &str| {
         let written = text(image, &format!("/etc/systemd/system/{unit}"));
         let mut commands =

@@ -218,7 +218,7 @@ impl Qmp {
     /// [`Error::Unanswered`]). An end cannot tell a QEMU that took its leave
     /// from one that failed as it read the line: whether the process ended,
     /// and ended well, is its exit status's to say, which the owner of the
-    /// process reads (atomos-testkit's `Machine::quit`).
+    /// process reads (atomos-testkit-machines' `Machine::quit`).
     ///
     /// # Errors
     ///

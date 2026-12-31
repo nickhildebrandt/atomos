@@ -1212,7 +1212,7 @@ fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault(
 /// came from and how it was had.
 #[test]
 fn the_log_names_each_variable_and_where_it_came_from_and_never_its_value() {
-    let heard = atomos_testkit::heard::listen();
+    let heard = atomos_testkit_programs::heard::listen();
     let directory = beside("logged");
     std::fs::write(directory.join("SECRET"), "file-value-qx7\n").expect("the file");
     let source = "\
