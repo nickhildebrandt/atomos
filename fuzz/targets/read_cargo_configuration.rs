@@ -11,13 +11,15 @@
 //! The reader answers or refuses, never panics, and stops. Held to the
 //! baseline, as the processor rule reads, what it answers chooses the
 //! processor and nothing more, but for the linker's compression of the
-//! debug sections -- rustc's and rustdoc's flags in pairs of `-C` and
-//! `target-cpu=` or that compression, C's each `-march=` or `-mtune=` --
-//! the processor named, for both compilers, and named the baseline, no
-//! target feature beside it (decision 0301), and what it writes for cargo's
-//! home reads back as the same. Held to the keys alone, as the deps stage
-//! reads, it reads all the processor rule reads, alike, and refuses nothing
-//! the processor rule takes. A seed is the workspace's own file.
+//! debug sections and its hash table's form, and the build profile's C
+//! flags -- rustc's and rustdoc's flags in pairs of `-C` and `target-cpu=`
+//! or one of those two, C's each `-march=`, `-mtune=` or one of the
+//! profile's, as written -- the processor named, for both compilers, and
+//! named the baseline, no target feature beside it (decision 0301), and
+//! what it writes for cargo's home reads back as the same. Held to the keys
+//! alone, as the deps stage reads, it reads all the processor rule reads,
+//! alike, and refuses nothing the processor rule takes. A seed is the
+//! workspace's own file.
 //!
 //! Checksums: none.
 
@@ -47,13 +49,18 @@ fn exercise(data: &[u8]) {
             pair.len() == 2 && pair[0] == "-C",
             "a rustc or rustdoc flag that chooses more than the processor"
         );
-        if pair[1] == configuration::COMPRESSED_DEBUG_SECTIONS {
+        if [
+            configuration::COMPRESSED_DEBUG_SECTIONS,
+            configuration::HASH_STYLE,
+        ]
+        .contains(&pair[1].as_str())
+        {
             continue;
         }
         assert_eq!(
             pair[1].strip_prefix("target-cpu="),
             Some(baseline),
-            "a rustc or rustdoc setting other than the baseline's processor or the compression"
+            "a rustc or rustdoc setting other than the baseline's processor or the linker's two"
         );
     }
     assert!(
@@ -66,8 +73,10 @@ fn exercise(data: &[u8]) {
     let mut marches = 0;
     for flag in settings.cflags.iter().flat_map(|flags| flags.split(' ')) {
         assert!(
-            flag.starts_with("-march=") || flag.starts_with("-mtune="),
-            "a C flag that chooses more than the processor"
+            flag.starts_with("-march=")
+                || flag.starts_with("-mtune=")
+                || configuration::PROFILE_C_FLAGS.contains(&flag),
+            "a C flag that chooses more than the processor, and no flag of the build profile's"
         );
         if let Some(processor) = flag.strip_prefix("-march=") {
             assert_eq!(processor, baseline, "a processor other than the baseline");

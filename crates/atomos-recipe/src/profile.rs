@@ -20,10 +20,23 @@
 //!   profile (`Cargo.toml`'s `[profile.release]`), as atomos's programs do,
 //!   set through cargo's `CARGO_PROFILE_RELEASE_*` variables.
 //! - **The common part is atomos's** ([`PROFILE`]): `-g`, separated into a
-//!   debug artefact that is never shipped; the OpenSSF compiler-hardening
-//!   set (the OpenSSF "Compiler Options Hardening Guide for C and C++");
-//!   section garbage collection. LTO and PGO as the project's release has
-//!   them; any other only by a measured departure.
+//!   debug artefact that is never shipped; a subset of the OpenSSF
+//!   compiler-hardening set (the OpenSSF "Compiler Options Hardening Guide
+//!   for C and C++"), with what it leaves of the guide and why said at
+//!   [`PROFILE`]; a format-string fault made an error of the build; section
+//!   garbage collection; the dynamic symbols' hash table in GNU's form,
+//!   whatever the compiler's driver would choose; the relative relocations
+//!   packed. Frame pointers are not taken (measurement 0571): they cost the
+//!   C measured 4 to 5 % of its instructions, over Q-340's 1 %; whether
+//!   the C takes them waits for the coordinator's ruling on those figures,
+//!   and whether atomos's own Rust programs do waits for 04-debugtrace.
+//!   LTO and PGO as the project's release has them; any other only by a
+//!   measured departure. The C a crate of the workspace compiles through
+//!   the `cc` crate takes the same compile half, and atomos's own programs
+//!   link with the same hash style (`.cargo/config.toml`, which tests hold
+//!   to them); in a test build, where cargo compiles that C unoptimised,
+//!   `_FORTIFY_SOURCE` does nothing and glibc's headers warn of it, and a
+//!   release build takes it.
 //! - **Go** recipes take [`PROFILE`]'s `go build` flags: a position
 //!   independent program (`-buildmode=pie`, which Go's own default for
 //!   linux/amd64 is not); their debug information is separated as C's is.
@@ -90,8 +103,62 @@ pub struct BuildProfile {
 /// stack (x86's IBT and SHSTK, as `atomos_elf::hardening` reads them).
 pub const CONTROL_FLOW: &str = "-fcf-protection=full";
 
+/// The form of the dynamic symbols' hash table: GNU's alone
+/// (`DT_GNU_HASH`), which glibc's loader reads since 2006, said in the
+/// profile rather than left to the driver that links -- Clang's chooses it
+/// by its own code, Debian's GCC by its specs, and LLD, the line's linker,
+/// writes both tables by its own default -- the same form the workspace's
+/// own programs are linked with (`.cargo/config.toml`'s rustflags, as
+/// `-C link-arg=`, which a test holds to this).
+pub const HASH_STYLE: &str = "-Wl,--hash-style=gnu";
+
+/// The relative relocations packed (`DT_RELR`, which glibc's loader reads
+/// since its release 2.36; the line's is 2.44): each a bit in a word
+/// rather than a 24-byte entry, so that a program or a library is smaller
+/// and the loader writes fewer of its pages -- 1.6 to 12.2 % of the C's
+/// programs and libraries measured, 5.4 % over the nine, their
+/// instructions the same (measurement 0571; the coordinator, 2026-12-31).
+pub const PACKED_RELOCATIONS: &str = "-Wl,-z,pack-relative-relocs";
+
 /// The base line's one build profile: atomos's common part, on top of each
 /// project's own release configuration.
+///
+/// Its hardening is a subset of the OpenSSF "Compiler Options Hardening
+/// Guide for C and C++": `_FORTIFY_SOURCE=3`, the strong stack protector,
+/// stack clash protection, the control-flow protection of both kinds,
+/// automatic variables zeroed, flexible arrays strict, `-z relro -z now -z
+/// noexecstack`, and `-Wformat -Werror=format-security`, which turns a
+/// call that prints a string not written in the code, with nothing to
+/// print beside it, from a warning into a failed build -- what even
+/// Debian's `dpkg-buildflags` passes. Of the guide it does not take, and
+/// why:
+///
+/// - **The flags for production code**, `-fno-delete-null-pointer-checks`,
+///   `-fno-strict-overflow` and `-fno-strict-aliasing`: each takes from
+///   the optimiser what the C standard lets it assume, which is a
+///   project's own choice where its code needs it -- Linux's Makefile
+///   passes all three -- and for every recipe a measured departure from
+///   its release (decision 0300, point 10; Q-340), not measured.
+/// - **`-fzero-call-used-regs=used-gpr`**, the registers cleared at every
+///   return against return-oriented programming: a cost on every call,
+///   which no measurement has judged under Q-340's rule for userspace; the
+///   kernel takes it by its own configuration (`ZERO_CALL_USED_REGS`).
+/// - **`-Wl,-z,nodlopen`**: one `LDFLAGS` reaches every library a recipe
+///   links, and a library so marked cannot be opened by `dlopen` -- how
+///   systemd opens its optional libraries, PAM and NSS their modules, Mesa
+///   its drivers and OpenSSL its providers. The guide names it for a
+///   library that is never opened so, which is a recipe's to say.
+/// - **`-fexceptions`** for C that uses threads: what a project whose C
+///   meets C++ exceptions needs, its own release says.
+/// - **`-Werror=implicit`, `-Werror=incompatible-pointer-types`,
+///   `-Werror=int-conversion`**: errors already by both compilers' own
+///   defaults (GCC 14, Clang 16), but for Clang's incompatible data
+///   pointers, which a project's own warnings judge.
+/// - **The warnings that make no code** (`-Wall`, `-Wextra` and the rest):
+///   a project's own; only a defect class that fails the build is atomos's.
+/// - **`-D_GLIBCXX_ASSERTIONS`**: libstdc++'s alone, and the line's C++
+///   library is libc++, whose hardening mode is built into it.
+/// - **`-fPIE` and `-pie`**: the toolchain's default (above).
 pub const PROFILE: BuildProfile = BuildProfile {
     compile: &[
         "-g",
@@ -101,6 +168,8 @@ pub const PROFILE: BuildProfile = BuildProfile {
         CONTROL_FLOW,
         "-ftrivial-auto-var-init=zero",
         "-fstrict-flex-arrays=3",
+        "-Wformat",
+        "-Werror=format-security",
         "-ffunction-sections",
         "-fdata-sections",
     ],
@@ -108,6 +177,8 @@ pub const PROFILE: BuildProfile = BuildProfile {
         "-Wl,-z,relro,-z,now,-z,noexecstack",
         "-Wl,--as-needed",
         "-Wl,--gc-sections",
+        HASH_STYLE,
+        PACKED_RELOCATIONS,
     ],
     rust: &[
         "opt-level=3",
@@ -716,9 +787,64 @@ impl BuildProfile {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+    use std::process::Output;
+
+    use atomos_cargo::configuration::{self, Processor};
+    use atomos_hardware::level::BASELINE;
+
     use super::{
-        BuildProfile, Changes, Kept, Language, Measurement, PROFILE, Phase, Setting, Unfit,
+        BuildProfile, Changes, HASH_STYLE, Kept, Language, Measurement, PROFILE, Phase, Setting,
+        Unfit,
     };
+
+    /// The workspace's Cargo configuration, as cargo reads it.
+    const CARGO_CONFIGURATION: &str = include_str!("../../../.cargo/config.toml");
+
+    /// A call that prints a string the program was given, with nothing to
+    /// print beside it: the format-string fault `-Wformat-security` names
+    /// (CWE-134).
+    const FORMAT_FAULT: &str = "#include <stdio.h>\n\
+                                int main(int count, char **words) {\n\
+                                \x20   if (count > 1) printf(words[1]);\n\
+                                \x20   return 0;\n\
+                                }\n";
+
+    /// A function with a buffer of its own that bytes of a length known
+    /// only at run time are copied into: what the stack protector guards
+    /// and `_FORTIFY_SOURCE` checks (`__memcpy_chk`, the buffer's size
+    /// beside the length).
+    const BUFFERED: &str = "#include <string.h>\n\
+                            int copied(const char *text, unsigned long length) {\n\
+                            \x20   char buffer[64];\n\
+                            \x20   memcpy(buffer, text, length);\n\
+                            \x20   return buffer[0] + buffer[length / 2];\n\
+                            }\n";
+
+    /// What a hardening compiler turns on by itself (Ubuntu's GCC: the
+    /// control-flow marks, the stack protector, the fortified calls),
+    /// stood in before a breaker's flags so that the breaker does not hang
+    /// on the host's compiler.
+    const HOST_HARDENING: &str =
+        "-fcf-protection=full -fstack-protector-strong -D_FORTIFY_SOURCE=3";
+
+    /// Each protection the `cc`-crate test looks for, turned off by name.
+    const UNHARDENED: &str = "-fcf-protection=none -fno-stack-protector -U_FORTIFY_SOURCE";
+
+    /// Of a linked library: its indirect-branch-tracking mark, its shadow
+    /// stack mark, and whether it calls the stack protector's and the
+    /// fortified `memcpy`'s checks.
+    fn protections(library: &[u8]) -> [bool; 4] {
+        let marks = atomos_elf::hardening(library).expect("a library");
+        let taken = atomos_elf::symbols(library).expect("its symbols").undefined;
+        let calls = |wanted: &str| taken.iter().any(|symbol| symbol.name == wanted);
+        [
+            marks.indirect_branch_tracking,
+            marks.shadow_stack,
+            calls("__stack_chk_fail"),
+            calls("__memcpy_chk"),
+        ]
+    }
 
     fn changes(text: &str) -> Result<Changes, atomos_yaml::Error> {
         atomos_yaml::read(text)
@@ -1102,5 +1228,217 @@ mod tests {
             .collect();
         ours.sort();
         assert_eq!(ours, written);
+    }
+
+    /// `source`, written into `work` as `name.c`, compiled by the C
+    /// compiler with `flags`, then `last`: what it said and how it ended.
+    fn compiled(work: &Path, name: &str, source: &str, flags: &[&str], last: &[&str]) -> Output {
+        let file = work.join(format!("{name}.c"));
+        std::fs::write(&file, source).expect("written");
+        atomos_testkit::run::command("cc")
+            .args(flags)
+            .arg(&file)
+            .args(last)
+            .output()
+            .expect("the C compiler runs")
+    }
+
+    /// Requirement: a recipe whose C has a format-string fault fails its
+    /// build (brief linkdefaults, item 2). Technique: a fixture compiled
+    /// with the profile's compile half, as the plan passes it, and its
+    /// breaker without `-Werror=format-security`. Oracle: the C compiler's
+    /// exit and its words.
+    #[test]
+    fn a_recipe_s_format_string_fault_fails_its_build() {
+        let work = tempfile::tempdir().expect("a directory");
+        let flags: Vec<String> = PROFILE
+            .applied(Language::C, &Changes::default())
+            .into_iter()
+            .filter(|(phase, _)| *phase == Phase::Compile)
+            .map(|(_, flag)| flag)
+            .collect();
+        let mut planned: Vec<&str> = vec!["-O2"];
+        planned.extend(flags.iter().map(String::as_str));
+        let failed = compiled(
+            work.path(),
+            "fault",
+            FORMAT_FAULT,
+            &planned,
+            &["-c", "-o", "/dev/null"],
+        );
+        let said = String::from_utf8_lossy(&failed.stderr);
+        assert!(!failed.status.success(), "{said}");
+        assert!(said.contains("format-security"), "{said}");
+        // The breaker: without the one flag, the fault is a warning alone.
+        planned.retain(|flag| *flag != "-Werror=format-security");
+        let warned = compiled(
+            work.path(),
+            "fault",
+            FORMAT_FAULT,
+            &planned,
+            &["-c", "-o", "/dev/null"],
+        );
+        assert!(
+            warned.status.success(),
+            "{}",
+            String::from_utf8_lossy(&warned.stderr)
+        );
+    }
+
+    /// Requirement: the profile's halves add nothing that changes from one
+    /// build to the next (brief linkdefaults, "two builds of one recipe
+    /// are byte-identical", in part): a fixture compiled and linked into a
+    /// library with them twice, from nothing, in one place, as a plan
+    /// builds in its fixed places, is the same bytes. Two builds of a whole
+    /// recipe were the same bytes by hand (OpenSSL, measurement 0571); held
+    /// by the line's run, that waits for M24.4. Technique: the fixture
+    /// built twice by the host's C compiler; its breaker built in another
+    /// place, whose path the debug information records. Oracle: the
+    /// library's bytes.
+    #[test]
+    fn a_fixture_built_twice_with_the_profile_s_halves_is_the_same_bytes() {
+        let work = tempfile::tempdir().expect("a directory");
+        let applied = PROFILE.applied(Language::C, &Changes::default());
+        let halves = |wanted: Phase| -> Vec<&str> {
+            applied
+                .iter()
+                .filter(|(phase, _)| *phase == wanted)
+                .map(|(_, flag)| flag.as_str())
+                .collect()
+        };
+        let mut compile = vec!["-O2", "-fPIC"];
+        compile.extend(halves(Phase::Compile));
+        let link = halves(Phase::Link);
+        let built = |place: &Path| {
+            std::fs::create_dir_all(place).expect("made");
+            let object = place.join("buffered.o");
+            let object_flag = object.to_string_lossy().into_owned();
+            let ran = compiled(
+                place,
+                "buffered",
+                BUFFERED,
+                &compile,
+                &["-c", "-o", &object_flag],
+            );
+            assert!(
+                ran.status.success(),
+                "{}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            let shared = place.join("libbuffered.so");
+            let linked = atomos_testkit::run::command("cc")
+                .args(["-shared", "-nostartfiles"])
+                .args(&link)
+                .arg("-o")
+                .arg(&shared)
+                .arg(&object)
+                .output()
+                .expect("the C compiler links");
+            assert!(
+                linked.status.success(),
+                "{}",
+                String::from_utf8_lossy(&linked.stderr)
+            );
+            let bytes = std::fs::read(&shared).expect("linked");
+            std::fs::remove_dir_all(place).expect("removed");
+            bytes
+        };
+        let place = work.path().join("build");
+        let first = built(&place);
+        assert_eq!(built(&place), first);
+        // The breaker: the same build in another place differs.
+        assert_ne!(built(&work.path().join("elsewhere")), first);
+    }
+
+    /// Requirement: the workspace's crates compile their C with the
+    /// profile's compile half, and link with its hash style (brief
+    /// linkdefaults, items 1 and 3). Technique: a fact of the repository
+    /// read back by its one reader. Oracle: `.cargo/config.toml`'s
+    /// `CFLAGS` and rustflags, and the reader's own lists.
+    #[test]
+    fn the_workspace_s_c_and_its_links_take_the_profile_s_halves() {
+        let read = configuration::read(CARGO_CONFIGURATION, Processor::Baseline(BASELINE.word()))
+            .expect("the workspace's configuration reads");
+        let ours = format!("-march={} {}", BASELINE.word(), PROFILE.compile.join(" "));
+        assert_eq!(read.cflags.as_deref(), Some(ours.as_str()));
+        assert_eq!(configuration::PROFILE_C_FLAGS, PROFILE.compile);
+        let linked = ["-C".to_owned(), format!("link-arg={HASH_STYLE}")];
+        assert_eq!(configuration::HASH_STYLE, linked[1]);
+        for flags in [&read.rustflags, &read.rustdocflags] {
+            assert!(flags.chunks(2).any(|pair| pair == linked), "{flags:?}");
+        }
+        assert!(PROFILE.link.contains(&HASH_STYLE));
+    }
+
+    /// Requirement: the C a crate compiles through the `cc` crate carries
+    /// the control-flow marks, the stack protector and the fortified calls
+    /// (brief linkdefaults, item 3). Technique: a fixture compiled as the
+    /// `cc` crate compiles a crate's C for this target in a release build
+    /// -- its own flags, then `CFLAGS_x86_64_unknown_linux_gnu` as
+    /// `.cargo/config.toml` gives it, read by its one reader rather than
+    /// from this process's environment, which a caller may have set -- and
+    /// linked alone into a library, without the C library's start files,
+    /// which carry no control-flow marks; its breaker compiled with the
+    /// processor's flag and each protection turned off by name, after a
+    /// hardening compiler's own defaults stood in first (`HOST_HARDENING`:
+    /// Ubuntu's GCC turns them on by itself, Debian's does not), so that
+    /// the breaker holds on any host's compiler. Oracle: the library as
+    /// `atomos_elf` reads it.
+    #[test]
+    fn the_c_a_crate_compiles_carries_the_profile_s_hardening() {
+        let work = tempfile::tempdir().expect("a directory");
+        let given = configuration::read(CARGO_CONFIGURATION, Processor::Baseline(BASELINE.word()))
+            .expect("the workspace's configuration reads")
+            .cflags
+            .expect("the configuration gives C its flags");
+        let library = |name: &str, cflags: &str| {
+            let object = work.path().join(format!("{name}.o"));
+            let mut flags = vec![
+                "-O2",
+                "-ffunction-sections",
+                "-fdata-sections",
+                "-fPIC",
+                "-m64",
+            ];
+            flags.extend(cflags.split(' '));
+            let object_flag = object.to_string_lossy().into_owned();
+            let ran = compiled(
+                work.path(),
+                name,
+                BUFFERED,
+                &flags,
+                &["-c", "-o", &object_flag],
+            );
+            assert!(
+                ran.status.success(),
+                "{}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            let shared = work.path().join(format!("lib{name}.so"));
+            let linked = atomos_testkit::run::command("cc")
+                .args(["-shared", "-nostartfiles", "-o"])
+                .arg(&shared)
+                .arg(&object)
+                .output()
+                .expect("the C compiler links");
+            assert!(
+                linked.status.success(),
+                "{}",
+                String::from_utf8_lossy(&linked.stderr)
+            );
+            std::fs::read(&shared).expect("linked")
+        };
+        assert_eq!(protections(&library("hardened", &given)), [true; 4]);
+        // The stand-in for a hardening host's defaults turns every
+        // protection on by itself, so a breaker that left them to the
+        // host would carry them there.
+        let march = format!("-march={}", BASELINE.word());
+        let defaults = library("defaults", &format!("{march} {HOST_HARDENING}"));
+        assert_eq!(protections(&defaults), [true; 4]);
+        // The breaker: the processor's flag, as before this profile, with
+        // every protection the oracle looks for turned off by name, after
+        // a hardening host's defaults.
+        let plain = library("plain", &format!("{march} {HOST_HARDENING} {UNHARDENED}"));
+        assert_eq!(protections(&plain), [false; 4]);
     }
 }
