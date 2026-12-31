@@ -94,6 +94,11 @@ pub struct Context {
     /// How the clocks are read, and whether the kernel says the wall clock
     /// is set: [`Clocks::read`] on a machine.
     pub clocks: fn() -> Result<Clocks, atomos_syscall_process::Errno>,
+    /// How `CLOCK_BOOTTIME` alone is read, in milliseconds, by a step that
+    /// asks the clock nothing else -- the units that ask the cluster's etcd,
+    /// which are granted no read of the clock's state:
+    /// [`crate::braked::boottime`] on a machine.
+    pub boottime: fn() -> Result<u64, atomos_syscall_process::Errno>,
     /// How what the unit that runs the program held at most is read, as a
     /// part a unit starts ends: [`own_peak`] on a machine.
     pub peak: fn() -> Result<Option<Peak>, peak::Error>,
@@ -160,6 +165,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         idle: source::IDLE,
         credentials: atomos_secret::credential::directory(),
         clocks: Clocks::read,
+        boottime: crate::braked::boottime,
         peak: own_peak,
         wait_for_the_clock,
         tpm: Device::Kernel,
@@ -201,6 +207,12 @@ pub struct Mode {
     /// trial, which says it itself before its last act, the reason that
     /// starts the machine again at once.
     says_held: bool,
+    /// Whether it reads whether the kernel says the clock is set -- the
+    /// clocks as [`Context::clocks`] reads them, or the wait for the clock
+    /// ([`Context::wait_for_the_clock`]): `clock_adjtime`, a call of
+    /// `@clock`, which its unit is granted (decision 0207) and a unit of a
+    /// mode that reads `CLOCK_BOOTTIME` alone is not.
+    reads_clocks: bool,
     /// What it runs, on the machine, in its context, with the words given,
     /// its standard input and its standard output.
     run: fn(&Machine, &Context, &[&str], &mut dyn BufRead, &mut dyn Write) -> u8,
@@ -218,6 +230,13 @@ impl Mode {
     #[must_use]
     pub const fn starter(&self) -> Starter {
         self.starter
+    }
+
+    /// Whether it reads whether the kernel says the clock is set
+    /// (`clock_adjtime`), as its unit is then let.
+    #[must_use]
+    pub const fn reads_clocks(&self) -> bool {
+        self.reads_clocks
     }
 
     /// The words `arguments` give where they start the program in this
@@ -246,6 +265,7 @@ pub const MODES: &[Mode] = &[
         words: &["take", "<slot>"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: true,
         run: |machine, context, given, _, _| {
             connection().map_or_else(unconnected, |stream| {
                 take(machine, context, given[0], stream)
@@ -256,24 +276,28 @@ pub const MODES: &[Mode] = &[
         words: &["report"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |machine, _, _, _, output| report(machine, output),
     },
     Mode {
         words: &["receive"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |machine, context, _, _, _| receive(machine, context),
     },
     Mode {
         words: &["floor", "check", "<clock>"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: true,
         run: |machine, context, given, _, _| floor_held(machine, context, given[0], Pass::Left),
     },
     Mode {
         words: &["floor", "held", "<clock>"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: true,
         run: |machine, context, given, _, _| {
             floor_held(machine, context, given[0], Pass::Untouched)
         },
@@ -282,24 +306,28 @@ pub const MODES: &[Mode] = &[
         words: &["floor", "record"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |machine, context, _, _, _| floor_record(machine, context),
     },
     Mode {
         words: &["floor", "raise"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |machine, context, _, _, _| floor_raise(machine, context),
     },
     Mode {
         words: &["floor", "outstanding", "<clock>"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: true,
         run: |machine, context, given, _, _| floor_outstanding(machine, context, given[0]),
     },
     Mode {
         words: &["networks", "held", "<networks>"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |_, _, given, _, _| {
             crate::networks::held(
                 given[0],
@@ -313,6 +341,7 @@ pub const MODES: &[Mode] = &[
         words: &["hardware"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |machine, context, _, _, _| hardware(machine, context.credentials.as_deref()),
     },
     Mode {
@@ -321,72 +350,84 @@ pub const MODES: &[Mode] = &[
         // Said by the trial itself, before the reason that starts the
         // machine again at once.
         says_held: false,
+        reads_clocks: false,
         run: |machine, context, _, _, _| trial(machine, context),
     },
     Mode {
         words: &["restart"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |machine, _, _, _, _| restart(machine, atomos_dbus::address::SYSTEM_BUS),
     },
     Mode {
         words: &["admission"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |machine, context, _, _, _| crate::quorum::admission(machine, context),
     },
     Mode {
         words: &["rejoin"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |machine, context, _, _, _| crate::quorum::rejoin(machine, context),
     },
     Mode {
         words: &["renew"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |_, context, _, _, _| crate::quorum::renewal(context),
     },
     Mode {
         words: &["marked-good"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: false,
         run: |machine, _, _, _, _| marked_good(machine),
     },
     Mode {
         words: &["brake", "anchor"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: true,
         run: |machine, context, _, _, _| brake_anchor(machine, context),
     },
     Mode {
         words: &["brake", "metrics"],
         starter: Starter::Unit,
         says_held: false,
+        reads_clocks: true,
         run: |machine, context, _, input, output| provided(machine, context, input, output),
     },
     Mode {
         words: &["brake", "keep", "<days>"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: true,
         run: |machine, context, given, _, _| brake_keep(machine, context, given[0], true),
     },
     Mode {
         words: &["brake", "keep", "<days>", "unsettable"],
         starter: Starter::Unit,
         says_held: true,
+        reads_clocks: true,
         run: |machine, context, given, _, _| brake_keep(machine, context, given[0], false),
     },
     Mode {
         words: &["slot-of", "<device>"],
         starter: Starter::Udev,
         says_held: false,
+        reads_clocks: false,
         run: |machine, _, given, _, output| slot_of(machine, given[0], output),
     },
     Mode {
         words: &["brake"],
         starter: Starter::Person,
         says_held: false,
+        reads_clocks: true,
         run: |machine, context, _, _, output| brake(machine, context, output),
     },
 ];
