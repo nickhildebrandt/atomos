@@ -223,7 +223,7 @@ fn a_neighbour_written_is_announced_to_the_observer() -> Result<(), Failed> {
     )?;
     let bound = Timeout::Answer.duration();
     let woken = announcements
-        .waited(bound)
+        .waited(Some(bound))
         .map_err(|error| atomos_error::said(&error))?;
     if !woken {
         return Err(format!(
@@ -254,7 +254,7 @@ fn a_flood_of_announcements_is_read_away_over_several_waits() -> Result<(), Fail
     }
     let mut woken = 0_u32;
     while announcements
-        .waited(std::time::Duration::ZERO)
+        .waited(Some(std::time::Duration::ZERO))
         .map_err(|error| atomos_error::said(&error))?
     {
         woken += 1;

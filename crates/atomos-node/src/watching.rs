@@ -6,7 +6,8 @@
 //! which inotify does not see, and so marks each change with a `ftruncate`
 //! of the file to its own size (`journal_file_post_change`), which it does;
 //! a file made, put away or removed is seen as itself. A wait is bounded
-//! all the same, so that a change inotify missed is found by the next look.
+//! all the same, at rest too, so that a change inotify missed is found by
+//! the next look ([`crate::program::LOOK`]).
 //!
 //! A directory journald has not made yet -- the machine's own under
 //! `/var/log/journal` before the journal is first flushed there -- is
@@ -88,8 +89,8 @@ impl Watch {
         }
     }
 
-    /// Until something in the directory changes, or `longest` passes: what
-    /// changed, the first [`KEPT`] of the events inotify told, none where
+    /// Until something in the directory changes, or `longest` passes where
+    /// it is one: what changed, the first [`KEPT`] of the events inotify told, none where
     /// nothing did. Every event is read away, so that the next wait waits
     /// for what comes after; a directory made meanwhile is watched from now
     /// on.
@@ -98,10 +99,10 @@ impl Watch {
     ///
     /// Where the instance cannot be waited on or read, or the directory
     /// made meanwhile cannot be watched.
-    pub fn waited(&mut self, longest: Duration) -> Result<Vec<Event>, std::io::Error> {
-        let timeout = Timespec::from(longest);
+    pub fn waited(&mut self, longest: Option<Duration>) -> Result<Vec<Event>, std::io::Error> {
+        let timeout = longest.map(Timespec::from);
         let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];
-        atomos_syscall::event::poll(&mut watched, Some(&timeout))?;
+        atomos_syscall::event::poll(&mut watched, timeout.as_ref())?;
         // Whatever it was, the next round reads every file again; what woke
         // the watch is kept to be said.
         let mut woke = Vec::new();
@@ -142,7 +143,7 @@ mod tests {
     fn a_watch_wakes_when_a_file_in_the_directory_is_written() {
         let temporary = tempfile::tempdir().expect("a directory");
         let mut watch = Watch::of(temporary.path()).expect("watched");
-        let woke = watch.waited(Duration::ZERO).expect("waited");
+        let woke = watch.waited(Some(Duration::ZERO)).expect("waited");
         assert_eq!(woke, Vec::new(), "woke with nothing written");
         std::fs::write(temporary.path().join("system.journal"), b"a").expect("written");
         // The write is told whole once its file's last close is. A program
@@ -156,7 +157,9 @@ mod tests {
         // test waits for the close (roadmap M0.653).
         let mut woke = Vec::new();
         while !tells(&woke, EventFlags::CLOSE_WRITE, "system.journal") {
-            let more = watch.waited(Timeout::Answer.duration()).expect("waited");
+            let more = watch
+                .waited(Some(Timeout::Answer.duration()))
+                .expect("waited");
             assert_ne!(more, Vec::new(), "the write's last close untold: {woke:?}");
             woke.extend(more);
         }
@@ -165,7 +168,7 @@ mod tests {
             "{woke:?}"
         );
         // What was said is read away: nothing more until more is written.
-        let woke = watch.waited(Duration::ZERO).expect("waited");
+        let woke = watch.waited(Some(Duration::ZERO)).expect("waited");
         assert_eq!(woke, Vec::new(), "woke again with nothing more written");
     }
 
@@ -183,7 +186,9 @@ mod tests {
         for name in &names {
             std::fs::create_dir(temporary.path().join(name)).expect("made");
         }
-        let woke = watch.waited(Timeout::Answer.duration()).expect("waited");
+        let woke = watch
+            .waited(Some(Timeout::Answer.duration()))
+            .expect("waited");
         let told: Vec<_> = woke
             .iter()
             .map(|event| (event.mask, event.name.clone()))
@@ -198,7 +203,7 @@ mod tests {
             })
             .collect();
         assert_eq!(told, made);
-        let woke = watch.waited(Duration::ZERO).expect("waited");
+        let woke = watch.waited(Some(Duration::ZERO)).expect("waited");
         assert_eq!(
             woke,
             Vec::new(),
@@ -217,14 +222,18 @@ mod tests {
         let mut watch = Watch::of(&directory).expect("watched above");
         assert!(!watch.watching);
         std::fs::create_dir(&directory).expect("made");
-        let woke = watch.waited(Timeout::Answer.duration()).expect("waited");
+        let woke = watch
+            .waited(Some(Timeout::Answer.duration()))
+            .expect("waited");
         assert!(
             tells(&woke, EventFlags::CREATE | EventFlags::ISDIR, "machine"),
             "{woke:?}"
         );
         assert!(watch.watching);
         std::fs::write(directory.join("system.journal"), b"a").expect("written");
-        let woke = watch.waited(Timeout::Answer.duration()).expect("waited");
+        let woke = watch
+            .waited(Some(Timeout::Answer.duration()))
+            .expect("waited");
         assert!(
             tells(&woke, EventFlags::CREATE, "system.journal"),
             "{woke:?}"
@@ -253,7 +262,10 @@ mod tests {
         std::fs::write(&file, b"").expect("written");
         let mut watch = Watch::of(&file).expect("a file is watched as it is");
         assert!(watch.watching);
-        assert_eq!(watch.waited(Duration::ZERO).expect("waited"), Vec::new());
+        assert_eq!(
+            watch.waited(Some(Duration::ZERO)).expect("waited"),
+            Vec::new()
+        );
         watch.watching = false;
         watch.directory = file.join("below");
         let refused = watch.watched().map(drop).expect_err("refused");

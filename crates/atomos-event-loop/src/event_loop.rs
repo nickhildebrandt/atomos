@@ -307,6 +307,45 @@ impl<Data> EventLoop<Data> {
     /// dispatch after it returns [`Error::Ended`] at once, as does one
     /// after a dispatch a panic unwound through.
     pub fn dispatch(&mut self, timeout: Option<Duration>, data: &mut Data) -> Result<(), Error> {
+        self.dispatch_woken(timeout, data, |_, _| ())
+    }
+
+    /// As [`dispatch`](Self::dispatch), with `woken` handed `data` and
+    /// whether a source has events, once the wait has ended and before any
+    /// callback runs: a loop's first act on waking, before its work --
+    /// telling systemd it is watched again (`atomos_journal::notify`'s
+    /// `Watch`). It is not handed anything where the wait failed.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    ///
+    /// use atomos_event_loop::{EventLoop, TimeoutAction, Timer};
+    ///
+    /// let mut event_loop = EventLoop::<Vec<&str>>::new()?;
+    /// event_loop.handle().insert_source(
+    ///     Timer::from_duration(Duration::ZERO),
+    ///     |_, said: &mut Vec<&str>| {
+    ///         said.push("the timer");
+    ///         TimeoutAction::Drop
+    ///     },
+    /// )?;
+    /// let mut said = Vec::new();
+    /// event_loop.dispatch_woken(Some(Duration::ZERO), &mut said, |said, ready| {
+    ///     said.push(if ready { "woken" } else { "nothing" });
+    /// })?;
+    /// assert_eq!(said, ["woken", "the timer"]);
+    /// # Ok::<(), atomos_event_loop::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`dispatch`](Self::dispatch).
+    pub fn dispatch_woken(
+        &mut self,
+        timeout: Option<Duration>,
+        data: &mut Data,
+        woken: impl FnOnce(&mut Data, bool),
+    ) -> Result<(), Error> {
         if self.handle.inner.ended.get() {
             return Err(Error::Ended);
         }
@@ -344,6 +383,7 @@ impl<Data> EventLoop<Data> {
                     told.writable |= readiness.writable;
                     false
                 });
+                woken(data, !held.is_empty() || !ready.is_empty());
                 held.iter()
                     .chain(&ready)
                     .try_for_each(|&(token, readiness)| self.handle.process(token, readiness, data))

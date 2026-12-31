@@ -467,11 +467,19 @@ fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
 /// measured in QEMU on 2026-12-26). The compositor is judged by what woke
 /// it, not by how often (`Rest::compositor_beyond_its_causes`): by the
 /// bar's commit, once a turn, by the completion of the flip it asked for,
-/// once a frame, and by its frame record's looks at a drop the record said,
+/// once a frame, by its frame record's looks at a drop the record said,
 /// three a drop at most (a frame flipped 720 ms late on a busy build
-/// machine, 2026-12-27), and by the timer its loop tells systemd's watchdog
-/// it lives by, once a half of the time watched (M22.634), a wake that
-/// queue/00-watchdogatrest is to take away. How often it falls asleep between the kernel's
+/// machine, 2026-12-27), by the end of a period the record said and the
+/// rest after it, and by the timer of its rest after each turn, once a
+/// turn: half its watchdog's time after the turn woke it, it tells systemd
+/// once that it rests, and neither it nor systemd wakes for the watchdog
+/// until the next turn (block watchdogatrest; the watchdog's beat every
+/// half of its time, 720 wakes an hour, gone). That one rest a turn is the
+/// coordinator's ruling of 2026-12-30 on the block's review (decision 1,
+/// recorded in roadmap M22.762): a loop rests only after it slept a whole
+/// half with nothing due, which takes the one timer -- not "no wake of
+/// the compositor by a timer but the clock's". How often it falls
+/// asleep between the kernel's
 /// events is the timing's: one run of e7cd0057ba saw it woken once, twice
 /// and three times a turn. The bar is named as the rest names a process,
 /// `<name> (<unit>)`, by its unit.
@@ -491,17 +499,6 @@ const AT_A_TURN: [(&str, u64); 1] = [(BAR, 3)];
 /// The bar, as the rest names its process: by its unit.
 const BAR: &str = "(atomos-shell-panel.service)";
 
-/// What of the person's session wakes by a period of its own, not at the
-/// bar clock's turns, and how often a minute: the session manager, by
-/// systemd's watchdog -- its unit's `WatchdogSec=120s`, the service telling
-/// systemd it is alive at half of it, once a minute (since 38e3d57150, the
-/// session's answer for apps' inhibitions; measured on train C's pin on
-/// 2026-12-27: twice in a rest of 120 s, by a timer armed for 60,059 ms).
-/// R22.5 allows it the one a minute; whether a session service is watched
-/// by a beat at an idle desktop at all is roadmap M22.626's, its owner the
-/// session manager's. Not the trace's control: its beats keep no turn.
-const EVERY_MINUTE: [(&str, u64); 1] = [("(atomos-session-manager.service)", 1)];
-
 #[test]
 fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured_rate() {
     // What wakes and draws at a desktop nobody touches, read from the
@@ -509,11 +506,20 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
     // and stopped, and once their ends have settled, held to its bounds: no
     // frame but the bar clock's at each turn of its minute, and nothing of
     // the session awake but the bar (AT_A_TURN) and the compositor, judged
-    // by what woke it, that draw it, and the session manager's watchdog
-    // beat (EVERY_MINUTE) --
-    // and the first two, each turn, as the trace's own control, which a
-    // trace that saw nothing would fail.
-    use acceptance::desktop_wakeups::{COMPOSITOR, Class, drops_said, jobs, rested};
+    // by what woke it, that draw it, and a watched unit's one rest after
+    // work before the rest began -- the session manager's watchdog beat
+    // once a minute (M22.626) gone with its rest -- and the first two, each
+    // turn, as the trace's own control, which a trace that saw nothing
+    // would fail. The compositor rests unwatched longer than its watchdog's
+    // time, and systemd ends nothing of it: the same run of its unit before
+    // and after. Every watched unit of the desktop that runs, read from its
+    // module (its `watched_units`, which its golden case holds to every unit
+    // it writes with a watchdog, and counts), rests at the end (block
+    // watchdogatrest).
+    use acceptance::desktop_wakeups::{
+        COMPOSITOR, Class, a_watched_unit_s_rest, drops_said, every_watched_unit_rests, jobs,
+        periods_said, rested,
+    };
 
     let at = workspace();
     let DesktopMachine {
@@ -525,8 +531,24 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
     // The apps' ends, and the root login's own manager the first rest
     // starts, settle in a minute.
     rested(port, &root, Duration::from_secs(60)).say("no app, settling");
+    let run = || {
+        acceptance::pooled::as_root(
+            port,
+            &root,
+            &format!(
+                "systemctl show --value -p MainPID -p NRestarts -p InvocationID {}.service",
+                atomos_config::schema::desktop::SESSION
+            ),
+        )
+    };
+    let before = run();
     let empty = rested(port, &root, Duration::from_secs(120));
     empty.say("no app");
+    assert_eq!(
+        run(),
+        before,
+        "the compositor's run ended in a rest longer than its watchdog's time"
+    );
     for job in jobs(port, &root) {
         println!("RESTED no app: job {job}");
     }
@@ -534,6 +556,9 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
     // looks at each are matched to.
     let drops = drops_said(port, &root, &empty);
     println!("RESTED no app: drops the frame record said: {drops}");
+    let periods = periods_said(port, &root, &empty);
+    println!("RESTED no app: ends of its period the frame record said: {periods}");
+    every_watched_unit_rests(port, &root);
     assert!(
         !empty.lost,
         "the kernel lost events of the rest: nothing is judged by it"
@@ -550,9 +575,7 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
         empty.frames
     );
     let woken = empty.by_process(Class::Session);
-    // The rest's minutes, a part of one counted whole: a beat of a minute
-    // or longer comes at most that often in it.
-    let minutes = empty.lasted.as_secs().div_ceil(60);
+    let seconds = empty.lasted.as_secs();
     for (process, count) in &woken {
         if process.starts_with(COMPOSITOR) {
             // Judged by cause below.
@@ -561,26 +584,17 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
         let allowed = AT_A_TURN
             .iter()
             .find(|(name, _)| process.contains(name))
-            .map(|(_, at_a_turn)| at_a_turn * turns)
-            .or_else(|| {
-                EVERY_MINUTE
-                    .iter()
-                    .find(|(name, _)| process.contains(name))
-                    .map(|(_, every_minute)| every_minute * minutes)
-            })
-            .unwrap_or(0);
+            .map_or_else(
+                || a_watched_unit_s_rest(process),
+                |(_, at_a_turn)| at_a_turn * turns,
+            );
         assert!(
             *count <= allowed,
-            "{process} woke {count} times in a rest of {minutes} minutes its clock turned \
-             {turns} in, {allowed} allowed"
+            "{process} woke {count} times in a rest of {seconds} s its clock turned {turns} \
+             minutes in, {allowed} allowed"
         );
     }
-    let beyond = empty.compositor_beyond_its_causes(
-        BAR,
-        turns,
-        drops,
-        Some(acceptance::desktop_wakeups::watchdog_half()),
-    );
+    let beyond = empty.compositor_beyond_its_causes(BAR, turns, (drops, periods));
     assert!(
         beyond.is_empty(),
         "the compositor, judged by what woke it:\n{}",
@@ -599,16 +613,16 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
              the trace saw no turn"
         );
     }
-    // The compositor's allowance: the bar's commit a turn, a flip a frame.
-    let at_a_turn: u64 = AT_A_TURN.iter().map(|(_, count)| count).sum::<u64>() + 2;
-    let every_minute: u64 = EVERY_MINUTE.iter().map(|(_, count)| count).sum();
+    // The compositor's allowance: the bar's commit a turn, a flip a frame,
+    // its rest a turn.
+    let at_a_turn: u64 = AT_A_TURN.iter().map(|(_, count)| count).sum::<u64>() + 3;
     println!(
         "the session at an untouched desktop with no app: {} wakeups in {turns} turns of its \
          minute, {} allowed; {} an hour at the rest's rate, {} at the allowed",
         woken.values().sum::<u64>(),
-        at_a_turn * turns + every_minute * minutes,
+        at_a_turn * turns,
         empty.an_hour(Class::Session),
-        (at_a_turn + every_minute) * 60
+        at_a_turn * 60
     );
 }
 

@@ -18,6 +18,9 @@
 //! next start: taken by `atomos-syscall`'s `take_inherited`, the one
 //! reader of `sd_listen_fds_with_names(3)`'s variables, and handed on by
 //! [`inherited`] with the names it was kept under.
+//!
+//! A loop systemd watches keeps its watch by one [`Watch`]: told it is
+//! alive while it works, and at rest not woken by the watchdog at all.
 
 use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -316,6 +319,211 @@ impl Supervisor for Told {
 
 impl sealed::Sealed for Told {}
 
+/// What a service tells systemd while its loop works: that it is alive.
+pub const ALIVE: &str = "WATCHDOG=1";
+
+/// What a service tells systemd as its loop rests: a watchdog of no time,
+/// which systemd takes for none.
+pub const RESTING: &str = "WATCHDOG_USEC=0";
+
+/// systemd's watch of a loop -- its unit's `WatchdogSec=`, which the
+/// service hears as `WATCHDOG_USEC` -- as the loop keeps it: watched while
+/// it works, and at rest not woken by the watchdog at all.
+///
+/// **While it works**, systemd hears that it is alive ([`ALIVE`]) at least
+/// every half of the unit's time, as `sd_watchdog_enabled(3)` recommends:
+/// a wait lasts until then at the latest ([`Watch::until`]), and a loop
+/// whose own next wake comes later than that but within a fresh half says
+/// so before it waits, rather than be woken for it. A turn that hangs --
+/// caught in a lock, a call that never returns, a loop of its own -- falls
+/// silent, and systemd ends it in the unit's time.
+///
+/// **At rest.** A wait that ended with nothing due once a whole half of the
+/// unit's time has passed since systemd last heard of the loop begins its
+/// rest: as the loop next waits, after what that turn does, systemd is
+/// told once that it rests ([`RESTING`]) -- where no work of its own comes
+/// within a fresh half --; the loop then waits for its events and its own
+/// deadlines alone. The first act after a wait that
+/// ended with something due -- before any work -- tells systemd the
+/// unit's own time again (`WATCHDOG_USEC=` with the time `WATCHDOG_USEC`
+/// named at the start), and the turn is watched from that moment as any
+/// other. So a desktop nobody touches, or a service nobody asks, wakes
+/// neither itself nor systemd for the watchdog.
+///
+/// What systemd does with it, read in systemd 257.13's own source,
+/// `src/core/service.c`: `WATCHDOG_USEC=` overrides the unit's time and
+/// starts it anew from the moment told (`service_notify_message`,
+/// `service_override_watchdog_timeout`, `service_reset_watchdog`); a time
+/// of nought is none, and the watchdog's timer is taken away
+/// (`service_start_watchdog`: `timestamp_is_set`, `service_stop_watchdog`),
+/// so that systemd wakes for nothing either. The override is kept across a
+/// reload and a re-execution (`watchdog-override-usec` serialized, the
+/// timer restored by `service_coldplug` from it) and dropped as a run
+/// starts (`service_start`), which begins with the unit's time. Meanwhile
+/// `systemctl show` says the time in force: `WatchdogUSec=0` and no
+/// `WatchdogTimestamp` while the loop rests, the unit's time while it is
+/// watched (`property_get_watchdog_usec`: `service_get_watchdog_usec`).
+///
+/// **What is not caught:** a process that never wakes from its rest --
+/// stopped by a signal (`SIGSTOP`) while it rests, or a wait that does not
+/// return though its events came. Nothing then tells systemd anything, and
+/// nothing is due from it: the service is found only by what asks it --
+/// a peer whose call goes unanswered, its own timeouts; for the compositor
+/// the person, whose input moves nothing. A stop within half the unit's
+/// time of the loop's last work is still caught, as the loop rests only
+/// after that half.
+///
+/// ```
+/// use std::time::{Duration, Instant};
+///
+/// use atomos_journal::notify::{RESTING, Told, Watch};
+///
+/// let mut told = Told::watched(Duration::from_secs(10));
+/// let started = Instant::now();
+/// let mut watch = Watch::of(&told, started);
+/// // A wait lasts five seconds at the most, and ends with nothing due.
+/// let rested = started + Duration::from_secs(5);
+/// assert_eq!(watch.until(&mut told, started, None), Some(rested));
+/// watch.woken(&mut told, rested, false);
+/// // At rest, the wait lasts as long as the loop's own.
+/// assert_eq!(watch.until(&mut told, rested, None), None);
+/// // Something due: watched again, before any work.
+/// watch.woken(&mut told, rested + Duration::from_secs(3600), true);
+/// assert_eq!(told.states(), [RESTING, "WATCHDOG_USEC=10000000"]);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Watch {
+    /// The unit's time, as `WATCHDOG_USEC` named it at the start; none
+    /// where systemd watches not.
+    time: Option<Duration>,
+    /// When systemd last heard that the loop is alive.
+    told: Instant,
+    /// Whether systemd was told that the loop rests.
+    resting: bool,
+    /// Whether a wait ended with nothing due a whole half after systemd
+    /// last heard of the loop: the rest, told as the loop next waits.
+    resting_next: bool,
+}
+
+impl Watch {
+    /// The watch of a loop `supervisor` watches, begun at `now`: watched,
+    /// as systemd watches a run from its start.
+    #[must_use]
+    pub fn of(supervisor: &(impl Supervisor + ?Sized), now: Instant) -> Self {
+        Self {
+            time: supervisor.watchdog(),
+            told: now,
+            resting: false,
+            resting_next: false,
+        }
+    }
+
+    /// Whether systemd was told that the loop rests, and not yet that it
+    /// is watched again.
+    #[must_use]
+    pub const fn resting(&self) -> bool {
+        self.resting
+    }
+
+    /// Before a wait at `now`: the latest it may end -- half the unit's
+    /// time after systemd last heard of the loop --, none where systemd
+    /// watches not, the loop rests, or the half lies past what a clock
+    /// holds. The rest a wait with nothing due began ([`Watch::woken`]) is
+    /// told here, as the loop waits again ([`RESTING`]), so that the turn
+    /// after that wake is watched to its end -- unless the loop's `own`
+    /// next wake comes within a fresh half: work so soon would end the rest
+    /// at once, two words to systemd for none, and the loop says it is
+    /// alive instead. Where that half has passed,
+    /// or the loop's `own` next wake lies past it but within a fresh half,
+    /// systemd is told now that the loop is alive ([`ALIVE`]), so that the
+    /// wait need not end for it.
+    pub fn until(
+        &mut self,
+        supervisor: &mut (impl Supervisor + ?Sized),
+        now: Instant,
+        own: Option<Instant>,
+    ) -> Option<Instant> {
+        let beat = self.beat()?;
+        let fresh = now.checked_add(beat);
+        if std::mem::take(&mut self.resting_next) {
+            // Work of its own within a fresh half: no rest, which that work
+            // would end at once; said alive below, as the half has passed.
+            let soon = own.is_some_and(|own| fresh.is_none_or(|fresh| own <= fresh));
+            if !soon {
+                supervisor.tell(RESTING);
+                self.resting = true;
+            }
+        }
+        if self.resting {
+            return None;
+        }
+        self.alive(supervisor, now);
+        let ends = self.told.checked_add(beat);
+        let own_later = own.is_some_and(|own| {
+            ends.is_some_and(|ends| own > ends) && fresh.is_none_or(|fresh| own <= fresh)
+        });
+        if own_later {
+            supervisor.tell(ALIVE);
+            self.told = now;
+        }
+        self.told.checked_add(beat)
+    }
+
+    /// The first act after a wait that ended at `now`, before any work:
+    /// `due`, whether anything is to be done -- an event, or a deadline of
+    /// the loop's own. Resting, something due tells systemd the unit's
+    /// time again; watched, once half of it has passed since systemd last
+    /// heard of the loop, something due tells it that the loop is alive,
+    /// and nothing due begins its rest, told as the loop next waits
+    /// ([`Watch::until`]).
+    pub fn woken(&mut self, supervisor: &mut (impl Supervisor + ?Sized), now: Instant, due: bool) {
+        let (Some(time), Some(beat)) = (self.time, self.beat()) else {
+            return;
+        };
+        if self.resting {
+            if due {
+                supervisor.tell(&format!("WATCHDOG_USEC={}", time.as_micros()));
+                self.told = now;
+                self.resting = false;
+            }
+            return;
+        }
+        if self.told.checked_add(beat).is_some_and(|ends| now >= ends) {
+            if due {
+                supervisor.tell(ALIVE);
+                self.told = now;
+            }
+            self.resting_next = !due;
+        }
+    }
+
+    /// Half the unit's time, as `sd_watchdog_enabled(3)` recommends a
+    /// service tell it is alive; none where systemd watches not.
+    #[must_use]
+    pub fn beat(&self) -> Option<Duration> {
+        self.time.map(|time| time / 2)
+    }
+
+    /// Within a turn's work at `now`: systemd told that the loop is alive
+    /// where half the unit's time has passed since it last heard, so that
+    /// work longer than the half -- a long read, a pause the work takes --
+    /// is not taken for a hang -- and a wake that began a rest, working
+    /// after all, does not rest. Nothing while the loop rests, which it
+    /// does not while it works.
+    pub fn alive(&mut self, supervisor: &mut (impl Supervisor + ?Sized), now: Instant) {
+        if self.resting {
+            return;
+        }
+        if let Some(beat) = self.beat()
+            && self.told.checked_add(beat).is_some_and(|ends| now >= ends)
+        {
+            supervisor.tell(ALIVE);
+            self.told = now;
+            self.resting_next = false;
+        }
+    }
+}
+
 /// A wait of [`Told`]'s that ended at its bound: what it waited for, how
 /// long, and every state told by then.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -346,7 +554,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Inheritance, NotTold, OwnedFd, Supervisor, Systemd, Told, inherited, notify, notify_with,
+        ALIVE, Inheritance, NotTold, OwnedFd, RESTING, Supervisor, Systemd, Told, Watch, inherited,
+        notify, notify_with,
     };
 
     // twin: begin
@@ -548,6 +757,380 @@ mod tests {
             serving.join().expect("the service");
             proptest::prop_assert_eq!(&heard, &sequence);
             proptest::prop_assert_eq!(told.states(), sequence);
+        }
+    }
+
+    /// systemd 257.13's watchdog of one running service, as
+    /// `src/core/service.c` keeps it: the unit's time, the time a service
+    /// told in its place (`watchdog_override_usec`), and when the timer
+    /// fires, where one is armed.
+    #[derive(Debug)]
+    struct Manager {
+        /// `WatchdogSec=`.
+        unit: Duration,
+        /// `WATCHDOG_USEC=` as told last, where one was.
+        overridden: Option<Duration>,
+        /// When the watchdog's timer fires: none where it was taken away.
+        fires: Option<Instant>,
+    }
+
+    impl Manager {
+        /// A run started at `at`, watched with `unit`.
+        fn started(unit: Duration, at: Instant) -> Self {
+            Self {
+                unit,
+                overridden: None,
+                fires: Some(at + unit),
+            }
+        }
+
+        /// One datagram told at `at`, as `service_notify_message` reads it:
+        /// `WATCHDOG=1` first, `WATCHDOG_USEC=` after, whatever their
+        /// order in it; each starts the time anew from `at`
+        /// (`service_reset_watchdog`), a time of nought taking the timer
+        /// away (`service_start_watchdog`: `timestamp_is_set`).
+        fn told(&mut self, datagram: &str, at: Instant) {
+            if datagram.lines().any(|line| line == ALIVE) {
+                self.reset(at);
+            }
+            if let Some(micros) = datagram
+                .lines()
+                .find_map(|line| line.strip_prefix("WATCHDOG_USEC="))
+            {
+                self.overridden = Some(Duration::from_micros(micros.parse().expect("a number")));
+                self.reset(at);
+            }
+        }
+
+        /// The watchdog started anew at `at` with the time in force.
+        fn reset(&mut self, at: Instant) {
+            let time = self.overridden.unwrap_or(self.unit);
+            self.fires = (!time.is_zero()).then(|| at + time);
+        }
+    }
+
+    /// The moment a nanosecond before `at`.
+    fn just_before(at: Instant) -> Instant {
+        at.checked_sub(Duration::from_secs(1) / 1_000_000_000)
+            .expect("a moment after the clock's start")
+    }
+
+    /// What `told` heard since `heard` states, each handed to `manager` at
+    /// `at`; how many it heard in all.
+    fn heard_by(manager: &mut Manager, told: &Told, heard: usize, at: Instant) -> usize {
+        let states = told.states();
+        for state in &states[heard..] {
+            manager.told(state, at);
+        }
+        states.len()
+    }
+
+    /// The unit's time of the scenarios: a minute, the shipper's and the
+    /// ingress writer's.
+    const UNIT: Duration = Duration::from_mins(1);
+
+    /// A loop watched with [`UNIT`] from `start` that waits with nothing
+    /// due until it rests, rests an hour, and is woken by something due --
+    /// the states told withheld from systemd where `heard` says so -- then
+    /// hangs in that turn: when systemd ends it, when the wake was, and
+    /// every state told.
+    fn hang_after_a_rest(heard: impl Fn(&str) -> bool) -> (Option<Instant>, Instant, Vec<String>) {
+        let start = Instant::now();
+        let mut told = Told::watched(UNIT);
+        let mut systemd = Manager::started(UNIT, start);
+        let mut watch = Watch::of(&told, start);
+        let ends = watch.until(&mut told, start, None).expect("watched");
+        watch.woken(&mut told, ends, false);
+        assert!(!watch.resting(), "the rest is told as the loop waits again");
+        assert_eq!(watch.until(&mut told, ends, None), None);
+        assert!(watch.resting());
+        let woken = ends + UNIT * 60;
+        watch.woken(&mut told, woken, true);
+        // At rest, and the turn now hanging: what systemd heard, as each
+        // state was told, the rest at its end and the wake at the wake.
+        let states = told.states();
+        for state in states.iter().filter(|state| heard(state)) {
+            systemd.told(state, if state == RESTING { ends } else { woken });
+        }
+        (systemd.fires, woken, states)
+    }
+
+    /// Verifies: REQ-OBSERVE-392. Technique: state-transition. Oracle:
+    /// specification, systemd 257.13's `service.c`.
+    ///
+    /// A loop that rested an hour and hangs in the first turn after its
+    /// wake is ended in the unit's time from the wake, as a turn that hangs
+    /// while it is watched is. The breaker, the wake's word withheld --
+    /// never watched again --: nothing ends it.
+    #[test]
+    fn a_hang_right_after_a_wake_is_ended_in_the_unit_s_time() {
+        let (fires, woken, states) = hang_after_a_rest(|_| true);
+        assert_eq!(states, [RESTING, "WATCHDOG_USEC=60000000"]);
+        assert_eq!(fires, Some(woken + UNIT));
+        let (never, _, _) = hang_after_a_rest(|state| state == RESTING);
+        assert_eq!(never, None, "never watched again: nothing ends the hang");
+    }
+
+    /// Verifies: REQ-OBSERVE-392. Technique: boundary. Oracle:
+    /// specification, systemd 257.13's `service.c`.
+    ///
+    /// A rest of a thousand times the unit's time ends nothing: systemd
+    /// holds no timer for the loop from the rest on, and the loop's waits
+    /// are bounded by nothing of the watchdog's; woken, it is watched
+    /// again from the wake.
+    #[test]
+    fn a_rest_longer_than_the_unit_s_time_ends_nothing() {
+        let start = Instant::now();
+        let mut told = Told::watched(UNIT);
+        let mut systemd = Manager::started(UNIT, start);
+        let mut watch = Watch::of(&told, start);
+        let ends = watch.until(&mut told, start, None).expect("watched");
+        assert_eq!(ends, start + UNIT / 2);
+        watch.woken(&mut told, ends, false);
+        assert_eq!(watch.until(&mut told, ends, None), None);
+        let mut heard = heard_by(&mut systemd, &told, 0, ends);
+        assert_eq!(systemd.fires, None);
+        // Woken again and again with nothing due -- a spurious wake, a
+        // deadline the loop has no use for -- it rests on, unsaid.
+        let mut now = ends;
+        for _ in 0..1000 {
+            assert_eq!(watch.until(&mut told, now, None), None);
+            now += UNIT;
+            watch.woken(&mut told, now, false);
+            heard = heard_by(&mut systemd, &told, heard, now);
+            assert_eq!(systemd.fires, None);
+        }
+        assert_eq!(told.states(), [RESTING]);
+        watch.woken(&mut told, now, true);
+        heard_by(&mut systemd, &told, heard, now);
+        assert_eq!(systemd.fires, Some(now + UNIT));
+        assert_eq!(watch.until(&mut told, now, None), Some(now + UNIT / 2));
+    }
+
+    /// Verifies: REQ-OBSERVE-392. Technique: boundary. Oracle:
+    /// specification.
+    ///
+    /// The switch at its edge. A wait that ends at the half with something
+    /// due in the same moment says the loop is alive, not that it rests;
+    /// one that ends there with nothing due rests, and an event in that
+    /// same moment, seen as the next wait begins, has the loop watched
+    /// again first. A moment before the half, nothing is told either way.
+    /// A loop whose own work comes within a fresh half -- to its very end
+    /// -- does not rest but says it lives; a nanosecond past it, it rests.
+    #[test]
+    fn the_switch_at_its_edge_is_told_in_order() {
+        let start = Instant::now();
+        let half = start + UNIT / 2;
+        let before = just_before(half);
+        let mut told = Told::watched(UNIT);
+        let mut watch = Watch::of(&told, start);
+        watch.woken(&mut told, before, false);
+        watch.woken(&mut told, before, true);
+        assert_eq!(told.states(), Vec::<String>::new());
+        watch.woken(&mut told, half, true);
+        assert_eq!(told.states(), [ALIVE]);
+        assert_eq!(watch.until(&mut told, half, None), Some(half + UNIT / 2));
+        let mut told = Told::watched(UNIT);
+        let mut systemd = Manager::started(UNIT, start);
+        let mut watch = Watch::of(&told, start);
+        watch.woken(&mut told, half, false);
+        assert_eq!(watch.until(&mut told, half, None), None);
+        watch.woken(&mut told, half, true);
+        heard_by(&mut systemd, &told, 0, half);
+        assert_eq!(told.states(), [RESTING, "WATCHDOG_USEC=60000000"]);
+        assert_eq!(systemd.fires, Some(half + UNIT));
+        assert!(!watch.resting());
+        // Its own work due within a fresh half -- at its very end --: no
+        // rest, which that work would end at once; it says it lives. A
+        // nanosecond later, it rests.
+        let fresh = half + UNIT / 2;
+        let mut told = Told::watched(UNIT);
+        let mut watch = Watch::of(&told, start);
+        watch.woken(&mut told, half, false);
+        assert_eq!(watch.until(&mut told, half, Some(fresh)), Some(fresh));
+        assert_eq!(told.states(), [ALIVE]);
+        let mut told = Told::watched(UNIT);
+        let mut watch = Watch::of(&told, start);
+        watch.woken(&mut told, half, false);
+        let later = fresh + Duration::from_secs(1) / 1_000_000_000;
+        assert_eq!(watch.until(&mut told, half, Some(later)), None);
+        assert_eq!(told.states(), [RESTING]);
+    }
+
+    /// Verifies: REQ-OBSERVE-392. Technique: scenario. Oracle:
+    /// specification.
+    ///
+    /// A loop with work of its own each 60 s under a watchdog of three
+    /// minutes -- the health watch's on a machine with sensors -- never
+    /// rests and is never woken for the watchdog: it says it is alive
+    /// before a wait whose end would pass the half, once each round; a
+    /// loop whose next work lies past a fresh half waits for the half.
+    #[test]
+    fn a_loop_with_work_of_its_own_says_it_lives_before_it_waits_for_it() {
+        let unit = UNIT * 3;
+        let start = Instant::now();
+        let mut told = Told::watched(unit);
+        let mut watch = Watch::of(&told, start);
+        let mut now = start;
+        for round in 1..=10_u32 {
+            let own = now + Duration::from_mins(1);
+            let ends = watch.until(&mut told, now, Some(own)).expect("watched");
+            assert!(ends >= own, "round {round}: woken for the watchdog");
+            now = own;
+            watch.woken(&mut told, now, true);
+        }
+        assert!(!watch.resting());
+        // Told at the second round's wait and each after: the first wait's
+        // end lay within the start's half.
+        assert_eq!(told.states(), [ALIVE; 9]);
+        // Its next work a second past a fresh half: nothing told, and the
+        // wait ends at the half since it was last told, a round ago.
+        let far = now + unit / 2 + Duration::from_secs(1);
+        assert_eq!(
+            watch.until(&mut told, now, Some(far)),
+            Some(now + (unit / 2).saturating_sub(Duration::from_mins(1)))
+        );
+        assert_eq!(told.states(), [ALIVE; 9]);
+    }
+
+    /// Verifies: REQ-OBSERVE-392. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// Unwatched, nothing is told and nothing bounds a wait; a watchdog
+    /// whose half lies past what the clock holds bounds none either, and
+    /// tells nothing, rather than overflow; one of a microsecond waits its
+    /// half.
+    #[test]
+    fn a_watch_of_no_time_or_of_any_time_neither_tells_wrongly_nor_overflows() {
+        let start = Instant::now();
+        let mut told = Told::default();
+        let mut watch = Watch::of(&told, start);
+        assert_eq!(watch.until(&mut told, start, None), None);
+        watch.woken(&mut told, start + UNIT, false);
+        watch.woken(&mut told, start + UNIT, true);
+        assert_eq!(told.states(), Vec::<String>::new());
+        let mut told = Told::watched(Duration::MAX);
+        let mut watch = Watch::of(&told, start);
+        assert_eq!(watch.until(&mut told, start, Some(start + UNIT)), None);
+        watch.woken(&mut told, start + UNIT, false);
+        assert_eq!(told.states(), Vec::<String>::new());
+        assert!(!watch.resting());
+        let mut told = Told::watched(Duration::from_secs(1) / 1_000_000);
+        let mut watch = Watch::of(&told, start);
+        assert_eq!(
+            watch.until(&mut told, start, None),
+            Some(start + Duration::from_secs(1) / 2_000_000)
+        );
+        assert_eq!(watch.beat(), Some(Duration::from_secs(1) / 2_000_000));
+    }
+
+    /// Verifies: REQ-OBSERVE-392. Technique: boundary value. Oracle:
+    /// specification.
+    ///
+    /// Within a turn's work, the loop says it lives once half the unit's
+    /// time has passed since systemd last heard of it, never before, and
+    /// counts the half anew from there; a wake that began a rest and works
+    /// after all says it lives and does not rest; at rest it says nothing,
+    /// for it does not work; unwatched, nothing.
+    #[test]
+    fn work_longer_than_the_half_says_it_lives_at_each_half_and_a_rest_nothing() {
+        let start = Instant::now();
+        let half = start + UNIT / 2;
+        let mut told = Told::watched(UNIT);
+        let mut watch = Watch::of(&told, start);
+        watch.alive(&mut told, just_before(half));
+        assert_eq!(told.states(), Vec::<String>::new());
+        watch.alive(&mut told, half);
+        assert_eq!(told.states(), [ALIVE]);
+        watch.alive(&mut told, just_before(half + UNIT / 2));
+        assert_eq!(told.states(), [ALIVE]);
+        watch.alive(&mut told, half + UNIT / 2);
+        assert_eq!(told.states(), [ALIVE, ALIVE]);
+        // A wake with nothing due a half on, which then works after all:
+        // it says it lives, and does not rest.
+        let worked = half + UNIT;
+        watch.woken(&mut told, worked, false);
+        watch.alive(&mut told, worked);
+        assert_eq!(told.states(), [ALIVE, ALIVE, ALIVE]);
+        assert_eq!(
+            watch.until(&mut told, worked, None),
+            Some(worked + UNIT / 2)
+        );
+        let rested = worked + UNIT / 2;
+        watch.woken(&mut told, rested, false);
+        assert_eq!(watch.until(&mut told, rested, None), None);
+        assert_eq!(told.states(), [ALIVE, ALIVE, ALIVE, RESTING]);
+        watch.alive(&mut told, rested + UNIT);
+        assert_eq!(told.states(), [ALIVE, ALIVE, ALIVE, RESTING]);
+        let mut told = Told::default();
+        let mut watch = Watch::of(&told, start);
+        watch.alive(&mut told, start + UNIT);
+        assert_eq!(told.states(), Vec::<String>::new());
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-OBSERVE-392. Technique: property. Oracle:
+        /// invariant, systemd 257.13's `service.c` as [`Manager`] keeps it.
+        ///
+        /// Any run of turns -- each a wait that ends by an event, by the
+        /// loop's own deadline or at the watchdog's bound, and work shorter
+        /// than half the unit's time -- is never ended by systemd; a hang
+        /// in any turn that had something due would be, in the unit's time
+        /// from that turn's start at the latest; and a rest is told only
+        /// after a wait that ended with nothing due, a whole half after
+        /// systemd last heard of the loop, and no work of its own within a
+        /// fresh half.
+        #[test]
+        fn a_working_loop_is_never_ended_and_a_hang_always_is(
+            turns in proptest::collection::vec(
+                (0_u64..180_000, proptest::bool::ANY, 0_u64..29_999, proptest::option::of(1_u64..180_000)),
+                1..64,
+            ),
+        ) {
+            let start = Instant::now();
+            let mut told = Told::watched(UNIT);
+            let mut systemd = Manager::started(UNIT, start);
+            let mut watch = Watch::of(&told, start);
+            let (mut now, mut heard, mut last) = (start, 0, start);
+            // The wake before: whether it had something due, when it was,
+            // and whether the loop rested before it.
+            let mut woke = None;
+            for (event, due, work, own) in turns {
+                let own = own.map(|own| now + Duration::from_millis(own));
+                let bound = watch.until(&mut told, now, own);
+                let before = heard;
+                heard = heard_by(&mut systemd, &told, heard, now);
+                if heard > before {
+                    if told.states()[heard - 1] == RESTING {
+                        let (had, at, rested): (bool, Instant, bool) =
+                            woke.expect("a rest follows a wake");
+                        proptest::prop_assert!(!had && at >= last + UNIT / 2 && !rested);
+                        proptest::prop_assert!(own.is_none_or(|own| own > now + UNIT / 2));
+                    } else {
+                        last = now;
+                    }
+                }
+                let event = now + Duration::from_millis(event);
+                let ended = [Some(event), own, bound].into_iter().flatten().min().unwrap_or(event);
+                let due = (due && ended == event) || own == Some(ended);
+                proptest::prop_assert!(systemd.fires.is_none_or(|fires| fires > ended), "ended while it waited");
+                let resting = watch.resting();
+                watch.woken(&mut told, ended, due);
+                let before = heard;
+                heard = heard_by(&mut systemd, &told, heard, ended);
+                proptest::prop_assert!(told.states().iter().skip(before).all(|state| state != RESTING));
+                if heard > before {
+                    last = ended;
+                }
+                woke = Some((due, ended, resting));
+                if due {
+                    let hang = systemd.fires.expect("a turn with something due is watched");
+                    proptest::prop_assert!(hang <= ended + UNIT);
+                }
+                now = ended + Duration::from_millis(work);
+                proptest::prop_assert!(systemd.fires.is_none_or(|fires| fires > now), "ended while it worked");
+            }
         }
     }
 

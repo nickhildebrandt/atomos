@@ -14252,7 +14252,14 @@ service that stops answering while its process lives is found by nothing
 else: the health checks see a unit that runs. With a watchdog the service
 tells systemd at each turn of its loop that it is alive, and systemd ends
 it past the bound and starts it again as its unit plans, a restart the
-health checks report and no repair of a departure (§11e). A few of
+health checks report and no repair of a departure (§11e). **A service at
+rest is not woken for its watchdog** (M22.762, REQ-OBSERVE-392): a loop
+that sleeps on events keeps its watch by `atomos_journal::notify::Watch`
+-- alive at each half while it works, a rest told once after a wait of a
+whole half with nothing due, and the unit's time given back as the first
+act of its next wake -- so that a machine at rest does nothing for the
+watchdog; what that leaves unfound, a service stopped while it rests, its
+peers' unanswered calls show. A few of
 atomos's services do so today -- the ingress, the kiosk, the reflectors,
 the node's journal agent and the power service among them -- and the
 others do not. The unit builder's `watchdog` is optional; the rule makes

@@ -87,7 +87,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::memory::Shares;
-use atomos_config::schema::desktop::COMPOSITOR_WATCHDOG;
+use atomos_config::schema::desktop::compositor_watchdog_span;
 use atomos_config::schema::devices::Device as Word;
 use atomos_config::schema::kiosk::{Display, Listed, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT};
 use atomos_config::schema::{Config, at};
@@ -776,7 +776,7 @@ fn compositor(shown: &Shown<'_>) -> Service {
     // Up once it says it serves the screen and its socket; alive while its
     // loop says so.
     manifest.kind = Kind::Notify;
-    manifest.watchdog = Some(COMPOSITOR_WATCHDOG.to_owned());
+    manifest.watchdog = Some(compositor_watchdog_span());
     // An account of its own, never the program's: the session is its own,
     // which the program can neither end nor signal.
     manifest.user = User::Fixed(SCREEN_ACCOUNT.to_owned());

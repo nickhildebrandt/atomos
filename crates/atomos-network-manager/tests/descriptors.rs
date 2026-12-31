@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use atomos_json::json;
-use atomos_network_manager::netlink::Error;
+use atomos_network_manager::netlink::{Error, Waited};
 use atomos_network_manager::program::Waiting;
 use atomos_serving::accepting::FIRST_PAUSE;
 use atomos_syscall::event::PollFd;
@@ -52,7 +52,7 @@ impl Default for Polling {
 }
 
 impl Waiting for Polling {
-    fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error> {
+    fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<Waited, Error> {
         const ANSWER: Duration = Timeout::Answer.duration();
         let mut polled = watched.to_vec();
         let bound = Timespec::from(longest.unwrap_or(ANSWER));
@@ -60,7 +60,10 @@ impl Waiting for Polling {
             .map_err(|errno| Error::Socket(errno.into()))?;
         self.waits.push((longest, ready));
         self.passed += longest.unwrap_or_default();
-        Ok(false)
+        Ok(Waited {
+            announced: false,
+            ready: ready > 0,
+        })
     }
 
     fn downs(&mut self) -> BTreeSet<u32> {

@@ -464,7 +464,12 @@ opens, and **the browser** it opens in, offline.
   the person in their account's slice (`user-<uid>.slice`), bound to their
   runtime directory and shown their session bus alone of it; it is ready
   once it holds its name, and the session's unit starts after it: GTK
-  looks for the session manager once, as each app starts up.
+  looks for the session manager once, as each app starts up. systemd
+  watches it (`WatchdogSec=120s`) while it works; asked nothing, it tells
+  systemd once, half that after its last work, that it rests, and wakes no
+  more until something comes, whose first act has it watched again
+  (REQ-OBSERVE-392, roadmap M22.626) -- the beat once a minute at an idle
+  desktop gone.
 - **The power service** the Settings and the settings daemon ask,
   `de.ts13.atomos.Power`, is not this module's: every machine runs it,
   whatever its image ([`sleep`](sleep.md), [decision
@@ -874,17 +879,32 @@ journal says so.
 
 **A hung compositor is found.** The session's unit has systemd's watchdog
 (`WatchdogSec=10s`, `atomos_config::schema::desktop::COMPOSITOR_WATCHDOG`,
-the kiosk's compositor's too: one program, one loop). The compositor's loop
-tells systemd it is alive (`WATCHDOG=1`) every half of that time, from the
-loop itself, so that a loop that stands still -- the process stopped by a
-signal, or caught in a turn -- falls silent: systemd says `Watchdog timeout`
-in the journal, ends the compositor (`SIGABRT`), and the unit's `Restart=`
-acts as on any other end, the lock kept as below. The watchdog watches
-the session while it serves, from `READY=1` until the compositor says it
+the kiosk's compositor's too: one program, one loop). While the
+compositor works, its loop tells systemd it is alive (`WATCHDOG=1`) every
+half of that time, from the loop itself, so that a loop that stands still
+-- the process stopped by a signal, or caught in a turn -- falls silent:
+systemd says `Watchdog timeout` in the journal, ends the compositor
+(`SIGABRT`), and the unit's `Restart=` acts as on any other end, the lock
+kept as below. **At rest it is not woken for the watchdog**
+(`atomos_journal::notify::Watch`, REQ-OBSERVE-392): a loop that has waited
+half the time with nothing due tells systemd once that it rests
+(`WATCHDOG_USEC=0`, which stops systemd's timer for the run), and the first
+act of its next wake, before any work, gives the unit's time back
+(`WATCHDOG_USEC=10000000`), so a hang in the work that follows is ended in
+the unit's time as before. An untouched desktop's compositor wakes for it
+once after each turn of the bar's minute, the rest, not 720 times an hour.
+What the watchdog does not find: a compositor stopped while it rests, or a
+wait that never ends -- its socket and the seat's devices still wake it,
+and a client that waits for an answer in vain (an app's frame, the shell's
+call) is what shows it. While it rests, `systemctl show
+--property=WatchdogUSec` says `0`; the unit's time is the run's
+`WATCHDOG_USEC`, which the claim below reads. The watchdog watches the
+session while it serves, from `READY=1` until the compositor says it
 stops (`STOPPING=1`); its start and its end are bounded by their own
-timeouts. The desktop's QEMU test stops the compositor (`SIGSTOP`) and
-reads systemd's timeout, the end it gives the compositor, and the restart
-scheduled.
+timeouts. The desktop's QEMU test wakes the compositor by a client's
+round trip, stops it (`SIGSTOP`) at once and reads systemd's timeout, the
+end it gives the compositor, and the restart scheduled; and its rest of
+two minutes at an untouched desktop ends no run of the unit.
 
 **A crash is never a way past the lock.** The session's unit is started
 again whenever its compositor ends, so the compositor keeps whether its
@@ -1121,7 +1141,7 @@ journal keep every line the kernel and systemd say.
 | `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
 | `desktop:screen/console` | L2 | `command-succeeds`: no virtual console in `/sys/class/vtconsole` is drawn by the framebuffer console (`(M) frame buffer device` with `bind` 1) | The firmware's logo stays on the screen from power-on until the compositor takes it with the same picture (decision 0269): the kernel's line maps every virtual console to a framebuffer no driver registers (`fbcon=map:9`), as Debian's kernel has no deferred takeover. Unbreakable: a word of the kernel's line, read once as it boots |
-| `desktop:watched` | L3 | `systemctl show --property=WatchdogUSec atomos-desktop.service` says `WatchdogUSec=10s` | The session's compositor is watched as the kiosk's is: its loop tells systemd it is alive every five seconds, and one silent for ten -- stopped by a signal, or caught in a turn -- is ended by systemd, whose `Restart=` of the unit decides what follows. The breaker lays a drop-in with `WatchdogSec=0`, reloads and restarts the unit -- systemd fixes a run's watchdog time as it starts --, and its mend restarts it again without the drop-in |
+| `desktop:watched` | L3 | `run-watched atomos-desktop.service 10000000`: the unit's main process was started with `WATCHDOG_USEC=10000000` (`/proc/<MainPID>/environ`), the time systemd watches each of its wakes by -- `WatchdogUSec` says `0` while the compositor rests | The session's compositor is watched as the kiosk's is: while it works its loop tells systemd it is alive every five seconds, and one silent for ten -- stopped by a signal, or caught in a turn -- is ended by systemd, whose `Restart=` of the unit decides what follows. The breaker lays a drop-in with `WatchdogSec=0`, reloads and restarts the unit -- systemd fixes a run's watchdog time as it starts --, and its mend restarts it again without the drop-in |
 | `desktop:translated/<domain>` | L2 | `translated <domain> <release> <locale> ...`: each message asked of the catalogue, looked up as the C library looks it up for the machine's `locale` -- `/usr/share/locale/<language>/LC_MESSAGES/<domain>.mo` in the locale's lookup order, `de_AT.UTF-8` down to `de` -- is the translation its upstream release gives it | The desktop's toolkit speaks its person's language (roadmap M12.36, decision 0105): GTK's (`gtk40`: the file dialog's title "Pick a File" and the key `Ctrl` as a shortcut's name writes it), libadwaita's (the About page's sections "Credits" and "Legal") and GLib's on every desktop, and where an application the desktop carries lays them, GtkSourceView's (the Text Editor's and the Calculator's package) and libgweather's two (its conditions, its places' names: the Clocks' and the Weather's package) -- the desktop of the Settings alone claims neither (`atomos_config::expectations::toolkit::APPLICATION_CATALOGUES`). One claim a catalogue, where the locale's lookup order reaches a language the release translates the message into -- none for `C` and POSIX, which look nowhere, or `en_US`, whose `en` catalogue -- GTK's alone -- translates none of the messages asked; `en_GB` has its own. The translation expected is the release's (GTK 4.18.6, libadwaita 1.7.6, GLib 2.84.4, GtkSourceView 5.16.0, libgweather 4.4.4), named by its SHA-256 in `atomos-config`'s `data/toolkit-translations.tsv`, which an oracle test makes from the catalogues the releases install. The breaker moves every catalogue of the domain on the locale's way aside, to `/run/atomos-broken-<language>-<domain>.mo` -- the first alone would leave a fallback that may translate alike (GLib's `pt_BR` and `pt` say "Unnamed" the same) |
 
 | `hardening:confined/atomos-scand.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat atomos-scand.service` shows, which the unit builder derives from its walls -- for `atomos-scand.service` | The scan service's unit is held under the ceiling it says, which SC-18's 2.0 bounds, though nothing started it: systemd measures a unit it loaded. The breaker lays a drop-in that lifts its confinement |

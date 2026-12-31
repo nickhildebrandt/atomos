@@ -724,6 +724,7 @@ fn check(check: &Check) -> Vec<String> {
             Some(subgroup) => three("memory-peak", unit, &most.to_string(), subgroup),
             None => two("memory-peak", unit, &most.to_string()),
         },
+        Check::RunWatched { unit, micros } => two("run-watched", unit, &micros.to_string()),
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }

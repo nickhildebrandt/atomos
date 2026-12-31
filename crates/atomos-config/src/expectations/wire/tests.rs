@@ -1456,6 +1456,19 @@ fn a_memory_peak_is_its_unit_and_the_most_bytes() {
     );
 }
 
+/// Verifies: REQ-OBSERVE-392. Technique: syntax. Oracle: specification,
+/// docs/boot/testd.md.
+#[test]
+fn a_watched_run_is_its_unit_and_the_microseconds() {
+    assert!(
+        write(&[claim(Check::RunWatched {
+            unit: "atomos-desktop.service".to_owned(),
+            micros: 10_000_000,
+        })])
+        .ends_with("\trun-watched\tatomos-desktop.service\t10000000\n")
+    );
+}
+
 #[test]
 fn a_vlan_s_host_asking_the_port_s_network_is_the_vlan_and_then_the_network() {
     assert!(
@@ -1948,6 +1961,10 @@ fn of_the_machine() -> Vec<Check> {
             unit: String::new(),
             subgroup: None,
             most: 0,
+        },
+        Check::RunWatched {
+            unit: String::new(),
+            micros: 0,
         },
         Check::WiresEncrypted(declaring_nothing()),
         Check::Apart {

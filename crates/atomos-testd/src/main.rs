@@ -120,6 +120,7 @@ mod transcript;
 mod translated;
 mod unsynchronised;
 mod usurped;
+mod watched;
 mod way;
 mod wireguard;
 mod woken;
