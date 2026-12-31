@@ -21,8 +21,9 @@ messages! {
                       finds the files of the home folder, and Files opens \
                       the one the person chooses: a folder in a window of \
                       Files, a file in the app of its type. The result chosen \
-                      was not opened, for the reason the entry says with the \
-                      result: it names no file of the home folder, the file \
+                      was not opened, for the reason the entry says -- never \
+                      which result, whose address names the person's file: \
+                      it names no file of the home folder, the file \
                       is gone, no app opens its type, or the app could not be \
                       asked to open it.",
         remedy: "Search again: a file moved or deleted since is found \

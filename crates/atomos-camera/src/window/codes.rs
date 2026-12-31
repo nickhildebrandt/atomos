@@ -125,7 +125,7 @@ impl Window {
                             &CAMERA_NOT_HANDED_ON,
                             format_args!(
                                 "a link read could not be opened: {}",
-                                atomos_error::said(&error)
+                                atomos_desktop_kit::journal::said(&error)
                             ),
                         );
                         window.toast(&translated(messages::LINK_FAILED));
@@ -149,7 +149,7 @@ fn copied_told(copied: Result<(), glib::BoolError>) -> Option<Message> {
                 &CAMERA_CODE_NOT_COPIED,
                 format_args!(
                     "a code's secret could not be copied: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             None

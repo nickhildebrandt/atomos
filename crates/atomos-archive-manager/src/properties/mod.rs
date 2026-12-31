@@ -98,6 +98,6 @@ fn unopened(error: &file_manager::Error) {
     atomos_journal::say(
         atomos_journal::Priority::Warning,
         &ARCHIVE_MANAGER_NOT_OPENED,
-        atomos_error::said(error),
+        atomos_desktop_kit::journal::said(error),
     );
 }
