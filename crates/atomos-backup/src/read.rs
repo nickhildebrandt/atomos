@@ -97,30 +97,35 @@ fn unread(at: &str, errno: impl std::fmt::Display) -> Unread {
     }
 }
 
-/// A directory being read: the names of its entries not read yet, and its
-/// path below the root.
+/// A directory being read: the names of its entries not read yet, and how
+/// long the walk's one path is at it -- its path below the root, never a
+/// copy of its own, so that what the walk holds grows with the depth and
+/// not with its square.
 struct Level {
     /// Its entries' names not read yet, the next last.
     names: Vec<CString>,
-    /// Its path below the root, `.` for the root.
-    path: String,
+    /// The length of the walk's path at this directory: `.` for the root.
+    length: usize,
 }
 
 impl Level {
     /// The entries of `directory`, at `path`, read whole -- the
     /// directory's descriptor is kept by the walk alone, one at a time.
-    fn of(directory: &OwnedFd, path: String) -> Result<Self, Unread> {
+    fn of(directory: &OwnedFd, path: &str) -> Result<Self, Unread> {
         let mut names = Vec::new();
-        for entry in Dir::read_from(directory).map_err(|errno| unread(&path, errno))? {
+        for entry in Dir::read_from(directory).map_err(|errno| unread(path, errno))? {
             let entry =
-                entry.map_err(|unreadable| unread(&path, atomos_error::said(&unreadable)))?;
+                entry.map_err(|unreadable| unread(path, atomos_error::said(&unreadable)))?;
             let name = entry.file_name();
             if !matches!(name.to_bytes(), b"." | b"..") {
                 names.push(name.to_owned());
             }
         }
         names.reverse();
-        Ok(Self { names, path })
+        Ok(Self {
+            names,
+            length: path.len(),
+        })
     }
 }
 
@@ -137,7 +142,8 @@ impl Level {
 /// depth: it goes back up by `..`, which in a snapshot -- read-only, its
 /// directories renamed by nobody -- is the directory it came from. So a
 /// tree however deep takes two descriptors, and what it keeps is the names
-/// not read yet, never a buffer of each directory's.
+/// not read yet and one path, cut back to each directory's as it goes --
+/// never a buffer of each directory's, nor a path of each.
 ///
 /// # Errors
 ///
@@ -148,22 +154,26 @@ pub(crate) fn tree(root: OwnedFd, count: &Count) -> Result<(), Unread> {
     let mut buffer = vec![0_u8; CHUNK];
     let mut read_once = HashSet::new();
     beside(&root, c".", (".", FileType::Directory), count)?;
-    let mut levels = vec![Level::of(&root, ".".to_owned())?];
+    let mut path = String::from(".");
+    let mut levels = vec![Level::of(&root, &path)?];
     let mut here = root;
     let directory = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW;
     while let Some(level) = levels.last_mut() {
+        path.truncate(level.length);
         if count.is_stopped() {
-            return Err(unread(&level.path, STOPPED));
+            return Err(unread(&path, STOPPED));
         }
         let Some(name) = level.names.pop() else {
             levels.pop();
             if let Some(up) = levels.last() {
+                path.truncate(up.length);
                 here = fs::openat(&here, c"..", directory, Mode::empty())
-                    .map_err(|errno| unread(&up.path, errno))?;
+                    .map_err(|errno| unread(&path, errno))?;
             }
             continue;
         };
-        let path = format!("{}/{}", level.path, name.to_string_lossy());
+        path.push('/');
+        path.push_str(&name.to_string_lossy());
         let status = fs::statat(&here, name.as_c_str(), AtFlags::SYMLINK_NOFOLLOW)
             .map_err(|errno| unread(&path, errno))?;
         if status.st_dev != device {
@@ -175,7 +185,7 @@ pub(crate) fn tree(root: OwnedFd, count: &Count) -> Result<(), Unread> {
             FileType::Directory => {
                 let opened = fs::openat(&here, name.as_c_str(), directory, Mode::empty())
                     .map_err(|errno| unread(&path, errno))?;
-                let below = Level::of(&opened, path)?;
+                let below = Level::of(&opened, &path)?;
                 here = opened;
                 levels.push(below);
             }
@@ -439,6 +449,100 @@ mod tests {
         // `one` once; 1 500 empty files beside, and the deepest.
         assert_eq!(count.files(), 1 + 1_500 + 1);
         assert_eq!(count.bytes(), 4096 + 7);
+    }
+
+    /// archreview-r169 R169-2: each level of the walk held its whole path,
+    /// so what a walk held grew with the square of the depth. Boundary: a
+    /// chain 1 000 deep of 200-byte names, a file at its bottom and one
+    /// beside each tenth level, then, after the walk came back up from it,
+    /// a directory it may not read beside the chain's top. Oracle: every
+    /// file counted, and the refusal named by its own path -- a path not
+    /// cut back to the level it came up to would name it below the chain.
+    #[test]
+    fn a_deep_chain_of_long_names_is_read_whole_and_a_refusal_after_it_named_by_its_path() {
+        use atomos_syscall::fs::{AtFlags, FileType, Mode, OFlags};
+        let directory = tempfile::tempdir().expect("a directory");
+        for side in ["p", "q"] {
+            std::fs::create_dir(directory.path().join(side.repeat(200))).expect("made");
+        }
+        // The walk reads a directory's entries in the order the file system
+        // lists them: the chain below the first, the refusal below the
+        // second, so that the walk comes back up before it meets it.
+        let mut listed: Vec<String> = std::fs::read_dir(directory.path())
+            .expect("listed")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        let after = listed.pop().expect("the second");
+        let first = listed.pop().expect("the first");
+        let closed = directory.path().join(&after).join("closed");
+        std::fs::create_dir(&closed).expect("made");
+        let name = "n".repeat(200);
+        let beside = "b".repeat(200);
+        let directory_flags = OFlags::RDONLY | OFlags::DIRECTORY;
+        let mut level = opened(&directory.path().join(&first));
+        let mut files = 0;
+        for depth in 0..1_000 {
+            if depth % 10 == 0 {
+                atomos_syscall::fs::mknodat(
+                    &level,
+                    beside.as_str(),
+                    FileType::RegularFile,
+                    Mode::RUSR | Mode::WUSR,
+                    0,
+                )
+                .expect("a file beside");
+                files += 1;
+            }
+            atomos_syscall::fs::mkdirat(&level, name.as_str(), Mode::from_raw_mode(0o700))
+                .expect("made");
+            level =
+                atomos_syscall::fs::openat(&level, name.as_str(), directory_flags, Mode::empty())
+                    .expect("opened");
+        }
+        let bottom = atomos_syscall::fs::openat(
+            &level,
+            "bottom",
+            OFlags::WRONLY | OFlags::CREATE,
+            Mode::RUSR | Mode::WUSR,
+        )
+        .expect("the bottom's file");
+        std::fs::File::from(bottom)
+            .write_all(b"bottom")
+            .expect("written");
+        files += 1;
+        let permissions = std::os::unix::fs::PermissionsExt::from_mode(0o000);
+        std::fs::set_permissions(&closed, permissions).expect("closed");
+        let count = Count::default();
+        let outcome = tree(opened(directory.path()), &count);
+        let open = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        std::fs::set_permissions(&closed, open).expect("opened again");
+        assert_eq!(count.files(), files);
+        if atomos_syscall::process::geteuid().is_root() {
+            // Root searches every directory: nothing fails to read.
+            assert_eq!(outcome, Ok(()));
+        } else {
+            let failed = outcome.expect_err("refused");
+            assert_eq!(failed.at, format!("./{after}/closed"));
+        }
+        // The chain taken away from its bottom up, one level at a time, as
+        // the walk goes: no removal that recurses as deep as it is.
+        atomos_syscall::fs::unlinkat(&level, "bottom", AtFlags::empty()).expect("removed");
+        for depth in (0..1_000).rev() {
+            level = atomos_syscall::fs::openat(&level, "..", directory_flags, Mode::empty())
+                .expect("one up");
+            atomos_syscall::fs::unlinkat(&level, name.as_str(), AtFlags::REMOVEDIR)
+                .expect("removed");
+            if depth % 10 == 0 {
+                atomos_syscall::fs::unlinkat(&level, beside.as_str(), AtFlags::empty())
+                    .expect("removed");
+            }
+        }
     }
 
     /// Partition: a file below directories, a link to a file and to a
