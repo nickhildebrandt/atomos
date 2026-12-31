@@ -139,7 +139,7 @@ fn named(names: &[&str]) -> Vec<String> {
 /// whether it failed.
 fn started(pool: &mut Pool, named: &[String]) -> (Vec<Given>, Vec<(Priority, String)>, bool) {
     let mut told = Told::default();
-    let given = given(pool, "data", named, &mut told);
+    let given = given(pool, "data", (named, &[]), &mut told);
     (given, said(&told), told.failed())
 }
 
@@ -728,7 +728,7 @@ proptest! {
             pool.writes = start.cut;
             pool.made.clear();
             let mut told = Told::default();
-            let given = given(&mut pool, "data", &asked, &mut told);
+            let given = given(&mut pool, "data", (&asked, &[]), &mut told);
             pool.writes = None;
             for made in &pool.made {
                 prop_assert!(!lost.contains(made), "{made} was made again");
@@ -756,4 +756,80 @@ proptest! {
             }
         }
     }
+}
+
+/// Verifies: D-20261225-0413-3. Technique: state transition of a dataset
+/// and the thing made in it (never had, planned and cut short, made, lost),
+/// with a power lost after each write. Oracle: the device vault's form for
+/// every later thing (the coordinator's rulings of 2026-12-29; the brief of
+/// madeonce, item 0): a thing is planned in the same write that plans what
+/// it lives in, and never by an act that finds its dataset made already --
+/// so an entry absent beside a dataset made stays absent, a loss.
+#[test]
+fn a_thing_is_planned_with_the_dataset_it_lives_in_and_never_beside_one_made() {
+    let k3s = named(&["data/atomos-k3s"]);
+    let etcd = named(&["data/atomos-k3s#etcd"]);
+    // New to the record: planned with its dataset in one write, the first.
+    let mut pool = Pool {
+        writes: Some(1),
+        ..Pool::of(Some("data=made"), &["data"])
+    };
+    let mut told = Told::default();
+    let _ = given(&mut pool, "data", (&k3s, &etcd), &mut told);
+    assert!(told.failed(), "the power lost after the plan");
+    assert_eq!(
+        pool.recorded.as_deref(),
+        Some("data=made data/atomos-k3s=planned data/atomos-k3s#etcd=planned")
+    );
+    // The next start makes the dataset; the thing stays planned for its
+    // maker, written by no dataset's act.
+    let (given_now, _, failed) = {
+        pool.writes = None;
+        let mut told = Told::default();
+        let given_now = given(&mut pool, "data", (&k3s, &etcd), &mut told);
+        (given_now, said(&told), told.failed())
+    };
+    assert_eq!((given_now, failed), (vec![Given::Made], false));
+    assert_eq!(
+        pool.recorded.as_deref(),
+        Some("data=made data/atomos-k3s=made data/atomos-k3s#etcd=planned")
+    );
+    // A dataset made before, its thing never planned: nothing planned now.
+    let mut pool = Pool::of(
+        Some("data=made data/atomos-k3s=made"),
+        &["data", "data/atomos-k3s"],
+    );
+    let mut told = Told::default();
+    assert_eq!(
+        given(&mut pool, "data", (&k3s, &etcd), &mut told),
+        [Given::There]
+    );
+    assert_eq!(
+        pool.recorded.as_deref(),
+        Some("data=made data/atomos-k3s=made")
+    );
+    // Found there: recorded found, its thing not planned either.
+    let mut pool = Pool::of(Some("data=made"), &["data", "data/atomos-k3s"]);
+    let mut told = Told::default();
+    assert_eq!(
+        given(&mut pool, "data", (&k3s, &etcd), &mut told),
+        [Given::There]
+    );
+    assert_eq!(
+        pool.recorded.as_deref(),
+        Some("data=made data/atomos-k3s=found")
+    );
+    // A thing of another dataset is not planned with this one.
+    let mut pool = Pool::of(Some("data=made"), &["data"]);
+    let mut told = Told::default();
+    let _ = given(
+        &mut pool,
+        "data",
+        (&k3s, &named(&["data/atomos-keyring#vault"])),
+        &mut told,
+    );
+    assert_eq!(
+        pool.recorded.as_deref(),
+        Some("data=made data/atomos-k3s=made")
+    );
 }

@@ -491,6 +491,20 @@ machine ID written here, as [Projects, machines and
 settings](projects-machines-and-settings.md) explains, and the installation
 calls it by its class's name.
 
+Once the machine has created a pool, its EFI System Partition records the
+pool beside the ID. A start that finds the record and not the ID has lost
+the ID, and makes none in its place: it says so at every start, on the
+console and in the journal, with the ways back -- the ID put back from
+another disk of the boot set, which keeps the same file, or from the
+machine's records. Until then the machine runs on an ID made for that start
+alone and never written, imports no pool and starts nothing kept on one.
+The network sees the same client identifier in its DHCP requests, made of
+the card's hardware address and not of the ID, so the loss does not change
+the address the server gives. A device of a class is named anew from the ID
+at each start, though, and tells the DHCP server that name, so its lease's
+name, and a name in DNS made of it, change at each start until the ID is
+back.
+
 A virtual machine is refused before anything is built: its disk is written
 by `atomos installer write`, one way for each kind of delivery.
 
