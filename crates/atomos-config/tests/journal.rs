@@ -59,12 +59,13 @@ fn kept_for(claim: &Expectation) -> &str {
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("{} asks no script: {:?}", claim.id, claim.check);
     };
+    // The script `sh -c` runs, the last word, under a `timeout` or not.
+    let script = argv.last().map_or("", String::as_str);
     assert!(
-        argv[2].contains("s/^MaxRetentionSec=//p' | tail -n 1) && "),
-        "{}",
-        argv[2]
+        script.contains("s/^MaxRetentionSec=//p' | tail -n 1) && "),
+        "{script}"
     );
-    argv[2]
+    script
         .split_once(" | tail -n 1) && ")
         .map_or("", |(_, held)| held)
 }
@@ -78,17 +79,22 @@ fn kept_for(claim: &Expectation) -> &str {
 /// daemon, never from its `Result=`, which systemd 257 records a success
 /// for a run it counted done early and killed (the study 00-earlydone,
 /// row S4). The days are the first operand, after the options before the
-/// operands (`--optional` where the journal is on a pool).
+/// operands (`--optional` where the journal is on a pool); the timer asked
+/// once its start, which waits for the clock, is done.
 fn kept_for_days(days: u32) -> String {
     format!(
         "test \"$value\" = 0 && systemctl show -P ExecStart atomos-time-retain-journal.service \
-         | grep -qE 'argv\\[\\]=/usr/lib/atomos/atomos-time retain-journal (-[^ ]+ )*{days} ' && systemctl \
-         is-active --quiet atomos-time-retain-journal.timer && \
+         | grep -qE 'argv\\[\\]=/usr/lib/atomos/atomos-time retain-journal (-[^ ]+ )*{days} ' && \
+         {{ {started}}} && systemctl is-active --quiet atomos-time-retain-journal.timer && \
          cursor=$(/usr/lib/atomos/atomos-testd journal-cursor) && systemctl start \
          atomos-time-retain-journal.service && /usr/lib/atomos/atomos-testd journal-says \
          --within 30 --line '[journal-kept] the journal is kept for {days} days: every archived \
          file past them is removed, and none is held' -- --quiet --output=cat \
-         _SYSTEMD_UNIT=atomos-time-retain-journal.service --after-cursor=\"$cursor\""
+         _SYSTEMD_UNIT=atomos-time-retain-journal.service --after-cursor=\"$cursor\"",
+        // Judged once the timer's start, which waits for the clock, is done.
+        started = atomos_config::schema::time::started_after_the_clock(
+            "atomos-time-retain-journal.timer"
+        )
     )
 }
 

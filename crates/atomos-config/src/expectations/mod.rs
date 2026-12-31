@@ -2521,6 +2521,31 @@ fn request_taken(service: &str, request: &str, id: &str, origin: Origin) -> Expe
     }
 }
 
+/// How long a claim's script that waits on the event it needs is let run
+/// past its wait, in seconds: what it asks once the event came -- a ping's
+/// or a dig's three seconds, a unit's start, a journal read within
+/// [`reading::LATE`] -- is bounded well within it.
+const ASKED_AFTER_THE_WAIT: u32 = 60;
+
+/// `script`, which waits `within` seconds at most for the event its claim
+/// needs before it asks, run by `sh` under `timeout` for as long and
+/// [`ASKED_AFTER_THE_WAIT`] past it: the test daemon gives a command under
+/// a `timeout` of its own that long and ten seconds more, where it gives
+/// any other one minute (`atomos_test_world::patience::patience_of`), and a
+/// longer wait was cut short by it -- the claim failed on a wait it was
+/// still in (QA's protection matrix on 6d87c43c1ff, `links:carries/` on
+/// Berlin).
+#[must_use]
+pub(crate) fn waiting(within: u32, script: String) -> Vec<String> {
+    vec![
+        "timeout".to_owned(),
+        (within + ASKED_AFTER_THE_WAIT).to_string(),
+        "sh".to_owned(),
+        "-c".to_owned(),
+        script,
+    ]
+}
+
 /// A word as `sh` reads it back: in single quotes, each single quote in it
 /// closed, escaped and opened again -- an address, a path or a network's name
 /// may hold one.

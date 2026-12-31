@@ -366,7 +366,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
         .find(|claim| claim.id == "links:carries/ber-ham")
         .expect("the claim");
     // From this end's address there to the other end's, said of the link's
-    // line in the project file.
+    // line in the project file: asked at once, as this end dials the other.
     assert_eq!(
         carries.check,
         Check::CommandSucceeds {
@@ -431,6 +431,50 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     assert_eq!(
         listens.breaker,
         atomos_config::expectations::Breaker::OfItsKind
+    );
+}
+
+/// Verifies: REQ-NET-844 -- the end a link's other end dials, which it
+/// reaches nowhere, asks whether the link carries once the other end came
+/// through it, and the dialling end at once. Technique: scenario (the two
+/// sites of the links' fixture, Hamburg dialled by Berlin). Oracle: QA's
+/// protection matrix on 6d87c43c1ff (a wait on `wg`, which no product
+/// image carries, cut short by the test daemon's minute).
+#[test]
+fn the_end_a_link_s_other_end_dials_asks_once_it_came_through() {
+    use atomos_config::expectations::Check;
+
+    let machines = two_sites(
+        LINKED,
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    )
+    .expect("the sites assemble");
+    // Hamburg, which Berlin reaches nowhere, asks it once Berlin came
+    // through the link -- a packet taken, read by the shell itself, as no
+    // product image carries `wg` -- under a bound as long as the wait and a
+    // minute past it: the event it needs, waited on, never asked again
+    // until it held.
+    let hamburg = atomos_config::expectations::derive(&machines[1]);
+    let Some(Check::CommandSucceeds { argv }) = hamburg
+        .iter()
+        .find(|claim| claim.id == "links:carries/ber-ham")
+        .map(|claim| &claim.check)
+    else {
+        panic!("Hamburg's links:carries/ber-ham");
+    };
+    assert_eq!(argv[..4], ["timeout", "360", "sh", "-c"]);
+    assert_eq!(argv.len(), 5);
+    assert!(
+        argv[4].starts_with(
+            "waited=0; until read -r taken 2>/dev/null < \
+             '/sys/class/net/ber-ham/statistics/rx_packets' && [ \"$taken\" -gt 0 ]; do "
+        ) && argv[4].ends_with("; exec ping -c 1 -W 3 -I '192.168.20.1' '192.168.10.1'"),
+        "{argv:?}"
     );
 }
 
