@@ -65,6 +65,8 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::proc_pid::{self, Stat, ThreadFile};
 use atomos_syscall_process::process::Pid;
 
+use crate::timeout::Timeout;
+
 /// A thread, as the kernel lists it under `/proc` (read through
 /// atomos-syscall-process's `proc_pid`).
 #[derive(Debug)]
@@ -108,6 +110,25 @@ impl Task {
     /// at now, and again after each yield between two looks (the module's
     /// words), within `within`.
     ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use atomos_testkit::blocked::{Call, Task};
+    /// # use atomos_testkit::timeout::Timeout;
+    /// let _waited = |task: &Task| task.until(Timeout::Answer, |now| now == Call::Running);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::Duration;
+    /// # use atomos_testkit::blocked::{Call, Task};
+    /// # use atomos_testkit::timeout::Timeout;
+    /// let _waited = |task: &Task| task.until(Duration::ZERO, |now| now == Call::Running);
+    /// ```
+    ///
     /// # Errors
     ///
     /// Where `holds` did not hold within `within`: what the last look said.
@@ -115,7 +136,17 @@ impl Task {
     /// # Panics
     ///
     /// As [`Task::call`].
-    pub fn until(
+    pub fn until(&self, within: Timeout, holds: impl FnMut(Call) -> bool) -> Result<Call, Unseen> {
+        self.until_by(within.duration(), holds)
+    }
+
+    /// [`Task::until`] with a bound of any length: its tests show the
+    /// answer at a bound of none, which no category is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Task::until`].
+    pub(crate) fn until_by(
         &self,
         within: Duration,
         mut holds: impl FnMut(Call) -> bool,
@@ -133,6 +164,27 @@ impl Task {
 
     /// Waits until it sleeps in `call`, looked at as [`Task::until`] looks.
     ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use atomos_syscall::seccomp::SystemCall;
+    /// # use atomos_testkit::blocked::Task;
+    /// # use atomos_testkit::timeout::Timeout;
+    /// let _waited = |task: &Task, call: SystemCall| task.asleep_in(call, Timeout::Answer);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::Duration;
+    /// # use atomos_syscall::seccomp::SystemCall;
+    /// # use atomos_testkit::blocked::Task;
+    /// # use atomos_testkit::timeout::Timeout;
+    /// let _waited = |task: &Task, call: SystemCall| task.asleep_in(call, Duration::ZERO);
+    /// ```
+    ///
     /// # Errors
     ///
     /// Where it did not within `within`: what the last look said.
@@ -140,8 +192,18 @@ impl Task {
     /// # Panics
     ///
     /// As [`Task::call`].
-    pub fn asleep_in(&self, call: SystemCall, within: Duration) -> Result<(), Unseen> {
-        self.until(within, |now| now.is(call)).map(|_| ())
+    pub fn asleep_in(&self, call: SystemCall, within: Timeout) -> Result<(), Unseen> {
+        self.asleep_in_by(call, within.duration())
+    }
+
+    /// [`Task::asleep_in`] with a bound of any length: its tests show the
+    /// answer at a bound of none, which no category is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Task::asleep_in`].
+    pub(crate) fn asleep_in_by(&self, call: SystemCall, within: Duration) -> Result<(), Unseen> {
+        self.until_by(within, |now| now.is(call)).map(|_| ())
     }
 
     /// The thread `thread` of the process `process`.
@@ -316,6 +378,25 @@ pub struct Unseen {
 /// holds of them together: looked at now, and again after each yield
 /// between two looks (the module's words), within `within`.
 ///
+/// Its bound is a category, never a bare duration (CONTRIBUTING.md
+/// §5d rule 35): this compiles,
+///
+/// ```
+/// # use std::time::Duration;
+/// # use atomos_testkit::blocked::{Task, all_until};
+/// # use atomos_testkit::timeout::Timeout;
+/// let _waited = |tasks: &[Task]| all_until(tasks, Timeout::Answer, |calls| !calls.is_empty());
+/// ```
+///
+/// and the same with a bare duration in its place does not:
+///
+/// ```compile_fail
+/// # use std::time::Duration;
+/// # use atomos_testkit::blocked::{Task, all_until};
+/// # use atomos_testkit::timeout::Timeout;
+/// let _waited = |tasks: &[Task]| all_until(tasks, Duration::ZERO, |calls| !calls.is_empty());
+/// ```
+///
 /// # Errors
 ///
 /// Where `holds` did not hold within `within`: what the last look said.
@@ -324,6 +405,20 @@ pub struct Unseen {
 ///
 /// As [`Task::call`].
 pub fn all_until(
+    tasks: &[Task],
+    within: Timeout,
+    holds: impl FnMut(&[Call]) -> bool,
+) -> Result<Vec<Call>, Unseen> {
+    all_until_by(tasks, within.duration(), holds)
+}
+
+/// [`all_until`] with a bound of any length: its tests show the answer at
+/// a bound of none, which no category is.
+///
+/// # Errors
+///
+/// As [`all_until`].
+pub(crate) fn all_until_by(
     tasks: &[Task],
     within: Duration,
     mut holds: impl FnMut(&[Call]) -> bool,
@@ -362,7 +457,7 @@ mod tests {
     use atomos_syscall::seccomp::SystemCall;
     use atomos_syscall_process::Errno;
 
-    use super::{Call, Task, Unread, Unseen, all_until, bounded};
+    use super::{Call, Task, Unread, Unseen, all_until, all_until_by, bounded};
     use crate::timeout::Timeout;
 
     /// A call of the kernel's table, by its name.
@@ -449,11 +544,11 @@ mod tests {
             );
             // Busy until let go: on a processor or waiting for one -- but
             // for a moment a fault of its may take it off.
-            let at_work = worker_task.until(Timeout::Answer.duration(), |now| now == Call::Running);
+            let at_work = worker_task.until(Timeout::Answer, |now| now == Call::Running);
             // Ordering: Relaxed -- the worker's stop alone, publishing no
             // data; the channel orders what it hears after.
             busy.store(false, Ordering::Relaxed);
-            let asleep = worker_task.asleep_in(call("futex"), Timeout::Answer.duration());
+            let asleep = worker_task.asleep_in(call("futex"), Timeout::Answer);
             told.send(()).expect("told");
             assert_eq!(worker.join().expect("joined"), Ok(()));
             (asleep, at_work)
@@ -463,7 +558,7 @@ mod tests {
         // A thread that does not sleep in the call within the bound: what
         // the last look said, this thread in its own read.
         let Unseen { last, within } = Task::current()
-            .asleep_in(call("futex"), Duration::ZERO)
+            .asleep_in_by(call("futex"), Duration::ZERO)
             .expect_err("asleep in futex(2) while it reads");
         assert_eq!(within, Duration::ZERO);
         assert!(
@@ -483,7 +578,7 @@ mod tests {
         let tasks = [Task::current(), Task::first_of(u32::MAX)];
         let found = all_until(
             &tasks,
-            Timeout::Answer.duration(),
+            Timeout::Answer,
             |calls| matches!(calls, [own, Call::Ended] if own.is(call("read"))),
         );
         assert!(
@@ -492,7 +587,7 @@ mod tests {
                 .is_ok_and(|calls| calls.len() == 2 && calls.ends_with(&[Call::Ended])),
             "{found:?}"
         );
-        let unseen = all_until(&tasks, Duration::ZERO, <[Call]>::is_empty)
+        let unseen = all_until_by(&tasks, Duration::ZERO, <[Call]>::is_empty)
             .expect_err("two threads looked at as none");
         assert_ne!(
             unseen,
