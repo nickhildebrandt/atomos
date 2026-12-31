@@ -10,9 +10,11 @@ of it. A stolen administrator key, a script gone wrong and an administrator
 acting against the project all sign with a key the project admits, and what
 turns any of them into a disaster is volume and speed: fifty administrators
 added in a minute, every backup deleted, every device locked out. The
-velocity brake counts such acts where they take effect and stops a burst
-before it completes. This page explains what it counts, how it decides,
-why time cannot shorten its windows, and what it cannot do.
+velocity brake counts such acts where they take effect: a burst by an
+administrator without `full` is stopped at the limit, and one by an owner,
+whom no count stops, is done, recorded and raises the alarm. This page
+explains what it counts, how it decides, why time cannot shorten its
+windows, and what it cannot do.
 
 ## What it counts
 
@@ -66,14 +68,12 @@ No act needs a second administrator. Each takes effect on the signature of
 the one administrator who holds the right it uses, and a version is signed
 by an owner. On a machine a burst is therefore recorded and alarmed rather
 than stopped, and the alarm is what lets every other administrator see it
-and suspend a stolen key at once. The device's updater still blocks an
-owner past a limit and asks the consents of before until the work of
-roadmap M4.56 that takes them out lands.
+and suspend a stolen key at once. The device's updater asks the consents
+of before.
 
 Braking the defenders helps only the intruder, so a **response** -- your
-own key revoked, an administrator removed whom this machine blocked for
-their own count in the last day, a machine contained -- is never blocked;
-it is counted, and a burst of responses is said like any other.
+own key revoked, a machine contained -- is never blocked; it is counted,
+and a burst of responses is said like any other.
 
 Every decision is a line in the executor's **ledger**, and each line names
 the SHA-256 of the line before it, so a line taken out or changed breaks
@@ -123,13 +123,17 @@ signed and counted as theirs.
 An act of an administrator who holds `full` past a limit stays an alarm
 until one administrator who holds `full` closes it, with a signed word
 saying what was found and why; the administrator whose act it was may be
-that one. Closing ends the reminder, never the telling: every other
-administrator is told of the act, closed or not, with who closed it and
-why -- today at their next `atomos` run, and by mail once the alert
-bundler is built. Whoever finds a burst they did not make suspends
-the key at once, alone, as any administrator who holds `full` may. No
-command closes such an alarm yet: it comes with the removal of the
-consents that roadmap M4.56's note of 2026-12-27 names.
+that one. `atomos brake confirm` with the statement `atomos brake show`
+names and `--because` signs the machine, the statement and the reason with
+their administrator key, and adds the word to the project's record of that
+machine. Closing ends
+the reminder, never the record: while the act is open every `atomos` run
+in the project says it first, and once it is closed `atomos brake show`
+says who closed it and why, for every other administrator to read. A
+confirmation that does not hold -- written or changed by hand, or signed
+by nobody who holds `full` -- closes nothing, and the record says so.
+Whoever finds a burst they did not make suspends the key at once, alone, as
+any administrator who holds `full` may.
 
 ## Counted before a push
 
@@ -158,9 +162,8 @@ image it brings to.
 machine counts it: against the version published before, by the lower of
 both versions' limits. It says each act with its counts. A hop past a
 limit is said as an alert and pushed, so that the machine judges it and
-records what it judged. Until the work roadmap M4.56's note of 2026-12-27
-names lands, `atomos publish` still holds such a hop back until `atomos
-approve` approves it.
+records what it judged: past it, as exceeded. A hop that wants a consent
+is held back until `atomos approve` approves it.
 
 The manifest pushed before is kept beside the new one, as
 `manifest.before`, so that the next hop is counted against it.
@@ -172,12 +175,13 @@ record beside the project file: `atomos.project.brake/<machine>.record`.
 Every `atomos` run in the project's directory says the record's alerts
 first. `atomos brake show` shows the whole record:
 
-- The alerts: a publication past a limit, and a count at half its limit
-  or more.
+- The alerts: a publication past a limit nobody confirmed yet, and a
+  count at half its limit or more.
 - For each machine, each class it counts, with its limits for one
   administrator and for all of them, and the counts in the last hour and
   the last day.
-- Every publication.
+- Every publication, and every confirmation of one past a limit: who gave
+  it and why.
 - Last, what the versions kept of each machine have published.
 
 The record is advice. Each machine counts on its own, by its own clocks,

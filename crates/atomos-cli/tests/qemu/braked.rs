@@ -4,34 +4,41 @@
 //! administrators granted, pushed by `atomos publish` to a machine of two
 //! administrators, held back by the publication and, put in place past it,
 //! blocked by the machine's own brake until four eyes release it; a plan
-//! approved by four eyes before letting the same burst pass; and a restart
-//! with the wall clock two days ahead neither resetting nor shortening the
-//! count. And on the one member of a site's cluster (decision 0097 as
-//! amended 2026-12-25, the machine an executor of `deletions`): a version
-//! that takes out eleven of the entries the running version keeps its
-//! workloads' data in blocked and said, nothing written; one that takes
-//! out ten written, counted and started. And the brake's keeper, its own
-//! unit started, closing the open tile and taking away what is past the
-//! period. Each boots a machine of `acceptance::slots`.
+//! approved by four eyes before letting the same burst pass -- the
+//! consents, which stay until the second signature's removal (decision
+//! 0418; the block onepermbrake3); and a restart with the wall clock two
+//! days ahead neither resetting nor shortening the count, the second
+//! publication past its limit written and recorded as exceeded, as its
+//! signer holds `full`. And on the one member of a site's cluster
+//! (decision 0097 as amended 2026-12-25, the machine an executor of
+//! `deletions`): a burst of deletions by an owner -- a version that takes
+//! out eleven of the entries the running version keeps its workloads' data
+//! in -- written, recorded in the machine's ledger as exceeded and said at
+//! the highest priority; one that takes out ten written, counted and
+//! started, unalarmed. And the brake's keeper, its own unit started,
+//! closing the open tile and taking away what is past the period. Each
+//! boots a machine of `acceptance::slots`.
 
+use atomos_brake::class::Class;
+use atomos_brake::ledger::{Ledger, Outcome, Record};
 use atomos_testkit::qemu::{Machine, Said, Transcript, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
     Braking, CO_SIGNER, Laying, Started, Updated, co_signer_key, has_entry, held_with_the_updater,
-    of_the_start, on_the_esp_making, until_said, updated_braked, updated_braked_with, writes_said,
+    of_the_start, on_the_esp, on_the_esp_making, until_said, updated_braked, updated_braked_with,
+    writes_said,
 };
 use crate::acceptance::slotted::{FLIPPED, MEMBER};
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 use crate::common::fixtures::member_s_bucket;
 
-/// What `machine` said until the newest version started, where it is
-/// `update.after`, and once its boot after was reported: all of it, its
-/// console in its words and its daemon's transcript, and what that start
-/// said ([`of_the_start`]).
-fn started_into_the_update(machine: &Machine, update: &Updated) -> (Said, Said) {
-    let started = format!("atomos-init: the version is {}", update.after);
+/// What `machine` said until `version` started, and once its boot after
+/// was reported: all of it, its console in its words and its daemon's
+/// transcript, and what that start said ([`of_the_start`]).
+fn started_into(machine: &Machine, version: &str) -> (Said, Said) {
+    let started = format!("atomos-init: the version is {version}");
     let patience = Timeout::Scenario.duration();
     let waited = std::time::Instant::now();
     // Read as `atomos-init` begins the start, long before its daemon does:
@@ -161,7 +168,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     let second = update.approved(&at, &co_signer_key(&at));
     assert!(second.contains("Approved"), "{second}");
     let publishing = update.publishing(port);
-    let (said, _) = started_into_the_update(&machine, &update);
+    let (said, _) = started_into(&machine, &update.after);
     assert!(
         has_entry(
             &said,
@@ -214,7 +221,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         "{said}"
     );
     let publishing = update.publishing(port);
-    let (said, booted) = started_into_the_update(&machine, &update);
+    let (said, booted) = started_into(&machine, &update.after);
     assert!(
         has_entry(
             &said,
@@ -237,8 +244,13 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     // started. The machine is started again with its wall clock two days
     // ahead, as root or a firmware would set it, and a second version is
     // pushed: two of one within the hour by the TPM's clock and the ledger
-    // on the ESP, which the restart kept -- blocked, none of its files
-    // asked for. The wall clock ends no window.
+    // on the ESP, which the restart kept -- past the limit. Its signer, an
+    // owner, holds `full`, whom no count blocks (decision 0418): it is not
+    // blocked, and the machine's ledger, read back, records it as exceeded
+    // after the first, executed. The wall clock ends no window: a count it
+    // reset or shortened records the second as executed. (This version's
+    // files are no system's, so the writer refuses them once the brake has
+    // judged; a version written past a limit is the deletions' test.)
     let at = workspace();
     let braking = Braking {
         granted: 0,
@@ -251,7 +263,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
-    let (said, _) = started_into_the_update(&machine, &update);
+    let (said, _) = started_into(&machine, &update.after);
     assert!(
         has_entry(&said, "brake-half-limit", &[&update.after]),
         "{}",
@@ -279,30 +291,83 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     .expect("a moment of the clock's");
     let Started { machine, port } = update.started_clocked(&at, &base);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Past the brake, the writer asks its files: this version's root hash
+    // is no system's (`published_again`), so the write is refused there --
+    // after the brake judged it, never by it.
     let (published, publication) = update.publishing_of(&image, port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
+    let refused = plain(&machine.until(&["[update-not-written] "], Timeout::Answer.duration()));
     assert!(
-        publication.contains(&format!("{} refused {newest}: ", update.slotted.machine())),
-        "{publication}"
-    );
-    let blocked = plain(&machine.until_any(&BLOCKED, Timeout::Answer.duration()));
-    // The block names the version, its signer and the counts that block it.
-    assert!(
-        blocked_said(
-            &blocked,
-            &[
-                &newest,
-                "tester",
-                &format!(
-                    "1 publications by tester ({newest}): the actor's 2 in the last hour of a \
-                     limit of 1"
-                )
-            ]
-        ),
+        has_entry(&refused, "update-not-written", &["root hash"]),
         "{}",
-        tail(&blocked)
+        tail(&refused)
     );
-    assert_eq!(writes_said(&blocked), 0, "written while blocked");
+    assert!(!blocked_said(&refused, &[]), "{}", tail(&refused));
+    let mut machine = machine;
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
+    // The machine's own ledger, read back: the first counted and done, the
+    // second recorded as exceeded.
+    let outcomes = published_outcomes(&ledger_read_back(&update, &at));
+    assert_eq!(
+        outcomes[outcomes.len() - 2..],
+        [
+            (update.after.clone(), Outcome::Executed),
+            (newest, Outcome::Exceeded)
+        ],
+        "{outcomes:?}"
+    );
+}
+
+/// The velocity brake's ledger on the ESP of `update`'s disk, its machine
+/// powered off: copied out with mtools into `at` and read as a reader
+/// that changes nothing reads it, held to its verifier key.
+fn ledger_read_back(update: &Updated, at: &std::path::Path) -> Ledger {
+    let esp = at.join("read-back");
+    let efi = esp.join("EFI/ATOMOS");
+    std::fs::create_dir_all(&efi).expect("made");
+    let local = format!("{}/", efi.display());
+    on_the_esp(
+        &update.disk,
+        &[
+            (
+                "/usr/bin/mcopy",
+                vec![
+                    "-s".to_owned(),
+                    format!("::{}", atomos_update::ledger::LOG),
+                    local.clone(),
+                ],
+            ),
+            (
+                "/usr/bin/mcopy",
+                vec![format!("::{}", atomos_update::ledger::VERIFIER), local],
+            ),
+        ],
+    );
+    atomos_update::ledger::read(&esp)
+        .expect("it reads")
+        .unwrap_or_else(|unread| panic!("the machine's ledger does not read: {unread:?}"))
+}
+
+/// Each act of `class` in `ledger`, in order: what it names -- a version,
+/// a bucket -- and what was decided of it.
+fn outcomes_of(ledger: &Ledger, class: Class) -> Vec<(String, Outcome)> {
+    ledger
+        .entries()
+        .iter()
+        .filter_map(|entry| match &entry.record {
+            Record::Act(acted) if acted.class == class => {
+                Some((acted.objects.join(", "), acted.outcome.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// [`outcomes_of`] the publications.
+fn published_outcomes(ledger: &Ledger) -> Vec<(String, Outcome)> {
+    outcomes_of(ledger, Class::Publications)
 }
 
 /// The member of [`MEMBER`] on a disk the installer wrote, with the
@@ -352,25 +417,50 @@ fn deletions_said(counted: usize) -> String {
 /// Verifies: REQ-UPDATE-237, REQ-UPDATE-95. Technique: boundary-value.
 /// Oracle: specification.
 #[test]
-fn a_member_s_version_that_takes_out_eleven_entries_is_blocked_and_said() {
-    // Decision 0097 as amended 2026-12-25, stage 3: the one member of a
-    // site's cluster, etcd's data on its pool, runs a version that keeps
-    // twelve buckets. A version that takes out eleven of them -- one past
-    // the hour's limit of ten deletions of one administrator -- is pushed:
-    // the publication says the machine refused it, and the machine that
-    // its brake holds the eleven deletions, each named, and keeps the
-    // version it runs, none of the new one's files asked for.
+fn a_burst_of_deletions_by_an_owner_passes_recorded_and_alerted_on_the_machine() {
+    // Decision 0097 as amended 2026-12-25 and by 0418, stage 3: the one
+    // member of a site's cluster, etcd's data on its pool, runs a version
+    // that keeps twelve buckets. A version that takes out eleven of them
+    // -- one past the hour's limit of ten deletions of one administrator --
+    // is pushed by its signer, an owner, who holds `full`: no count blocks
+    // them. It is written, started and marked good, said at the highest
+    // priority with each deletion named and the count that put it past,
+    // and recorded in the machine's own ledger as exceeded, which is read
+    // back. The ten's test below is this one's breaker.
     let at = workspace();
     let update = a_member_taking_out(&at, 11);
     let Started { machine, port } = update.started(&at);
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     held_as_a_member(&said, &[]);
-    let blocked = pushed_and_blocked(&update, (&machine, port), &update.after);
+    let publishing = update.publishing(port);
+    let (said, booted) = started_into(&machine, &update.after);
     assert!(
-        blocked_said(&blocked, &[&update.after, &deletions_said(11)]),
+        has_entry(
+            &said,
+            "brake-exceeded",
+            &[&update.after, &deletions_said(11)]
+        ),
         "{}:\n{}",
         deletions_said(11),
-        tail(&blocked)
+        tail(&said)
+    );
+    assert!(!blocked_said(&said, &[]), "{}", tail(&said));
+    held_as_a_member(&booted, &["updates:blessed"]);
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
+    let mut machine = machine;
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
+    let ledger = ledger_read_back(&update, &at);
+    let deleted = outcomes_of(&ledger, Class::Deletions);
+    let buckets: Vec<String> = (1..=11)
+        .map(|number| format!("bucket:{}", member_s_bucket(number)))
+        .collect();
+    assert_eq!(
+        deleted,
+        [(buckets.join(", "), Outcome::Exceeded)],
+        "{deleted:?}"
     );
 }
 
@@ -390,7 +480,7 @@ fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started(
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     held_as_a_member(&said, &[]);
     let publishing = update.publishing(port);
-    let (said, booted) = started_into_the_update(&machine, &update);
+    let (said, booted) = started_into(&machine, &update.after);
     assert!(
         has_entry(
             &said,
@@ -408,6 +498,7 @@ fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started(
     // eleven, every bucket named, which they never say.
     assert!(!said.contains(&deletions_said(11)), "{}", tail(&said));
     assert!(!blocked_said(&said, &[]), "{}", tail(&said));
+    assert!(!said.contains("[brake-exceeded] "), "{}", tail(&said));
     held_as_a_member(&booted, &["updates:blessed"]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");

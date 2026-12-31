@@ -33,10 +33,33 @@ renewal beyond its days each one holder's of `full`);
 [0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
 (2026-12-28: item 4, the acceptor on the site's router; item 12, a
 declaration against a continued line, and two declarations; item 13, the
-owner's answer where the majority is lost for good) · **Research:** the coordination's study reports
+owner's answer where the majority is lost for good); onepermbrake,
+2026-12-31 (items 4 and 11: the brake is one verdict function of the log
+alone) · **Research:** the coordination's study reports
 `revocationway-report.md` (sections 3 to 9; its lab runs in section 5) and
 `siteconcept2-report.md` (section 1.2, the one mechanism of every global
 record)
+
+> **Amended 2026-12-31** (onepermbrake, roadmap M4.56; the coordinator's
+> addendum acts-r6 D1, ruling D1 (a) of 2026-12-29 19:13, and the ruling
+> of 2026-12-27 20:45). **Items 4 and 11:** the brake is one function,
+> `atomos_brake::decision::verdict`, that computes its verdict from its
+> inputs alone -- the limits in force, the prior acts each with its own
+> time, the blocks and lifts among them, the act and its time -- and
+> reads no clock, so that the writer and every acceptor reach the same
+> verdict over the same log, and an act the brake refuses is no act
+> withheld. The machine's ledger calls it with its records' times; the
+> register is to call it with each entry's `logged` time and keep no
+> count of its own. This part builds the function; the register's writer
+> and acceptors calling it -- with the limits act, the refusal entry and
+> the lift -- are 02-onepermlimits' and 47-registerstream's (its addendum
+> D1). An act of a signer without `full` past its limit is logged as a
+> refusal naming the rule, never as done, and no co-signer lets it
+> through (decision 0418); its signer stays blocked for that class -- a
+> window sliding on lifts nothing -- until a holder of `full` lifts the
+> block by an act of their own. An act of a holder of `full` past a limit
+> is logged as exceeded and raises the alarm, open until one holder of
+> `full`, its actor too, closes it by a signed word with its reason.
 
 > **Amended 2026-12-28** by
 > [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)

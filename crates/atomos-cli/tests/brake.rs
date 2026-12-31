@@ -5,8 +5,9 @@
 //! against the version before, and is shown before it is signed; a project
 //! of one administrator admits a second only with the recovery key; one of
 //! several approves by four eyes, the same key never twice; a release held
-//! back is published once its approval is complete; and what the project
-//! recorded is shown, its alerts first in every run.
+//! back is published once its approval is complete; what the project
+//! recorded is shown, its alerts first in every run; and acts past a limit
+//! are confirmed by one owner with a reason (`atomos brake confirm`).
 
 #[expect(
     dead_code,
@@ -491,6 +492,20 @@ fn signed_by_ada(at: &Path, file: &Path) -> Manifest {
 /// recorded in the project's record as a machine blocks it: three grants
 /// to a project of one want the recovery key.
 fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
+    recorded_as(
+        at,
+        (name, statement),
+        &atomos_brake::ledger::Outcome::Blocked(atomos_brake::ledger::Block::Consent),
+    );
+}
+
+/// The release of `name` under `at`'s `published`, of `statement`,
+/// recorded in the project's record with `outcome`.
+fn recorded_as(
+    at: &Path,
+    (name, statement): (&str, [u8; 32]),
+    outcome: &atomos_brake::ledger::Outcome,
+) {
     let kept = at.join("atomos.project.keys").join(name).join("published");
     let manifest = signed_by_ada(at, &kept.join("manifest"));
     let before = signed_by_ada(at, &kept.join("manifest.before"));
@@ -503,7 +518,6 @@ fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
             version: &manifest.version,
             declared: &manifest.declared,
         },
-        &[],
     );
     let now = atomos_brake::clock::Reading {
         wall: i64::try_from(
@@ -527,9 +541,7 @@ fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
                     weight: act.weight,
                     objects: act.objects.clone(),
                     statement,
-                    outcome: atomos_brake::ledger::Outcome::Blocked(
-                        atomos_brake::ledger::Block::Consent,
-                    ),
+                    outcome: outcome.clone(),
                 }),
             )
             .expect("appended");
@@ -552,6 +564,176 @@ fn what_is_blocked_is_said_first_by_every_run() {
         shown.contains(&format!("ALERT: {}", &alert[name.len() + 2..])),
         "{shown}"
     );
+}
+
+/// `atomos brake confirm` and `arguments` in the project in `at`, run by
+/// the person whose key is `key`, their passphrase typed: whether it
+/// succeeded, and what it said.
+fn confirming(at: &Path, key: &Path, arguments: &[&str]) -> (bool, String) {
+    let mut asked = vec!["brake", "confirm"];
+    asked.extend_from_slice(arguments);
+    run_as(at, key, &asked, &[PHRASE])
+}
+
+/// `erin` admitted to the project in `at` by `ada` with a right narrower
+/// than `full`, her key in `at`: the key's file.
+fn erin_of_diagnostics(at: &Path) -> std::path::PathBuf {
+    let erin = at.join("erin/id_atomos");
+    common::asks(at, &erin, "erin", PHRASE);
+    let fingerprint = opened(&erin).public().expect("public").fingerprint();
+    let (ok, said) = run(
+        at,
+        &[
+            "admin",
+            "add",
+            "erin",
+            "--right=diagnostics",
+            "--fingerprint",
+            &fingerprint,
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    erin
+}
+
+/// The record at `record` written again with every confirmation's reason
+/// changed to `because`, chained anew, so that it reads.
+fn reason_changed(record: &Path, because: &str) {
+    let read = atomos_brake::ledger::Ledger::read(&std::fs::read(record).expect("the record"))
+        .expect("it reads");
+    let mut changed = atomos_brake::ledger::Ledger::default();
+    for entry in read.entries() {
+        let mut entered = entry.record.clone();
+        if let atomos_brake::ledger::Record::Confirmed(confirmed) = &mut entered {
+            because.clone_into(&mut confirmed.because);
+        }
+        changed.append(entry.at, entered).expect("appended");
+    }
+    std::fs::write(record, changed.text()).expect("written");
+}
+
+/// In the project in `at`, whose record of `name` holds confirmations: a
+/// project file that does not read names no owners, and its confirmations
+/// are taken as written -- none said void, no confirmed act's `alert`
+/// said again -- and that they were held to nobody is said once.
+fn an_unread_project_voids_no_confirmation(at: &Path, name: &str, alert: &str) {
+    let file = at.join("atomos.project.yaml");
+    let written = std::fs::read_to_string(&file).expect("the project");
+    std::fs::write(&file, format!("{written}not: [yaml\n")).expect("written");
+    let (_, said) = run(at, &["validate"], &[]);
+    assert!(
+        said.contains(&format!(
+            "{name}: the confirmations in its record are held to no owner, as the project \
+             does not read"
+        )) && !said.contains("closes nothing")
+            && !said.contains(alert),
+        "{said}"
+    );
+    std::fs::write(&file, written).expect("written");
+}
+
+/// Verifies: REQ-UPDATE-95. Technique: scenario. Oracle: specification.
+/// Acts a machine did past a limit are said first by every run until one
+/// holder of `full` -- their actor too -- confirms them with a reason
+/// signed (decision 0418 item 4): a reason, a statement or a key of nobody
+/// who holds `full` is refused and writes nothing, a rehearsal writes
+/// nothing, and the confirmation ends the reminder, never the record,
+/// which `atomos brake show` keeps with who confirmed and why. A
+/// confirmation changed by hand closes nothing and is said, and another
+/// owner confirms the acts again.
+#[test]
+fn acts_past_a_limit_are_said_first_until_one_owner_confirms_them() {
+    let (at, name, statement) = three_granted("exceeded");
+    recorded_as(
+        &at,
+        (&name, statement),
+        &atomos_brake::ledger::Outcome::Exceeded,
+    );
+    let named = atomos_hexadecimal::encode(statement);
+    let alert = format!(
+        "{name}: 3 administrator grants by ada done past a limit of the velocity brake, in \
+         {named}, open until one administrator who holds `full` confirms it"
+    );
+    let (_, said) = run(&at, &["validate"], &[]);
+    assert!(said.contains(&alert), "{said}");
+    let record = at.join(format!("atomos.project.brake/{name}.record"));
+    let before = std::fs::read_to_string(&record).expect("the record");
+    let ada = common::administrator_key(&at);
+    let other = "ab".repeat(32);
+    for (arguments, refusal) in [
+        ([named.as_str(), "--because", " "], "on one line"),
+        ([named.as_str(), "--because", "two\nlines"], "on one line"),
+        (["abc", "--because", "why"], "names no statement"),
+        (
+            [other.as_str(), "--because", "why"],
+            "waits to be confirmed",
+        ),
+    ] {
+        let (ok, said) = confirming(&at, &ada, &arguments);
+        assert!(!ok && said.contains(refusal), "{arguments:?}: {said}");
+    }
+    let arguments = [
+        named.as_str(),
+        "--because",
+        "ada granted the three new colleagues their rights",
+    ];
+    let (ok, said) = confirming(&at, &erin_of_diagnostics(&at), &arguments);
+    assert!(
+        !ok && said.contains("one the project admits with `full`"),
+        "{said}"
+    );
+    let (ok, said) = confirming(&at, &ada, &[&arguments[..], &["--dry-run"]].concat());
+    assert!(
+        ok && said.contains("Acts past a limit would be confirmed")
+            && says_whole(&said, "By ada")
+            && said.contains("3 administrator grants by ada"),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&record).expect("the record"),
+        before
+    );
+    // Ada, whose acts they were, confirms them herself.
+    let (ok, said) = confirming(&at, &ada, &arguments);
+    assert!(ok && said.contains("Acts past a limit confirmed"), "{said}");
+    let (_, said) = run(&at, &["validate"], &[]);
+    assert!(!said.contains("done past a limit"), "{said}");
+    let (ok, shown) = run(&at, &["brake", "show"], &[]);
+    assert!(
+        ok && shown.contains(&format!(
+            "Confirmed past a limit: {named}, by ada: ada granted the three new colleagues \
+             their rights"
+        )),
+        "{shown}"
+    );
+    let (ok, said) = confirming(&at, &ada, &arguments);
+    assert!(!ok && said.contains("waits to be confirmed"), "{said}");
+    // A reason changed and the record chained anew closes nothing, and is
+    // said: the acts are said again until an owner confirms them -- anna,
+    // another owner, this time.
+    reason_changed(&record, "three colleagues");
+    let unheld =
+        format!("the confirmation of {named} by ada closes nothing: its signature does not hold");
+    let (_, said) = run(&at, &["validate"], &[]);
+    assert!(
+        said.contains(&format!("{name}: {unheld}")) && said.contains(&alert),
+        "{said}"
+    );
+    let (_, shown) = run(&at, &["brake", "show"], &[]);
+    assert!(shown.contains(&format!("ALERT: {unheld}")), "{shown}");
+    let (ok, said) = confirming(&at, &anna_admitted(&at), &arguments);
+    assert!(
+        ok && said.contains("Acts past a limit confirmed") && says_whole(&said, "By anna"),
+        "{said}"
+    );
+    let (_, said) = run(&at, &["validate"], &[]);
+    assert!(!said.contains(&alert) && said.contains(&unheld), "{said}");
+    an_unread_project_voids_no_confirmation(&at, &name, &alert);
+    // A record changed by hand does not read, and is said.
+    std::fs::write(&record, "changed by hand\n").expect("written");
+    let (ok, said) = confirming(&at, &ada, &arguments);
+    assert!(!ok && said.contains("does not read"), "{said}");
 }
 
 /// Verifies: REQ-SIGN-219. Technique: scenario. Oracle: specification.

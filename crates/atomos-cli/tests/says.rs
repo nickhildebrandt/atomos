@@ -589,6 +589,17 @@ const UNATTENDED: &[&[&str]] = &[
         "a reason",
     ],
     &["brake", "show", "gw.atomos.yaml"],
+    // Ends at the project, a machine of no project, before any key is
+    // asked for.
+    &[
+        "brake",
+        "confirm",
+        "abababababababababababababababababababababababababababababababab",
+        "-p",
+        "gw.atomos.yaml",
+        "--because",
+        "a reason",
+    ],
     // Ends at the project, a machine of no project: coverage is of a
     // project's machines, refused before anything is read of a record.
     &["coverage", "show", "-p", "gw.atomos.yaml"],

@@ -7,11 +7,14 @@
 //! [`class`](class::Class) by one actor -- an administrator, by name, never a
 //! key -- in two sliding windows, an hour and a day, each weighted by its
 //! effect: a publish that adds 300 administrators counts 300, not one. At
-//! half a class's [`limit`](limits::Limit) an alert goes out; an act that
-//! would take the count past the limit is **blocked**, whole, and stays
-//! blocked until administrators **approve** it. There is no waiting time
-//! anywhere: a blocked act does not pass by being left alone, and an
-//! approved one passes at once (the owner, 2026-12-16).
+//! half a class's [`limit`](limits::Limit) an alert goes out. An act that
+//! would take the count past the limit is **exceeded** where its actor
+//! holds `full` -- done, counted, recorded and said at the highest
+//! priority, never blocked (D-20261224-1452, decision 0418) -- and
+//! **blocked**, whole, for anyone else, who stays blocked for the class
+//! until a holder of `full` lifts the block. There is no waiting time
+//! anywhere: a blocked act does not pass by being left alone (the owner,
+//! 2026-12-16).
 //!
 //! - [`class`]: the closed catalogue of classes, each with what one act is,
 //!   its absolute default limits and the executors that count it.
@@ -32,8 +35,9 @@
 //!   where it has one.
 //! - [`declaration`]: what a version declares of whom its machine trusts
 //!   and how it brakes, written one way and digested into its image.
-//! - [`decision`]: an act judged against the ledger, the limits and the
-//!   clock: passed, alerted or blocked.
+//! - [`decision`]: an act judged by the one function of its inputs alone
+//!   -- the limits, the acts before it at their own times, the act at its
+//!   own -- passed, alerted, exceeded or blocked, whichever executor asks.
 //! - [`metrics`]: the whole evaluation in the exposition format monitoring
 //!   reads, every class and window present at every reading.
 //!

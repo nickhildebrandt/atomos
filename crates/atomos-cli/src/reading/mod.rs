@@ -511,7 +511,7 @@ fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec
     )?;
     reminders.extend(atomos_config::schema::recovery::notices(
         display,
-        (read.recovery.as_ref(), &read.administrators),
+        read.recovery.as_ref(),
         today,
     )?);
     reminders.extend(recovery_warnings());

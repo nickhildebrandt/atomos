@@ -885,7 +885,7 @@ revoked_host_keys:
 # recovery.used.fingerprint        their key's fingerprint
 # recovery.used.admission          the digest of the admission's signature
 # recovery.used.signature          the recovery key's signature over the use
-# recovery.used.confirmed.by       an administrator independent of the use
+# recovery.used.confirmed.by       an owner, the one the use admitted too
 # recovery.used.confirmed.because  why the use was right, on one line
 # recovery.used.confirmed.signature  their signature over the use and the reason
 # recovery.rotated.key             a recovery key replaced, oldest first

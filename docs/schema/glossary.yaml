@@ -1706,7 +1706,7 @@ keys:
     not: [login_shell, interpreter]
 
   - word: shell_access
-    sense: The brake's limits on shells opened on machines, as counts per hour or per day (`[10/h, 50/d]`), for one administrator or, under `project`, for every administrator together.
+    sense: The brake's limits on shells granted to a person -- through the shell relay, or by a user certificate for a client outside atomos -- as counts per hour or per day (`[10/h, 50/d]`), for one administrator or, under `project`, for every administrator together.
     form: mass
     shape: values
     source: atomos

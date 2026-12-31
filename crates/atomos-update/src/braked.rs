@@ -16,7 +16,7 @@
 //! | an administrator added | administrator grants | the recovery key where one administrator is trusted -- four eyes begin there -- four eyes where several are |
 //! | another's key replaced, or its days extended | administrator grants, and a replaced key an administrator removal too | four eyes |
 //! | one's own key replaced, or its days extended (Q-389) | administrator grants | counted |
-//! | another administrator removed, or their days cut | administrator removals | four eyes -- a response where this machine blocked them by their own count a day ago or less |
+//! | another administrator removed, or their days cut | administrator removals | four eyes |
 //! | one's own key removed, or its days cut | administrator removals | a response: at once, never blocked |
 //! | the recovery key replaced, added or removed | administrator grants or removals | the recovery key where one administrator is trusted, four eyes where several are |
 //! | a limit of the brake raised | weakenings | four eyes; a limit lowered takes effect at once |
@@ -30,10 +30,16 @@
 //!
 //! - **passed**: the acts are recorded as done, and the version written; at
 //!   half a limit or more, said as a warning;
-//! - **blocked**: past a limit, or wanting a consent: recorded as blocked,
-//!   nothing written, the machine keeps the version it runs and says how
-//!   to release it -- and stays so, pass after pass, until an approval names
-//!   the publish and every act this machine finds in it;
+//! - **exceeded**: past a limit, or counted against an epoch begun a day
+//!   ago or less: the version is written all the same, as its signer holds
+//!   `full` and no count blocks a holder of `full` (D-20261224-1452,
+//!   decision 0418): the acts are counted, recorded as exceeded and said at
+//!   the highest priority, and every administrator who reads the machine
+//!   is told;
+//! - **blocked**: wanting a consent: recorded as blocked, nothing written,
+//!   the machine keeps the version it runs and says how to release it --
+//!   and stays so, pass after pass, until an approval names the publish and
+//!   every act this machine finds in it;
 //! - **approved**: an approval handed over with the version --
 //!   `approval.<SHA-256>` of the manifest, asked of the administrator's
 //!   `atomos publish` that pushes it (decision 0098) -- that gives each act
@@ -43,11 +49,14 @@
 //!
 //! **The ledger is never taken for one with nothing in it.** Before a
 //! publish is judged, an epoch is begun ([`atomos_brake::ledger::Cause`])
-//! where the TPM's clock went back, where the ledger's anchor in the TPM
-//! (`atomos_tpm_model::NvIndex::LedgerAnchor`) shows it cut or put back, or
-//! where the version that runs came by an update the ledger does not hold
-//! -- the ledger taken away or emptied: every act is held for a day, and
-//! said at the highest priority.
+//! where the TPM's clock went back, and where the ledger's anchor in the
+//! TPM (`atomos_tpm_model::NvIndex::LedgerAnchor`) shows it cut, put back,
+//! taken away or emptied -- a ledger that holds less than its counter
+//! counted is behind its anchor: for a day every act counted is taken as
+//! past its limit, and the epoch is said at the highest priority. A machine
+//! whose TPM holds no anchor has the ledger's content alone, signed by a
+//! seed that lies on the ESP beside it ([`crate::ledger`]): whoever writes
+//! the ESP there can take the ledger away unseen.
 //!
 //! **Every publication wants four eyes where several administrators are
 //! trusted** (the coordinator, 2026-12-16). An administrator's key signs
@@ -67,7 +76,7 @@ use atomos_brake::approval::{self, Approvers, Refusal};
 use atomos_brake::class::{Class, Executor};
 use atomos_brake::clock::{Reading, went_back};
 use atomos_brake::decision::{
-    Act, Consent, Decided, Judgement, Stage, counted, judged, record, wanted,
+    Act, Authority, Consent, Decided, Judgement, Stage, counted, judged, record, wanted,
 };
 use atomos_brake::ledger::{Cause, Ledger, Outcome, RECOVERY, Record, signers_said};
 use atomos_brake::limits::{Limits, Scope, Window};
@@ -85,7 +94,10 @@ pub struct Publish<'a> {
     /// The SHA-256 of its manifest as it was handed over: what an approval
     /// names.
     pub statement: [u8; 32],
-    /// Who signed it.
+    /// Who signed it: one of the administrators the running image trusts,
+    /// the project's owners, admitted with `full` (decision 0096), whose
+    /// signature the update's verifier held the manifest to before the
+    /// brake is asked -- so no count blocks them (D-20261224-1452).
     pub signer: &'a str,
     /// The version it publishes.
     pub version: &'a str,
@@ -320,11 +332,13 @@ impl Making {
         self.consent = self.consent.max(consent);
     }
 
-    /// The act of `class` by `actor`, where it has an object.
+    /// The act of `class` by `actor`, where it has an object: an owner's,
+    /// as only the project's owners sign a version ([`Publish::signer`]).
     fn act(self, class: Class, actor: &str) -> Option<Act> {
         (!self.objects.is_empty()).then(|| Act {
             class,
             actor: actor.to_owned(),
+            authority: Authority::Full,
             weight: u64::try_from(self.objects.len()).unwrap_or(u64::MAX),
             objects: self.objects,
             consent: self.consent,
@@ -334,13 +348,11 @@ impl Making {
 
 /// The acts of `publish` against what the machine runs, `running`: the
 /// version published; what it does to the administrators and the recovery
-/// key, each wanting the consent the table above says -- a removal of an
-/// administrator in `blocked`, whom this machine blocked by their own count
-/// a day ago or less ([`Ledger::blocked`]), a response; the limits it
+/// key, each wanting the consent the table above says; the limits it
 /// raises; and the entries that keep its workloads' data it no longer
 /// keeps, each a deletion, `<kind>:<name>`.
 #[must_use]
-pub fn acts(running: &Declared, publish: &Publish<'_>, blocked: &[String]) -> Vec<Act> {
+pub fn acts(running: &Declared, publish: &Publish<'_>) -> Vec<Act> {
     let signer = publish.signer;
     let several = running.administrators.len() >= 2;
     let adding = if several {
@@ -351,7 +363,7 @@ pub fn acts(running: &Declared, publish: &Publish<'_>, blocked: &[String]) -> Ve
     let (mut grants, mut removals) = (Making::new(), Making::new());
     for (name, changed) in changes(&running.administrators, &publish.declared.administrators) {
         let own = name == signer;
-        let removing = if own || blocked.iter().any(|actor| actor == name) {
+        let removing = if own {
             Consent::Response
         } else {
             Consent::FourEyes
@@ -438,7 +450,7 @@ pub fn braked(
         unsensed: sensing.unsensed.clone(),
         unanchored: anchor.as_ref().err().map(|error| atomos_error::said(error)),
     };
-    let acts = acts(trusting.running, &publish, &ledger.blocked(&now));
+    let acts = acts(trusting.running, &publish);
     let decided: Vec<Option<Outcome>> = acts
         .iter()
         .map(|act| ledger.decided(&publish.statement, act.class).cloned())
@@ -567,9 +579,14 @@ impl Keeping {
 /// day ago or less, each publish still blocked, each count at half its
 /// limit or more ([`atomos_brake::decision::alerts`]) -- then each class a
 /// machine counts with its limits and the counts in both windows -- the
-/// project's and each actor's -- then every plan and release, from
-/// `ledger` against `limits` as of `now`. A machine's ledger and the record
-/// a project keeps of what it published are said alike, each thing once.
+/// project's and each actor's -- then every act done past a limit, every
+/// plan and release, and every confirmation of acts past a limit, who gave
+/// it and why, from `ledger` against `limits` as of `now`. A machine's
+/// ledger and the record a project keeps of what it published are said
+/// alike, each thing once: an act past a limit is history in both, and the
+/// reminder until it is confirmed is the project's record's alone
+/// ([`atomos_brake::decision::unconfirmed`]), where a confirmation is
+/// written.
 #[must_use]
 pub fn overview(ledger: &Ledger, limits: &Limits, now: &Reading) -> String {
     let mut text = String::new();
@@ -577,7 +594,7 @@ pub fn overview(ledger: &Ledger, limits: &Limits, now: &Reading) -> String {
         let _ = writeln!(text, "ALERT: {alert}");
     }
     let mut decided: Vec<(&[u8; 32], Class)> = Vec::new();
-    let mut approved = String::new();
+    let mut history = String::new();
     for entry in ledger.entries().iter().rev() {
         let Some(acted) = entry.acted() else { continue };
         if decided.contains(&(&acted.statement, acted.class)) {
@@ -598,12 +615,26 @@ pub fn overview(ledger: &Ledger, limits: &Limits, now: &Reading) -> String {
         );
         match &acted.outcome {
             Outcome::Planned { by } => {
-                let _ = writeln!(approved, "\nPlanned: {what}, by {}", signers_said(by));
+                let _ = writeln!(history, "\nPlanned: {what}, by {}", signers_said(by));
             }
             Outcome::Released { by } => {
-                let _ = writeln!(approved, "\nReleased: {what}, by {}", signers_said(by));
+                let _ = writeln!(history, "\nReleased: {what}, by {}", signers_said(by));
+            }
+            Outcome::Exceeded => {
+                let _ = writeln!(history, "\nExceeded: {what}");
             }
             Outcome::Blocked(_) | Outcome::Executed | Outcome::Responded => {}
+        }
+    }
+    for entry in ledger.entries() {
+        if let Record::Confirmed(confirmed) = &entry.record {
+            let _ = writeln!(
+                history,
+                "\nConfirmed past a limit: {}, by {}: {}",
+                atomos_hexadecimal::encode(confirmed.statement),
+                confirmed.by,
+                confirmed.because
+            );
         }
     }
     for class in Class::ALL
@@ -640,7 +671,7 @@ pub fn overview(ledger: &Ledger, limits: &Limits, now: &Reading) -> String {
             );
         }
     }
-    text.push_str(&approved);
+    text.push_str(&history);
     text
 }
 

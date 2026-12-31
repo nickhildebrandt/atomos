@@ -62,6 +62,12 @@ atomos approve
 
 atomos brake
 
+atomos brake confirm
+    <STATEMENT>
+    -p, --project <PATH>
+    --because <BECAUSE>  required
+    -n, --dry-run
+
 atomos brake show
     [CONFIG]
 

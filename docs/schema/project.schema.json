@@ -286,7 +286,7 @@
           "x-atomos-absent": "`[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
         },
         "shell_access": {
-          "description": "Shells opened on machines.",
+          "description": "Shells granted to a person: through the shell relay, or by a user certificate for a client outside atomos.",
           "type": "array",
           "items": {
             "type": "string",
@@ -421,7 +421,7 @@
       "description": "An administrator's confirmation of one use.",
       "properties": {
         "by": {
-          "description": "The administrator: one the list admits independently of the use -- whose admission leads back neither through the one it admitted nor through another use nobody independent confirmed (`dependent`).",
+          "description": "The administrator: one the list admits who holds `full`, the one the use admitted too.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "record",
@@ -3018,7 +3018,7 @@
           "x-atomos-absent": "`[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
         },
         "shell_access": {
-          "description": "Shells opened on machines.",
+          "description": "Shells granted to a person: through the shell relay, or by a user certificate for a client outside atomos.",
           "type": "array",
           "items": {
             "type": "string",

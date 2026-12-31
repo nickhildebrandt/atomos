@@ -14,8 +14,9 @@
 //! the vault is encrypted to it beside the administrators, so that it opens
 //! with every administrator gone. Every use of it is recorded under
 //! `recovery.used`, signed by the key, and said by `validate`, `build` and
-//! `test` until another administrator confirms it, signing the use and
-//! the reason.
+//! `test` until one administrator who holds `full` -- the one it admitted
+//! too -- confirms it, signing the use and the reason (decision 0418 item
+//! 4).
 //!
 //! Where the project keeps an admission register, the register names its
 //! recovery key by an act of its own at every making and replacement --
@@ -740,7 +741,7 @@ pub(crate) fn admitted(
 
 /// The part of [`admitted`]'s summary that says where the use of the
 /// recovery key on `on` is recorded, in the project `display`, and how
-/// another administrator confirms that `name` was admitted.
+/// one who holds `full` -- `name` too -- confirms that `name` was admitted.
 fn recorded_use(summary: &mut Summary, on: &impl std::fmt::Display, display: &str, name: &str) {
     summary.section("Recorded");
     summary.row([
@@ -750,8 +751,8 @@ fn recorded_use(summary: &mut Summary, on: &impl std::fmt::Display, display: &st
     summary.row([
         "Said".to_owned(),
         format!(
-            "by validate, build and test, until another administrator confirms it: `atomos \
-             admin confirm {name} --because <why>`"
+            "by validate, build and test, until an administrator who holds `full` -- you too \
+             -- confirms it: `atomos admin confirm {name} --because <why>`"
         ),
     ]);
 }
@@ -1075,16 +1076,16 @@ pub(crate) fn vouched_again(
 
 /// `atomos admin confirm <name> --because <why>`: the oldest use of the
 /// project's recovery key that admitted `name` and waits, confirmed by
-/// the administrator at the keyboard -- one admitted independently of it:
-/// not `name`, nor by way of them or of another use nobody confirmed --
-/// signing the use and `because`. Rehearsed, every check made by the
-/// public half of the key at the keyboard, and nothing written or asked.
+/// the administrator at the keyboard -- one who holds `full`, `name` too
+/// (decision 0418 item 4): no independence is asked -- signing the use and
+/// `because`. Rehearsed, every check made by the public half of the key at
+/// the keyboard, and nothing written or asked.
 ///
 /// # Errors
 ///
 /// A project with no recovery key, no use admitting `name` that waits, a
-/// reason that is none or more than a line, an administrator who is `name`
-/// or none, or a file that cannot be written.
+/// reason that is none or more than a line, a key of nobody who holds
+/// `full`, or a file that cannot be written.
 pub(crate) fn confirmed(
     project: &Path,
     (name, because): (&str, &str),
@@ -1118,23 +1119,6 @@ pub(crate) fn confirmed(
         Some(own) => acting(project, own)?,
         None => super::acting_rehearsed(project)?,
     };
-    anyhow::ensure!(
-        admin.name != name,
-        "the use admitted you: another administrator confirms it -- nobody vouches for their \
-         own admission"
-    );
-    if let Some(through) = atomos_config::schema::recovery::dependent(
-        recovery,
-        &before.administrators,
-        name,
-        &admin.name,
-    ) {
-        anyhow::bail!(
-            "your admission leads back through {through}: what you vouch for the use rests on it, \
-             or on another use nobody confirmed. It can be confirmed once an administrator \
-             admitted independently of it signs"
-        );
-    }
     let (record, _) = atomos_config::schema::recovery::uses(&display, recovery)?.swap_remove(index);
     let used = format!(
         "on {}, admitting {name}, whose key is {}",

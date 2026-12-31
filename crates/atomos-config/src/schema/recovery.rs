@@ -48,9 +48,10 @@
 //! nothing it signs after is taken, whatever day it says. An entry
 //! `admitted` `by: recovery` stands for a use recorded under `used`, signed
 //! by the key, that names that very admission by its signature's digest.
-//! Every use is said by `validate`, `build` and `test` until an
-//! administrator admitted independently of it confirms it, signing the
-//! use and the reason: an acknowledgement by the warning's identifier in
+//! Every use is said by `validate`, `build` and `test` until one
+//! administrator who holds `full` -- the one it admitted too -- confirms
+//! it, signing the use and the reason (decision 0418 item 4): no
+//! independence is asked. An acknowledgement by the warning's identifier in
 //! `acknowledge` would silence the next use, unread, and one written by hand
 //! is anyone's.
 
@@ -284,9 +285,8 @@ impl Described for Use {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Confirmed {
-    /// The administrator: one the list admits independently of the use --
-    /// whose admission leads back neither through the one it admitted nor
-    /// through another use nobody independent confirmed ([`dependent`]).
+    /// The administrator: one the list admits who holds `full`, the one
+    /// the use admitted too (decision 0418 item 4).
     pub by: Spanned<String>,
     /// Why the use is right: a sentence on one line, required.
     pub because: Spanned<String>,
@@ -317,9 +317,8 @@ impl Described for Confirmed {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "The administrator: one the list admits independently of the use -- whose \
-                        admission leads back neither through the one it admitted nor through \
-                        another use nobody independent confirmed (`dependent`).",
+                    "The administrator: one the list admits who holds `full`, the one the use \
+                        admitted too.",
                 ),
                 Field::of(
                     because,
@@ -778,7 +777,7 @@ pub fn validate(path: &str, recovery: &Recovery, list: &[Administrator]) -> Resu
                 )
             })?;
         if let Some(confirmed) = &used.confirmed {
-            known(path, (confirmed, record), (recovery, list))?;
+            known(path, (confirmed, record), list)?;
         }
     }
     Ok(())
@@ -940,12 +939,12 @@ fn distinct(
 }
 
 /// Refused where `confirmed`, of the use `record`, is not the signature
-/// of an administrator the list admits, other than the one the use
-/// admitted, over the use and a reason on one line.
+/// of an administrator the list admits who holds `full` -- the one the use
+/// admitted too -- over the use and a reason on one line.
 fn known(
     path: &str,
     (confirmed, record): (&Confirmed, &RecoveryUse),
-    (recovery, list): (&Recovery, &[Administrator]),
+    list: &[Administrator],
 ) -> Result<(), Error> {
     let because = &confirmed.because.value;
     if because.trim().is_empty() || because.chars().any(char::is_control) {
@@ -968,22 +967,6 @@ fn known(
         (&confirmed.by, "recovery.used.confirmed.by"),
         "an administrator confirms a use with `atomos admin confirm`",
     )?;
-    if let Some(through) = dependent(recovery, list, &record.admitted, &signer_of.name) {
-        return Err(invalid(
-            path,
-            at(&confirmed.by),
-            "recovery.used.confirmed.by",
-            (
-                "an administrator whose admission leads back through the use, or through \
-                 another nobody confirmed",
-                "an administrator admitted independently of it: nobody vouches for their own \
-                 admission",
-            ),
-            format!("{:?}, by way of {through}", confirmed.by.value),
-            "it can be confirmed once an administrator admitted independently of it signs, \
-             with `atomos admin confirm`",
-        ));
-    }
     let confirmation = Confirmation {
         used: record.clone(),
         because: because.clone(),
@@ -1004,76 +987,6 @@ fn known(
                  `atomos admin confirm`",
             )
         })
-}
-
-/// Where the admission of `name`, an administrator of `list`, leads back
-/// through `admitted` -- whom a use of the recovery key admitted -- or
-/// through an admission by the recovery key whose use nobody confirmed,
-/// or whose confirmer's own admission does: the administrator it leads
-/// through, said. None where it leads back to the first administrator by
-/// way of none of them. Dates play no part: they are their signer's word.
-/// A walk that comes round to an administrator again is one too, and ends
-/// there.
-#[must_use]
-pub fn dependent(
-    recovery: &Recovery,
-    list: &[Administrator],
-    admitted: &str,
-    name: &str,
-) -> Option<String> {
-    // The one root: the first entry that admits itself. Any other that does
-    // is refused as the list is read; here it is no root either.
-    let founder = list
-        .iter()
-        .find(|entry| {
-            entry
-                .admitted
-                .as_ref()
-                .is_some_and(|admission| admission.by.value == entry.name.value)
-        })
-        .map(|entry| entry.name.value.as_str());
-    let mut seen: Vec<&str> = Vec::new();
-    let mut at = name;
-    loop {
-        if at == admitted {
-            return Some(format!("{at}, whom the use admitted"));
-        }
-        if seen.contains(&at) {
-            return Some(format!("{at}, whose admission comes round to itself"));
-        }
-        seen.push(at);
-        let Some((entry, admission)) = list
-            .iter()
-            .find(|entry| entry.name.value == at)
-            .and_then(|entry| Some((entry, entry.admitted.as_ref()?)))
-        else {
-            return Some(format!("{at}, whom nobody admitted"));
-        };
-        if admission.by.value == at {
-            return (founder != Some(at)).then(|| {
-                format!("{at}, who admits themselves and is not the first administrator")
-            });
-        }
-        if admission.by.value != BY {
-            at = &admission.by.value;
-            continue;
-        }
-        // Admitted by the recovery key: clean only by way of the
-        // confirmation of that very use.
-        let named = Signature::read(&admission.signature.value)
-            .map_or_else(|_| String::new(), |signature| signature.digest());
-        let Some(confirmed) = recovery
-            .used
-            .iter()
-            .find(|used| used.admitted.value == entry.name.value && used.admission.value == named)
-            .and_then(|used| used.confirmed.as_ref())
-        else {
-            return Some(format!(
-                "{at}, admitted by a use of the recovery key nobody confirmed"
-            ));
-        };
-        at = &confirmed.by.value;
-    }
 }
 
 /// Refused where the entry `entry` of `list`, admitted `by: recovery`, is not
@@ -1172,11 +1085,7 @@ pub fn admitted(
 ///
 /// [`Error`] at a day of the block that has not come: a key made, a use or a
 /// replacement dated ahead is written by hand.
-pub fn notices(
-    path: &str,
-    (recovery, list): (Option<&Recovery>, &[Administrator]),
-    today: Day,
-) -> Result<Vec<Warning>, Error> {
+pub fn notices(path: &str, recovery: Option<&Recovery>, today: Day) -> Result<Vec<Warning>, Error> {
     let Some(recovery) = recovery else {
         return Ok(Vec::new());
     };
@@ -1214,26 +1123,17 @@ pub fn notices(
         .iter()
         .filter(|used| used.confirmed.is_none())
         .map(|used| {
-            let anyone = list.iter().any(|entry| {
-                dependent(recovery, list, &used.admitted.value, &entry.name.value).is_none()
-            });
-            let how = if anyone {
-                format!(
-                    "Said until another administrator confirms it, signing the use and why \
-                     it was right: `atomos admin confirm {} --because <why>`",
-                    used.admitted.value
-                )
-            } else {
-                "No administrator can confirm it yet: each one's admission leads back \
-                 through it, or through another use nobody confirmed. It can be confirmed \
-                 once an administrator admitted independently of it signs"
-                    .to_owned()
-            };
             Warning::new(
                 &warnings::RECOVERY_KEY_USED,
                 format!(
-                    "the recovery key was used on {}: it admitted {}, whose key is {}. {how}",
-                    used.on.value, used.admitted.value, used.fingerprint.value
+                    "the recovery key was used on {}: it admitted {}, whose key is {}. Said \
+                     until one administrator who holds `full` -- {} too -- confirms it, signing \
+                     the use and why it was right: `atomos admin confirm {} --because <why>`",
+                    used.on.value,
+                    used.admitted.value,
+                    used.fingerprint.value,
+                    used.admitted.value,
+                    used.admitted.value
                 ),
             )
             .at("recovery.used.on", at(&used.on))
@@ -1550,12 +1450,7 @@ mod tests {
             it.key.public().expect("public")
         );
         let today = "2027-02-01".parse().expect("a day");
-        let said = notices(
-            "atomos.project.yaml",
-            (Some(recovery), &read_project.administrators),
-            today,
-        )
-        .expect("said");
+        let said = notices("atomos.project.yaml", Some(recovery), today).expect("said");
         assert_eq!(said.len(), 1);
         assert_eq!(said[0].id(), "recovery-key-used");
         assert!(
@@ -1570,7 +1465,7 @@ mod tests {
             Some("recovery.used.on")
         );
 
-        // Confirmed by an administrator other than bert, signed, it is
+        // Confirmed by an administrator who holds `full`, signed, it is
         // said no more; a project without one says nothing.
         let confirmed = written(
             &it.bert_s(),
@@ -1578,17 +1473,13 @@ mod tests {
         );
         let read_project = project(&it.entries(), &it.block(&[confirmed])).expect("it reads");
         assert_eq!(
-            notices(
-                "atomos.project.yaml",
-                (read_project.recovery.as_ref(), &read_project.administrators),
-                today
-            )
-            .expect("said")
-            .len(),
+            notices("atomos.project.yaml", read_project.recovery.as_ref(), today)
+                .expect("said")
+                .len(),
             0
         );
         assert_eq!(
-            notices("atomos.project.yaml", (None, &[]), today)
+            notices("atomos.project.yaml", None, today)
                 .expect("said")
                 .len(),
             0
@@ -1879,7 +1770,7 @@ mod tests {
         assert_eq!(
             notices(
                 "atomos.project.yaml",
-                (read_project.recovery.as_ref(), &read_project.administrators),
+                read_project.recovery.as_ref(),
                 YEAR.0.parse().expect("a day")
             )
             .expect("said")
@@ -2002,13 +1893,35 @@ mod tests {
         );
     }
 
+    /// Requirement: decision 0418 item 4 -- a use of the recovery key is
+    /// confirmed by one administrator who holds `full`, the one it
+    /// admitted too, by a signed word with a reason; a word written or
+    /// changed by hand, signed by a key not theirs, by nobody the list
+    /// admits, or by an administrator without `full`, confirms nothing.
+    /// Technique: decision table over the confirmer (another holder of
+    /// `full`, the one admitted, one without `full`, a stranger) and the
+    /// signature. Oracle: the decision.
     #[test]
-    fn an_confirmation_is_a_signed_word_of_another_administrator() {
+    fn a_confirmation_is_a_signed_word_of_a_holder_of_full_the_one_admitted_too() {
         let it = Recovered::new();
         let entries = it.entries();
         let bert_s = it.bert_s();
+        let today = "2027-02-01".parse().expect("a day");
+        // carl, another owner, and bert, whom the use admitted: each
+        // confirms it alone, and it is said no more.
+        for (name, key) in [("carl", &it.carl), ("bert", &it.bert)] {
+            let confirmed = written(&bert_s, Some((name, key, "ada left")));
+            let read_project =
+                project(&entries, &it.block(&[confirmed])).expect("a holder of `full` confirms");
+            assert_eq!(
+                notices("atomos.project.yaml", read_project.recovery.as_ref(), today)
+                    .expect("said")
+                    .len(),
+                0,
+                "{name}"
+            );
+        }
         let rightly = written(&bert_s, Some(("carl", &it.carl, "ada left")));
-        project(&entries, &it.block(std::slice::from_ref(&rightly))).expect("it reads");
         let eve = PrivateKey::generate().expect("a key");
         for (confirmation, field, said_also) in [
             // The attack: written by hand, under carl's name.
@@ -2021,12 +1934,6 @@ mod tests {
                 written(&bert_s, Some(("carl", &eve, "ada left"))),
                 "recovery.used.confirmed.signature",
                 "",
-            ),
-            // bert, whom the use admitted, vouching for himself.
-            (
-                written(&bert_s, Some(("bert", &it.bert, "I needed it"))),
-                "recovery.used.confirmed.by",
-                "bert, whom the use admitted",
             ),
             (
                 written(&bert_s, Some(("eve", &eve, "ada left"))),
@@ -2055,10 +1962,29 @@ mod tests {
                 "{field}: {said}"
             );
         }
+        // dora, admitted to `diagnostics` alone: no confirmation of hers
+        // counts.
+        let dora = PrivateKey::generate().expect("a key");
+        let mut scoped = entries.clone();
+        scoped.push(diagnosing("dora", &dora, &it.ada));
+        let said = refused(
+            &scoped,
+            &it.block(&[written(&bert_s, Some(("dora", &dora, "ada left")))]),
+        );
+        assert!(
+            said.contains("recovery.used.confirmed.by")
+                && said.contains("an administrator who holds no `full`"),
+            "{said}"
+        );
     }
 
+    /// Requirement: decision 0418 item 4 -- no independence is asked: a
+    /// holder of `full` confirms whatever way they were admitted, by the
+    /// one the use admitted or by another use nobody confirmed, and uses
+    /// confirm each other. Technique: the cases decision 0060's
+    /// independence refused, each now read. Oracle: the decision.
     #[test]
-    fn an_confirmation_counts_only_from_an_administrator_admitted_independently_of_the_use() {
+    fn a_holder_of_full_confirms_whoever_admitted_them() {
         let it = Recovered::new();
         let [dora, erin, fritz, gus] =
             std::array::from_fn(|_| PrivateKey::generate().expect("a key"));
@@ -2082,92 +2008,46 @@ mod tests {
             entry("fritz", &fritz, Some(("erin", &erin))),
             entry("gus", &gus, Some(("recovery", it.key.key()))),
         ]);
-        let refused_by = |uses: &[String], through: &str| {
-            let said = refused(&entries, &it.block(uses));
-            assert!(
-                said.contains("recovery.used.confirmed.by") && said.contains(through),
-                "{through}: {said}"
-            );
-        };
-        // dora, admitted by bert whom the use admitted: his own word, by way
-        // of another.
-        refused_by(
-            &[
+        for uses in [
+            // dora, admitted by bert, whom the use admitted.
+            [
                 written(&bert_s, Some(("dora", &dora, "ada left"))),
                 written(&erin_s, None),
                 written(&gus_s, None),
             ],
-            "by way of bert, whom the use admitted",
-        );
-        // fritz, admitted by erin, whom another use admitted that nobody
-        // confirmed.
-        refused_by(
-            &[
+            // fritz, admitted by erin, whom another use admitted that
+            // nobody confirmed.
+            [
                 written(&bert_s, Some(("fritz", &fritz, "ada left"))),
                 written(&erin_s, None),
                 written(&gus_s, None),
             ],
-            "erin, admitted by a use of the recovery key nobody confirmed",
-        );
-        // erin and gus confirming each other's use, and erin bert's: a
-        // circle, refused where it comes round, not walked for ever.
-        refused_by(
-            &[
+            // erin and gus confirming each other's use, and erin bert's.
+            [
                 written(&bert_s, Some(("erin", &erin, "ada left"))),
                 written(&erin_s, Some(("gus", &gus, "ada left"))),
                 written(&gus_s, Some(("erin", &erin, "ada left"))),
             ],
-            "erin, whose admission comes round to itself",
-        );
-        // erin's use confirmed by carl, whom ada admitted: erin, and
-        // fritz whom she admitted, are independent of bert's use.
-        for by in [("erin", &erin), ("fritz", &fritz)] {
-            let read_project = project(
-                &entries,
-                &it.block(&[
-                    written(&bert_s, Some((by.0, by.1, "ada left"))),
-                    written(&erin_s, Some(("carl", &it.carl, "ada left"))),
-                    written(&gus_s, Some(("ada", &it.ada, "ada knew"))),
-                ]),
+        ] {
+            let read_project = project(&entries, &it.block(&uses)).expect("it reads");
+            let said = notices(
+                "atomos.project.yaml",
+                read_project.recovery.as_ref(),
+                "2027-02-01".parse().expect("a day"),
             )
-            .expect("it reads");
-            assert_eq!(
-                notices(
-                    "atomos.project.yaml",
-                    (read_project.recovery.as_ref(), &read_project.administrators),
-                    "2027-02-01".parse().expect("a day"),
-                )
-                .expect("said")
-                .len(),
-                0
-            );
+            .expect("said");
+            let open = uses
+                .iter()
+                .filter(|used| !used.contains("confirmed"))
+                .count();
+            assert_eq!(said.len(), open, "{said:?}");
         }
-        // An admission whose entry is not listed, or not admitted, leads
-        // back to nobody.
-        let lone = super::dependent(
-            project(
-                &entries,
-                &it.block(&[
-                    written(&bert_s, None),
-                    written(&erin_s, None),
-                    written(&gus_s, None),
-                ]),
-            )
-            .expect("it reads")
-            .recovery
-            .as_ref()
-            .expect("a recovery key"),
-            &[],
-            "bert",
-            "carl",
-        );
-        assert_eq!(lone.as_deref(), Some("carl, whom nobody admitted"));
     }
 
     #[test]
     fn only_the_first_administrator_admits_themselves() {
         // mallory, written in by hand and admitting herself: refused as the
-        // list is read, and no root of anyone's admission either.
+        // list is read.
         let it = Recovered::new();
         let mallory = PrivateKey::generate().expect("a key");
         let bert_s = it.bert_s();
@@ -2181,26 +2061,13 @@ mod tests {
             said.contains("admits themselves, beside the first"),
             "{said}"
         );
-        // The same list as it stood before her, with carl's admission made
-        // his own: walked from him, it ends at no root.
-        let read_project =
-            project(&it.entries(), &it.block(&[written(&bert_s, None)])).expect("it reads");
-        let mut list = read_project.administrators.clone();
-        let carl = list
-            .iter_mut()
-            .find(|entry| entry.name.value == "carl")
-            .expect("carl");
-        carl.admitted.as_mut().expect("admitted").by.value = "carl".to_owned();
-        let recovery = read_project.recovery.as_ref().expect("a recovery key");
-        assert_eq!(
-            super::dependent(recovery, &list, "bert", "carl").as_deref(),
-            Some("carl, who admits themselves and is not the first administrator")
-        );
-        assert_eq!(super::dependent(recovery, &list, "bert", "ada"), None);
     }
 
+    /// Requirement: decision 0418 item 4 -- where every administrator came
+    /// by the recovery key, the one it admitted confirms the use himself,
+    /// and the warning says so until one does.
     #[test]
-    fn a_use_nobody_can_confirm_yet_says_so_and_stays_said() {
+    fn a_use_is_said_until_a_holder_of_full_the_one_admitted_too_confirms_it() {
         // Every administrator there is came by the recovery key: ada, the
         // first, is gone, and only bert and carl, whom he admitted, are left.
         let it = Recovered::new();
@@ -2217,19 +2084,38 @@ mod tests {
         let read_project = project(&entries, &recovery).expect("it reads");
         let said = notices(
             "atomos.project.yaml",
-            (read_project.recovery.as_ref(), &read_project.administrators),
+            read_project.recovery.as_ref(),
             "2027-02-01".parse().expect("a day"),
         )
         .expect("said");
         assert_eq!(said.len(), 1);
         assert!(
-            said[0].text.contains("No administrator can confirm it yet")
-                && said[0]
-                    .text
-                    .contains("once an administrator admitted independently of it signs"),
+            said[0].text.ends_with(
+                "Said until one administrator who holds `full` -- bert too -- confirms it, \
+                 signing the use and why it was right: `atomos admin confirm bert --because \
+                 <why>`"
+            ),
             "{}",
             said[0].text
         );
+        // bert confirms it himself.
+        let confirmed = block(
+            (&it.key, YEAR.0),
+            ("bert", &it.bert),
+            &[written(
+                &it.bert_s(),
+                Some(("bert", &it.bert, "ada is gone")),
+            )],
+            "",
+        );
+        let read_project = project(&entries, &confirmed).expect("it reads");
+        let said = notices(
+            "atomos.project.yaml",
+            read_project.recovery.as_ref(),
+            "2027-02-01".parse().expect("a day"),
+        )
+        .expect("said");
+        assert_eq!(said, Vec::new());
     }
 
     #[test]
@@ -2317,7 +2203,7 @@ mod tests {
         ] {
             let said = notices(
                 "atomos.project.yaml",
-                (recovery, &read_project.administrators),
+                recovery,
                 today.parse().expect("a day"),
             )
             .expect_err(today)
@@ -2330,7 +2216,7 @@ mod tests {
         let without = project(&it.entries()[..1], &it.block(&[])).expect("it reads");
         let said = notices(
             "atomos.project.yaml",
-            (without.recovery.as_ref(), &without.administrators),
+            without.recovery.as_ref(),
             "2026-12-11".parse().expect("a day"),
         )
         .expect_err("made tomorrow")
