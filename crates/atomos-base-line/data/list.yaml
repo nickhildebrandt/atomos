@@ -604,6 +604,13 @@ intel-gmmlib:
 # libc++, owner question); under the consent Q-521
 intel-media-driver:
   planned: {row: M24.23}
+# the images take Debian's non-free build (drivers.rs:585,
+# intel-media-va-driver-non-free: Intel's closed media kernels, shader
+# encoding and video processing; the owner, D-20261229-1147-10, closed
+# driver parts of Intel always); the held recipe of intel-media-driver
+# must give what this build gives
+intel-media-driver-non-free:
+  planned: {row: M24.23}
 # alsa-utils (alsaloop) links it; the audio recipes of M24.23 decide its
 # switch
 libsamplerate:
@@ -921,6 +928,12 @@ fonts-noto:
 # named by desktop/mod.rs:431; 0300 point 2: fonts and icon data finished;
 # D-20261226-1702 every face our languages need
 fonts-noto-cjk:
+  finished: "0300"
+# named by fonts.rs:792 (EMOJI, Debian 13's bitmap build, a dated debt);
+# 0300 point 2: fonts taken finished; D-20261226-1702 colour emoji in the
+# desktop image; block 03-emojivector takes its place by noto-emoji's own
+# Noto-COLRv1.ttf and this entry leaves with it
+fonts-noto-color-emoji:
   finished: "0300"
 # 0300 point 2: icon data taken finished; the debianexit report's list: take
 # finished (GTK 4 fallback theme, adwaita-icon-theme)
