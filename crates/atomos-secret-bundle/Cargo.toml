@@ -15,6 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The one grammar of every name the operator gives, which the bundle's
+# project and machine follow as the register's acts do; and the velocity
+# brake's limits a register's writer logs a test's act by.
+atomos-brake = { workspace = true }
 # The bundle's key wrapped to each administrator by the policy's one
 # key-wrapping suite, HPKE (roadmap M4.92), and its contents sealed under
 # that key by atomos's one seal; the bundle's key drawn from the machine's
@@ -27,6 +31,9 @@ atomos-error = { workspace = true }
 atomos-register = { workspace = true }
 # The bundle's key and the contact key, wiped when they go.
 atomos-secret = { workspace = true }
+# The bound of a signed statement of the one form, every act the bundle
+# carries one (decision 0349 as amended by onestatement).
+atomos-statement = { workspace = true }
 # The administrators' keys and their rights, which the key that signs an
 # admission in Setup is held to (roadmap M8.14), and the signature of the
 # administrator who writes a bundle.
@@ -34,8 +41,6 @@ atomos-vault = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The velocity brake's limits a register's writer logs a test's act by.
-atomos-brake = { workspace = true }
 # A register's checkpoint, signed as its writer signs one.
 atomos-ledger = { workspace = true }
 # The configuration every property test runs by (§5d rule 51).

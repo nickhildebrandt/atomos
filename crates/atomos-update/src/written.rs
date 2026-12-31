@@ -127,7 +127,7 @@ use crate::braked::{self, Blocked, Passed, Publish, Trusting};
 use crate::esp::{Esp, Unheld, hash_held, streamed};
 use crate::judged::{Refusal, Running, Verdict, judged};
 use crate::machine::{self, Machine, SlotName};
-use crate::manifest::{self, LARGEST, Manifest, Part};
+use crate::manifest::{self, Manifest, Part};
 use crate::prefix::{Begun, Prefix, hashed_from_the_disk};
 use crate::source::{Request, Source, bounded};
 use crate::verifier::{Ed25519, Verifier, Vouched};
@@ -648,10 +648,12 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
     if !esp.in_place(&running)? {
         return Err(Error::Unplaced { version: running });
     }
-    let handed = bounded(source, &Request::Manifest, LARGEST).map_err(|source| Error::Asked {
-        asked: Request::Manifest.file(),
-        source,
-    })?;
+    let handed = bounded(source, &Request::Manifest, atomos_statement::LONGEST as u64).map_err(
+        |source| Error::Asked {
+            asked: Request::Manifest.file(),
+            source,
+        },
+    )?;
     let verifier = Ed25519 { administrators };
     let offered = verified_then_read(&handed, &verifier, today, manifest::read)?;
     // What the hardware's unit recorded last: none where it could not read
@@ -1439,11 +1441,13 @@ pub fn starts_its_system(uki: &[u8], manifest: &Manifest) -> Result<(), Error> {
 mod tests {
     use std::cell::Cell;
 
-    use atomos_vault::administrator::{Administrator, Day, PrivateKey, Schemed, Signature};
+    use atomos_vault::administrator::{
+        Administrator, Day, Malformed, PrivateKey, Schemed, Signature,
+    };
 
     use super::{Error, verified_then_read};
     use crate::judged::Refusal;
-    use crate::manifest::{self, Declared, Held, LARGEST_SIGNATURES, Manifest, NAMESPACE, Signed};
+    use crate::manifest::{self, Declared, Held, Manifest, NAMESPACE, Signed};
     use crate::verifier::{Ed25519, Vouched};
 
     /// The reader's stand-in: it counts each call, then reads as the
@@ -1550,13 +1554,16 @@ mod tests {
         assert_eq!(signed.signer().name, "nick");
         // Lines that do not read, signed all the same, reach it once too --
         // after the signature held -- and are refused there.
-        let unread = signed_by(b"atomos-update\nproject Office\n", &key);
+        let unread = signed_by(
+            b"atomos-statement\nnamespace atomos-update/manifest\nproject Office\n",
+            &key,
+        );
         let (opened, calls) = opened(&unread, &administrators, today());
         assert_eq!(calls, 1);
         assert!(
             matches!(
                 opened,
-                Err(Error::Manifest(manifest::Error::Line { line: 2, .. }))
+                Err(Error::Manifest(manifest::Error::Line { line: 3, .. }))
             ),
             "{}",
             outcome(&opened)
@@ -1565,16 +1572,16 @@ mod tests {
 
     /// Verifies: REQ-SIGN-215. Technique: fault-injection. Oracle: specification.
     /// A manifest badly signed -- a byte of its lines changed, a key the image
-    /// does not hold, a key past its days, a signature cut short, signatures
-    /// past their bound, none at all -- is refused, and the reader is never
-    /// called.
+    /// does not hold, a key past its days, a signature cut short, more
+    /// signatures than the form carries, more bytes than it holds, none at
+    /// all -- is refused, and the reader is never called.
     #[test]
     fn a_badly_signed_manifest_never_reaches_the_reader() {
         let key = PrivateKey::generate().expect("a key");
         let stranger = PrivateKey::generate().expect("a key");
         let administrators = [administrator(&key)];
         let written = manifest(&key).signed(&key).expect("signed");
-        let statement = manifest(&key).statement();
+        let statement = manifest(&key).statement().expect("a statement").text();
         let signature = &written[statement.len()..];
         let refused = |handed: &[u8], today: Day| {
             let (opened, calls) = opened(handed, &administrators, today);
@@ -1602,26 +1609,42 @@ mod tests {
         let cut = &written[..written.len() - 10];
         assert!(matches!(
             refused(cut.as_bytes(), today()),
-            Error::Manifest(manifest::Error::Line { .. })
+            Error::Manifest(manifest::Error::Form(atomos_statement::Error::Signatures(
+                Malformed::Line { .. }
+            )))
         ));
         let mut armour: Vec<&str> = signature.lines().collect();
         armour.remove(2);
         let shortened = format!("{statement}{}\n", armour.join("\n"));
         assert!(matches!(
             refused(shortened.as_bytes(), today()),
-            Error::Manifest(manifest::Error::Signature(_))
+            Error::Manifest(manifest::Error::Form(atomos_statement::Error::Signatures(
+                Malformed::Signature(_)
+            )))
         ));
-        // Signatures past their bound, the administrator's first among them.
-        let many = signature.repeat(LARGEST_SIGNATURES / signature.len() + 1);
+        // More signatures than the form carries, the administrator's first
+        // among them.
+        let many = signature.repeat(atomos_statement::SIGNATURES + 1);
         let long = format!("{statement}{many}");
         assert!(matches!(
             refused(long.as_bytes(), today()),
-            Error::Manifest(manifest::Error::Long { .. })
+            Error::Manifest(manifest::Error::Form(atomos_statement::Error::Many { .. }))
+        ));
+        // More bytes than the form holds, the administrator's signature
+        // after lines padded past it.
+        let padded = written.replacen(
+            "expires ",
+            &format!("x{}\nexpires ", " ".repeat(atomos_statement::LONGEST)),
+            1,
+        );
+        assert!(matches!(
+            refused(padded.as_bytes(), today()),
+            Error::Manifest(manifest::Error::Form(atomos_statement::Error::Long { .. }))
         ));
         // None at all.
         assert!(matches!(
             refused(statement.as_bytes(), today()),
-            Error::Manifest(manifest::Error::Unsigned)
+            Error::Manifest(manifest::Error::Form(atomos_statement::Error::Unsigned))
         ));
         // Lines that are no manifest, signed by nobody the image lists.
         let nonsense = signed_by(b"\xffnot a manifest\n", &stranger);

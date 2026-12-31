@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An act of the register (decision 0379 item 1): what it decides, about
-//! which subject, by whose signatures -- and its one way of being written,
-//! which [`read`] reads strictly and within bounds.
+//! which subject, by whose signatures -- a statement of the one form every
+//! signed text of atomos keeps (`atomos-statement`, decision 0349 as amended
+//! by onestatement), read by its one reader within its one pair of bounds.
 //!
-//! An act names its project, its kind, a unique id and its subject, then
-//! the fields its kind carries, each on a line of its own and in one order;
-//! after them the signatures, each made in the act's own namespace,
-//! `atomos-register-<kind>` (decision 0060's signatures), so that no
+//! Its namespace is `atomos-register/<kind>`: the statement's second line,
+//! and the namespace every signature over it is made in, so that no
 //! signature over one kind of act, or over anything else atomos signs, is
-//! one over another:
+//! one over another. Its fields name its project, a unique id and its
+//! subject, then the fields its kind carries, in one order:
 //!
 //! ```text
-//! atomos-register-act
+//! atomos-statement
+//! namespace atomos-register/admit
 //! project office
-//! kind admit
 //! id 6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b
 //! subject device b93951205c49d8148805c940c4e1487cb08be556315f0a03fc672bf793c9a3fd
 //! identity AAEACwADBHIAAAAGAAgAQwAQCAAAAAAAAQ...
@@ -30,6 +30,12 @@
 //! -----END SSH SIGNATURE-----
 //! ```
 //!
+//! Every name an act carries -- its project, a machine's name, site and
+//! class, a right's machines and sites, a kind this reader does not know --
+//! follows the one grammar every name the operator gives follows
+//! (`atomos_brake::kept::is_name`), so that the register takes no name
+//! `validate` refuses.
+//!
 //! | Kind | Its fields |
 //! | --- | --- |
 //! | `admit` | the admission: `identity`, then `name`, `site`, `class` and `owner` where it has them, `role`; where atomos Setup made it, `checkpoint` -- the register's checkpoint it was made against, its size and root (decision 0379 item 16) -- and the device's lines up to its quote ([`crate::device`]); a `key` line for each key bound to it; and last, where Setup made it, its quote's two lines |
@@ -39,32 +45,27 @@
 //! | `renewal` | `replaces` and the identity id of the key it replaces, then the grant's lines: the same person's renewed key, which the replaced key's removal goes with in this one act |
 //! | `recovery` | `key` and the project's recovery key (Q-384), which the register names from its founding and at every replacement |
 //! | `scope` | a `right` line for each right the administrator holds from now |
-//! | any other word | `<word> <value>` lines, kept as they are: a kind this reader does not know, which takes effect only under `full` (decision 0379 item 3) |
+//! | any other name | its fields, kept as they are, each value at most [`VALUE`] bytes: a kind this reader does not know, which takes effect only under `full` (decision 0379 item 3) |
 //!
 //! Persons' names and mail are never in an act: a person is an opaque id,
 //! the Identity user's, so that two keys of one person are known as one
 //! person's (D-20261224-1353) and nobody's name is.
 
-use std::fmt::{self, Write as _};
+use std::fmt;
 
+use atomos_brake::kept::{NAME, is_name};
 use atomos_cryptography::base64;
 use atomos_cryptography::identity::Public as Seeded;
+use atomos_statement::{Field, Malformed, Namespace, Statement, Unsigned};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
-use atomos_vault::administrator::{self, Day, Malformed, PrivateKey, PublicKey, Schemed};
+use atomos_vault::administrator::{self, Day, PrivateKey, PublicKey, Schemed};
 
 use crate::checkpoint::Head;
 use crate::device::{self, Device, Endorsement};
 use crate::identity::{Id, Subject};
 
-/// Its first line: the format's name alone, as no number of a form is
-/// written before 1.0 (Q-535).
-pub const FIRST_LINE: &str = "atomos-register-act";
-
-/// The most bytes of an act a reader takes: its lines and its signatures.
-pub const LARGEST: usize = 64 * 1024;
-
-/// The most signatures an act carries: four eyes and room beside them.
-pub const SIGNATURES: usize = 8;
+/// The ledger's part of every act's namespace, `atomos-register/<kind>`.
+pub const LEDGER: &str = "atomos-register";
 
 /// The most keys an admission binds.
 pub const KEYS: usize = 16;
@@ -75,10 +76,6 @@ pub const IDENTITY: usize = 4096;
 
 /// The most fields of a kind this reader does not know.
 pub const FIELDS: usize = 32;
-
-/// The longest name: of a project, a machine, a site, a class, a kind, a
-/// field.
-pub const NAME: usize = 63;
 
 /// The longest value of a field of a kind this reader does not know.
 pub const VALUE: usize = 1024;
@@ -93,28 +90,14 @@ pub const PLACES: usize = 256;
 /// ([`Act::quoted`]).
 pub const QUOTED: &str = "atomos register admission quote";
 
-/// What an admission's `checkpoint` line is, as a refusal names it: the
-/// line an admission made in Setup has before its device's part.
+/// What an admission's `checkpoint` field is, as a refusal names it: the
+/// field an admission made in Setup has before its device's part.
 const CHECKPOINT: &str = "the register's checkpoint it was made against, `checkpoint <size> <64 \
                           hexadecimal digits>`";
 
-/// The namespace every signature over an act of `kind` is made in.
-#[must_use]
-pub fn namespace(kind: &Kind) -> String {
-    format!("atomos-register-{}", kind.word())
-}
-
-/// Whether `name` is a name an act writes: lowercase letters, digits and
-/// dashes, at most [`NAME`] bytes, not beginning with a dash.
-#[must_use]
-pub fn is_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= NAME
-        && !name.starts_with('-')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
+/// The line of the statement its first field is on: after the form's line
+/// and the namespace's.
+const FIRST_FIELD: usize = 3;
 
 /// What an act decides.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -202,7 +185,25 @@ impl Kind {
         Self::KNOWN
             .into_iter()
             .find(|kind| kind.word() == word)
-            .or_else(|| is_name(word).then(|| Self::Unknown(word.to_owned())))
+            .or_else(|| is_name(word, NAME).then(|| Self::Unknown(word.to_owned())))
+    }
+
+    /// The namespace of an act of this kind, `atomos-register/<kind>`: its
+    /// statement's, and every signature over it is made in it.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Namespace`] for a kind this reader does not know whose
+    /// word no namespace holds, is no name, or is a known kind's: what it
+    /// would write reads back as no act or as another kind.
+    pub fn namespace(&self) -> Result<Namespace, Malformed> {
+        let namespace = Namespace::new(LEDGER, self.word())?;
+        if Self::read(self.word()).as_ref() != Some(self) {
+            return Err(Malformed::Namespace {
+                namespace: namespace.to_string(),
+            });
+        }
+        Ok(namespace)
     }
 }
 
@@ -367,7 +368,8 @@ pub enum Body {
     Recovery(PublicKey),
     /// An administrator's rights from now.
     Scope(Grants),
-    /// A kind this reader does not know: its fields as written.
+    /// A kind this reader does not know: its fields as written, each key
+    /// and value.
     Fields(Vec<(String, String)>),
 }
 
@@ -389,37 +391,48 @@ pub struct Act {
 }
 
 impl Act {
-    /// Its lines, as they are signed.
-    #[must_use]
-    pub fn statement(&self) -> String {
+    /// The statement it is, as it is signed: its kind's namespace and its
+    /// fields, each in its one way of being written.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`] for a value no statement holds.
+    pub fn statement(&self) -> Result<Statement, Malformed> {
         self.written(Quote::Written)
     }
 
     /// What the quote of an admission made in atomos Setup is over, its
     /// `qualifyingData`: the digest of its statement written without its
-    /// quote's two lines (roadmap M8.14) -- every other line of the act. Of
+    /// quote's two fields (roadmap M8.14) -- every other line of the act. Of
     /// an act that carries no device's part, which nothing quotes, the
     /// digest of its whole statement.
-    #[must_use]
-    pub fn quoted(&self) -> [u8; 32] {
-        atomos_cryptography::digest::framed(QUOTED, &[self.written(Quote::Left).as_bytes()])
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`] for a value no statement holds.
+    pub fn quoted(&self) -> Result<[u8; 32], Malformed> {
+        let unquoted = self.written(Quote::Left)?;
+        Ok(atomos_cryptography::digest::framed(
+            QUOTED,
+            &[&unquoted.bytes()],
+        ))
     }
 
-    /// Its lines, its admission's quote written or left out.
-    fn written(&self, quote: Quote) -> String {
-        let mut text = format!(
-            "{FIRST_LINE}\nproject {}\nkind {}\nid {}\nsubject {} {}\n",
-            self.project, self.kind, self.id, self.subject, self.about
-        );
+    /// Its statement, its admission's quote written or left out.
+    fn written(&self, quote: Quote) -> Result<Statement, Malformed> {
+        let mut fields = Written::default();
+        fields.put("project", &self.project)?;
+        fields.put("id", self.id)?;
+        fields.put("subject", format_args!("{} {}", self.subject, self.about))?;
         match &self.body {
             Body::Bare => {}
-            Body::Admission(admission) => admitted(&mut text, admission, quote),
+            Body::Admission(admission) => admitted(&mut fields, admission, quote)?,
             Body::Supersession {
                 supersedes,
                 admission,
             } => {
-                let _ = writeln!(text, "supersedes {supersedes}");
-                admitted(&mut text, admission, quote);
+                fields.put("supersedes", supersedes)?;
+                admitted(&mut fields, admission, quote)?;
             }
             Body::Grant {
                 person,
@@ -428,10 +441,11 @@ impl Act {
                 expires,
                 rights,
             } => {
-                let _ = writeln!(text, "person {person}\nkey {key}");
-                seeded_lines(&mut text, seeded);
-                let _ = writeln!(text, "expires {expires}");
-                granted(&mut text, rights);
+                fields.put("person", person)?;
+                fields.put("key", key)?;
+                seeded_fields(&mut fields, seeded)?;
+                fields.put("expires", expires)?;
+                granted(&mut fields, rights)?;
             }
             Body::Renewal {
                 replaces,
@@ -441,36 +455,37 @@ impl Act {
                 expires,
                 rights,
             } => {
-                let _ = writeln!(text, "replaces {replaces}\nperson {person}\nkey {key}");
-                seeded_lines(&mut text, seeded);
-                let _ = writeln!(text, "expires {expires}");
-                granted(&mut text, rights);
+                fields.put("replaces", replaces)?;
+                fields.put("person", person)?;
+                fields.put("key", key)?;
+                seeded_fields(&mut fields, seeded)?;
+                fields.put("expires", expires)?;
+                granted(&mut fields, rights)?;
             }
-            Body::Recovery(key) => {
-                let _ = writeln!(text, "key {key}");
-            }
-            Body::Scope(rights) => granted(&mut text, rights),
-            Body::Fields(fields) => {
-                for (word, value) in fields {
-                    let _ = writeln!(text, "{word} {value}");
+            Body::Recovery(key) => fields.put("key", key)?,
+            Body::Scope(rights) => granted(&mut fields, rights)?,
+            Body::Fields(written) => {
+                for (key, value) in written {
+                    fields.put(key, value)?;
                 }
             }
         }
-        text
+        Ok(Statement::new(self.kind.namespace()?, fields.0))
     }
 
     /// It, signed with `key`: its first signature.
     ///
     /// # Errors
     ///
-    /// What the key could not do.
-    pub fn signed(self, key: &PrivateKey) -> Result<Signed, administrator::Error> {
-        let mut signed = Signed {
-            act: self,
-            signatures: Vec::new(),
-        };
-        signed.cosign(key)?;
-        Ok(signed)
+    /// The form's one refusal of a kind it does not sign
+    /// ([`atomos_statement::Unsigned`]): [`Unsigned::Form`] for a value no
+    /// statement holds -- a name, a kind's word or a field of a kind this
+    /// reader does not know -- and [`Unsigned::Key`] for what the key could
+    /// not do. Whether the register reads it is [`read`]'s to say: what
+    /// hands an act on reads it back first.
+    pub fn signed(self, key: &PrivateKey) -> Result<Signed, Unsigned> {
+        let signed = atomos_statement::Signed::of(self.statement(), key)?;
+        Ok(Signed { act: self, signed })
     }
 
     /// It, as `key` would sign it, no signature made: what a rehearsal
@@ -484,85 +499,119 @@ impl Act {
     }
 }
 
+/// An act's fields as it writes them, in order.
+#[derive(Debug, Default)]
+pub(crate) struct Written(Vec<Field>);
+
+impl Written {
+    /// The field `key` holding `value`, written after the ones before.
+    pub(crate) fn put(&mut self, key: &str, value: impl fmt::Display) -> Result<(), Malformed> {
+        self.0.push(Field::new(key, &value.to_string())?);
+        Ok(())
+    }
+}
+
 /// Whether an admission's quote is written: what is signed has it, and
 /// what the quote itself covers ([`Act::quoted`]) does not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Quote {
-    /// Its quote's lines written.
+    /// Its quote's fields written.
     Written,
-    /// Its quote's lines left out.
+    /// Its quote's fields left out.
     Left,
 }
 
-/// An admission's lines.
-fn admitted(text: &mut String, admission: &Admission, quote: Quote) {
-    let _ = writeln!(text, "identity {}", base64::encode(&admission.identity));
-    for (word, value) in [
+/// An admission's fields.
+fn admitted(fields: &mut Written, admission: &Admission, quote: Quote) -> Result<(), Malformed> {
+    fields.put("identity", base64::encode(&admission.identity))?;
+    for (key, value) in [
         ("name", &admission.name),
         ("site", &admission.site),
         ("class", &admission.class),
     ] {
         if let Some(value) = value {
-            let _ = writeln!(text, "{word} {value}");
+            fields.put(key, value)?;
         }
     }
     if let Some(owner) = &admission.owner {
-        let _ = writeln!(text, "owner {owner}");
+        fields.put("owner", owner)?;
     }
-    let _ = writeln!(text, "role {}", admission.role.word());
+    fields.put("role", admission.role.word())?;
     if let Some(head) = &admission.checkpoint {
-        let _ = writeln!(text, "checkpoint {head}");
+        fields.put("checkpoint", head)?;
     }
     if let Some(device) = &admission.device {
-        device.unquoted(text);
+        device.unquoted(fields)?;
     }
     for key in &admission.keys {
-        let _ = writeln!(text, "key {}", atomos_hexadecimal::encode(key));
+        fields.put("key", atomos_hexadecimal::encode(key))?;
     }
     if let (Some(device), Quote::Written) = (&admission.device, quote) {
-        device.quoted(text);
+        device.quoted(fields)?;
     }
+    Ok(())
 }
 
-/// The lines of `seeded` in a grant or a renewal: `signing`, `recipient`
+/// The fields of `seeded` in a grant or a renewal: `signing`, `recipient`
 /// and `login`, each in its one writing.
-fn seeded_lines(text: &mut String, seeded: &Seeded) {
+fn seeded_fields(fields: &mut Written, seeded: &Seeded) -> Result<(), Malformed> {
     let [signing, recipient, login] = seeded.written();
-    let _ = writeln!(
-        text,
-        "signing {signing}\nrecipient {recipient}\nlogin {login}"
-    );
+    fields.put("signing", signing)?;
+    fields.put("recipient", recipient)?;
+    fields.put("login", login)
 }
 
-/// A grant's `right` lines.
-fn granted(text: &mut String, rights: &Grants) {
+/// A grant's `right` fields.
+fn granted(fields: &mut Written, rights: &Grants) -> Result<(), Malformed> {
     for grant in rights.iter() {
-        let _ = write!(text, "right {}", grant.right.word());
+        let mut value = grant.right.word().to_owned();
         let (kind, names) = match &grant.scope {
             Scope::Project => (None, None),
             Scope::Machines(names) => (Some("machines"), Some(names)),
             Scope::Sites(names) => (Some("sites"), Some(names)),
         };
         if let (Some(kind), Some(names)) = (kind, names) {
-            let _ = write!(text, " {kind}");
+            value.push(' ');
+            value.push_str(kind);
             for name in names {
-                let _ = write!(text, " {name}");
+                value.push(' ');
+                value.push_str(name);
             }
         }
-        text.push('\n');
+        fields.put("right", value)?;
     }
+    Ok(())
 }
 
-/// An act and its signatures, as written and read.
+/// An act and its signatures, as written and read: the act, and the
+/// statement of the one form it is, signed.
 #[derive(Debug, Clone)]
 pub struct Signed {
     /// What it decides.
-    pub act: Act,
-    /// The signatures over [`Act::statement`], in the order made.
-    pub signatures: Vec<Schemed>,
+    act: Act,
+    /// Its statement and the signatures over it, in the order made.
+    signed: atomos_statement::Signed,
 }
 
 impl Signed {
+    /// What it decides.
+    #[must_use]
+    pub fn act(&self) -> &Act {
+        &self.act
+    }
+
+    /// The signatures over its statement, in the order made.
+    #[must_use]
+    pub fn signatures(&self) -> &[Schemed] {
+        self.signed.signatures()
+    }
+
+    /// The statement it is, and its signatures.
+    #[must_use]
+    pub fn statement(&self) -> &atomos_statement::Signed {
+        &self.signed
+    }
+
     /// One signature more over it, with `key`: a second pair of eyes, or
     /// the recovery key.
     ///
@@ -570,23 +619,27 @@ impl Signed {
     ///
     /// What the key could not do.
     pub fn cosign(&mut self, key: &PrivateKey) -> Result<(), administrator::Error> {
-        let signature = administrator::Signature::made(
-            key,
-            &namespace(&self.act.kind),
-            self.act.statement().as_bytes(),
-        )?;
-        self.signatures.push(Schemed::Ed25519(signature));
-        Ok(())
+        self.signed.sign(key)
     }
 
-    /// It written out: its lines and every signature, as [`read`] reads it.
+    /// It written out: its statement and every signature, as [`read`] reads
+    /// it.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut text = self.act.statement();
-        for signature in &self.signatures {
-            let _ = write!(text, "{signature}");
-        }
-        text
+        self.signed.text()
+    }
+
+    /// It as [`read`] reads it from its text: the act every reader of a log
+    /// or a bundle holds once it is handed on, so that what is judged is
+    /// what is read.
+    ///
+    /// # Errors
+    ///
+    /// [`read`]'s refusal, where the act written would read as no act -- a
+    /// kind or value the writer took and the reader refuses, or past the
+    /// form's bounds once co-signed.
+    pub fn read_back(self) -> Result<Self, Error> {
+        read(self.text().as_bytes())
     }
 }
 
@@ -606,15 +659,16 @@ pub struct Proposed {
 /// Why an act does not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Longer than an act is.
-    #[error("the act is {size} bytes, and an act is at most {LARGEST}")]
-    Large {
-        /// Its size.
-        size: usize,
+    /// No statement of the one form: past its bounds, its signatures or a
+    /// line of it not the form's.
+    #[error("the act is no signed statement of the one form")]
+    Form(#[source] atomos_statement::Error),
+    /// A statement of another ledger than the register's.
+    #[error("the statement's namespace {namespace} is no act's, `{LEDGER}/<kind>`")]
+    Ledger {
+        /// Its namespace.
+        namespace: String,
     },
-    /// Not text.
-    #[error("the act is not text")]
-    Text,
     /// A line that is not the one expected there.
     #[error("line {line} of the act is not {expected}")]
     Line {
@@ -623,80 +677,78 @@ pub enum Error {
         /// What was expected there.
         expected: &'static str,
     },
-    /// Its signatures do not read.
-    #[error("the act's signatures do not read")]
-    Signatures(#[source] Malformed),
-    /// Signatures that read, written otherwise than an act writes them.
-    #[error(
-        "the act's signatures are not written as an act writes them: each armour's lines 70 \
-         characters long but its last, none empty"
-    )]
-    Armour,
-    /// No signature, or more than an act carries.
-    #[error("the act carries {count} signatures, and an act carries 1 to {SIGNATURES}")]
-    Signed {
-        /// How many it carries.
-        count: usize,
-    },
 }
 
-/// The lines of an act's text, read one after another.
-struct Lines<'a> {
-    lines: Vec<&'a str>,
-    /// The next line's place, from nought.
+/// The fields of an act's statement, read one after another.
+struct Fields<'a> {
+    fields: &'a [Field],
+    /// The next field's place, from nought.
     next: usize,
 }
 
-impl<'a> Lines<'a> {
-    /// What the next line says after `word` and a space, where it begins so;
-    /// the line taken only then.
-    fn take(&mut self, word: &str) -> Option<&'a str> {
-        let value = self
-            .lines
-            .get(self.next)
-            .and_then(|line| line.strip_suffix('\n'))
-            .and_then(|line| line.strip_prefix(word))
-            .and_then(|rest| rest.strip_prefix(' '))?;
-        self.next += 1;
-        Some(value)
+impl<'a> Fields<'a> {
+    /// The line of the statement the next field is on.
+    fn line(&self) -> usize {
+        self.next + FIRST_FIELD
     }
 
-    /// What the next line says after `word`, read by `read`: an error
-    /// naming `expected` where it is not there or does not read.
+    /// The line of the statement the field taken last is on.
+    fn taken(&self) -> usize {
+        self.line() - 1
+    }
+
+    /// The value of the next field where its key is `key`; the field taken
+    /// only then.
+    fn take(&mut self, key: &str) -> Option<&'a str> {
+        let field = self
+            .fields
+            .get(self.next)
+            .filter(|field| field.key() == key)?;
+        self.next += 1;
+        Some(field.value())
+    }
+
+    /// The value of the next field, `key`'s, read by `read`: an error naming
+    /// `expected` where it is not there or does not read.
     fn required<T>(
         &mut self,
-        word: &str,
+        key: &str,
         expected: &'static str,
         read: impl FnOnce(&str) -> Option<T>,
     ) -> Result<T, Error> {
-        let line = self.next + 1;
-        self.take(word)
+        let line = self.line();
+        self.take(key)
             .and_then(read)
             .ok_or(Error::Line { line, expected })
     }
 
-    /// What the next line says after `word`, read by `read`, where it
-    /// begins with `word`: an error where it does and does not read.
+    /// The value of the next field, read by `read`, where its key is `key`:
+    /// an error where it is and does not read.
     fn optional<T>(
         &mut self,
-        word: &str,
+        key: &str,
         expected: &'static str,
         read: impl FnOnce(&str) -> Option<T>,
     ) -> Result<Option<T>, Error> {
-        let line = self.next + 1;
-        match self.take(word) {
+        let line = self.line();
+        match self.take(key) {
             None => Ok(None),
             Some(value) => read(value).map(Some).ok_or(Error::Line { line, expected }),
         }
     }
 
-    /// The error at the next line.
+    /// The error at the next field.
     fn here(&self, expected: &'static str) -> Error {
         Error::Line {
-            line: self.next + 1,
+            line: self.line(),
             expected,
         }
     }
+}
+
+/// `written` where it is a name by the one grammar.
+fn named(written: &str) -> Option<String> {
+    is_name(written, NAME).then(|| written.to_owned())
 }
 
 /// The bytes `written` says in base64, its one writing, at most `largest`.
@@ -713,36 +765,35 @@ fn key_of(written: &str) -> Option<PublicKey> {
         .filter(|key| key.to_string() == written)
 }
 
-/// An admission's lines.
-fn admission(lines: &mut Lines<'_>) -> Result<Admission, Error> {
-    let identity = lines.required(
+/// An admission's fields.
+fn admission(fields: &mut Fields<'_>) -> Result<Admission, Error> {
+    let identity = fields.required(
         "identity",
         "the subject's public identity, `identity <base64>`",
         |written| base64_of(written, IDENTITY),
     )?;
-    let name = |written: &str| is_name(written).then(|| written.to_owned());
-    let named = lines.optional("name", "its name, `name <name>`", name)?;
-    let site = lines.optional("site", "its site, `site <name>`", name)?;
-    let class = lines.optional("class", "its class, `class <name>`", name)?;
-    let owner = lines.optional(
+    let name = fields.optional("name", "its name, `name <name>`", named)?;
+    let site = fields.optional("site", "its site, `site <name>`", named)?;
+    let class = fields.optional("class", "its class, `class <name>`", named)?;
+    let owner = fields.optional(
         "owner",
         "its owner's key, `owner ssh-ed25519 <base64>`",
         key_of,
     )?;
-    let role = lines.required(
+    let role = fields.required(
         "role",
         "what it serves, `role infrastructure` or `role endpoint`",
         Role::read,
     )?;
-    let at = lines.next + 1;
-    let checkpoint = lines.optional("checkpoint", CHECKPOINT, Head::read)?;
-    let device = lines
+    let at = fields.line();
+    let checkpoint = fields.optional("checkpoint", CHECKPOINT, Head::read)?;
+    let device = fields
         .optional(
             "machine-id",
             "the machine's ID, `machine-id <32 hexadecimal digits>`",
             device::machine_id,
         )?
-        .map(|machine| unquoted(lines, machine))
+        .map(|machine| unquoted(fields, machine))
         .transpose()?;
     // An admission made in Setup is bound to the register's state it was
     // made against: its device's part never stands without the checkpoint
@@ -755,21 +806,21 @@ fn admission(lines: &mut Lines<'_>) -> Result<Admission, Error> {
     }
     let mut keys: Vec<[u8; 32]> = Vec::new();
     let expected = "a key bound to it, `key <64 hexadecimal digits>`, none twice";
-    while let Some(key) = lines.optional("key", expected, |text| {
+    while let Some(key) = fields.optional("key", expected, |text| {
         atomos_hexadecimal::decode(text).ok()
     })? {
         if keys.contains(&key) || keys.len() == KEYS {
             return Err(Error::Line {
-                line: lines.next,
+                line: fields.taken(),
                 expected,
             });
         }
         keys.push(key);
     }
-    let device = device.map(|device| quote(lines, device)).transpose()?;
+    let device = device.map(|device| quote(fields, device)).transpose()?;
     Ok(Admission {
         identity,
-        name: named,
+        name,
         site,
         class,
         owner,
@@ -780,9 +831,9 @@ fn admission(lines: &mut Lines<'_>) -> Result<Admission, Error> {
     })
 }
 
-/// A device's lines after its `machine-id`, up to its quote's.
-fn unquoted(lines: &mut Lines<'_>, machine: [u8; 16]) -> Result<Device, Error> {
-    let certified = lines.required(
+/// A device's fields after its `machine-id`, up to its quote's.
+fn unquoted(fields: &mut Fields<'_>, machine: [u8; 16]) -> Result<Device, Error> {
+    let certified = fields.required(
         "endorsement",
         "how its endorsement key was read, `endorsement certified` or `endorsement unverified`",
         |written| match written {
@@ -795,39 +846,40 @@ fn unquoted(lines: &mut Lines<'_>, machine: [u8; 16]) -> Result<Device, Error> {
         let expected = "a certificate of its endorsement key's chain, `certificate <base64>`, \
                         one to four";
         let mut chain = Vec::new();
-        while let Some(certificate) = lines.optional("certificate", expected, device::part)? {
+        while let Some(certificate) = fields.optional("certificate", expected, device::part)? {
             if chain.len() == device::CHAIN {
                 return Err(Error::Line {
-                    line: lines.next,
+                    line: fields.taken(),
                     expected,
                 });
             }
             chain.push(certificate);
         }
         if chain.is_empty() {
-            return Err(lines.here(expected));
+            return Err(fields.here(expected));
         }
         Endorsement::Certified(chain)
     } else {
         Endorsement::Unverified
     };
-    let (handle, storage) = lines.required(
+    let (handle, storage) = fields.required(
         "srk",
         "its storage root key, `srk <8 hexadecimal digits> <base64>`",
         device::storage,
     )?;
-    let attestation = lines.required("lak", "its attestation key, `lak <base64>`", device::part)?;
-    let under = lines.required(
+    let attestation =
+        fields.required("lak", "its attestation key, `lak <base64>`", device::part)?;
+    let under = fields.required(
         "under",
         "the administrator's key it is signed under, `under <64 hexadecimal digits>`",
         Id::read,
     )?;
-    let escrow = lines.required(
+    let escrow = fields.required(
         "escrow",
         "its escrow's digest, `escrow <64 hexadecimal digits>`",
         device::digest,
     )?;
-    let unlock = lines.required(
+    let unlock = fields.required(
         "unlock",
         "its unlock key's fingerprint, `unlock <64 hexadecimal digits>`",
         device::digest,
@@ -846,10 +898,10 @@ fn unquoted(lines: &mut Lines<'_>, machine: [u8; 16]) -> Result<Device, Error> {
     })
 }
 
-/// A device's quote's lines, after the keys bound to it.
-fn quote(lines: &mut Lines<'_>, device: Device) -> Result<Device, Error> {
-    let quote = lines.required("quote", "Setup's quote, `quote <base64>`", device::part)?;
-    let signature = lines.required(
+/// A device's quote's fields, after the keys bound to it.
+fn quote(fields: &mut Fields<'_>, device: Device) -> Result<Device, Error> {
+    let quote = fields.required("quote", "Setup's quote, `quote <base64>`", device::part)?;
+    let signature = fields.required(
         "quote-signature",
         "its signature, `quote-signature <base64>`",
         device::part,
@@ -872,7 +924,7 @@ fn right_of(written: &str) -> Option<Grant> {
             let mut names = std::collections::BTreeSet::new();
             let mut written = Vec::new();
             for name in words {
-                if !is_name(name) || names.len() == PLACES {
+                if !is_name(name, NAME) || names.len() == PLACES {
                     return None;
                 }
                 names.insert(name.to_owned());
@@ -892,16 +944,16 @@ fn right_of(written: &str) -> Option<Grant> {
     Some(Grant { right, scope })
 }
 
-/// A grant's `right` lines: one at least, the catalogue's rules held.
-fn rights(lines: &mut Lines<'_>) -> Result<Grants, Error> {
+/// A grant's `right` fields: one at least, the catalogue's rules held.
+fn rights(fields: &mut Fields<'_>) -> Result<Grants, Error> {
     let expected = "a right, `right <right>` and `machines` or `sites` and their names, one at \
                     least, each once and in the catalogue's order";
-    let first = lines.next;
+    let first = fields.line();
     let mut grants = Vec::new();
-    while let Some(grant) = lines.optional("right", expected, right_of)? {
+    while let Some(grant) = fields.optional("right", expected, right_of)? {
         if grants.len() == RIGHTS {
             return Err(Error::Line {
-                line: lines.next,
+                line: fields.taken(),
                 expected,
             });
         }
@@ -909,38 +961,38 @@ fn rights(lines: &mut Lines<'_>) -> Result<Grants, Error> {
     }
     let written = grants.clone();
     let rights = Grants::new(grants).map_err(|_| Error::Line {
-        line: first + 1,
+        line: first,
         expected,
     })?;
     if written.is_empty() || !rights.iter().eq(written.iter()) {
         return Err(Error::Line {
-            line: first + 1,
+            line: first,
             expected,
         });
     }
     Ok(rights)
 }
 
-/// A grant's lines and a renewal's after `replaces`: the person, the key,
+/// A grant's fields and a renewal's after `replaces`: the person, the key,
 /// the public halves of the person's seed's keys, the day it expires on,
 /// its rights.
-fn granting(lines: &mut Lines<'_>) -> Result<Granting, Error> {
-    let person = lines.required(
+fn granting(fields: &mut Fields<'_>) -> Result<Granting, Error> {
+    let person = fields.required(
         "person",
         "the person, `person <32 hexadecimal digits>`",
         Person::read,
     )?;
-    let key = lines.required(
+    let key = fields.required(
         "key",
         "the administrator's key, `key ssh-ed25519 <base64>`",
         key_of,
     )?;
-    let signing = lines.required(
+    let signing = fields.required(
         "signing",
         "the composite signing key, `signing <base64 SubjectPublicKeyInfo>`",
         |written| atomos_cryptography::signature::PublicKey::read_text(written).ok(),
     )?;
-    let recipient = lines.required(
+    let recipient = fields.required(
         "recipient",
         "the HPKE recipient key, `recipient <base64>`",
         |written| {
@@ -948,7 +1000,7 @@ fn granting(lines: &mut Lines<'_>) -> Result<Granting, Error> {
                 .and_then(|bytes| atomos_cryptography::hpke::PublicKey::read(&bytes).ok())
         },
     )?;
-    let login = lines.required(
+    let login = fields.required(
         "login",
         "the SSH login key, `login ssh-ed25519 <base64>`",
         key_of,
@@ -958,7 +1010,7 @@ fn granting(lines: &mut Lines<'_>) -> Result<Granting, Error> {
         recipient,
         login: *login.raw(),
     };
-    let expires = lines.required(
+    let expires = fields.required(
         "expires",
         "the day the key expires on, `expires <YYYY-MM-DD>`",
         |written| {
@@ -973,7 +1025,7 @@ fn granting(lines: &mut Lines<'_>) -> Result<Granting, Error> {
         key,
         seeded,
         expires,
-        rights: rights(lines)?,
+        rights: rights(fields)?,
     })
 }
 
@@ -991,49 +1043,33 @@ struct Granting {
     rights: Grants,
 }
 
-/// The fields of a kind this reader does not know: up to the signatures.
-fn fields(lines: &mut Lines<'_>) -> Result<Vec<(String, String)>, Error> {
-    let expected = "a field, `<name> <value>` of printable characters";
-    let mut fields = Vec::new();
-    while let Some(line) = lines.lines.get(lines.next) {
-        let Some(line) = line.strip_suffix('\n') else {
-            break;
-        };
-        if line.starts_with("signature ") {
-            break;
+/// The fields of a kind this reader does not know: every one left, each
+/// value at most [`VALUE`] bytes, at most [`FIELDS`] of them.
+fn unknown(fields: &mut Fields<'_>) -> Result<Vec<(String, String)>, Error> {
+    let expected = "a field, `<key> <value>`, within the bounds of a kind this reader does not \
+                    know";
+    let mut read = Vec::new();
+    while let Some(field) = fields.fields.get(fields.next) {
+        if field.value().len() > VALUE || read.len() == FIELDS {
+            return Err(fields.here(expected));
         }
-        let (word, value) = line
-            .split_once(' ')
-            .filter(|(word, value)| {
-                is_name(word)
-                    && !value.is_empty()
-                    && value.len() <= VALUE
-                    && value
-                        .bytes()
-                        .all(|byte| byte.is_ascii_graphic() || byte == b' ')
-                    && value.trim() == *value
-            })
-            .ok_or_else(|| lines.here(expected))?;
-        if fields.len() == FIELDS {
-            return Err(lines.here(expected));
-        }
-        fields.push((word.to_owned(), value.to_owned()));
-        lines.next += 1;
+        read.push((field.key().to_owned(), field.value().to_owned()));
+        fields.next += 1;
     }
-    Ok(fields)
+    Ok(read)
 }
 
-/// The fields an act of `kind` carries, read from `lines`.
-fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
+/// The fields an act of `kind` carries, read from `fields`.
+fn body(kind: &Kind, fields: &mut Fields<'_>) -> Result<Body, Error> {
     Ok(match kind {
-        Kind::Admit => Body::Admission(admission(lines)?),
+        Kind::Admit => Body::Admission(admission(fields)?),
         Kind::Supersede => Body::Supersession {
-            supersedes: lines.required(
+            supersedes: fields.required(
                 "supersedes",
                 "the identity it replaces, `supersedes <64 hexadecimal digits>`",
                 Id::read,
             )?,
-            admission: admission(lines)?,
+            admission: admission(fields)?,
         },
         Kind::Grant => {
             let Granting {
@@ -1042,7 +1078,7 @@ fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
                 seeded,
                 expires,
                 rights,
-            } = granting(lines)?;
+            } = granting(fields)?;
             Body::Grant {
                 person,
                 key,
@@ -1052,7 +1088,7 @@ fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
             }
         }
         Kind::Renewal => {
-            let replaces = lines.required(
+            let replaces = fields.required(
                 "replaces",
                 "the key it replaces, `replaces <64 hexadecimal digits>`",
                 Id::read,
@@ -1063,7 +1099,7 @@ fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
                 seeded,
                 expires,
                 rights,
-            } = granting(lines)?;
+            } = granting(fields)?;
             Body::Renewal {
                 replaces,
                 person,
@@ -1073,13 +1109,13 @@ fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
                 rights,
             }
         }
-        Kind::Recovery => Body::Recovery(lines.required(
+        Kind::Recovery => Body::Recovery(fields.required(
             "key",
             "the recovery key, `key ssh-ed25519 <base64>`",
             key_of,
         )?),
-        Kind::Scope => Body::Scope(rights(lines)?),
-        Kind::Unknown(_) => Body::Fields(fields(lines)?),
+        Kind::Scope => Body::Scope(rights(fields)?),
+        Kind::Unknown(_) => Body::Fields(unknown(fields)?),
         Kind::Lock
         | Kind::Unlock
         | Kind::Revoke
@@ -1091,38 +1127,33 @@ fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
     })
 }
 
-/// The act `bytes` hold, and its signatures.
+/// The act `statement` is: its namespace's kind, its project, id and
+/// subject, and the fields its kind carries, each in its one writing and
+/// within its bound, and nothing after them.
 ///
 /// # Errors
 ///
-/// [`Error`] for anything that is not every line in its one way of being
-/// written -- its first line, the project, the kind, the id, the subject and
-/// the fields its kind carries, each within its bound -- followed by one to
-/// [`SIGNATURES`] signatures, each of a scheme atomos knows, the whole at
-/// most [`LARGEST`] bytes. Whether the signatures hold, and are the right
-/// ones, is the register's to judge.
-pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
-    if bytes.len() > LARGEST {
-        return Err(Error::Large { size: bytes.len() });
-    }
-    let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
-    let mut lines = Lines {
-        lines: text.split_inclusive('\n').collect(),
-        next: 0,
-    };
-    if lines.lines.first() != Some(&format!("{FIRST_LINE}\n").as_str()) {
-        return Err(Error::Line {
-            line: 1,
-            expected: "the format's name, `atomos-register-act`",
+/// [`Error::Ledger`] for a namespace of another ledger, and
+/// [`Error::Line`] for a kind's word that is no name or a field that is not
+/// the one expected there, or not in its one writing.
+fn act(statement: &Statement) -> Result<Act, Error> {
+    let namespace = statement.namespace();
+    if namespace.ledger() != LEDGER {
+        return Err(Error::Ledger {
+            namespace: namespace.word().to_owned(),
         });
     }
-    lines.next = 1;
-    let project = lines.required("project", "the project's name, `project <name>`", |name| {
-        is_name(name).then(|| name.to_owned())
+    let kind = Kind::read(namespace.kind()).ok_or(Error::Line {
+        line: FIRST_FIELD - 1,
+        expected: "what it decides, `namespace atomos-register/<kind>`, its kind a name",
     })?;
-    let kind = lines.required("kind", "what it decides, `kind <name>`", Kind::read)?;
-    let id = lines.required("id", "its id, `id <64 hexadecimal digits>`", ActId::read)?;
-    let (subject, about) = lines.required(
+    let mut fields = Fields {
+        fields: statement.fields(),
+        next: 0,
+    };
+    let project = fields.required("project", "the project's name, `project <name>`", named)?;
+    let id = fields.required("id", "its id, `id <64 hexadecimal digits>`", ActId::read)?;
+    let (subject, about) = fields.required(
         "subject",
         "its subject, `subject <kind> <64 hexadecimal digits>`",
         |written| {
@@ -1130,32 +1161,37 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             Some((Subject::read(kind)?, Id::read(id)?))
         },
     )?;
-    let body = body(&kind, &mut lines)?;
-    let signed: usize = lines.lines[..lines.next]
-        .iter()
-        .map(|line| line.len())
-        .sum();
-    let signatures = Schemed::read(&text[signed..], lines.next + 1).map_err(Error::Signatures)?;
-    if signatures.is_empty() || signatures.len() > SIGNATURES {
-        return Err(Error::Signed {
-            count: signatures.len(),
-        });
+    let body = body(&kind, &mut fields)?;
+    if fields.next < statement.fields().len() {
+        return Err(fields.here("the act's end, where its signatures follow"));
     }
-    // The armour's reader takes its lines wrapped anyhow, as OpenSSH
-    // writes and reads them; an act has one writing, its own.
-    let written: String = signatures.iter().map(ToString::to_string).collect();
-    if written != text[signed..] {
-        return Err(Error::Armour);
-    }
+    Ok(Act {
+        project,
+        kind,
+        id,
+        subject,
+        about,
+        body,
+    })
+}
+
+/// The act `bytes` hold, and its signatures: a signed statement of the one
+/// form (`atomos_statement::read`, its bounds held before any signature is
+/// checked) in the namespace of one of the register's kinds.
+///
+/// # Errors
+///
+/// [`Error::Form`] for what is no signed statement of the form -- past its
+/// bounds, unsigned, its signatures not written in their one way or a line
+/// not the form's -- and what the act's own reading refuses
+/// ([`Error::Ledger`], [`Error::Line`]): every field in its one writing,
+/// so that the act written again is the very statement it was read from.
+/// Whether the
+/// signatures hold, and are the right ones, is the register's to judge.
+pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
+    let signed = atomos_statement::read(bytes).map_err(Error::Form)?;
     Ok(Signed {
-        act: Act {
-            project,
-            kind,
-            id,
-            subject,
-            about,
-            body,
-        },
-        signatures,
+        act: act(signed.statement())?,
+        signed,
     })
 }

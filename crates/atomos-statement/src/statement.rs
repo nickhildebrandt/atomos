@@ -4,8 +4,10 @@
 //! canonical bytes every signature over it is made over.
 
 use std::fmt;
+use std::str::FromStr;
 
 use crate::digest::Digest;
+use crate::signed::Error;
 
 /// A statement's first line: the form's name alone, no number (Q-535).
 pub const FIRST_LINE: &str = "atomos-statement";
@@ -16,9 +18,13 @@ const DOMAIN: &str = "atomos-statement";
 /// The longest key of a field, in bytes.
 const LONGEST_KEY: usize = 32;
 
-/// The longest value of a field, in bytes: a key, a list of machines, a
-/// sentence of why.
-const LONGEST_VALUE: usize = 1024;
+/// The longest value of a field, in bytes: half a statement. A key, a
+/// sentence of why, and the longest values a register's act carries -- a
+/// right on 256 machines of 63-letter names is 16,416 bytes, a TPM's
+/// certificate, public area or quote of 4,096 bytes 5,464 in base64
+/// (`atomos_register::act::PLACES`, `atomos_register::device::PART`). A
+/// kind holds its own fields to bounds of their own below it.
+pub const LONGEST_VALUE: usize = 32 * 1024;
 
 /// The longest namespace, in bytes.
 const LONGEST_NAMESPACE: usize = 64;
@@ -120,6 +126,15 @@ impl Namespace {
     }
 }
 
+impl FromStr for Namespace {
+    type Err = Malformed;
+
+    /// The namespace `text` writes, `<ledger>/<kind>`.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        Self::read(text)
+    }
+}
+
 impl fmt::Display for Namespace {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
@@ -170,8 +185,15 @@ impl Field {
         &self.value
     }
 
-    /// The field a statement's line writes, `key value`.
-    fn read(line: &str) -> Result<Self, Malformed> {
+    /// The field a statement's line writes, `key value`: what a kind
+    /// whose lines another reader writes -- the hardware's bounds of an
+    /// update's manifest -- holds them as fields by.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Key`] for a line with no space or a key no field has,
+    /// and [`Malformed::Value`] for a value none holds.
+    pub fn read(line: &str) -> Result<Self, Malformed> {
         let (key, value) = line.split_once(' ').ok_or_else(|| Malformed::Key {
             key: line.to_owned(),
         })?;
@@ -209,6 +231,13 @@ impl Statement {
     /// each field -- what every signature over it is made over.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
+        self.text().into_bytes()
+    }
+
+    /// Its canonical bytes as the text they are, printable ASCII a line
+    /// each.
+    #[must_use]
+    pub fn text(&self) -> String {
         let mut text = format!("{FIRST_LINE}\nnamespace {}\n", self.namespace);
         for field in &self.fields {
             text.push_str(&field.key);
@@ -216,7 +245,7 @@ impl Statement {
             text.push_str(&field.value);
             text.push('\n');
         }
-        text.into_bytes()
+        text
     }
 
     /// Its name: the SHA-512 of its canonical bytes under the domain
@@ -226,10 +255,30 @@ impl Statement {
         Digest::of(DOMAIN, &self.bytes())
     }
 
+    /// The statement `bytes` write -- its lines alone, no signature after
+    /// them -- in the one way [`Statement::bytes`] writes it: what a reader
+    /// that checked the signatures over these bytes first reads them by
+    /// (REQ-SIGN-215), and [`crate::read`] after it held them apart.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Text`] for what is not printable ASCII a line each, every
+    /// line ended, and [`Error::Line`] for a line that is not the form's.
+    pub fn read(bytes: &[u8]) -> Result<Self, Error> {
+        let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
+        let printable = text
+            .bytes()
+            .all(|byte| byte == b'\n' || (b' '..=b'~').contains(&byte));
+        if !printable || !text.ends_with('\n') {
+            return Err(Error::Text);
+        }
+        Self::lines(text.lines()).map_err(|(line, why)| Error::Line { line, why })
+    }
+
     /// The statement whose canonical lines are `lines`, its first line, the
     /// namespace's, then the fields'; each line's number, from one, is
     /// handed back with what is wrong at it.
-    pub(crate) fn read<'a>(
+    fn lines<'a>(
         mut lines: impl Iterator<Item = &'a str>,
     ) -> Result<Self, (usize, Option<Malformed>)> {
         if lines.next() != Some(FIRST_LINE) {
@@ -252,7 +301,7 @@ impl Statement {
 mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{Field, Malformed, Namespace, Statement};
+    use super::{Field, LONGEST_VALUE, Malformed, Namespace, Statement};
 
     #[test]
     fn a_namespace_is_a_ledger_and_a_kind_each_of_its_form() {
@@ -286,6 +335,10 @@ mod tests {
             );
         }
         assert!(Namespace::read("no-kind").is_err());
+        assert_eq!(
+            "atomos-update/manifest".parse::<Namespace>(),
+            Namespace::new("atomos-update", "manifest")
+        );
     }
 
     #[test]
@@ -296,7 +349,7 @@ mod tests {
         let field = Field::new("after", "7 ab").expect("a field");
         assert_eq!((field.key(), field.value()), ("after", "7 ab"));
         assert!(Field::new(&"k".repeat(32), "v").is_ok());
-        assert!(Field::new("key", &"v".repeat(1024)).is_ok());
+        assert!(Field::new("key", &"v".repeat(LONGEST_VALUE)).is_ok());
         for key in [
             "",
             "Key",
@@ -314,7 +367,15 @@ mod tests {
                 })
             );
         }
-        for value in ["", " v", "v ", "v\n", "v\tv", "\u{e9}", &"v".repeat(1025)] {
+        for value in [
+            "",
+            " v",
+            "v ",
+            "v\n",
+            "v\tv",
+            "\u{e9}",
+            &"v".repeat(LONGEST_VALUE + 1),
+        ] {
             assert_eq!(
                 Field::new("key", value),
                 Err(Malformed::Value {
@@ -364,8 +425,7 @@ mod tests {
                 fields,
             );
             let bytes = statement.bytes();
-            let text = std::str::from_utf8(&bytes).expect("ASCII");
-            let read = Statement::read(text.lines()).expect("it reads");
+            let read = Statement::read(&bytes).expect("it reads");
             prop_assert_eq!(read.digest(), statement.digest());
             prop_assert!(read == statement);
         }

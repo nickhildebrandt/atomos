@@ -2,8 +2,9 @@
 
 (* A device's admission as a relying party of the link takes it (decision
    0379, the admission register; the owner's D-20261224-1337 for the
-   activation): an administrator signs an act `admit` in the namespace of
-   its kind, atomos-register-admit, naming its project, the device's
+   activation): an administrator signs an act `admit` as a statement of
+   atomos's one signed form, in the namespace of its kind,
+   atomos-register/admit (roadmap M9.109), naming its project, the device's
    identity id -- the SHA-256 over the project, the kind and the device's
    endorsement key (EK) -- the EK itself and the SHA-256 of each key bound
    to the device, its attestation key (LAK) among them; the act counts
@@ -21,7 +22,8 @@
    quote of that key as the device's.
 
    What atomos builds of it today (develop 4038788a4cf): the act, its
-   namespace and its strict reader (atomos-register's act), the rule of
+   namespace and its strict reader (atomos-statement's one form, read by
+   atomos-register's act), the rule of
    who signs, the project and the id checked by every reader of the
    register (its standing's judge), the log and its checkpoint signed by
    one key where a project has no plane (its kept); the credential made
