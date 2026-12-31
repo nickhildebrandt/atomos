@@ -880,46 +880,12 @@ pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
     let without = rejecting(port, root, "without-faces", &the_faces());
     let mut pictures = Vec::new();
     for (what, configuration) in [("faces-before", without.as_str()), ("faces-after", "")] {
-        let unit = atomos_app_id::app_unit("org.chromium.Chromium");
-        let empty = settled(machine, &format!("{what}, Chromium not yet started"));
-        as_ada(
+        pictures.push(the_page_in_chromium(
+            machine,
             port,
             key,
-            &format!(
-                "rm -rf \"$HOME/chromium-faces\" && systemd-run --user --quiet --unit='{unit}' \
-                 --slice=app.slice {} /usr/lib/chromium/chromium --no-first-run \
-                 --user-data-dir=/home/ada/chromium-faces --kiosk file:///home/ada/faces.html",
-                if configuration.is_empty() {
-                    String::new()
-                } else {
-                    format!("--setenv={configuration}")
-                }
-            ),
-            "Chromium could not be started",
-        );
-        // The window shown and still; a program's window is shown without
-        // the keyboard, and full screen beneath the top bar, until the
-        // person's act (R22.88): she clicks the page, and the page is over
-        // the top bar. Then the page shown, by its bar, and still: every
-        // face loaded.
-        let _ = first_screen_that(machine, what, |picture| picture != &empty);
-        let _ = settled(machine, &format!("{what}, the window shown"));
-        clicked(machine, (SCREEN.0 / 2, SCREEN.1 / 2), BELOW_THE_PAGE);
-        let _ = first_screen_that(machine, what, |picture| page_in(picture).is_some());
-        let picture = settled(machine, what);
-        let kept = kept_picture(what, &picture);
-        println!("{READ} the page {what}, kept at {}", kept.display());
-        pictures.push((picture, kept));
-        as_ada(
-            port,
-            key,
-            &format!(
-                "systemctl --user stop '{unit}' 'app-org.chromium.Chromium-*.scope'; \
-                 rm -rf \"$HOME/chromium-faces\""
-            ),
-            "Chromium could not be stopped",
-        );
-        let _ = settled(machine, "Chromium gone");
+            (what, configuration),
+        ));
     }
     let [(before, before_kept), (after, after_kept)] =
         <[_; 2]>::try_from(pictures).unwrap_or_else(|_| panic!("two pictures"));
@@ -985,6 +951,58 @@ pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
         after_kept.display()
     );
     (before_kept, after_kept)
+}
+
+/// The page `$HOME/faces.html` as Chromium draws it with `configuration`
+/// in its environment (none where it is empty), settled and kept as
+/// `what`: Chromium started for Ada, the page clicked over the top bar,
+/// and Chromium stopped again.
+fn the_page_in_chromium(
+    machine: &atomos_testkit::qemu::Machine,
+    port: u16,
+    key: &Path,
+    (what, configuration): (&str, &str),
+) -> (Picture, PathBuf) {
+    let unit = atomos_app_id::app_unit("org.chromium.Chromium");
+    let empty = settled(machine, &format!("{what}, Chromium not yet started"));
+    as_ada(
+        port,
+        key,
+        &format!(
+            "rm -rf \"$HOME/chromium-faces\" && systemd-run --user --quiet --unit='{unit}' \
+             --slice=app.slice {} /usr/lib/chromium/chromium --no-first-run \
+             --user-data-dir=/home/ada/chromium-faces --kiosk file:///home/ada/faces.html",
+            if configuration.is_empty() {
+                String::new()
+            } else {
+                format!("--setenv={configuration}")
+            }
+        ),
+        "Chromium could not be started",
+    );
+    // The window shown and still; a program's window is shown without
+    // the keyboard, and full screen beneath the top bar, until the
+    // person's act (R22.88): she clicks the page, and the page is over
+    // the top bar. Then the page shown, by its bar, and still: every
+    // face loaded.
+    let _ = first_screen_that(machine, what, |picture| picture != &empty);
+    let _ = settled(machine, &format!("{what}, the window shown"));
+    clicked(machine, (SCREEN.0 / 2, SCREEN.1 / 2), BELOW_THE_PAGE);
+    let _ = first_screen_that(machine, what, |picture| page_in(picture).is_some());
+    let picture = settled(machine, what);
+    let kept = kept_picture(what, &picture);
+    println!("{READ} the page {what}, kept at {}", kept.display());
+    as_ada(
+        port,
+        key,
+        &format!(
+            "systemctl --user stop '{unit}' 'app-org.chromium.Chromium-*.scope'; \
+             rm -rf \"$HOME/chromium-faces\""
+        ),
+        "Chromium could not be stopped",
+    );
+    let _ = settled(machine, "Chromium gone");
+    (picture, kept)
 }
 
 /// Whether column `x` of `picture` has a pixel that is not white.
