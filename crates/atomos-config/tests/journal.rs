@@ -490,7 +490,7 @@ fn journald_is_claimed_synchronised_before_it_leaves_the_pool_over_the_package_s
     let claims = journal_claims(WITH_A_POOL);
     let synchronised = claim(&claims, "journal:synchronised_at_stop");
     assert_eq!(synchronised.level, Level::Two);
-    assert_eq!(synchronised.origin.field, "pools.name");
+    assert_eq!(synchronised.origin.field(), "pools.name");
     let Check::CommandSucceeds { argv } = &synchronised.check else {
         panic!("{:?}", synchronised.check);
     };

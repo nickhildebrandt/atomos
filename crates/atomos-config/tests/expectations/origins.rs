@@ -439,7 +439,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "backup",
         "reference.atomos.yaml backup:endpoint",
-        "pools.holds:297:13",
+        "pools.holds:306:13",
     ),
     ("base", "reference.atomos.yaml base:firmware", "target:40:9"),
     (

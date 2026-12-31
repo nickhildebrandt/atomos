@@ -98,6 +98,10 @@ fn between<'a>(said: &'a str, from: &str) -> Vec<&'a str> {
 /// loopback the same under the drop-in, and the loopback's IPv6 off
 /// (decision of `kernel_settings`, "IPv6 is not partially supported").
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn network_manager_under_its_drop_in_brings_up_what_it_brings_up_unconfined() {
     let at = workspace();
     let (machine, port, root, _said) = booted_on_its_pool(&at);

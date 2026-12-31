@@ -694,6 +694,10 @@ fn ended(mut child: Child) -> std::process::ExitStatus {
     clippy::print_stderr,
     reason = "a side the test starts says why it failed on its standard error, which the test shows with its own; no tool's output (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_store_s_side(home: &Path) -> ExitCode {
     let served = common::entered().map(|()| {
         let documents = Mutex::new(Documents::new());
@@ -741,6 +745,10 @@ fn the_store_s_side(home: &Path) -> ExitCode {
 #[expect(
     clippy::print_stderr,
     reason = "a side the test starts says why it failed on its standard error, which the test shows with its own; no tool's output (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn the_app_s_side(home: &Path) -> ExitCode {
     let used = common::entered().map(|()| {

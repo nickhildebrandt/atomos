@@ -93,6 +93,10 @@ mod desktop_places;
 // tracing taken away and the next claims measuring (decision 0263).
 #[path = "qemu/app_starts_killed.rs"]
 mod app_starts_killed;
+// A desktop session's compositor holding nothing of apps opened and closed
+// twenty times (REQ-COMPOSITOR-10, roadmap M22.636).
+#[path = "qemu/apps_opened_and_closed.rs"]
+mod apps_opened_and_closed;
 // Who may trace a process: Yama's scope 1 with a desktop session, its
 // debugger tracing what it starts and no secret holder, and 2 without one
 // (Q-575, Q-577).

@@ -141,13 +141,12 @@ pub(super) fn derived(
             entered_in_the_project(config, entry);
         }
         let (entry, _, hub) = &mut machines[found.index];
-        let holding = Holding {
-            pool: found.pool.clone(),
-            at: found.at,
-            sources,
-        };
         hub.backup = told(entry).map(|backup| Backup {
-            holding: Some(holding),
+            holding: Some(Holding {
+                pool: found.pool.clone(),
+                at: found.at,
+                sources,
+            }),
             ..backup
         });
         entered_in_the_project(hub, entry);

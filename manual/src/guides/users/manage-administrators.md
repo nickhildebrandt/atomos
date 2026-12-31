@@ -98,7 +98,7 @@ $ atomos admin set bert --right rollout --right diagnostics --dry-run
 │ Name                bert [..]
 │ Was                 diagnostics [..]
 │ Is                  rollout; diagnostics [..]
-│ Signed by           reader [..]
+│ Would be signed by  reader, key [..]
 │ Vault               atomos.project.vault, as it is [..]
 │ Asked when it runs  the passphrase of your administrator key, which signs the appointment and [..]
 │                     opens the vault [..]
