@@ -10,7 +10,7 @@ use atomos_engine::sandbox::{self, Access, Crate, Laid, Realisation, Realised, R
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_recipe::outputs::Outputs;
 use atomos_recipe::plan::{Plan, Step};
-use atomos_recipe::system::Configuration;
+use atomos_recipe::system::Fragment;
 use atomos_recipe::value::{Sha256, Word};
 
 use super::{directories, sandbox_in, with_a_shell};
@@ -54,8 +54,9 @@ fn plan(steps: Vec<Step>) -> Plan {
     }
 }
 
-/// A kernel's configuration as the line carries it, handed by its SHA-256.
-const CONFIGURATION: &[u8] = b"CONFIG_A=y\n";
+/// A fragment of a kernel's configuration as the line carries it, handed
+/// by its SHA-256.
+const FRAGMENT: &[u8] = b"CONFIG_A=y\n";
 
 /// A certificate a kernel's modules are trusted by, handed by its SHA-256.
 const CERTIFICATE: &[u8] = b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n";
@@ -73,7 +74,7 @@ fn checksum_of(bytes: &[u8]) -> String {
 
 /// `plan` realised in a sandbox in `work` on the shell's root, its release
 /// `hello-1.0.tar.gz` holding `hello.txt`, the crate `itoa 1.0.15` pinned
-/// by `pinned`, [`CONFIGURATION`] and [`CERTIFICATE`] beside them by their
+/// by `pinned`, [`FRAGMENT`] and [`CERTIFICATE`] beside them by their
 /// SHA-256, an input laid at `/inputs/zlib` for linking, a compiler at
 /// `/opt/cc` whose programs run, and `/tools` carried holding `kept`; a
 /// tree laid over the root holding `/over/root.txt`, and one laid over the
@@ -85,9 +86,9 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
 /// [`realised`], the crate pinned by `pinned`.
 fn realised_pinned(work: &Path, plan: &Plan, pinned: &str) -> Result<Realised, sandbox::Error> {
     let root = with_a_shell();
-    let (configuration, certificate) = (Sha256::of(CONFIGURATION), Sha256::of(CERTIFICATE));
+    let (fragment, certificate) = (Sha256::of(FRAGMENT), Sha256::of(CERTIFICATE));
     let (configured, certified) = (
-        atomos_recipe_runner::handed(&configuration),
+        atomos_recipe_runner::handed(&fragment),
         atomos_recipe_runner::handed(&certificate),
     );
     let release = archived("hello-1.0", &[("hello.txt", b"hello\n")]);
@@ -160,7 +161,7 @@ fn realised_pinned(work: &Path, plan: &Plan, pinned: &str) -> Result<Realised, s
             },
             Release {
                 file: &configured,
-                bytes: CONFIGURATION,
+                bytes: FRAGMENT,
             },
             Release {
                 file: &certified,
@@ -291,11 +292,11 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
     assert!(directories(work).is_empty(), "nothing is left");
 }
 
-/// Roadmap M24.13, 02-buildpath2's first item (requirement: a kernel's
-/// configuration and the certificate its modules are trusted by, laid
-/// beside the releases by their SHA-256, are written inside the sandbox
-/// where the plan says -- the configuration as the line carries it, then
-/// the plan's switches -- and nothing else is; technique: the
+/// Roadmap M24.13, M24.106, 02-buildpath2's first item (requirement: a
+/// kernel's configuration and the certificate its modules are trusted by,
+/// laid beside the releases by their SHA-256, are written inside the
+/// sandbox where the plan says -- the fragment as the line carries it,
+/// then the plan's switches -- and nothing else is; technique: the
 /// requirement's own scenario, a plan of the kernel's two own steps;
 /// oracle: the destination read back, its every path). Nothing is left in
 /// `work`.
@@ -306,11 +307,10 @@ pub(super) fn a_kernel_s_files_are_written_as_handed(work: &Path) {
         },
         Step::Configure {
             path: "/destination/.config".to_owned(),
-            configuration: Configuration {
+            fragments: vec![Fragment {
                 file: Word::try_from("a.config".to_owned()).expect("a word"),
-                sha256: Sha256::of(CONFIGURATION),
-                from: "a test's".to_owned(),
-            },
+                sha256: Sha256::of(FRAGMENT),
+            }],
             lines: words(&["CONFIG_B=m"]),
         },
     ]);
@@ -325,7 +325,7 @@ pub(super) fn a_kernel_s_files_are_written_as_handed(work: &Path) {
     assert_eq!(
         destination.read("/.config"),
         Some(&b"CONFIG_A=y\nCONFIG_B=m\n"[..]),
-        "the line's configuration, then the plan's switches"
+        "the line's fragment, then the plan's switches"
     );
     let paths: Vec<&String> = destination.entries().keys().collect();
     assert_eq!(
