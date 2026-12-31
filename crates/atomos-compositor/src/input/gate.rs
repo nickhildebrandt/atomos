@@ -217,6 +217,7 @@ mod tests {
                 scale: 1.5,
                 rotation: 0.0,
             },
+            fingers: None,
         }));
         // Its end comes after the change: held back with its begin.
         assert!(!gate.admits(&Event::GestureEnd {

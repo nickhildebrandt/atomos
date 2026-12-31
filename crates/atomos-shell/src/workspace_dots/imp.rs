@@ -2,7 +2,7 @@
 
 //! The workspace indicator's subclass.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 
 use adw::prelude::*;
 use atomos_shell_model::workspaces::{self, Dot};
@@ -22,11 +22,11 @@ pub struct WorkspaceDots {
     /// The workspaces, of [`WorkspaceItem`].
     #[property(get, set = Self::set_model)]
     pub(super) model: RefCell<Option<gio::ListModel>>,
-    /// The active position, eased between two workspaces' indices.
+    /// Where the desktop is along the workspaces, as the compositor tells
+    /// it at every frame it moves (`atomos_desktop_shell_v1.workspaces`):
+    /// the active one's index at rest, between two while it moves.
     #[property(get, set = Self::set_position)]
     pub(super) position: Cell<f64>,
-    /// The kit's move of the position, made when first needed.
-    pub(super) animation: OnceCell<atomos_desktop_kit::motion::Move>,
     /// The model's handler, while it has one.
     pub(super) handler: RefCell<Option<glib::SignalHandlerId>>,
 }
@@ -40,47 +40,18 @@ impl WorkspaceDots {
             let handler = model.connect_items_changed(glib::clone!(
                 #[weak(rename_to = dots)]
                 self.obj(),
-                move |_, _, _, _| changed(&dots)
+                move |_, _, _, _| dots.queue_resize()
             ));
             self.handler.replace(Some(handler));
         }
         self.model.replace(model);
-        changed(&self.obj());
+        self.obj().queue_resize();
     }
 
     fn set_position(&self, position: f64) {
         self.position.set(position);
         self.obj().queue_resize();
     }
-}
-
-/// The workspaces changed: the dots are laid out again, and the active
-/// position eased to the active one.
-fn changed(dots: &super::WorkspaceDots) {
-    let target = active(dots);
-    animation(dots).play(dots.position(), target);
-    dots.queue_resize();
-}
-
-/// The kit's move of the dots' position, made when first needed.
-fn animation(dots: &super::WorkspaceDots) -> &atomos_desktop_kit::motion::Move {
-    dots.imp()
-        .animation
-        .get_or_init(|| atomos_desktop_kit::motion::Move::new(dots, dots, "position"))
-}
-
-/// Makes the dots stand at the active one at once.
-pub(super) fn settle(dots: &super::WorkspaceDots) {
-    animation(dots).stop();
-    dots.set_position(active(dots));
-}
-
-/// The active workspace's index, 0 where none is known.
-fn active(dots: &super::WorkspaceDots) -> f64 {
-    items(dots)
-        .iter()
-        .find(|item| item.active())
-        .map_or(0.0, |item| f64::from(item.index()))
 }
 
 /// The workspaces shown.

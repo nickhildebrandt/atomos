@@ -10,6 +10,8 @@ gestures
 clicks
 overview
 window-switcher
+workspace-switch
+workspace-swipe
 files-resize
 files-resize-reference
 typed-at-once

@@ -37,6 +37,7 @@ use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::seat::{AxisFrame, CursorImage, Gesture, GestureUpdate, Hold, RelativeMotion};
 use atomos_wayland::serial::Serial;
+use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use atomos_wayland_server::Resource;
@@ -471,6 +472,8 @@ impl Desktop {
             self.resize_to(index, &resizing, x, y);
             return;
         }
+        // A window gripped in the overview follows once dragged.
+        self.move_grip(x, y);
         self.repick(time);
     }
 
@@ -573,7 +576,7 @@ impl Desktop {
     /// with the pointer at an edge of `output` is laid out on `output`, as
     /// Mutter tiles on the monitor under the pointer, and floats there
     /// again later.
-    fn bring_onto(&mut self, index: usize, output: Rectangle<Logical>) {
+    pub(super) fn bring_onto(&mut self, index: usize, output: Rectangle<Logical>) {
         if self.output_of(index) == output {
             return;
         }
@@ -972,6 +975,21 @@ impl Desktop {
     /// ([`Awaited::Scroll`]), at most once a refresh of the pointer's output
     /// (`want_paced_answer`).
     pub fn scroll(&mut self, time: u32, axes: &AxisFrame) {
+        // Over the overview, where no surface of the shell's is, a wheel
+        // shows another workspace (`grip`), and two fingers hold the
+        // workspaces under them until their scroll stops (`slide`), which
+        // goes on wherever the pointer is from then.
+        let time_us = i64::from(time) * 1000;
+        let over_overview = self.management.overview.shown
+            && !self.is_prompting()
+            && self.pick(self.pointer.x, self.pointer.y).is_none();
+        if axes.source == Some(AxisSource::Finger) && (over_overview || self.scroll_holds()) {
+            self.scroll_across(time_us, axes);
+            return;
+        }
+        if over_overview && self.scroll_overview(time_us, axes) {
+            return;
+        }
         if self.pointer.moving.is_none()
             && self.pointer.resizing.is_none()
             && let Some(client) = self.seat.pointer_axis(time, axes)
@@ -1097,7 +1115,7 @@ impl Desktop {
                 Some(DockPress::Leaving) => return true,
                 None if self.management.overview.shown => {
                     // Nothing of the shell's under it: the overview's own.
-                    self.overview_press(self.pointer.x, self.pointer.y);
+                    self.overview_press(button, self.pointer.x, self.pointer.y);
                     return true;
                 }
                 None => {}
@@ -1132,6 +1150,8 @@ impl Desktop {
     pub(super) fn released_all(&mut self, time: u32) {
         if self.pointer.buttons.is_empty() {
             self.pointer.implicit = None;
+            // A window gripped in the overview: clicked, or dropped.
+            self.let_go_grip(self.pointer.x, self.pointer.y);
             // A grab ends with its window: one held names a window shown.
             if let Some(moving) = self.pointer.moving.take()
                 && let Some(snap) = self.management.snap.take()
@@ -1156,8 +1176,9 @@ impl Desktop {
         }
     }
 
-    /// The buttons held, the implicit grab, a move and a drag end, though
-    /// no release came: the devices were taken from the session.
+    /// The buttons held, the implicit grab, a move, a drag, a window
+    /// gripped in the overview and the desktop's swipe end, though no
+    /// release came: the devices were taken from the session.
     pub(super) fn let_go_of_buttons(&mut self) {
         if self.seat.is_dragging() {
             self.seat.cancel_drag();
@@ -1167,6 +1188,10 @@ impl Desktop {
         self.pointer.swallowed.clear();
         self.pointer.implicit = None;
         self.pointer.moving = None;
+        self.drop_grip();
+        // A swipe of the desktop's, its end never to come, ends where it
+        // began.
+        self.swipe_end(self.management.frame_us, true);
         // Ended by the session, not the person: its client is asked nothing.
         let _ended = self.end_resize();
         if self.management.snap.take().is_some() {

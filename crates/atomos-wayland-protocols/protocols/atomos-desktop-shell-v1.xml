@@ -293,19 +293,38 @@
     </event>
 
     <event name="overview">
-      <description summary="whether the activities overview is shown">
-        1 where the overview is shown from now on, 0 where it is left.
+      <description summary="whether the activities overview is shown, and how far it is open">
+        1 where the overview is shown from now on, 0 where it is left; 2
+        where it is shown and the person drags a window in it, to another
+        workspace: the component shows its strip of the workspaces however
+        many there are, until it is told 1 or 0 again. And progress, how
+        far the passage between the desktop and the overview is: 0 the
+        desktop, 1 the overview wholly open, between while it opens or
+        leaves -- under the person's fingers or on the desktop's motion.
+        The compositor draws the component's surface as far as progress
+        says, every frame the passage moves; progress is told for the
+        component's own use, and a component that faded its parts by it
+        as well would fade them twice. Told again where either changed.
       </description>
-      <arg name="shown" type="uint" summary="1 shown, 0 left"/>
+      <arg name="shown" type="uint" summary="2 shown with a window dragged, 1 shown, 0 left"/>
+      <arg name="progress" type="fixed" summary="how far the overview is open, from 0 to 1"/>
     </event>
 
     <event name="workspaces">
-      <description summary="how many workspaces there are, and which is active">
+      <description summary="how many workspaces there are, which is active, and where the desktop is">
         GNOME's dynamic workspaces: count of them, the last always empty,
-        and the index of the active one, counted from 0.
+        and the index of the active one, counted from 0; and position, where
+        the desktop shows the workspaces, laid left to right: the active
+        one's index at rest, and between two indices while the desktop
+        moves from one workspace to the other -- under the person's fingers
+        or on the desktop's motion. A component shows its mark of the
+        workspaces at position as it is told, every frame the desktop
+        moves, and moves it by no motion of its own. Told again where any
+        of the three changed.
       </description>
       <arg name="count" type="uint" summary="how many workspaces"/>
       <arg name="active" type="uint" summary="the active one's index"/>
+      <arg name="position" type="fixed" summary="where the desktop is along the workspaces"/>
     </event>
 
     <event name="switcher">
