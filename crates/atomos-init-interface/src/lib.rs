@@ -36,5 +36,6 @@
 #![forbid(unsafe_code)]
 
 pub mod layers;
+pub mod partition;
 pub mod policy;
 pub mod sealed_key;

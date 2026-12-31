@@ -21,7 +21,8 @@ use atomos_journal::message::test_setup::{
     TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FAILED, TEST_SETUP_FOREIGN_INDEX,
     TEST_SETUP_INDEX_RESTORED, TEST_SETUP_INDICES_DEFINED, TEST_SETUP_INDICES_FOUND,
     TEST_SETUP_INSTALLED, TEST_SETUP_KEPT_UNWRITTEN, TEST_SETUP_KEPT_WRITTEN, TEST_SETUP_KEY_MADE,
-    TEST_SETUP_RECORD_LOWERED, TEST_SETUP_RECORD_RESTORED, TEST_SETUP_RECORD_UNWRITTEN,
+    TEST_SETUP_MACHINE_RECORD_UNWRITTEN, TEST_SETUP_RECORD_LOWERED, TEST_SETUP_RECORD_RESTORED,
+    TEST_SETUP_RECORD_UNWRITTEN,
 };
 use atomos_journal::{Priority, Recording};
 use atomos_secret::{Buffer, SecretBox};
@@ -238,6 +239,7 @@ fn the_device_s_key_is_made_kept_beside_each_seal_and_opens_there() {
             TEST_SETUP_KEPT_UNWRITTEN.name,
             TEST_SETUP_KEPT_WRITTEN.name,
             TEST_SETUP_KEPT_WRITTEN.name,
+            TEST_SETUP_MACHINE_RECORD_UNWRITTEN.name,
             TEST_SETUP_KEY_MADE.name,
             TEST_SETUP_INSTALLED.name,
         ],
@@ -258,6 +260,13 @@ fn the_device_s_key_is_made_kept_beside_each_seal_and_opens_there() {
             format!("the vault's seal is written on {}", place.display())
         );
     }
+    assert!(
+        lines[3].starts_with(
+            "the machine record is not begun: no ESP that keeps the device's key was found as a \
+             partition: "
+        ),
+        "{said:?}"
+    );
     let fingerprint = made(&said);
     // The blocked place keeps nothing; the others the same seal, master
     // wrap and escrow.
@@ -783,6 +792,7 @@ fn without_a_recovery_key_the_key_is_escrowed_nowhere_and_that_is_said() {
         names,
         [
             TEST_SETUP_KEPT_WRITTEN.name,
+            TEST_SETUP_MACHINE_RECORD_UNWRITTEN.name,
             TEST_SETUP_ESCROWED_NOWHERE.name,
             TEST_SETUP_KEY_MADE.name,
             TEST_SETUP_INSTALLED.name,
@@ -794,16 +804,23 @@ fn without_a_recovery_key_the_key_is_escrowed_nowhere_and_that_is_said() {
         lines[0],
         format!("the vault's seal is written on {}", place.display())
     );
-    assert_eq!(said[1].0, Priority::Warning);
+    assert!(
+        lines[1].starts_with(
+            "the machine record is not begun: no ESP that keeps the device's key was found as a \
+             partition: "
+        ),
+        "{said:?}"
+    );
+    assert_eq!(said[2].0, Priority::Warning);
     assert_eq!(
-        lines[1],
+        lines[2],
         format!(
             "the image carries no recovery key at {}: the device's key is escrowed nowhere, \
              and is lost with its TPM",
             image.recovery.display()
         )
     );
-    assert!(lines[2].starts_with(atomos_test_world::DEVICE_KEY_MADE));
+    assert!(lines[3].starts_with(atomos_test_world::DEVICE_KEY_MADE));
     assert!(place.exists());
     assert!(!escrow_at.exists());
 }
@@ -958,6 +975,8 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
         (NvIndex::LedgerAnchor, &[][..], Held::Unwritten),
         (NvIndex::AnchorBegun, &[][..], Held::Unwritten),
         (NvIndex::Vouched, &[][..], Held::Unwritten),
+        (NvIndex::RecordAnchor, &[][..], Held::Unwritten),
+        (NvIndex::RecordBegun, &[][..], Held::Unwritten),
     ] {
         assert_eq!(
             atomos_tpm::nv::held(&mut opened, &parent, index, policy).expect("read"),
@@ -1533,6 +1552,7 @@ fn on_a_passphrase_s_way_the_device_s_key_is_wrapped_under_the_image_s_key_last(
             TEST_SETUP_KEPT_UNWRITTEN.name,
             TEST_SETUP_KEPT_WRITTEN.name,
             TEST_SETUP_KEPT_WRITTEN.name,
+            TEST_SETUP_MACHINE_RECORD_UNWRITTEN.name,
             TEST_SETUP_KEY_MADE.name,
             TEST_SETUP_INSTALLED.name,
         ],
@@ -1553,6 +1573,13 @@ fn on_a_passphrase_s_way_the_device_s_key_is_wrapped_under_the_image_s_key_last(
             format!("the vault's key wrap is written on {}", place.display())
         );
     }
+    assert!(
+        lines[3].starts_with(
+            "the machine record is not begun: no ESP that keeps the device's key was found as a \
+             partition: "
+        ),
+        "{said:?}"
+    );
     let fingerprint = made(&said);
     let carried = std::fs::read_to_string(&image.vault).expect("read");
     for place in [&places[0], &places[2]] {
