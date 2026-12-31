@@ -57,6 +57,7 @@
 mod activation;
 mod attributed;
 mod bar;
+pub mod cast;
 mod chrome;
 mod copies;
 pub(crate) mod direct;
@@ -504,6 +505,8 @@ pub struct Desktop {
     /// What a person sees, as the last frame of the primary output found
     /// it ([`occlusion`]).
     occlusion: occlusion::Occlusion,
+    /// The screen casts, and what they show ([`cast`]).
+    casts: cast::Casts,
     /// Where the pointer's image shows, and whether it moved since the
     /// session last put it there.
     placing: pointer::Placing,
@@ -772,6 +775,7 @@ impl Desktop {
             changed: Changed::Places,
             followed: 0,
             occlusion: occlusion::Occlusion::default(),
+            casts: cast::Casts::default(),
             placing: pointer::Placing::default(),
             pictures_gone: 0,
             rows: Vec::new(),
@@ -1342,12 +1346,7 @@ impl Desktop {
     /// The surfaces of `placed` as [`Self::surfaces_of`] has them, tree by
     /// tree: each root's with its subsurfaces, which commit as one.
     fn trees_of(&self, placed: Vec<Placed>) -> Vec<Vec<ObjectId>> {
-        placed
-            .into_iter()
-            .filter_map(|placed| match placed {
-                Placed::Surface { root, .. } => Some(root),
-                Placed::Fill { .. } | Placed::Shade { .. } | Placed::Close { .. } => None,
-            })
+        cast::roots(placed)
             .chain(self.drag_icon().map(|(icon, _)| icon))
             .chain(self.pointer.cursor_surface())
             .map(|root| tree_ids(&root))
