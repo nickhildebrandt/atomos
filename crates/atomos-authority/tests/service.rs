@@ -333,7 +333,7 @@ fn a_process_that_runs_as_more_than_one_user_is_nobody() {
     std::fs::write(
         stage.proc.join(mixed_pid.to_string()).join("status"),
         format!(
-            "Uid:\t{PERSON}\t0\t0\t0\nGid:\t{PERSON}\t{PERSON}\t{PERSON}\t{PERSON}\nGroups:\t\n"
+            "Uid:\t{PERSON}\t0\t0\t0\nGid:\t{PERSON}\t{PERSON}\t{PERSON}\t{PERSON}\nGroups:\t \n"
         ),
     )
     .expect("its status");
