@@ -41,14 +41,6 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         &protocols::desktop_shell::interfaces::INTERFACES,
     ),
     ("text_input", &protocols::text_input::interfaces::INTERFACES),
-    (
-        "input_method",
-        &protocols::input_method::interfaces::INTERFACES,
-    ),
-    (
-        "virtual_keyboard",
-        &protocols::virtual_keyboard::interfaces::INTERFACES,
-    ),
     ("viewporter", &protocols::viewporter::interfaces::INTERFACES),
     (
         "presentation_time",
@@ -243,8 +235,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // add one protocol of 2 interfaces and 5 messages. Block pointerlock's
     // pointer-constraints and relative-pointer add two protocols of 3 and 2
     // interfaces and 12 and 4 messages (`grep -c` of `<request|<event` in
-    // their XML).
-    assert_eq!((sources.len(), interfaces, messages), (29, 90, 422));
+    // their XML). The input method's leaving (D-20261227-2016) takes two
+    // protocols away: input-method-v2's 4 interfaces and 23 messages and
+    // virtual-keyboard-v1's 2 and 5 (the same `grep -c`).
+    assert_eq!((sources.len(), interfaces, messages), (27, 84, 394));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -304,9 +298,14 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // and 3 of those parameters: its key event's modifiers, consumed
     // modifiers and handling. Block pointerlock's two add 10 side files,
     // with the lifetime of `lock_pointer` and of `confine_pointer` typed in
-    // 4 fields (each request's, on either side) and sent as 2 parameters:
-    // 72 fields and 43 parameters in all.
-    assert_eq!((files, typed), (152, 115));
+    // 4 fields (each request's, on either side) and sent as 2 parameters.
+    // The input method's leaving takes 12 side files away, with 10 of those
+    // fields and 5 of those parameters: the 5 arguments of an enumeration's
+    // type input-method-v2's events carry (the content type's hint and
+    // purpose, the change's cause, a grabbed key's state and the keymap's
+    // format), a field on each side and a parameter on the server's: 62
+    // fields and 38 parameters in all.
+    assert_eq!((files, typed), (140, 100));
 }
 
 /// Verifies: R22.32. Technique: boundary -- every interface the crate

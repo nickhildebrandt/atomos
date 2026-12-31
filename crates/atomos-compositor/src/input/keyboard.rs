@@ -13,9 +13,7 @@
 //! What a key means -- its keysym, the modifiers in effect and those it
 //! consumed, the text it types -- is resolved here once for every client
 //! ([`Resolution`], `atomos_keys_v1`), from the keyboard's state as it was
-//! before the key changed it, as a toolkit reads a key; the keys an input
-//! method types back are resolved with the modifiers it says
-//! ([`TypedBack`]).
+//! before the key changed it, as a toolkit reads a key.
 
 use std::{fmt, io};
 
@@ -102,8 +100,8 @@ const SHORTCUT_MODIFIERS: Modifier = Modifier::from_bits_retain(
 /// it: what `atomos_keyboard_v1.key` tells but the composition. A
 /// password's key among them: its `Debug` says what kind of key it is and
 /// how much it types, never which key or what, and its text is wiped
-/// wherever a copy of it ends -- the composer's, the input method's
-/// watchdog's, what is held for the overview's component (decision 0156's
+/// wherever a copy of it ends -- the composer's, what is held for the
+/// overview's component (decision 0156's
 /// rule for a secret in memory).
 #[derive(Clone, PartialEq, Eq)]
 pub struct Resolution {
@@ -128,13 +126,6 @@ pub struct Resolution {
     /// digits need Shift.
     pub hex_digit: Option<char>,
 }
-
-/// The keysyms of the keys input methods switch by: keysymdef.h's
-/// Japanese and Korean keys, `Kanji` to `Hangul_Special` -- among them
-/// `Zenkaku_Hankaku` and `Hangul`, fcitx5's trigger keys beside
-/// Ctrl+Space. The compose key below them, `Multi_key`, is not one: an
-/// input method answers it.
-const INPUT_METHOD_KEYSYMS: std::ops::RangeInclusive<u32> = 0xff21..=0xff3f;
 
 impl fmt::Debug for Resolution {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -162,17 +153,6 @@ impl Resolution {
     pub const fn is_shortcut(&self) -> bool {
         Modifier::from_bits_retain(self.modifiers.bits() & !self.consumed.bits())
             .intersects(SHORTCUT_MODIFIERS)
-    }
-
-    /// Whether the key may be an input method's own hotkey, which it takes
-    /// without a word: a shortcut, or one of the keys input methods switch
-    /// by ([measurement 0442]: fcitx5 answers its trigger key, Ctrl+Space,
-    /// by nothing).
-    ///
-    /// [measurement 0442]: ../../../../docs/measurements/0442-fcitx5-s-answer-to-a-key-press.md
-    #[must_use]
-    pub fn is_input_method_hotkey(&self) -> bool {
-        self.is_shortcut() || INPUT_METHOD_KEYSYMS.contains(&self.keysym.raw())
     }
 }
 
@@ -263,40 +243,6 @@ fn latin(
         .unwrap_or(keysym)
 }
 
-/// The keys an input method types back through its virtual keyboard,
-/// resolved with the modifiers it says rather than those the keyboard
-/// holds: the seat's keymap, in a state of their own.
-pub struct TypedBack {
-    keymap: xkb::Keymap,
-    state: xkb::State,
-}
-
-impl std::fmt::Debug for TypedBack {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("TypedBack").finish_non_exhaustive()
-    }
-}
-
-impl TypedBack {
-    /// The modifiers and the layout the input method says are in effect.
-    pub fn set_modifiers(&mut self, modifiers: Modifiers) {
-        let _changed = self.state.update_mask(
-            modifiers.depressed,
-            modifiers.latched,
-            modifiers.locked,
-            0,
-            0,
-            modifiers.group,
-        );
-    }
-
-    /// What the key `code` typed back means.
-    #[must_use]
-    pub fn resolve(&self, code: u32) -> Resolution {
-        resolve(&self.keymap, &self.state, code)
-    }
-}
-
 /// The keymap and the state of the keys.
 pub struct Keyboard {
     layout: Layout,
@@ -365,15 +311,10 @@ impl Keyboard {
     }
 
     /// What the desktop types by: the seat's composer of the keyboard's
-    /// compose table, and the seat's keymap in a state of its own for the
-    /// keys an input method types back.
+    /// compose table.
     #[must_use]
-    pub fn typing(&self) -> (TextComposer, TypedBack) {
-        let typed_back = TypedBack {
-            keymap: self.keymap.clone(),
-            state: xkb::State::new(&self.keymap),
-        };
-        (TextComposer::new(self.compose.as_ref()), typed_back)
+    pub fn typing(&self) -> TextComposer {
+        TextComposer::new(self.compose.as_ref())
     }
 
     /// The keyboard of `layout`, or of the `keyboard` field's default with
@@ -573,10 +514,25 @@ mod tests {
     use xkbcommon::xkb;
     use xkbcommon::xkb::keysyms;
 
-    use super::{Error, Held, Keyboard, Leds, keycode};
+    use super::{Error, Held, Keyboard, Leds, Resolution, keycode, resolve};
     use crate::input::capabilities;
     use crate::input::composition::{self, ComposeTable};
     use crate::input::layout::{ComposeKey, Layout};
+
+    /// What the key `code` means on `keyboard`'s keymap with `modifiers`
+    /// in effect, the keyboard's own state untouched.
+    fn resolved_with(keyboard: &Keyboard, modifiers: Modifiers, code: u32) -> Resolution {
+        let mut state = xkb::State::new(&keyboard.keymap);
+        let _changed = state.update_mask(
+            modifiers.depressed,
+            modifiers.latched,
+            modifiers.locked,
+            0,
+            0,
+            modifiers.group,
+        );
+        resolve(&keyboard.keymap, &state, code)
+    }
 
     /// The compose table of the tests' locale.
     fn compose() -> Result<ComposeTable, composition::Error> {
@@ -774,25 +730,6 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_input_methods_switch_by_are_their_hotkeys_and_the_compose_key_is_not() {
-        // Zenkaku_Hankaku on a Japanese keyboard and Hangul on a Korean
-        // one: fcitx5's trigger keys beside Ctrl+Space.
-        let japanese = Keyboard::new(&layout("jp")).expect("jp").resolve(41);
-        assert_eq!(
-            japanese.keysym,
-            xkb::Keysym::from(xkb::keysyms::KEY_Zenkaku_Hankaku)
-        );
-        assert!(japanese.is_input_method_hotkey());
-        let korean = Keyboard::new(&layout("kr")).expect("kr").resolve(122);
-        assert_eq!(korean.keysym, xkb::Keysym::from(xkb::keysyms::KEY_Hangul));
-        assert!(korean.is_input_method_hotkey());
-        // The compose key, which an input method answers, and a letter.
-        let german = Keyboard::new(&layout("de").with_compose_key(ComposeKey::Menu)).expect("de");
-        assert!(!german.resolve(127).is_input_method_hotkey());
-        assert!(!german.resolve(30).is_input_method_hotkey());
-    }
-
-    #[test]
     fn a_german_desktop_keyboard_types_umlauts_and_has_dead_keys_and_a_compose_key() {
         let keyboard = Keyboard::new(&layout("de").with_compose_key(ComposeKey::Menu)).expect("de");
         // The umlauts and the sharp s are keys of their own.
@@ -900,13 +837,10 @@ mod tests {
         );
         assert!(!at.is_shortcut());
         keyboard.update(KEY_RIGHTALT, false);
-        assert!(!at.is_input_method_hotkey());
-        // Control and C: a shortcut, which types nothing, and which an
-        // input method may take as its own.
+        // Control and C: a shortcut, which types nothing.
         keyboard.update(KEY_LEFTCTRL, true);
         let copy = keyboard.resolve(KEY_C);
         assert!(copy.is_shortcut());
-        assert!(copy.is_input_method_hotkey());
         assert_eq!(
             (copy.keysym.raw(), copy.text.as_str(), copy.modifiers),
             (keysyms::KEY_c, "", Modifier::CONTROL)
@@ -940,25 +874,29 @@ mod tests {
     #[test]
     fn a_shortcut_s_keysym_is_the_latin_layout_s_where_the_one_in_effect_is_not_latin() {
         let keyboard = Keyboard::new(&layout("us,ru")).expect("us,ru");
-        let (_composer, mut typed_back) = keyboard.typing();
-        typed_back.set_modifiers(Modifiers {
-            group: 1,
-            ..Modifiers::default()
-        });
-        let es = typed_back.resolve(KEY_C);
+        let es = resolved_with(
+            &keyboard,
+            Modifiers {
+                group: 1,
+                ..Modifiers::default()
+            },
+            KEY_C,
+        );
         assert_eq!(
             (es.keysym.raw(), es.latin_keysym.raw(), es.text.as_str()),
             (keysyms::KEY_Cyrillic_es, keysyms::KEY_c, "\u{441}")
         );
         // At the same level: Shift gives the Latin capital.
-        typed_back.set_modifiers(Modifiers {
+        let shifted = Modifiers {
             depressed: 1,
             group: 1,
             ..Modifiers::default()
-        });
-        assert_eq!(typed_back.resolve(KEY_C).latin_keysym.raw(), keysyms::KEY_C);
-        typed_back.set_modifiers(Modifiers::default());
-        let c = typed_back.resolve(KEY_C);
+        };
+        assert_eq!(
+            resolved_with(&keyboard, shifted, KEY_C).latin_keysym.raw(),
+            keysyms::KEY_C
+        );
+        let c = resolved_with(&keyboard, Modifiers::default(), KEY_C);
         assert_eq!(
             (c.keysym.raw(), c.latin_keysym.raw()),
             (keysyms::KEY_c, keysyms::KEY_c)
@@ -967,7 +905,6 @@ mod tests {
         let greek = Keyboard::new(&layout("gr")).expect("gr").resolve(KEY_C);
         assert_eq!(greek.keysym.raw(), keysyms::KEY_Greek_psi);
         assert_eq!(greek.latin_keysym, greek.keysym);
-        assert!(format!("{typed_back:?}").starts_with("TypedBack"));
     }
 
     #[test]
@@ -976,33 +913,41 @@ mod tests {
         const KEY_A: u32 = 30;
         const KEY_Q: u32 = 16;
         let keyboard = Keyboard::new(&layout("fr,ru")).expect("fr,ru");
-        let (_composer, mut typed_back) = keyboard.typing();
         // French: the key of 1 gives & alone, 1 with Shift; the key of A
         // on a US keyboard gives Q.
-        let ampersand = typed_back.resolve(KEY_1);
+        let ampersand = keyboard.resolve(KEY_1);
         assert_eq!(
             (ampersand.keysym.raw(), ampersand.hex_digit),
             (keysyms::KEY_ampersand, Some('1'))
         );
         // Control and Shift held, as Unicode entry begins.
-        typed_back.set_modifiers(Modifiers {
+        let entering = Modifiers {
             depressed: 0x5,
             ..Modifiers::default()
-        });
-        assert_eq!(typed_back.resolve(KEY_1).hex_digit, Some('1'));
-        assert_eq!(typed_back.resolve(KEY_Q).hex_digit, Some('a'));
+        };
+        assert_eq!(
+            resolved_with(&keyboard, entering, KEY_1).hex_digit,
+            Some('1')
+        );
+        assert_eq!(
+            resolved_with(&keyboard, entering, KEY_Q).hex_digit,
+            Some('a')
+        );
         // Russian: the key of F gives a Cyrillic letter; the French layout
         // of the same key gives the digit's letter.
-        typed_back.set_modifiers(Modifiers {
+        let russian = Modifiers {
             group: 1,
             ..Modifiers::default()
-        });
-        let ef = typed_back.resolve(KEY_A);
+        };
+        let ef = resolved_with(&keyboard, russian, KEY_A);
         assert_eq!(
             (ef.keysym.raw(), ef.hex_digit),
             (keysyms::KEY_Cyrillic_ef, None)
         );
-        assert_eq!(typed_back.resolve(KEY_Q).hex_digit, Some('a'));
+        assert_eq!(
+            resolved_with(&keyboard, russian, KEY_Q).hex_digit,
+            Some('a')
+        );
     }
 
     #[test]
@@ -1033,7 +978,6 @@ mod tests {
                 .ends_with(", so dead keys and the compose key compose nothing"),
             "{said:?}"
         );
-        let (composer, _typed_back) = keyboard.typing();
-        assert!(format!("{composer:?}").contains("composes: false"));
+        assert!(format!("{:?}", keyboard.typing()).contains("composes: false"));
     }
 }

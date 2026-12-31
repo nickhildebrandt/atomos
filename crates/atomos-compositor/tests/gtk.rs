@@ -27,17 +27,16 @@ use atomos_compositor::desktop::{Ground, Popup};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
-use atomos_compositor::shell::HandedRole;
 use atomos_compositor::time::now_us;
 use atomos_display_scale::Scale;
 use atomos_monotonic::Monotonic;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::selection::SelectionHandler as _;
 use gtk::prelude::{
     BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, IsA, PopoverExt as _,
     WidgetExt as _, WidgetExtManual as _,
 };
 
-use common::input_method::{Deactivated, J, JAPANESE, Told};
 use common::keyboard::{de, us};
 use common::world::at_scale;
 
@@ -1539,24 +1538,26 @@ fn umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboa
     assert!(typed, "ready {ready}; lines {lines:?}; the client {said}");
 }
 
-/// The client of the withholding test: an entry and a password entry. It
-/// says `ready` once the entry has the keyboard; once the entry holds
-/// [`JAPANESE`], `composed`, and gives the password entry the focus; once
-/// that has it, `secret ready`; and once it holds `pw`, `secret pw`.
+/// The client of the sensitive-field test: a password entry, which has
+/// the keyboard first, and an entry. It says `secret ready` once the
+/// password entry has the keyboard, and `secret TEXT` at each change of
+/// its text; once that holds a letter, it gives the entry the focus and
+/// says `plain ready` once the entry has it, and `text TEXT` at each
+/// change of the entry's text.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn withholding_client() {
+fn sensitive_field_client() {
     gtk::init().expect("GTK on the compositor's display");
-    let entry = gtk::Entry::builder().vexpand(true).build();
     let password = gtk::PasswordEntry::builder().vexpand(true).build();
+    let entry = gtk::Entry::builder().vexpand(true).build();
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .homogeneous(true)
         .build();
-    column.append(&entry);
     column.append(&password);
+    column.append(&entry);
     let window = gtk::Window::builder()
         .title("atomos")
         .default_width(200)
@@ -1564,147 +1565,106 @@ fn withholding_client() {
         .decorated(false)
         .child(&column)
         .build();
-    let main = gtk::glib::MainLoop::new(None, false);
-    let secret = password.clone();
-    entry.connect_changed(move |entry| {
-        println!("text {}", entry.text());
-        if entry.text() == JAPANESE {
-            println!("composed");
-            secret.grab_focus();
+    let plain = entry.clone();
+    password.connect_changed(move |password| {
+        println!("secret {}", password.text());
+        if !password.text().is_empty() {
+            plain.grab_focus();
         }
     });
-    let quit = main.clone();
-    let password_changed = password.clone();
-    password_changed.connect_changed(move |password| {
-        let text = password.text();
-        println!("secret {text}");
-        if text == "pw" {
-            quit.quit();
-        }
-    });
-    let watched = entry.clone();
-    window.connect_is_active_notify(move |window| {
-        let focused =
-            gtk::prelude::RootExt::focus(window).is_some_and(|focus| focus.is_ancestor(&watched));
-        if window.is_active() && focused {
-            println!("ready");
-        }
-    });
+    entry.connect_changed(|entry| println!("text {}", entry.text()));
     // The password entry's text, a child of it, takes the focus.
+    let secret = password.clone();
     window.connect_focus_widget_notify(move |window| {
-        if gtk::prelude::RootExt::focus(window).is_some_and(|focus| focus.is_ancestor(&password)) {
+        let focus = gtk::prelude::RootExt::focus(window);
+        if focus
+            .as_ref()
+            .is_some_and(|focus| focus.is_ancestor(&secret))
+        {
             println!("secret ready");
         }
+        if focus.is_some_and(|focus| focus.is_ancestor(&entry)) {
+            println!("plain ready");
+        }
     });
-    entry.grab_focus();
+    password.grab_focus();
     window.present();
+    let main = gtk::glib::MainLoop::new(None, false);
     let quit = main.clone();
     gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
     main.run();
 }
 
+/// Whether the desktop reads the field that takes text, the focused
+/// application's, as sensitive: what decides that a copy is never told to
+/// the clipboard history.
+fn takes_sensitive_text(session: &Session<Headless>) -> bool {
+    let desktop = session.desktop();
+    desktop
+        .focused_client()
+        .is_some_and(|client| desktop.copies_from_sensitive_field(&client))
+}
+
+/// Verifies: decision 0303, item 7, with GTK 4's own fields. Technique:
+/// state-transition. Oracle: specification (`TextState::is_sensitive`,
+/// GTK's password entry telling text-input-v3 the purpose password).
+///
+/// GTK's password entry, with the keyboard, is read as a sensitive field
+/// over text-input-v3 at version 1; once the focus moved to a plain entry
+/// and a key was typed there, it is not.
 #[test]
-fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_key() {
+fn a_gtk_password_entry_is_read_as_sensitive_and_a_plain_entry_is_not() {
     if std::env::var_os(CLIENT).is_some() {
-        withholding_client();
+        sensitive_field_client();
         return;
     }
     let (runtime, listener) = listening();
-    let mut session = small_session(de());
-    let (near, far) = UnixStream::pair().expect("a socket pair");
-    session
-        .insert_shell_client(near, HandedRole::InputMethod, None)
-        .expect("the input method served");
-    // J, pressed, is the input method's Japanese.
-    let method = common::input_method::started(far, Deactivated::KeepsGrab);
+    let mut session = small_session(us());
     let mut child = client_started(
         &mut session,
         &runtime,
-        "an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_key",
+        "a_gtk_password_entry_is_read_as_sensitive_and_a_plain_entry_is_not",
     );
     let (heard, reader) = lines_of(&mut child);
     let mut lines = Vec::new();
-    let mut told = Vec::new();
-    let ready = turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
-        lines.iter().any(|line| line == "ready")
-    });
-    // The field activated the input method, which takes the keyboard.
-    let start = Instant::now();
-    while !told.contains(&Told::Activated) && start.elapsed() < PATIENCE {
-        turn(&mut session, &listener);
-        told.extend(method.heard());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the input method's activation, the session turned every 2 ms; the event it should wait on instead: the session's display socket or its listener readable, polled with the remaining bound, a turn as either has something"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
-    for _ in 0..20 {
-        turn(&mut session, &listener);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): twenty turns 2 ms apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
-    if ready {
-        handed_chord(&mut session, &[J]);
-    }
-    let composed = ready
-        && turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
-            lines.iter().any(|line| line == "composed")
-        });
-    let secret_ready = composed
-        && turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
-            lines.iter().any(|line| line == "secret ready")
-        });
-    // The password field took the focus: the input method is deactivated.
-    let start = Instant::now();
-    told.extend(method.heard());
-    let mut deactivated = told.iter().rposition(|told| *told == Told::Deactivated);
-    while deactivated.is_none() && start.elapsed() < PATIENCE {
-        turn(&mut session, &listener);
-        told.extend(method.heard());
-        deactivated = told.iter().rposition(|told| *told == Told::Deactivated);
-    }
-    for _ in 0..20 {
-        turn(&mut session, &listener);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): twenty turns 2 ms apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
-    // p and w, typed into the password field.
-    if secret_ready {
+    let secret = turned_until(
+        &mut session,
+        &listener,
+        &heard,
+        &mut lines,
+        |session, lines| {
+            lines.iter().any(|line| line == "secret ready") && takes_sensitive_text(session)
+        },
+    );
+    // P, typed into the password entry, moves the focus to the plain one.
+    if secret {
         handed_chord(&mut session, &[25]);
-        handed_chord(&mut session, &[17]);
     }
-    let typed = secret_ready
+    let plain_ready = secret
         && turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
-            lines.iter().any(|line| line == "secret pw")
+            lines.iter().any(|line| line == "plain ready")
         });
-    told.extend(method.heard());
+    if plain_ready {
+        handed_chord(&mut session, &[30]);
+    }
+    let plain = plain_ready
+        && turned_until(
+            &mut session,
+            &listener,
+            &heard,
+            &mut lines,
+            |session, lines| {
+                lines.iter().any(|line| line == "text a")
+                    && session.desktop().focused_client().is_some()
+                    && !takes_sensitive_text(session)
+            },
+        );
     let said = ended(child);
     let _joined = reader.join();
     assert!(
-        ready && composed && secret_ready && typed,
-        "ready {ready}, composed {composed}, secret ready {secret_ready}, typed {typed}; the input method was told {told:?}; lines {lines:?}; the client {said}"
+        secret && plain_ready && plain,
+        "sensitive {secret}, plain ready {plain_ready}, plain {plain}; lines {lines:?}; the client {said}"
     );
-    // The entry's field was a normal one, and J went to the input method.
-    assert!(told.contains(&Told::Purpose(0)), "{told:?}");
-    assert!(told.contains(&Told::Key(J, true)), "{told:?}");
-    // From the password field's focus on, the input method was told no key
-    // and nothing of the field, though it kept the keyboard's grab.
-    let Some(deactivated) = deactivated else {
-        panic!("the input method was never deactivated: {told:?}");
-    };
-    let after = &told[deactivated..];
-    assert!(
-        after.iter().all(|told| *told == Told::Deactivated),
-        "the input method was told {after:?} after the password field took the focus"
-    );
-    assert!(!method.has_ended());
 }
 
 // --- a window nobody sees draws nothing ------------------------------------

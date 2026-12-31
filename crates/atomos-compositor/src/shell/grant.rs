@@ -335,11 +335,7 @@ mod tests {
             );
         }
         // Roles no unit has.
-        for role in [
-            HandedRole::Lock,
-            HandedRole::Launcher,
-            HandedRole::InputMethod,
-        ] {
+        for role in [HandedRole::Lock, HandedRole::Launcher] {
             assert_eq!(unit_of(role), None, "{role:?}");
         }
     }
