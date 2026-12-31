@@ -19,9 +19,11 @@ kind = "own"
 # attestation --, the endorsement key's templates and a credential's halves
 # (the coordinator's ruling coretech-r3).
 atomos-attestation = { workspace = true }
-# The TPM, through its module `tpm`, the one place atomos's code talks to
-# one (decision 0074); a key's public half and its signature in DER, and
-# the digests a policy is made of.
+# The TPM, through its module `tpm`, where the programs that link the TPM
+# Software Stack ask it (decision 0074, REQ-TPM-11; the hardware harness's
+# own commands and the brake's `tpm2_readclock` move onto it by roadmap
+# M3.309); a key's public half and its signature in DER, and the digests a
+# policy is made of.
 atomos-cryptography = { features = ["tpm"], workspace = true }
 # What the file system said where a seal could not be read or written.
 atomos-error = { workspace = true }

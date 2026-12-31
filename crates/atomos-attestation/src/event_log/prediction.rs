@@ -146,7 +146,7 @@ use super::variable::{self, Variable};
 use super::{DEBUG_MODE, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Event, Kind, Log};
 
 /// How many bytes an entry's owner takes, before its certificate or digest
-/// (UEFI 2.10, section 32.4.1, `EFI_SIGNATURE_DATA`).
+/// (UEFI 2.11, section 32.4.1, `EFI_SIGNATURE_DATA`).
 const OWNER: usize = 16;
 
 /// The PCR a driver loaded from outside the platform's firmware is measured

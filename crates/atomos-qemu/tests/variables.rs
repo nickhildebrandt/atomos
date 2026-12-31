@@ -376,7 +376,7 @@ fn a_store_says_whether_its_firmware_enforces_secure_boot_as_edk2_decides_it() {
     // (decision 0102); the harness holds each machine's kernel to what its
     // store says. Technique: partition of the stores by the two variables
     // edk2 decides by -- a platform key or none, `SecureBootEnable` 1, 0 or
-    // absent. Oracle: UEFI 2.10 section 32.3 and edk2's AuthVariableLib
+    // absent. Oracle: UEFI 2.11 section 32.3 and edk2's AuthVariableLib
     // (user mode with a PK, `SecureBootEnable` written as enabled there
     // where it is missing).
     let (pk, enable) = (utf16("PK"), utf16("SecureBootEnable"));

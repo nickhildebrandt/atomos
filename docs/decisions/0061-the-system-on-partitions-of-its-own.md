@@ -386,7 +386,8 @@ atomos's and not the systemd-boot atomos put under its own directory
 (`atomos_image::disk::owns_the_fallback`, the one rule the installer and
 `atomos test` decide by), the firmware starts atomos only by a UEFI boot
 entry. `atomos install --beside` writes one -- an `EFI_LOAD_OPTION`
-(UEFI 2.10, section 3.1.3) as `efibootmgr` writes an entry, `"atomos"`,
+(UEFI 2.11, section 3.1.3, *Load Options*; *amended 2026-12-30*, boottexts:
+the edition cited was 2.10) as `efibootmgr` writes an entry, `"atomos"`,
 active,
 `HD(<number>,GPT,<the ESP's unique GUID>,<start>,<size>)/File(\EFI\atomos\atomos.efi)`,
 no optional data (`atomos_image::load_option`,

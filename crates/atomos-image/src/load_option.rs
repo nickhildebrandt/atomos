@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A UEFI boot entry: the `EFI_LOAD_OPTION` a `Boot####` variable holds
-//! (UEFI 2.10, section 3.1.3), read and written -- the entry `atomos install`
+//! (UEFI 2.11, section 3.1.3), read and written -- the entry `atomos install`
 //! writes into the firmware of the machine it installs on, naming atomos's
 //! systemd-boot and handing it no optional data (decisions 0061 and 0102),
 //! and the one `atomos test` gives the firmware a disk installed beside
@@ -27,7 +27,7 @@
 //! sector and its size in sectors, its unique GUID as the signature, of a
 //! GPT) and a file path's (`\EFI\atomos\atomos.efi` beside another system,
 //! `\EFI\BOOT\BOOTX64.EFI` on a disk of atomos's own, UCS-2 with its
-//! nought). Each node is laid out as UEFI 2.10 section 10.3 gives it, and
+//! nought). Each node is laid out as UEFI 2.11 section 10.3 gives it, and
 //! said as the UEFI shell says it (section 10.6).
 //!
 //! **The whole path, not the short form**: an entry may start at the hard
@@ -118,7 +118,7 @@ const LOGICAL_UNIT: u8 = 0x11;
 const NVME: u8 = 0x17;
 
 /// A SATA node's port multiplier port of a disk on the host bus adapter's
-/// port itself, behind no port multiplier (UEFI 2.10, section 10.3.4.6).
+/// port itself, behind no port multiplier (UEFI 2.11, section 10.3.4.6).
 pub const DIRECT: u16 = 0xffff;
 
 /// The type of the node that ends a device path, and the sub-type of the
@@ -454,7 +454,7 @@ impl fmt::Display for HardDrive {
 }
 
 impl fmt::Display for Node {
-    /// As the UEFI shell says it (UEFI 2.10, section 10.6): `HD(...)`,
+    /// As the UEFI shell says it (UEFI 2.11, section 10.6): `HD(...)`,
     /// `File(...)`, the nodes atomos's entry names a disk by --
     /// `PciRoot(0x0)`, `Pci(0x14,0x0)`, `NVMe(0x1,00-25-38-BA-41-40-1E-61)`
     /// (but for the EUI-64's bytes, said in the order the controller gives
@@ -807,7 +807,7 @@ mod tests {
 
     #[test]
     fn the_nodes_that_name_a_disk_are_laid_out_and_said_as_uefi_gives_them() {
-        // UEFI 2.10, section 10.3: each node's type, sub-type, length and
+        // UEFI 2.11, section 10.3: each node's type, sub-type, length and
         // fields, little-endian; and its text as the UEFI shell says it.
         let laid = |node: &Node| {
             let mut bytes = Vec::new();
