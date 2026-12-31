@@ -32,7 +32,7 @@ the same passphrase again:
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Recovery key to write down ─────────────────────────────────────────────────────────────────────┐
 │ Key  PROJECT RECOVERY KEY: opens office's machines and backups                                   │
-│      Words: English (Englisch)                                                                   │
+│      Words: English                                                                              │
 ├─ The 27 words ───────────────────────────────────────────────────────────────────────────────────┤
 │ Place  Word     Place  Word     Place  Word                                                      │
 │ 1      balance  2      child    3      anger                                                     │
