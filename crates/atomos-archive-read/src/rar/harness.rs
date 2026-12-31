@@ -21,7 +21,7 @@ use super::rar4::huffman::HuffmanCode;
 use super::rar5::DecodeTable;
 use super::{rar4, rar5};
 use crate::limits::Limits;
-use crate::ppmd::{ByteIn, PPMD7_MAX_ORDER, Ppmd7, RangeDecoder};
+use crate::ppmd::{ByteIn, PPMD7_MAX_ORDER, Ppmd7, RarRangeDecoder};
 
 /// RAR 4's decoder over `packed`, one entry of `size` bytes, its memory
 /// bounded by `memory`: how many bytes it wrote, held to `size` as an
@@ -99,7 +99,7 @@ pub fn decode_ppmd(coded: &[u8], order: u32, memory: u32, count: u32) -> u32 {
         return 0;
     };
     model.init(u32::try_from(PPMD7_MAX_ORDER).map_or(2, |most| order.clamp(2, most)));
-    let mut range = RangeDecoder::new();
+    let mut range = RarRangeDecoder::new();
     let mut input = Bytes {
         bytes: coded,
         read: 0,

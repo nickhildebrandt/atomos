@@ -38,6 +38,12 @@ pub(crate) fn identified(
             compression: Compression::None,
         }));
     }
+    if head.starts_with(&atomos_archive_read::sevenz::SIGNATURE) {
+        return Ok(Some(Format {
+            container: Container::SevenZ,
+            compression: Compression::None,
+        }));
+    }
     let compression = match compression_of(&head) {
         Some(compression) => compression,
         None if tar(&head) => {
@@ -206,6 +212,11 @@ mod tests {
         assert!(is_zip(b"PK\x03\x04rest"));
         assert!(is_zip(b"PK\x05\x06"));
         assert!(!is_zip(b"PK\x01\x02"));
+        assert_eq!(
+            compression_of(&atomos_archive_read::sevenz::SIGNATURE),
+            None,
+            "a container's"
+        );
     }
 
     #[test]

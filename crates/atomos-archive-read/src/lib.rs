@@ -4,7 +4,7 @@
 //!
 //! The archive formats atomos reads itself ([decision
 //! 0135](../../../docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)): tar
-//! and ZIP, and RAR, and the `ar` around a Debian package and a static
+//! and ZIP, RAR and 7z, and the `ar` around a Debian package and a static
 //! library, for every crate that reads one -- a container image's layers
 //! and a Debian package's `data.tar` (`atomos-oci`, `atomos-engine`), OSV's
 //! `all.zip` (`atomos-scan`) and the Archive Manager's confined reader
@@ -31,6 +31,13 @@
 //!   LZSS and PPMd data, their filters, solid streams and sets of volumes
 //!   -- adopted from rar-reader, a port of libarchive's RAR readers
 //!   (decision 0339).
+//! - [`sevenz`]: 7z, read and not written here -- its container atomos's
+//!   own, every folder decoded once in the archive's order, its coders
+//!   the one implementation of each: LZMA, LZMA2, the branch converters and
+//!   Delta by liblzma's raw chain, Deflate, bzip2 and Zstandard by their
+//!   libraries, all through `atomos-archive-decoder`, PPMd by the model
+//!   RAR shares, and BCJ2 ported from the public-domain LZMA SDK (roadmap
+//!   M12.29).
 //! - [`limits`]: the one set of bounds every streaming reader is held to:
 //!   entries, a name's length, metadata read into memory, what an archive
 //!   may expand to, how far one entry may expand per byte it stores, a
@@ -60,5 +67,6 @@ mod code_page;
 pub mod limits;
 mod ppmd;
 pub mod rar;
+pub mod sevenz;
 pub mod tar;
 pub mod zip;

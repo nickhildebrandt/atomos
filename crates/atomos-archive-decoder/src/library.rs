@@ -151,6 +151,10 @@ impl Begin for Encoding {
             Self::Xz => super::Xz::default().begin(input, bounds),
             #[cfg(feature = "xz")]
             Self::Lzma => super::Lzma::default().begin(input, bounds),
+            #[cfg(feature = "xz")]
+            Self::RawLzma => super::Raw::LZMA.begin(input, bounds),
+            #[cfg(feature = "xz")]
+            Self::RawLzma2 => super::Raw::LZMA2.begin(input, bounds),
             #[cfg(feature = "zstd")]
             Self::Zstd => super::Zstd::default().begin(input, bounds),
             #[cfg(feature = "bzip2")]
@@ -323,12 +327,14 @@ pub(crate) mod deflate {
     }
 }
 
-/// xz and lzma, by liblzma.
+/// xz and lzma, and the raw chains of liblzma's filters, by liblzma.
 #[cfg(feature = "xz")]
 pub(crate) mod xz {
     use std::io::{self, Read};
 
-    use super::super::{Bounds, Encoding, Error, Lzma, Xz, refusal};
+    use super::super::{
+        Architecture, Bounds, Coder, Encoding, Error, Filter, Lzma, Raw, Xz, refusal,
+    };
     use super::{Begin, Library, Tapped, Want};
 
     /// What liblzma's `error` says of memory: its limit met, or none to
@@ -426,6 +432,119 @@ pub(crate) mod xz {
         ) -> Result<Box<dyn Library + 'a>, Error> {
             let stream = liblzma::stream::Stream::new_lzma_decoder(bounds.memory_bytes);
             lzma(Encoding::Lzma, input, bounds, stream)
+        }
+    }
+
+    /// A raw LZMA stream held to the size its container states: liblzma's
+    /// decoder, which ends where the size is reached, and where its
+    /// stream's end marker comes, if before.
+    struct Ended<R: Read> {
+        /// liblzma's decoder.
+        decoder: liblzma::read::XzDecoder<Tapped<R>>,
+        /// What is still to be decoded.
+        left: u64,
+    }
+
+    impl<R: Read> Read for Ended<R> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let room =
+                usize::try_from(self.left).map_or(buffer.len(), |left| left.min(buffer.len()));
+            let read = self.decoder.read(&mut buffer[..room])?;
+            self.left -= read as u64;
+            Ok(read)
+        }
+    }
+
+    impl<R: Read> Library for Ended<R> {
+        fn input_failed(&self) -> bool {
+            self.decoder.get_ref().failed
+        }
+
+        fn want(&self, error: &io::Error) -> Option<Want> {
+            lzma_want(error)
+        }
+    }
+
+    /// `filter` laid on `chain`, or why liblzma refuses its properties;
+    /// the tests' reference lays its chains by it too.
+    pub(crate) fn laid(
+        chain: &mut liblzma::stream::Filters,
+        filter: Filter,
+    ) -> Result<(), liblzma::stream::Error> {
+        match filter {
+            Filter::Delta(distance) => chain.delta_properties(&[distance]).map(|_| ()),
+            Filter::Branch {
+                architecture,
+                start,
+            } => {
+                let start = start.to_le_bytes();
+                // A start of 0 is stated by no properties at all.
+                let properties: &[u8] = if start == [0; 4] { &[] } else { &start };
+                match architecture {
+                    Architecture::X86 => chain.x86_properties(properties),
+                    Architecture::PowerPc => chain.powerpc_properties(properties),
+                    Architecture::Ia64 => chain.ia64_properties(properties),
+                    Architecture::Arm => chain.arm_properties(properties),
+                    Architecture::ArmThumb => chain.arm_thumb_properties(properties),
+                    Architecture::Arm64 => chain.arm64_properties(properties),
+                    Architecture::Sparc => chain.sparc_properties(properties),
+                    Architecture::RiscV => chain.riscv_properties(properties),
+                }
+                .map(|_| ())
+            }
+        }
+    }
+
+    /// A raw chain, by liblzma's raw decoder: its dictionary, cut to the
+    /// size the coder decodes to, held to `bounds`' memory before liblzma
+    /// is asked for any -- its raw decoder takes no limit of its own --,
+    /// then its filters and its coder laid as liblzma's chain, each
+    /// property liblzma refuses a stream it refuses.
+    impl Begin for Raw {
+        fn encoding(&self) -> Encoding {
+            match self.coder {
+                Coder::Lzma(_) => Encoding::RawLzma,
+                Coder::Lzma2(_) => Encoding::RawLzma2,
+            }
+        }
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "liblzma's raw decoder through its reader, the decoder's alone \
+                      (C-TECHNOLOGIES-1, D-20261231-1857-2): the owner table grants this file"
+        )]
+        fn begin<'a, R: Read + 'a>(
+            self,
+            input: Tapped<R>,
+            bounds: Bounds,
+        ) -> Result<Box<dyn Library + 'a>, Error> {
+            let encoding = self.encoding();
+            let refused =
+                |error: liblzma::stream::Error| lzma_refusal(encoding, bounds, error.into());
+            let (coder, dictionary) = self
+                .cut()
+                .ok_or_else(|| refused(liblzma::stream::Error::Options))?;
+            if dictionary > bounds.memory_bytes {
+                return Err(Error::Memory {
+                    encoding,
+                    limit: bounds.memory_bytes,
+                });
+            }
+            let mut chain = liblzma::stream::Filters::new();
+            for filter in self.filters.into_iter().flatten() {
+                laid(&mut chain, filter).map_err(refused)?;
+            }
+            match coder {
+                Coder::Lzma(properties) => chain.lzma1_properties(&properties),
+                Coder::Lzma2(properties) => chain.lzma2_properties(&[properties]),
+            }
+            .map_err(refused)?;
+            let stream = liblzma::stream::Stream::new_raw_decoder(&chain).map_err(refused)?;
+            let decoder = liblzma::read::XzDecoder::new_stream(input, stream);
+            Ok(match (coder, self.size) {
+                (Coder::Lzma(_), Some(left)) => Box::new(Ended { decoder, left }),
+                _ => Box::new(decoder),
+            })
         }
     }
 }

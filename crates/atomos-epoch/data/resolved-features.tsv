@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	79cb746f4a074a9b
+inputs	6a1ff81312cdb6cd
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -30,7 +30,7 @@ workspace	atomos-archive-encoder 0.1.0	brotli,bzip2,deflate,xz,zstd
 workspace	atomos-archive-manager 0.1.0	-
 workspace	atomos-archive-manager-model 0.1.0	-
 workspace	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
-workspace	atomos-archive-read 0.1.0	-
+workspace	atomos-archive-read 0.1.0	bzip2
 workspace	atomos-archive-reader 0.1.0	-
 workspace	atomos-arguments 0.1.0	-
 workspace	atomos-attestation 0.1.0	-
@@ -745,7 +745,7 @@ workspace-tests	atomos-archive-encoder 0.1.0	brotli,bzip2,deflate,xz,zstd
 workspace-tests	atomos-archive-manager 0.1.0	-
 workspace-tests	atomos-archive-manager-model 0.1.0	-
 workspace-tests	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
-workspace-tests	atomos-archive-read 0.1.0	-
+workspace-tests	atomos-archive-read 0.1.0	bzip2
 workspace-tests	atomos-archive-reader 0.1.0	-
 workspace-tests	atomos-arguments 0.1.0	-
 workspace-tests	atomos-attestation 0.1.0	-
@@ -1464,7 +1464,7 @@ release	atomos-archive-encoder 0.1.0	brotli,bzip2,deflate,xz,zstd
 release	atomos-archive-manager 0.1.0	-
 release	atomos-archive-manager-model 0.1.0	-
 release	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
-release	atomos-archive-read 0.1.0	-
+release	atomos-archive-read 0.1.0	bzip2
 release	atomos-archive-reader 0.1.0	-
 release	atomos-arguments 0.1.0	-
 release	atomos-attestation 0.1.0	-
