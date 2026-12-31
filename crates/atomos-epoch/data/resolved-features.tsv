@@ -8,14 +8,13 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	b70f1d6a68093452
+inputs	dade4e33e03163e0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
 workspace	anstyle 1.0.14	default,std
 workspace	anyhow 1.0.104	default,std
 workspace	ar_archive_writer 0.5.5	-
-workspace	arrayvec 0.7.9	-
 workspace	atomic_refcell 0.1.14	default
 workspace	atomos-access 0.1.0	-
 workspace	atomos-accounts 0.1.0	-
@@ -54,6 +53,7 @@ workspace	atomos-cbor 0.1.0	-
 workspace	atomos-ccitt 0.1.0	-
 workspace	atomos-checksum 0.1.0	-
 workspace	atomos-ci 0.1.0	-
+workspace	atomos-claims 0.1.0	-
 workspace	atomos-cli 0.1.0	-
 workspace	atomos-clipboard-history 0.1.0	-
 workspace	atomos-clocks 0.1.0	-
@@ -98,13 +98,16 @@ workspace	atomos-dns 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
+workspace	atomos-document-store 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
 workspace	atomos-dyndns-interface 0.1.0	-
+workspace	atomos-ecmascript-pattern 0.1.0	-
 workspace	atomos-ecosystem 0.1.0	-
 workspace	atomos-elf 0.1.0	-
 workspace	atomos-encoding 0.1.0	-
 workspace	atomos-engine 0.1.0	-
 workspace	atomos-epoch 0.1.0	-
+workspace	atomos-erasure 0.1.0	-
 workspace	atomos-error 0.1.0	-
 workspace	atomos-escl 0.1.0	-
 workspace	atomos-escl-simulator 0.1.0	-
@@ -124,6 +127,7 @@ workspace	atomos-forecasts 0.1.0	-
 workspace	atomos-forecasts-interface 0.1.0	-
 workspace	atomos-foreign 0.1.0	-
 workspace	atomos-frametrace 0.1.0	-
+workspace	atomos-geometry 0.1.0	-
 workspace	atomos-gettext 0.1.0	-
 workspace	atomos-giac 0.1.0	-
 workspace	atomos-grafana 0.1.0	-
@@ -146,6 +150,7 @@ workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
 workspace	atomos-ingress-definition 0.1.0	-
 workspace	atomos-init 0.1.0	-
+workspace	atomos-init-interface 0.1.0	-
 workspace	atomos-installer 0.1.0	-
 workspace	atomos-instance-channel 0.1.0	-
 workspace	atomos-instance-listener 0.1.0	-
@@ -203,6 +208,7 @@ workspace	atomos-notifications 0.1.0	-
 workspace	atomos-ntp 0.1.0	-
 workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
+workspace	atomos-openapi 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
 workspace	atomos-operations 0.1.0	-
@@ -213,6 +219,7 @@ workspace	atomos-paint 0.1.0	-
 workspace	atomos-palette 0.1.0	-
 workspace	atomos-pam 0.1.0	-
 workspace	atomos-password-policy 0.1.0	-
+workspace	atomos-patterns 0.1.0	-
 workspace	atomos-pdf-font 0.1.0	-
 workspace	atomos-pdf-image 0.1.0	-
 workspace	atomos-pdf-interpret 0.1.0	-
@@ -225,6 +232,7 @@ workspace	atomos-pgwire 0.1.0	-
 workspace	atomos-picture 0.1.0	-
 workspace	atomos-picture-loader 0.1.0	-
 workspace	atomos-pipewire 0.1.0	-
+workspace	atomos-pki 0.1.0	-
 workspace	atomos-places 0.1.0	-
 workspace	atomos-png 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
@@ -257,6 +265,7 @@ workspace	atomos-reflect 0.1.0	-
 workspace	atomos-register 0.1.0	-
 workspace	atomos-release-index 0.1.0	-
 workspace	atomos-removal 0.1.0	-
+workspace	atomos-renderer 0.1.0	-
 workspace	atomos-replication 0.1.0	-
 workspace	atomos-report-oracles 0.1.0	-
 workspace	atomos-resample 0.1.0	-
@@ -296,6 +305,7 @@ workspace	atomos-sound-recorder-model 0.1.0	-
 workspace	atomos-statement 0.1.0	-
 workspace	atomos-statistics 0.1.0	-
 workspace	atomos-status 0.1.0	-
+workspace	atomos-svg 0.1.0	-
 workspace	atomos-synthetic 0.1.0	-
 workspace	atomos-syscall 0.1.0	-
 workspace	atomos-syscall-process 0.1.0	-
@@ -310,6 +320,7 @@ workspace	atomos-systemd-client 0.1.0	-
 workspace	atomos-template 0.1.0	-
 workspace	atomos-terminal-input 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
+workspace	atomos-test-handed 0.1.0	-
 workspace	atomos-test-harness 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
 workspace	atomos-test-setup 0.1.0	-
@@ -338,12 +349,13 @@ workspace	atomos-update 0.1.0	-
 workspace	atomos-update-interface 0.1.0	-
 workspace	atomos-uri 0.1.0	-
 workspace	atomos-usb 0.1.0	-
-workspace	atomos-varlink 0.1.0	-
+workspace	atomos-varlink 0.1.0	event-loop,serving
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
 workspace	atomos-view 0.1.0	-
 workspace	atomos-wake 0.1.0	-
 workspace	atomos-wake-interface 0.1.0	-
+workspace	atomos-watch 0.1.0	-
 workspace	atomos-wayland 0.1.0	-
 workspace	atomos-wayland-protocols 0.1.0	client,default,server
 workspace	atomos-wayland-scanner 0.1.0	-
@@ -364,7 +376,7 @@ workspace	bitflags 2.13.2	std
 workspace	block-buffer 0.12.1	-
 workspace	brotli 9.1.6	-
 workspace	brotli-decompressor 6.4.2	-
-workspace	bytemuck 1.25.2	bytemuck_derive,derive,extern_crate_alloc,min_const_generics
+workspace	bytemuck 1.25.2	bytemuck_derive,derive,min_const_generics
 workspace	bytemuck_derive 1.12.1	-
 workspace	byteorder 1.5.1	default,std
 workspace	byteorder-lite 0.1.0	default,std
@@ -382,7 +394,6 @@ workspace	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 workspace	clap_complete 4.6.11	default
 workspace	clap_derive 4.6.7	default
 workspace	clap_lex 1.1.1	-
-workspace	color 0.3.3	bytemuck,std
 workspace	const-oid 0.10.3	-
 workspace	core_detect 1.0.0	default
 workspace	cpufeatures 0.3.1	-
@@ -413,13 +424,9 @@ workspace	elasticlunr-rs 3.1.0	-
 workspace	enumflags2 0.7.12	-
 workspace	enumflags2_derive 0.7.12	-
 workspace	equivalent 1.0.3	-
-workspace	etagere 0.3.1	-
-workspace	euclid 0.22.14	-
 workspace	fastrand 2.5.0	-
 workspace	fastrand 2.5.0	alloc,default,std
 workspace	fdeflate 0.3.7	-
-workspace	fearless_simd 1.4.0	std
-workspace	fearless_simd_macros 0.1.0	-
 workspace	field-offset 0.3.8	-
 workspace	find-msvc-tools 0.1.13	-
 workspace	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
@@ -468,10 +475,8 @@ workspace	gstreamer-video-sys 0.25.4	v1_16,v1_18,v1_20,v1_22,v1_24,v1_26
 workspace	gtk4 0.11.5	gio_v2_80,gnome_46,gnome_47,gnome_48,v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 workspace	gtk4-macros 0.11.5	default
 workspace	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
-workspace	guillotiere 0.7.0	-
 workspace	handlebars 6.4.4	default
 workspace	hashbrown 0.17.2	-
-workspace	hashbrown 0.17.2	default-hasher
 workspace	heck 0.5.0	-
 workspace	hex 0.4.3	alloc,default,std
 workspace	hostname-validator 1.1.1	-
@@ -479,10 +484,14 @@ workspace	html5ever 0.39.0	-
 workspace	http 1.5.0	std
 workspace	hybrid-array 0.4.15	-
 workspace	icu_collections 2.4.0	-
-workspace	icu_locale_core 2.4.0	zerovec
+workspace	icu_locale_core 2.4.0	alloc,zerovec
+workspace	icu_locale_fallback 2.4.0	compiled_data
+workspace	icu_locale_fallback_data 2.4.0	-
 workspace	icu_properties 2.4.0	compiled_data
 workspace	icu_properties_data 2.4.0	-
-workspace	icu_provider 2.4.0	baked
+workspace	icu_provider 2.4.0	alloc,baked
+workspace	icu_segmenter 2.4.0	compiled_data,unstable
+workspace	icu_segmenter_data 2.4.0	-
 workspace	ident_case 1.0.1	-
 workspace	image-webp 0.2.5	-
 workspace	indexmap 2.15.0	default,std
@@ -496,7 +505,6 @@ workspace	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 workspace	jiff-core 1.1.1	alloc,std
 workspace	jobserver 0.1.35	-
 workspace	kstring 2.0.5	default,std,unsafe
-workspace	kurbo 0.13.2	std
 workspace	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace	libc 0.2.192	default,std
@@ -504,9 +512,8 @@ workspace	liblzma 0.4.8	bindgen,default
 workspace	liblzma-sys 0.4.9	bindgen
 workspace	libudev-sys 0.1.4	-
 workspace	libz-sys 1.1.33	-
-workspace	linebender_resource_handle 0.1.1	std
 workspace	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
-workspace	litemap 0.8.3	-
+workspace	litemap 0.8.3	alloc
 workspace	lock_api 0.4.14	atomic_usize,default
 workspace	log 0.4.34	alloc,std
 workspace	markup5ever 0.39.0	-
@@ -542,7 +549,6 @@ workspace	pango-sys 0.22.11	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
 workspace	parking_lot 0.12.5	default
 workspace	parking_lot_core 0.9.12	-
 workspace	pastey 0.2.3	-
-workspace	peniko 0.6.1	bytemuck,std
 workspace	pest 2.9.7	default,memchr,std
 workspace	pest_derive 2.9.7	default,std
 workspace	pest_generator 2.9.7	std
@@ -558,8 +564,7 @@ workspace	picky-asn1-x509 0.15.6	-
 workspace	pin-project-lite 0.2.19	-
 workspace	pkg-config 0.3.34	-
 workspace	png 0.18.1	-
-workspace	polycool 0.4.0	std
-workspace	potential_utf 0.1.6	zerovec
+workspace	potential_utf 0.1.6	alloc,writeable,zerovec
 workspace	precomputed-hash 0.1.1	-
 workspace	prettyplease 0.3.0	-
 workspace	proc-macro-crate 3.5.0	-
@@ -617,7 +622,7 @@ workspace	tempfile 3.27.0	default,getrandom
 workspace	tendril 0.5.1	-
 workspace	thiserror 2.0.21	default,std
 workspace	thiserror-impl 2.0.21	-
-workspace	tinystr 0.8.5	zerovec
+workspace	tinystr 0.8.5	alloc,zerovec
 workspace	tinyvec 1.13.3	alloc,default
 workspace	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
 workspace	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
@@ -644,8 +649,6 @@ workspace	unicode-normalization 0.1.26	std
 workspace	utf8_iter 1.1.0	-
 workspace	utf_types 1.0.0	-
 workspace	vcpkg 0.2.15	-
-workspace	vello_common 0.5.0	std
-workspace	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace	version-compare 0.2.2	-
 workspace	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
@@ -656,7 +659,7 @@ workspace	wayland-sys 0.31.11	-
 workspace	web_atoms 0.2.6	-
 workspace	winnow 1.0.5	-
 workspace	winnow 1.0.5	alloc,ascii,binary,default,parser,std
-workspace	writeable 0.6.4	-
+workspace	writeable 0.6.4	alloc
 workspace	xcursor 0.3.12	-
 workspace	xkbcommon 0.9.0	-
 workspace	xkeysym 0.2.1	-
@@ -668,8 +671,8 @@ workspace	zerofrom 0.1.8	alloc,derive
 workspace	zerofrom-derive 0.1.8	-
 workspace	zeroize 1.9.2	alloc,default,zeroize_derive
 workspace	zeroize_derive 1.5.0	-
-workspace	zerotrie 0.2.5	yoke,zerofrom
-workspace	zerovec 0.11.9	derive,yoke
+workspace	zerotrie 0.2.5	alloc,yoke,zerofrom
+workspace	zerovec 0.11.9	alloc,derive,yoke
 workspace	zerovec-derive 0.11.7	-
 workspace	zmij 1.0.23	-
 workspace	zstd 0.14.5	pkg-config
@@ -683,7 +686,6 @@ workspace-tests	alloc-no-stdlib 3.0.0	-
 workspace-tests	anstyle 1.0.14	default,std
 workspace-tests	anyhow 1.0.104	default,std
 workspace-tests	ar_archive_writer 0.5.5	-
-workspace-tests	arrayvec 0.7.9	-
 workspace-tests	atomic_refcell 0.1.14	default
 workspace-tests	atomos-access 0.1.0	-
 workspace-tests	atomos-accounts 0.1.0	-
@@ -722,6 +724,7 @@ workspace-tests	atomos-cbor 0.1.0	-
 workspace-tests	atomos-ccitt 0.1.0	-
 workspace-tests	atomos-checksum 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
+workspace-tests	atomos-claims 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
 workspace-tests	atomos-clipboard-history 0.1.0	-
 workspace-tests	atomos-clocks 0.1.0	-
@@ -743,8 +746,8 @@ workspace-tests	atomos-connection-table 0.1.0	-
 workspace-tests	atomos-console 0.1.0	-
 workspace-tests	atomos-console-host 0.1.0	-
 workspace-tests	atomos-console-model 0.1.0	-
-workspace-tests	atomos-cryptography 0.1.0	audit,tpm
-workspace-tests	atomos-cryptography 0.1.0	tpm
+workspace-tests	atomos-cryptography 0.1.0	audit,probe,tpm
+workspace-tests	atomos-cryptography 0.1.0	probe,tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
 workspace-tests	atomos-cyclonedx-form 0.1.0	-
 workspace-tests	atomos-database-terms 0.1.0	-
@@ -766,13 +769,16 @@ workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
+workspace-tests	atomos-document-store 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
 workspace-tests	atomos-dyndns-interface 0.1.0	-
+workspace-tests	atomos-ecmascript-pattern 0.1.0	-
 workspace-tests	atomos-ecosystem 0.1.0	-
 workspace-tests	atomos-elf 0.1.0	-
 workspace-tests	atomos-encoding 0.1.0	-
-workspace-tests	atomos-engine 0.1.0	-
+workspace-tests	atomos-engine 0.1.0	bzip2
 workspace-tests	atomos-epoch 0.1.0	-
+workspace-tests	atomos-erasure 0.1.0	-
 workspace-tests	atomos-error 0.1.0	-
 workspace-tests	atomos-escl 0.1.0	-
 workspace-tests	atomos-escl-simulator 0.1.0	-
@@ -792,6 +798,7 @@ workspace-tests	atomos-forecasts 0.1.0	-
 workspace-tests	atomos-forecasts-interface 0.1.0	-
 workspace-tests	atomos-foreign 0.1.0	-
 workspace-tests	atomos-frametrace 0.1.0	-
+workspace-tests	atomos-geometry 0.1.0	-
 workspace-tests	atomos-gettext 0.1.0	-
 workspace-tests	atomos-giac 0.1.0	-
 workspace-tests	atomos-grafana 0.1.0	-
@@ -814,6 +821,7 @@ workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-ingress-definition 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
+workspace-tests	atomos-init-interface 0.1.0	-
 workspace-tests	atomos-installer 0.1.0	-
 workspace-tests	atomos-instance-channel 0.1.0	-
 workspace-tests	atomos-instance-listener 0.1.0	-
@@ -871,6 +879,7 @@ workspace-tests	atomos-notifications 0.1.0	-
 workspace-tests	atomos-ntp 0.1.0	-
 workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
+workspace-tests	atomos-openapi 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
 workspace-tests	atomos-operations 0.1.0	-
@@ -881,6 +890,7 @@ workspace-tests	atomos-paint 0.1.0	-
 workspace-tests	atomos-palette 0.1.0	-
 workspace-tests	atomos-pam 0.1.0	-
 workspace-tests	atomos-password-policy 0.1.0	-
+workspace-tests	atomos-patterns 0.1.0	-
 workspace-tests	atomos-pdf-font 0.1.0	-
 workspace-tests	atomos-pdf-image 0.1.0	-
 workspace-tests	atomos-pdf-interpret 0.1.0	-
@@ -893,6 +903,7 @@ workspace-tests	atomos-pgwire 0.1.0	-
 workspace-tests	atomos-picture 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
 workspace-tests	atomos-pipewire 0.1.0	-
+workspace-tests	atomos-pki 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
@@ -925,6 +936,7 @@ workspace-tests	atomos-reflect 0.1.0	-
 workspace-tests	atomos-register 0.1.0	-
 workspace-tests	atomos-release-index 0.1.0	-
 workspace-tests	atomos-removal 0.1.0	-
+workspace-tests	atomos-renderer 0.1.0	-
 workspace-tests	atomos-replication 0.1.0	-
 workspace-tests	atomos-report-oracles 0.1.0	-
 workspace-tests	atomos-resample 0.1.0	-
@@ -964,6 +976,7 @@ workspace-tests	atomos-sound-recorder-model 0.1.0	-
 workspace-tests	atomos-statement 0.1.0	-
 workspace-tests	atomos-statistics 0.1.0	-
 workspace-tests	atomos-status 0.1.0	-
+workspace-tests	atomos-svg 0.1.0	-
 workspace-tests	atomos-synthetic 0.1.0	-
 workspace-tests	atomos-syscall 0.1.0	-
 workspace-tests	atomos-syscall-process 0.1.0	fault-injection
@@ -978,6 +991,7 @@ workspace-tests	atomos-systemd-client 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
 workspace-tests	atomos-terminal-input 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
+workspace-tests	atomos-test-handed 0.1.0	-
 workspace-tests	atomos-test-harness 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
 workspace-tests	atomos-test-setup 0.1.0	-
@@ -1006,12 +1020,13 @@ workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-update-interface 0.1.0	-
 workspace-tests	atomos-uri 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
-workspace-tests	atomos-varlink 0.1.0	-
+workspace-tests	atomos-varlink 0.1.0	event-loop,serving
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
 workspace-tests	atomos-view 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
 workspace-tests	atomos-wake-interface 0.1.0	-
+workspace-tests	atomos-watch 0.1.0	-
 workspace-tests	atomos-wayland 0.1.0	harness
 workspace-tests	atomos-wayland-protocols 0.1.0	client,default,server
 workspace-tests	atomos-wayland-scanner 0.1.0	-
@@ -1045,9 +1060,6 @@ workspace-tests	cc 1.4.7	parallel
 workspace-tests	cfg-expr 0.20.11	default,target-lexicon,targets
 workspace-tests	cfg-if 1.0.5	-
 workspace-tests	chacha20 0.10.2	rng
-workspace-tests	ciborium 0.2.2	default,std
-workspace-tests	ciborium-io 0.2.2	alloc,std
-workspace-tests	ciborium-ll 0.2.2	-
 workspace-tests	clap 4.6.7	derive,error-context,help,std,suggestions,usage
 workspace-tests	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 workspace-tests	clap_complete 4.6.11	default
@@ -1055,7 +1067,6 @@ workspace-tests	clap_derive 4.6.7	default
 workspace-tests	clap_lex 1.1.1	-
 workspace-tests	clubcard 0.3.4	-
 workspace-tests	clubcard-crlite 0.6.2	-
-workspace-tests	color 0.3.3	bytemuck,std
 workspace-tests	const-oid 0.10.3	-
 workspace-tests	core_detect 1.0.0	default
 workspace-tests	cpufeatures 0.3.1	-
@@ -1086,12 +1097,8 @@ workspace-tests	elasticlunr-rs 3.1.0	-
 workspace-tests	enumflags2 0.7.12	-
 workspace-tests	enumflags2_derive 0.7.12	-
 workspace-tests	equivalent 1.0.3	-
-workspace-tests	etagere 0.3.1	-
-workspace-tests	euclid 0.22.14	-
 workspace-tests	fastrand 2.5.0	alloc,default,std
 workspace-tests	fdeflate 0.3.7	-
-workspace-tests	fearless_simd 1.4.0	std
-workspace-tests	fearless_simd_macros 0.1.0	-
 workspace-tests	field-offset 0.3.8	-
 workspace-tests	find-msvc-tools 0.1.13	-
 workspace-tests	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
@@ -1140,11 +1147,9 @@ workspace-tests	gstreamer-video-sys 0.25.4	v1_16,v1_18,v1_20,v1_22,v1_24,v1_26
 workspace-tests	gtk4 0.11.5	gio_v2_80,gnome_46,gnome_47,gnome_48,v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 workspace-tests	gtk4-macros 0.11.5	default
 workspace-tests	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
-workspace-tests	guillotiere 0.7.0	-
-workspace-tests	half 2.7.1	-
 workspace-tests	handlebars 6.4.4	default
 workspace-tests	harfrust 0.16.2	default,std
-workspace-tests	hashbrown 0.17.2	default-hasher
+workspace-tests	hashbrown 0.17.2	-
 workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
 workspace-tests	hostname-validator 1.1.1	-
@@ -1153,10 +1158,14 @@ workspace-tests	http 1.5.0	std
 workspace-tests	httparse 1.10.1	default,std
 workspace-tests	hybrid-array 0.4.15	-
 workspace-tests	icu_collections 2.4.0	-
-workspace-tests	icu_locale_core 2.4.0	zerovec
+workspace-tests	icu_locale_core 2.4.0	alloc,zerovec
+workspace-tests	icu_locale_fallback 2.4.0	compiled_data
+workspace-tests	icu_locale_fallback_data 2.4.0	-
 workspace-tests	icu_properties 2.4.0	compiled_data
 workspace-tests	icu_properties_data 2.4.0	-
-workspace-tests	icu_provider 2.4.0	baked
+workspace-tests	icu_provider 2.4.0	alloc,baked
+workspace-tests	icu_segmenter 2.4.0	compiled_data,unstable
+workspace-tests	icu_segmenter_data 2.4.0	-
 workspace-tests	ident_case 1.0.1	-
 workspace-tests	image-webp 0.2.5	-
 workspace-tests	indexmap 2.15.0	default,std
@@ -1171,7 +1180,6 @@ workspace-tests	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 workspace-tests	jiff-core 1.1.1	alloc,std
 workspace-tests	jobserver 0.1.35	-
 workspace-tests	kstring 2.0.5	default,std,unsafe
-workspace-tests	kurbo 0.13.2	std
 workspace-tests	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace-tests	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace-tests	libc 0.2.192	default,std
@@ -1179,9 +1187,8 @@ workspace-tests	liblzma 0.4.8	bindgen,default
 workspace-tests	liblzma-sys 0.4.9	bindgen
 workspace-tests	libudev-sys 0.1.4	-
 workspace-tests	libz-sys 1.1.33	-
-workspace-tests	linebender_resource_handle 0.1.1	std
 workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,io_uring,ioctl,landlock,net,netlink,no_std,prctl,ptrace,std,xdp
-workspace-tests	litemap 0.8.3	-
+workspace-tests	litemap 0.8.3	alloc
 workspace-tests	lock_api 0.4.14	atomic_usize,default
 workspace-tests	log 0.4.34	alloc,std
 workspace-tests	markup5ever 0.39.0	-
@@ -1217,7 +1224,6 @@ workspace-tests	pango-sys 0.22.11	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
 workspace-tests	parking_lot 0.12.5	default
 workspace-tests	parking_lot_core 0.9.12	-
 workspace-tests	pastey 0.2.3	-
-workspace-tests	peniko 0.6.1	bytemuck,std
 workspace-tests	pest 2.9.7	default,memchr,std
 workspace-tests	pest_derive 2.9.7	default,std
 workspace-tests	pest_generator 2.9.7	std
@@ -1233,8 +1239,7 @@ workspace-tests	picky-asn1-x509 0.15.6	-
 workspace-tests	pin-project-lite 0.2.19	-
 workspace-tests	pkg-config 0.3.34	-
 workspace-tests	png 0.18.1	-
-workspace-tests	polycool 0.4.0	std
-workspace-tests	potential_utf 0.1.6	zerovec
+workspace-tests	potential_utf 0.1.6	alloc,writeable,zerovec
 workspace-tests	precomputed-hash 0.1.1	-
 workspace-tests	prettyplease 0.3.0	-
 workspace-tests	proc-macro-crate 3.5.0	-
@@ -1258,7 +1263,7 @@ workspace-tests	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool
 workspace-tests	rustix 1.1.7	alloc,default,event,fs,net,process,std
 workspace-tests	rustversion 1.0.23	-
 workspace-tests	scopeguard 1.2.0	-
-workspace-tests	serde 1.0.228	alloc,default,derive,serde_derive,std
+workspace-tests	serde 1.0.228	default,derive,serde_derive,std
 workspace-tests	serde_bytes 0.11.19	default,std
 workspace-tests	serde_core 1.0.228	alloc,result,std
 workspace-tests	serde_derive 1.0.228	default
@@ -1293,7 +1298,7 @@ workspace-tests	tempfile 3.27.0	default,getrandom
 workspace-tests	tendril 0.5.1	-
 workspace-tests	thiserror 2.0.21	default,std
 workspace-tests	thiserror-impl 2.0.21	-
-workspace-tests	tinystr 0.8.5	zerovec
+workspace-tests	tinystr 0.8.5	alloc,zerovec
 workspace-tests	tinyvec 1.13.3	alloc,default
 workspace-tests	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
 workspace-tests	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
@@ -1320,8 +1325,6 @@ workspace-tests	unicode-normalization 0.1.26	std
 workspace-tests	utf8_iter 1.1.0	-
 workspace-tests	utf_types 1.0.0	-
 workspace-tests	vcpkg 0.2.15	-
-workspace-tests	vello_common 0.5.0	std
-workspace-tests	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace-tests	version-compare 0.2.2	-
 workspace-tests	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace-tests	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
@@ -1332,20 +1335,20 @@ workspace-tests	wayland-sys 0.31.11	-
 workspace-tests	web_atoms 0.2.6	-
 workspace-tests	winnow 1.0.5	-
 workspace-tests	winnow 1.0.5	alloc,ascii,binary,default,parser,std
-workspace-tests	writeable 0.6.4	-
+workspace-tests	writeable 0.6.4	alloc
 workspace-tests	xcursor 0.3.12	-
 workspace-tests	xkbcommon 0.9.0	-
 workspace-tests	xkeysym 0.2.1	-
 workspace-tests	yoke 0.8.4	alloc,default,derive,zerofrom
 workspace-tests	yoke-derive 0.8.4	-
-workspace-tests	zerocopy 0.8.66	derive,simd,zerocopy-derive
+workspace-tests	zerocopy 0.8.66	derive,zerocopy-derive
 workspace-tests	zerocopy-derive 0.8.66	-
 workspace-tests	zerofrom 0.1.8	alloc,derive
 workspace-tests	zerofrom-derive 0.1.8	-
 workspace-tests	zeroize 1.9.2	alloc,default,zeroize_derive
 workspace-tests	zeroize_derive 1.5.0	-
-workspace-tests	zerotrie 0.2.5	yoke,zerofrom
-workspace-tests	zerovec 0.11.9	derive,yoke
+workspace-tests	zerotrie 0.2.5	alloc,yoke,zerofrom
+workspace-tests	zerovec 0.11.9	alloc,derive,yoke
 workspace-tests	zerovec-derive 0.11.7	-
 workspace-tests	zmij 1.0.23	-
 workspace-tests	zstd 0.14.5	pkg-config
@@ -1359,7 +1362,6 @@ release	alloc-no-stdlib 3.0.0	-
 release	anstyle 1.0.14	default,std
 release	anyhow 1.0.104	default,std
 release	ar_archive_writer 0.5.5	-
-release	arrayvec 0.7.9	-
 release	atomic_refcell 0.1.14	default
 release	atomos-accounts 0.1.0	-
 release	atomos-activation 0.1.0	-
@@ -1440,6 +1442,7 @@ release	atomos-files-model 0.1.0	-
 release	atomos-files-thumbnailer 0.1.0	-
 release	atomos-foreign 0.1.0	-
 release	atomos-frametrace 0.1.0	-
+release	atomos-geometry 0.1.0	-
 release	atomos-gettext 0.1.0	-
 release	atomos-grafana 0.1.0	-
 release	atomos-graph 0.1.0	-
@@ -1456,6 +1459,7 @@ release	atomos-image-names 0.1.0	-
 release	atomos-ingress 0.1.0	-
 release	atomos-ingress-definition 0.1.0	-
 release	atomos-init 0.1.0	-
+release	atomos-init-interface 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
 release	atomos-ip-address 0.1.0	-
@@ -1511,6 +1515,7 @@ release	atomos-pdf-syntax 0.1.0	-
 release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
+release	atomos-pki 0.1.0	-
 release	atomos-places 0.1.0	-
 release	atomos-png 0.1.0	-
 release	atomos-pools 0.1.0	-
@@ -1573,6 +1578,7 @@ release	atomos-system-settings-model 0.1.0	-
 release	atomos-systemd-client 0.1.0	-
 release	atomos-template 0.1.0	-
 release	atomos-terminal-text 0.1.0	-
+release	atomos-test-handed 0.1.0	-
 release	atomos-test-image 0.1.0	-
 release	atomos-test-setup 0.1.0	-
 release	atomos-test-world 0.1.0	-
@@ -1597,7 +1603,7 @@ release	atomos-update 0.1.0	-
 release	atomos-update-interface 0.1.0	-
 release	atomos-uri 0.1.0	-
 release	atomos-usb 0.1.0	-
-release	atomos-varlink 0.1.0	-
+release	atomos-varlink 0.1.0	event-loop,serving
 release	atomos-vault 0.1.0	-
 release	atomos-version 0.1.0	-
 release	atomos-wake 0.1.0	-
@@ -1720,7 +1726,6 @@ release	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 release	jiff-core 1.1.1	alloc,std
 release	jobserver 0.1.35	-
 release	kstring 2.0.5	default,std,unsafe
-release	kurbo 0.13.2	std
 release	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 release	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 release	libc 0.2.192	default,std
@@ -1778,7 +1783,6 @@ release	picky-asn1-x509 0.15.6	-
 release	pin-project-lite 0.2.19	-
 release	pkg-config 0.3.34	-
 release	png 0.18.1	-
-release	polycool 0.4.0	std
 release	precomputed-hash 0.1.1	-
 release	prettyplease 0.3.0	-
 release	proc-macro-crate 3.5.0	-
@@ -1937,6 +1941,7 @@ atomos-cli	atomos-image 0.1.0	-
 atomos-cli	atomos-image-names 0.1.0	-
 atomos-cli	atomos-ingress-definition 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
+atomos-cli	atomos-init-interface 0.1.0	-
 atomos-cli	atomos-installer 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-ip-address 0.1.0	-
@@ -1971,6 +1976,7 @@ atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-packet 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
+atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
@@ -2006,6 +2012,7 @@ atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
+atomos-cli	atomos-test-handed 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
@@ -2024,7 +2031,7 @@ atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-update-interface 0.1.0	-
 atomos-cli	atomos-uri 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
-atomos-cli	atomos-varlink 0.1.0	-
+atomos-cli	atomos-varlink 0.1.0	event-loop,serving
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
 atomos-cli	atomos-wake-interface 0.1.0	-
@@ -2193,6 +2200,7 @@ atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-image-names 0.1.0	-
 atomos-manual-build	atomos-ingress-definition 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
+atomos-manual-build	atomos-init-interface 0.1.0	-
 atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-ip-address 0.1.0	-
@@ -2234,6 +2242,7 @@ atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
+atomos-manual-build	atomos-pki 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
@@ -2274,6 +2283,7 @@ atomos-manual-build	atomos-sysroot 0.1.0	-
 atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
+atomos-manual-build	atomos-test-handed 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
@@ -2292,7 +2302,7 @@ atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-update-interface 0.1.0	-
 atomos-manual-build	atomos-uri 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
-atomos-manual-build	atomos-varlink 0.1.0	-
+atomos-manual-build	atomos-varlink 0.1.0	event-loop,serving
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
 atomos-manual-build	atomos-wake-interface 0.1.0	-
