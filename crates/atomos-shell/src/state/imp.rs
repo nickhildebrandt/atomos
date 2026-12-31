@@ -45,8 +45,8 @@ pub struct State {
     #[property(get)]
     pub(super) searching: Cell<bool>,
     /// Whether the overview shows its workspace strip: for more than two
-    /// workspaces ([`atomos_shell_model::workspaces::strip_shown`]), and
-    /// no search.
+    /// workspaces ([`atomos_shell_model::workspaces::strip_shown`]) or a
+    /// window dragged in it, and no search.
     #[property(get)]
     pub(super) strip_shown: Cell<bool>,
     /// The dock's items.
@@ -64,6 +64,10 @@ pub struct State {
     /// The workspaces.
     #[property(get)]
     pub(super) workspaces: gio::ListStore,
+    /// Where the desktop is along the workspaces, as the compositor says
+    /// at every frame it moves: the active one's index at rest.
+    #[property(get)]
+    pub(super) workspace_position: Cell<f64>,
     /// What the providers give the shell (decision 0262).
     #[property(get)]
     pub(super) provided: Provided,
@@ -114,6 +118,7 @@ impl Default for State {
             captions: gio::ListStore::new::<CaptionItem>(),
             results: gio::ListStore::new::<AppItem>(),
             workspaces: gio::ListStore::new::<WorkspaceItem>(),
+            workspace_position: Cell::new(0.0),
             provided: Provided::new(),
             quick_settings: QuickSettings::new(),
             close_dialog_shown: Cell::new(false),

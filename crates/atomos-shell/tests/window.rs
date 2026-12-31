@@ -177,6 +177,16 @@ pub(crate) fn window(window: u32, app_id: &str, title: &str, workspace: u32) -> 
     }
 }
 
+/// The overview event of `shown` -- 2 shown with a window dragged, 1
+/// shown, 0 left --, wholly open where it is shown and wholly left
+/// otherwise.
+pub(crate) fn overview_told(shown: u32) -> Event {
+    Event::Overview {
+        shown,
+        progress: if shown == 0 { 0 } else { 256 },
+    }
+}
+
 /// The switcher event of `windows`, `chosen` chosen.
 pub(crate) fn switcher_of(windows: &[u32], chosen: u32) -> Event {
     Event::Switcher {
