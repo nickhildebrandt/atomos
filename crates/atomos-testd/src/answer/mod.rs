@@ -16,6 +16,7 @@ use std::path::Path;
 
 use atomos_accounts::Database;
 use atomos_error::said;
+use atomos_syscall_process::bounded;
 
 use crate::claim::Claim;
 use running::{dated, output_of};
@@ -1725,8 +1726,9 @@ fn characters(keymap: &str) -> std::collections::BTreeMap<u16, u32> {
     found
 }
 
-/// How much of a text file is read on the machine: more than any bundle of
-/// certificates and a key, and a bound on a log that happens to be text.
+/// How much of a text file is read on the machine past its beginning: more
+/// than any bundle of certificates and a key, and a bound on a log that
+/// happens to be text.
 const TEXT_LIMIT: u64 = 16 * 1024 * 1024;
 
 /// Directories that are the kernel talking rather than the image.
@@ -1886,18 +1888,18 @@ fn logs_under(root: &Path, excused: &[&str]) -> Result<(Vec<String>, usize), Ans
 ///
 /// The build's own check, asked again of the running machine by the one
 /// judgement of it ([`atomos_secret_patterns::private_key_in_file`]): a text
-/// file read whole, because in a bundle the key comes after the
-/// certificates, and a binary by its beginning alone, which is read first --
-/// the rest only where it holds no NUL.
+/// file read to [`TEXT_LIMIT`] past its beginning, not only its beginning,
+/// because in a bundle the key comes after the certificates, and a binary
+/// by its beginning alone, which is read first -- the rest only where it
+/// holds no NUL. Both are prefixes of the one bounded read
+/// (`atomos_syscall_process::bounded::prefix`), what lies past them not
+/// read: a key there is not seen (REQ-TEST-789).
 fn holds_a_private_key(path: &Path) -> Result<bool, std::io::Error> {
-    use std::io::Read as _;
     let mut file = std::fs::File::open(path)?;
-    let mut contents = Vec::new();
-    (&mut file)
-        .take(atomos_secret_patterns::BEGINNING as u64)
-        .read_to_end(&mut contents)?;
+    let beginning = atomos_secret_patterns::BEGINNING as u64;
+    let mut contents = bounded::prefix(&mut file, beginning)?;
     if !contents.contains(&0) {
-        file.take(TEXT_LIMIT).read_to_end(&mut contents)?;
+        contents.extend(bounded::prefix(file, TEXT_LIMIT)?);
     }
     Ok(atomos_secret_patterns::private_key_in_file(&contents).is_some())
 }

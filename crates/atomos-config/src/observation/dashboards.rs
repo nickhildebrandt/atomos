@@ -5,18 +5,21 @@
 //! at what the configuration names on the disk ([`crate::inputs`]).
 //!
 //! Each file a workload's `dashboards` names is read beside the file that
-//! names it, at most [`atomos_grafana::checked::LARGEST`] and a byte
-//! more, and checked by `atomos_grafana::checked` against the workload's
-//! own data sources and the project's domain; a refusal is said at the
+//! names it, through the one bounded read
+//! (`atomos_syscall_process::bounded`) to
+//! [`atomos_grafana::checked::LARGEST`] bytes -- a larger file refused,
+//! read no further than a byte more --, and checked by
+//! `atomos_grafana::checked` against the workload's own data sources and
+//! the project's domain; a refusal is said at the
 //! line of the YAML that names the file and at the JSON path inside it.
 //! Two dashboards of one workload with one title, the generated one's
 //! among them, are refused at the second: Grafana keeps one title once in
 //! a folder.
 
-use std::io::Read as _;
 use std::path::Path;
 
 use atomos_grafana::checked::{self, Admission, Checked};
+use atomos_syscall_process::bounded;
 
 use super::Observed;
 use crate::error::{Error, Invalid};
@@ -77,7 +80,7 @@ pub fn read(
     let mut out = Vec::new();
     for written in observed.dashboards {
         let resolved = base.join(&written.value);
-        let bytes = bounded(base, &resolved).map_err(|error| {
+        let bytes = contents(base, &resolved).map_err(|error| {
             refused(
                 observed,
                 written,
@@ -133,12 +136,13 @@ pub fn read(
     Ok(out)
 }
 
-/// The bytes of the file at `path` under `base`, at most one more than a
-/// dashboard may take, so that a larger file is refused by its size and
-/// never read whole: a regular file, where it leads to, within `base` --
-/// a link out of the repository, a pipe that never ends and a device are
-/// refused before they are opened.
-fn bounded(base: &Path, path: &Path) -> Result<Vec<u8>, std::io::Error> {
+/// The bytes of the file at `path` under `base`, read through the one
+/// bounded read (`atomos_syscall_process::bounded`) to what a dashboard may
+/// take, so that a larger file is refused by its size and never read
+/// whole: a regular file, where it leads to, within `base` -- a link out
+/// of the repository, a pipe that never ends and a device are refused
+/// before they are opened.
+fn contents(base: &Path, path: &Path) -> Result<Vec<u8>, std::io::Error> {
     let resolved = path.canonicalize()?;
     if !resolved.starts_with(base.canonicalize()?) {
         return Err(std::io::Error::new(
@@ -156,10 +160,6 @@ fn bounded(base: &Path, path: &Path) -> Result<Vec<u8>, std::io::Error> {
         ));
     }
     let file = std::fs::File::open(&resolved)?;
-    let mut bytes = Vec::new();
-    let limit = u64::try_from(checked::LARGEST)
-        .unwrap_or(u64::MAX)
-        .saturating_add(1);
-    file.take(limit).read_to_end(&mut bytes)?;
-    Ok(bytes)
+    let most = u64::try_from(checked::LARGEST).unwrap_or(u64::MAX);
+    bounded::read(file, most).map_err(std::io::Error::from)
 }

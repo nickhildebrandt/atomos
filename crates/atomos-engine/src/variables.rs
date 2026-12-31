@@ -71,6 +71,7 @@ use atomos_config::schema::at;
 use atomos_config::schema::variables::{Datum, From as Source, Variable, detected};
 use atomos_config::substitution::Values;
 use atomos_journal::entry::FieldName;
+use atomos_syscall_process::bounded;
 use atomos_yaml::Spanned;
 
 use crate::sandbox::COMMAND;
@@ -860,7 +861,8 @@ fn declared(source: &Source, structured: bool) -> Option<String> {
 const LARGEST: u64 = 16 << 20;
 
 /// What the file `within` of the configuration's directory `beside` holds,
-/// as text, if it is a file and not too large to be a value.
+/// as text, if it is a file and not too large to be a value: read through
+/// the one bounded read (`atomos_syscall_process::bounded`) to [`LARGEST`].
 ///
 /// Opened beneath `beside` (`openat2(2)`, `RESOLVE_BENEATH`): a link on its
 /// way that leads out of the project is refused where it leads, as level one
@@ -872,8 +874,6 @@ const LARGEST: u64 = 16 << 20;
 /// somebody to write, which may be never. And refused unless it is a regular
 /// file, because a device or a pipe is read for as long as it gives.
 fn text_of(name: &str, (beside, within): (&Path, &Path), from: &str) -> Result<String, Error> {
-    use std::io::Read as _;
-
     use atomos_syscall::fs::{Mode, OFlags, ResolveFlags};
     use atomos_syscall_process::Errno;
 
@@ -915,16 +915,15 @@ fn text_of(name: &str, (beside, within): (&Path, &Path), from: &str) -> Result<S
                 .to_owned(),
         ));
     }
-    let mut bytes = Vec::new();
-    file.take(LARGEST + 1)
-        .read_to_end(&mut bytes)
-        .map_err(failed)?;
-    if bytes.len() as u64 > LARGEST {
-        return Err(Error::TooMuch {
-            name: name.to_owned(),
-            from: from.to_owned(),
-        });
-    }
+    let bytes = match bounded::read(file, LARGEST) {
+        Err(bounded::Error::Longer { .. }) => {
+            return Err(Error::TooMuch {
+                name: name.to_owned(),
+                from: from.to_owned(),
+            });
+        }
+        read => read.map_err(|error| failed(error.into()))?,
+    };
     String::from_utf8(bytes).map_err(|_| unreadable("it is not UTF-8 text".to_owned()))
 }
 

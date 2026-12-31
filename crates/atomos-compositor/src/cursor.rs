@@ -23,11 +23,11 @@
 //! already what `wl_shm`'s ARGB8888 is in memory: premultiplied, blue
 //! first.
 
-use std::fs::File;
-use std::io::{self, Read as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use atomos_display_scale::Scale;
+use atomos_syscall_process::bounded;
 
 /// Where the system's icon and cursor themes are: the one place a theme
 /// is read from (the XDG icon theme specification's system data directory,
@@ -173,25 +173,23 @@ pub fn load() -> Result<Theme, Error> {
     load_file(&path())
 }
 
-/// The X cursor file at `path`, at every size it holds.
+/// The X cursor file at `path`, at every size it holds: read through the
+/// one bounded read (`atomos_syscall_process::bounded`).
 ///
 /// # Errors
 ///
 /// When the file cannot be read, is larger than [`FILE_BYTES`], or is no
 /// X cursor.
 pub fn load_file(path: &Path) -> Result<Theme, Error> {
-    let mut bytes = Vec::new();
-    File::open(path)
-        .and_then(|file| file.take(FILE_BYTES + 1).read_to_end(&mut bytes))
-        .map_err(|source| Error::Unreadable {
+    let bytes = bounded::read_file(path, FILE_BYTES).map_err(|error| match error {
+        bounded::Error::Longer { .. } => Error::Large {
             path: path.to_owned(),
-            source,
-        })?;
-    if bytes.len() as u64 > FILE_BYTES {
-        return Err(Error::Large {
+        },
+        error @ bounded::Error::Unread { .. } => Error::Unreadable {
             path: path.to_owned(),
-        });
-    }
+            source: error.into(),
+        },
+    })?;
     read(&bytes)
 }
 

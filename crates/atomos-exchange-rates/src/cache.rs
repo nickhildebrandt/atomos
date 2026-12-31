@@ -14,9 +14,9 @@
 //! so that the state is said once, as it changes, and not at every run.
 //! The answerer only reads.
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{self, Attributes, Existing};
 
 use crate::rates::{self, LARGEST, Malformed, Rates};
@@ -64,20 +64,21 @@ impl Cache {
     ///
     /// # Errors
     ///
-    /// [`Error::Unread`] where the document cannot be read, and
-    /// [`Error::Malformed`] where it is no day's reference rates.
+    /// [`Error::Unread`] where the document cannot be read or is longer
+    /// than [`LARGEST`], and [`Error::Malformed`] where it is no day's
+    /// reference rates.
     pub fn held(&self) -> Result<Option<Rates>, Error> {
-        let file = match std::fs::File::open(self.path()) {
+        let path = self.path();
+        let file = match std::fs::File::open(&path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(Error::Unread(error)),
         };
-        let mut document = Vec::new();
-        // One byte more than the reader takes, so that a document too large
-        // is refused by it rather than cut to a size it takes.
-        file.take(u64::try_from(LARGEST).unwrap_or(u64::MAX) + 1)
-            .read_to_end(&mut document)
-            .map_err(Error::Unread)?;
+        // Read through the one bounded read (`atomos_syscall_process::bounded`)
+        // to the most the reader takes: a document too large is refused,
+        // never cut to a size it takes.
+        let document = bounded::read(file, u64::try_from(LARGEST).unwrap_or(u64::MAX))
+            .map_err(|error| Error::Unread(error.at(&path).into()))?;
         rates::read(&document).map(Some).map_err(Error::Malformed)
     }
 
@@ -176,9 +177,10 @@ mod tests {
     }
 
     /// Verifies: REQ-RATES-8. Technique: fault injection, a held document
-    /// that does not read, one that is no ECB's, one too large, set aside
-    /// once and when none is, and a directory the document can be neither
-    /// kept in nor set aside from. Oracle: specification, each is its own
+    /// that does not read, one that is no ECB's, one too large (refused as
+    /// unread by the bounded read, saying its bound), set aside once and
+    /// when none is, and a directory the document can be neither kept in
+    /// nor set aside from. Oracle: specification, each is its own
     /// error, said whole.
     #[test]
     fn a_held_document_that_does_not_read_and_one_not_kept_are_errors() {
@@ -202,7 +204,16 @@ mod tests {
             atomos_error::said(&malformed)
         );
         std::fs::write(cache.path(), vec![b' '; LARGEST + 1]).expect("written");
-        assert!(matches!(cache.held(), Err(Error::Malformed(_))));
+        let large = cache.held().expect_err("refused");
+        assert!(matches!(large, Error::Unread(_)));
+        assert_eq!(
+            atomos_error::said(&large),
+            format!(
+                "the rates held could not be read: {} holds more than the {LARGEST} \
+                 bytes it is read to",
+                cache.path().display()
+            )
+        );
         // Set aside: none held, and setting none aside is no error.
         cache.discard().expect("set aside");
         assert!(cache.held().expect("read").is_none());

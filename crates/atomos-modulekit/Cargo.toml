@@ -52,6 +52,10 @@ atomos-recipe = { workspace = true }
 # The proofs of the firewall's ruleset one command keeps, handed to every
 # module it asks (D-20261230-0330): a pure leaf.
 atomos-ruleset = { workspace = true }
+# The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
+# roadmap M3.403): a resource a module names, read to its bound; and, in the
+# tests, the error numbers that walk answers with.
+atomos-syscall-process = { workspace = true }
 # A unit's `[Install]` read by the one reader of systemd's unit files: a
 # leaf.
 atomos-unit-file = { workspace = true }
@@ -65,8 +69,6 @@ atomos-config = { features = ["recommended"], workspace = true }
 # reference a tree's resolution of a path through its links is held to
 # (REQ-ENGINE-4).
 atomos-syscall = { workspace = true }
-# The error numbers that walk answers with.
-atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

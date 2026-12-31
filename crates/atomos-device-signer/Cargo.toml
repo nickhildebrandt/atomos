@@ -58,6 +58,9 @@ atomos-serving = { workspace = true }
 atomos-signer = { workspace = true }
 # The kernel: its socket's receive timeout.
 atomos-syscall = { workspace = true }
+# The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
+# roadmap M3.403): a moment's signature read from its file.
+atomos-syscall-process = { workspace = true }
 # The TPM's objects and the moment they are bound to.
 atomos-tpm = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).

@@ -14,13 +14,14 @@
 //! ([`atomos_vault::administrator::admission`]): over a key of the moment,
 //! for the one principal the connection is for, valid for minutes.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Pin, Pinned, Stream, Uninterrupted};
+use atomos_syscall_process::bounded;
 use atomos_terminal_text::Foreign;
 use atomos_update::push::{self, Conversation, Files, Verdict};
 use atomos_vault::administrator::PrivateKey;
@@ -168,14 +169,16 @@ impl Link for Receiver<'_> {
     fn report(&self) -> Result<Vec<u8>, Error> {
         let principal = push::report_principal(self.machine);
         let mut tls = self.connected(&principal)?;
-        let mut said = Vec::new();
-        (&mut tls)
-            .take(atomos_update::report::LARGEST + 1)
-            .read_to_end(&mut said)
-            .map_err(|error| {
-                let said = self.unread(&principal, &error);
-                Error::new(error).context(said)
-            })?;
+        let largest = atomos_update::report::LARGEST;
+        let said = bounded::read(&mut tls, largest).map_err(|error| match error {
+            bounded::Error::Unread { source, .. } => {
+                let said = self.unread(&principal, &source);
+                Error::new(source).context(said)
+            }
+            error @ bounded::Error::Longer { .. } => {
+                Error::new(error).context(format!("{} said more than a report", self.machine))
+            }
+        })?;
         tls.close();
         anyhow::ensure!(!said.is_empty(), "{} said no report", self.machine);
         // A machine that carries another's publication refuses this one at
@@ -490,6 +493,30 @@ mod tests {
                 .starts_with("gw ended the connection for report:gw before it said all it had to"),
             "{}",
             atomos_error::said(cut.as_ref())
+        );
+    }
+
+    /// Verifies: a report is read through the one bounded read
+    /// (`atomos_syscall_process::bounded`), refused past
+    /// `atomos_update::report::LARGEST` and never cut. Technique: boundary
+    /// value analysis, one byte past the bound. Oracle: the bound.
+    #[test]
+    fn a_report_one_byte_past_its_bound_is_refused() {
+        let key = PrivateKey::generate().expect("a key");
+        let largest = usize::try_from(atomos_update::report::LARGEST).expect("a length");
+        let (port, pin) = machine(&key, move |mut tls| {
+            let _ = tls.write_all(&vec![b'x'; largest + 1]);
+            let _ = tls.flush();
+            tls.close();
+        });
+        let refused = asking(port, &pin, &key, |receiver| receiver.report())
+            .expect_err("longer than a report");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "gw said more than a report: the source holds more than the {largest} \
+                 bytes it is read to"
+            )
         );
     }
 

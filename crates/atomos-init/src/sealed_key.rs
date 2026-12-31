@@ -12,11 +12,11 @@
 //! interface's ([`atomos_init_interface::sealed_key`]), which the TPM's
 //! sealer, the modules and the claims share with PID 1.
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use atomos_init_interface::policy;
 use atomos_init_interface::sealed_key::{Kept, LARGEST, Refusal, check};
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::kept::Directory;
 
 /// What came of the sealed secret on the ESP.
@@ -170,7 +170,8 @@ fn left(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
     Ok(())
 }
 
-/// The file at `path`, [`LARGEST`] at most: nothing where there is none.
+/// The file at `path`, [`LARGEST`] at most, read through the one bounded
+/// read (`atomos_syscall_process::bounded`): nothing where there is none.
 ///
 /// # Errors
 ///
@@ -186,14 +187,12 @@ pub fn read(path: &Path) -> Result<Option<Vec<u8>>, Refusal> {
             });
         }
     };
-    let mut contents = Vec::new();
-    file.take(u64::from(LARGEST) + 1)
-        .read_to_end(&mut contents)
-        .map_err(|why| Refusal::Unread {
-            why: atomos_error::said(&why),
-        })?;
-    if contents.len() > LARGEST as usize {
-        return Err(Refusal::Large);
-    }
-    Ok(Some(contents))
+    bounded::read(file, u64::from(LARGEST))
+        .map(Some)
+        .map_err(|error| match error {
+            bounded::Error::Unread { source, .. } => Refusal::Unread {
+                why: atomos_error::said(&source),
+            },
+            bounded::Error::Longer { .. } => Refusal::Large,
+        })
 }

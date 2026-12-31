@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_machine_record::handed;
+use atomos_syscall_process::bounded;
 use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy};
 use atomos_tpm::vault::{self, Lack};
 use atomos_vault::{MasterWrap, UNLOCK_KEY, UnlockKey};
@@ -464,19 +465,18 @@ pub fn master_on_this_machine(unlock: &UnlockKey) -> Option<(MasterWrap, Option<
     master_for(&Places::running().seals, unlock)
 }
 
-/// The text of a wrap a device keeps at `place`, read no further than one
-/// byte past `largest`, so that a file longer than any wrap is read as
-/// none: the ESP is not signed, and whoever held the disk wrote it. Opened
-/// as a vault's file is, and held to being a regular file
-/// ([`atomos_syscall_process::file::regular`]).
+/// The text of a wrap a device keeps at `place`, read through the one
+/// bounded read (`atomos_syscall_process::bounded`) no further than one
+/// byte past `largest`, so that a file longer than any wrap is refused as
+/// unread, saying the bound: the ESP is not signed, and whoever held the
+/// disk wrote it. Opened as a vault's file is, and held to being a regular
+/// file ([`atomos_syscall_process::file::regular`]).
 pub(crate) fn text(place: &Path, largest: usize) -> Result<String, Unwrapped> {
-    use std::io::Read as _;
     let file = atomos_syscall_process::file::regular(place).map_err(Unwrapped::Unread)?;
-    let mut bytes = Vec::new();
-    file.take(largest as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(Unwrapped::Unread)?;
-    String::from_utf8(bytes).map_err(|_| Unwrapped::NotText)
+    bounded::read_text(file, largest as u64).map_err(|error| match error {
+        bounded::Unreadable::NoText { .. } => Unwrapped::NotText,
+        bounded::Unreadable::Read(error) => Unwrapped::Unread(error.at(place).into()),
+    })
 }
 
 /// The vault's unlock key opened by this machine's TPM from its seal, at
@@ -489,21 +489,19 @@ pub fn on_this_machine() -> Result<Opened, Unopened> {
     opened(Device::Kernel, &Places::running())
 }
 
-/// The image's part `what` at `path`, read whole, a bound past which none
-/// is.
+/// The image's part `what` at `path`, read whole through the one bounded
+/// read (`atomos_syscall_process::bounded`) to a bound past which none is,
+/// and refused past it.
 fn image_part(what: &'static str, path: &Path) -> Result<Vec<u8>, Unopened> {
-    use std::io::Read as _;
-    let unfit = |why: String| Unopened::Image {
+    bounded::read_file(
+        path,
+        LARGEST_KEY.max(atomos_tpm::policy::LARGEST_SIGNATURE as u64),
+    )
+    .map_err(|error| Unopened::Image {
         what,
         path: path.display().to_string(),
-        why,
-    };
-    let file = std::fs::File::open(path).map_err(|why| unfit(atomos_error::said(&why)))?;
-    let mut bytes = Vec::new();
-    file.take(LARGEST_KEY.max(atomos_tpm::policy::LARGEST_SIGNATURE as u64) + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|why| unfit(atomos_error::said(&why)))?;
-    Ok(bytes)
+        why: atomos_error::said(&std::io::Error::from(error)),
+    })
 }
 
 #[cfg(test)]
@@ -512,7 +510,7 @@ mod tests {
 
     use atomos_tpm::vault::Lack;
 
-    use super::{Answered, POLICY_KEY, POLICY_SIGNATURE, Places, SEALED, Unopened};
+    use super::{Answered, POLICY_KEY, POLICY_SIGNATURE, Places, SEALED, Unopened, Unwrapped};
 
     /// Verifies: REQ-VAULT-113. Technique: decision table over what was
     /// said of each seal. Oracle: roadmap M4.60 -- the seal is shut exactly
@@ -754,6 +752,32 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Verifies: REQ-FILE-11. Technique: boundary. Oracle: specification.
+    /// An image's part one byte past the bound past which none is, and a
+    /// wrap one byte past its own, are refused, saying the bound; a wrap
+    /// at its bound reads, and one within it that is no text is said so.
+    #[test]
+    fn an_image_s_part_or_a_wrap_past_its_bound_is_refused_saying_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let place = directory.path().join("part");
+        let most = super::LARGEST_KEY.max(atomos_tpm::policy::LARGEST_SIGNATURE as u64);
+        let longer = vec![b'a'; usize::try_from(most + 1).expect("small")];
+        std::fs::write(&place, longer).expect("written");
+        let bound = format!("more than the {most} bytes");
+        let part = super::image_part("PCR signature", &place);
+        assert!(matches!(&part, Err(Unopened::Image { why, .. }) if why.contains(&bound)));
+        std::fs::write(&place, [b'a'; 17]).expect("written");
+        let wrap = super::text(&place, 16);
+        assert!(matches!(
+            &wrap,
+            Err(Unwrapped::Unread(why)) if atomos_error::said(why).contains("more than the 16 bytes")
+        ));
+        std::fs::write(&place, [b'a'; 16]).expect("written");
+        assert_eq!(super::text(&place, 16).ok(), Some("a".repeat(16)));
+        std::fs::write(&place, [0xff, 0xfe]).expect("written");
+        assert!(matches!(super::text(&place, 16), Err(Unwrapped::NotText)));
     }
 
     /// Verifies: REQ-TPM-18. Technique: partition. Oracle: specification.

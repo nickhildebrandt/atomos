@@ -720,6 +720,23 @@ fn windows_and_sheets_out_of_their_place_are_refused_by_their_line() {
     }
 }
 
+/// Verifies: REQ-FILE-11. Technique: boundary -- a worksheet one byte past
+/// [`LARGEST_FILE`], made sparse. Oracle: specification -- refused as too
+/// large by the one bounded read.
+#[test]
+fn a_worksheet_a_byte_past_the_largest_file_is_refused_as_too_large() {
+    let directory = scratch();
+    let windows = directory.path().join("windows");
+    fs::File::create(&windows)
+        .and_then(|file| file.set_len(LARGEST_FILE + 1))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let refused = worksheet::read_windows(&windows).err();
+    assert!(
+        matches!(&refused, Some(Error::TooLarge)),
+        "a file past the bound"
+    );
+}
+
 #[test]
 fn a_file_that_cannot_be_read_or_written_is_reported() {
     let directory = scratch();

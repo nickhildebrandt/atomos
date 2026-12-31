@@ -34,6 +34,9 @@ atomos-json = { workspace = true }
 # The scan service's interface and socket, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
+# roadmap M3.403): a page the scan service hands over its pipe.
+atomos-syscall-process = { workspace = true }
 # de.ts13.atomos.Scanner is Varlink (decision 0224): the one client, each wait
 # bounded, each page's descriptor taken beside its reply.
 atomos-varlink = { workspace = true }
