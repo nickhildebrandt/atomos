@@ -930,11 +930,16 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         assert_eq!(case.acts_on_the_manager(), None);
     }
     assert_eq!(Root::DeviceVault.machine_users(), None);
-    assert!(
-        Root::DeviceVaultRecord
-            .machine_users()
-            .is_some_and(|why| why.contains("ZFS answers"))
-    );
+    // And zed, which reads the pools' events from ZFS: of every case that
+    // may open a local socket, the two ZFS answers, and they alone.
+    for case in [Root::DeviceVaultRecord, Root::PoolEvents] {
+        assert!(
+            case.machine_users()
+                .is_some_and(|why| why.contains("ZFS answers in the machine's user namespace")),
+            "{case:?}"
+        );
+    }
+    assert_eq!(Root::HostKeyMaking.machine_users(), None);
     for case in [
         Root::Storage,
         Root::Vault,
@@ -965,32 +970,45 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
 
 /// Requirement: section 12b -- a daemon a package ships that its unit runs
 /// as root is one of four cases of the closed list, never one a unit atomos
-/// writes runs as, each saying why, running among the machine's processes
-/// as its package's unit runs it, and opening only the sockets its case
-/// argues: netlink where it hears the kernel, the network NetworkManager's
-/// alone beside the container host's. Technique: equivalence partitioning
-/// over every case of the closed list. Oracle: CONTRIBUTING section 12b.
+/// writes runs as, each saying why, a daemon that keeps running among the
+/// machine's processes as its package's unit runs it and the host key's
+/// maker, which runs to its end, in a PID namespace of its own, and opening
+/// only the sockets its case argues: netlink where it hears the kernel, the
+/// network NetworkManager's alone beside the container host's. Technique:
+/// equivalence partitioning over every case of the closed list. Oracle:
+/// CONTRIBUTING section 12b.
 #[test]
 fn a_package_s_daemon_runs_as_root_for_one_of_four_cases_that_argue_their_sockets() {
     let packaged = [
-        (Root::NetworkManager, "NetworkManager", true, true),
-        (Root::DiskHealth, "smartd", false, false),
-        (Root::PoolEvents, "zed", true, false),
-        (Root::HostKeyMaking, "SSH host key", false, false),
+        (Root::NetworkManager, "NetworkManager", true, true, true),
+        (Root::DiskHealth, "smartd", false, false, true),
+        (Root::PoolEvents, "zed", true, false, true),
+        (Root::HostKeyMaking, "SSH host key", false, false, false),
     ];
-    for (case, names, hears, reaches) in packaged {
+    for (case, names, hears, reaches, keeps_running) in packaged {
         assert!(case.packaged(), "{case:?}");
         assert!(
             case.because().contains(names),
             "{case:?}: {}",
             case.because()
         );
-        assert!(
+        assert_eq!(
             case.shares_processes()
                 .is_some_and(|why| why.contains("as its package's unit runs it")),
+            keeps_running,
             "{case:?}"
         );
         assert!(case.local_sockets(), "{case:?}");
+        // Among the machine's processes or not, it reads none but its own.
+        let daemon = ProgramManifest {
+            user: User::Root(case),
+            ..plain()
+        };
+        assert_eq!(
+            values(&daemon.walls().decided(), "ProtectProc"),
+            ["invisible"],
+            "{case:?}"
+        );
         assert_eq!(case.hears_the_kernel(), hears, "{case:?}");
         assert_eq!(case.reaches_the_network(), reaches, "{case:?}");
         assert_eq!(case.answers_its_stop(), None, "{case:?}");
@@ -1017,6 +1035,36 @@ fn a_package_s_daemon_runs_as_root_for_one_of_four_cases_that_argue_their_socket
         assert_eq!(
             case.reaches_the_network(),
             case == Root::ContainerHost,
+            "{case:?}"
+        );
+    }
+}
+
+/// Requirement: decision 0327's table -- of the cases of root's that may
+/// open a local socket, zed alone sees the machine's `/run`, saying why:
+/// syslog's socket is journald's under `/run/systemd`, which no caller may
+/// show. Technique: exhaustive over the cases that may open a local socket.
+/// Oracle: decision 0327's table, "smartd, zfs-zed: open".
+#[test]
+fn zed_alone_of_root_s_cases_with_a_local_socket_sees_the_machine_s_run() {
+    let local = [
+        Root::Vault,
+        Root::EarlyKey,
+        Root::PasswordAgent,
+        Root::Power,
+        Root::NetworkManager,
+        Root::DiskHealth,
+        Root::PoolEvents,
+        Root::DeviceVault,
+        Root::DeviceVaultRecord,
+        Root::HostKeyMaking,
+    ];
+    for case in local {
+        assert!(case.local_sockets(), "{case:?}");
+        assert_eq!(
+            case.machine_run()
+                .is_some_and(|why| why.contains("syslog's socket") && why.contains("/run/udev")),
+            case == Root::PoolEvents,
             "{case:?}"
         );
     }

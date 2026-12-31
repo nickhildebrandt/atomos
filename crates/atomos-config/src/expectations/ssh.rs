@@ -22,7 +22,8 @@ use atomos_cryptography::policy::SSH;
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections};
 use crate::openings::SSH_PORT;
 use crate::schema::firewall::Port;
-use crate::schema::{Config, SECURITY_KEY, SSH_UNIT};
+use crate::schema::vault::KEEP_SOCKET;
+use crate::schema::{Config, KEYGEN, SECURITY_KEY, SSH_UNIT};
 
 /// SFTP as every account is given it but those `ssh.users` names: `sshd`'s
 /// own, refusing every request -- `-p` lists the requests it allows, and
@@ -689,6 +690,8 @@ fn host_key(config: &Config) -> Vec<Expectation> {
                 argv: vec!["sh".to_owned(), "-c".to_owned(), withheld_from_sshd()],
             },
         },
+        made_apart(),
+        made_seeing_the_keep_socket_alone(config.device_vault_pool().is_some()),
     ];
     if let (true, Some(vault)) = (
         config.device_vault_pool().is_some(),
@@ -724,6 +727,73 @@ fn host_key(config: &Config) -> Vec<Expectation> {
     }
     out
 }
+
+/// That the host key's maker, `sshd-keygen`, runs each of its commands as
+/// the first process of a PID namespace of its own (`PrivatePIDs=yes`, as
+/// its manifest's root case has it, §12b): a process of root's that signals
+/// none it did not start. Asked of what systemd took in, drop-ins and all,
+/// which it says of a unit that ran and ended, or that a boot with a key
+/// skipped, as of one running. Broken by a drop-in that lifts it.
+fn made_apart() -> Expectation {
+    Expectation {
+        breaker: dropped_in(KEYGEN, Section::Service, "PrivatePIDs=no\n"),
+        id: "ssh:host_key_made_apart".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("ssh"),
+        check: Check::CommandOutputContains {
+            argv: ["systemctl", "show", "--property=PrivatePIDs", KEYGEN]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: "PrivatePIDs=yes".to_owned(),
+        },
+    }
+}
+
+/// That the host key's maker sees a `/run` of its own
+/// (`TemporaryFileSystem=`), in which nothing of the machine's is shown but
+/// the keyring's socket it hands the key to ([`KEEP_SOCKET`]) -- that socket,
+/// where the machine keeps its key in the device vault on its pool (`kept`),
+/// as the module shows it there and nowhere else: no bind mount of the
+/// machine's tree, and the read-only ones that socket's alone where `kept`,
+/// none where not. As [`made_apart`] asks it, of what systemd took in -- over
+/// the bus (`busctl get-property`), whose lists are said in their type's one
+/// form, the number of entries first. Where it is not so, what systemd says
+/// of the three is said. Broken by a drop-in that empties its temporary file
+/// systems, so that it sees the machine's.
+fn made_seeing_the_keep_socket_alone(kept: bool) -> Expectation {
+    let shown = if kept {
+        format!("a(ssbt) 1 \"{KEEP_SOCKET}\" \"{KEEP_SOCKET}\" '*")
+    } else {
+        "a(ssbt) 0'".to_owned()
+    };
+    Expectation {
+        breaker: dropped_in(KEYGEN, Section::Service, "TemporaryFileSystem=\n"),
+        id: "ssh:host_key_maker_run".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("ssh"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "asked() {{ busctl get-property org.freedesktop.systemd1 {KEYGEN_OBJECT} \
+                     org.freedesktop.systemd1.Service \"$1\"; }}; \
+                     run=$(asked TemporaryFileSystem); binds=$(asked BindPaths); \
+                     shown=$(asked BindReadOnlyPaths); \
+                     case \" $run \" in *' \"/run\" '*) ;; *) false ;; esac && \
+                     test \"$binds\" = 'a(ssbt) 0' && case \"$shown\" in '{shown}) ;; \
+                     *) false ;; esac || \
+                     {{ echo \"{KEYGEN}'s /run is not its manifest's: TemporaryFileSystem $run; \
+                     BindPaths $binds; BindReadOnlyPaths $shown\"; exit 1; }}"
+                ),
+            ],
+        },
+    }
+}
+
+/// The host key's maker's unit, as systemd's manager names its object on
+/// the bus: [`KEYGEN`], each character but a letter or a digit escaped.
+const KEYGEN_OBJECT: &str = "/org/freedesktop/systemd1/unit/sshd_2dkeygen_2eservice";
 
 /// What a machine whose vault keeps no host key claims of the key its TPM
 /// keeps (decision 0065): that this boot's key is the sealed one, that what

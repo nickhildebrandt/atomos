@@ -15852,6 +15852,18 @@ it has finished before anything could reach it. §12a is kept: the package's uni
 stays untouched, and the drop-in changes not what the daemon does but what it
 may do once it is compromised.
 
+**The drop-in is written from the daemon's manifest** (decision 0323; decision
+0411, rule 1): a `ProgramManifest` of the daemon, compiled by the one compiler of
+every unit's walls into the drop-in (`systemd::packaged`), each list its
+package's unit grants emptied before the drop-in's own. The manifest says what
+the daemon may and nothing of how it starts, runs or stops, which is its
+package's unit's -- but the signal a stop sends where it runs as the first
+process of a PID namespace of its own (`KillSignal=SIGKILL`, §12b), as
+for every unit; its kind is that unit's `Type=`, held to it. The daemons on
+their way out of atomos -- NetworkManager, `wpa_supplicant`, smartd and BlueZ --
+keep the unit module's older description (`systemd::Daemon`) until each leaves:
+it says what no manifest says and only they need.
+
 **A wall atomos writes is one the built component enforces:** nothing
 atomos writes is silently ignored (§6a; archreview-r29 R29-6). Each
 directive of a unit, a drop-in or a program's description is one the
@@ -16294,7 +16306,12 @@ keyring, which restarts a unit whose credential it renewed. And it runs in
 a user namespace of its own (`PrivateUsers=yes`), so that no other
 process's root opens to it through `/proc/<pid>` -- but where its case
 reads ZFS's datasets, which ZFS shows the machine's namespace alone, said
-in its unit: the early key. The claim `hardening:manager_out_of_reach`
+in its unit: the early key, and zed, whose agents ask ZFS of each event's
+pool (`Root::machine_users`). zed alone of these cases also sees the
+machine's `/run`, where its agents say what they hear through syslog's
+socket, journald's, and read udev's records (`Root::machine_run`): it is
+open to the manager, as decision 0327's table says, until it runs off
+root. The claim `hardening:manager_out_of_reach`
 asks it of every such unit running when it is asked, from inside its own
 confinement. **Root signals nobody**: each process of a unit
 of root's is the first of a PID namespace of its own (`PrivatePIDs=yes`),

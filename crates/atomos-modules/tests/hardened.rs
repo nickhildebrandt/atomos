@@ -14,8 +14,11 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
-use atomos_modules::systemd::{Daemon, DaemonUser, harden};
-use atomos_program_manifest::{AddressFamily, Alone, Capability, Root};
+use atomos_modules::systemd::{Daemon, DaemonUser, Packaged, harden, packaged};
+use atomos_program_manifest::{
+    AddressFamily, Alone, Capability, Device, Kind, Network, Preserved, ProgramManifest, Restart,
+    Root, Shown, SystemCalls, User,
+};
 
 use common::files::text;
 use common::sandboxes::Nothing;
@@ -290,12 +293,16 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive() {
     use atomos_modules::systemd::exposure::{Reading, exposure_read, said};
-    // And a pool, for ZFS's event daemon, and Bluetooth, for BlueZ.
+    // And a pool, for ZFS's event daemon, Bluetooth, for BlueZ, and SSH,
+    // for the unit that makes its host key.
     let image = common::build_on(
         PROJECT,
         &format!(
             "{}pools:\n  - name: data\n    disks: 1\n    \
-             datasets:\n      - name: srv\n        path: /srv\n",
+             datasets:\n      - name: srv\n        path: /srv\n\
+             users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [private]\n  \
+             users:\n    - user: nick\n      keys:\n        \
+             - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
             GATEWAY.replace("hardware: [wifi]", "hardware: [wifi, bluetooth]")
         ),
         &Nothing,
@@ -317,6 +324,7 @@ fn systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive(
         "bluetooth.service",
         "smartmontools.service",
         "zfs-zed.service",
+        "sshd-keygen.service",
     ] {
         // What Debian's unit and the drop-in over it derive, as `--offline`
         // reads them: the ceiling as the build writes it where the package's
@@ -866,6 +874,356 @@ fn a_daemon_s_account_or_case_that_cannot_run_it_is_refused() {
         let said = atomos_error::said(&harden(&mut common::image(), &daemon).expect_err("refused"));
         assert!(said.contains(named), "{named}: {said}");
     }
+}
+
+/// A package's daemon that needs nothing, described by its manifest, for
+/// the packaged form's own tests: a oneshot that stays active, root for the
+/// host key's case, local sockets alone and no device -- the manifest of
+/// Debian's `quiet.service`.
+fn described() -> Packaged {
+    let mut program = ProgramManifest::new("quiet", "A quiet daemon");
+    program.kind = Kind::Standing;
+    program.user = User::Root(Root::HostKeyMaking);
+    program.network = Network::Unix;
+    program.private_devices = true;
+    Packaged {
+        layer: Layer::Workload,
+        because: &["it answers nobody."],
+        program,
+    }
+}
+
+/// `described()` with `change` made to its manifest.
+fn described_with(change: impl FnOnce(&mut ProgramManifest)) -> Packaged {
+    let mut daemon = described();
+    change(&mut daemon.program);
+    daemon
+}
+
+/// `image` with `unit` laid as the package's `quiet.service`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn with_the_package_s_unit(mut image: Rootfs, unit: &str) -> Rootfs {
+    image
+        .undergo(
+            &[],
+            vec![(
+                "usr/lib/systemd/system/quiet.service".to_owned(),
+                atomos_modulekit::rootfs::Entry::file(unit, 0o644),
+            )],
+        )
+        .expect("the package's unit");
+    image
+}
+
+/// Requirement: decision 0323 and decision 0411, rule 1 -- a daemon a
+/// package ships is described by its manifest, whose walls the one
+/// compiler writes into a drop-in over its package's unit as a unit of
+/// atomos's own says them: the layer's slice, root for its case in a user,
+/// a PID and a network namespace of its own with a `/run` of its own, and
+/// the baseline; every list its package's unit grants emptied before the
+/// drop-in's own, or at its end where the manifest grants none of it; and
+/// the exposure ceiling the package's unit and the drop-in derive.
+/// Technique: specification-based, one manifest at the closed end. Oracle:
+/// systemd.exec(5)'s lists, which an empty assignment resets; the unit
+/// builder's rendering of the same manifest.
+#[test]
+fn a_package_s_daemon_is_hardened_as_its_manifest_describes_it() {
+    let mut image = common::image();
+    packaged(&mut image, &described()).expect("hardened");
+    let written = quiet_drop_in(&image);
+    for line in [
+        "[Service]\n# it answers nobody.\n#\n",
+        "\nSlice=workload.slice\n",
+        // Root for its case, which runs to its end, the first of a PID
+        // namespace of its own: a stop reaches it by SIGKILL alone.
+        "\nKillSignal=SIGKILL\n",
+        "\nUser=root\nGroup=root\nPrivateUsers=yes\nPrivatePIDs=yes\n",
+        // Of /run, one of its own, and nothing of the machine's shown.
+        "\nTemporaryFileSystem=/run\n",
+        // Local sockets alone, no capability and no device, each list the
+        // package's unit grants emptied first.
+        "\nPrivateNetwork=yes\nIPAddressDeny=any\nRestrictAddressFamilies=\n\
+         RestrictAddressFamilies=AF_UNIX\nCapabilityBoundingSet=\nCapabilityBoundingSet=\n\
+         PrivateDevices=yes\n",
+        "\nSystemCallArchitectures=\nSystemCallArchitectures=native\n",
+        "\nSystemCallFilter=\nSystemCallFilter=@system-service memfd_secret\n",
+        // And every list the manifest grants none of -- the one of bind
+        // mounts once, which `BindReadOnlyPaths=` adds to too.
+        "\n# What its package's unit grants beside the manifest, taken back.\n\
+         AmbientCapabilities=\nDeviceAllow=\nSupplementaryGroups=\nReadWritePaths=\n\
+         ExecPaths=\nBindPaths=\nIPAddressAllow=\nSocketBindAllow=\n\
+         StateDirectory=\n\
+         RuntimeDirectory=\nConfigurationDirectory=\nCacheDirectory=\nLogsDirectory=\n\
+         X-AtomosExposure=",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    // How it starts, runs and stops is its package's unit's alone.
+    for said in ["Type=", "ExecStart", "Restart=", "Description="] {
+        assert!(!written.contains(said), "{said} in:\n{written}");
+    }
+    // A daemon that declares no ceiling of tasks is given none of its own.
+    assert!(!written.contains("TasksMax"), "{written}");
+    // A list that restricts, which no manifest says, is left as its
+    // package's unit says it: emptied, it would restrict nothing.
+    for restricting in ["RestrictNetworkInterfaces", "RestrictFileSystems"] {
+        assert!(
+            !written.contains(restricting),
+            "{restricting} in:\n{written}"
+        );
+    }
+}
+
+/// Requirement: decision 0327's table and section 12b -- zed's manifest,
+/// root for its case in the machine's user namespace and `/run`, both
+/// said why, among the machine's processes as its package's unit runs it;
+/// `/dev/zfs` and the disks, the kernel's announcements and local sockets
+/// and no address; its runtime directory kept across a restart; changes of
+/// a limit refused; its memory bounded. Technique:
+/// specification-based. Oracle: CONTRIBUTING section 12b; decision 0327.
+#[test]
+fn zed_s_manifest_keeps_the_machine_s_users_and_run_and_says_why() {
+    let mut image = common::image();
+    let daemon = described_with(|program| {
+        program.kind = Kind::Simple;
+        program.user = User::Root(Root::PoolEvents);
+        program.network = Network::KernelAndUnix;
+        program.private_devices = false;
+        program.capabilities = vec![Capability::Administer];
+        program.devices = vec![Device::Zfs, Device::Disks];
+        program.directories.runtime = vec!["quiet".to_owned()];
+        program.directories.runtime_preserved = Preserved::Yes;
+        program.refused_calls = vec![SystemCalls::Resources];
+        program.limits.memory = Some("64M".to_owned());
+    });
+    packaged(&mut image, &daemon).expect("hardened");
+    let written = quiet_drop_in(&image);
+    for line in [
+        &format!(
+            "\nUser=root\nGroup=root\n# In the machine's user namespace: {}.\n\
+             X-AtomosMachinePIDs=",
+            Root::PoolEvents.machine_users().expect("why")
+        ),
+        "\nRuntimeDirectory=\nRuntimeDirectory=quiet\nRuntimeDirectoryPreserve=yes\n",
+        "\nMemoryMax=64M\n",
+        "\nIPAddressDeny=any\nRestrictAddressFamilies=\nRestrictAddressFamilies=AF_UNIX AF_NETLINK\n\
+         CapabilityBoundingSet=\nCapabilityBoundingSet=CAP_SYS_ADMIN\nAmbientCapabilities=\n\
+         AmbientCapabilities=CAP_SYS_ADMIN\nDeviceAllow=\nDeviceAllow=/dev/zfs rw\n\
+         DeviceAllow=block-sd rw\n",
+        "\nSystemCallFilter=@system-service memfd_secret\nSystemCallFilter=~@resources\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    for unsaid in [
+        "PrivateUsers",
+        "PrivatePIDs",
+        "TemporaryFileSystem=/run",
+        "PrivateNetwork",
+        "KillSignal",
+        "PrivateDevices",
+    ] {
+        assert!(!written.contains(unsaid), "{unsaid} in:\n{written}");
+    }
+}
+
+/// Requirement: decision 0243, point 9 -- a package's daemon that runs as
+/// the account its package makes is told it, and its group, and handed the
+/// capabilities its manifest grants; the paths it writes and the groups it
+/// is in are its manifest's alone; and a `/run` of its own shows what its
+/// manifest names. Technique: specification-based. Oracle:
+/// systemd.exec(5)'s `User=`, `Group=`, `AmbientCapabilities=`,
+/// `SupplementaryGroups=` and `ReadWritePaths=`.
+#[test]
+fn a_package_s_daemon_runs_as_its_account_with_what_its_manifest_grants() {
+    let mut image = common::image();
+    let daemon = described_with(|program| {
+        program.user = User::Fixed("quiet-daemon".to_owned());
+        program.network = Network::Link;
+        program.netlink = true;
+        program.private_devices = false;
+        program.capabilities = vec![
+            Capability::RawSocket,
+            Capability::ManageNetwork,
+            Capability::RawSocket,
+        ];
+        program.groups = vec!["quiet-readers".to_owned()];
+        program.writable = vec!["/var/lib/quiet".to_owned()];
+        program.own_run = Some(vec![Shown {
+            needed: true,
+            ..Shown::read("/run/quiet/socket")
+        }]);
+    });
+    packaged(&mut image, &daemon).expect("hardened");
+    let written = quiet_drop_in(&image);
+    for line in [
+        "\nUser=quiet-daemon\nGroup=quiet-daemon\nSupplementaryGroups=\n\
+         SupplementaryGroups=quiet-readers\nTemporaryFileSystem=/run\nBindReadOnlyPaths=\n\
+         BindReadOnlyPaths=/run/quiet/socket\nReadWritePaths=\nReadWritePaths=/var/lib/quiet\n",
+        "\nRestrictAddressFamilies=\nRestrictAddressFamilies=AF_UNIX AF_INET AF_PACKET AF_NETLINK\n\
+         CapabilityBoundingSet=\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\n\
+         AmbientCapabilities=\nAmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    assert!(!written.contains("PrivateUsers"), "{written}");
+    // The bind mounts' one list, which an empty `BindPaths=` would empty
+    // with the socket shown in it, emptied once, before the socket.
+    assert_eq!(written.matches("\nBindPaths=").count(), 0, "{written}");
+    assert_eq!(
+        written.matches("\nBindReadOnlyPaths=\n").count(),
+        1,
+        "{written}"
+    );
+}
+
+/// Verifies: REQ-BOOT-215. Requirement: decision 0152 §4 -- a package's
+/// daemon's ceiling of tasks, as its manifest declares it, holds what its
+/// start holds: the executor and its helper for a directory the drop-in
+/// gives it or a namespace of root's case, and PAM's process where its
+/// package's unit says `PAMName=` -- the drop-in's settings read over the
+/// package's, and a list the package's unit grants and the drop-in empties
+/// no more its. Technique: decision table. Oracle: specification.
+#[test]
+fn a_package_s_daemon_s_ceiling_of_tasks_holds_what_its_start_holds() {
+    let ceiling = |packaged_unit: Option<&str>, state: bool, tasks: u32| {
+        let mut image = common::image();
+        if let Some(unit) = packaged_unit {
+            image = with_the_package_s_unit(image, unit);
+        }
+        // An account's, which no namespace of root's case starts with a
+        // helper.
+        let daemon = described_with(|program| {
+            program.user = User::Fixed("quiet-daemon".to_owned());
+            if state {
+                program.directories.state = vec!["quiet".to_owned()];
+            }
+            program.limits.tasks = Some(tasks);
+        });
+        packaged(&mut image, &daemon).expect("hardened");
+        let written = quiet_drop_in(&image);
+        written
+            .lines()
+            .find_map(|line| line.strip_prefix("TasksMax="))
+            .map_or_else(|| panic!("no TasksMax= in:\n{written}"), str::to_owned)
+    };
+    assert_eq!(ceiling(None, false, 1), "1");
+    assert_eq!(ceiling(None, true, 1), "2");
+    assert_eq!(ceiling(None, true, 5), "5");
+    let session = "[Service]\nType=oneshot\nExecStart=/usr/bin/quiet\nPAMName=login\n";
+    assert_eq!(ceiling(Some(session), true, 1), "3");
+    // The package's own directory the drop-in takes back: no helper.
+    let emptied = "[Service]\nType=oneshot\nExecStart=/usr/bin/quiet\nStateDirectory=quiet\n";
+    assert_eq!(ceiling(Some(emptied), false, 1), "1");
+    // Root's case in a user and a PID namespace of its own: the helper.
+    let mut image = common::image();
+    let daemon = described_with(|program| program.limits.tasks = Some(1));
+    packaged(&mut image, &daemon).expect("hardened");
+    assert!(
+        quiet_drop_in(&image).contains("\nTasksMax=2\n"),
+        "{}",
+        quiet_drop_in(&image)
+    );
+}
+
+/// Requirement: section 12a and section 12b -- what a drop-in written
+/// from a package's daemon's manifest cannot say is refused, naming why: a
+/// name no service has, a reason that is not one line, a user of the
+/// moment or a case of root's of a unit atomos writes, a `/run` of its own
+/// for the case that sees the machine's, a manifest that says how its
+/// program starts, runs or stops, a kind other than its package's unit's
+/// `Type=`, and what no unit of atomos's could say either. Technique:
+/// equivalence partitioning over each kind of refusal. Oracle:
+/// CONTRIBUTING sections 12a and 12b.
+#[test]
+fn a_package_s_daemon_is_refused_where_its_manifest_cannot_be_said_over_its_unit() {
+    let refused = |daemon: &Packaged, image: Rootfs| {
+        let mut image = image;
+        atomos_error::said(&packaged(&mut image, daemon).expect_err("refused"))
+    };
+    for (daemon, why) in [
+        (
+            described_with(|program| program.name = "../escape".to_owned()),
+            "not a service's name",
+        ),
+        (
+            described_with(|program| program.name = String::new()),
+            "not a service's name",
+        ),
+        (
+            Packaged {
+                because: &["two\nlines"],
+                ..described()
+            },
+            "is not one line",
+        ),
+        (
+            described_with(|program| program.user = User::Dynamic),
+            "a user of the moment is no package's",
+        ),
+        (
+            described_with(|program| program.user = User::Root(Root::Storage)),
+            "Storage is a case of a unit atomos writes",
+        ),
+        (
+            described_with(|program| {
+                program.user = User::Root(Root::PoolEvents);
+                program.own_run = Some(Vec::new());
+            }),
+            "and PoolEvents sees the machine's: zed and its agents",
+        ),
+        (
+            described_with(|program| program.start = vec!["/usr/bin/quiet".to_owned()]),
+            "says how its program starts, runs or is told to stop",
+        ),
+        (
+            described_with(|program| program.restart = Restart::Always),
+            "says how its program starts, runs or is told to stop",
+        ),
+        // What no unit of atomos's could say either.
+        (
+            described_with(|program| program.network = Network::Internet),
+            "may open sockets (AF_UNIX AF_INET AF_INET6)",
+        ),
+        (
+            described_with(|program| program.user = User::Fixed("root".to_owned())),
+            "is root, which is never a name a service is given",
+        ),
+    ] {
+        let said = refused(&daemon, common::image());
+        assert!(said.contains(why), "{why}: {said}");
+        assert!(
+            said.contains("the hardening of "),
+            "names what it refused: {said}"
+        );
+    }
+    // Its kind is its package's unit's `Type=`, simple where it says none.
+    let plain = "[Service]\nExecStart=/usr/bin/quiet\n";
+    let said = refused(
+        &described(),
+        with_the_package_s_unit(common::image(), plain),
+    );
+    assert!(
+        said.contains(
+            "its manifest's kind is Standing, a unit of Type=oneshot, and its package's unit \
+             says Type=simple"
+        ),
+        "{said}"
+    );
+    let oneshot = "[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/bin/quiet\n";
+    let mut image = with_the_package_s_unit(common::image(), oneshot);
+    packaged(&mut image, &described()).expect("a oneshot that stays active, as its unit says");
+    let mut image = with_the_package_s_unit(common::image(), plain);
+    packaged(
+        &mut image,
+        &described_with(|program| {
+            program.kind = Kind::Simple;
+            program.user = User::Root(Root::PoolEvents);
+        }),
+    )
+    .expect("simple, as systemd takes a unit of no Type=");
 }
 
 /// The units of `image` whose supplementary groups name `group`, by their
