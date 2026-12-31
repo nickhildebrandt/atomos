@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_budget::{Budget, Limits};
 
-use super::{DefragmentCounters, DefragmentLimits, Defragmenter};
+use super::{DefragmentCounters, DefragmentLimits, Defragmenter, UnsaidDiscards};
 use crate::decode::{Family, Fragment, Ip, Transport, datagram};
 use crate::event::{DecodeEvent, Events};
 use crate::network::NetworkId;
@@ -1331,6 +1331,37 @@ fn linux_discards_a_whole_datagram_too_long_or_of_mixed_ecn_marks() {
     }
 }
 
+/// No record of discards unsaid.
+const NOTHING_UNSAID: [UnsaidDiscards; 0] = [];
+
+/// A datagram of `source` on `network` discarded by Linux's rules at
+/// `now` -- its last fragment holds no byte --: whether that was said.
+fn discard(defragmenter: &mut Defragmenter, network: u16, source: u8, now: Moment) -> bool {
+    let first = Piece::v4(0, true, &[1; 16]);
+    let header = first.header();
+    let mut said = Events::NONE;
+    for (offset, more, payload) in [(0, true, &[1_u8; 16][..]), (16, false, &[][..])] {
+        let ip = Ip {
+            family: Family::V4,
+            source: IpAddr::V4(Ipv4Addr::new(198, 51, 100, source)),
+            destination: IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2)),
+            protocol: 17,
+            hop_limit: 64,
+            header: &header,
+            payload,
+            fragment: Some(Fragment {
+                identification: 7,
+                offset,
+                more,
+                protocol: 17,
+                protocol_at: 9,
+            }),
+        };
+        defragmenter.insert(NetworkId(network), &ip, Policy::Linux, now, &mut said);
+    }
+    said.contains(DecodeEvent::FragmentDiscarded)
+}
+
 /// Verifies: REQ-IDS-17. Technique: boundary. Oracle: specification.
 /// A source's discards are said at most [`DefragmentLimits::discards_said`]
 /// a second, the rest counted; a source past the kept ones is counted
@@ -1344,42 +1375,116 @@ fn a_source_s_discards_are_said_within_its_bound_and_every_one_counted() {
         ..DefragmentLimits::default()
     };
     let mut defragmenter = Defragmenter::new(limits, &ample());
-    // A datagram of `source` discarded at `now` -- its last fragment holds
-    // no byte --: whether that was said.
-    let discard = |defragmenter: &mut Defragmenter, source: u8, now: Moment| {
-        let first = Piece::v4(0, true, &[1; 16]);
-        let header = first.header();
-        let mut said = Events::NONE;
-        for (offset, more, payload) in [(0, true, &[1_u8; 16][..]), (16, false, &[][..])] {
-            let ip = Ip {
-                family: Family::V4,
-                source: IpAddr::V4(Ipv4Addr::new(198, 51, 100, source)),
-                destination: IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2)),
-                protocol: 17,
-                hop_limit: 64,
-                header: &header,
-                payload,
-                fragment: Some(Fragment {
-                    identification: 7,
-                    offset,
-                    more,
-                    protocol: 17,
-                    protocol_at: 9,
-                }),
-            };
-            defragmenter.insert(NetworkId(0), &ip, Policy::Linux, now, &mut said);
-        }
-        said.contains(DecodeEvent::FragmentDiscarded)
-    };
     let said: Vec<bool> = (0..3)
-        .map(|_| discard(&mut defragmenter, 1, Moment(0)))
+        .map(|_| discard(&mut defragmenter, 0, 1, Moment(0)))
         .collect();
     assert_eq!(said, [true, true, false]);
-    assert!(!discard(&mut defragmenter, 2, Moment(0)));
-    assert!(discard(&mut defragmenter, 2, Moment(SECOND)));
-    assert!(!discard(&mut defragmenter, 1, Moment(SECOND)));
+    assert!(!discard(&mut defragmenter, 0, 2, Moment(0)));
+    assert!(discard(&mut defragmenter, 0, 2, Moment(SECOND)));
+    assert!(!discard(&mut defragmenter, 0, 1, Moment(SECOND)));
     let counters = defragmenter.counters();
     assert_eq!((counters.discarded, counters.discards_unsaid), (6, 3));
+}
+
+/// Verifies: REQ-IDS-22. Technique: partition. Oracle: specification.
+/// Each network watched keeps its sources in a room of its own, an equal
+/// share of the sources kept, and the networks not watched share one
+/// more: one network's room full, another network's source is said all
+/// the same, and what went unsaid is said once for each room, with its
+/// count; a defragmenter that said nothing unsaid says nothing.
+#[test]
+fn each_network_keeps_its_sources_in_a_share_of_its_own() {
+    let limits = DefragmentLimits {
+        discarding_sources: 4,
+        ..DefragmentLimits::default()
+    };
+    let mut defragmenter = Defragmenter::new(limits, &ample()).watching(2);
+    assert_eq!(defragmenter.unsaid_discards(Moment(0)), NOTHING_UNSAID);
+    let said: Vec<bool> = [(0, 1), (0, 2), (0, 3), (1, 1), (7, 1), (7, 2), (9, 3)]
+        .into_iter()
+        .map(|(network, source)| discard(&mut defragmenter, network, source, Moment(0)))
+        .collect();
+    assert_eq!(said, [true, true, false, true, true, true, false]);
+    assert_eq!(
+        defragmenter.unsaid_discards(Moment(0)),
+        [
+            UnsaidDiscards {
+                network: NetworkId(0),
+                discards: 1,
+            },
+            UnsaidDiscards {
+                network: NetworkId(2),
+                discards: 1,
+            },
+        ]
+    );
+    assert_eq!(defragmenter.unsaid_discards(Moment(SECOND)), NOTHING_UNSAID);
+    assert_eq!(defragmenter.counters().discards_unsaid, 2);
+    // The rooms together keep no more sources than one room of every
+    // network did, and one share more.
+    let kept: usize = defragmenter
+        .rooms
+        .iter()
+        .map(|room| room.sources.len())
+        .sum();
+    assert_eq!((defragmenter.rooms.len(), kept), (3, 5));
+    // One network watched, or none, keeps the whole room.
+    for networks in [0, 1] {
+        let defragmenter = Defragmenter::new(limits, &ample()).watching(networks);
+        assert_eq!((defragmenter.rooms.len(), defragmenter.share), (2, 4));
+    }
+}
+
+/// Verifies: REQ-IDS-22. Technique: partition. Oracle: specification
+/// (held to the kernel itself in `tests/kernel.rs`).
+/// A packet that crossed a fragment header past another is refused as
+/// Linux refuses it: its datagram discarded, said and counted, nothing
+/// laid; a fragment among them counted as handed, a whole datagram behind
+/// an atomic fragment header not.
+#[test]
+fn a_fragment_header_past_another_is_refused_as_linux_refuses_it() {
+    let piece = Piece::v6(16, false, &[9; 8]);
+    let header = piece.header();
+    let ip = Ip {
+        family: Family::V6,
+        source: IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1)),
+        destination: IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2)),
+        protocol: 17,
+        hop_limit: 64,
+        header: &header,
+        payload: &piece.data,
+        fragment: Some(Fragment {
+            identification: 7,
+            offset: 16,
+            more: false,
+            protocol: 17,
+            protocol_at: 6,
+        }),
+    };
+    let mut defragmenter = defragmenter();
+    for (packet, fragments) in [
+        (ip, 1),
+        (
+            Ip {
+                fragment: None,
+                ..ip
+            },
+            1,
+        ),
+    ] {
+        let mut said = Events::NONE;
+        defragmenter.refuse_as_linux(NetworkId(0), &packet, Moment(0), &mut said);
+        assert_eq!(
+            said.iter().collect::<Vec<_>>(),
+            [DecodeEvent::FragmentDiscarded]
+        );
+        assert_eq!(defragmenter.counters().fragments, fragments);
+    }
+    let counters = defragmenter.counters();
+    assert_eq!(
+        (counters.discarded, counters.datagrams, counters.held_bytes),
+        (2, 0, 0)
+    );
 }
 
 /// Verifies: REQ-IDS-17. Technique: scenario. Oracle: reference
