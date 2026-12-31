@@ -343,20 +343,20 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │                                                  limit (line 148)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             set                    interchangeable containers, a Deployment: any   │
-│                                                  copy stands in for another (line 151)           │
+│                                                  copy stands in for another (line 150)           │
 │ workload wiki             spread                 one copy a machine as far as the machines       │
 │                                                  allow, and never left unscheduled for want of   │
 │                                                  one (topologySpreadConstraints over             │
 │                                                  kubernetes.io/hostname, maxSkew 1,              │
-│                                                  ScheduleAnyway) (line 151)                      │
+│                                                  ScheduleAnyway) (line 150)                      │
 │ workload wiki             disruption budget      one copy away at a time in a drain, the next    │
 │                                                  once its replacement is ready                   │
 │                                                  (PodDisruptionBudget maxUnavailable 1) (line    │
-│                                                  151)                                            │
+│                                                  150)                                            │
 │ workload wiki             machine lost           its copies there are started elsewhere 30 s     │
 │                                                  after the machine is found lost, about 85 s     │
 │                                                  after the loss (not-ready and unreachable       │
-│                                                  tolerated 30 s) (line 151)                      │
+│                                                  tolerated 30 s) (line 150)                      │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
 │                                                  148)                                            │
 ...
