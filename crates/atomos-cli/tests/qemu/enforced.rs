@@ -15,8 +15,10 @@
 //! unconfined, while the others it loaded start under theirs; a version on
 //! trial whose profile refuses its own service, or does not load, falls
 //! back to the version before; and what loading every enforced profile
-//! costs the start, in paired boots (measurement 0558). On a member of a
-//! cluster, a pod that asks for `RuntimeDefault` runs under k3s's
+//! costs the start, in paired boots of the pooled machine (measurement
+//! 0558) and of it providing a network, the resolver's front of DNS over
+//! TLS enforced beside the rest (measurement 0596). On a member
+//! of a cluster, a pod that asks for `RuntimeDefault` runs under k3s's
 //! containerd's profile, and the kernel holds no profile but that and the
 //! image's enforced one (the review's decision 1, 2026-12-30; measurement
 //! 0400). And the observer of overlaps, loaded by the one loader too,
@@ -40,7 +42,8 @@ use crate::acceptance::booted::tail;
 use crate::acceptance::building::{PinnedDownload, pinned_in_its_project};
 use crate::acceptance::pod_image;
 use crate::acceptance::pooled::{
-    as_root, booted_on_its_pool, pooled_built_laying, pooled_started_as,
+    as_root, booted_on_its_pool, pooled_built, pooled_built_laying, pooled_built_laying_as,
+    pooled_started_as,
 };
 use crate::acceptance::projects::{RESOLVING_MEMBER, with_its_vault};
 use crate::acceptance::slots::{
@@ -49,6 +52,7 @@ use crate::acceptance::slots::{
 use crate::acceptance::slotted::KEEPING;
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
+use crate::common::fixtures::{Form, PROVIDING};
 
 /// The unit whose profile is enforced: the ARC's sizing, on every machine
 /// with a pool.
@@ -804,22 +808,281 @@ fn loading_of((port, root): (u16, &std::path::Path), enforced: &[&str]) -> Loadi
     }
 }
 
+/// A machine the paired boots measure, built from the pooled fixture: a row
+/// of [`MEASURED`].
+struct Measured {
+    /// The machine, as its lines name it, and the directory of the
+    /// workspace it is built and started in.
+    name: &'static str,
+    /// The form of the pooled fixture it is built in -- one of
+    /// [`crate::common::fixtures::FORMS`] -- none for the fixture as it is.
+    form: Option<&'static Form>,
+}
+
+/// The machines the paired boots measure, each with the whole of
+/// [`atomos_config::expectations::ENFORCED`] it runs ([`enforced_in`]): the
+/// pooled fixture as it is (measurement 0558); and the same machine
+/// providing a network ([`PROVIDING`]), which serves its DNS over TLS and
+/// so runs the resolver's front under its own profile beside the pooled
+/// machine's (D-20261230-0038-3; measurement 0596).
+const MEASURED: [Measured; 2] = [
+    Measured {
+        name: "pooled",
+        form: None,
+    },
+    Measured {
+        name: "providing",
+        form: Some(&PROVIDING),
+    },
+];
+
+/// The resolver's front of DNS over TLS, which runs under its own profile,
+/// enforced, where a machine serves DNS over TLS.
+const FRONT: &str = atomos_config::schema::dns::SERVED_UNIT;
+
+/// The moments of one start the paired boots compare, in microseconds of
+/// the boot.
+struct Moments {
+    /// The loaders' runs, summed.
+    run: u64,
+    /// The loaders' wall times, summed.
+    wall: u64,
+    /// Each enforced unit, with when it became active.
+    units: Vec<(String, u64)>,
+    /// When `local-fs.target` was reached.
+    local_fs: u64,
+    /// When `multi-user.target` was reached.
+    multi_user: u64,
+}
+
+/// What loading the profiles adds to a start, by the pair of starts
+/// `enforced` and `unenforced`: each moment of the one less the other's, in
+/// microseconds, one the enforced start reached sooner below zero -- a
+/// difference of the pair, never a moment of either start.
+fn added(enforced: &Moments, unenforced: &Moments) -> String {
+    let less = |this: u64, that: u64| i128::from(this) - i128::from(that);
+    let units: Vec<String> = enforced
+        .units
+        .iter()
+        .map(|(unit, at)| {
+            let before = unenforced
+                .units
+                .iter()
+                .find(|(other, _)| other == unit)
+                .map_or_else(
+                    || panic!("{unit} was not measured unenforced"),
+                    |(_, before)| *before,
+                );
+            format!("{unit}={}", less(*at, before))
+        })
+        .collect();
+    format!(
+        "loader-run {} loader-wall {} units [{}] local-fs {} multi-user {}",
+        less(enforced.run, unenforced.run),
+        less(enforced.wall, unenforced.wall),
+        units.join(" "),
+        less(enforced.local_fs, unenforced.local_fs),
+        less(enforced.multi_user, unenforced.multi_user),
+    )
+}
+
+/// What the machine reached through `port` as root by `root`'s key shows of
+/// the resolver's front of DNS over TLS ([`FRONT`]), which it serves at
+/// `address`: its profile listed by the kernel in enforce mode, its unit
+/// attached to it and its process running under it, and a name asked over
+/// TLS there answered, as the claims of Unbound's port of the front ask one
+/// (`dns:answered_by_unbound_alone`).
+fn the_front_answers_under_its_profile((port, root): (u16, &std::path::Path), address: &str) {
+    let name = FRONT.trim_end_matches(".service");
+    let shown = as_root(
+        port,
+        root,
+        &format!(
+            "grep -F '{name} (' {POLICY_PROFILES}; \
+             systemctl show --value --property=AppArmorProfile {FRONT}; \
+             printf '%s\\n' \"$(cat /proc/$(systemctl show --value --property=MainPID \
+             {FRONT})/attr/apparmor/current)\"; \
+             dig +tls +tries=3 +time=5 +short @{address} localhost A"
+        ),
+    );
+    let confined = format!("{name} (enforce)");
+    assert_eq!(
+        shown.lines().collect::<Vec<_>>(),
+        [confined.as_str(), name, confined.as_str(), "127.0.0.1"],
+        "{FRONT} did not answer over TLS under its profile, enforced:\n{shown}"
+    );
+}
+
+/// What the enforced start of the machine whose configuration is at
+/// `configuration`, reached through `port` as root by `root`'s key, holds
+/// of its enforced units `enforced`, beside its `loading` and the loaders
+/// `started`: one loader -- one run of the parser, its one command -- and
+/// one root process holding the right to load the policy, for the whole
+/// list, each profile loaded once; nothing refused by `AppArmor` in the
+/// boot's journal; and, where it serves DNS over TLS, its front answering
+/// under its profile ([`the_front_answers_under_its_profile`]).
+fn held_as_enforced(
+    (port, root): (u16, &std::path::Path),
+    configuration: &std::path::Path,
+    enforced: &[&str],
+    (loading, started): (&Loading, &[&Loader]),
+) {
+    let admins = started.iter().filter(|loader| loader.admin).count();
+    assert_eq!(
+        (started.len(), admins),
+        (1, 1),
+        "not one loader for {enforced:?}"
+    );
+    assert_eq!(loading.loads, profiles_of(enforced), "{enforced:?}");
+    let denied = as_root(
+        port,
+        root,
+        "journalctl --boot --no-pager --output=cat | grep -F 'apparmor=\"DENIED\"' || true",
+    );
+    assert!(
+        denied.trim().is_empty(),
+        "AppArmor refused something in the boot:\n{denied}"
+    );
+    if enforced.contains(&FRONT) {
+        let address = atomos_config::schema::dns::served_addresses(
+            &crate::acceptance::vm::assembled(configuration),
+        )
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("{FRONT} runs where no address is served"));
+        the_front_answers_under_its_profile((port, root), &address);
+    }
+}
+
+/// One start of the machine built in `here` with the passphrase `own`, as
+/// the `pair`th pair's `way` -- `laid` over its root, nothing or
+/// [`unenforced`]: what it holds and prints as the paired boots say
+/// ([`what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs`]),
+/// and its moments.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
+fn measured_start(
+    here: &std::path::Path,
+    own: &str,
+    (way, laid): (&str, &[Laid]),
+    pair: usize,
+) -> Moments {
+    let configuration = here.join("pooled.atomos.yaml");
+    crate::acceptance::building::laying(here, &configuration, laid);
+    let (mut machine, port) = pooled_started_as(here, here, own, (None, &[]));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let enforced = enforced_in(&said);
+    assert!(
+        !enforced.is_empty(),
+        "{way}: no enforced unit:\n{}",
+        tail(&said)
+    );
+    // Enforced where it is meant to be: the boots compared differ in the
+    // parser's work.
+    for unit in &enforced {
+        let held = format!(
+            "TESTD ok hardening:apparmor/enforced/{} ",
+            unit.trim_end_matches(".service")
+        );
+        assert_eq!(said.contains(&held), way == "enforced", "{way}: {unit}");
+    }
+    let root = here.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    let loading = loading_of((port, &root), &enforced);
+    let started: Vec<&Loader> = loading
+        .loaders
+        .iter()
+        .filter(|loader| loader.started)
+        .collect();
+    let admins = started.iter().filter(|loader| loader.admin).count();
+    if way == "enforced" {
+        held_as_enforced(
+            (port, &root),
+            &configuration,
+            &enforced,
+            (&loading, started.as_slice()),
+        );
+    }
+    for loader in &started {
+        eprintln!(
+            "MEASURED loader {way} {pair} {} run {} wall {}",
+            loader.name, loader.run, loader.wall
+        );
+    }
+    let reached = |unit: &str| {
+        let shown = properties_of((port, &root), unit, &["ActiveEnterTimestampMonotonic"]);
+        shown["ActiveEnterTimestampMonotonic"]
+            .parse::<u64>()
+            .unwrap_or_else(|why| panic!("{unit}: {why}: {shown:?}"))
+    };
+    let moments = Moments {
+        run: started.iter().map(|loader| loader.run).sum(),
+        wall: started.iter().map(|loader| loader.wall).sum(),
+        units: enforced
+            .iter()
+            .map(|unit| ((*unit).to_owned(), reached(unit)))
+            .collect(),
+        local_fs: reached("local-fs.target"),
+        multi_user: reached("multi-user.target"),
+    };
+    eprintln!(
+        "MEASURED enforced {way} {pair} loaders {} parser-processes {} mac-admin {admins} \
+         loader-run {} loader-wall {} profiles-loaded {} waited-on [{}] units [{}] local-fs {} \
+         multi-user {}",
+        started.len(),
+        loading.parser_processes,
+        moments.run,
+        moments.wall,
+        loading.loads.len(),
+        loading
+            .waited_on
+            .iter()
+            .map(|(unit, last)| format!("{unit}<-{last}"))
+            .collect::<Vec<_>>()
+            .join(" "),
+        moments
+            .units
+            .iter()
+            .map(|(unit, at)| format!("{unit}={at}"))
+            .collect::<Vec<_>>()
+            .join(" "),
+        moments.local_fs,
+        moments.multi_user,
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    moments
+}
+
 /// Measures: what loading the enforced profiles costs the start (the
 /// coordinator's ruling of 2026-12-29, its fourth condition, and of
 /// 2026-12-30 on simpler-r31 E2; D-20261230-1133: the gate of every name
-/// that joins `ENFORCED`). Technique: paired boots of one build, in turn as
-/// built and with the loader's work taken out ([`unenforced`]), over every
-/// unit of `ENFORCED` the pooled fixture runs ([`enforced_in`]). Holds, at
+/// that joins `ENFORCED`; the coordinator's ruling of 2027-01-01: a row for
+/// each machine). Technique: for each machine of [`MEASURED`] -- the pooled
+/// fixture, and the same machine providing a network, which runs the
+/// resolver's front of DNS over TLS -- paired boots of one build, in turn
+/// as built and with the loader's work taken out ([`unenforced`]), over
+/// every unit of `ENFORCED` the machine runs ([`enforced_in`]). Holds, at
 /// every enforced start, one loader started, one run of the parser that
-/// loaded every enforced profile, and one root process holding
-/// `CAP_MAC_ADMIN`, whatever the list's length. Printed as `MEASURED
-/// enforced`: the way, the loaders started (each one run of the parser,
-/// its one command), the parser's processes, the root processes holding
-/// `CAP_MAC_ADMIN`, the loaders' runs and wall times summed, the profiles
-/// loaded, each enforced unit with the unit it waited on last (a loader
-/// there lay on its path), and when each enforced unit, the local file
-/// systems and the machine's start were reached, in microseconds of the boot; and a
-/// `MEASURED loader` line for each loader started ([measurement 0558]).
+/// loaded every enforced profile, one root process holding
+/// `CAP_MAC_ADMIN`, whatever the list's length, and nothing refused by
+/// `AppArmor`; and where the machine serves DNS over TLS, its front running
+/// under its profile, enforced, and answering a name over TLS. Printed as
+/// `MEASURED machine` and the machine's name before its boots; then for
+/// each boot as `MEASURED enforced`: the way, the loaders started (each one
+/// run of the parser, its one command), the parser's processes, the root
+/// processes holding `CAP_MAC_ADMIN`, the loaders' runs and wall times
+/// summed, the profiles loaded, each enforced unit with the unit it waited
+/// on last (a loader there lay on its path), and when each enforced unit,
+/// the local file systems and the machine's start were reached, in
+/// microseconds of the boot; and a `MEASURED loader` line for each loader
+/// started; and for each pair as `MEASURED added`: the machine, the pair,
+/// and each of those moments of the enforced boot less the unenforced
+/// one's, in microseconds ([measurement 0558]; measurement
+/// 0596).
 ///
 /// [measurement 0558]: ../../../../docs/measurements/0558-one-loader-for-every-enforced-apparmor-profile.md
 #[test]
@@ -830,89 +1093,22 @@ fn loading_of((port, root): (u16, &std::path::Path), enforced: &[&str]) -> Loadi
 )]
 fn what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs() {
     let at = workspace();
-    let own = crate::acceptance::pooled::pooled_built(&at);
-    let configuration = at.join("pooled.atomos.yaml");
     let unenforced = unenforced();
-    for pair in 0..PAIRS {
-        for (way, laid) in [("enforced", &[][..]), ("unenforced", &unenforced[..])] {
-            crate::acceptance::building::laying(&at, &configuration, laid);
-            let (mut machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
-            let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-            let enforced = enforced_in(&said);
-            assert!(
-                !enforced.is_empty(),
-                "{way}: no enforced unit:\n{}",
-                tail(&said)
-            );
-            // Enforced where it is meant to be: the boots compared differ
-            // in the parser's work.
-            for unit in &enforced {
-                let held = format!(
-                    "TESTD ok hardening:apparmor/enforced/{} ",
-                    unit.trim_end_matches(".service")
-                );
-                assert_eq!(said.contains(&held), way == "enforced", "{way}: {unit}");
-            }
-            let root = at.join("keys/ssh-root");
-            root_logs_in(&machine, port, &root);
-            let loading = loading_of((port, &root), &enforced);
-            let started: Vec<&Loader> = loading
-                .loaders
-                .iter()
-                .filter(|loader| loader.started)
-                .collect();
-            let admins = started.iter().filter(|loader| loader.admin).count();
-            if way == "enforced" {
-                // One loader -- one run of the parser, its one command --
-                // and one root process holding the right to load the
-                // policy, for the whole list, each profile loaded once.
-                assert_eq!(
-                    (started.len(), admins),
-                    (1, 1),
-                    "not one loader for {enforced:?}"
-                );
-                assert_eq!(loading.loads, profiles_of(&enforced), "{enforced:?}");
-            }
-            for loader in &started {
-                eprintln!(
-                    "MEASURED loader {way} {pair} {} run {} wall {}",
-                    loader.name, loader.run, loader.wall
-                );
-            }
-            let reached = |unit: &str| {
-                properties_of(
-                    (port, &root),
-                    unit,
-                    &["ActiveEnterTimestampMonotonic"],
-                )["ActiveEnterTimestampMonotonic"]
-                    .clone()
-            };
-            let units: Vec<String> = enforced
-                .iter()
-                .map(|unit| format!("{unit}={}", reached(unit)))
-                .collect();
+    for measured in &MEASURED {
+        let here = at.directory(measured.name);
+        let own = match measured.form {
+            Some(form) => pooled_built_laying_as(&here, &[], form),
+            None => pooled_built(&here),
+        };
+        eprintln!("MEASURED machine {}", measured.name);
+        for pair in 0..PAIRS {
+            let enforced = measured_start(&here, &own, ("enforced", &[][..]), pair);
+            let taken_out = measured_start(&here, &own, ("unenforced", &unenforced[..]), pair);
             eprintln!(
-                "MEASURED enforced {way} {pair} loaders {} parser-processes {} mac-admin \
-                 {admins} loader-run {} loader-wall {} profiles-loaded {} waited-on [{}] units \
-                 [{}] local-fs {} multi-user {}",
-                started.len(),
-                loading.parser_processes,
-                started.iter().map(|loader| loader.run).sum::<u64>(),
-                started.iter().map(|loader| loader.wall).sum::<u64>(),
-                loading.loads.len(),
-                loading
-                    .waited_on
-                    .iter()
-                    .map(|(unit, last)| format!("{unit}<-{last}"))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-                units.join(" "),
-                reached("local-fs.target"),
-                reached("multi-user.target"),
+                "MEASURED added {} {pair} {}",
+                measured.name,
+                added(&enforced, &taken_out)
             );
-            machine
-                .power_off(Timeout::Boot.duration())
-                .unwrap_or_else(|why| panic!("{why}"));
         }
     }
 }

@@ -69,7 +69,8 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Directories, GroupAccess, Kind, Network, ProgramManifest, Recovery, Restart, User,
+    Capability, Directories, Enforcement, GroupAccess, Kind, Network, ProgramManifest, Recovery,
+    Restart, User,
 };
 
 use crate::apt::{self, Request};
@@ -458,7 +459,10 @@ pub fn reserved(config: &atomos_config::schema::Config) -> Option<Reserved> {
 /// query handed to Unbound at [`PROXIED`] of the loopback, the only address
 /// it reaches, [`FRONT_CONNECTIONS`] at once, shared among the listener's
 /// networks. Its own account, [`FRONT_ACCOUNT`], with no capability: it
-/// binds nothing, and the firewall names the account ([`FRONT_ONLY`]).
+/// binds nothing, and the firewall names the account ([`FRONT_ONLY`]). It
+/// runs under its own `AppArmor` profile, enforced, loaded before it by the
+/// one loader of the machine's enforced profiles
+/// (`atomos_config::expectations::ENFORCED`).
 #[must_use]
 pub fn front_unit(listener: &Listener) -> systemd::Service {
     let (certificate, key) = listener.credentials;
@@ -496,6 +500,23 @@ pub fn front_unit(listener: &Listener) -> systemd::Service {
                 )
             })
             .to_vec(),
+        // What it reads beyond its credentials, said here and never in its
+        // profile alone (decision 0411): the account database, which it
+        // finds Unbound's uid in as it starts and does not start without
+        // (`atomos_resolver_tls::serve::owned_by`); and OpenSSL's
+        // configuration, which Debian's libssl reads as the server's TLS is
+        // set up, as every service's that links atomos-cryptography -- with
+        // `-`: a machine without it starts all the same.
+        readable: vec![
+            atomos_accounts::Database::Passwd.path().to_owned(),
+            format!("-{}", crate::openssl::CONFIGURATION),
+        ],
+        // It reads what strangers send on port 853 and connects to
+        // Unbound's port of the loopback: it runs under its own profile,
+        // enforced, from its first start, never unconfined -- a new unit
+        // brings its own profile (D-20261230-0038-3), compiled from this
+        // manifest and the sockets its unit is handed (roadmap M4.9).
+        apparmor: Enforcement::Enforced,
         ..ProgramManifest::new(
             FRONT_UNIT.trim_end_matches(".service"),
             "Serve the resolver over TLS to the networks this machine runs",

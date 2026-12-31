@@ -440,6 +440,11 @@ have devices other than the project's machines (D-20261231-0725-3).
 - **Its sockets are systemd's** (`atomos-resolver-tls.socket`, `LISTEN_FDS`):
   it binds nothing, and holds no capability. Started without one, it says
   so and ends.
+- **Its own AppArmor profile, enforced:** the front runs under a profile
+  compiled from its manifest, loaded before it starts by the one loader of
+  the machine's enforced profiles and never run unconfined -- a new unit
+  brings its own profile (D-20261230-0038-3; [hardening](hardening.md),
+  "Enforced profiles").
 - **The handshake** is atomos-cryptography's `ResolverServer`: TLS 1.3
   alone under the server profile -- its hybrid groups, X25519MLKEM768 first
   ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)), and its

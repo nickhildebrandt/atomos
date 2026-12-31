@@ -3,12 +3,14 @@
 //! What a router builds of each service it serves on a network, and of each
 //! one the project leaves out (roadmap M3.172): the resolver's file of the
 //! network, Kea's options and what names the leases follow the one service
-//! set, `Network::served`.
+//! set, `Network::served`; and the resolver's front of DNS over TLS, under
+//! its own profile, enforced, where the DNS is served.
 
 use atomos_modulekit::rootfs::Rootfs;
 
 use crate::common::files::text;
 use crate::common::sandboxes::Nothing;
+use crate::common::units::values_of;
 use crate::{GATEWAY, POOL, PROJECT, SERVED};
 
 /// The gateway of [`PROJECT`], its network `private` saying `without`.
@@ -171,5 +173,98 @@ fn a_router_s_own_resolver_is_told_before_its_neighbours() {
     assert!(
         pooled.contains(&option("domain-name-servers", "192.168.10.1, 192.168.10.5")),
         "{pooled}"
+    );
+}
+
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9, Q-634. Technique: partition --
+/// the gateway, which serves its network's DNS over TLS, and a router whose
+/// network leaves its DNS out, each built. Oracle: the enforced unit's form
+/// (docs/modules/hardening.md, "Enforced profiles"; D-20261230-0038-3: a
+/// new unit brings its own profile), and what the front reads: the account
+/// database it finds Unbound's uid in
+/// (`atomos_resolver_tls::serve::owned_by`) and OpenSSL's configuration,
+/// which Debian's libssl reads.
+///
+/// The resolver's front of DNS over TLS runs under its own profile,
+/// enforced: compiled from its manifest -- its program, its credentials,
+/// the two files it reads, its sockets and netlink -- with no capability
+/// and nothing written beyond the pseudo devices and its own temporary
+/// file systems; its unit attached to it without `-`, wanting and ordered
+/// after the one loader, which loads it. A router that serves no DNS lays
+/// neither the front nor its profile, and loads none of it.
+#[test]
+fn the_resolver_s_front_runs_under_its_own_profile_enforced_where_it_is_served() {
+    use atomos_modules::unbound::FRONT_UNIT;
+    let name = FRONT_UNIT.trim_end_matches(".service");
+    let laid = format!("/etc/apparmor.d/{name}");
+    let loader_unit = atomos_config::expectations::profiles_loader_unit();
+    let loader = format!("/etc/systemd/system/{loader_unit}");
+    let image = crate::gateway(PROJECT, GATEWAY);
+    let profile = text(&image, &laid);
+    for rule in [
+        format!("profile \"{name}\" {{"),
+        format!("  {} mr,", atomos_programs::RESOLVER_TLS.path),
+        format!("  /run/credentials/{FRONT_UNIT}/* r,"),
+        "  /etc/passwd r,".to_owned(),
+        "  /etc/ssl/openssl.cnf r,".to_owned(),
+        "  network inet stream,".to_owned(),
+        "  network netlink raw,".to_owned(),
+    ] {
+        assert!(
+            profile.lines().any(|line| line == rule),
+            "{rule} in:\n{profile}"
+        );
+    }
+    assert!(
+        !profile
+            .lines()
+            .any(|line| line.trim_start().starts_with("capability")),
+        "{profile}"
+    );
+    let written: Vec<&str> = profile
+        .lines()
+        .filter(|line| {
+            let rule = line.trim_start().trim_start_matches("owner ");
+            rule.starts_with('/')
+                && rule
+                    .rsplit_once(' ')
+                    .is_some_and(|(_, access)| access.contains('w'))
+        })
+        .collect();
+    assert_eq!(
+        written,
+        [
+            "  /dev/null rw,",
+            "  /dev/full rw,",
+            "  owner /tmp/** rwkl,",
+            "  owner /var/tmp/** rwkl,",
+            "  owner /dev/shm/** rwkl,",
+        ],
+        "{profile}"
+    );
+    let unit = text(&image, &format!("/etc/systemd/system/{FRONT_UNIT}"));
+    assert_eq!(values_of(&unit, "AppArmorProfile"), [name], "{unit}");
+    let loading = text(&image, &loader);
+    for directive in ["Wants", "After"] {
+        assert!(
+            values_of(&unit, directive)
+                .iter()
+                .any(|units| units.split_whitespace().any(|named| named == loader_unit)),
+            "{directive}={loader_unit} in:\n{unit}"
+        );
+    }
+    assert!(
+        values_of(&loading, "ExecStart")
+            .iter()
+            .any(|command| command.split_whitespace().any(|word| word == laid)),
+        "{loading}"
+    );
+    // A router whose network leaves its DNS out serves none over TLS.
+    let unserved = left_to_the_project("smb", "");
+    assert!(!unserved.exists(&format!("/etc/systemd/system/{FRONT_UNIT}")));
+    assert!(!unserved.exists(&laid));
+    assert!(
+        !unserved.exists(&loader) || !text(&unserved, &loader).contains(laid.as_str()),
+        "the front's profile loaded where it is not served"
     );
 }
