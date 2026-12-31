@@ -536,9 +536,12 @@ impl Walls<'_> {
 
     /// Whether it is among the machine's processes and reads others by
     /// number: all of them but the console's holder, which reads its own
-    /// alone.
+    /// alone, and a package's daemon, among them as its package's unit runs
+    /// it and reading none but its own.
     fn reads_the_machine_s_processes(self) -> bool {
-        self.sees_the_machine_s_processes() && self.program.user != User::Root(Root::ConsoleHolder)
+        self.sees_the_machine_s_processes()
+            && !matches!(self.program.user, User::Root(case)
+                if case == Root::ConsoleHolder || case.packaged())
     }
 
     /// Whether its unit shows it other processes than its own: where

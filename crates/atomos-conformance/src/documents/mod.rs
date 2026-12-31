@@ -115,14 +115,14 @@ pub(crate) fn anchor(text: &str) -> String {
 
 /// What a module's source says to the rules of its page: its identifier,
 /// with its line, and whether it confines a daemon it enables -- a call of
-/// `systemd::harden`.
+/// `systemd::packaged`, or of `systemd::harden` for a daemon on its way out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Module {
     /// Its `pub const ID: ModuleId = ModuleId::new("...")`, and the line it
     /// is declared on.
     pub(crate) id: Option<(String, usize)>,
-    /// Whether it calls `systemd::harden`, anywhere -- inside a macro's
-    /// tokens too.
+    /// Whether it calls `systemd::packaged` or `systemd::harden`, anywhere
+    /// -- inside a macro's tokens too.
     pub(crate) hardens: bool,
 }
 
@@ -166,16 +166,16 @@ pub(crate) fn module(path: &str, bytes: &[u8], rule: &'static str) -> Result<Mod
     let (_, tokens) = syntax::lexed(path, bytes, rule)?;
     Ok(Module {
         id,
-        hardens: calls_harden(tokens.stream()),
+        hardens: confines_a_daemon(tokens.stream()),
     })
 }
 
-/// Whether `tokens`, a file's read flat, hold `systemd::harden(`, at any
-/// depth.
-fn calls_harden(tokens: Stream<'_>) -> bool {
+/// Whether `tokens`, a file's read flat, confine a daemon a package ships:
+/// a call of `systemd::packaged(` or `systemd::harden(`, at any depth.
+fn confines_a_daemon(tokens: Stream<'_>) -> bool {
     let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     tokens.iter().enumerate().any(|(at, token)| match token {
-        Token::Group(group) => calls_harden(group.stream()),
+        Token::Group(group) => confines_a_daemon(group.stream()),
         Token::Ident(ident) if ident == "systemd" => {
             let said: Vec<String> = tokens
                 .iter()
@@ -184,7 +184,8 @@ fn calls_harden(tokens: Stream<'_>) -> bool {
                 .map(ToString::to_string)
                 .collect();
             said.len() == 4
-                && said[..3] == [":", ":", "harden"]
+                && said[..2] == [":", ":"]
+                && matches!(said[2].as_str(), "packaged" | "harden")
                 && matches!(&tokens[at + 4], Token::Group(group)
                     if group.delimiter() == Delimiter::Parenthesis)
         }
@@ -330,11 +331,19 @@ mod tests {
         .expect("Rust");
         assert_eq!(hardened.id, Some(("ssh".to_owned(), 2)));
         assert!(hardened.hardens);
+        // A daemon laid over its package's unit from its manifest.
+        let described = read(
+            "pub const ID: ModuleId = ModuleId::new(\"storage\");\n\
+             fn f() { systemd::packaged(image, &X)?; }\n",
+        )
+        .expect("Rust");
+        assert!(described.hardens);
         let plain = read(
             "const ID: &str = \"no\";\npub const ID: u8 = 1;\npub const ID: ModuleId = ModuleId::new(NAME);\n\
              pub const ID: ModuleId = other(\"no\"); pub const ID: ModuleId = (make)(\"no\");\n\
              pub const ID: ModuleId = ModuleId::new(\"time\");\n\
              fn f() { systemd::harden; systemd::harden[0]; systemd::hardened(x); systemd::h; }\n\
+             fn h() { systemd::packaged; systemd::packages(x); }\n\
              fn g() { systemd }\n",
         )
         .expect("Rust");

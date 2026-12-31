@@ -271,9 +271,11 @@ pub(crate) fn debian_units_into(image: &mut Rootfs) -> Vec<(String, String)> {
     units
 }
 
-/// Each unit of a Debian package a module runs: the account it runs as, and
-/// its `[Install]` section, as Debian 13's package has them (read from a
-/// built image's root, 2026-12-23).
+/// Each unit of a Debian package a module runs: the account it runs as, its
+/// kind where it is not systemd's `simple` -- held by the unit module to the
+/// kind its manifest says (`systemd::packaged`) --, and its `[Install]`
+/// section, as Debian 13's package has them (read from a built image's root,
+/// 2026-12-23).
 const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
     ("nftables.service", "", "WantedBy=sysinit.target"),
     (
@@ -309,7 +311,7 @@ const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
     ),
     (
         "sshd-keygen.service",
-        "",
+        "Type=oneshot\nRemainAfterExit=yes\n",
         "WantedBy=ssh.service sshd.service sshd@.service ssh.socket",
     ),
     ("keyboard-setup.service", "", "WantedBy=sysinit.target"),

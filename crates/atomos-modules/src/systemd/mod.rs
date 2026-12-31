@@ -42,6 +42,7 @@ mod container_host;
 mod drop_ins;
 mod mounts;
 pub(crate) mod online;
+mod packaged;
 pub mod person;
 pub mod presets;
 mod profile;
@@ -90,6 +91,7 @@ pub use drop_ins::{
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Mount, bpf, dataset, in_memory, laid_place, mount};
+pub use packaged::{Packaged, packaged};
 pub use profile::TRACE_FORM;
 pub(crate) use profile::{beside as profile_beside, loader as profiles_loader};
 pub use sealing::{
@@ -972,9 +974,7 @@ fn what_it_does(service: &Service) -> Part {
     if matches!(service.program.slice, Slice::Account(_)) {
         part.directive("OOMPolicy", "kill");
     }
-    if !service.program.groups.is_empty() {
-        part.directive("SupplementaryGroups", service.program.groups.join(" "));
-    }
+    its_groups(&mut part, service);
     if let Some(session) = &service.program.session {
         session_on_its_console(&mut part, session, service.program.directories.group_access);
     }
@@ -986,6 +986,16 @@ fn what_it_does(service: &Service) -> Part {
 
     directories(&mut part, service);
     what_it_sees(&mut part, service);
+    paths(&mut part, service);
+
+    limited(&mut part, &service.program.limits, service.program.kind);
+    part
+}
+
+/// The paths `service` may write beside its own directories, those it reads
+/// and cannot start without, and those it may not reach at all, each list
+/// as its unit says it.
+fn paths(part: &mut Part, service: &Service) {
     if !service.program.writable.is_empty() {
         part.directive("ReadWritePaths", listed(&service.program.writable));
     }
@@ -1004,9 +1014,6 @@ fn what_it_does(service: &Service) -> Part {
             .collect();
         part.directive("InaccessiblePaths", listed(&hidden));
     }
-
-    limited(&mut part, &service.program.limits, service.program.kind);
-    part
 }
 
 /// The lines a program's manifest gives its unit, typed as the unit's
@@ -1056,6 +1063,15 @@ fn environment(part: &mut Part, service: &Service) {
         for (name, value) in own.environment(&at) {
             part.directive("Environment", quoted(&format!("{name}={value}"), false));
         }
+    }
+}
+
+/// The groups `service`'s program is a member of beside its own
+/// (`SupplementaryGroups=`), as its manifest names them: a unit of atomos's
+/// own and a package's daemon's drop-in say them alike.
+fn its_groups(part: &mut Part, service: &Service) {
+    if !service.program.groups.is_empty() {
+        part.directive("SupplementaryGroups", service.program.groups.join(" "));
     }
 }
 
@@ -1742,20 +1758,21 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
 /// own ([`atomos_program_manifest::ProgramManifest::own_run`]), in the order
 /// its unit binds it; `None` where it sees the machine's.
 ///
-/// A case of root's that may open a local socket sees one of its own
-/// whatever its caller says: the one way it cannot reach the manager's
-/// private socket and its Varlink services, and none a later systemd adds
-/// (`Root::local_sockets`). The manager's notify socket where systemd
+/// A case of root's that may open a local socket sees one of its own whatever
+/// its caller says: the one way it cannot reach the manager's private socket
+/// and its Varlink services, and none a later systemd adds
+/// (`Root::local_sockets`) -- but a case that says why it sees the machine's,
+/// zed's (`Root::machine_run`). The manager's notify socket where systemd
 /// waits for the service to say it is ready ([`Kind::Notify`]); the bus's
 /// directory where its case acts on the manager over the bus
 /// (`Root::acts_on_the_manager`), which must be there as it starts -- a
-/// service that starts before the bus's socket is made has it made for it
-/// by its module, and waits for that (decision 0327 as amended
-/// 2026-12-28); and what its caller shows.
+/// service that starts before the bus's socket is made has it made for it by
+/// its module, and waits for that (decision 0327 as amended 2026-12-28); and
+/// what its caller shows.
 pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
     let program = &service.program;
     let case = match program.user {
-        User::Root(case) if case.local_sockets() => Some(case),
+        User::Root(case) if case.local_sockets() && case.machine_run().is_none() => Some(case),
         User::Root(_) | User::Dynamic | User::Fixed(_) => None,
     };
     if program.own_run.is_none() && case.is_none() {

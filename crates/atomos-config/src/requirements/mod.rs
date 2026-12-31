@@ -821,7 +821,11 @@ pub const INGRESS_CLIENTS: Measured = Measured {
     peaks: Peaks::Running,
 };
 
-/// ZFS's event daemon, on a machine with a pool.
+/// ZFS's event daemon, on a machine with a pool: what it holds at a boot.
+/// Under a failing disk's burst of events it held 14,229,504 bytes at most,
+/// the highest of three runs (2026-12-31, the QEMU test
+/// `zed_holds_a_failing_disk_s_burst_of_events_within_its_memory_bound`),
+/// which its bound holds ([`crate::schema::storage::ZED_MEMORY_MIB`]).
 pub const ZED: Measured = Measured {
     name: "ZFS's event daemon",
     units: &[crate::schema::storage::ZED],
