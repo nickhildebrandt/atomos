@@ -153,6 +153,6 @@ mod tests {
             "{held:?}"
         );
         let announcements = Announcements::of(ADDRESS_CHANGES).expect("joined");
-        announcements.waited(Duration::ZERO).expect("waited");
+        announcements.waited(Some(Duration::ZERO)).expect("waited");
     }
 }
