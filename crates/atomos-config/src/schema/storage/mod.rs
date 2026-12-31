@@ -924,124 +924,188 @@ pub const KEYRING_RESERVATION: u64 = crate::state::room(1);
 /// over.
 pub const POOL_METADATA: u64 = 32 << 20;
 
-/// The OpenZFS release whose arithmetic [`pool_size`] and [`reservable`]
-/// reproduce: the one atomos builds. A different release is a model to
-/// derive again -- 2.4.5 itself halved a small device's metaslabs against
-/// 2.4.4 -- which a test holds the module that builds OpenZFS to.
+/// The OpenZFS release whose space arithmetic [`pool_size`] and
+/// [`pool_room`] model, from its zfs(4) and zpoolprops(7) and, where
+/// those say nothing, from what it said of new pools in a test guest
+/// (`data/openzfs/new-pools.txt`, which a test holds both to): the one
+/// atomos builds. A different release is a model to derive again -- 2.4.5
+/// itself halved a small device's metaslabs against 2.4.4 -- which a test
+/// holds the module that builds OpenZFS to.
 pub const MODELLED_OPENZFS: &str = "2.4.5";
 
-/// The parts of OpenZFS's own arithmetic that decide the room of a new
-/// pool, as [`MODELLED_OPENZFS`] has them (`include/sys/vdev_impl.h`,
-/// `module/zfs/vdev.c`, `module/zfs/spa_misc.c`, `module/zfs/spa.c`):
-/// `spa_max_slop` since a 2.0 release, the embedded log since 2.1, a
-/// small device's metaslab halved since 2.4.5.
-mod openzfs {
-    /// A label: `sizeof (vdev_label_t)`, to which a device's size is cut.
-    pub(super) const LABEL: u64 = 256 << 10;
-    /// What precedes the allocatable space: two labels and the boot region,
-    /// `VDEV_LABEL_START_SIZE`.
-    pub(super) const BEFORE: u64 = 2 * LABEL + (7 << 19);
-    /// What follows it: two labels, `VDEV_LABEL_END_SIZE`.
-    pub(super) const AFTER: u64 = 2 * LABEL;
-    /// `zfs_vdev_default_ms_shift`: metaslabs of 512 MiB on a mid-sized device.
-    pub(super) const DEFAULT_SHIFT: u32 = 29;
-    /// `zfs_vdev_min_ms_count`: at least sixteen metaslabs.
-    pub(super) const LEAST_COUNT: u64 = 16;
-    /// `zfs_vdev_default_ms_count`: at most two hundred at the default size.
-    pub(super) const DEFAULT_COUNT: u64 = 200;
-    /// `SPA_MAXBLOCKSHIFT`: no metaslab smaller than a block of 16 MiB.
-    pub(super) const LEAST_SHIFT: u32 = 24;
-    /// `zfs_vdev_max_ms_shift`: no metaslab larger than 16 GiB...
-    pub(super) const MOST_SHIFT: u32 = 34;
-    /// ...unless there would be more than `zfs_vdev_ms_count_limit`.
-    pub(super) const COUNT_LIMIT: u64 = 128 << 10;
-    /// `zfs_embedded_slog_min_ms`: a device of more metaslabs than this --
-    /// `vdev_metaslab_init` asks for more, not as many -- gives one to the
-    /// embedded log class, out of the pool's normal space.
-    pub(super) const EMBEDDED_LOG_PAST: u64 = 64;
-    /// `spa_slop_shift`: the pool keeps back a thirty-second of itself...
-    pub(super) const SLOP_SHIFT: u32 = 5;
-    /// ...at least `spa_min_slop`, 128 MiB, but no more than half of it...
-    pub(super) const SLOP_LEAST: u64 = 128 << 20;
-    /// ...and at most `spa_max_slop`, 128 GiB.
-    pub(super) const SLOP_MOST: u64 = 128 << 30;
+/// What one vdev label takes, in bytes: 256 KiB, of which every device
+/// carries four, two at its start and two at its end (the ZFS On-Disk
+/// Specification).
+const LABEL: u64 = 256 << 10;
+
+/// What the boot block takes, in bytes: 3.5 MiB, reserved after the two
+/// labels at a device's start (the ZFS On-Disk Specification).
+const BOOT_BLOCK: u64 = 7 << 19;
+
+/// What of each device no metaslab has, in bytes: its four labels and its
+/// boot block, 4.5 MiB.
+const LABELLED: u64 = 4 * LABEL + BOOT_BLOCK;
+
+/// How many metaslabs a new top-level device is given, aimed at:
+/// zfs(4)'s `zfs_vdev_default_ms_count`, 200 by default -- as OpenZFS
+/// does it (`data/openzfs/new-pools.txt`), at most that many, of the
+/// smallest metaslab that gives no more -- but of metaslabs of 1 GiB or
+/// more, at most one fewer.
+const DEFAULT_MS_COUNT: u64 = 200;
+
+/// The power of two below which a metaslab is not made by default:
+/// zfs(4)'s `zfs_vdev_default_ms_shift`, 29 (512 MiB) by default -- a
+/// default limit, which a device too small for
+/// [`MIN_MS_COUNT`] metaslabs of it goes below, down to
+/// [`LEAST_MS_SHIFT`].
+const DEFAULT_MS_SHIFT: u32 = 29;
+
+/// The power of two no metaslab is below, whatever the device: 24 (16
+/// MiB). No parameter of zfs(4) says it; OpenZFS shows it
+/// (`data/openzfs/new-pools.txt`), where a partition of 64 MiB is three
+/// metaslabs of 16 MiB, fewer than [`MIN_MS_COUNT`].
+const LEAST_MS_SHIFT: u32 = 24;
+
+/// The power of two above which a metaslab is not made by default:
+/// zfs(4)'s `zfs_vdev_max_ms_shift`, 34 (16 GiB) by default. A default
+/// limit, as zfs(4) words it -- the word it gives
+/// [`DEFAULT_MS_SHIFT`], which a small device goes below -- which a
+/// device too large for [`MS_COUNT_LIMIT`] metaslabs of it goes above.
+/// No test guest can create a pool that large, so
+/// `data/openzfs/new-pools.txt` does not show it.
+const MAX_MS_SHIFT: u32 = 34;
+
+/// The fewest metaslabs a top-level device is created with: zfs(4)'s
+/// `zfs_vdev_min_ms_count`, 16 by default -- but of no metaslab below
+/// [`LEAST_MS_SHIFT`].
+const MIN_MS_COUNT: u64 = 16;
+
+/// The most metaslabs a top-level device is created with: zfs(4)'s
+/// `zfs_vdev_ms_count_limit`, 131072 by default. Modelled as zfs(4) reads
+/// alone, the man page read so: the limit binds only past 2 PiB a device,
+/// and atomos never built a pool of 2 PiB a device or more -- the pools
+/// kept (`data/openzfs/new-pools.txt`) end at 64 TiB a device, one of
+/// 1 PiB was measured once, and one of 2 PiB leaves a test guest no
+/// memory. As zfs(4) calls [`MAX_MS_SHIFT`] a default limit, a device
+/// larger than this many metaslabs of it has metaslabs larger by the least
+/// power of two that leaves no more, and stays the pool's whole: the
+/// pool's size never falls there. The room may, at each such doubling,
+/// once the intent log's metaslabs pass half the most slop
+/// ([`pool_room`]).
+const MS_COUNT_LIMIT: u64 = 131_072;
+
+/// The count of metaslabs a device has more than of which one is given to
+/// the intent log: zfs(4)'s `zfs_embedded_slog_min_ms`, 64 by default.
+/// zfs(4) disables it for fewer; OpenZFS disables it for that many too
+/// (`data/openzfs/new-pools.txt`: a device of 64 metaslabs gives none,
+/// one of 65 gives one).
+const EMBEDDED_SLOG_MIN_MS: u64 = 64;
+
+/// The share no write takes of a pool's space without its intent logs'
+/// metaslabs, the slop, as a power of two's fraction: zfs(4)'s
+/// `spa_slop_shift`, 5 (a thirty-second) by default.
+const SLOP_SHIFT: u32 = 5;
+
+/// The least slop, in bytes: 128 MiB. zfs(4) names no parameter for it;
+/// OpenZFS shows it (`data/openzfs/new-pools.txt`).
+const LEAST_SLOP: u64 = 128 << 20;
+
+/// The most slop, in bytes: 128 GiB. zfs(4) names no parameter for it;
+/// OpenZFS shows it (`data/openzfs/new-pools.txt`).
+const MOST_SLOP: u64 = 128 << 30;
+
+/// The exponent of the smallest power of two of which `space` holds no
+/// more than `most` whole.
+fn no_more_than(space: u64, most: u64) -> u32 {
+    (space / (most + 1))
+        .checked_ilog2()
+        .map_or(0, |shift| shift + 1)
 }
 
-/// What one top-level device on a partition of `partition` bytes gives a
-/// new pool, as OpenZFS makes it: its normal class's space, and the space
-/// of the metaslab it gives the embedded log class, if any. The partition
-/// is cut to a whole label, its labels and boot region taken off
-/// (`vdev_open`), and what is left divided into metaslabs as
-/// `vdev_metaslab_set_size` sizes them -- its `highbit64` is the width of
-/// a number in bits: only whole metaslabs are space. A mirror's device is
-/// its smallest member's.
-fn device_space(partition: u64) -> (u64, u64) {
-    use openzfs::{
-        AFTER, BEFORE, COUNT_LIMIT, DEFAULT_COUNT, DEFAULT_SHIFT, EMBEDDED_LOG_PAST, LABEL,
-        LEAST_COUNT, LEAST_SHIFT, MOST_SHIFT,
-    };
-    let allocatable = (partition / LABEL * LABEL).saturating_sub(BEFORE + AFTER);
-    let count = allocatable >> DEFAULT_SHIFT;
-    let mut shift = if count < LEAST_COUNT {
-        // One less, so that there are at least sixteen (2.4.5).
-        (allocatable / LEAST_COUNT).bit_width().saturating_sub(1)
-    } else if count > DEFAULT_COUNT {
-        (allocatable / DEFAULT_COUNT).bit_width()
+/// How many metaslabs a new top-level device on a partition of `partition`
+/// bytes has, and the power of two each is: what its labels and boot block
+/// leave ([`LABELLED`]) cut into whole metaslabs, at most
+/// [`DEFAULT_MS_COUNT`] of them, of [`DEFAULT_MS_SHIFT`] to
+/// [`MAX_MS_SHIFT`] -- but never fewer than [`MIN_MS_COUNT`] nor more than
+/// [`MS_COUNT_LIMIT`], which those default limits give way to -- and never
+/// one below [`LEAST_MS_SHIFT`]. None of a partition that holds no such
+/// metaslab past its labels.
+fn metaslabs(partition: u64) -> (u64, u32) {
+    let space = partition.saturating_sub(LABELLED);
+    // Of 512 MiB, 200 where they fit; of more, one fewer.
+    let most = if no_more_than(space, DEFAULT_MS_COUNT) > DEFAULT_MS_SHIFT {
+        DEFAULT_MS_COUNT - 1
     } else {
-        DEFAULT_SHIFT
+        DEFAULT_MS_COUNT
     };
-    if shift < LEAST_SHIFT {
-        shift = LEAST_SHIFT;
-    } else if shift > MOST_SHIFT {
-        shift = MOST_SHIFT;
-        if allocatable >> shift > COUNT_LIMIT {
-            shift = (allocatable / COUNT_LIMIT).bit_width();
-        }
-    }
-    let metaslabs = allocatable >> shift;
-    let embedded = if metaslabs > EMBEDDED_LOG_PAST {
-        1 << shift
-    } else {
-        0
-    };
-    ((metaslabs << shift) - embedded, embedded)
+    let aimed = no_more_than(space, most).clamp(DEFAULT_MS_SHIFT, MAX_MS_SHIFT);
+    let limited = no_more_than(space, MS_COUNT_LIMIT);
+    // The largest metaslab the space holds the fewest of.
+    let least = (space / MIN_MS_COUNT).checked_ilog2().unwrap_or(0);
+    let shift = aimed.max(limited).min(least).max(LEAST_MS_SHIFT);
+    (space >> shift, shift)
 }
 
-/// What a new pool of `devices` top-level devices, each on a partition of
-/// `partition` bytes, is: its normal class's space and its embedded log
-/// class's, every device's together.
-fn pool_space(partition: u64, devices: u64) -> (u64, u64) {
-    let (normal, embedded) = device_space(partition);
-    (
-        normal.saturating_mul(devices),
-        embedded.saturating_mul(devices),
-    )
-}
-
-/// What `zpool get size` says of a new pool of `devices` members' room
-/// ([`Layout::sized_members`]), each on a partition of `partition` bytes:
-/// the space of its metaslabs, the embedded log's with the rest's
-/// (`spa_prop_get_config`), before OpenZFS keeps any back.
+/// What `zpool get -p size` says of a new pool of `devices` top-level
+/// devices ([`Layout::sized_members`]), each on a partition of `partition`
+/// bytes: every metaslab of every device, the intent log's among them. A
+/// device's metaslabs are what its four labels and its boot block leave,
+/// 4.5 MiB less than its partition, cut into whole metaslabs of one power
+/// of two, as zfs(4) sizes them: aimed at `zfs_vdev_default_ms_count` of
+/// them -- at most that many, of the smallest that gives no more, and of
+/// 1 GiB or more at most one fewer, as OpenZFS does it -- each of
+/// `zfs_vdev_default_ms_shift` to `zfs_vdev_max_ms_shift`, but never fewer
+/// than `zfs_vdev_min_ms_count` nor more than `zfs_vdev_ms_count_limit`;
+/// and, as OpenZFS shows and zfs(4) does not say, never one below 16 MiB,
+/// however few that leaves. Past `zfs_vdev_ms_count_limit` of 16 GiB, the
+/// metaslab grows beyond `zfs_vdev_max_ms_shift`, which zfs(4) calls a
+/// default limit. What is left past the last is no part of the pool. Held
+/// to what OpenZFS said of new pools (`data/openzfs/new-pools.txt`), but
+/// for `zfs_vdev_ms_count_limit`, which no pool a test guest can create
+/// reaches. Saturates where no `u64` says it.
 #[must_use]
 pub fn pool_size(partition: u64, devices: u64) -> u64 {
-    let (normal, embedded) = pool_space(partition, devices);
-    normal.saturating_add(embedded)
+    let (count, shift) = metaslabs(partition);
+    (count << shift).saturating_mul(devices)
 }
 
 /// The room the datasets of a new pool of `devices` top-level devices,
 /// each on a partition of `partition` bytes, have between them, as its
-/// root dataset says it, `used` and `available` together: its normal
-/// class's space -- the embedded log's is no dataset's -- less what OpenZFS
-/// keeps back of every pool, its slop (`spa_get_slop_space`). What a
-/// headroom is a share of ([`atomos_hardware::headroom::bytes`]).
+/// root dataset says it right after creation, `used` and `available`
+/// together; what a headroom is a share of
+/// ([`atomos_hardware::headroom::bytes`]). The pool's size
+/// ([`pool_size`]) less its slop, which zfs(4) and zpoolprops(7) keep from
+/// every write: `spa_slop_shift`'s fraction -- a thirty-second -- rounded
+/// down, of the pool's space without the metaslab zfs(4) gives the intent
+/// log on each device of more than `zfs_embedded_slog_min_ms`; and, as
+/// OpenZFS shows (`data/openzfs/new-pools.txt`) and the rendered zfs(4)
+/// names no parameter for, never less than 128 MiB, never more than
+/// 128 GiB and never more than half the pool's size. The intent log's
+/// metaslabs are a part of the room up to half the slop, and only that
+/// far (`data/openzfs/new-pools.txt`): beyond it, which only the most slop
+/// leaves, the room is the pool's size less them and less half the most
+/// slop. Of up to 64 devices, the most a pool has, the room grows with the
+/// partition up to 2 PiB a device; past it, where the metaslabs grow
+/// beyond `zfs_vdev_max_ms_shift` for `zfs_vdev_ms_count_limit`, it may
+/// fall at each doubling of them, by as much as the intent log's metaslabs
+/// grow -- and so it may of more devices where their metaslabs first grow
+/// past 512 MiB. `least_holding` may try a partition past 2 PiB a device,
+/// but its answer can be other than the least only for datasets that
+/// reserve more than a pool of 2 PiB a device holds; it then holds them
+/// still. Saturates where no `u64` says it.
 #[must_use]
 pub fn pool_room(partition: u64, devices: u64) -> u64 {
-    use openzfs::{SLOP_LEAST, SLOP_MOST, SLOP_SHIFT};
-    let (space, embedded) = pool_space(partition, devices);
-    let mut slop = (space >> SLOP_SHIFT).min(SLOP_MOST);
-    slop -= embedded.min(slop >> 1);
-    let slop = slop.max((space >> 1).min(SLOP_LEAST));
-    space.saturating_sub(slop)
+    let (count, shift) = metaslabs(partition);
+    // Worked out in 128 bits, so that what no `u64` says is cut once, at
+    // the end.
+    let devices = u128::from(devices);
+    let size = u128::from(count << shift) * devices;
+    let logs = (u128::from(count > EMBEDDED_SLOG_MIN_MS) << shift) * devices;
+    let slop = ((size - logs) >> SLOP_SHIFT)
+        .clamp(u128::from(LEAST_SLOP), u128::from(MOST_SLOP))
+        .min(size / 2);
+    let room = (size - slop).saturating_sub(logs.saturating_sub(slop / 2));
+    u64::try_from(room).unwrap_or(u64::MAX)
 }
 
 /// The bytes the datasets of a new pool of `devices` top-level devices,
@@ -1070,7 +1134,9 @@ fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> u64 {
         return low * MEBIBYTE;
     }
     // Doubled until it holds, then halved back to the least that does:
-    // what a pool holds grows with its partitions.
+    // what a pool holds grows with its partitions up to 2 PiB a device.
+    // Past it, where it may fall at a doubling of the metaslabs
+    // ([`pool_room`]), the partition found holds but may not be the least.
     let mut high = low * 2;
     while !holds(high) {
         if high == MOST {
@@ -2272,13 +2338,363 @@ mod tests {
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{
-        KEYRING_RESERVATION, MODELLED_OPENZFS, hides_the_system, least_holding, pool_size,
-        reservable,
+        KEYRING_RESERVATION, MODELLED_OPENZFS, hides_the_system, least_holding, metaslabs,
+        pool_room, pool_size, reservable,
     };
     use crate::state::LEAST_ROOM;
 
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
+
+    /// What a device's labels and boot block take, as the ZFS On-Disk
+    /// Specification lays them: four labels of 256 KiB and 3.5 MiB.
+    const LABELS: u64 = 4 * (MIB / 4) + 3 * MIB + MIB / 2;
+
+    /// Verifies: REQ-STORAGE-316. Technique: boundary. Oracle: specification.
+    ///
+    /// A small device's metaslabs: zfs(4)'s `zfs_vdev_min_ms_count`, 16,
+    /// under its default lower limit of 512 MiB, in what the labels and the
+    /// boot block leave -- but, as OpenZFS showed
+    /// (`data/openzfs/new-pools.txt`), none below 16 MiB, however few that
+    /// leaves.
+    #[test]
+    fn a_small_device_has_sixteen_metaslabs_at_least_and_none_below_16_mib() {
+        // 64 MiB after the labels: 4 metaslabs of 16 MiB, not 16 of 4 MiB.
+        assert_eq!(pool_size(64 * MIB + LABELS, 1), 64 * MIB);
+        assert_eq!(pool_size(64 * MIB + LABELS - 1, 1), 48 * MIB);
+        // Less than one metaslab of 16 MiB after the labels: none.
+        assert_eq!(pool_size(16 * MIB + LABELS, 1), 16 * MIB);
+        assert_eq!(pool_size(16 * MIB + LABELS - 1, 1), 0);
+        // From 256 MiB after the labels, 16 metaslabs of 16 MiB or more.
+        assert_eq!(pool_size(256 * MIB + LABELS - 1, 1), 15 * 16 * MIB);
+        assert_eq!(pool_size(256 * MIB + LABELS, 1), 256 * MIB);
+        // 512 MiB: 507.5 MiB after the labels, 31 metaslabs of 16 MiB; a
+        // stripe's every device's.
+        assert_eq!(pool_size(512 * MIB, 1), 496 * MIB);
+        assert_eq!(pool_size(512 * MIB, 2), 992 * MIB);
+        // Below 8 GiB after the labels, a metaslab under the default lower
+        // limit; from there on, 512 MiB.
+        assert_eq!(pool_size(8 * GIB + LABELS - 1, 1), 31 * 256 * MIB);
+        assert_eq!(pool_size(8 * GIB + LABELS, 1), 8 * GIB);
+    }
+
+    /// Verifies: REQ-STORAGE-316. Technique: boundary. Oracle: specification.
+    ///
+    /// A larger device's metaslabs: aimed at zfs(4)'s
+    /// `zfs_vdev_default_ms_count`, 200 -- at most that many, of the
+    /// smallest metaslab that gives no more, as OpenZFS showed
+    /// (`data/openzfs/new-pools.txt`) -- each of its
+    /// `zfs_vdev_default_ms_shift` (512 MiB) to `zfs_vdev_max_ms_shift`
+    /// (16 GiB), never more than `zfs_vdev_ms_count_limit`, 131072.
+    #[test]
+    fn a_device_s_metaslabs_are_aimed_at_two_hundred_within_their_limits() {
+        // Up to 200 metaslabs of 512 MiB; at the room of a 201st, 1 GiB:
+        // 101 of them, not 203 of 512 MiB.
+        assert_eq!(pool_size(100 * GIB + LABELS - 1, 1), 199 * 512 * MIB);
+        assert_eq!(pool_size(100 * GIB + LABELS, 1), 100 * GIB);
+        assert_eq!(pool_size(201 * 512 * MIB + LABELS - 1, 1), 100 * GIB);
+        assert_eq!(pool_size(203 * 512 * MIB + LABELS, 1), 101 * GIB);
+        // Past 1608 GiB, no metaslab above 16 GiB: 401 of them, not 200 of
+        // 32 GiB.
+        assert_eq!(pool_size(6416 * GIB + LABELS, 1), 6416 * GIB);
+        // 131072 metaslabs of 16 GiB at most; a 131073rd's room makes them
+        // 65536 of 32 GiB, the default upper limit giving way.
+        let limit = 131_072 * 16 * GIB;
+        assert_eq!(pool_size(limit + LABELS - 1, 1), limit - 16 * GIB);
+        assert_eq!(pool_size(limit + LABELS, 1), limit);
+        assert_eq!(pool_size(limit + 16 * GIB + LABELS, 1), limit);
+        assert_eq!(pool_size(limit + 32 * GIB + LABELS, 1), limit + 32 * GIB);
+    }
+
+    /// Verifies: REQ-STORAGE-316. Technique: boundary. Oracle: specification.
+    ///
+    /// A device past zfs(4)'s `zfs_vdev_ms_count_limit` metaslabs of
+    /// `zfs_vdev_max_ms_shift`, a default upper limit, has larger
+    /// metaslabs, and is the pool's nearly whole: of 4 EiB, all but one
+    /// metaslab of 32 TiB, its room less that of its intent log's past half
+    /// the most slop.
+    #[test]
+    fn a_very_large_device_is_nearly_all_pool() {
+        let partition: u64 = 1 << 62;
+        let size = pool_size(partition, 1);
+        assert_eq!(size, partition - (1 << 45));
+        assert!(size > partition / 100 * 99);
+        assert_eq!(pool_room(partition, 1), size - (1 << 45) - 64 * GIB);
+        assert!(pool_room(partition, 1) > partition / 100 * 99);
+    }
+
+    /// Verifies: REQ-STORAGE-316. Technique: boundary. Oracle: reference
+    /// (OpenZFS 2.4.5's behaviour, data/openzfs/new-pools.txt).
+    ///
+    /// Of metaslabs of 512 MiB a device has 200 where they fit; of 1 GiB or
+    /// more, 199 at most: room for 200 of 1 GiB is 100 of 2 GiB, whose
+    /// intent log's metaslab is the larger one.
+    #[test]
+    fn a_device_s_metaslabs_of_a_gibibyte_or_more_are_199_at_most() {
+        assert_eq!(pool_size(100 * GIB + LABELS, 1), 100 * GIB);
+        assert_eq!(pool_room(100 * GIB + LABELS, 1), 100 * GIB - 199 * 16 * MIB);
+        assert_eq!(pool_size(200 * GIB + LABELS, 1), 200 * GIB);
+        assert_eq!(pool_room(200 * GIB + LABELS, 1), 200 * GIB - 99 * 64 * MIB);
+    }
+
+    /// Verifies: REQ-STORAGE-316. Technique: boundary. Oracle: specification.
+    ///
+    /// The datasets' room: the pool's size less its slop, a thirty-second
+    /// (zfs(4)'s `spa_slop_shift`) of the size without the metaslab zfs(4)
+    /// gives the intent log on a device of more than
+    /// `zfs_embedded_slog_min_ms`, 64 -- and, as OpenZFS showed
+    /// (`data/openzfs/new-pools.txt`), no less than 128 MiB, no more than
+    /// 128 GiB and no more than half the size.
+    #[test]
+    fn the_datasets_have_the_pool_less_its_slop() {
+        // 496 MiB: a thirty-second is 15.5 MiB, the least slop 128 MiB.
+        assert_eq!(pool_room(512 * MIB, 1), 368 * MIB);
+        assert_eq!(pool_room(512 * MIB, 2), 864 * MIB);
+        // 4 GiB: a thirty-second is the least slop.
+        assert_eq!(pool_size(4 * GIB + LABELS, 1), 4 * GIB);
+        assert_eq!(pool_room(4 * GIB + LABELS, 1), 4 * GIB - 128 * MIB);
+        // 64 MiB: half of it is less than the least slop.
+        assert_eq!(pool_room(64 * MIB + LABELS, 1), 32 * MIB);
+        // 63 and 64 metaslabs of 512 MiB: no log, a thirty-second of all.
+        assert_eq!(
+            pool_room(63 * 512 * MIB + LABELS, 1),
+            63 * 512 * MIB - 63 * 16 * MIB
+        );
+        assert_eq!(pool_room(32 * GIB + LABELS, 1), 31 * GIB);
+        // 65: one is the log's, which the slop is no share of, and which is
+        // no less the room's.
+        let sixty_five = 65 * 512 * MIB;
+        assert_eq!(pool_size(sixty_five + LABELS, 1), sixty_five);
+        assert_eq!(pool_room(sixty_five + LABELS, 1), sixty_five - GIB);
+        assert_eq!(pool_room(sixty_five + LABELS, 3), 3 * sixty_five - 3 * GIB);
+        // 10 TiB: a thirty-second is past the most slop, 128 GiB.
+        let ten = 10 << 40;
+        assert_eq!(pool_size(ten + LABELS, 1), ten);
+        assert_eq!(pool_room(ten + LABELS, 1), ten - 128 * GIB);
+        // Five such: their logs' 80 GiB are past half the most slop, and
+        // the room's only up to it.
+        assert_eq!(pool_room(ten + LABELS, 5), 5 * ten - 80 * GIB - 64 * GIB);
+        assert_eq!(pool_room(ten + LABELS, 4), 4 * ten - 128 * GIB);
+    }
+
+    /// What OpenZFS said of new pools, measured in a test guest by
+    /// atomos-cli's `new_pools::` QEMU test: a comment's lines, the
+    /// release's line `openzfs <release>`, and a line each pool
+    /// `pool <partition> <devices> size <bytes> used <bytes> available
+    /// <bytes>`.
+    const OPENZFS_SAID: &str = include_str!("../../../data/openzfs/new-pools.txt");
+
+    /// The release `said` names, and each of its lines the model differs
+    /// from, or that is of neither form or holds a word that is no number,
+    /// said as the test that fails on it says it.
+    fn differing_from(said: &str) -> (Option<&str>, Vec<String>) {
+        let mut release = None;
+        let mut differing = Vec::new();
+        for line in said.lines().filter(|line| !line.starts_with('#')) {
+            let words: Vec<&str> = line.split(' ').collect();
+            match words[..] {
+                ["openzfs", said] => release = Some(said),
+                [
+                    "pool",
+                    partition,
+                    devices,
+                    "size",
+                    size,
+                    "used",
+                    used,
+                    "available",
+                    available,
+                ] => {
+                    let numbers = [partition, devices, size, used, available]
+                        .map(|word| word.parse::<u64>().ok());
+                    let [
+                        Some(partition),
+                        Some(devices),
+                        Some(size),
+                        Some(used),
+                        Some(available),
+                    ] = numbers
+                    else {
+                        differing.push(format!("{line}: a word is no number"));
+                        continue;
+                    };
+                    let room = used.saturating_add(available);
+                    let modelled = (pool_size(partition, devices), pool_room(partition, devices));
+                    if modelled != (size, room) {
+                        differing.push(format!(
+                            "{line}: OpenZFS's size {size} and room {room}, the model's {} and {}",
+                            modelled.0, modelled.1
+                        ));
+                    }
+                }
+                _ => differing.push(format!("{line}: a line of neither form")),
+            }
+        }
+        (release, differing)
+    }
+
+    /// Verifies: REQ-STORAGE-316. Technique: equivalence partitioning, a
+    /// pool the model agrees with, one it differs from, a word that is no
+    /// number and a line of neither form. Oracle: specification (the
+    /// golden's header).
+    #[test]
+    fn a_pool_the_model_differs_from_is_said() {
+        let (release, differing) = differing_from(
+            "# a comment\n\
+             openzfs 9.9\n\
+             pool 1 1 size 0 used 0 available 0\n\
+             pool 1 1 size 1 used 0 available 0\n\
+             pool x 1 size 0 used 0 available 0\n\
+             zpool 1\n",
+        );
+        assert_eq!(release, Some("9.9"));
+        assert_eq!(
+            differing,
+            [
+                "pool 1 1 size 1 used 0 available 0: OpenZFS's size 1 and room 0, \
+                 the model's 0 and 0",
+                "pool x 1 size 0 used 0 available 0: a word is no number",
+                "zpool 1: a line of neither form",
+            ]
+        );
+    }
+
+    /// Verifies: REQ-STORAGE-316. Technique: boundary. Oracle: reference
+    /// (OpenZFS 2.4.5's answers, kept in data/openzfs/new-pools.txt).
+    ///
+    /// For every pool OpenZFS was asked to create, the size `zpool get`
+    /// said is the model's [`pool_size`], and its root dataset's `used`
+    /// and `available` together are the model's [`pool_room`]; the
+    /// release that said them is the one the model names. Every line that
+    /// differs is said before the test fails.
+    #[test]
+    fn a_new_pool_s_size_and_room_are_what_openzfs_said_of_it() {
+        let (release, differing) = differing_from(OPENZFS_SAID);
+        assert_eq!(
+            release,
+            Some(MODELLED_OPENZFS),
+            "the release that was asked"
+        );
+        assert!(
+            differing.is_empty(),
+            "the model differs from OpenZFS:\n{}",
+            differing.join("\n")
+        );
+    }
+
+    /// Verifies: REQ-STORAGE-316. Technique: boundary. Oracle: invariant.
+    ///
+    /// Each of the model's steps up to 2 PiB a device -- the least
+    /// metaslab, the least metaslab count, the least slop, the default
+    /// lower limit, the intent log, the aim of 200, the upper limit, the
+    /// most slop -- is one where a larger partition still has as much as a
+    /// smaller, of as many devices as a pool may have. At the step past it,
+    /// where the metaslabs first grow for `zfs_vdev_ms_count_limit`, the
+    /// size still does not fall of any count of devices, nor the room of
+    /// one or two, whose intent logs stay within half the most slop; of 64
+    /// it may ([`super::pool_room`]).
+    #[test]
+    fn a_pool_s_size_and_room_never_shrink_at_a_step_of_the_model() {
+        for step in [
+            16 * MIB,
+            256 * MIB,
+            4 * GIB,
+            8 * GIB,
+            32 * GIB,
+            65 * 512 * MIB,
+            201 * 512 * MIB,
+            1608 * GIB,
+            4096 * GIB,
+        ] {
+            for devices in [1, 2, 64] {
+                let (below, at) = (step + LABELS - 1, step + LABELS);
+                assert!(
+                    pool_size(below, devices) <= pool_size(at, devices),
+                    "{step}"
+                );
+                assert!(
+                    pool_room(below, devices) <= pool_room(at, devices),
+                    "{step}"
+                );
+            }
+        }
+        let past = 131_073 * 16 * GIB + LABELS;
+        assert_eq!(metaslabs(past - 1), (131_072, 34));
+        assert_eq!(metaslabs(past), (65_536, 35));
+        for devices in [1, 2, 3, 64] {
+            assert!(
+                pool_size(past - 1, devices) <= pool_size(past, devices),
+                "{devices}"
+            );
+        }
+        for devices in [1, 2] {
+            assert!(
+                pool_room(past - 1, devices) <= pool_room(past, devices),
+                "{devices}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-STORAGE-316. Technique: boundary. Oracle: invariant.
+    ///
+    /// No partition and no count of devices makes the model panic: what no
+    /// `u64` says saturates, and nothing of a partition the labels fill is
+    /// the pool's.
+    #[test]
+    fn a_pool_s_size_and_room_are_said_of_every_partition_and_count() {
+        for partition in [0, LABELS] {
+            assert_eq!(pool_size(partition, 64), 0);
+            assert_eq!(pool_room(partition, 64), 0);
+        }
+        assert_eq!(pool_size(512 * MIB, 0), 0);
+        assert_eq!(pool_room(512 * MIB, 0), 0);
+        assert_eq!(pool_size(u64::MAX, u64::MAX), u64::MAX);
+        assert_eq!(pool_room(u64::MAX, u64::MAX), u64::MAX);
+        // The largest device: 131071 metaslabs of 128 TiB, its log's one
+        // past half the most slop.
+        let metaslab: u64 = 1 << 47;
+        assert_eq!(pool_size(u64::MAX, 1), 131_071 * metaslab);
+        assert_eq!(pool_room(u64::MAX, 1), 131_070 * metaslab - 64 * GIB);
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-STORAGE-316. Technique: property. Oracle: invariant.
+        ///
+        /// Over every partition up to 2 PiB, the room never falls as the
+        /// partition grows, of as many devices as a pool may have: what the
+        /// search for the least partition ([`least_holding`]) stands on,
+        /// past the range of its own property too. Past 2 PiB, where the
+        /// metaslabs grow for `zfs_vdev_ms_count_limit`, it may
+        /// ([`super::pool_room`]): the search may try a partition there,
+        /// but its answer can be other than the least only for datasets
+        /// that reserve more than a pool of 2 PiB a device holds.
+        #[test]
+        fn a_larger_partition_never_has_less_room(
+            smaller in 0u64..=(2 << 50),
+            more in 0u64..=(2 << 50),
+            devices in 1u64..=64,
+        ) {
+            let larger = (smaller + more).min(2 << 50);
+            prop_assert!(pool_room(smaller, devices) <= pool_room(larger, devices));
+        }
+
+        /// Verifies: REQ-STORAGE-316. Technique: property. Oracle: invariant.
+        ///
+        /// Over every partition a `u64` says, the pool's size never falls
+        /// as the partition grows, of any count of devices: past 2 PiB a
+        /// device its metaslabs grow, but hold the same bytes at each
+        /// doubling.
+        #[test]
+        fn a_larger_partition_never_makes_a_smaller_pool(
+            smaller: u64,
+            more: u64,
+            devices: u64,
+        ) {
+            let larger = smaller.saturating_add(more);
+            prop_assert!(pool_size(smaller, devices) <= pool_size(larger, devices));
+        }
+    }
 
     #[test]
     fn no_dataset_is_mounted_over_a_place_the_services_keep_state_in() {
@@ -2323,65 +2739,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pool_s_room_is_what_openzfs_leaves_of_its_partition() {
-        // Worked by hand from OpenZFS 2.4.5's arithmetic: 512 MiB less
-        // 4.5 MiB of labels is thirty-one metaslabs of 16 MiB -- the
-        // sixteenth's width less one -- less the slop's 128 MiB and the
-        // metadata's 32 MiB.
-        assert_eq!(MODELLED_OPENZFS, "2.4.5");
-        assert_eq!(pool_size(512 * MIB, 1), 496 * MIB);
-        assert_eq!(reservable(512 * MIB, 1), 336 * MIB);
-        // A gibibyte: thirty-one of 32 MiB.
-        assert_eq!(pool_size(GIB, 1), 992 * MIB);
-        assert_eq!(reservable(GIB, 1), 832 * MIB);
-        // The disk `atomos test` stood in for a member until now, a GiB with
-        // its table: the same thirty-one, so 832 MiB -- where a journal
-        // sized 1 GiB was refused its reservation (stage 3 at 6004d425).
-        let stood_in = 2_095_071 * 512;
-        assert_eq!(reservable(stood_in, 1), 832 * MIB);
-        // 64 MiB: metaslabs of 2 MiB would make sixteen, but none is less
-        // than a block of 16 MiB: three of them, half of it the slop's.
-        assert_eq!(pool_size(64 * MIB, 1), 48 * MIB);
-        assert_eq!(reservable(64 * MIB, 1), 0);
-        // Sixty-four metaslabs of 512 MiB give the embedded log none: only
-        // a device of more does. A thirty-second of the pool kept back.
-        let sixty_four = 32 * GIB + 4608 * 1024;
-        assert_eq!(pool_size(sixty_four, 1), 32 * GIB);
-        assert_eq!(reservable(sixty_four, 1), 32 * GIB - GIB - 32 * MIB);
-        // Sixty-five: one is the embedded log's, counted in the size `zpool`
-        // says, no dataset's, and half the slop is given back for it.
-        let sixty_five = sixty_four + 512 * MIB;
-        assert_eq!(pool_size(sixty_five, 1), 32 * GIB + 512 * MIB);
-        assert_eq!(
-            reservable(sixty_five, 1),
-            32 * GIB - (GIB - 512 * MIB) - 32 * MIB
-        );
-        // 100 GiB: 199 metaslabs of 512 MiB, one the embedded log's, and a
-        // thirty-second of the rest kept back, less half the log's.
-        assert_eq!(pool_size(100 * GIB, 1), 199 * 512 * MIB);
-        assert_eq!(
-            reservable(100 * GIB, 1),
-            198 * 512 * MIB - (198 * 512 / 32 - 512) * MIB - 32 * MIB
-        );
-        // 4 PiB: past 131,072 metaslabs of 16 GiB, 131,071 of 32 GiB, one
-        // the embedded log's; the slop at its most, 128 GiB, less the log.
-        let large = 1u64 << 52;
-        assert_eq!(pool_size(large, 1), large - 32 * GIB);
-        assert_eq!(
-            reservable(large, 1),
-            large - 64 * GIB - (128 * GIB - 32 * GIB) - 32 * MIB
-        );
-        assert!(pool_size(1 << 62, 1) > (1 << 62) / 100 * 99);
-        // Nothing is no pool, and a partition smaller than its labels none.
-        assert_eq!(reservable(0, 1), 0);
-        assert_eq!(reservable(4 * MIB, 1), 0);
-    }
-
-    #[test]
     fn a_pool_s_room_is_counted_by_its_layout() {
-        // Two devices of 512 MiB: sixty-two metaslabs, the slop kept once.
-        assert_eq!(pool_size(512 * MIB, 2), 992 * MIB);
-        assert_eq!(reservable(512 * MIB, 2), 832 * MIB);
         // As `atomos-pools` lays members out (`Layout`): `zpool get size`
         // counts a stripe's and a RAIDZ's every member, a mirror's one; the
         // datasets have a stripe's every member, a mirror's one, a RAIDZ's
