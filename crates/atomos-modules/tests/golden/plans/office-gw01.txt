@@ -23,6 +23,7 @@ hostname	Set hostname: gw01
 ingress	Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+users	Lay the map service of the persons' user namespaces and newuidmap's and newgidmap's clients
 identity	Write OS identification: gw01
 networks	Configure DHCP and DNS for network private
 networks	Configure DNS for network admin

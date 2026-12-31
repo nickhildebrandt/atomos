@@ -199,6 +199,9 @@ enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
+# The units the idmap module runs:
+enable atomos-idmap.socket
+
 # The units the ingress module runs:
 enable atomos-ingress-assessment.service
 enable atomos-ingress.service

@@ -97,9 +97,16 @@ fn the_step_says_which_kind_it_is_making() {
         let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        // The account's step: not the map service's, which a person's
+        // machine lays first (`idmap::laying`).
         let step = plan::steps_of(&plan, atomos_modules::users::ID)
-            .first()
-            .copied()
+            .into_iter()
+            .find(|planned| {
+                !planned
+                    .step
+                    .inputs
+                    .contains_key(atomos_modules::idmap::LAYS)
+            })
             .expect("one step")
             .clone();
         (step.step.summary.clone(), step.key)
@@ -282,6 +289,8 @@ ssh:
     assert_eq!(
         summaries,
         [
+            "Lay the map service of the persons' user namespaces and newuidmap's and newgidmap's \
+             clients",
             "Create user account: ada",
             "Create user account: grace",
             "Authorize SSH keys for ada: 2 keys"

@@ -28,6 +28,13 @@ pub const PARSER_NAME: &str = "apparmor_parser";
 /// holds.
 pub const PARSER: &str = "/usr/sbin/apparmor_parser";
 
+/// Where a profile that takes them attaches the names no mount of the
+/// program's own namespace holds (a profile's `UserNamespaces` rule,
+/// `attach_disconnected.path=`): a place of no file, which no other rule of
+/// any profile grants, so that such a name is never taken for a real one --
+/// narrower than attaching them beneath `/`.
+pub const DISCONNECTED: &str = "/atomos-disconnected";
+
 /// The kernel's `AppArmor` policy as the security file system shows it
 /// (`apparmor(7)`): what a profile's loader writes to load one.
 pub const POLICY: &str = "/sys/kernel/security/apparmor";

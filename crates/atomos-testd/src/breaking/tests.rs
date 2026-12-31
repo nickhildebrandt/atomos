@@ -11,8 +11,8 @@ use atomos_test_world::refusal::Provoked;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    BROKEN, Broken, ByItsKind, Declared, Hosted, Module, OneByOne, Patience, Undo, applied, broken,
-    by_its_kind, declared, keymap_broken, mend, owned, run_over,
+    BROKEN, Broken, ByItsKind, Declared, Hosted, Module, OneByOne, Patience, Undo, account,
+    applied, broken, by_its_kind, by_its_module, declared, keymap_broken, mend, owned, run_over,
 };
 use crate::answer::{self, Answer, Asking};
 use crate::claim::Claim;
@@ -1929,4 +1929,30 @@ fn a_claim_about_what_is_not_built_is_broken_as_the_claim_inside_it() {
     let why = by_its_kind("unbuilt", &["the installer", "command-succeeds", "true"])
         .expect_err("a command's claim");
     assert!(why.contains("a command-succeeds claim"), "{why}");
+}
+
+/// Verifies: REQ-SEC-3. Technique: example. Oracle: specification
+/// (`docs/boot/testd.md`).
+///
+/// An account-changed module breaks the account's entry in the account
+/// database it is given, and what it hands back puts the file back as it
+/// was.
+#[test]
+fn an_account_changed_module_breaks_the_entry_and_mends_it() {
+    let etc = tempfile::tempdir().expect("a directory of the test's own");
+    let passwd = etc.path().join("passwd");
+    let was = "root:x:0:0:root:/root:/bin/bash\n";
+    std::fs::write(&passwd, was).expect("written");
+    let module = Module::AccountChanged {
+        account: "root".to_owned(),
+        change: account::Change::Shell("/bin/broken".to_owned()),
+    };
+    let undo = by_its_module(&module, etc.path(), held::MACHINE).expect("broken");
+    assert!(matches!(undo, Undo::Account(_)));
+    assert_eq!(
+        std::fs::read_to_string(&passwd).expect("readable"),
+        "root:x:0:0:root:/root:/bin/broken\n"
+    );
+    undo.apply(held::MACHINE).expect("mended");
+    assert_eq!(std::fs::read_to_string(&passwd).expect("readable"), was);
 }

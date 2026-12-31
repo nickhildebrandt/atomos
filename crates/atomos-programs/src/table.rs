@@ -486,6 +486,26 @@ pub const HOTPLUG: Program = Program {
     opens_beneath: false,
 };
 
+/// `atomos-idmap`, built by `crates/atomos-idmap`.
+pub const IDMAP: Program = Program {
+    name: "atomos-idmap",
+    package: "atomos-idmap",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-idmap",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    preview: None,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
 /// `atomos-ingress`, built by `crates/atomos-ingress`.
 pub const INGRESS: Program = Program {
     name: "atomos-ingress",
@@ -621,6 +641,46 @@ pub const NETWORK_MANAGER: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     preview: Some("M21.27"),
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
+/// `atomos-newgidmap`, built by `crates/atomos-newgidmap`.
+pub const NEWGIDMAP: Program = Program {
+    name: "atomos-newgidmap",
+    package: "atomos-newgidmap",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-newgidmap",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[&IDMAP],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    preview: None,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
+/// `atomos-newuidmap`, built by `crates/atomos-newuidmap`.
+pub const NEWUIDMAP: Program = Program {
+    name: "atomos-newuidmap",
+    package: "atomos-newuidmap",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-newuidmap",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[&IDMAP],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    preview: None,
     profile: "release",
     undumpable: false,
     opens_beneath: false,
@@ -1272,6 +1332,7 @@ pub const PROGRAMS: &[Program] = &[
     FORECASTS,
     GREETER,
     HOTPLUG,
+    IDMAP,
     INGRESS,
     INIT,
     INSTANCE_LISTENER,
@@ -1279,6 +1340,8 @@ pub const PROGRAMS: &[Program] = &[
     LOCATION,
     LOGIN,
     NETWORK_MANAGER,
+    NEWGIDMAP,
+    NEWUIDMAP,
     NODE,
     NODE_HEALTH,
     NOTIFICATIONS,

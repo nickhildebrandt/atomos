@@ -1,0 +1,81 @@
+[package]
+name = "atomos-idmap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The environments' privileged map service (decision 0298 point 6, decision 0325 point 7): one instance per Varlink request on a system socket, with `CAP_SETUID` and `CAP_SETGID` alone, that confines itself to the caller's ids before it reads the request, judges a map of a process of the caller's -- its user namespace the caller's and a child of the first one, unmapped, each extent the caller's own id or inside the caller's subid(5) range, never host 0 -- and writes it; with no set-ID program anywhere"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+domain = "machine"
+role = "service"
+serves = ["IdMap"]
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# The probe of tests/confined.rs: this test binary confines itself as an
+# instance does, in its own `main` while it has one thread, which a libtest
+# harness, starting its threads first, could not.
+[[test]]
+harness = false
+name = "confined"
+
+[dependencies]
+# The ranges /etc/subuid and /etc/subgid record and the accounts that
+# name their owners, read as newuidmap reads them -- the one reader of
+# the account databases' lines (decision 0290).
+atomos-accounts = { workspace = true }
+# The instance's layers -- its limits, no_new_privs and its
+# list of system calls restricted by their arguments (decision 0139).
+atomos-confinement = { workspace = true }
+# A refusal and a failure said whole, each cause under it once (§5d rule
+# 39).
+atomos-error = { workspace = true }
+# What it and its client speak: the interface, the call, its refusals.
+atomos-idmap-interface = { workspace = true }
+# The journal's one say and the program's messages of its catalogue (§5d
+# rule 27, decision 0256).
+atomos-journal = { workspace = true }
+# A reply's parameters, as atomos-varlink carries them.
+atomos-json = { workspace = true }
+# The caller as the kernel names it and admitted as any user but root, a
+# process's users and groups as its status says them, and a pidfd's
+# process as its information says it -- the one readers of all three
+# (decision 0216).
+atomos-peer = { workspace = true }
+# The ids taken, a namespace's owner and parent, the bounded waits
+# (decision 0125).
+atomos-syscall = { workspace = true }
+# The error number a step fails with, and the one map writer
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The connection the client asks over, the pidfd beside the call
+# (decision 0136).
+atomos-varlink = { workspace = true }
+# What the program says to `--version` and to `GetInfo`, as every atomos
+# program says it (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The tests tests/confined.rs lists and runs, with libtest's options read
+# by the one reader of command lines (decision 0104).
+atomos-test-harness = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039), and
+# the program run as its socket unit runs it.
+atomos-testkit = { workspace = true }
+# Property tests over the judgement of a map (§7): an accepted map is
+# injective, the caller's own id and their range, and never host 0.
+proptest = { workspace = true }
+# A test's stand-in for the kernel's /proc, where it holds what no
+# process of the test's can be (a process of another's ids).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

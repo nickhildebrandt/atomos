@@ -493,6 +493,35 @@ fn a_service_account_that_reads_its_callers_sees_the_machine_s_processes_and_say
     );
 }
 
+/// Verifies: REQ-ENV-9. Technique: partition. Oracle: specification --
+/// proc(5)'s `hidepid=`, which shows a process of the reader's own ids:
+/// a service account that writes its callers' maps as its caller keeps
+/// `ProtectProc=invisible` and the machine's processes, and nobody else
+/// may ask for it.
+#[test]
+fn a_service_account_that_maps_its_callers_keeps_its_process_table_hidden() {
+    let mapping = |user: User| {
+        Service::declared(ProgramManifest {
+            user,
+            pids: Pids::MapsCallers,
+            kind: Kind::Oneshot,
+            ..plain()
+        })
+    };
+    let unit = unit_of(&mapping(User::Fixed("thing".to_owned())));
+    assert_eq!(values_of(&unit, "ProtectProc"), ["invisible"]);
+    assert_eq!(values_of(&unit, "ProcSubset"), ["pid"]);
+    assert_eq!(values_of(&unit, "PrivatePIDs"), Vec::<&str>::new());
+    assert_eq!(values_of(&unit, "X-AtomosMachinePIDs"), Vec::<&str>::new());
+    for user in [User::Dynamic, User::Root(Root::Update)] {
+        let said = refused(&mapping(user));
+        assert!(
+            said.contains("writing its callers' maps as its caller is a service account's"),
+            "{said}"
+        );
+    }
+}
+
 /// Requirement: a watched service that is the first of a PID namespace of
 /// its own is killed by its watchdog with `SIGKILL`, the one signal such a
 /// process takes without a handler; one among the machine's processes

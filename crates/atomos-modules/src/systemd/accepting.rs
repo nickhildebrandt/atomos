@@ -51,6 +51,16 @@ pub enum Address {
     /// holds the service for everybody else (§12, a limit counted per
     /// source: for a local socket systemd counts the connecting process's
     /// user, as `SO_PEERCRED` names it, since its version 256).
+    ///
+    /// And no trigger limit (`TriggerLimitIntervalSec=0`): systemd counts
+    /// every connection against it before it counts one per source, and a
+    /// socket past it fails for good -- 200 connections in 2 s by default
+    /// for `Accept=yes`, which one account's loop of connections reaches in
+    /// a moment, and so stops the service for every other account. A flood
+    /// is paused instead by systemd's poll limit (`PollLimitIntervalSec=`,
+    /// `PollLimitBurst=`, at their defaults), which the socket recovers
+    /// from once the interval is over, and its instances bounded by the two
+    /// limits above (systemd.socket(5)).
     Shared {
         /// Where.
         path: String,
@@ -188,7 +198,8 @@ impl Accepting {
                     .directive("SocketMode", "0666")
                     .directive("DirectoryMode", "0755")
                     .directive("MaxConnections", connections)
-                    .directive("MaxConnectionsPerSource", per_account.to_string());
+                    .directive("MaxConnectionsPerSource", per_account.to_string())
+                    .directive("TriggerLimitIntervalSec", "0");
             }
         }
         let mut install = Part::new("Install");
@@ -402,8 +413,9 @@ mod tests {
     /// per address. Oracle: systemd.socket(5)'s directives -- `Accept=yes`,
     /// `SocketUser=`, `SocketGroup=`, `SocketMode=`, `DirectoryMode=`,
     /// `NoDelay=`, `KeepAlive=`, and `MaxConnectionsPerSource=`, counted for
-    /// `AF_UNIX` per source UID -- and systemd.unit(5)'s `%%` for a percent
-    /// sign.
+    /// `AF_UNIX` per source UID, and `TriggerLimitIntervalSec=0`, which
+    /// disables the limit whose hit fails the socket -- and systemd.unit(5)'s
+    /// `%%` for a percent sign.
     #[test]
     fn the_socket_unit_says_where_it_listens_whose_it_is_and_how_many_it_serves() {
         assert_eq!(
@@ -430,7 +442,7 @@ mod tests {
                 .expect("a unit's text"),
             "[Unit]\nDescription=The socket of: A shared thing\n\n[Socket]\n\
              ListenStream=/run/thing/shared\nAccept=yes\nSocketMode=0666\nDirectoryMode=0755\n\
-             MaxConnections=8\nMaxConnectionsPerSource=2\n\n\
+             MaxConnections=8\nMaxConnectionsPerSource=2\nTriggerLimitIntervalSec=0\n\n\
              [Install]\nWantedBy=sockets.target\n"
         );
     }

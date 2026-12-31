@@ -1640,6 +1640,7 @@ SocketMode=0666\n\
 DirectoryMode=0755\n\
 MaxConnections=64\n\
 MaxConnectionsPerSource=2\n\
+TriggerLimitIntervalSec=0\n\
 \n\
 [Install]\n\
 WantedBy=sockets.target\n";
@@ -1649,6 +1650,7 @@ const FEED: &str = "# Written by atomos: the atomos-search-feed service.\n\
 # Changes here are replaced on the next build; change the configuration instead.\n\
 [Unit]\n\
 Description=Feed a person's search service the changes of their home\n\
+CollectMode=inactive-or-failed\n\
 \n\
 [Service]\n\
 Type=simple\n\

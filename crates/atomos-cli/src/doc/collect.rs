@@ -467,13 +467,15 @@ fn level(level: Level) -> atomos_doc_model::Level {
 fn breaker(breaker: &Breaker) -> Result<atomos_doc_model::Breaker, Error> {
     Ok(match breaker {
         // A device's joining is broken as a claim of its own kind is, by the
-        // test daemon taking the peer off the tunnel and setting it back.
-        Breaker::OfItsKind | Breaker::WireguardPeerRemoved { .. } => {
-            atomos_doc_model::Breaker::OfItsKind(text(
-                "the test daemon changes what the claim is about and puts it back",
-                "a breaker",
-            )?)
-        }
+        // test daemon taking the peer off the tunnel and setting it back; an
+        // account's entry, by the daemon changing its field and putting the
+        // file back.
+        Breaker::OfItsKind
+        | Breaker::WireguardPeerRemoved { .. }
+        | Breaker::AccountChanged { .. } => atomos_doc_model::Breaker::OfItsKind(text(
+            "the test daemon changes what the claim is about and puts it back",
+            "a breaker",
+        )?),
         // A breaker that takes this server's voter breaks by the module's
         // own means as well: the voter is when the daemon may, not how; and
         // so does one whose break is a refusal it declares (roadmap M4.97):

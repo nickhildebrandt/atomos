@@ -16,7 +16,7 @@
 //! password is refused is asked of it, because asking the running system
 //! would need a password to try -- a stop-short, written down here.
 
-use super::{Breaker, Check, Expectation, Level, Origin, answers, quoted};
+use super::{AccountChange, Breaker, Check, Expectation, Level, Origin, answers, quoted};
 use crate::schema::User;
 
 /// What every account claims, and what a service account and a key add.
@@ -45,15 +45,17 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // A service user's shell is not a choice at all, so its claim is the
         // opposite one: the account refuses a login (§12b).
         out.push(Expectation {
-            breaker: accounts(&format!(
-                "usermod -s {} {}",
-                if user.is_a_service() {
-                    "/bin/sh"
-                } else {
-                    crate::schema::NOLOGIN
-                },
-                quoted(name)
-            )),
+            breaker: changed(
+                name,
+                AccountChange::Shell(
+                    if user.is_a_service() {
+                        "/bin/sh"
+                    } else {
+                        crate::schema::NOLOGIN
+                    }
+                    .to_owned(),
+                ),
+            ),
             id: format!("users:shell/{name}"),
             level: Level::Two,
             origin: if user.is_a_service() {
@@ -73,7 +75,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // it to. Broken by the account's line given another.
         if let Some(uid) = &user.uid {
             out.push(Expectation {
-                breaker: accounts(&with_field(name, 3, &(uid.value ^ 1).to_string())),
+                breaker: changed(name, AccountChange::Uid(uid.value ^ 1)),
                 id: format!("users:id/{name}"),
                 level: Level::Two,
                 origin: Origin::declared("users.uid", uid.defined.line()),
@@ -88,7 +90,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         if user.is_a_service() {
             let origin = Origin::declared("users.service", user.service.defined.line());
             out.push(Expectation {
-                breaker: accounts(&with_field(name, 3, "4242")),
+                breaker: changed(name, AccountChange::Uid(4242)),
                 id: format!("users:service_id/{name}"),
                 level: Level::Two,
                 origin: origin.clone(),
@@ -104,7 +106,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 },
             });
             out.push(Expectation {
-                breaker: accounts(&with_field(name, 6, "/broken")),
+                breaker: changed(name, AccountChange::Home("/broken".to_owned())),
                 id: format!("users:service_home/{name}"),
                 level: Level::Two,
                 origin,
@@ -119,7 +121,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // file's entry is locked. A hash is a way in, and so is an empty
         // field -- through which a login with no password at all gets in.
         out.push(Expectation {
-            breaker: accounts(&format!("usermod -p broken {}", quoted(name))),
+            breaker: changed(name, AccountChange::Password("broken".to_owned())),
             id: format!("users:no_password/{name}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -146,7 +148,12 @@ fn subordinate_ranges(users: &[User]) -> Vec<Expectation> {
         .filter_map(|user| {
             let name = &user.name.value;
             let range = ranges.get(name)?;
-            let line = format!("{name}:{}:{}", range.start, range.len());
+            let line = atomos_accounts::subid::Range {
+                owner: name,
+                first: u64::from(range.start),
+                count: u64::from(range.end - range.start),
+            }
+            .to_string();
             let (uids, gids) = (
                 crate::accounts::SUBORDINATE_UIDS,
                 crate::accounts::SUBORDINATE_GIDS,
@@ -275,19 +282,20 @@ fn removed(name: &str) -> String {
     format!("sed -i '/^{name}:/d' /etc/passwd /etc/shadow")
 }
 
-/// The account's line in `/etc/passwd` with field `field` -- counted from
-/// one, as `awk` counts -- changed to `value`: written there rather than by
-/// `usermod`, which refuses an account a process runs as.
-fn with_field(name: &str, field: usize, value: &str) -> String {
-    format!(
-        "awk -F: -v OFS=: '$1 == \"{name}\" {{ ${field} = \"{value}\" }} {{ print }}' \
-         /etc/passwd > /run/atomos-broken-edit && cat /run/atomos-broken-edit > /etc/passwd && rm \
-         /run/atomos-broken-edit"
-    )
+/// The field of `account`'s entry `change` names changed by the daemon, in
+/// `/etc/passwd` or `/etc/shadow`, and the file put back as it was
+/// ([`Breaker::AccountChanged`]): not by `usermod`, which refuses an account
+/// a process runs as, and which no image carries (decision 0325 as amended
+/// 2026-12-30: shadow lays nothing).
+pub(super) fn changed(account: &str, change: AccountChange) -> Breaker {
+    Breaker::AccountChanged {
+        account: account.to_owned(),
+        change,
+    }
 }
 
 /// `name` taken out of the members of `group` in `/etc/group` -- written
-/// there, as [`with_field`] writes `/etc/passwd`: the program that edits a
+/// there by the breaker's script: the program that edits a
 /// group's members, `gpasswd`, is set-user-ID and on no image (decision
 /// 0325).
 fn without_member(name: &str, group: &str) -> String {

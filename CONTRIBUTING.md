@@ -2613,6 +2613,10 @@ can test.
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
+| `atomos-idmap` | The environments' privileged map service (decision 0298 point 6, decision 0325 point 7): one instance per Varlink request on a system socket, with `CAP_SETUID` and `CAP_SETGID` alone, that confines itself to the caller's ids before it reads the request, judges a map of a process of the caller's -- its user namespace the caller's and a child of the first one, unmapped, each extent the caller's own id or inside the caller's subid(5) range, never host 0 -- and writes it; with no set-ID program anywhere |
+| `atomos-idmap-interface` | What the map service and newuidmap(1)'s and newgidmap(1)'s clients speak: de.ts13.atomos.IdMap's description, its request and refusals written and read, newuidmap(1)'s arguments read, and the client that opens the process's pidfd and asks for the map |
+| `atomos-newuidmap` | newuidmap(1) on an atomos image, a program beside the services linked at `/usr/bin/newuidmap`: the users map of a user namespace of the person's asked of the map service, with no set-ID bit and no capability |
+| `atomos-newgidmap` | newgidmap(1) on an atomos image, a program beside the services linked at `/usr/bin/newgidmap`: the groups map of a user namespace of the person's asked of the map service, with no set-ID bit and no capability |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -17280,7 +17284,17 @@ and the fifth narrowed to dpkg when apt left:
    stage B5, and dpkg installs inside their roots under these ids, so the
    exception stays for laying them; stage B5 removes the images' package
    path, and the image programs' cargo build leaves it once it is a recipe
-   (M24.4).
+   (M24.4). **Amended 2026-12-30** (roadmap M3.306; [decision
+   0325](docs/decisions/0325-no-file-of-an-image-raises-a-privilege.md) as
+   amended 2026-12-30): the programs invoked there are whatever answers at
+   that path, read without being trusted -- on an atomos image no set-ID
+   program, but atomos's own client of the map service `atomos-idmap`,
+   which holds no bit and no capability and has the service judge and
+   write the map, so that the sandbox is served unchanged under
+   `no_new_privs`; on a build host of another distribution, its own
+   `newuidmap` and `newgidmap`. The exception grants the invocation alone:
+   no image carries shadow's programs or Debian's `uidmap`, and no set-ID
+   program is laid for it.
 
 5. **The package module may invoke `dpkg`** — and what it runs, which is
    the maintainer scripts the packages carry — under the four conditions in

@@ -213,7 +213,10 @@ mod tests {
             "/proc/stat is not as the kernel writes it: it has no cpu line"
         );
         assert_eq!(
-            Error::from(atomos_peer::status::Error::Missing).to_string(),
+            Error::from(atomos_peer::status::Error::Missing(
+                atomos_peer::status::Line::Uid
+            ))
+            .to_string(),
             "/proc/<pid>/status names no users"
         );
     }

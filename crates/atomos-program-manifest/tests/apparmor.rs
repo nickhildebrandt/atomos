@@ -768,6 +768,71 @@ fn only_a_program_its_unit_shows_others_processes_reads_them_and_is_asked_as_a_t
     }
 }
 
+/// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification
+/// -- `user_namespaces(7)`, a map written to `/proc/<pid>/uid_map`,
+/// `gid_map` and `setgroups`; ptrace(2), `hidepid=` asking a trace's read.
+///
+/// A service account's program that writes its callers' maps as its caller
+/// (`Pids::MapsCallers`, the map service's) keeps `ProtectProc=invisible`
+/// and reads and writes under `/proc` only where its ids own the files --
+/// the caller's, once it took their ids --, but for its own descriptors'
+/// information, root's once it is undumpable; the three maps alone
+/// written, and is asked as a tracer, with the capability a trace into a
+/// namespace of its caller's asks there; any other is none of it.
+#[test]
+fn a_program_that_maps_its_callers_writes_their_maps_as_their_owner_alone() {
+    let mapping = ProgramManifest {
+        user: User::Fixed("atomos-thing".to_owned()),
+        pids: Pids::MapsCallers,
+        ..plain()
+    };
+    assert!(
+        mapping
+            .walls()
+            .lines()
+            .iter()
+            .any(|line| line == "ProtectProc=invisible"),
+        "{:?}",
+        mapping.walls().lines()
+    );
+    let owned = |path: &str, access| Rule::File {
+        owner: true,
+        path: path.to_owned(),
+        access,
+    };
+    assert_eq!(
+        grant(&profile_of(&mapping), "Its callers' processes under /proc"),
+        [
+            owned("/proc/[0-9]*/", Access::Read),
+            owned("/proc/[0-9]*/**", Access::Read),
+            owned("/proc/[0-9]*/uid_map", Access::WriteOnly),
+            owned("/proc/[0-9]*/gid_map", Access::WriteOnly),
+            owned("/proc/[0-9]*/setgroups", Access::WriteOnly),
+            Rule::TraceRead,
+            Rule::UserNamespaces,
+            Rule::Capability("sys_ptrace".to_owned()),
+            Rule::Capability("sys_admin".to_owned()),
+        ]
+    );
+    assert!(
+        profile_of(&mapping)
+            .text()
+            .contains("  owner /proc/[0-9]*/uid_map w,\n"),
+        "{}",
+        profile_of(&mapping).text()
+    );
+    let plain_account = ProgramManifest {
+        user: User::Fixed("atomos-thing".to_owned()),
+        ..plain()
+    };
+    let profile = profile_of(&plain_account);
+    assert!(!profile.rules().any(|rule| *rule == Rule::TraceRead));
+    assert!(!profile.rules().any(|rule| matches!(
+        rule,
+        Rule::File { path, access, .. } if path.starts_with("/proc/") && access.writes()
+    )));
+}
+
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
 #[test]
 fn only_a_program_that_mounts_in_its_own_namespace_may_mount_and_unmount() {

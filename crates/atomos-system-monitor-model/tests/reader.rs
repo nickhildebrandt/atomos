@@ -361,7 +361,7 @@ fn a_file_that_is_not_the_kernel_s_is_refused_with_its_path() {
         .sample(&listed())
         .expect_err("malformed");
     assert!(
-        matches!(&refused, Error::Malformed { path, source: proc::Error::Status(atomos_peer::status::Error::Missing) } if *path == root.path().join("proc/4242/status")),
+        matches!(&refused, Error::Malformed { path, source: proc::Error::Status(atomos_peer::status::Error::Missing(atomos_peer::status::Line::Uid)) } if *path == root.path().join("proc/4242/status")),
         "{}",
         said(&refused)
     );

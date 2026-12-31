@@ -290,12 +290,12 @@ impl PtraceScope {
 /// ([`PtraceScope::of`]): the one row besides [`forwarding`] that what an
 /// image contains decides.
 #[must_use]
-pub(crate) const fn ptrace(scope: PtraceScope) -> KernelSetting {
+pub(super) const fn ptrace(scope: PtraceScope) -> KernelSetting {
     held("ptrace", PTRACE_SCOPE, scope.value())
 }
 
 /// Every kernel setting an image holds: what every image holds, then
-/// `ptrace` at `scope`, and [`forwarding`] last. The hardening module's
+/// Yama's ptrace scope at `scope`, and [`forwarding`] last. The hardening module's
 /// file holds them in the order of their keys, as every kernel parameter's
 /// file is written.
 pub fn kernel_settings(forwards: bool, scope: PtraceScope) -> impl Iterator<Item = KernelSetting> {

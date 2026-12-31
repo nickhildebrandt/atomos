@@ -361,6 +361,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-greeter-session-console.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-greeter-session.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-greeter.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-idmap@.service` | the machine's | users | by its socket, an instance for each connection |  |
 | `atomos-ingress-assessment.service` | the machine's | ingress | at every boot, `multi-user.target` | a network the program does not protect is said at every start, which a version on trial waits for |
 | `atomos-ingress-clients.service` | the machine's | ingress | when another unit or a program asks for it |  |
 | `atomos-ingress.service` | the machine's | ingress | at every boot, `multi-user.target` | the XDP program stands in front of the network stack from the start |
@@ -391,6 +392,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-power.service` | the machine's | sleep | at every boot, `multi-user.target`; by its socket | the power profile is held, and an empty battery powers the machine off, whether or not a person asks anything of it |
 | `atomos-profile@atomos-device-vault-kept.service` | the machine's | keyring | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-device-vault-record.service` | the machine's | keyring | when another unit or a program asks for it |  |
+| `atomos-profile@atomos-idmap.service` | the machine's | users | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-zfs-arc.service` | the machine's | storage | when another unit or a program asks for it |  |
 | `atomos-realtime.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-reflect@mdns.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |

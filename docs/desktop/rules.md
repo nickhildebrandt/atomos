@@ -2056,6 +2056,10 @@ GTK's `Center` covers every app.
   person may read it, and, for an action that changes files, write it.
   Once an app is confined (M22.3), what it is handed is the document
   store's grant for those files alone (M22.43, R22.14).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M22.43; M22.312 | in force | security.confidentiality | critical | test: decision-table, fault-injection |
 - **R18.10 Isolation never stands in the way of use** (the owner's
   isolation rule, 2026-12-20; CONTRIBUTING §12, "Isolation never stands in
   the way of use"). Every applicable systemd restriction, AppArmor where it
@@ -2077,7 +2081,7 @@ GTK's `Center` covers every app.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M22.43; M22.312 | in force | security.confidentiality | critical | test: decision-table, fault-injection |
+  | CONTRIBUTING §12; Q-576; M4.79 | in force | interaction.operability | major | test: scenario, fault-injection |
 
 ## 19. Upstream, afterwards
 

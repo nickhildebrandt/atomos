@@ -14,8 +14,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     Access, AddressFamily, Capability, ClockAccess, Device, Exception, Group, GroupAccess, Handed,
-    Helpers, Kind, Mounting, Network, Observed, PersonBus, ProgramManifest, Root, Rule, Screen,
-    Session, SocketType, SystemCalls, User, facts,
+    Helpers, Kind, MAPS, Mounting, Network, Observed, PersonBus, Pids, ProgramManifest, Root, Rule,
+    Screen, Session, SocketType, SystemCalls, User, facts,
 };
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -114,12 +114,20 @@ fn any_program() -> impl Strategy<Value = ProgramManifest> {
             proptest::option::of(select(vec![Screen::Text, Screen::NodesFromLogind])),
             select(vec![ClockAccess::Closed, ClockAccess::Read]),
         ),
+        any::<bool>(),
     )
         .prop_map(
             |(
                 (network, netlink, capabilities, devices, refused_calls),
                 (confined, private_devices, exception, user, group_access, mounts, screen, clock),
+                maps,
             )| {
+                // A service account's alone writes its callers' maps.
+                let pids = if maps && matches!(user, User::Fixed(_)) {
+                    Pids::MapsCallers
+                } else {
+                    Pids::Machine
+                };
                 let mut program = ProgramManifest {
                     network,
                     netlink,
@@ -135,6 +143,7 @@ fn any_program() -> impl Strategy<Value = ProgramManifest> {
                     private_devices,
                     exception,
                     user,
+                    pids,
                     mounting: if mounts {
                         Mounting::OwnNamespace { beneath: "/tmp" }
                     } else {
@@ -340,6 +349,14 @@ proptest! {
             .map(ToOwned::to_owned)
             .collect();
         capabilities.sort();
+        // A mapper's trace of its caller's processes and its writes of
+        // their maps in their own namespaces, where the kernel grants
+        // them as the namespace's owner and its unit hides the others'
+        // processes.
+        if program.pids == Pids::MapsCallers && !others {
+            bounding.push("CAP_SYS_PTRACE".to_owned());
+            bounding.push("CAP_SYS_ADMIN".to_owned());
+        }
         bounding.sort();
         bounding.dedup();
         prop_assert_eq!(capabilities, bounding);
@@ -351,8 +368,12 @@ proptest! {
                             && grant.because.starts_with("DeviceAllow=")
                             && path.starts_with("/dev/");
                         let connects = *access == Access::WriteOnly && connected.contains(&path);
+                        // A caller's map, as the caller, where it writes them.
+                        let mapped = program.pids == Pids::MapsCallers
+                            && *access == Access::WriteOnly
+                            && MAPS.iter().any(|map| *path == format!("/proc/[0-9]*/{map}"));
                         prop_assert!(
-                            within(&places, path) || device || connects,
+                            within(&places, path) || device || connects || mapped,
                             "{path} written: {:#?}",
                             profile.grants
                         );
@@ -361,6 +382,9 @@ proptest! {
                         prop_assert!(executed.contains(&path), "{path} executed");
                     }
                     Rule::File { owner, path, .. } if path.starts_with("/proc/") => {
+                        // A mapper too reads only what its ids own: the
+                        // pidfd's process it names before it takes its
+                        // caller's ids (measurement 0575).
                         prop_assert!(*owner || others, "{path} read of others' processes");
                     }
                     Rule::File { path, .. } => {
@@ -398,7 +422,14 @@ proptest! {
                         prop_assert_eq!(program.mounting, Mounting::OwnNamespace { beneath: "/tmp" });
                         prop_assert_eq!(at, "/tmp/*/");
                     }
-                    Rule::TraceRead => prop_assert!(others, "{:?}", program.user),
+                    Rule::UserNamespaces => {
+                        prop_assert_eq!(program.pids, Pids::MapsCallers);
+                    }
+                    Rule::TraceRead => prop_assert!(
+                        others || program.pids == Pids::MapsCallers,
+                        "{:?}",
+                        program.user
+                    ),
                     Rule::Capability(_)
                     | Rule::ReadBy
                     | Rule::SignalFromItsManager
@@ -421,7 +452,20 @@ proptest! {
             .profile(&Handed::default(), &observed)
             .expect("every drawn path is sayable")
             .text();
-        let header = format!("abi <{}>,\n\nprofile \"thing\" {{\n", atomos_program_manifest::ABI);
+        // A mapper's profile attaches what no mount holds, its callers'
+        // namespaces' files.
+        let flags = if program.pids == Pids::MapsCallers && program.walls().lines().iter().any(|line| line.starts_with("ProtectProc=")) {
+            format!(
+                " flags=(attach_disconnected, attach_disconnected.path={})",
+                atomos_program_manifest::facts::DISCONNECTED
+            )
+        } else {
+            String::new()
+        };
+        let header = format!(
+            "abi <{}>,\n\nprofile \"thing\"{flags} {{\n",
+            atomos_program_manifest::ABI
+        );
         let (_, inside) = text.split_once(&header).expect("the ABI and the profile");
         let inside = inside.strip_suffix("}\n").expect("closed once");
         for line in inside.lines() {

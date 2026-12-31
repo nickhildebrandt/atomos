@@ -692,7 +692,13 @@ mends it, each run by `sh -c` as root; for each claim a WireGuard peer's
 absence breaks -- a device's joining (`joined-as`) --, its id,
 `wireguard-peer-removed`, the device and the peer's public key in base64,
 the peer taken away by the daemon over WireGuard's generic family and put
-back as the kernel held it; for each claim untrue while units
+back as the kernel held it; for each claim one field of an account's entry
+breaks, its id, `account-changed`, the account's name, the field --
+`shell`, `uid` or `home` of passwd(5), `password` of shadow(5) -- and the
+value it is given, the account's line read and written again by
+atomos-accounts' line types, the file replaced whole with its mode and
+owner, and put back as it was (no image carries `usermod`, decision 0325
+as amended 2026-12-30); for each claim untrue while units
 are stopped, its id, `stopped` -- or `stopped-alone`, where the units that
 require them are left running (`--job-mode=ignore-dependencies`), or
 `stopped-by-script`, where the module's script stops them once they are

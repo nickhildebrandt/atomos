@@ -283,6 +283,14 @@ fn unsayable_commands(service: &Service) -> Option<String> {
                 .to_owned(),
         );
     }
+    if service.program.pids == Pids::MapsCallers && !matches!(service.program.user, User::Fixed(_))
+    {
+        return Some(
+            "writing its callers' maps as its caller is a service account's to ask for: root \
+             needs no caller's ids to write them, and a user of the moment asks nobody"
+                .to_owned(),
+        );
+    }
     if let Pids::Callers(why) = service.program.pids {
         if !matches!(service.program.user, User::Fixed(_)) {
             return Some(

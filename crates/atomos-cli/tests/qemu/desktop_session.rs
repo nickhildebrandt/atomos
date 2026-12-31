@@ -974,7 +974,7 @@ fn a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost
     network.ended();
 }
 
-/// Verifies: R18.4, R18.10. Technique: scenario. Oracle: specification.
+/// Verifies: R18.4, R18.10, REQ-ENV-30. Technique: scenario. Oracle: specification.
 #[test]
 fn a_developer_s_workflows_hit_no_wall_and_what_must_be_refused_is() {
     // The workflow suite (M4.79; CONTRIBUTING §12, "Isolation never stands
@@ -987,8 +987,13 @@ fn a_developer_s_workflows_hit_no_wall_and_what_must_be_refused_is() {
     // hitting no wall: no refusal by the program, the kernel's seccomp or
     // AppArmor, or the firewall. Beside them, what must stay refused is:
     // attaching to a program of hers that she did not start, and to her
-    // Secret Service, a secret holder of class T, undumpable. Every case's
-    // evidence and the total of walls are printed for the run's log.
+    // Secret Service, a secret holder of class T, undumpable; and every map
+    // the map service must not write her (decision 0325 point 7, class S,
+    // REQ-ENV-30) -- of another account's process, of a nested namespace,
+    // of one mapped already, of a process ended, outside her range, of
+    // the machine's root, and one asked with a descriptor that is no
+    // pidfd. Every case's evidence and the total of walls are printed for
+    // the run's log.
     use acceptance::workflows::{
         Outcome, a_developer_s_desktop, breakers, broken, cases, evidence, outcome_of, refusals,
     };

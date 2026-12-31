@@ -11,9 +11,10 @@
 //! kernel's word on the connection and logind's and the control groups'
 //! files, never from what the caller says:
 //!
-//! - [`Rule::AnyUser`] and [`Rule::User`] judge the user the kernel named
-//!   at `connect(2)` (`SO_PEERCRED`), and nothing of its process: a
-//!   connection whose process has ended since still speaks for its user.
+//! - [`Rule::AnyUser`], [`Rule::AnyUserButRoot`] and [`Rule::User`] judge
+//!   the user the kernel named at `connect(2)` (`SO_PEERCRED`), and nothing
+//!   of its process: a connection whose process has ended since still
+//!   speaks for its user.
 //! - [`Rule::PersonUnit`] judges a process of a unit of the person's own
 //!   service manager, the person logged in -- a hurdle within one user, not
 //!   a boundary (the crate's documentation).
@@ -56,7 +57,7 @@
 //! `[a, b]` admits what `a` admits and what `b` admits. A rule appended to
 //! a list takes no admission away, nor changes the verdict of a caller an
 //! earlier rule admits; [`Rule::AnyUser`] admits every caller every other
-//! rule admits; [`Role::Member`] admits every process [`Role::Leader`]
+//! rule admits, [`Rule::AnyUserButRoot`] every one but root's; [`Role::Member`] admits every process [`Role::Leader`]
 //! does, of the same kind; [`Rule::ActiveLocalUser`] every caller
 //! [`Rule::ActiveLocalSession`] admits. That holds over every machine
 //! whose files read; a file that does not read refuses, whatever a later
@@ -160,6 +161,8 @@ pub(crate) fn judge(
     for (index, rule) in rules.iter().enumerate() {
         let answer = match *rule {
             Rule::AnyUser => Answer::Admitted,
+            Rule::AnyUserButRoot if uid != 0 => Answer::Admitted,
+            Rule::AnyUserButRoot => Answer::Not("root".to_owned()),
             Rule::User(user) if user == uid => Answer::Admitted,
             Rule::User(user) => Answer::Not(format!("not user {user}")),
             Rule::PersonUnit(unit) => {
@@ -1096,6 +1099,45 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ENV-40, REQ-PERM-168. Technique: boundary -- root, the
+    /// first user after it, the last. Oracle: specification (decision 0325
+    /// point 7: the map service acts for no root).
+    ///
+    /// Every user but root is admitted by [`Rule::AnyUserButRoot`], reading
+    /// nothing of the process; root is refused, said as root, and admitted
+    /// by a later rule that admits it.
+    #[test]
+    fn every_user_but_root_is_admitted_and_root_refused() {
+        let at = tempfile::tempdir().expect("a directory");
+        let roots = roots(at.path());
+        let asked = std::cell::Cell::new(false);
+        let unasked = || {
+            asked.set(true);
+            Err(Refusal::Gone)
+        };
+        for uid in [1, PERSON, u32::MAX - 1] {
+            assert!(matches!(
+                judge(uid, unasked, &roots, &[Rule::AnyUserButRoot]),
+                Ok((0, None))
+            ));
+        }
+        let refused =
+            judge(0, unasked, &roots, &[Rule::AnyUserButRoot]).expect_err("root admitted");
+        assert_eq!(
+            said(&refused),
+            "a process of user 0 is admitted by none of the rules: root"
+        );
+        assert!(matches!(
+            judge(0, unasked, &roots, &[Rule::AnyUserButRoot, Rule::User(0)]),
+            Ok((1, None))
+        ));
+        assert!(!asked.get());
+        assert!(!Rule::AnyUserButRoot.reads_the_process());
+        // The control: the process asked for is seen to be asked for.
+        assert!(matches!(unasked(), Err(Refusal::Gone)));
+        assert!(asked.get());
+    }
+
     /// Verifies: REQ-PERM-168, REQ-PERM-169. Technique: partition. Oracle: specification.
     ///
     /// The process is asked for once, and only where a rule reads it; a
@@ -1308,7 +1350,7 @@ mod tests {
                         person(&roots, uid, "active", Some("c1"));
                         session(&roots, "c1", &front, &[7, PID]);
                     }
-                    Rule::AnyUser | Rule::User(_) => {}
+                    Rule::AnyUser | Rule::AnyUserButRoot | Rule::User(_) => {}
                 }
                 (kind, rule, roots)
             })
@@ -1441,6 +1483,7 @@ mod tests {
     fn rules() -> impl Strategy<Value = Rule<'static>> {
         prop_oneof![
             Just(Rule::AnyUser),
+            Just(Rule::AnyUserButRoot),
             prop_oneof![Just(0_u32), Just(PERSON), Just(1001)].prop_map(Rule::User),
             prop_oneof![Just(APP), Just(INFRASTRUCTURE)].prop_map(Rule::PersonUnit),
             (

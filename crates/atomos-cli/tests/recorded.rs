@@ -106,8 +106,9 @@ fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
 
 /// [`build`], atomos given `options` before its command.
 fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String) {
-    // What passes for the init, the time service and Setup, for a build refused
-    // before it fetches anything.
+    // What passes for the init, the time service, Setup and a person's map
+    // service and its clients, for a build refused before it fetches
+    // anything.
     let programs = common::stand_ins(
         at,
         &[
@@ -116,6 +117,9 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
             "atomos-setup",
             "atomos-power",
             "atomos-node-health",
+            "atomos-idmap",
+            "atomos-newuidmap",
+            "atomos-newgidmap",
         ],
     );
     let produced = common::atomos()

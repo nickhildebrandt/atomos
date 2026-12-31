@@ -425,6 +425,17 @@ fn what_it_is(service: &Service) -> Part {
         part.directive("StartLimitIntervalSec", seconds.to_string())
             .directive("StartLimitBurst", starts.to_string());
     }
+    // An instance of a socket every account connects to: one a caller made
+    // fail -- its line said in the journal -- leaves no failed unit behind,
+    // so that no account's calls pile failed units up in the service
+    // manager (systemd.unit(5), `CollectMode=`).
+    if service
+        .accepting
+        .as_ref()
+        .is_some_and(|accepting| matches!(accepting.at, Address::Shared { .. }))
+    {
+        part.directive("CollectMode", "inactive-or-failed");
+    }
     if let Some(then) = &service.then_starts {
         part.directive("OnSuccess", format!("{then}.service"));
     }

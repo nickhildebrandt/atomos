@@ -2153,6 +2153,34 @@ fn the_parser_is_claimed_run_by_the_loaders_alone() {
     assert_eq!(parsing.origin, Origin::defaulted("hardening"));
 }
 
+/// Verifies: REQ-ENV-40, STD-SEC-38. Technique: partition -- a machine
+/// with a person and no enforced daemon, one with a service account
+/// alone. Oracle: specification (decision 0325 point 7: the map service
+/// runs under its enforced profile, which its loader's parser loads).
+///
+/// A person's machine loads the map service's profile though no daemon of
+/// it is enforced at boot: it carries the parser and claims it run by the
+/// loaders alone; a machine of service accounts alone loads none.
+#[test]
+fn a_person_s_machine_loads_the_map_service_s_profile_and_claims_the_parser() {
+    use atomos_config::expectations::{PARSER_RUN_BY_LOADERS_ALONE, enforced_on, parser_on};
+    let person = "users:\n  - name: ada\n    service: false\n";
+    let config =
+        alone(person).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(enforced_on(&config), Vec::<String>::new());
+    assert!(parser_on(&config));
+    claim(&claims(person), PARSER_RUN_BY_LOADERS_ALONE);
+    let service = "users:\n  - name: backups\n    service: true\n";
+    let config =
+        alone(service).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert!(!parser_on(&config));
+    assert!(
+        claims(service)
+            .iter()
+            .all(|claim| claim.id != PARSER_RUN_BY_LOADERS_ALONE)
+    );
+}
+
 // --- the ptrace scope, from what the image contains (Q-577) ------------
 
 /// A part a configuration may contain, as the lines it writes and the
@@ -2385,7 +2413,7 @@ proptest! {
 ///
 /// `AppArmor`'s parser is in the image of every member of a cluster, for
 /// k3s's containerd, and of every machine with an enforced unit, for its
-/// loader -- and on no other; where it is, the claim that names its two
+/// loader (a person's too, for the map service's) -- and on no other; where it is, the claim that names its two
 /// runners is made.
 #[test]
 fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {

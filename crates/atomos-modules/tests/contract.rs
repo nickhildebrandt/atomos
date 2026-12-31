@@ -281,6 +281,22 @@ const ROWS: &[Row] = &[
         faults: Not(RUNS_NOTHING),
     },
     Row {
+        id: "idmap",
+        claims: Claimed::Not(
+            "what it lays is asked on a booted machine by the map service's own tests: a \
+             person's namespace mapped through it, its instance's capabilities and confinement \
+             read, and every map it must not write refused",
+        ),
+        oracle: Tests(&[
+            "a_person_s_namespace_is_mapped_by_the_service_and_root_s_and_another_s_are_refused",
+        ]),
+        scenario: Tests(&[
+            "a_person_s_namespace_is_mapped_by_the_service_and_root_s_and_another_s_are_refused",
+            "a_developer_s_workflows_hit_no_wall_and_what_must_be_refused_is",
+        ]),
+        faults: Tests(&["a_developer_s_workflows_hit_no_wall_and_what_must_be_refused_is"]),
+    },
+    Row {
         id: "packages",
         claims: Claimed::Ids(&["packages:"]),
         oracle: Not(

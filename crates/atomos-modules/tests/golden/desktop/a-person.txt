@@ -661,6 +661,7 @@ kvm:x:993:
 nogroup:x:65534:
 atomos-time:x:823:
 atomos-time-steer:x:469:
+atomos-idmap:x:946:
 atomos-realtime:x:513:
 atomos-drawing:x:702:
 atomos-greeter:x:566:
@@ -677,6 +678,7 @@ kvm:*::
 nogroup:*::
 atomos-time:!::
 atomos-time-steer:!::
+atomos-idmap:!::
 atomos-realtime:!::
 atomos-drawing:!::
 atomos-greeter:!::
@@ -701,6 +703,7 @@ _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
+atomos-idmap:x:946:946:atomos-idmap:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
 atomos-greeter:x:566:566:atomos-greeter:/nonexistent:/usr/sbin/nologin
@@ -713,6 +716,7 @@ _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-time-steer:!:::::::
+atomos-idmap:!:::::::
 atomos-realtime:!:::::::
 atomos-drawing:!:::::::
 atomos-greeter:!:::::::
@@ -1282,6 +1286,7 @@ SocketMode=0666
 DirectoryMode=0755
 MaxConnections=64
 MaxConnectionsPerSource=2
+TriggerLimitIntervalSec=0
 
 [Install]
 WantedBy=sockets.target
@@ -1290,6 +1295,7 @@ WantedBy=sockets.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Feed a person's search service the changes of their home
+CollectMode=inactive-or-failed
 
 [Service]
 Type=simple
@@ -1799,6 +1805,9 @@ enable nftables.service
 enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
+
+# The units the idmap module runs:
+enable atomos-idmap.socket
 
 # The units the journal module runs:
 enable atomos-time-retain-journal.timer

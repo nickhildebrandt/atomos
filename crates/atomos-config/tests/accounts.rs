@@ -291,7 +291,16 @@ proptest::proptest! {
         for change in changes {
             let added = match &change {
                 Change::Declared(name, service) => {
-                    if declared.contains_key(name) {
+                    // A person whose name leads to another person's block
+                    // of subordinate ids is refused by a rule of its own
+                    // (REQ-ENV-43, its test above), not by the ids'.
+                    let shares_a_block = !*service
+                        && declared.iter().any(|(other, (other_service, _))| {
+                            !*other_service
+                                && atomos_config::accounts::subordinate(other)
+                                    == atomos_config::accounts::subordinate(name)
+                        });
+                    if declared.contains_key(name) || shares_a_block {
                         continue;
                     }
                     declared.insert(name.clone(), (*service, None));
@@ -401,31 +410,55 @@ fn a_person_s_subordinate_ids_are_one_aligned_block_below_2_31_and_a_service_has
     }
 }
 
-/// Verifies: R18.4. Technique: equivalence partition. Oracle: specification.
+/// Verifies: R18.4, REQ-ENV-43. Technique: partition. Oracle: specification.
+///
+/// Refused naming both, never parted silently (CONTRIBUTING §6a).
 #[test]
-fn of_two_persons_whose_names_lead_to_one_block_the_first_by_name_has_it() {
-    // paaz and paci both lead to block 0x7bcf; whichever is written first,
-    // paaz keeps it and paci is given the next, as ids are given (Q-125).
-    use atomos_config::accounts::subordinates;
+fn two_persons_whose_names_lead_to_one_block_are_refused_naming_both() {
+    // paaz and paci both lead to block 0x7bcf: whichever is written first,
+    // both are named and neither is given another block, which would move
+    // whenever a person was declared or removed; a service beside a person
+    // has no block at all.
+    use atomos_config::accounts::{sharing_a_range, subordinate};
 
-    for source in [
-        "  - name: paci\n    service: false\n  - name: paaz\n    service: false\n",
-        "  - name: paaz\n    service: false\n  - name: paci\n    service: false\n",
+    assert_eq!(subordinate("paaz"), 0x7bcf_0000..0x7bd0_0000);
+    assert_eq!(subordinate("paci"), subordinate("paaz"));
+    for (source, first, second) in [
+        (
+            "  - name: paci\n    service: false\n  - name: paaz\n    service: false\n",
+            "paci",
+            "paaz",
+        ),
+        (
+            "  - name: paaz\n    service: false\n  - name: paci\n    service: false\n",
+            "paaz",
+            "paci",
+        ),
     ] {
-        let ranges = subordinates(&users(source));
-        assert_eq!(
-            (ranges["paaz"].start, ranges["paci"].start),
-            (0x7bcf_0000, 0x7bd0_0000),
-            "{source}"
+        let refused =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", &format!("users:\n{source}"))
+                .expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains(&format!(
+                "{first:?} and {second:?} would both have the subordinate ids \
+                 2077163520..2077229056"
+            )),
+            "{said}"
         );
     }
+    let beside = users("  - name: paaz\n    service: false\n  - name: paci\n    service: true\n");
+    assert!(sharing_a_range(&beside).is_none());
 }
 
 proptest::proptest! {
-    /// Verifies: R18.4. Technique: property. Oracle: invariant.
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: R18.4, REQ-ENV-43. Technique: property. Oracle: invariant.
     /// Whatever persons a machine has, their ranges never meet, and each is
     /// a whole block of the blocks: a file one person's container left is
-    /// no other person's, and no account's of the image.
+    /// no other person's, and no account's of the image. Persons whose
+    /// names lead to one block are refused; beside them, only persons whose
+    /// names lead to one account id.
     #[test]
     fn persons_ranges_never_meet_and_stay_in_the_blocks(
         names in proptest::collection::btree_set("w[a-z]{1,6}x", 1..12),
@@ -438,7 +471,31 @@ proptest::proptest! {
             source.push_str("\n    service: false\n");
             source
         });
-        let ranges = subordinates(&users(&source));
+        let declared = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            &format!("users:\n{source}"),
+        );
+        let blocks: std::collections::BTreeSet<u32> = names
+            .iter()
+            .map(|name| atomos_config::accounts::subordinate(name).start)
+            .collect();
+        // Two names of one block are refused (CONTRIBUTING §6a); beside
+        // them only two names of one account id are (the ids' own rule).
+        let config = match declared {
+            Ok(config) => config,
+            Err(error) => {
+                let said = atomos_error::said(&error);
+                proptest::prop_assert!(
+                    blocks.len() < names.len() || said.contains("would both have the id "),
+                    "{}",
+                    said
+                );
+                return Ok(());
+            }
+        };
+        proptest::prop_assert_eq!(blocks.len(), names.len());
+        let ranges = subordinates(&config.users);
         proptest::prop_assert_eq!(ranges.len(), names.len());
         let mut sorted: Vec<_> = ranges.values().cloned().collect();
         sorted.sort_by_key(|range| range.start);

@@ -61,6 +61,7 @@ pub mod io;
 pub mod landlock;
 pub mod malformed;
 pub mod mount;
+pub mod namespace;
 pub mod net;
 pub mod path;
 pub mod ppp;

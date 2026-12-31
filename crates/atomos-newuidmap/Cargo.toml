@@ -1,0 +1,43 @@
+[package]
+name = "atomos-newuidmap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "newuidmap(1) on an atomos image, a program beside the services linked at `/usr/bin/newuidmap`: the users map of a user namespace of the person's asked of the map service, with no set-ID bit and no capability"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+domain = "machine"
+needs = ["atomos-idmap"]
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The client: newuidmap(1)'s arguments read, the pidfd opened, the map
+# asked of the service and a refusal said (decision 0325 point 7).
+atomos-idmap-interface = { workspace = true }
+# Why the map was not written, said as every atomos program says its last
+# word: an entry of the journal's catalogue (§5d rule 27).
+atomos-journal = { workspace = true }
+# The kind of ids its map is of.
+atomos-syscall-process = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+
+[dev-dependencies]
+# A test's failure said with every cause.
+atomos-error = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039), and
+# the program run as a tool runs it.
+atomos-testkit = { workspace = true }
+
+[lints]
+workspace = true

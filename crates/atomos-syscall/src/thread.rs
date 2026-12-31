@@ -25,6 +25,12 @@ bitflags! {
     /// declares none.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct CapabilitySet: u64 {
+        /// `CAP_SETGID`: a group ID taken that the process does not hold,
+        /// and a user namespace's map of more groups than its own written.
+        const SETGID = 1 << 6;
+        /// `CAP_SETUID`: a user ID taken that the process does not hold,
+        /// and a user namespace's map of more users than its own written.
+        const SETUID = 1 << 7;
         /// `CAP_SETPCAP`: among others, the right to take a capability out
         /// of the bounding set.
         const SETPCAP = 1 << 8;
@@ -285,6 +291,9 @@ mod tests {
                 CapabilitySet::NET_ADMIN,
                 linux_raw_sys::general::CAP_NET_ADMIN,
             ),
+            (CapabilitySet::SETGID, kernel::CAP_SETGID),
+            (CapabilitySet::SETUID, kernel::CAP_SETUID),
+            (CapabilitySet::SETPCAP, kernel::CAP_SETPCAP),
             (CapabilitySet::NET_RAW, kernel::CAP_NET_RAW),
             (CapabilitySet::SYS_MODULE, kernel::CAP_SYS_MODULE),
             (CapabilitySet::SYS_RAWIO, kernel::CAP_SYS_RAWIO),

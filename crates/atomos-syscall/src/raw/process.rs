@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/process/syscalls.rs`,
-//! `src/backend/libc/thread/syscalls.rs`; the IDs, the scheduler's policy,
-//! `execv` and the signal set's calls are atomos's own.
+//! `src/backend/libc/thread/syscalls.rs`; the IDs, their change by
+//! `setresuid` and `setresgid`, the scheduler's policy, `execv` and the
+//! signal set's calls are atomos's own.
 //!
 //! A process's own calls: its IDs, signals, children, root and program.
 
@@ -111,6 +112,37 @@ pub(crate) fn pivot_root(new: &CStr, old: &CStr) -> Result<(), Errno> {
     // SAFETY: SC-1 for both paths.
     checked_long(unsafe { libc::syscall(libc::SYS_pivot_root, new.as_ptr(), old.as_ptr()) })
         .map(drop)
+}
+
+/// `setresuid(2)`, the C library's wrapper, which sets the IDs of every
+/// thread of the process. `u32::MAX` (`(uid_t) -1`) leaves an ID as it is.
+pub(crate) fn setresuid(real: u32, effective: u32, saved: u32) -> Result<(), Errno> {
+    // SAFETY: SC-16 -- three integers the kernel checks.
+    checked(unsafe { libc::setresuid(real, effective, saved) }).map(drop)
+}
+
+/// `setresgid(2)`, the C library's wrapper, which sets the IDs of every
+/// thread of the process. `u32::MAX` (`(gid_t) -1`) leaves an ID as it is.
+pub(crate) fn setresgid(real: u32, effective: u32, saved: u32) -> Result<(), Errno> {
+    // SAFETY: SC-16 -- three integers the kernel checks.
+    checked(unsafe { libc::setresgid(real, effective, saved) }).map(drop)
+}
+
+/// `setfsuid(2)`, the C library's wrapper: the calling thread's file
+/// system user, and the one it had before, which is all it answers --
+/// whether the kernel took the ID or not.
+pub(crate) fn setfsuid(user: u32) -> u32 {
+    // SAFETY: SC-16 -- one integer the kernel checks; it cannot fail.
+    let before = unsafe { libc::setfsuid(user) };
+    before.cast_unsigned()
+}
+
+/// `setfsgid(2)`, the C library's wrapper, as [`setfsuid`] for the file
+/// system group.
+pub(crate) fn setfsgid(group: u32) -> u32 {
+    // SAFETY: SC-16 -- one integer the kernel checks; it cannot fail.
+    let before = unsafe { libc::setfsgid(group) };
+    before.cast_unsigned()
 }
 
 /// `setsid(2)`.

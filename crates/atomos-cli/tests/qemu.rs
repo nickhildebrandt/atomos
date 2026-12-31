@@ -347,6 +347,12 @@ mod sssd;
 // (the brief procsubset, item 2).
 #[path = "qemu/networks_read.rs"]
 mod networks_read;
+// The map service of a person's user namespaces on a machine without a
+// desktop: a namespace mapped through the clients, the instance's
+// capabilities and confinement, root's and another user's refused
+// (decision 0325 point 7, roadmap M3.306).
+#[path = "qemu/idmap.rs"]
+mod idmap;
 
 // The atomos Network Manager's preview: a router whose links it owns,
 // every claim held, a card come late made on the kernel's announcement

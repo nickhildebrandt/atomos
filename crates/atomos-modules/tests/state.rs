@@ -132,6 +132,10 @@ const BASE: &[(&str, &str)] = &[
     ),
     ("account", "accounts are asked for through account::install"),
     (
+        "idmap",
+        "the map service is laid through idmap::install, by the users module's step it plans",
+    ),
+    (
         "signer",
         "the signer is asked for through signer::install, by the module whose unit asks it",
     ),

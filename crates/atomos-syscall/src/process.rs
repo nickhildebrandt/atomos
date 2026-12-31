@@ -4,8 +4,9 @@
 //! `src/process/id.rs`, `src/process/pidfd.rs`, `src/process/pidfd_getfd.rs`,
 //! `src/process/pivot_root.rs`, `src/process/prctl.rs`,
 //! `src/process/priority.rs`, `src/process/umask.rs`, `src/process/wait.rs`,
-//! `src/thread/sched.rs`, `src/ugid.rs`; the wait by a pidfd, the scheduler's
-//! policy and the signal set are atomos's own.
+//! `src/thread/sched.rs`, `src/thread/id.rs`, `src/ugid.rs`; the wait by a
+//! pidfd, the scheduler's policy, the signal set and the IDs taken for the
+//! whole process are atomos's own.
 //!
 //! A process: its IDs, the signals it sends, the children it waits for, its
 //! mask of permissions, its session, its root, and the program it becomes.
@@ -28,6 +29,10 @@ use crate::raw::thread::IntegerOption;
 pub struct Uid(u32);
 
 impl Uid {
+    /// The machine's root, user nought: what a service that takes no id
+    /// but its caller's is shown refused (the idmap service's breakers).
+    pub const ROOT: Self = Self(0);
+
     /// The user of an ID the kernel said.
     pub(crate) const fn from_raw(raw: u32) -> Self {
         Self(raw)
@@ -66,6 +71,9 @@ impl Uid {
 pub struct Gid(u32);
 
 impl Gid {
+    /// The root group, nought.
+    pub const ROOT: Self = Self(0);
+
     /// The group of an ID the kernel said.
     pub(crate) const fn from_raw(raw: u32) -> Self {
         Self(raw)
@@ -139,6 +147,75 @@ pub fn getgid() -> Gid {
 #[must_use]
 pub fn getegid() -> Gid {
     Gid(raw::process::getegid())
+}
+
+/// The word an ID `setresuid(2)` and `setresgid(2)` leave as it is: `-1`
+/// as the type `uid_t` and `gid_t` hold it, `u32::MAX`.
+const UNCHANGED: u32 = u32::MAX;
+
+/// `setresuid(2)`: the process's real, effective and saved user IDs, each
+/// left as it is where `None` -- every thread's, as the C library sets
+/// them, not the calling thread's alone as the system call would. The
+/// file system's user follows the effective one.
+///
+/// Each argument reaches the kernel as the 32-bit `uid_t` the C library
+/// declares, so the register holds it zero-extended: `None` as
+/// `0x0000_0000_ffff_ffff`, an ID as itself. A seccomp filter that compares
+/// the whole 64-bit argument -- the idmap service's, which lets this call
+/// through only as `(-1, <its caller's uid>, -1)` -- compares with
+/// `u64::from(u32::MAX)` and `u64::from(uid)`.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SETUID` in the
+/// process's user namespace for an ID that is none of its real, effective
+/// and saved ones; [`Errno::INVAL`] for an ID the namespace maps to none
+/// outside it.
+pub fn setresuid(
+    real: Option<Uid>,
+    effective: Option<Uid>,
+    saved: Option<Uid>,
+) -> Result<(), Errno> {
+    let raw = |id: Option<Uid>| id.map_or(UNCHANGED, Uid::as_raw);
+    raw::process::setresuid(raw(real), raw(effective), raw(saved))
+}
+
+/// `setresgid(2)`: the process's real, effective and saved group IDs, each
+/// left as it is where `None` -- every thread's, as the C library sets
+/// them. The file system's group follows the effective one. The arguments
+/// reach the kernel as [`setresuid`]'s do.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SETGID` in the
+/// process's user namespace for an ID that is none of its real, effective
+/// and saved ones; [`Errno::INVAL`] for an ID the namespace maps to none
+/// outside it.
+pub fn setresgid(
+    real: Option<Gid>,
+    effective: Option<Gid>,
+    saved: Option<Gid>,
+) -> Result<(), Errno> {
+    let raw = |id: Option<Gid>| id.map_or(UNCHANGED, Gid::as_raw);
+    raw::process::setresgid(raw(real), raw(effective), raw(saved))
+}
+
+/// `setfsuid(2)`: the calling thread's file system user, the one access
+/// to files is checked for, set to `user` -- where the process may take it:
+/// one of its real, effective and saved users, its file system user, or
+/// any with `CAP_SETUID` -- and the one it had before answered, which is
+/// the call's only answer: a user it may not take leaves it as it was,
+/// told by calling it again.
+#[must_use = "the one it had before tells whether it was taken"]
+pub fn setfsuid(user: Uid) -> Uid {
+    Uid(raw::process::setfsuid(user.as_raw()))
+}
+
+/// `setfsgid(2)`: the calling thread's file system group, as [`setfsuid`]
+/// sets its user.
+#[must_use = "the one it had before tells whether it was taken"]
+pub fn setfsgid(group: Gid) -> Gid {
+    Gid(raw::process::setfsgid(group.as_raw()))
 }
 
 /// `pidfd_open(2)`: a descriptor of a process, which names it for as long
@@ -576,6 +653,81 @@ mod tests {
         assert_eq!(super::getuid().as_raw(), ours.uid());
         assert_eq!(super::getgid().as_raw(), ours.gid());
         assert_eq!(super::geteuid().is_root(), ours.uid() == 0);
+    }
+
+    /// Verifies: SC-16. Technique: partition. Oracle: specification.
+    ///
+    /// The IDs a process runs as change as `setresuid(2)` and
+    /// `setresgid(2)` are asked, an ID left as it is where none is given,
+    /// and an ID it may not take is refused: the effective ID set to the
+    /// one it is, every ID left, and an ID that is none of the process's
+    /// three, asked without `CAP_SETUID` and `CAP_SETGID`. setresuid(2) and
+    /// setresgid(2): an unprivileged process may take any of its real,
+    /// effective and saved IDs; another is `EPERM` where the namespace maps
+    /// it and `EINVAL` where it maps it to none (a namespace that maps the
+    /// current user alone, as the gate's); `getresuid` read back through
+    /// `/proc/self/status`'s `Uid:` and `Gid:` lines.
+    #[test]
+    fn the_ids_change_as_asked_and_an_id_not_held_is_refused() {
+        use super::{Gid, Uid, setresgid, setresuid};
+        let held = crate::thread::capabilities().expect("its capabilities");
+        assert!(
+            !held.effective.intersects(
+                crate::thread::CapabilitySet::SETUID | crate::thread::CapabilitySet::SETGID
+            ),
+            "this test runs without CAP_SETUID and CAP_SETGID, as every test does: {held:?}"
+        );
+        let ids = |line: &str| -> Vec<u32> {
+            let status = std::fs::read_to_string("/proc/self/status").expect("its status");
+            status
+                .lines()
+                .find_map(|said| said.strip_prefix(line))
+                .expect("the line")
+                .split_whitespace()
+                .map(|id| id.parse().expect("an ID"))
+                .collect()
+        };
+        let (users, groups) = (ids("Uid:"), ids("Gid:"));
+        let (user, group) = (super::geteuid(), super::getegid());
+        assert_eq!(setresuid(None, Some(user), None), Ok(()));
+        assert_eq!(setresgid(None, Some(group), None), Ok(()));
+        assert_eq!(setresuid(None, None, None), Ok(()));
+        assert_eq!(setresgid(None, None, None), Ok(()));
+        assert_eq!((ids("Uid:"), ids("Gid:")), (users.clone(), groups.clone()));
+        // The largest ID that is one (`(uid_t) -2`, the overflow ID's
+        // neighbour), never the process's own: refused, nothing changed.
+        let foreign = u32::MAX - 1;
+        assert!(!users.contains(&foreign) && !groups.contains(&foreign));
+        let refused = setresuid(None, Some(Uid::from_raw(foreign)), None);
+        assert!(
+            matches!(refused, Err(Errno::PERM | Errno::INVAL)),
+            "{refused:?}"
+        );
+        let refused = setresgid(None, Some(Gid::from_raw(foreign)), None);
+        assert!(
+            matches!(refused, Err(Errno::PERM | Errno::INVAL)),
+            "{refused:?}"
+        );
+        assert_eq!((ids("Uid:"), ids("Gid:")), (users, groups));
+    }
+
+    /// Verifies: SC-16. Technique: partition. Oracle: specification.
+    ///
+    /// The file system's user and group answer the one they were, and stay
+    /// where the process may not take another: its own, asked again, and
+    /// an ID that is none of its own, asked without `CAP_SETUID` and
+    /// `CAP_SETGID` (setfsuid(2), setfsgid(2)).
+    #[test]
+    fn the_file_system_s_ids_are_their_own_and_another_is_not_taken() {
+        use super::{Gid, Uid, setfsgid, setfsuid};
+        let (user, group) = (super::geteuid(), super::getegid());
+        assert_eq!(setfsuid(user), user);
+        assert_eq!(setfsgid(group), group);
+        let foreign = u32::MAX - 1;
+        assert_eq!(setfsuid(Uid::from_raw(foreign)), user);
+        assert_eq!(setfsgid(Gid::from_raw(foreign)), group);
+        assert_eq!(setfsuid(user), user, "the foreign user was not taken");
+        assert_eq!(setfsgid(group), group, "the foreign group was not taken");
     }
 
     #[test]

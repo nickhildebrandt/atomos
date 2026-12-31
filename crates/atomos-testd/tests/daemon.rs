@@ -7,7 +7,9 @@
 //! machine, it ends there. And its verb that marks the clock unsynchronised
 //! refuses an argument before it asks the kernel anything: no test marks
 //! the clock it runs on. Run as the prober runs it to read a page beside
-//! curl, `ask-page`, it says why a request it was handed is none.
+//! curl, `ask-page`, it says why a request it was handed is none; asked
+//! to call the map service, `ask-map`, it says its usage before it opens
+//! anything.
 
 use atomos_testkit::run::Run;
 
@@ -134,5 +136,19 @@ fn a_page_it_is_handed_no_request_for_is_said_and_the_run_fails() {
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
         "ask-page: [\"10.0.0.1\"] are no address, port, page, method and seconds\n"
+    );
+}
+
+#[test]
+fn the_map_service_asked_without_a_socket_and_a_file_says_the_usage() {
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
+        .args(["ask-map"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!out.status.success(), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "ask-map: usage: ask-map <socket> <file>\n"
     );
 }

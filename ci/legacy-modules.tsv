@@ -50,6 +50,6 @@ time	until: 2027-02-28	row: M3.212	plans legacy steps; converted to declared res
 timezone	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
 trust	until: 2027-02-28	row: M3.210	plans legacy steps where a machine has a trust block, which no example, fixture or pairwise variant writes yet; converted to declared resources by its wave-3 block
 updates	until: 2027-02-28	row: M3.212	plans legacy steps; converted to declared resources by its wave-3 block
-users	until: 2027-02-28	row: M3.211	plans legacy steps; converted to declared resources by its wave-3 block
+users	until: 2027-02-28	row: M3.211	plans legacy steps, the map service's among them (atomos-idmap's account, socket, unit, profile and clients, roadmap M3.306); converted to declared resources together by its wave-3 block, convertaccounts
 wireguard	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
 zfs	until: 2027-02-28	row: M3.212	plans legacy steps; converted to declared resources by its wave-3 block

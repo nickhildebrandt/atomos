@@ -1,3 +1,63 @@
+== /etc/apparmor.d/atomos-idmap  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-idmap service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-idmap service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-idmap" flags=(attach_disconnected, attach_disconnected.path=/atomos-disconnected) {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-idmap mr,
+  # ReadOnlyPaths=/etc/nsswitch.conf /etc/passwd /etc/subuid /etc/subgid
+  /etc/nsswitch.conf r,
+  /etc/nsswitch.conf/ r,
+  /etc/nsswitch.conf/** r,
+  /etc/passwd r,
+  /etc/passwd/ r,
+  /etc/passwd/** r,
+  /etc/subuid r,
+  /etc/subuid/ r,
+  /etc/subuid/** r,
+  /etc/subgid r,
+  /etc/subgid/ r,
+  /etc/subgid/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its callers' processes under /proc, as its caller once it took their ids, and the maps of their user namespaces it writes (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/ r,
+  owner /proc/[0-9]*/** r,
+  owner /proc/[0-9]*/uid_map w,
+  owner /proc/[0-9]*/gid_map w,
+  owner /proc/[0-9]*/setgroups w,
+  ptrace (read),
+  /atomos-disconnected/ r,
+  capability sys_ptrace,
+  capability sys_admin,
+  # CapabilityBoundingSet=setuid setgid
+  capability setuid,
+  capability setgid,
+  # RestrictAddressFamilies=none
+  # The sockets its manager binds and hands it (ListenStream= and the others).
+  unix,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-idmap",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/atomos/ssh/nick  file, 0640, 0:40907
 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIExampleKeyDoNotUse nick@token
@@ -16,6 +76,7 @@ atomos-time-serve:x:382:
 atomos-feeds:x:149:
 atomos-feeds-sets:x:215:
 atomos-ingress:x:487:
+atomos-idmap:x:946:
 nick:x:40907:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -32,6 +93,7 @@ atomos-time-serve:!::
 atomos-feeds:!::
 atomos-feeds-sets:!::
 atomos-ingress:!::
+atomos-idmap:!::
 nick:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -44,6 +106,7 @@ atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
 atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
 atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+atomos-idmap:x:946:946:atomos-idmap:/nonexistent:/usr/sbin/nologin
 nick:x:40907:40907:nick:/home/nick:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -56,9 +119,262 @@ atomos-time-serve:!:::::::
 atomos-feeds:!:::::::
 atomos-feeds-sets:!:::::::
 atomos-ingress:!:::::::
+atomos-idmap:!:::::::
 nick:!:::::::
 == /etc/subgid  file, 0644, 0:0
 nick:1928003584:65536
 == /etc/subuid  file, 0644, 0:0
 nick:1928003584:65536
+== /etc/systemd/system/atomos-idmap.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-idmap service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Write the maps of a person's user namespaces
+
+[Socket]
+ListenStream=/run/atomos-idmap/de.ts13.atomos.IdMap
+Accept=yes
+SocketMode=0666
+DirectoryMode=0755
+MaxConnections=16
+MaxConnectionsPerSource=4
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-idmap@.service  file, 0644, 0:0
+# Written by atomos: the atomos-idmap service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Write the maps of a person's user namespaces
+CollectMode=inactive-or-failed
+Requires=atomos-profile@atomos-idmap.service
+After=atomos-profile@atomos-idmap.service
+
+[Service]
+Type=simple
+Slice=workload.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# By its stream (decision 0256): each instance ends with its connection, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-idmap
+Restart=no
+User=atomos-idmap
+Group=atomos-idmap
+ReadOnlyPaths=/etc/nsswitch.conf /etc/passwd /etc/subuid /etc/subgid
+MemoryMax=16M
+TasksMax=1
+RuntimeMaxSec=25s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+AmbientCapabilities=CAP_SETUID CAP_SETGID
+AppArmorProfile=atomos-idmap
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.1
+== /etc/systemd/system/atomos-profile@atomos-idmap.service  file, 0644, 0:0
+# Written by atomos: the atomos-profile@atomos-idmap service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Load the AppArmor profile of the atomos-idmap service
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Slice=workload.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-idmap
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit loads a service's AppArmor profile into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the service starts under it.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/sys/kernel/security/apparmor
+ReadOnlyPaths=/etc/apparmor.d/atomos-idmap /etc/apparmor.d/abi/4.0
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_MAC_ADMIN
+AmbientCapabilities=CAP_MAC_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.3
+== /etc/systemd/system/sockets.target.wants/atomos-idmap.socket  link to ../atomos-idmap.socket, 0777, 0:0
 == /home/nick  directory, 0700, 40907:40907
+== /usr/bin/newgidmap  link to ../lib/atomos/atomos-newgidmap, 0777, 0:0
+== /usr/bin/newuidmap  link to ../lib/atomos/atomos-newuidmap, 0777, 0:0
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable atomos-connection-table.service
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
+enable smartmontools.service
+
+# The units the idmap module runs:
+enable atomos-idmap.socket
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the kea module runs:
+enable atomos-kea@.service private
+enable atomos-lease-names.service
+
+# The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
+enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-device-vault-kept.service
+enable atomos-device-vault-record.service
+enable atomos-keyring.service
+enable atomos-vault-opened.service
+
+# The units the networks module runs:
+# NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
+enable NetworkManager-wait-online.service
+# NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
+enable NetworkManager.service
+enable unbound.service
+
+# The units the setup module runs:
+enable atomos-setup.service
+
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
+# The units the ssh module runs:
+# ssh.service starts because an administrator reaches the machine over the network through it, at every start
+enable ssh.service
+# sshd-keygen.service starts because the machine's own host key is made at its first start, before the server starts
+enable sshd-keygen.service
+
+# The units the storage module runs:
+enable atomos-device-errors-system.timer
+enable atomos-pool-create-system.service
+enable atomos-pool-import-system.service
+enable atomos-pool-lost-system.service
+enable atomos-pool-reserve-system.service
+enable atomos-pool-room-system.timer
+enable atomos-scrub-system.timer
+enable atomos-trim-system.timer
+enable atomos-zfs-arc.service
+enable srv.mount
+enable var-lib-atomos\x2dfeeds.mount
+enable var-lib-atomos\x2dkeyring-vault.mount
+enable var-lib-kea.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
+enable var-log-journal.mount
+# zfs-zed.service starts because it says in the journal what the pools go through, as ZFS finds it
+enable zfs-zed.service
+# zfs.target starts because the pools' units and zed are wanted by it, and it by every start
+enable zfs.target
+
+# The units the systemd-unit module runs:
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
+enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
+enable systemd-pstore.service
+
+# The units the threats module runs:
+enable atomos-feeds-load.path
+enable atomos-feeds-sets.path
+enable atomos-feeds-sets.service
+enable atomos-feeds.service
+enable atomos-feeds.timer
+
+# The units the time module runs:
+enable atomos-time-serve.service
+enable atomos-time-serve.socket
+enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
+enable atomos-time-wait.service
+enable atomos-time.service
+
+# The units the updates module runs:
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
+enable systemd-boot-check-no-failures.service
+
+disable *

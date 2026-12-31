@@ -1,0 +1,48 @@
+# The maps of a person's user namespace (atomos decisions 0298 and 0325):
+# written by a service that holds CAP_SETUID and CAP_SETGID alone, for a
+# process of the caller's whose user namespace is the caller's, a direct
+# child of the machine's first one, and has no map of that kind yet; the
+# caller's own id and the range /etc/subuid or /etc/subgid records for
+# them, and nothing else. newuidmap(1) and newgidmap(1) are its client.
+interface de.ts13.atomos.IdMap
+
+# One line of a map: count ids from inside, in the namespace, are the ids
+# from outside, in the machine's first namespace.
+type Extent (inside: int, outside: int, count: int)
+
+# The user namespace of the process the call's one descriptor names, a
+# pidfd, given its map of ids: "users", its uid_map, or "groups", its
+# gid_map. Where no extent of a groups map lies in the caller's range, its
+# setgroups is written "deny" first.
+method Map(ids: string, extents: []Extent) -> ()
+
+# The caller is the machine's root, whose namespaces need no service.
+error Administrator ()
+# The caller has no range of that kind recorded where the service reads it:
+# no line of theirs, or a source it does not ask.
+error Unrecorded (source: string)
+# The call passed no descriptor, or more than one.
+error NoProcess (passed: int)
+# What was passed is no pidfd.
+error NotAProcess ()
+# The process ended before its map was written.
+error Gone ()
+# The process runs, but is none the caller may see: another user's, or one
+# hidden from its own user.
+error Unseen ()
+# The process runs, in one of its ids, as another than the caller.
+error Stranger (ids: string, real: int, effective: int, saved: int)
+# The process's user namespace is owned by another user than the caller.
+error Foreign (owner: int)
+# The process's user namespace is no direct child of the machine's first.
+error Nested ()
+# The process's user namespace has a map of that kind already.
+error Mapped ()
+# An extent of the map is refused, by its index and why.
+error ExtentRefused (index: int, fault: string)
+# The map as a whole is refused: no extent, more than the kernel takes, or
+# a text longer than it reads.
+error MapRefused (fault: string)
+# The kernel refused the service a step of its own, by its name and its
+# error's number.
+error Kernel (step: string, errno: int)

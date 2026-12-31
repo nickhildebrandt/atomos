@@ -21,9 +21,44 @@ use crate::expectations::{POLKIT_PACKAGE, UDISKS_BESIDE_POLKIT, UDISKS_PACKAGE};
 pub(super) fn validate(path: &str, packages: &[Spanned<String>]) -> Result<(), Error> {
     for package in packages {
         package_name(path, package, "packages")?;
+        no_set_id_mapper(path, package, "packages")?;
     }
     super::once(path, packages, "packages", "package")?;
     udisks_alone(path, packages)
+}
+
+/// Debian's package of shadow's `newuidmap` and `newgidmap`, set-user-ID
+/// root both.
+pub(super) const SET_ID_MAPPER: &str = "uidmap";
+
+/// Debian's `uidmap` (shadow's `newuidmap` and `newgidmap`, each set-user-ID
+/// root), declared at `field`: refused at its line (decision 0325 as
+/// amended 2026-12-30, point 7): no file of an image raises a privilege,
+/// and every image with a person carries atomos's own `newuidmap` and
+/// `newgidmap`, which ask the map service.
+pub(super) fn no_set_id_mapper(
+    path: &str,
+    package: &Spanned<String>,
+    field: &str,
+) -> Result<(), Error> {
+    if package.value != SET_ID_MAPPER {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(package),
+        field: field.to_owned(),
+        problem: "uidmap's newuidmap and newgidmap are set-user-ID root, and no file of an atomos \
+                  image raises a privilege (decision 0325 as amended 2026-12-30)"
+            .to_owned(),
+        expected: "no uidmap".to_owned(),
+        found: format!("{:?}", package.value),
+        remedy: "leave it out: every image with a person carries atomos's own newuidmap and \
+                 newgidmap, which ask the map service for the maps of the person's user \
+                 namespaces (decision 0325 as amended 2026-12-30, point 7)"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// udisks without polkit's daemon beside it (decision 0203): refused at the

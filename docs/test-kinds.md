@@ -104,6 +104,10 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-search | yes | yes | yes | yes |
 | atomos-search-feed | yes | yes | no -- what a peer sends it is a Varlink call without parameters, read by atomos-varlink, and a byte that asks; the refusals and frames it writes are atomos-search-feed-interface's, whose properties hold them | no -- the same: the call is atomos-varlink's to read, and what it answers is the interface's, fuzzed by read_feed_answers |
 | atomos-search-feed-interface | yes | yes | yes | yes |
+| atomos-idmap | yes | yes | yes | yes |
+| atomos-idmap-interface | yes | yes | yes | yes |
+| atomos-newgidmap | no -- its one `main` hands the arguments to atomos-idmap-interface's client, whose unit tests hold it; its own tests run the program | yes | no -- it reads nothing itself: newuidmap(1)'s arguments are atomos-idmap-interface's to read, whose properties hold them | no -- the same: the arguments are fuzzed as atomos-idmap-interface reads them, by read_map_arguments |
+| atomos-newuidmap | no -- its one `main` hands the arguments to atomos-idmap-interface's client, whose unit tests hold it; its own tests run the program | yes | no -- it reads nothing itself: newuidmap(1)'s arguments are atomos-idmap-interface's to read, whose properties hold them | no -- the same: the arguments are fuzzed as atomos-idmap-interface reads them, by read_map_arguments |
 | atomos-secret | yes | no -- each reader is a function of a stream or of a file, held by its unit tests on files of a directory of the test's own; the services that read through it hold it in theirs | yes | yes |
 | atomos-desktop-entry | yes | yes | yes | yes |
 | atomos-desktop-kit | yes | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's |

@@ -84,8 +84,9 @@ impl Module for Users {
 
     fn after(&self) -> &'static [ModuleId] {
         // The account module has to be registered, or "these accounts are
-        // created through it" is only a comment.
-        &[account::ID]
+        // created through it" is only a comment; and the units' module, which
+        // the map service's units are written through.
+        &[account::ID, crate::systemd::ID]
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -104,70 +105,70 @@ impl Legacy for Users {
         // And every person's range of subordinate ids, from the names of the
         // persons (`accounts::subordinates`).
         let subordinates = atomos_config::accounts::subordinates(&config.users);
-        let mut steps: Vec<Step> = in_order(&config.users)?
-            .into_iter()
-            .map(|user| {
-                let step = Step::new(
-                    ID,
-                    format!(
-                        "Create {}: {}",
-                        if user.is_a_service() {
-                            "service account"
-                        } else {
-                            "user account"
-                        },
-                        user.name.value
-                    ),
-                    crate::limits::WRITES,
-                );
-                // The four account files it reads to choose its ids and
-                // writes its lines into, and a person's home.
-                let step = account::DATABASES.iter().fold(step, |step, file| {
-                    step.reads(Place::path(file)).writes(Place::path(file))
-                });
-                let step = match user.home() {
-                    Some(home) => step.writes(Place::path(home)),
-                    None => step,
-                };
-                // A person's range of subordinate ids, beside the account,
-                // in both of its files (`account::install`).
-                let subordinate = subordinates.get(&user.name.value);
-                let step = match subordinate {
-                    Some(range) => [SUBORDINATE_UIDS, SUBORDINATE_GIDS]
-                        .into_iter()
-                        .fold(step, |step, file| {
-                            step.reads(Place::path(file)).writes(Place::path(file))
-                        })
-                        .with("subordinate", range.start.to_string()),
-                    None => step,
-                };
-                // Everything that decides the account, and nothing else.
-                step.with("name", &user.name.value)
-                    // What kind of account it is, because it decides six
-                    // things at once (§12b) and a step that looked the same
-                    // for both would be one the cache could answer with the
-                    // wrong one.
-                    .with(
-                        "kind",
-                        if user.is_a_service() {
-                            "service"
-                        } else {
-                            "person"
-                        },
-                    )
-                    .with("shell", user.login_shell())
-                    .with("id", atomos_config::accounts::id(user).to_string())
-                    .with(
-                        "groups",
-                        user.groups
-                            .iter()
-                            .map(|group| group.value.as_str())
-                            .collect::<Vec<_>>()
-                            .join(&GROUP_SEPARATOR.to_string()),
-                    )
-                    .declared("users", at(&user.name))
-            })
-            .collect();
+        // The map service of the persons' user namespaces first, where a
+        // person is: its account before theirs ([`crate::idmap::laying`]).
+        let mut steps: Vec<Step> = crate::idmap::laying(ID, config).into_iter().collect();
+        steps.extend(in_order(&config.users)?.into_iter().map(|user| {
+            let step = Step::new(
+                ID,
+                format!(
+                    "Create {}: {}",
+                    if user.is_a_service() {
+                        "service account"
+                    } else {
+                        "user account"
+                    },
+                    user.name.value
+                ),
+                crate::limits::WRITES,
+            );
+            // The four account files it reads to choose its ids and
+            // writes its lines into, and a person's home.
+            let step = account::DATABASES.iter().fold(step, |step, file| {
+                step.reads(Place::path(file)).writes(Place::path(file))
+            });
+            let step = match user.home() {
+                Some(home) => step.writes(Place::path(home)),
+                None => step,
+            };
+            // A person's range of subordinate ids, beside the account,
+            // in both of its files (`account::install`).
+            let subordinate = subordinates.get(&user.name.value);
+            let step = match subordinate {
+                Some(range) => [SUBORDINATE_UIDS, SUBORDINATE_GIDS]
+                    .into_iter()
+                    .fold(step, |step, file| {
+                        step.reads(Place::path(file)).writes(Place::path(file))
+                    })
+                    .with("subordinate", range.start.to_string()),
+                None => step,
+            };
+            // Everything that decides the account, and nothing else.
+            step.with("name", &user.name.value)
+                // What kind of account it is, because it decides six
+                // things at once (§12b) and a step that looked the same
+                // for both would be one the cache could answer with the
+                // wrong one.
+                .with(
+                    "kind",
+                    if user.is_a_service() {
+                        "service"
+                    } else {
+                        "person"
+                    },
+                )
+                .with("shell", user.login_shell())
+                .with("id", atomos_config::accounts::id(user).to_string())
+                .with(
+                    "groups",
+                    user.groups
+                        .iter()
+                        .map(|group| group.value.as_str())
+                        .collect::<Vec<_>>()
+                        .join(&GROUP_SEPARATOR.to_string()),
+                )
+                .declared("users", at(&user.name))
+        }));
 
         // Every account the `ssh` block lets in, root among them: its keys
         // are in the step because a key that changed is a step that changed --
@@ -206,6 +207,10 @@ impl Legacy for Users {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if step.inputs.get(crate::idmap::LAYS).map(String::as_str) == Some(crate::idmap::ID.word())
+        {
+            return crate::idmap::install(build.image);
+        }
         let rootfs = &mut *build.image;
 
         let missing = |what: &str| Error::Unsupported {

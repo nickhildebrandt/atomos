@@ -31,6 +31,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     people_join_groups_the_image_has(path, config)?;
     accounts_join_no_circle_of_groups(path, config)?;
     no_two_accounts_share_an_id(path, config)?;
+    no_two_persons_share_a_range(path, config)?;
     files_belong_to_accounts_the_image_has(path, config)
 }
 
@@ -75,6 +76,48 @@ fn no_two_accounts_share_an_id(path: &str, config: &Config) -> Result<(), Error>
              as numbers: write a `uid` of its own on the one of the two that is new, so that \
              the other keeps the id its files have{proposed}"
         ),
+    }
+    .at())
+}
+
+/// Each person's range of subordinate ids is the block their name leads to
+/// (`accounts::subordinate`): two persons whose names lead to one block are
+/// refused, naming both (CONTRIBUTING §6a, no silent behaviour) -- never
+/// one of them given the next block, which moved it whenever a person was
+/// declared or removed, and gave
+/// the files one person's container left in a pool or a mounted home to
+/// another. The map service grants a range to the one person it names
+/// (decision 0325 point 7), and newuidmap(1) grants a range to every
+/// person a line names: one block written for two would give each the
+/// other's files.
+fn no_two_persons_share_a_range(path: &str, config: &Config) -> Result<(), Error> {
+    let Some(found) = accounts::sharing_a_range(&config.users) else {
+        return Ok(());
+    };
+    let (first, second) = (&found.first.name.value, &found.second.name.value);
+    let range = format!("{}..{}", found.range.start, found.range.end);
+    let anchor = |user: &crate::schema::User, note: String| Anchor {
+        file: None,
+        location: location(&user.name),
+        field: "users.name".to_owned(),
+        note,
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{first:?} and {second:?} would both have the subordinate ids {range}, the block \
+             both names lead to"
+        ),
+        primary: anchor(
+            found.second,
+            format!("{second}'s name leads to the ids {range}"),
+        ),
+        related: vec![anchor(found.first, format!("and so does {first}'s"))],
+        remedy: "a person's subordinate ids are the block their name leads to, the same at \
+                 every build, so that the files their containers leave keep their owners: name \
+                 the one of the two that is new otherwise, so that the other keeps the ids its \
+                 files have"
+            .to_owned(),
     }
     .at())
 }

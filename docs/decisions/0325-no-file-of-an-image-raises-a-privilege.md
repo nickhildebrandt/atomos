@@ -1,7 +1,9 @@
 # 0325 -- No file of an image raises a privilege: no set-user-ID or set-group-ID bit and no file capability
 
 **Date:** 2026-12-23 · **Status:** accepted 2026-12-23, amended 2026-12-26
-([below](#amendment-2026-12-26-the-integrity-check-removed-m2469)): the owner asked
+([below](#amendment-2026-12-26-the-integrity-check-removed-m2469)) and
+2026-12-30
+([below](#amendment-2026-12-30-a-persons-user-namespace-is-mapped-by-a-service-m3306)): the owner asked
 that the set-user-ID programs leave the images and that nobody be stuck
 afterwards (22:41, 2026-12-22, through the dialogbriefs review); the
 mechanism decided by the developer session within decisions 0055, 0270,
@@ -16,7 +18,7 @@ set-ID bits) · **Relates:**
 [0279](0279-the-rules-and-checks-of-the-test-strategy.md) (class S),
 Q-364 (elevation is `run0`), D-20261223-0818 (no right to elevate but the
 project's administrators'), D-20261223-0206 (the exit's recipes) ·
-**Paragraphs:** §3, §12, §15 · roadmap M4.127, M6.29 · REQ-SEC-3
+**Paragraphs:** §3, §12, §15 · roadmap M4.127, M6.29, M3.306 · REQ-SEC-3, REQ-ENV-30, REQ-ENV-40 to REQ-ENV-42, REQ-ENV-44
 
 ## Context
 
@@ -154,3 +156,126 @@ needless is removed; D-20261224-0210, no work on what is on its way out.
 The rule itself is unchanged: every file is laid without the bits
 where it is laid, layer zero included, and the finished image's audit
 refuses a file that carries one, whoever put it there.
+
+## Amendment 2026-12-30: a person's user namespace is mapped by a service (M3.306)
+
+Shadow's `newuidmap` and `newgidmap`, which point 3 did not name because
+no image carried them, were laid by Debian's `uidmap` as a developer's
+package (the workflow suite, M4.79). Read back without their bit by point
+2, they failed with `EPERM`: the kernel writes a map of more than the
+writer's own id only for a writer that holds `CAP_SETUID` (`CAP_SETGID`
+for a groups map) in the namespace's parent and whose effective id owns
+the namespace (user_namespaces(7); `new_idmap_permitted` and `map_write`
+in `kernel/user_namespace.c`; measured 2026-12-27, study subordinateids
+§2). As the Consequences already say, such a program is a service
+(written by the block idmap within the coordinator's brief M3.306, from
+the study's draft):
+
+7. **A user namespace of more than one id is mapped by the privileged
+   service of [decision 0298](0298-development-environments.md) §6**,
+   `atomos-idmap`, never by a set-ID or file-capability program.
+   - **How it runs:** a system socket with `Accept=yes`, one instance per
+     connection, which answers one Varlink call,
+     `de.ts13.atomos.IdMap.Map`, and ends. The instance runs under an
+     account of its own with `CAP_SETUID` and `CAP_SETGID` alone, ambient
+     and bounding (no root, no `CAP_DAC_OVERRIDE`, no `CAP_SYS_ADMIN`),
+     `NoNewPrivileges=yes`, no network and no address family, and its
+     unit's AppArmor profile enforced. Before it reads the request it
+     confines itself to its caller: a seccomp allow-list with argument
+     conditions -- `setresuid(-1, <caller's uid>, -1)` and
+     `setresgid(-1, <caller's gid>, -1)` and no other change of an id;
+     `setuid`, `setreuid`, `setfsuid`, `setfsgid`, `setgroups`, `capset`,
+     `execve`, `socket` and `connect` refused. No Landlock domain: one
+     lets its process trace -- and see under `ProtectProc=invisible` --
+     only processes of its own domain, and the caller's is in none; what
+     it opens is its unit's walls' and its `AppArmor` profile's to bound.
+     The profile grants `capability sys_ptrace` and `capability
+     sys_admin`; the unit's bounding set holds neither, so the kernel
+     gives them only in the caller's own namespaces, where it grants
+     their owner (user_namespaces(7)).
+     So once confined it can take no id but its caller's, and executes
+     nothing.
+   - **What it maps:** the caller is the peer's credentials, never uid 0,
+     and a person with a range. The process is named by a pidfd the
+     caller passes, checked to be one and alive after its `/proc/<pid>`
+     is opened. Every one of its uids (gids) is the caller's; its user
+     namespace is owned by the caller and is a direct child of the
+     machine's first one -- told by its namespace file's inode,
+     `PROC_USER_INIT_INO`, on the namespace file system, since
+     `ProtectProc=invisible` hides `/proc/1` from the instance -- and has
+     no map of that kind yet. Each extent is non-empty and overlaps no
+     other, and maps outside either the caller's own id alone or ids of
+     the range `/etc/subuid` (`/etc/subgid`) records for them, never host
+     id 0. A groups map that maps no id of the range is written after
+     `setgroups` is set to `deny` (CVE-2018-7169: a namespace that may
+     call `setgroups` could drop a group that denies its owner access).
+     The map is written in one `write(2)` as the caller's effective ids.
+   - **What an error of it costs:** the judgement is equivalent to root.
+     A process whose namespace maps ids it was not given may own, read
+     and write every file those ids own, so a fault in it -- an extent
+     admitted outside the range, a namespace of another user, a nested
+     one -- is a way to another account's files. It is therefore pure,
+     tested over every partition and boundary and by a property (an
+     accepted map is injective, its own id plus the range, never 0), its
+     request reader fuzzed, and attacked as a security invariant of class
+     S on a booted image.
+   - **The range's record:** the files' lines, read by
+     `atomos_accounts::subid` as `newuidmap` reads them, the owner's name
+     taken from `/etc/passwd` without NSS. A `subid:` source of
+     `/etc/nsswitch.conf` that names a library (SSSD's `libsubid_sss.so`)
+     is refused: the instance reaches no socket and loads no library. The
+     build derives each person's block from their name and refuses two
+     persons on one block, naming both, as it refuses two accounts with
+     one id ([Q-125](../QUESTIONS.md#settled), amended 2026-12-24): a
+     block given to the next person would move whenever a person was
+     declared or removed.
+   - **The client:** `/usr/bin/newuidmap` and `/usr/bin/newgidmap` are
+     atomos's client of it, `atomos-newuidmap` and `atomos-newgidmap`,
+     with no bit and no capability. They read newuidmap(1)'s arguments --
+     the process's number and triples of extents; shadow's `fd:N` form is
+     refused --, open the process's pidfd themselves and pass it, and say
+     a refusal as `newuidmap: <why>` on standard error, an entry of the
+     journal's catalogue (`map-not-written`) as every atomos program says
+     its last word, with status 1.
+     Every tool that executes them -- util-linux's `unshare --map-auto`,
+     the engine's sandbox laying a Debian environment, a person's
+     container tool in their terminal -- is served unchanged, also under
+     `no_new_privs`, where a set-ID program never was. Inside a
+     development environment the person is already root over their range
+     and needs no client; an application's confinement does not reach the
+     socket.
+   - **What leaves:** shadow's `newuidmap` and `newgidmap` and Debian's
+     `uidmap` are not laid; a configuration that declares the package
+     `uidmap` is refused at its line, naming this amendment. The list of
+     exceptions stays empty.
+
+**Not taken:**
+
+- an exception for the set-ID `newuidmap`: a root program parsing its
+  caller's input, the class this decision exists against;
+- file capabilities on it: point 1, and ignored under `no_new_privs`;
+- systemd-nsresourced: transient ranges of its own choosing, and a BPF
+  policy that refuses the lasting files a container keeps;
+- one id only: dpkg and every multi-owner image fail;
+- environments alone: Q-575's terminal, and the environment's own map
+  needs the same writer.
+
+**A burst of connections:** one person can delay another person's map:
+connections they make and close unasked wait in the socket's backlog,
+which systemd's poll limit of an accepting socket drains at about 75 a
+second -- 2,000 of them held another person's map past the client's
+patience of 10 s ([measurement
+0575](../measurements/0575-what-the-map-service-s-walls-ask-of-the-kernel.md)).
+The socket stays active, no instance is left behind, and the person is
+served once the burst is drained; bounding the delay is roadmap M3.395, a
+condition of 1.0.
+
+**A directory's person:** a person whose range a directory gives through
+SSSD (`subid: sss`) is refused, naming the source: SSSD's socket and
+library would widen the instance past its walls. A directory person's
+range comes with atomos Identity
+([0280](0280-atomos-identity-written-new-from-the-standards.md)), which
+carries it. What the service would ask for it is missing:
+`atomos-user-database`, one source of a person's name and range read
+without NSS; until it is there, the instance reads `/etc/subuid` and
+`/etc/subgid` alone and the caller's name from `/etc/passwd`.

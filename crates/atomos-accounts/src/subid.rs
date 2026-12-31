@@ -168,6 +168,16 @@ impl Range<'_> {
     }
 }
 
+/// The line, as subuid(5) and subgid(5) write it and `useradd` appends it:
+/// `<owner>:<first>:<count>`, the numbers in decimal. An owner that is an
+/// account's name -- no colon, no line break, no NUL, not beginning with
+/// `+` or `-` -- reads back as the range written ([`read`]).
+impl fmt::Display for Range<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}:{}:{}", self.owner, self.first, self.count)
+    }
+}
+
 /// A line of subuid(5) or subgid(5), read as shadow's `commonio_open` and
 /// `subordinate_parse` read it; none where it is no range.
 ///
@@ -508,6 +518,7 @@ mod tests {
             count: 65_536,
         };
         assert_eq!(read("ada:100000:65536"), Some(ada));
+        assert_eq!(ada.to_string(), "ada:100000:65536");
         assert_eq!(read("ada:100000:65536:anything"), Some(ada));
         // `subordinate_parse` copies the line up to its NUL.
         assert_eq!(read("ada:100000:65536\0:1"), Some(ada));
@@ -669,9 +680,9 @@ mod tests {
 
             /// Verifies: REQ-BUILD-737, REQ-BUILD-736. Technique: property. Oracle: specification.
             ///
-            /// A line written from any owner, first id and count reads back
-            /// to them, with any further fields not read; and its owner
-            /// owns it and is granted it where it does not wrap.
+            /// A range written from any owner, first id and count reads
+            /// back to them, with any further fields not read; and its
+            /// owner owns it and is granted it where it does not wrap.
             #[test]
             fn a_line_written_reads_back_and_grants_its_own_range(
                 owner in owner(),
@@ -679,8 +690,11 @@ mod tests {
                 count in 1..=u64::MAX,
                 further in "(:[^\n\0]{0,8})?",
             ) {
-                let line = format!("{owner}:{first}:{count}{further}");
-                prop_assert_eq!(read(&line), Some(Range { owner: &owner, first, count }));
+                let range = Range { owner: &owner, first, count };
+                let line = format!("{range}{further}");
+                let written = range.to_string();
+                prop_assert_eq!(read(&written), Some(range));
+                prop_assert_eq!(read(&line), Some(range));
                 let ranges = Ranges::read(&line);
                 let whom = Owner { name: Some(&owner), uid: u32::MAX };
                 let nobody = |_: &str| None;

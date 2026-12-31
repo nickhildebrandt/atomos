@@ -72,40 +72,67 @@ pub const SUBORDINATE_COUNT: u32 = 65_536;
 /// of 100000, whose ranges run into the containers' and past 2^31.
 pub const SUBORDINATE_BLOCKS: Range<u32> = 0x7000..0x7FFE;
 
-/// Every person's range of subordinate ids, by name: the block their name
-/// leads to ([`derived`]), or -- on the rare collision -- the next free one
-/// after it, given in the order of the names. From
-/// the name rather than the id the account is given, so that the range is
-/// the one at every build, also where a package took the id the name leads
-/// to, and what a container left in the person's home keeps its owners. A
-/// service account, which logs in nowhere, has none; nor has a person past
-/// the 4094th, where the blocks are all taken.
+/// A person's range of subordinate ids: the block of [`SUBORDINATE_BLOCKS`]
+/// their name leads to ([`derived`]). From the name rather than the id the
+/// account is given, so that the range is the one at every build, also
+/// where a package took the id the name leads to, and what a container left
+/// in the person's home keeps its owners.
+#[must_use]
+pub fn subordinate(name: &str) -> Range<u32> {
+    // A block below 2^15 times 2^16 ids, and one more, is below 2^31.
+    let first = derived(name, SUBORDINATE_BLOCKS).saturating_mul(SUBORDINATE_COUNT);
+    first..first.saturating_add(SUBORDINATE_COUNT)
+}
+
+/// Every person's range of subordinate ids, by name ([`subordinate`]). A
+/// service account, which logs in nowhere, has none. Two persons whose
+/// names lead to one block are refused by the check, naming both
+/// ([`sharing_a_range`]), never one of them given another block: the range
+/// would move whenever a person was declared or removed, and give the files
+/// one person's container left to another.
 #[must_use]
 pub fn subordinates(users: &[User]) -> BTreeMap<String, Range<u32>> {
-    let mut persons: Vec<&str> = users
+    users
         .iter()
         .filter(|user| !user.is_a_service())
-        .map(|user| user.name.value.as_str())
-        .collect();
-    persons.sort_unstable();
-    let mut taken = BTreeSet::new();
-    persons
-        .into_iter()
-        .filter_map(|name| {
-            let block = first_free(
-                &taken,
-                SUBORDINATE_BLOCKS,
-                derived(name, SUBORDINATE_BLOCKS),
-            )?;
-            taken.insert(block);
-            // A block below 2^15 times 2^16 ids, and one more, is below 2^31.
-            let first = block.saturating_mul(SUBORDINATE_COUNT);
-            Some((
-                name.to_owned(),
-                first..first.saturating_add(SUBORDINATE_COUNT),
-            ))
-        })
+        .map(|user| (user.name.value.clone(), subordinate(&user.name.value)))
         .collect()
+}
+
+/// Two declared persons whose names lead to one range of subordinate ids:
+/// the first such pair in the order of the file, and the range.
+#[derive(Debug, Clone)]
+pub struct SharedRange<'a> {
+    /// The person written first.
+    pub first: &'a User,
+    /// The person written after them.
+    pub second: &'a User,
+    /// The range both would have.
+    pub range: Range<u32>,
+}
+
+/// The first two declared persons whose names lead to one range of
+/// subordinate ids ([`subordinate`]), in the order of the file.
+#[must_use]
+pub fn sharing_a_range(users: &[User]) -> Option<SharedRange<'_>> {
+    let ranged: Vec<(&User, Range<u32>)> = users
+        .iter()
+        .filter(|user| !user.is_a_service())
+        .map(|user| (user, subordinate(&user.name.value)))
+        .collect();
+    ranged
+        .iter()
+        .enumerate()
+        .find_map(|(at, &(second, ref range))| {
+            ranged[..at]
+                .iter()
+                .find(|(_, other)| other == range)
+                .map(|&(first, _)| SharedRange {
+                    first,
+                    second,
+                    range: range.clone(),
+                })
+        })
 }
 
 /// The ids systemd hands its users of the moment (`DynamicUser=yes`), each
@@ -331,6 +358,17 @@ pub const SCANNER: Own = Own {
     module: "desktop",
 };
 
+/// The map service of a person's user namespaces (decision 0325 point 7,
+/// decision 0298 section 6), on every machine that declares a person: the
+/// account its instances run as, holding `CAP_SETUID` and `CAP_SETGID`
+/// alone, until each takes its caller's ids. Made by the users module's
+/// step that lays the service (`atomos_modules::idmap::laying`), the base
+/// module `idmap` planning none of its own.
+pub const IDMAP: Own = Own {
+    name: "atomos-idmap",
+    module: "users",
+};
+
 /// The atomos Network Manager, on a machine whose links it owns (decision
 /// 0338): its model's socket is its group's, which a client of it is given.
 pub const NETWORK_MANAGER: Own = Own {
@@ -373,6 +411,7 @@ pub const ATOMOS: &[Own] = &[
     GREETER,
     SCANNER,
     SIGNER,
+    IDMAP,
     NETWORK_MANAGER,
 ];
 

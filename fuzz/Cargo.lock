@@ -1271,6 +1271,8 @@ dependencies = [
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
+ "atomos-idmap",
+ "atomos-idmap-interface",
  "atomos-image",
  "atomos-image-viewer-model",
  "atomos-ingress",
@@ -1583,6 +1585,37 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-uri",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-idmap"
+version = "0.1.0"
+dependencies = [
+ "atomos-accounts",
+ "atomos-confinement",
+ "atomos-error",
+ "atomos-idmap-interface",
+ "atomos-journal",
+ "atomos-json",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-varlink",
+ "atomos-version",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-idmap-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-varlink",
  "thiserror",
 ]
 
@@ -3419,6 +3452,7 @@ dependencies = [
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
+ "atomos-idmap-interface",
  "atomos-image-names",
  "atomos-ingress",
  "atomos-ingress-definition",

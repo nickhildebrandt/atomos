@@ -633,6 +633,20 @@ mod tests {
         // takes the kernel's away (decision 0149's amendment of
         // 2026-12-27; the coordinator's grant on filewatch's review).
         "inotify_rm_watch",
+        // A user namespace asked by its descriptor, its owner and its
+        // parent (ioctl_ns(2)), and the effective ids a process takes
+        // (setresuid(2), setresgid(2)): the map service's judgement of a
+        // namespace and its caller's ids taken (decision 0325 as amended
+        // 2026-12-30, point 7).
+        "NS_GET_OWNER_UID",
+        "NS_GET_PARENT",
+        "setresuid",
+        "setresgid",
+        // The file system's ids a process takes (setfsuid(2),
+        // setfsgid(2)): the map service's filter proven to refuse them
+        // (roadmap M3.306's review, finding 1).
+        "setfsuid",
+        "setfsgid",
         // the calls atomos's own commands make (roadmap M24.31, the
         // syscallcommands block; decision 0125's surface, the study
         // corecommands' list): a file's permission bits and owner changed

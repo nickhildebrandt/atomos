@@ -1951,6 +1951,19 @@ pub enum Breaker {
         /// The peer's public key, base64.
         key: String,
     },
+    /// One field of an account's entry changed by the daemon -- its line of
+    /// `/etc/passwd` or `/etc/shadow` read and written again by
+    /// atomos-accounts' line types, the file replaced whole with its mode
+    /// and owner -- and the file put back as it was: what an account's
+    /// claim is broken by, with no `usermod` on any image (decision 0325 as
+    /// amended 2026-12-30: shadow lays nothing) and no script editing the
+    /// account database as text.
+    AccountChanged {
+        /// The account, by its name.
+        account: String,
+        /// The field, and what it is changed to.
+        change: AccountChange,
+    },
     /// The module's, for a claim untrue while units are stopped: the daemon
     /// stops them and holds them stopped while the claim is asked, and
     /// starts them again ([`Stopped`]). Every breaker that stops a unit is
@@ -1980,6 +1993,46 @@ pub enum Breaker {
     /// of one of the kinds [`Why`] lists, and said of this claim in a
     /// sentence a reviewer reads.
     Unbreakable(Why, &'static str),
+}
+
+/// The field of an account's entry a [`Breaker::AccountChanged`] changes,
+/// and what to. Its `Debug` leaves a password field's value out (§5d rule
+/// 48).
+#[derive(Clone, PartialEq, Eq)]
+pub enum AccountChange {
+    /// Its login shell, passwd(5)'s seventh field.
+    Shell(String),
+    /// Its user id, passwd(5)'s third field.
+    Uid(u32),
+    /// Its home directory, passwd(5)'s sixth field.
+    Home(String),
+    /// Its password field, shadow(5)'s second.
+    Password(String),
+}
+
+impl std::fmt::Debug for AccountChange {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Shell(shell) => formatter.debug_tuple("Shell").field(shell).finish(),
+            Self::Uid(uid) => formatter.debug_tuple("Uid").field(uid).finish(),
+            Self::Home(home) => formatter.debug_tuple("Home").field(home).finish(),
+            Self::Password(_) => formatter.debug_tuple("Password").finish_non_exhaustive(),
+        }
+    }
+}
+
+impl AccountChange {
+    /// The field's word on the breakers line (`docs/boot/testd.md`) --
+    /// `shell`, `uid`, `home` or `password` -- and the value, written out.
+    #[must_use]
+    pub fn fields(&self) -> (&'static str, String) {
+        match self {
+            Self::Shell(shell) => ("shell", shell.clone()),
+            Self::Uid(uid) => ("uid", uid.to_string()),
+            Self::Home(home) => ("home", home.clone()),
+            Self::Password(password) => ("password", password.clone()),
+        }
+    }
 }
 
 /// A module's breaker that takes this server's voter of its cluster

@@ -31,6 +31,7 @@ pub mod hardening;
 pub mod health;
 pub mod hostname;
 pub mod identity;
+pub mod idmap;
 pub mod ingress;
 pub mod journal;
 pub mod k3s;
@@ -117,6 +118,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(locale::Locale),
             Box::new(hardening::Hardening),
             Box::new(users::Users),
+            Box::new(idmap::IdMap),
             Box::new(packages::Packages),
             Box::new(manuals::Manuals),
             Box::new(bus::Bus),

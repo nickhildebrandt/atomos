@@ -1,0 +1,27 @@
+# The system calls an instance of the idmap service makes once it is confined: each with why, as no trace
+# of the gate can show them -- its path needs CAP_SETUID in the machine's first user namespace, which the
+# gate's namespace has no process of (decision 0139; the QEMU claim serves a map under this list).
+# A call with a reason after it is the margin, allowed though the trace need not show it.
+brk  # the C library's allocator grows its heap
+clock_gettime  # the monotonic clock of the bounded waits, where the vDSO cannot read the clock source
+close  # each file of the process's and the namespace's descriptors closed
+exit_group  # the instance ends once it has answered
+fcntl  # the standard library's check that a descriptor it closes is open, F_GETFD alone (restricted)
+fstat  # a file's size, read before its text; the namespace file system's inode
+fstatfs  # the namespace file system's magic number (atomos_syscall::namespace::initial)
+lseek  # the standard library's place in a file it reads whole (seen on the QEMU machine: SIGSYS on syscall 8)
+ioctl  # NS_GET_OWNER_UID and NS_GET_PARENT alone (restricted)
+madvise  # the C library's allocator gives memory back
+mmap  # the C library's allocator, for a block above its threshold
+mremap  # the C library's realloc of such a block
+munmap  # such a block given back
+newfstatat  # the standard library's size of a file it reads whole
+openat  # the process's directory, its files and its namespace beneath /proc (its profile grants nothing else)
+ppoll  # the bounded waits on the connection, and the pidfd's end asked without waiting
+read  # the call, the process's status, its map, the pidfd's information
+recvmsg  # the call and the pidfd beside it
+sendmsg  # the reply
+setresgid  # the caller's group taken as the effective one, and no other (restricted)
+setresuid  # the caller's user taken as the effective one, and no other (restricted)
+statx  # the standard library's size of a file it reads whole
+write  # the map and setgroups' deny; a line to the journal on standard error

@@ -612,6 +612,18 @@ pub enum Pids {
     /// and the reason said in its unit as `X-AtomosMachinePIDs=`, as root's
     /// cases say theirs.
     Callers(&'static str),
+    /// The machine's, and the processes of the account that asks it read
+    /// and the maps of their user namespaces written (`uid_map`, `gid_map`
+    /// and `setgroups`, `user_namespaces(7)`) as that account: it takes the
+    /// caller's effective ids before it reads any (`setresuid(2)`,
+    /// `setresgid(2)`), so that `ProtectProc=invisible` stays and shows it
+    /// the caller's processes alone -- `hidepid=` asks whether the reader
+    /// may trace the process, which a reader of the same ids and no fewer
+    /// capabilities may (ptrace(2), "Ptrace access mode checking") -- and
+    /// its `AppArmor` profile grants it those files where the account it
+    /// runs as then owns them (`owner`), and the trace's read the kernel
+    /// asks of it. The map service's (decision 0325 point 7).
+    MapsCallers,
 }
 
 /// The slice a service's control group is in

@@ -104,6 +104,9 @@ atomos-http-agent = { workspace = true }
 # tests ask with it too: the provider's, under atomos-dyndns' policy, as
 # the program that keeps a domain asks.
 atomos-https = { workspace = true }
+# The map service's client, asked with a descriptor that is no pidfd
+# (decision 0325's class-S breaker, roadmap M3.306).
+atomos-idmap-interface = { workspace = true }
 # The breaking run's parameter, written once for the test fitting that
 # puts it on the line and the daemon that reads it there: a leaf.
 atomos-image-names = { workspace = true }

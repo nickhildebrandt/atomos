@@ -632,7 +632,12 @@ fn free_ids(account: &Account, users: &str, groups: &str) -> Result<Ids, Error> 
 /// holds files of more owners than the person (Q-575).
 fn subordinate_ids(rootfs: &mut Rootfs, account: &Account) -> Result<(), Error> {
     if let Some(range) = &account.subordinate {
-        let line = format!("{}:{}:{}", account.name, range.start, range.len());
+        let line = atomos_accounts::subid::Range {
+            owner: &account.name,
+            first: u64::from(range.start),
+            count: u64::from(range.end.saturating_sub(range.start)),
+        }
+        .to_string();
         for path in [SUBORDINATE_UIDS, SUBORDINATE_GIDS] {
             let existing = read(rootfs, path);
             write_line(rootfs, path, 0o644, &line, &existing)?;

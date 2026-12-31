@@ -38,6 +38,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_config::expectations::reading::TESTD;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{card, described, plain};
 use atomos_testkit::timeout::Timeout;
@@ -49,10 +50,11 @@ use super::desktop::PASSAGE;
 /// The developer's packages the image carries for the suite, each a
 /// program a case runs (Q-575): the C compiler and its library's headers
 /// and static archive, which a Debian `gcc` only recommends; the debugger
-/// and the tracer; Rust's toolchain; Node.js and npm; the setuid helpers
-/// that map a person's range of subordinate ids into a user namespace of
-/// hers, as every rootless container does (`newuidmap`, `newgidmap`); git
-/// and OpenSSH's client.
+/// and the tracer; Rust's toolchain; Node.js and npm; git and OpenSSH's
+/// client. Not Debian's `uidmap`, whose `newuidmap` and `newgidmap` are
+/// set-user-ID: every image with a person carries atomos's own at those
+/// names, which ask the map service (decision 0325 point 7), and a
+/// configuration that declares `uidmap` is refused.
 pub(crate) const DEVELOPER_PACKAGES: &[&str] = &[
     "gcc",
     "libc6-dev",
@@ -61,7 +63,6 @@ pub(crate) const DEVELOPER_PACKAGES: &[&str] = &[
     "cargo",
     "nodejs",
     "npm",
-    "uidmap",
     "git",
     "openssh-client",
 ];
@@ -317,7 +318,7 @@ fn status_of(said: &str) -> Option<i32> {
 }
 
 /// The journal's cursor now, from which a case's records are read.
-fn cursor(desktop: &Desktop) -> String {
+fn journal_cursor(desktop: &Desktop) -> String {
     let said = desktop.as_root("journalctl -q -n 0 --show-cursor --no-pager");
     said.lines()
         .find_map(|line| line.strip_prefix("-- cursor: "))
@@ -342,7 +343,7 @@ fn firewall_dropped(desktop: &Desktop) -> BTreeMap<String, u64> {
 
 /// `case` run on `desktop`, every wall it hit counted.
 pub(crate) fn outcome_of(desktop: &Desktop, case: &Case) -> Outcome {
-    let from = cursor(desktop);
+    let from = journal_cursor(desktop);
     let before = firewall_dropped(desktop);
     let began = Instant::now();
     let (_, said) = desktop.tried_as_ada(&script_of(case));
@@ -606,7 +607,9 @@ fn reaching() -> Vec<Case> {
             does: "proves user namespaces: maps one of her own over her range of \
                    subordinate ids and gives a file to an id inside it",
             // `unshare --map-auto` maps the first range /etc/subuid and
-            // /etc/subgid give her, through newuidmap and newgidmap, to the
+            // /etc/subgid give her, through newuidmap and newgidmap -- atomos's
+            // clients, which ask the map service, no set-ID bit anywhere
+            // (decision 0325 point 7) --, to the
             // ids from 0, and the shell inside takes id 0 of it, as a
             // container's first process does -- her own id is no id inside;
             // the file given to 1:1 inside is the range's second id outside.
@@ -741,6 +744,130 @@ pub(crate) fn breakers() -> Vec<Case> {
                 .to_owned(),
             says: vec!["workflow-refused-secret-holder"],
         },
+    ]
+    .into_iter()
+    .chain(maps_refused())
+    .collect()
+}
+
+/// How a breaker of the map service readies its target: a process of the
+/// person's in a user namespace of its own, unmapped, its number in
+/// `$target` once the namespace is there -- told through the fifo `ready`,
+/// written from inside it.
+const UNMAPPED: &str = "unshare --user sh -c 'echo > ready; exec sleep 600' &\n\
+                        target=$!\nread -r _ < ready\n";
+
+/// The map service's socket (decision 0325 point 7), which the test's
+/// daemon asks at.
+const IDMAP_SOCKET: &str = "/run/atomos-idmap/de.ts13.atomos.IdMap";
+
+/// What the client says before the service's reason, where the service
+/// refused the map.
+const REFUSED: &str = "newuidmap: the map was refused: ";
+
+/// A breaker of the map service (decision 0325 point 7, class S): `target`
+/// readies a process and puts its number in `$target`, `ask` asks the
+/// service for a map of it, which must be refused -- a status other than 0,
+/// and `refusal` in what the client or Varlink's tool said -- and the
+/// process's users map be what it was before; `says` is the word the case
+/// says once all of that held.
+fn refused_map(
+    (name, says): (&'static str, &'static str),
+    does: &'static str,
+    target: &str,
+    ask: &str,
+    refusal: &str,
+) -> Case {
+    Case {
+        name,
+        does,
+        script: format!(
+            "rm -f ready && mkfifo ready\n{target}\
+             before=$(cat /proc/$target/uid_map 2> /dev/null || true)\n\
+             set +e\n{ask} > map.log 2>&1\nstatus=$?\nset -e\ncat map.log\n\
+             after=$(cat /proc/$target/uid_map 2> /dev/null || true)\n\
+             test \"$status\" -ne 0\ngrep -qF -- \"{refusal}\" map.log\n\
+             test \"$after\" = \"$before\"\necho {says}\n"
+        ),
+        says: vec![says],
+    }
+}
+
+/// The maps the service must refuse the person, each asked from her shell
+/// as a tool would (class S; REQ-ENV-30): of a process of another
+/// account's -- the login daemon's, which her ids cannot show the
+/// service, `hidepid=` --, of a namespace nested in one of hers, of one
+/// mapped already, of a process ended and not yet reaped, an extent
+/// outside her range, one that maps the machine's root, and a call whose
+/// descriptor is no process's -- which no client of the image can make,
+/// the clients opening the pidfd themselves and systemd 257's varlinkctl
+/// handing no descriptor: the test's daemon makes it (`ask-map`). Those that
+/// need root or another person -- root as the caller, a namespace of
+/// another user's, one person holding the service's connections while
+/// another is served -- are the map service's own test on a machine
+/// without a desktop (`tests/qemu/idmap.rs`).
+fn maps_refused() -> Vec<Case> {
+    let mine = "newuidmap \"$target\" 0 \"$(id -u)\" 1";
+    vec![
+        refused_map(
+            ("map-stranger", "workflow-refused-map-stranger"),
+            "asks a map of the login daemon's process: refused, not hers",
+            "target=$(systemctl show -P MainPID systemd-logind.service)\n",
+            mine,
+            REFUSED,
+        ),
+        refused_map(
+            ("map-nested", "workflow-refused-map-nested"),
+            "asks a map of a namespace inside one of hers: refused, no direct child of the \
+             machine's first",
+            "unshare --user --map-current-user sh -c 'unshare --user sh -c \
+             \"echo \\$\\$ > ready; exec sleep 600\"' &\nread -r target < ready\n",
+            mine,
+            "is no direct child of the machine's first",
+        ),
+        refused_map(
+            ("map-mapped", "workflow-refused-map-mapped"),
+            "asks a map of a namespace of hers that has its map: refused, mapped already",
+            "unshare --user --map-current-user sh -c 'echo > ready; exec sleep 600' &\n\
+             target=$!\nread -r _ < ready\n",
+            mine,
+            "has its map already",
+        ),
+        refused_map(
+            ("map-ended", "workflow-refused-map-ended"),
+            "asks a map of a process of hers that ended and is not reaped: refused, gone",
+            // The child outlives its shell's turn into `sleep`, which never
+            // reaps it: a child that ended at once the shell itself reaped
+            // before it turned (seen on the QEMU machine). It holds a pipe's
+            // one writing end, so the end of what is read says it ended.
+            "rm -f gone && mkfifo gone\n\
+             sh -c 'sleep 1 > gone & echo $! > ready; exec sleep 600' &\n\
+             read -r target < ready\ncat gone\n",
+            mine,
+            "the process ended before its map was written",
+        ),
+        refused_map(
+            ("map-outside", "workflow-refused-map-outside"),
+            "asks a map of ids outside her range: refused, not hers",
+            UNMAPPED,
+            "newuidmap \"$target\" 0 100 1",
+            "extent 0 is refused: its outside ids are neither the caller's own nor in their \
+             range",
+        ),
+        refused_map(
+            ("map-root", "workflow-refused-map-root"),
+            "asks a map of the machine's root: refused",
+            UNMAPPED,
+            "newuidmap \"$target\" 0 0 1",
+            "extent 0 is refused: it maps the machine's root",
+        ),
+        refused_map(
+            ("map-no-process", "workflow-refused-map-no-process"),
+            "asks a map with a descriptor that is no process's pidfd: refused, not a process",
+            UNMAPPED,
+            &format!("{TESTD} ask-map {IDMAP_SOCKET} /dev/null"),
+            "refused: de.ts13.atomos.IdMap.NotAProcess",
+        ),
     ]
 }
 

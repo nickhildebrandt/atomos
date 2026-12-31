@@ -660,6 +660,66 @@ profile "atomos-feeds-sets" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
 }
+== /etc/apparmor.d/atomos-idmap
+# Written by atomos: the AppArmor profile of the atomos-idmap service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-idmap service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-idmap" flags=(attach_disconnected, attach_disconnected.path=/atomos-disconnected) {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-idmap mr,
+  # ReadOnlyPaths=/etc/nsswitch.conf /etc/passwd /etc/subuid /etc/subgid
+  /etc/nsswitch.conf r,
+  /etc/nsswitch.conf/ r,
+  /etc/nsswitch.conf/** r,
+  /etc/passwd r,
+  /etc/passwd/ r,
+  /etc/passwd/** r,
+  /etc/subuid r,
+  /etc/subuid/ r,
+  /etc/subuid/** r,
+  /etc/subgid r,
+  /etc/subgid/ r,
+  /etc/subgid/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its callers' processes under /proc, as its caller once it took their ids, and the maps of their user namespaces it writes (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/ r,
+  owner /proc/[0-9]*/** r,
+  owner /proc/[0-9]*/uid_map w,
+  owner /proc/[0-9]*/gid_map w,
+  owner /proc/[0-9]*/setgroups w,
+  ptrace (read),
+  /atomos-disconnected/ r,
+  capability sys_ptrace,
+  capability sys_admin,
+  # CapabilityBoundingSet=setuid setgid
+  capability setuid,
+  capability setgid,
+  # RestrictAddressFamilies=none
+  # The sockets its manager binds and hands it (ListenStream= and the others).
+  unix,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-idmap",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-ingress
 # Written by atomos: the AppArmor profile of the atomos-ingress service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.

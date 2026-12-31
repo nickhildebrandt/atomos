@@ -385,8 +385,10 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
 /// `voter` after it (decision 0148, amended 2026-12-26); or `refusing`, the
 /// module's scripts and the refusal of `AppArmor`'s the break provokes, its
 /// profile, operation and name or `-` (roadmap M4.97) -- or that has none --
-/// its id, `unbreakable`, and why. A claim broken as its kind is broken is
-/// on no line: the daemon knows how.
+/// its id, `unbreakable`, and why; or whose account's entry the daemon
+/// changes -- its id, `account-changed`, the account, the field (`shell`,
+/// `uid`, `home` or `password`) and its value. A claim broken as its kind
+/// is broken is on no line: the daemon knows how.
 #[must_use]
 pub fn breakers(expectations: &[Expectation]) -> String {
     let mut out = String::new();
@@ -400,6 +402,16 @@ pub fn breakers(expectations: &[Expectation]) -> String {
                 [id, "wireguard-peer-removed", device.as_str(), key.as_str()]
                     .map(str::to_owned)
                     .to_vec()
+            }
+            Breaker::AccountChanged { account, change } => {
+                let (field, value) = change.fields();
+                vec![
+                    id.to_owned(),
+                    "account-changed".to_owned(),
+                    account.clone(),
+                    field.to_owned(),
+                    value,
+                ]
             }
             Breaker::TakesAVoter(guarded) => {
                 let mut fields = match guarded {

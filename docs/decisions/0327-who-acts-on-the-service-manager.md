@@ -21,7 +21,9 @@ rulings): the device vault's gate a case of its own, narrower than the
 keyring's, and the pool's act that reads its record a case of its own,
 `Root::DeviceVaultRecord`, in the machine's user namespace -- point 4's one
 exception -- shown the keyring's one socket
-([below](#amended-2026-12-27-d-20261225-0413-3-a-narrower-case-for-the-device-vaults-gate))
+([below](#amended-2026-12-27-d-20261225-0413-3-a-narrower-case-for-the-device-vaults-gate)) · **Amended 2026-12-30** (the workflow suite's port, review finding
+R87-7): point 4's weighing read at Yama's ptrace scope 1 as well
+([below](#amended-2026-12-30-point-4-at-ptrace-scope-1))
 
 ## Context
 
@@ -371,3 +373,18 @@ known, never as lost.
   `security/commoncap.c` (`cap_ptrace_access_check`), `fs/proc/base.c`.
 - systemd.exec(5): `TemporaryFileSystem=`, `BindPaths=`,
   `BindReadOnlyPaths=`, `PrivateUsers=`, `RestrictAddressFamilies=`.
+
+## Amended 2026-12-30: point 4 at ptrace scope 1
+
+Point 4 weighs a user namespace of the case's own at Yama's
+`ptrace_scope=2`. A machine with a desktop session runs at scope 1 (Q-577),
+where a tracer without `CAP_SYS_PTRACE` in the case's namespace may still
+attach to its own descendants. The weighing is unchanged there: a case is
+started by systemd's manager, so its one ancestor outside the case is the
+manager, root's in the machine's user namespace; and the process of root's in the machine's user namespace that the point names
+holds `CAP_SYS_PTRACE` in the case's namespace at either scope, and the
+kernel's own check (`cap_ptrace_access_check`) asks the same of it. What
+the point accepts -- that such a process may trace the case -- is what
+both scopes give; nothing else may. Found by the review of the workflow
+suite's port (R87-7), which mended the texts that assumed scope 2
+everywhere.

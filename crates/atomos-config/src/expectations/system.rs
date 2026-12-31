@@ -303,12 +303,7 @@ fn root_cannot_be_logged_into() -> Expectation {
     Expectation {
         // A password set on the account, and the account database as it was
         // put back.
-        breaker: Breaker::Commands {
-            breaks: "cp -p /etc/shadow /run/atomos-broken-shadow && usermod -p broken root"
-                .to_owned(),
-            mends: "cp -p /run/atomos-broken-shadow /etc/shadow && rm /run/atomos-broken-shadow"
-                .to_owned(),
-        },
+        breaker: super::users::changed("root", super::AccountChange::Password("broken".to_owned())),
         id: "system:root/no_password".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("(always)"),

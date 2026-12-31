@@ -384,6 +384,13 @@ atomos-search = { path = "../crates/atomos-search" }
 # grant's reply or its refusal, and the frames of events after it
 # (`read_feed_answers`).
 atomos-search-feed-interface = { path = "../crates/atomos-search-feed-interface" }
+# What the map service and newuidmap(1)'s clients speak: the clients'
+# arguments (`read_map_arguments`), and the call the privileged service
+# reads and the reply a client reads (`read_map_messages`).
+atomos-idmap-interface = { path = "../crates/atomos-idmap-interface" }
+# The map service's judgement of a map, pure (`judge_map`): equivalent to
+# root if it errs.
+atomos-idmap = { path = "../crates/atomos-idmap" }
 # An address with its prefix length, read and checked (`check_prefix`),
 # and the scope table asked of it (decision 0364).
 atomos-ip-address = { path = "../crates/atomos-ip-address" }
@@ -2795,6 +2802,18 @@ path = "targets/read_search_names.rs"
 [[bin]]
 name = "read_feed_answers"
 path = "targets/read_feed_answers.rs"
+
+[[bin]]
+name = "read_map_arguments"
+path = "targets/read_map_arguments.rs"
+
+[[bin]]
+name = "read_map_messages"
+path = "targets/read_map_messages.rs"
+
+[[bin]]
+name = "judge_map"
+path = "targets/judge_map.rs"
 
 [[bin]]
 name = "read_result_id"

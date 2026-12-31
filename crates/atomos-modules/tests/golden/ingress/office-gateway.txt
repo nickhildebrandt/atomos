@@ -257,6 +257,7 @@ atomos-time-serve:x:382:
 atomos-feeds:x:149:
 atomos-feeds-sets:x:215:
 atomos-ingress:x:487:
+atomos-idmap:x:946:
 nick:x:40907:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -273,6 +274,7 @@ atomos-time-serve:!::
 atomos-feeds:!::
 atomos-feeds-sets:!::
 atomos-ingress:!::
+atomos-idmap:!::
 nick:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -285,6 +287,7 @@ atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
 atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
 atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+atomos-idmap:x:946:946:atomos-idmap:/nonexistent:/usr/sbin/nologin
 nick:x:40907:40907:nick:/home/nick:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -297,6 +300,7 @@ atomos-time-serve:!:::::::
 atomos-feeds:!:::::::
 atomos-feeds-sets:!:::::::
 atomos-ingress:!:::::::
+atomos-idmap:!:::::::
 nick:!:::::::
 == /etc/systemd/network/73-usb-net-by-mac.link.d/atomos-ingress.conf  file, 0644, 0:0
 # Written by atomos: the XDP ingress program reads a frame's VLAN tag in the
@@ -704,6 +708,9 @@ enable nftables.service
 enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
+
+# The units the idmap module runs:
+enable atomos-idmap.socket
 
 # The units the ingress module runs:
 enable atomos-ingress-assessment.service

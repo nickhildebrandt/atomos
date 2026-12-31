@@ -86,3 +86,28 @@ fn udisks_beside_polkit_s_daemon_is_refused_at_the_entry_that_makes_the_pair() {
             .unwrap_or_else(|error| panic!("{alone_one}: {}", atomos_error::said(&error)));
     }
 }
+
+/// Verifies: REQ-ENV-42. Technique: partition -- `uidmap` alone, among
+/// others, and a name that only begins as it. Oracle: decision 0325 as
+/// amended 2026-12-30 -- shadow's `newuidmap` and `newgidmap` are
+/// set-user-ID root, and no file of an image raises a privilege.
+#[test]
+fn debian_s_set_id_mapper_is_refused_at_its_line_naming_the_decision() {
+    for (source, line) in [
+        ("packages:\n  - uidmap\n", 2),
+        ("packages:\n  - vim\n  - git\n  - uidmap\n", 4),
+    ] {
+        let invalid = expect_invalid(source);
+        assert_eq!(invalid.field, "packages", "{source}");
+        assert_eq!(invalid.location.line, line, "{source}");
+        assert!(
+            invalid
+                .problem
+                .contains("decision 0325 as amended 2026-12-30")
+                && invalid.remedy.contains("atomos's own newuidmap"),
+            "{invalid:?}"
+        );
+    }
+    alone("packages:\n  - uidmap-tools\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}

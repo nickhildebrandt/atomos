@@ -104,6 +104,27 @@ fn property(port: u16, root: &Path, unit: &str, name: &str) -> String {
     .to_owned()
 }
 
+/// The ancestors of `unit`'s program `pid`, up to the system's service
+/// manager: each in its own unit's group, so that no process of hers is one
+/// of them -- what Yama's scope 1 lets a process trace.
+fn no_ancestor_outside_its_unit(port: u16, root: &Path, unit: &str, pid: &str) {
+    let ancestors = as_root(
+        port,
+        root,
+        &format!(
+            "p={pid}; while :; do p=$(awk '/^PPid:/ {{print $2}}' /proc/$p/status); \
+             [ -n \"$p\" ] || exit 1; [ \"$p\" = 1 ] && break; cat /proc/$p/cgroup; done"
+        ),
+    );
+    println!("{READ} the groups of {unit}'s ancestors below PID 1:\n{ancestors}");
+    assert!(
+        ancestors
+            .lines()
+            .all(|group| group.ends_with(&format!("/{unit}"))),
+        "a process outside {unit} is an ancestor of its program:\n{ancestors}"
+    );
+}
+
 /// Every component runs in its unit, as `ada`, directly in her session
 /// slice -- and so in her account's, `user-<uid>.slice`, under her bound
 /// (Q-229) --, started again whenever it ends by itself and never given up,
@@ -192,24 +213,7 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
             lines.len() >= 2,
             "the compositor did not serve both connections of {unit} in its role"
         );
-        // Its ancestors, up to the system's service manager: each in its
-        // own unit's group, so that no process of hers is one of them --
-        // what Yama's scope 1 lets a process trace (below).
-        let ancestors = as_root(
-            port,
-            root,
-            &format!(
-                "p={pid}; while :; do p=$(awk '/^PPid:/ {{print $2}}' /proc/$p/status); \
-                 [ -n \"$p\" ] || exit 1; [ \"$p\" = 1 ] && break; cat /proc/$p/cgroup; done"
-            ),
-        );
-        println!("{READ} the groups of {unit}'s ancestors below PID 1:\n{ancestors}");
-        assert!(
-            ancestors
-                .lines()
-                .all(|group| group.ends_with(&format!("/{unit}"))),
-            "a process outside {unit} is an ancestor of its program:\n{ancestors}"
-        );
+        no_ancestor_outside_its_unit(port, root, &unit, &pid);
     }
     // No process of hers may reach into a part's memory to act as it: on a
     // machine with a desktop session Yama's scope is 1 (Q-577), under which

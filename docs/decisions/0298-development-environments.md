@@ -2,7 +2,10 @@
 
 **Date:** 2026-12-24 · **Status:** accepted (the owner's decisions of
 2026-12-23, 02:29 to 08:28, and of 2026-12-24, 02:05, each named where it
-is used; written by the block envrecord, roadmap M3.200) · **Paragraphs:**
+is used; written by the block envrecord, roadmap M3.200), amended
+2026-12-30
+([below](#amendment-2026-12-30-the-map-for-every-process-of-the-person-the-range-from-the-account-record-step-0-answered-m3306))
+· **Paragraphs:**
 §3, §5, §12, §15 · **Amends:**
 [0274](0274-one-permission-model-one-store-two-ways-to-grant.md) (a
 subject kind), [0227](0227-the-portal-front-end-is-atomos-s-own.md) (a
@@ -13,8 +16,8 @@ environment's exports) · **Builds on:**
 [0311](0311-no-plugins-and-no-webassembly.md) ·
 [Q-649](../QUESTIONS.md#settled), [Q-301](../QUESTIONS.md#settled),
 [Q-595](../QUESTIONS.md#settled), [Q-267](../QUESTIONS.md#settled) ·
-roadmap M3.200 to M3.205, M22.245 to M22.249, M22.252 · the requirements
-`REQ-ENV-1` to `REQ-ENV-35` ([the
+roadmap M3.200 to M3.205, M3.306, M22.245 to M22.249, M22.252 · the requirements
+`REQ-ENV-1` to `REQ-ENV-35` and `REQ-ENV-40` to `REQ-ENV-44` ([the
 specification](../specification/environments.md)) · research `devenvs`,
 `devenvsrevise` and `envbriefsfinal` (2026-12-23)
 
@@ -577,3 +580,64 @@ enough (the honest limits, stated as such).
    need the desktop's settings serve -- and the person generates that
    locale inside with Debian's `locales`; until they do, glibc says it
    cannot set it and runs in the POSIX locale.
+
+## Amendment 2026-12-30: the map for every process of the person, the range from the account record, step 0 answered (M3.306)
+
+Written by the block idmap within the coordinator's brief M3.306, from the
+draft of the study subordinateids (2026-12-27), which measured what the
+kernel asks of a map's writer and weighed systemd's own parts.
+
+- **§6, the map.** The service writes the map of any process of the
+  caller's whose user namespace is the caller's, a direct child of the
+  machine's first one, and has no map of that kind yet: the environment's
+  init, and equally a program of the person's session or terminal (Q-575:
+  the terminal may do all the person may). It refuses every other: a
+  caller of uid 0 (section 5), a process that runs as another, a
+  namespace of another user, a nested one, one already mapped, a process
+  ended, a descriptor that is no pidfd, an extent outside the person's own
+  id and range, and host id 0 (`REQ-ENV-30`). An application's
+  confinement does not reach its socket. Tools reach it through atomos's
+  `newuidmap` and `newgidmap` ([decision
+  0325](0325-no-file-of-an-image-raises-a-privilege.md) point 7, as
+  amended 2026-12-30), and the process is named by the pidfd the client
+  opens, never by its number alone. It is built first with this request
+  alone, as `atomos-idmap` (M3.306): a system socket with `Accept=yes`,
+  one instance a connection answering one Varlink call and ending
+  (`REQ-ENV-9`), with `CAP_SETUID` and `CAP_SETGID` alone and confined to
+  the caller's ids before it reads the request. `Start` and `Stop` of
+  section 4's unit follow with M3.201, on the same service.
+- **§6, ranges.** A person's range is the line `/etc/subuid` and
+  `/etc/subgid` give them (`REQ-ENV-10`).
+  - **Where it comes from:** derived where the person is declared, from
+    their name (`atomos_config::accounts::subordinate`), as Q-125 derives
+    an id: a block of 65 536 ids between systemd's container range and its
+    foreign range, below 2^31 (0x70000000 to 0x7FFDFFFF). That is clear of
+    where systemd's nspawn and nsresourced pick ranges, should either ever
+    be laid.
+  - **The same everywhere:** at every build and on every machine of the
+    project, so that a home, a backup or a restore keeps its container
+    files' owners.
+  - **No overlap:** the build refuses two persons whose names lead to one
+    block, naming both; no person is given the next block instead.
+  - **No state:** the service keeps none. It reads the two files and the
+    account names of `/etc/passwd` at each request, without NSS; a
+    `subid:` source of `/etc/nsswitch.conf` that names a library (SSSD) is
+    refused, as its instance reaches no socket -- an open question to the
+    owner in decision 0325's amendment.
+  - **What this replaces:** "allocated at first use, kept for the
+    machine's life, from systemd's container range". Allocation per
+    machine would give the same person different ranges on different
+    devices, and a state file would be a second record of the same fact.
+- **§6, step 0, answered.**
+  - systemd-nsresourced's ranges are transient and its own: `managed`
+    does not map the caller, and `self` maps only the caller, alone.
+  - Its BPF policy refuses lasting files with those ids.
+  - `PrivateUsers=managed` is transient and fails with `Delegate=yes`
+    (systemd#44916).
+  - Neither gives section 3's map, so the map is this service's, and the
+    systemd recipe keeps both daemons out.
+- **§3, "Why a privileged party at all":** the party's capabilities are
+  measured: `CAP_SETUID` and `CAP_SETGID`, with the namespace owner's
+  effective ids for the write (study subordinateids §2). If its judgement
+  errs, it errs as root would: what it wrongly maps owns another account's
+  files.

@@ -53,7 +53,7 @@ use atomos_programs::Program;
 
 pub use addresses::Group;
 pub use apparmor::{
-    ABI, Access, Class, Enforcement, Grant, Handed, Observed, Profile, Rule, SocketType,
+    ABI, Access, Class, Enforcement, Grant, Handed, MAPS, Observed, Profile, Rule, SocketType,
     TRACED_STEPS, Unsayable,
 };
 pub use baseline::{BASELINE, OPENS_BENEATH};

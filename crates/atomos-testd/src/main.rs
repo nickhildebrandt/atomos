@@ -88,6 +88,7 @@ mod iommu;
 mod isolation;
 mod journal;
 mod manager;
+mod map_asked;
 mod mapping;
 mod measured;
 mod memory;
@@ -538,6 +539,13 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("ask-scanner") => exited(
             "ask-scanner",
             scanners::asking::ask(rest, &mut std::io::stdout().lock()),
+        ),
+        // The map service asked as no client of the image asks it: the
+        // call's descriptor a file named, never a process's pidfd
+        // (decision 0325, the class-S breaker of roadmap M3.306).
+        Some("ask-map") => exited(
+            "ask-map",
+            map_asked::ask(rest, &mut std::io::stdout().lock()),
         ),
         // The device signer asked as one of the test's units asks it
         // (roadmap M4.69): in the moment, after it, or by a unit admitted

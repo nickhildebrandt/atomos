@@ -323,6 +323,11 @@ atomos-engine = { workspace = true }
 # The kiosk oracle's request head read by the one reader of HTTP/1.1's
 # heads (decision 0336).
 atomos-http = { workspace = true }
+# Where the map service of a person's user namespaces listens, which the
+# idmap module's socket names: written again in the module and held equal
+# to the service's interface here, so that the build links nothing of the
+# service's (decision 0325 point 7).
+atomos-idmap-interface = { workspace = true }
 # PID 1 and the generator's names for the drop-ins of a version on trial and
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.

@@ -1709,6 +1709,7 @@ mod tests {
                 }
                 Breaker::OfItsKind
                 | Breaker::WireguardPeerRemoved { .. }
+                | Breaker::AccountChanged { .. }
                 | Breaker::Unbreakable(..) => false,
             })
             .map(|claim| claim.id.as_str())

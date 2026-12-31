@@ -227,12 +227,6 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
             .map(str::to_owned);
         let expected = match claim.id.as_str() {
             "users:exists/keeper" | "users:runs_as/keeper" => None,
-            "users:service_id/keeper" => {
-                Some("keeper:x:4242:998::/nonexistent:/usr/sbin/nologin".to_owned())
-            }
-            "users:service_home/keeper" => {
-                Some("keeper:x:998:998::/broken:/usr/sbin/nologin".to_owned())
-            }
             other => panic!("{other} breaks the account database: {breaks}"),
         };
         assert_eq!(keeper, expected, "{}", claim.id);
@@ -252,7 +246,47 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
         }
         seen.insert(claim.id);
     }
-    assert_eq!(seen.len(), 4, "{seen:?}");
+    assert_eq!(seen.len(), 2, "{seen:?}");
+}
+
+/// Verifies: REQ-SEC-3, REQ-PERM-181. Technique: partition. Oracle:
+/// specification (`docs/boot/testd.md`, `account-changed`).
+///
+/// A field of an account's entry is broken by the daemon, never by a script
+/// that edits the account database as text, nor by `usermod`, which no
+/// image carries (decision 0325 as amended 2026-12-30): the shell, the
+/// system id and the home of a service account, its password field, and
+/// root's -- each its line of the breakers file, the account, the field's
+/// word and its value.
+#[test]
+fn an_account_s_fields_are_broken_by_the_daemon_through_the_account_database_s_types() {
+    let config =
+        common::projects::alone("users:\n  - name: keeper\n    service: true\n").expect("accepted");
+    let claims = derive(&config);
+    let written = wire::breakers(&claims);
+    for line in [
+        "users:shell/keeper\taccount-changed\tkeeper\tshell\t/bin/sh",
+        "users:service_id/keeper\taccount-changed\tkeeper\tuid\t4242",
+        "users:service_home/keeper\taccount-changed\tkeeper\thome\t/broken",
+        "users:no_password/keeper\taccount-changed\tkeeper\tpassword\tbroken",
+        "system:root/no_password\taccount-changed\troot\tpassword\tbroken",
+    ] {
+        assert!(
+            written.lines().any(|written| written == line),
+            "{line}\n{written}"
+        );
+    }
+    for claim in &claims {
+        if let Breaker::Commands { breaks, mends } = &claim.breaker {
+            for script in [breaks, mends] {
+                assert!(
+                    !script.contains("usermod") && !script.contains("/etc/shadow > "),
+                    "{}: {script}",
+                    claim.id
+                );
+            }
+        }
+    }
 }
 
 /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.

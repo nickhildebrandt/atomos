@@ -20,6 +20,7 @@ hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
 journal	Configure the journal: on the pool projects, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+users	Lay the map service of the persons' user namespaces and newuidmap's and newgidmap's clients
 identity	Write OS identification: files
 locale	Set system locale: C.UTF-8
 networks	Observe servers for a device that reaches this machine directly

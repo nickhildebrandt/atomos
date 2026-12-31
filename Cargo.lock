@@ -2401,6 +2401,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-idmap"
+version = "0.1.0"
+dependencies = [
+ "atomos-accounts",
+ "atomos-confinement",
+ "atomos-error",
+ "atomos-idmap-interface",
+ "atomos-journal",
+ "atomos-json",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-test-harness",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-idmap-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-varlink",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-image"
 version = "0.1.0"
 dependencies = [
@@ -3189,6 +3227,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-hexadecimal",
  "atomos-http",
+ "atomos-idmap-interface",
  "atomos-image",
  "atomos-image-names",
  "atomos-ingress-definition",
@@ -3410,6 +3449,30 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-newgidmap"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-idmap-interface",
+ "atomos-journal",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+]
+
+[[package]]
+name = "atomos-newuidmap"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-idmap-interface",
+ "atomos-journal",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
 ]
 
 [[package]]
@@ -5410,6 +5473,7 @@ dependencies = [
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
+ "atomos-idmap-interface",
  "atomos-image-names",
  "atomos-ingress",
  "atomos-ingress-definition",

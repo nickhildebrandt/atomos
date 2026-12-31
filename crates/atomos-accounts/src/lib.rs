@@ -32,6 +32,10 @@
 //! base an image is laid from carries them as `systemd-sysusers` would
 //! write them (roadmap M24.3).
 //!
+//! So is an account's line of shadow(5), its password field and the days
+//! of its ageing ([`shadow`]), which the test daemon reads and changes
+//! where a claim on a password is broken.
+//!
 //! So are the subordinate ids a user is given, subuid(5) and subgid(5),
 //! and the source `/etc/nsswitch.conf` names for them, as shadow's
 //! `newuidmap` reads them ([`subid`]); and the questions and answers by
@@ -44,6 +48,7 @@ pub mod group;
 pub mod name;
 pub mod passwd;
 pub mod person;
+pub mod shadow;
 pub mod sssd;
 pub mod subid;
 pub mod sysusers;

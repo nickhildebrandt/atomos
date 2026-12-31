@@ -212,17 +212,13 @@ fn lays_its_own_defaults(files: &[FileCopy]) -> bool {
     })
 }
 
-/// What a desktop session's machine claims.
-pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    let Some(desktop) = &config.desktop else {
-        return Vec::new();
-    };
-    let origin = || Origin::placed("desktop", desktop);
-    let mut out: Vec<Expectation> = pages()
+/// Each page of the manual there, claimed at `origin`: broken by moving it
+/// aside, which is what a missing page is, and what Help then says.
+fn manual_pages(origin: &impl Fn() -> Origin) -> Vec<Expectation> {
+    pages()
         .into_iter()
         .map(|page| {
             let path = format!("{MANUAL}/{page}");
-            // Removed: what a missing page is, and what Help then says.
             let aside = format!("/run/atomos-broken-{}", page.replace('/', "-"));
             Expectation {
                 breaker: Breaker::Commands {
@@ -235,7 +231,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 check: Check::ManualPage { path },
             }
         })
-        .collect();
+        .collect()
+}
+
+/// What a desktop session's machine claims.
+pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let Some(desktop) = &config.desktop else {
+        return Vec::new();
+    };
+    let origin = || Origin::placed("desktop", desktop);
+    let mut out = manual_pages(&origin);
     // The browser's program moved aside: an entry GIO passes over, so that
     // the type opens in nothing.
     out.push(Expectation {

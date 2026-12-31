@@ -41,6 +41,7 @@ use crate::quorum::Kept;
 use crate::systemd;
 use crate::taken::{Hosted, timed};
 
+mod account;
 mod ended;
 mod network;
 
@@ -95,6 +96,12 @@ enum Module {
     /// The peer of `key` taken away from the `WireGuard` device `device`, and
     /// put back as the kernel held it.
     WireguardPeer { device: String, key: String },
+    /// One field of `account`'s entry in the account database changed, and
+    /// its file put back as it was ([`account`]).
+    AccountChanged {
+        account: String,
+        change: account::Change,
+    },
     /// Units stopped and held so, the module's script run once they are
     /// stopped and its script run before they are started again, where it
     /// has one.
@@ -107,6 +114,7 @@ enum Module {
 
 /// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>`,
 /// `<id>\twireguard-peer-removed\t<device>\t<key>`,
+/// `<id>\taccount-changed\t<account>\t<field>\t<value>`,
 /// `<id>\tstopped\t<units>\t<breaks>\t<mends>` -- `stopped-alone` where
 /// the units that require them are left running, `stopped-by-script`
 /// where the script that breaks stops them; the units a space apart, at
@@ -140,6 +148,15 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
                         let module = Module::WireguardPeer {
                             device: device.clone(),
                             key: key.clone(),
+                        };
+                        (module, takes)
+                    } else if kind == "account-changed" {
+                        let [name, field, value, takes @ ..] = fields else {
+                            return None;
+                        };
+                        let module = Module::AccountChanged {
+                            account: name.clone(),
+                            change: account::Change::read(field, value)?,
                         };
                         (module, takes)
                     } else if kind == "commands" {
@@ -233,6 +250,8 @@ enum Undo {
     Ended(ended::Ended),
     /// What a `WireGuard` device was taken, put back as the kernel held it.
     Wireguard(crate::wireguard::Taken),
+    /// A file of the account database, written back as it was.
+    Account(account::Kept),
 }
 
 impl Undo {
@@ -303,6 +322,7 @@ impl Undo {
             }),
             Self::Run(script) => run(&script),
             Self::Wireguard(taken) => taken.put_back(),
+            Self::Account(kept) => kept.restored(),
             Self::Release { held, mends } => {
                 let mended = mends.as_deref().map_or(Ok(()), run);
                 let released = held.released(units);
@@ -820,7 +840,7 @@ impl<'a> OneByOne<'a> {
             Some(Declared::Unbreakable(why)) => return Err(why.clone()),
             Some(Declared::Module { module, voter }) => taken(*voter, self.kept)
                 .and_then(|()| systemd::forget(self.machine))
-                .and_then(|()| by_its_module(module, self.machine.units))
+                .and_then(|()| by_its_module(module, Path::new(account::ETC), self.machine.units))
                 .map_err(|why| format!("it could not be broken: {why}"))?,
             Some(Declared::Refusing { breaks, mends, .. }) => systemd::forget(self.machine)
                 .and_then(|()| scripted(breaks, mends.clone()))
@@ -857,14 +877,19 @@ impl<'a> OneByOne<'a> {
     }
 }
 
-/// Break a claim as its module says, `module`: its scripts, or its units
-/// held stopped by `units` and its scripts -- what mends it, or why not.
-fn by_its_module(module: &Module, units: held::Units<'_>) -> Result<Undo, String> {
+/// Break a claim as its module says, `module`: its scripts, an account's
+/// entry in the account database beneath `etc`, or its units held stopped
+/// by `units` and its scripts -- what mends it, or why not.
+fn by_its_module(module: &Module, etc: &Path, units: held::Units<'_>) -> Result<Undo, String> {
     match module {
         Module::Commands { breaks, mends } => scripted(breaks, mends.clone()),
         Module::WireguardPeer { device, key } => {
             crate::wireguard::peer_removed(device, key).map(Undo::Wireguard)
         }
+        Module::AccountChanged {
+            account: name,
+            change,
+        } => account::changed(etc, name, change).map(Undo::Account),
         Module::Stopped {
             stopped,
             breaks,
@@ -963,7 +988,7 @@ fn broken(
         Some(Declared::Module { module, voter }) => {
             match taken(*voter, kept)
                 .and_then(|()| systemd::forget(machine))
-                .and_then(|()| by_its_module(module, machine.units))
+                .and_then(|()| by_its_module(module, Path::new(account::ETC), machine.units))
             {
                 Ok(undo) => undo,
                 Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),

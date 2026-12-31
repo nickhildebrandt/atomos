@@ -34,10 +34,16 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use crate::facts::DISCONNECTED;
 use crate::{
-    AddressFamily, Capability, Device, Exception, Kind, Mounting, Preserved, ProgramManifest, Root,
-    Slice, User,
+    AddressFamily, Capability, Device, Exception, Kind, Mounting, Pids, Preserved, ProgramManifest,
+    Root, Slice, User,
 };
+
+/// The files of a process's user namespace that hold its maps
+/// (`user_namespaces(7)`): what a program of [`Pids::MapsCallers`] writes,
+/// beneath `/proc/<pid>`.
+pub const MAPS: [&str; 3] = ["uid_map", "gid_map", "setgroups"];
 
 /// The policy ABI every profile is written against: what `AppArmor` 4.0 and
 /// later mediate, which the parser holds a profile to whatever kernel it
@@ -195,6 +201,16 @@ pub enum Rule {
     /// asks as a trace's read (`ptrace (read)`, `ptrace(2)`'s
     /// `PTRACE_MODE_READ`).
     TraceRead,
+    /// Opening a process's user namespace (`/proc/<pid>/ns/user`): a file
+    /// of the namespace file system, which no mount holds, so that
+    /// `AppArmor` names it by no path (a disconnected one) unless the
+    /// profile attaches it -- beneath [`DISCONNECTED`], a place of no file
+    /// no other rule grants (`attach_disconnected.path=`, `AppArmor` 4,
+    /// `apparmor.d(5)`), which a profile with this rule carries --, where
+    /// it is read at that place alone: named as the place with a slash
+    /// after it, the namespace file system's file having no name of its
+    /// own there (read on the QEMU machine).
+    UserNamespaces,
     /// Being read so by another process, whose own profile decides whether
     /// it may (`ptrace (readby)`).
     ReadBy,
@@ -483,9 +499,16 @@ impl Profile {
     /// its reason. The same profile makes the same bytes (§13).
     #[must_use]
     pub fn text(&self) -> String {
+        // A namespace's file is named only where the profile attaches
+        // what no mount holds ([`Rule::UserNamespaces`]).
+        let flags = if self.rules().any(|rule| *rule == Rule::UserNamespaces) {
+            format!(" flags=(attach_disconnected, attach_disconnected.path={DISCONNECTED})")
+        } else {
+            String::new()
+        };
         let mut out = format!(
             "# The profile of the {name} service, named as its unit is.\nabi <{ABI}>,\n\n\
-             profile \"{name}\" {{\n",
+             profile \"{name}\"{flags} {{\n",
             name = self.name
         );
         for grant in &self.grants {
@@ -520,6 +543,7 @@ fn line(rule: &Rule, name: &str) -> String {
         Rule::Mount { fstype, at } => format!("mount fstype={fstype} -> {at},"),
         Rule::Umount { at } => format!("umount {at},"),
         Rule::TraceRead => "ptrace (read),".to_owned(),
+        Rule::UserNamespaces => format!("{DISCONNECTED}/ r,"),
         Rule::ReadBy => "ptrace (readby),".to_owned(),
         Rule::SignalFromItsManager => "signal (receive) peer=unconfined,".to_owned(),
         Rule::SignalWithin => format!("signal (send, receive) peer=\"{name}\","),
@@ -956,7 +980,9 @@ impl Compiler<'_> {
     /// its unit shows it others' ([`crate::Walls`], `ProtectProc=` left out)
     /// -- the keyring, the password agent, a service that reads its
     /// callers, the grant of realtime scheduling --, theirs, which the
-    /// kernel asks as a trace's read of them.
+    /// kernel asks as a trace's read of them; and for one that writes its
+    /// callers' maps as its caller ([`Pids::MapsCallers`]), their processes
+    /// where its ids then own them, and those maps.
     fn processes(&self) -> Grant {
         if self.program.walls().shows_other_processes() {
             Grant {
@@ -976,6 +1002,49 @@ impl Compiler<'_> {
                     },
                     Rule::TraceRead,
                 ],
+            }
+        } else if self.program.pids == Pids::MapsCallers {
+            let mut rules = vec![
+                // The caller's process's directory itself, which it opens
+                // to read beneath it (`**` names what is beneath alone).
+                Rule::File {
+                    owner: true,
+                    path: "/proc/[0-9]*/".to_owned(),
+                    access: Access::Read,
+                },
+                Rule::File {
+                    owner: true,
+                    path: "/proc/[0-9]*/**".to_owned(),
+                    access: Access::Read,
+                },
+            ];
+            rules.extend(MAPS.iter().map(|map| Rule::File {
+                owner: true,
+                path: format!("/proc/[0-9]*/{map}"),
+                access: Access::WriteOnly,
+            }));
+            rules.push(Rule::TraceRead);
+            rules.push(Rule::UserNamespaces);
+            // A trace's read of a process in a user namespace of its
+            // caller's -- its directory under `ProtectProc=invisible`, its
+            // namespace -- asks `CAP_SYS_PTRACE` in that namespace, which
+            // the kernel grants the namespace's owner in its parent alone
+            // (user_namespaces(7)): never in the machine's first, which
+            // the unit's bounding set leaves it none of, and only once the
+            // instance took its caller's ids. `AppArmor` asks its own
+            // profile for every capability, in any namespace.
+            rules.push(Rule::Capability("sys_ptrace".to_owned()));
+            // The write of a namespace's map and of its `setgroups` asks
+            // `CAP_SYS_ADMIN` in that namespace (user_namespaces(7)), which
+            // the kernel grants its owner in the parent alone, as above:
+            // never in the machine's first, whose bounding set holds none.
+            rules.push(Rule::Capability("sys_admin".to_owned()));
+            Grant {
+                because: "Its callers' processes under /proc, as its caller once it took their \
+                          ids, and the maps of their user namespaces it writes \
+                          (ProtectProc=invisible, ProcSubset=pid)."
+                    .to_owned(),
+                rules,
             }
         } else {
             Grant {

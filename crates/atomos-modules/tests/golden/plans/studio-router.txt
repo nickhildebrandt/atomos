@@ -25,6 +25,7 @@ hostname	Set hostname: router
 ingress	Compile the XDP ingress program and attach it: 1:staff/10=early,dhcp,storm@192.168.10.0 2:servers/20=early,storm 3:guests/30=early,dhcp,storm@192.168.30.0
 journal	Configure the journal: on the pool state, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+users	Lay the map service of the persons' user namespaces and newuidmap's and newgidmap's clients
 dyndns	Keep studio.example.com pointing at this machine by dyndns2
 identity	Write OS identification: router
 networks	Configure DHCP and DNS for network staff

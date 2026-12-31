@@ -493,6 +493,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
         }
         if let Some(package) = &service.package {
             super::packages::package_name(path, package, "services.package")?;
+            super::packages::no_set_id_mapper(path, package, "services.package")?;
         }
         no_postgresql_server(path, service)?;
         speaks(path, service)?;

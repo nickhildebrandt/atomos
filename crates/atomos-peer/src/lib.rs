@@ -102,6 +102,7 @@ pub mod unit;
 use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
+use atomos_syscall::process::{Gid, Uid};
 use atomos_syscall_process::Errno;
 
 /// Where a service reads who asks.
@@ -180,6 +181,11 @@ pub enum Rule<'a> {
     /// Every user the kernel names: a service that keeps what it is asked
     /// per user, so that no person reaches another's.
     AnyUser,
+    /// Every user the kernel names but root: a service whose work root
+    /// does without, and which must never act for root -- the map service
+    /// of a person's user namespaces (decision 0325 point 7), whose maps
+    /// root writes itself.
+    AnyUserButRoot,
     /// The user of this ID: root, or an account of the image's.
     User(u32),
     /// A process of this unit of its person's own service manager, the
@@ -212,7 +218,10 @@ impl Rule<'_> {
     /// user.
     #[must_use]
     pub fn reads_the_process(&self) -> bool {
-        !matches!(self, Self::AnyUser | Self::User(_) | Self::ActiveLocalUser)
+        !matches!(
+            self,
+            Self::AnyUser | Self::AnyUserButRoot | Self::User(_) | Self::ActiveLocalUser
+        )
     }
 }
 
@@ -383,7 +392,7 @@ impl<'a> PersonService<'a> {
     /// admits whose user is not the person.
     pub fn admitted(&self, caller: &Caller, roots: &Roots) -> Result<Admitted, Refusal> {
         let (rule, pid) = admitted(
-            caller.user.uid,
+            caller.user.uid(),
             || caller.pidfd(),
             roots,
             self.rules,
@@ -441,11 +450,15 @@ pub fn group_of(uid: u32, unit: &UserUnit<'_>) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct User {
     /// The user's ID.
-    uid: u32,
+    uid: Uid,
+    /// The ID of the group it ran as, its effective group, named in the
+    /// same answer of the kernel's.
+    gid: Gid,
 }
 
 impl User {
-    /// The user at the other end of `stream`, named by the kernel.
+    /// The user at the other end of `stream`, and the group it ran as,
+    /// named by the kernel in one answer.
     ///
     /// # Errors
     ///
@@ -454,14 +467,30 @@ impl User {
     pub fn of(stream: &impl AsFd) -> Result<Self, Refusal> {
         let credentials = atomos_syscall::net::sockopt::socket_peercred(stream).map_err(untold)?;
         Ok(Self {
-            uid: credentials.uid.as_raw(),
+            uid: credentials.uid,
+            gid: credentials.gid,
         })
     }
 
     /// The user's ID.
     #[must_use]
     pub fn uid(self) -> u32 {
-        self.uid
+        self.uid.as_raw()
+    }
+
+    /// The ID of the group the process ran as when it connected.
+    #[must_use]
+    pub fn gid(self) -> u32 {
+        self.gid.as_raw()
+    }
+
+    /// The user and the group as the kernel's own IDs, which no number
+    /// makes: for a service that takes them as its own
+    /// (`setresuid(2)`, `setresgid(2)`) -- the map service of a person's
+    /// user namespaces.
+    #[must_use]
+    pub fn ids(self) -> (Uid, Gid) {
+        (self.uid, self.gid)
     }
 }
 
@@ -536,7 +565,7 @@ impl Caller {
         self,
         judgment: impl FnOnce(u32, u32) -> Result<T, Refusal>,
     ) -> Result<Judged<T>, Refusal> {
-        let uid = self.user.uid;
+        let uid = self.user.uid();
         let (pid, verdict) = alive(&self.pidfd()?, |pid| judgment(uid, pid))?;
         Ok(Judged {
             user: self.user,
@@ -566,7 +595,7 @@ impl Caller {
     /// cannot be read or does not read; [`Refusal::Unadmitted`] for a
     /// caller no rule admits.
     pub fn admitted(&self, roots: &Roots, rules: &[Rule<'_>]) -> Result<Admitted, Refusal> {
-        let (rule, pid) = admitted(self.user.uid, || self.pidfd(), roots, rules, None)?;
+        let (rule, pid) = admitted(self.user.uid(), || self.pidfd(), roots, rules, None)?;
         Ok(Admitted {
             user: self.user,
             pid,
@@ -1319,10 +1348,16 @@ mod tests {
             (Errno::NODATA, false),
         ] {
             let caller = Caller {
-                user: User { uid: 1000 },
+                user: User {
+                    uid: atomos_syscall::process::getuid(),
+                    gid: atomos_syscall::process::getegid(),
+                },
                 process: Err(errno),
             };
-            assert_eq!(caller.user().uid(), 1000);
+            assert_eq!(
+                caller.user().uid(),
+                atomos_syscall::process::getuid().as_raw()
+            );
             let refusal = caller.pidfd().map(drop).expect_err("no process");
             assert_eq!(matches!(refusal, Refusal::Gone), gone, "{errno:?}");
             assert_eq!(matches!(refusal, Refusal::Untold(_)), !gone, "{errno:?}");
@@ -1502,6 +1537,33 @@ mod tests {
             .join(super::unit::session_group(uid, SCREEN).trim_start_matches('/'));
         std::fs::create_dir_all(&group).expect("a group");
         std::fs::write(group.join("cgroup.procs"), procs).expect("its processes");
+    }
+
+    /// Verifies: REQ-ENV-40. Technique: equivalence partitioning -- a socket
+    /// and a descriptor that is none. Oracle: the test's own user and group
+    /// (`getuid(2)`, `getegid(2)`), which the kernel names at the other end
+    /// of a pair of this process's sockets.
+    ///
+    /// The kernel names the user and the group at the other end in one
+    /// answer, the caller's as the user's; a descriptor that is no socket
+    /// is untold.
+    #[test]
+    fn the_user_and_its_group_are_named_by_the_kernel_and_a_file_is_untold() {
+        let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let user = User::of(&near).unwrap_or_else(|refusal| panic!("{}", said(&refusal)));
+        assert_eq!(user.uid(), atomos_syscall::process::getuid().as_raw());
+        assert_eq!(user.gid(), atomos_syscall::process::getegid().as_raw());
+        assert_eq!(
+            user.ids(),
+            (
+                atomos_syscall::process::getuid(),
+                atomos_syscall::process::getegid()
+            )
+        );
+        let caller = Caller::of(&near).unwrap_or_else(|refusal| panic!("{}", said(&refusal)));
+        assert_eq!(caller.user(), user);
+        let file = tempfile::tempfile().expect("a file");
+        assert!(matches!(User::of(&file), Err(Refusal::Untold(_))));
     }
 
     /// Requirement: the login daemon answers the login screen by its unit

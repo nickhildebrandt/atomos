@@ -111,12 +111,12 @@ fn an_account_s_written_id_is_claimed_its_id_on_the_machine() {
             (claim.origin.field.as_str(), claim.origin.line, claim.level),
             ("users.uid", Some(line), Level::Two)
         );
-        let atomos_config::expectations::Breaker::Commands { breaks, .. } = &claim.breaker else {
-            panic!("{:?}", claim.breaker);
-        };
-        assert!(
-            breaks.contains(&format!("$1 == \"{name}\" {{ $3 = \"{other}\" }}")),
-            "{breaks}"
+        assert_eq!(
+            claim.breaker,
+            atomos_config::expectations::Breaker::AccountChanged {
+                account: name.to_owned(),
+                change: atomos_config::expectations::AccountChange::Uid(other),
+            }
         );
     }
 }

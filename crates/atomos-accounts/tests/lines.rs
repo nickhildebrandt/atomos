@@ -4,7 +4,7 @@
 //! from fields that hold no colon and no line break is read back to them,
 //! and a line of any other number of fields is refused with its count.
 
-use atomos_accounts::{Database, Identity, group, passwd};
+use atomos_accounts::{Database, Identity, group, passwd, shadow};
 use proptest::prelude::*;
 
 /// A field as the formats allow one: any text without a colon or a line
@@ -56,8 +56,35 @@ proptest! {
         prop_assert_eq!(Database::Group.read(&line), Ok(Identity { name: &name, id: gid }));
     }
 
+    /// Verifies: REQ-SEC-3. Technique: property. Oracle: relation.
+    ///
+    /// A shadow(5) entry written from any fields that hold no colon and no
+    /// line break reads back to them, and is written as the line again.
     #[test]
-    fn a_line_of_another_number_of_fields_is_refused_by_both(
+    fn a_shadow_entry_written_from_fields_reads_back_to_them(
+        name in field(),
+        password in field(),
+        days in proptest::collection::vec("[0-9]{0,6}", 6),
+        reserved in field(),
+    ) {
+        let entry = shadow::Entry {
+            name: &name,
+            password: &password,
+            last_change: &days[0],
+            minimum: &days[1],
+            maximum: &days[2],
+            warning: &days[3],
+            inactivity: &days[4],
+            expiration: &days[5],
+            reserved: &reserved,
+        };
+        let line = entry.to_string();
+        prop_assert_eq!(line.split(':').count(), 9);
+        prop_assert_eq!(shadow::read(&line), Ok(entry));
+    }
+
+    #[test]
+    fn a_line_of_another_number_of_fields_is_refused_by_each(
         fields in proptest::collection::vec("[0-9]{1,3}", 1..12),
     ) {
         let line = fields.join(":");
@@ -67,6 +94,9 @@ proptest! {
         }
         if count != 4 {
             prop_assert_eq!(group::read(&line), Err(group::Error::Fields(count)));
+        }
+        if count != 9 {
+            prop_assert_eq!(shadow::read(&line), Err(shadow::Error::Fields(count)));
         }
     }
 }

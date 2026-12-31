@@ -273,13 +273,26 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// which atomos-modules' tests hold to this list on every example. No row
 /// of [`UNPROFILED`] names one: its processes are profiled, and
 /// `hardening:apparmor/every_process_profiled` finds them enforced.
+///
+/// And the map service of a person's user namespaces (decision 0325 point
+/// 7), by its program's name: its instances run from a template
+/// (`atomos-idmap@.service`), one for each connection, none at boot, so it
+/// is among no running daemon's claims ([`enforced_on`]); its profile's
+/// loader runs before its first instance, and the map service's QEMU test
+/// reads each instance's label, enforced.
 pub const ENFORCED: &[&str] = &[
     crate::schema::storage::ARC_UNIT,
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
+    IDMAP_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
 ];
+
+/// The map service's unit by its program's name, as [`ENFORCED`] names an
+/// enforced unit: `<name>.service`, its template's instances confined under
+/// the profile of that name.
+pub(super) const IDMAP_UNIT: &str = "atomos-idmap.service";
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
@@ -301,10 +314,16 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
 /// confines every container under its own profile only where the parser is
 /// on the node, and starts no pod that asks for `RuntimeDefault` where it
 /// is not (measurement 0400; the coordinator, 2026-12-30: no two members
-/// differ in it, and REQ-SEC-150 wants the pods confined).
+/// differ in it, and REQ-SEC-150 wants the pods confined). And for the map
+/// service's profile (`atomos-idmap.service`), whose instances run on a
+/// person's call alone, so that no running daemon's claims name it,
+/// wherever a person has subordinate ids ([`crate::accounts::subordinates`])
+/// and the service is laid.
 #[must_use]
 pub fn parser_on(config: &Config) -> bool {
-    config.cluster.is_some() || !enforced_on(config).is_empty()
+    config.cluster.is_some()
+        || !enforced_on(config).is_empty()
+        || !crate::accounts::subordinates(&config.users).is_empty()
 }
 
 /// The units of [`ENFORCED`] among `daemons`.

@@ -983,6 +983,10 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
     ),
     ("account", "a base module: what it writes is its caller's"),
     (
+        "idmap",
+        "a base module: what it writes is its caller's, the users module's step it plans",
+    ),
+    (
         "signer",
         "a base module: what it writes is its caller's, the admissions a module asking the signer names",
     ),
@@ -1111,8 +1115,9 @@ fn no_example_s_unit_names_atomos_s_esp_directory_otherwise() {
 /// own list (`atomos_config::expectations::enforced_on`).
 ///
 /// The units an example's image writes with `AppArmorProfile=` are exactly
-/// those the claims ask enforced on that machine -- the manifests'
-/// `Enforcement` and the claims' list are one fact -- each named by its own
+/// those the claims ask enforced on that machine, and the map service's
+/// template where a person is -- the manifests' `Enforcement` and the
+/// claims' list are one fact -- each named by its own
 /// profile, requiring and ordered after the one loader of it, whose unit
 /// runs the parser on that profile alone; and the image installs
 /// `AppArmor`'s parser where one is or the machine is a cluster's member,
@@ -1150,9 +1155,12 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
             if profiles.is_empty() {
                 continue;
             }
-            let profile = unit.trim_end_matches(".service");
+            // A template's instances run under its profile by the
+            // program's name, as the claims name its unit.
+            let profile = unit.trim_end_matches(".service").trim_end_matches('@');
+            let named = format!("{profile}.service");
             assert_eq!(profiles, [profile], "{example}: {unit}");
-            let loader = atomos_config::expectations::profile_loader_unit(unit);
+            let loader = atomos_config::expectations::profile_loader_unit(&named);
             for directive in ["Requires", "After"] {
                 assert!(
                     text.lines()
@@ -1169,10 +1177,15 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
                     )),
                 "{example}: {loading}"
             );
-            attached.push(unit.to_owned());
+            attached.push(named);
         }
         attached.sort();
         let mut claimed = atomos_config::expectations::enforced_on(&built.config);
+        // And the map service's, whose instances run on a person's call
+        // alone: no running daemon's claim, its profile loaded all the same.
+        if atomos_modules::idmap::carried(&built.config) {
+            claimed.push(format!("{}.service", atomos_modules::idmap::NAME));
+        }
         claimed.sort();
         assert_eq!(attached, claimed, "{example}");
         assert_eq!(

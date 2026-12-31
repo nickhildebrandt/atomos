@@ -52,6 +52,7 @@ pub mod greeter;
 pub mod gstreamer;
 pub mod hardware_harness;
 pub mod hotplug;
+pub mod idmap;
 pub mod ingress;
 pub mod init;
 pub mod instance_listener;
@@ -60,6 +61,7 @@ pub mod journal;
 pub mod keyring;
 pub mod location;
 pub mod login;
+pub mod map_clients;
 pub mod microphones;
 pub mod network_manager;
 pub mod node;
@@ -253,6 +255,11 @@ pub static PROGRAMS: &[Program] = &[
         said_on: SaidOn::Machine,
     },
     Program {
+        name: "atomos-idmap",
+        messages: idmap::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
         name: "atomos-ingress",
         messages: ingress::MESSAGES,
         said_on: SaidOn::Machine,
@@ -290,6 +297,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-network-manager",
         messages: network_manager::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-newgidmap and atomos-newuidmap",
+        messages: map_clients::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

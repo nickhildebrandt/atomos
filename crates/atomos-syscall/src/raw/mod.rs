@@ -229,6 +229,7 @@ pub(crate) mod fs;
 pub(crate) mod io;
 pub(crate) mod landlock;
 pub(crate) mod mount;
+pub(crate) mod namespace;
 pub(crate) mod net;
 pub(crate) mod ppp;
 pub(crate) mod process;

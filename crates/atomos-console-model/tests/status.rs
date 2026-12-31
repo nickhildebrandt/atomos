@@ -53,24 +53,24 @@ fn a_process_is_read_from_what_the_kernel_says() {
 /// the one reader's own cause (`atomos_peer::status::Error`).
 #[test]
 fn a_status_that_names_no_user_is_unreadable() {
-    use atomos_peer::status::Error;
+    use atomos_peer::status::{Error, Line};
     assert_eq!(
         Process::read(b"Name:\tbash\n", b"bash\0"),
-        Err(Unreadable::NoUser(Error::Missing))
+        Err(Unreadable::NoUser(Error::Missing(Line::Uid)))
     );
     assert_eq!(
         Process::read(b"Uid:\t1000\t1000\n", b"bash\0"),
-        Err(Unreadable::NoUser(Error::Malformed))
+        Err(Unreadable::NoUser(Error::Malformed(Line::Uid)))
     );
     assert_eq!(
         Process::read(b"Uid:\ta\tb\tc\td\n", b"bash\0"),
-        Err(Unreadable::NoUser(Error::Malformed))
+        Err(Unreadable::NoUser(Error::Malformed(Line::Uid)))
     );
     assert_eq!(
         Process::read(&vec![b' '; MAX_STATUS + 1], b""),
         Err(Unreadable::TooLong)
     );
-    let missing = Unreadable::NoUser(Error::Missing);
+    let missing = Unreadable::NoUser(Error::Missing(Line::Uid));
     assert_eq!(missing.to_string(), "the process's status names no user");
     assert_eq!(
         std::error::Error::source(&missing).map(ToString::to_string),

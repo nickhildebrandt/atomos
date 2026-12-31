@@ -12,10 +12,10 @@
 //! ([`limit`]), its mask of permissions, its terminal, the locks it holds
 //! on files ([`locked`]), what the kernel says under `/proc`
 //! of a process group's processes and their threads ([`proc_pid`]) and of
-//! the time a process spent ([`processor_time`]), the
-//! namespaces its thread leaves ([`thread`]), a network card's index and
-//! flags, read and set by its name ([`netdevice`]) -- the loopback of a
-//! network of its own brought up -- and the control groups its processes
+//! the time a process spent ([`processor_time`]), the namespaces its
+//! thread leaves and a user namespace's maps ([`thread`]), a network
+//! card's index and flags, read and set by its name ([`netdevice`]) -- the
+//! loopback of a network of its own brought up -- and the control groups its processes
 //! are measured in ([`control_group`]) (decision 0200); and the one way a
 //! file's content is replaced and a name moved ([`replacement`]), with the
 //! calls it makes in a directory and a file opened beneath one through no
