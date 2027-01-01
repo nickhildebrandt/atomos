@@ -453,19 +453,21 @@ fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_
 /// heals one failure an hour, so that none is healed while the claim
 /// runs. Two persons sign in. The first's password is changed elsewhere:
 /// the password PAM took and her guesses at the one before are each
-/// counted by the TPM until her own wait holds the sixth, five in all, and
-/// she is let in with her store shut, as again at once with the password
-/// PAM took, which is not tried. The second signs in at once, her store
-/// opened, the TPM's count five, below the gate. An older copy of the file
-/// of tries put back, the daemon started again, gives the first person her
-/// own five free tries again and no more; put back again and again, it
-/// brings the TPM's count to the gate and not past it: there every try is
-/// held, the first person's and the second's, and both are let in, told
-/// when their stores open. The machine's power cut, the daemon started
-/// again says the TPM's start after no shutdown as a security event with
-/// the count the TPM keeps, and still tries nothing at or past the gate,
-/// not even the password her record was sealed under; nothing it tries
-/// after the cut is counted.
+/// counted by the TPM until her own wait and her share of its count hold
+/// the sixth, five in all, and she is let in with her store shut, as
+/// again at once with the password PAM took, which is not tried -- and
+/// again with the machine's clock two hours on and the daemon started
+/// again, her wait run out and her share holding her alone. The second
+/// signs in at once, her store opened, the TPM's count five, below the
+/// gate. An older copy of the file of tries put back, the daemon started
+/// again, gives the first person their own share again and no more; put
+/// back again and again, it brings the TPM's count to the gate and not
+/// past it: there every try is held, the first person's and the second's,
+/// and both are let in, told when their stores open. The machine's power
+/// cut, the daemon started again says the TPM's start after no shutdown
+/// as a security event with the count the TPM keeps, and still tries
+/// nothing at or past the gate, not even the password her record was
+/// sealed under; nothing it tries after the cut is counted.
 #[test]
 fn one_person_s_wrong_tries_hold_her_alone_and_an_older_copy_buys_nothing_past_the_gate() {
     // The seated desktop, as `acceptance::desktop` gives its machine.
@@ -569,9 +571,11 @@ fn store_held_in_the_lockout(seated: &Seated) -> u32 {
 
 /// The first person's password changed elsewhere, five rounds: the
 /// password PAM took and four guesses counted by the TPM, the fifth held by
-/// her own wait -- in the first, again at once, and the other person signs
-/// in at once --; after each, the older copy of the file of tries put back
-/// and the daemon started again on it. The TPM counts 25.
+/// her own wait and her share -- in the first, again at once and past her
+/// wait, and the other person signs in at once --; after each, the older
+/// copy of the file of tries put back and the daemon started again on it,
+/// which enters the failures counted since as nobody's, ahead of hers. The
+/// TPM counts 25.
 fn store_tries_put_back_to_25(seated: &Seated) {
     password_set(seated, PERSON, SECOND);
     let mut counted = 0;
@@ -593,16 +597,24 @@ fn store_tries_put_back_to_25(seated: &Seated) {
         for reply in &replies[2..6] {
             assert!(reply.contains(PREVIOUS_WRONG), "{replies:?}");
         }
-        assert!(replies[6].contains(&stays_locked(30)), "{replies:?}");
-        if round == 1 {
-            // Held by her own wait, some 30 s less what the guesses took:
-            // signing in again at once, nothing is tried, and she is let in.
-            let replies = store_login(seated, &[SECOND]);
-            assert_eq!(replies.len(), 2, "{replies:?}");
-            assert!(replies[1].contains(&stays_locked(30)), "{replies:?}");
-        }
+        // Held by her own wait and her share of the TPM's count, which the
+        // TPM forgives one an hour as it runs, the oldest first: told an
+        // hour for each failure until her oldest -- after the first round,
+        // the rounds' before hers, which the older copy put back makes
+        // nobody's, the oldest.
+        let share = 3600 * (u64::from(counted) + 1);
+        assert!(replies[6].contains(&stays_locked(share)), "{replies:?}");
         let said = store_said(seated, &waits, &LOGIN_OFFLINE_TRY_WAITS);
-        assert!(said.contains("s for its own wrong tries"), "{said}");
+        assert!(
+            said.contains(&format!(
+                "waits {share} s for its own wrong tries, 5 of them in the TPM's count and not \
+                 yet healed, its share"
+            )),
+            "{said}"
+        );
+        if round == 1 {
+            store_share_holds_past_her_wait(seated);
+        }
         counted += 5;
         assert_eq!(store_failures(seated), counted, "her own five alone");
         if round == 1 {
@@ -622,6 +634,38 @@ fn store_tries_put_back_to_25(seated: &Seated) {
             "cp -p {OLDER} {OFFLINE} && systemctl restart {LOGIN_UNIT}"
         ));
     }
+}
+
+/// Her share holds her whatever the wall clock says: signing in again at
+/// once, nothing is tried, and she is let in, told an hour; the machine's
+/// clock then set two hours on -- her wait long run out, as after a night
+/// with the machine off -- and the daemon started again, the password PAM
+/// took is held all the same, by her share alone, as the TPM has forgiven
+/// nothing, and she is told when her store opens; the TPM counts nothing
+/// more. The clock is set back after.
+fn store_share_holds_past_her_wait(seated: &Seated) {
+    let replies = store_login(seated, &[SECOND]);
+    assert_eq!(replies.len(), 2, "{replies:?}");
+    assert!(replies[1].contains(&stays_locked(3600)), "{replies:?}");
+    seated.as_root(&format!(
+        "date -s @$(( $(date +%s) + 7200 )) && systemctl restart {LOGIN_UNIT}"
+    ));
+    // Started again, the daemon no longer knows her password was changed:
+    // the password PAM took is the try, held before the TPM sees it.
+    let later = store_cursor(seated);
+    let replies = store_login(seated, &[SECOND]);
+    assert_eq!(replies.len(), 2, "{replies:?}");
+    assert!(replies[1].contains(&opens_later(3600)), "{replies:?}");
+    let said = store_said(seated, &later, &LOGIN_OFFLINE_TRY_WAITS);
+    assert!(
+        said.contains(
+            "the password the sign-in took of ada is not tried at the TPM now: the account waits \
+             3600 s for its own wrong tries, 5 of them"
+        ),
+        "{said}"
+    );
+    assert_eq!(store_failures(seated), 5, "nothing tried past her share");
+    seated.as_root("date -s @$(( $(date +%s) - 7200 ))");
 }
 
 /// The machine's power cut, the claim readied again -- her password the

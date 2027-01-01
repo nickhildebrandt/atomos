@@ -152,10 +152,13 @@ fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
     Ok(listener)
 }
 
-/// The throttle kept in `path`, as of now: where its file could not be
-/// read, said -- every account waits an hour.
-fn opened(path: &std::path::Path) -> Throttle {
-    let (throttle, unread) = Throttle::open(path, now());
+/// What was kept in `path`, `opened` as of now: where its file could not
+/// be read, said -- every account waits an hour.
+fn opened<T>(
+    path: &std::path::Path,
+    opened: fn(&std::path::Path, u64) -> (T, Option<Unread>),
+) -> T {
+    let (kept, unread) = opened(path, now());
     match unread {
         None => {}
         Some(Unread::Rewritten) => say(
@@ -173,7 +176,7 @@ fn opened(path: &std::path::Path) -> Throttle {
             ),
         ),
     }
-    throttle
+    kept
 }
 
 /// The daemon, served on `socket` until SIGTERM or SIGINT, the failed
@@ -189,8 +192,8 @@ fn daemon(
     process::block_signals(&ending).map_err(Error::Signals)?;
     let list = Blocklist::common().map_err(Error::List)?;
     let listener = bound(socket)?;
-    let throttle = opened(attempts);
-    let offline = Offline::new(opened(offline));
+    let throttle = opened(attempts, Throttle::open);
+    let offline = opened(offline, Offline::open);
     let hush = server::Hush::default();
     let daemon = Arc::new(Daemon {
         passwd: PathBuf::from(PASSWD),

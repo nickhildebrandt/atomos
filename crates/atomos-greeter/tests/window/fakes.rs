@@ -649,7 +649,7 @@ impl Daemon {
             clock: || NOW,
             store_keys: Keys::new(
                 root.join("persons"),
-                Offline::new(Throttle::open(&root.join(OFFLINE), NOW).0),
+                Offline::open(&root.join(OFFLINE), NOW).0,
                 Box::new(Sealer::default()),
             ),
             stores: Box::new(Stores),

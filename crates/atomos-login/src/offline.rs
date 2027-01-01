@@ -4,8 +4,8 @@
 //! protection (REQ-VAULT-356; D-20261230-0240-6 and D-20261230-0939 as
 //! amended 2026-12-30 and 2026-12-31): every opening of a person's record
 //! with a password -- the one PAM took, and a password before, which
-//! nothing online vetted --, each weighed twice before the TPM sees it, and
-//! both under one lock.
+//! nothing online vetted --, each weighed three times before the TPM sees
+//! it, all under one lock.
 //!
 //! **The machine's gate** ([`gate`]): a try goes to the TPM only while its
 //! own count of failures, `TPM_PT_LOCKOUT_COUNTER`, stands below the gate.
@@ -38,29 +38,46 @@
 //! that may have followed a count, and only a day without one forgets the
 //! run.
 //!
-//! **One lock** ([`Offline`]): the person's wait asked, the TPM's figures
-//! read, the try charged, made and settled under one lock of the daemon's,
-//! so that two tries at once never both go at the last place below the
-//! gate.
+//! **One lock** ([`Offline`]): the TPM's figures read and the ledger
+//! forgiven by them, the person's wait and share asked, the try charged,
+//! made and settled under one lock of the daemon's, so that two tries at
+//! once never both go at the last place below the gate, nor read a count
+//! the other's try has not yet settled.
+//!
+//! **Each person's share of the TPM's count** ([`SHARE`]): beside the
+//! line, the same file keeps every failure a person put into the TPM's
+//! count and has not yet seen it forgive (`Throttle::open_with_ledger`),
+//! charged with the try and given back with it; and a person's try is
+//! held while five of theirs stand there unforgiven, whatever their wait
+//! says. A rise of the count the ledger did not charge -- a start after a
+//! power cut, another system's tries -- is entered as nobody's, in its
+//! place among the persons' failures. Only the TPM's own healing forgives:
+//! at each read of its figures, a fall of its count since the last read
+//! forgives so many failures, the oldest first, whoever's they are, a
+//! cut's in its turn; no wall clock, start, success or day forgives one.
 //!
 //! **What it holds, in figures** (decision 0270, its throttle paragraph):
-//! one account's wrong tries, at any pace its wait lets them, while the TPM
-//! runs through the waits and forgives one failure in each of its
-//! intervals (900 s on a machine atomos set), bring the count to ten at
-//! most -- five free and five more within 930 s, after which every wait is
-//! longer than the TPM's interval --, far below the gate: one person's
-//! wrong tries hold that person alone. A start of the machine between the
-//! tries, or the machine off, lets the waits run while the TPM forgives
-//! nothing -- it forgives only while it runs, and begins its interval
-//! again at each start --, and then the account's tries reach the gate
-//! after some 17 hours of them; no wait on the wall clock bounds that
-//! (the report of 38-personwait, for the coordinator).
+//! one person's wrong tries, at any pace, across any starts of the machine
+//! and any time off, bring the TPM's count to five at most above the
+//! cuts' failures it has not yet healed -- far below the gate of 28 --:
+//! one person's wrong tries hold that person alone, whether the TPM runs
+//! through their waits or forgives nothing between them, and the cuts'
+//! failures heal in their turn, never behind a person's. Several persons'
+//! tries bring it to five each; six persons with five each reach the
+//! gate, and there every person waits for the TPM. Across starts this
+//! holds where the file outlives them (`atomos_config::state::ATTEMPTS`,
+//! kept once the daemon runs as a unit of its own, roadmap M22.16): until
+//! then every start begins with no file, as an older copy put back does,
+//! and the ledger holds within one start only. An older copy of the file
+//! put back -- a backup, a rollback -- gives a person their share back,
+//! and nothing past the gate, which reads the TPM's count itself.
 
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_cryptography::tpm::Lockout;
-use atomos_password_policy::throttle::{Place, Throttle, Unkept};
+use atomos_password_policy::throttle::{Place, Throttle, Unkept, Unread};
 
 use crate::store_key::{Error, Sealer};
 
@@ -77,9 +94,19 @@ pub const RESERVE: u32 = 4;
 /// (D-20261230-0939 as amended).
 pub const UNSET_GATE: u32 = 4;
 
-/// The name of the file of the daemon's tries at the TPM, beside the
-/// sign-ins' in the daemon's place of attempts
-/// (`atomos_config::state::ATTEMPTS`).
+/// Each person's share of the TPM's count: the failures of theirs it may
+/// hold unforgiven before their next try is held, five (the coordinator's
+/// ruling of 2026-12-31 on personledger: a fixed five, beside the gate, no
+/// setting). As many as the free tries of a person's wait, so that the
+/// share holds no try the wait lets go free; one person's tries alone
+/// bring the TPM's count no more than five above the cuts' failures it has
+/// not yet healed, across every start of the machine, and five persons'
+/// together stay below the gate of 28 too.
+pub const SHARE: u32 = 5;
+
+/// The name of the file of the daemon's tries at the TPM -- each person's
+/// line and the ledger of their failures --, beside the sign-ins' in the
+/// daemon's place of attempts (`atomos_config::state::ATTEMPTS`).
 pub const OFFLINE: &str = "offline";
 
 /// The count of failures at which the TPM, as `lockout` says it stands,
@@ -113,32 +140,54 @@ pub fn offline_wait(lockout: &Lockout) -> Option<Duration> {
     })
 }
 
+/// How long until the TPM, as its protection stands in `lockout`, has
+/// forgiven one of the failures a person's share holds, the oldest of them
+/// the `after`th on the ledger: an interval for each failure forgiven until
+/// then -- a cut's, nobody's, among them --, while the TPM runs and no
+/// failure begins its interval again.
+#[must_use]
+pub fn share_wait(lockout: &Lockout, after: u32) -> Duration {
+    lockout.interval.saturating_mul(after)
+}
+
+/// Whole seconds of `wait`, a part counted as one.
+fn whole_seconds(wait: Duration) -> u64 {
+    wait.as_secs()
+        .saturating_add(u64::from(wait.subsec_nanos() > 0))
+}
+
 /// Why a try was not made: the person's own wait, the seconds it runs
-/// still, or the machine's gate, the TPM's figures as they were read -- or
-/// both.
+/// still; their share of the TPM's count used up, the seconds until the
+/// TPM has forgiven one of theirs; or the machine's gate, the TPM's
+/// figures as they were read -- or several.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Held {
     /// The seconds the person's own wait runs still, where it runs.
     pub person: Option<u64>,
+    /// The seconds until the TPM, healing as it runs, has forgiven one of
+    /// the person's failures, where [`SHARE`] of them stand unforgiven
+    /// ([`share_wait`]).
+    pub share: Option<u64>,
     /// The TPM's figures, where its count stands at or past the gate.
     pub machine: Option<Lockout>,
 }
 
 impl Held {
-    /// The seconds until the next try may go to the TPM, at the latest: the
-    /// longer of the person's wait and the gate's, whole seconds, a part
-    /// counted as one.
+    /// The seconds until the next try may go to the TPM, at the latest
+    /// while the TPM runs and -- for the share -- no other failure begins
+    /// its interval again: the longest of the person's wait, their share's
+    /// and the gate's, whole seconds, a part counted as one.
     #[must_use]
     pub fn seconds(&self) -> u64 {
         let machine = self
             .machine
             .as_ref()
             .and_then(offline_wait)
-            .map_or(0, |wait| {
-                wait.as_secs()
-                    .saturating_add(u64::from(wait.subsec_nanos() > 0))
-            });
-        self.person.unwrap_or(0).max(machine)
+            .map_or(0, whole_seconds);
+        self.person
+            .unwrap_or(0)
+            .max(self.share.unwrap_or(0))
+            .max(machine)
     }
 }
 
@@ -152,12 +201,12 @@ pub enum Tried<T> {
     Asked(Result<T, atomos_tpm::Error>),
 }
 
-/// The daemon's tries at the TPM: every person's line of them, under the
-/// one lock.
+/// The daemon's tries at the TPM: every person's line of them and the
+/// ledger of their failures, under the one lock.
 #[derive(Debug)]
 pub struct Offline {
-    /// Each person's line, kept in [`OFFLINE`]; its lock the one lock of
-    /// the tries.
+    /// Each person's line and the ledger, kept in [`OFFLINE`]; its lock the
+    /// one lock of the tries.
     lines: Mutex<Throttle>,
     /// The tries given back whose line could not be written, by account,
     /// until the daemon says them ([`Self::unsettled`]).
@@ -165,13 +214,17 @@ pub struct Offline {
 }
 
 impl Offline {
-    /// The tries kept in `lines`, as `Throttle::open` read its file.
+    /// The tries kept in the file at `path`, as of `now`, each person's
+    /// line with the ledger beside them (`Throttle::open_with_ledger`), and
+    /// how the file read where it did not, for the journal.
     #[must_use]
-    pub fn new(lines: Throttle) -> Self {
-        Self {
+    pub fn open(path: &Path, now: u64) -> (Self, Option<Unread>) {
+        let (lines, unread) = Throttle::open_with_ledger(path, now);
+        let offline = Self {
             lines: Mutex::new(lines),
             unsettled: Mutex::new(Vec::new()),
-        }
+        };
+        (offline, unread)
     }
 
     /// The tries given back since this was last asked whose line could not
@@ -204,23 +257,27 @@ impl Offline {
         now: u64,
     ) -> Result<Option<Held>, Error> {
         let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let lockout = sealer.lockout()?;
+        let lockout = read(&mut lines, sealer)?;
         let held = Held {
             person: lines.waits(account, now),
+            share: share_held(&lines, account, &lockout),
             machine: offline_wait(&lockout).is_some().then_some(lockout),
         };
-        Ok((held.person.is_some() || held.machine.is_some()).then_some(held))
+        let any = held.person.is_some() || held.share.is_some() || held.machine.is_some();
+        Ok(any.then_some(held))
     }
 
     /// `opening` -- one opening of a record of `account`'s with a password
-    /// -- made at `now`, the TPM `sealer`, where neither the person's wait
-    /// nor the machine's gate holds it: charged to the person's line before
-    /// it is made, given back whole where the TPM's answer says it counted
-    /// nothing -- it opened the record, or did not do the command: in its
-    /// lockout, busy, the object another TPM's, or no TPM reached --, and
-    /// kept otherwise. The person's wait asked, the figures read, the try
-    /// charged, made and settled under the one lock -- the derivation of
-    /// the password's authorization among it, so that two persons' tries at
+    /// -- made at `now`, the TPM `sealer`, where neither the person's wait,
+    /// nor their share of the TPM's count, nor the machine's gate holds it:
+    /// charged to the person's line and the ledger before it is made, given
+    /// back whole where the TPM's answer says it counted nothing -- it
+    /// opened the record, or did not do the command: in its lockout, busy,
+    /// the object another TPM's, or no TPM reached --, and kept otherwise.
+    /// The figures read -- the ledger forgiven by the TPM's healing since
+    /// the last read --, the person's wait and share asked, the try charged,
+    /// made and settled under the one lock -- the derivation of the
+    /// password's authorization among it, so that two persons' tries at
     /// once are made one after the other.
     ///
     /// # Errors
@@ -236,11 +293,13 @@ impl Offline {
         opening: impl FnOnce() -> Result<T, atomos_tpm::Error>,
     ) -> Result<Tried<T>, Error> {
         let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let lockout = sealer.lockout()?;
-        if offline_wait(&lockout).is_some() {
+        let lockout = read(&mut lines, sealer)?;
+        let share = share_held(&lines, account, &lockout);
+        if offline_wait(&lockout).is_some() || share.is_some() {
             return Ok(Tried::Held(Held {
                 person: lines.waits(account, now),
-                machine: Some(lockout),
+                share,
+                machine: offline_wait(&lockout).is_some().then_some(lockout),
             }));
         }
         let before = lines.run(account);
@@ -248,6 +307,7 @@ impl Offline {
         if let Place::Waits(seconds) = lines.begin(account, now).map_err(Error::Uncounted)? {
             return Ok(Tried::Held(Held {
                 person: Some(seconds),
+                share: None,
                 machine: None,
             }));
         }
@@ -271,6 +331,24 @@ impl Offline {
     pub(crate) fn busy(&self) -> bool {
         self.lines.try_lock().is_err()
     }
+}
+
+/// The TPM's figures, read through its one read, and the ledger of `lines`
+/// forgiven by what its count fell since the last.
+fn read(lines: &mut Throttle, sealer: &dyn Sealer) -> Result<Lockout, Error> {
+    let lockout = sealer.lockout()?;
+    lines.counted(lockout.counter);
+    Ok(lockout)
+}
+
+/// The seconds until `account`'s next try may go as far as their share of
+/// the TPM's count, as `lines` and the TPM's figures `lockout` stand:
+/// none where fewer than [`SHARE`] of their failures stand unforgiven.
+fn share_held(lines: &Throttle, account: &str, lockout: &Lockout) -> Option<u64> {
+    let after = lines
+        .forgiven_after(account)
+        .filter(|_| lines.owed(account) >= SHARE)?;
+    Some(whole_seconds(share_wait(lockout, after)))
 }
 
 /// Whether the TPM's answer to a try, `answer`, says it counted nothing:
@@ -297,6 +375,7 @@ fn uncounted<T>(answer: &Result<T, atomos_tpm::Error>) -> bool {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::collections::VecDeque;
     use std::sync::Mutex;
     use std::time::Duration;
 
@@ -305,7 +384,9 @@ mod tests {
     use atomos_secret::{Key, SecretString};
     use proptest::prelude::*;
 
-    use super::{Held, OFFLINE, Offline, RESERVE, Tried, UNSET_GATE, gate, offline_wait};
+    use super::{
+        Held, OFFLINE, Offline, RESERVE, SHARE, Tried, UNSET_GATE, gate, offline_wait, share_wait,
+    };
     use crate::store_key::{Error, Sealer};
 
     /// The second the tests begin at.
@@ -391,40 +472,56 @@ mod tests {
     }
 
     /// Verifies: REQ-VAULT-356. Technique: equivalence. Oracle: the
-    /// longer of the two waits, whole seconds rounded up.
+    /// longest of the three waits, whole seconds rounded up.
     #[test]
-    fn a_held_try_waits_for_the_longer_of_the_person_s_wait_and_the_gate_s() {
+    fn a_held_try_waits_for_the_longest_of_the_person_s_wait_their_share_s_and_the_gate_s() {
         let gate = Some(atomos_s(28));
-        for (person, machine, seconds) in [
-            (Some(30), None, 30),
-            (None, gate, 900),
-            (Some(30), gate, 900),
-            (Some(3600), gate, 3600),
-            (None, None, 0),
+        for (person, share, machine, seconds) in [
+            (Some(30), None, None, 30),
+            (None, Some(900), None, 900),
+            (Some(30), Some(1800), None, 1800),
+            (None, None, gate, 900),
+            (Some(30), None, gate, 900),
+            (Some(3600), None, gate, 3600),
+            (None, Some(2700), gate, 2700),
+            (None, None, None, 0),
         ] {
-            assert_eq!(Held { person, machine }.seconds(), seconds);
+            let held = Held {
+                person,
+                share,
+                machine,
+            };
+            assert_eq!(held.seconds(), seconds, "{held:?}");
         }
         // An interval of no whole second: a quarter of an hour's 600th.
         let mut odd = atomos_s(28);
         odd.interval /= 600;
         let held = Held {
             person: None,
+            share: None,
             machine: Some(odd),
         };
         assert_eq!(held.seconds(), 2);
+        // The share's wait: an interval for each failure forgiven until
+        // one of the person's is, the longest said, never wrapped.
+        let quarter = atomos_s(5).interval;
+        assert_eq!(share_wait(&atomos_s(5), 3), quarter * 3);
+        let longest = tpm(u32::MAX, u32::MAX, u64::MAX, true);
+        assert_eq!(share_wait(&longest, u32::MAX), Duration::MAX);
     }
 
     /// A TPM as the tests stand it in: its figures, every failure counted
     /// and healed as a TPM heals them -- one each interval it runs without
     /// a failure, its interval begun again at each failure and each start
-    /// -- and, as the oracle, every try it is asked counted, and any it is
-    /// asked at or past the daemon's gate.
+    /// -- and, as the oracle, every try it is asked counted, any it is
+    /// asked at or past the daemon's gate, and whose each failure in its
+    /// count is, a cut's or a try's, healed the oldest first.
     struct Model {
         state: Mutex<State>,
     }
 
     /// The model TPM's state.
-    #[derive(Debug, Clone, Copy)]
+    #[derive(Debug, Clone)]
     struct State {
         figures: Lockout,
         /// The second its present interval began.
@@ -435,8 +532,25 @@ mod tests {
         asked: u32,
         /// The tries it was asked at or past the gate.
         past_gate: u32,
-        /// The highest count it reached.
-        highest: u32,
+        /// Each failure in its count, the oldest first: `true` for one it
+        /// counted for a start after a power cut, `false` for a try's.
+        failures: VecDeque<bool>,
+        /// The highest its count stood above the cuts' failures in it: the
+        /// tries' failures it held at most at once.
+        tries_held: u32,
+    }
+
+    impl State {
+        /// A failure counted, a cut's or a try's.
+        fn failed(&mut self, cut: bool) {
+            self.figures.counter += 1;
+            self.failures.push_back(cut);
+            let cuts = self.failures.iter().filter(|cut| **cut).count();
+            let cuts = u32::try_from(cuts).expect("a few");
+            self.tries_held = self
+                .tries_held
+                .max(self.figures.counter.saturating_sub(cuts));
+        }
     }
 
     impl Model {
@@ -448,7 +562,8 @@ mod tests {
                     now: NOW,
                     asked: 0,
                     past_gate: 0,
-                    highest: figures.counter,
+                    failures: VecDeque::new(),
+                    tries_held: 0,
                 }),
             }
         }
@@ -462,6 +577,10 @@ mod tests {
                     .unwrap_or(u32::MAX)
                     .min(state.figures.counter);
                 state.figures.counter -= healed;
+                let forgiven = usize::try_from(healed)
+                    .expect("a few")
+                    .min(state.failures.len());
+                state.failures.drain(..forgiven);
                 state.began += heals * interval;
             }
             state
@@ -481,8 +600,7 @@ mod tests {
             state.began = state.now;
             state.figures.orderly = orderly;
             if !orderly && state.figures.counter < state.figures.max_tries {
-                state.figures.counter += 1;
-                state.highest = state.highest.max(state.figures.counter);
+                state.failed(true);
             }
         }
 
@@ -499,8 +617,7 @@ mod tests {
             if right {
                 return Ok(());
             }
-            state.figures.counter += 1;
-            state.highest = state.highest.max(state.figures.counter);
+            state.failed(false);
             state.began = state.now;
             Err(atomos_cryptography::tpm::Error::Unauthorised("TPM2_Unseal").into())
         }
@@ -567,7 +684,7 @@ mod tests {
 
     /// The daemon's tries kept in `directory`, as a start of it opens them.
     fn lines(directory: &std::path::Path, now: u64) -> Offline {
-        Offline::new(Throttle::open(&directory.join(OFFLINE), now).0)
+        Offline::open(&directory.join(OFFLINE), now).0
     }
 
     /// A try of `account`'s at `model` at `now`, right or not: what came of
@@ -583,13 +700,18 @@ mod tests {
 
     /// Verifies: REQ-VAULT-356. Technique: decision table, state-transition.
     /// Oracle: the coordinator's ruling of 2026-12-30 20:10 ("one child's
-    /// wrong tries hold that child alone") and attack-r46 D1 (a) as ruled.
+    /// wrong tries hold that child alone"), attack-r46 D1 (a) as ruled, and
+    /// the brief of personledger, items 1 to 3 (the coordinator,
+    /// 2026-12-31).
     ///
-    /// One account's wrong tries: five go to the TPM, the sixth is held by
-    /// its own wait, the TPM not asked; another account's try goes on, at
-    /// once. After the wait, the next goes. A right try is given back
-    /// whole, its line as it was, its last second among it; a try the TPM
-    /// refused for another cause too. The machine's gate holds both.
+    /// One account's wrong tries: five go to the TPM, each charged to her
+    /// line and the ledger; the sixth is held by her own wait and her
+    /// share of the TPM's count, the TPM not asked; another account's try
+    /// goes on, at once. After her wait, her share holds her still: the
+    /// TPM has forgiven nothing. Once it has healed one -- the oldest on
+    /// the ledger, hers --, her next try goes. A right try is given back
+    /// whole, her line and the ledger as they were; a try the TPM refused
+    /// for another cause too. The machine's gate holds both.
     #[test]
     fn one_account_s_wrong_tries_hold_that_account_alone() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -599,44 +721,63 @@ mod tests {
             assert_eq!(try_at(&offline, &model, "ada", false), Some(false));
         }
         let kept = std::fs::read_to_string(directory.path().join(OFFLINE)).expect("kept");
-        assert_eq!(kept, format!("ada 5 {NOW}\n"));
+        assert_eq!(kept, format!("ada 5 {NOW}\n= 5 ada ada ada ada ada\n"));
         assert_eq!(try_at(&offline, &model, "ada", true), None, "her own wait");
+        let quarter = atomos_s(0).interval.as_secs();
         assert_eq!(
             offline.held(&model, "ada", NOW).expect("read"),
             Some(Held {
                 person: Some(FIRST_WAIT),
+                share: Some(quarter),
                 machine: None
             })
         );
         assert_eq!(try_at(&offline, &model, "grace", false), Some(false));
         assert_eq!(try_at(&offline, &model, "grace", true), Some(true));
         assert_eq!(offline.held(&model, "grace", NOW).expect("read"), None);
+        // Her wait run out, her share holds her: the TPM forgave nothing.
         model.ran(FIRST_WAIT);
+        assert_eq!(
+            offline.held(&model, "ada", NOW + FIRST_WAIT).expect("read"),
+            Some(Held {
+                person: None,
+                share: Some(quarter),
+                machine: None
+            })
+        );
+        assert_eq!(try_at(&offline, &model, "ada", true), None, "her share");
+        assert_eq!(model.state.lock().expect("not poisoned").asked, 7);
+        // An interval after the last failure, grace's, the TPM forgives one:
+        // the oldest, hers.
+        model.ran(quarter - FIRST_WAIT);
         assert_eq!(try_at(&offline, &model, "ada", true), Some(true));
         // Given back whole: her line as it was, her wait none.
         let kept = std::fs::read_to_string(directory.path().join(OFFLINE)).expect("kept");
-        assert_eq!(kept, format!("grace 1 {NOW}\nada 5 {NOW}\n"));
         assert_eq!(
-            offline.held(&model, "ada", NOW + FIRST_WAIT).expect("read"),
-            None
+            kept,
+            format!("grace 1 {NOW}\nada 5 {NOW}\n= 5 ada ada ada ada grace\n")
         );
+        let later = NOW + quarter;
+        assert_eq!(offline.held(&model, "ada", later).expect("read"), None);
         // A refusal for another cause -- the TPM locked out -- given back.
-        let busy = offline.tried(&model, "grace", NOW + FIRST_WAIT, || {
+        let busy = offline.tried(&model, "grace", later, || {
             Err::<(), _>(atomos_cryptography::tpm::Error::LockedOut("TPM2_Unseal").into())
         });
         assert!(matches!(busy, Ok(Tried::Asked(Err(_)))));
         let kept = std::fs::read_to_string(directory.path().join(OFFLINE)).expect("kept");
-        assert_eq!(kept, format!("ada 5 {NOW}\ngrace 1 {NOW}\n"));
+        assert_eq!(
+            kept,
+            format!("ada 5 {NOW}\ngrace 1 {NOW}\n= 5 ada ada ada ada grace\n")
+        );
         // The machine's gate holds every account.
         model.state.lock().expect("not poisoned").figures.counter = 28;
         let gate = Held {
             person: None,
+            share: None,
             machine: Some(model.lockout().expect("read")),
         };
         assert_eq!(
-            offline
-                .held(&model, "grace", NOW + FIRST_WAIT)
-                .expect("read"),
+            offline.held(&model, "grace", later).expect("read"),
             Some(gate)
         );
         assert_eq!(try_at(&offline, &model, "grace", true), None);
@@ -689,6 +830,7 @@ mod tests {
                 offline.held(&model, account, NOW).expect("read"),
                 Some(Held {
                     person: Some(LONGEST_WAIT),
+                    share: None,
                     machine: None
                 })
             );
@@ -721,6 +863,10 @@ mod tests {
         /// A person's try: their password before, wrong, or the password
         /// the sign-in took, right or changed elsewhere.
         Try { person: usize, right: bool },
+        /// A person's try charged and never answered by the TPM: the
+        /// daemon stopped between the charge and the try, and started again
+        /// -- as an answer kept charged that came before the TPM counted.
+        Stopped { person: usize },
         /// Time runs, the machine on.
         Runs(u64),
         /// The daemon starts again; the TPM runs on.
@@ -728,19 +874,37 @@ mod tests {
         /// The machine stops, is off so long, and starts -- after a
         /// shutdown or a power cut.
         Start { off: u64, orderly: bool },
+        /// A copy of the file of tries taken, as a backup takes one.
+        Copied,
+        /// The copy put back -- a backup restored, a dataset rolled back --
+        /// and the daemon started again on it.
+        PutBack,
     }
 
-    fn event(persons: usize, starts: bool) -> impl Strategy<Value = Event> {
+    /// What befalls a machine of `persons`: their tries, time run, the
+    /// daemon's restarts, the machine's starts, and -- where `copies` -- an
+    /// older copy of the file of tries put back.
+    fn event(persons: usize, copies: bool) -> impl Strategy<Value = Event> {
         let tries =
             (0..persons, any::<bool>()).prop_map(|(person, right)| Event::Try { person, right });
+        let stopped = (0..persons).prop_map(|person| Event::Stopped { person });
         let runs = (0u64..7200).prop_map(Event::Runs);
         let restarts = Just(Event::Restart);
         let started =
             (0u64..100_000, any::<bool>()).prop_map(|(off, orderly)| Event::Start { off, orderly });
-        if starts {
-            prop_oneof![4 => tries, 3 => runs, 1 => restarts, 1 => started].boxed()
+        if copies {
+            let backups = prop_oneof![Just(Event::Copied), Just(Event::PutBack)];
+            prop_oneof![
+                4 => tries,
+                1 => stopped,
+                3 => runs,
+                1 => restarts,
+                2 => started,
+                1 => backups
+            ]
+            .boxed()
         } else {
-            prop_oneof![4 => tries, 3 => runs, 1 => restarts].boxed()
+            prop_oneof![4 => tries, 1 => stopped, 3 => runs, 1 => restarts, 2 => started].boxed()
         }
     }
 
@@ -761,20 +925,22 @@ mod tests {
     /// it that the person's line, as it was kept, held -- by the oracle, a
     /// witness: every failure the TPM was asked into charged to a line of
     /// the same figures in a file of the test's own, which no start of the
-    /// machine or the daemon reopens.
+    /// machine or the daemon reopens, and no copy put back.
     fn lived(figures: Lockout, events: &[Event]) -> (State, u32) {
         let directory = tempfile::tempdir().expect("a directory");
         let model = Model::new(figures);
         let accounts = ["ada", "grace", "linus"];
+        let file = directory.path().join(OFFLINE);
+        let copy = directory.path().join("copy");
         let mut offline = lines(directory.path(), NOW);
         let witnessed = tempfile::tempdir().expect("a directory");
         let mut witness = Throttle::open(&witnessed.path().join(OFFLINE), NOW).0;
         let mut outran = 0;
         for event in events {
+            let now = model.state.lock().expect("not poisoned").now;
             match *event {
                 Event::Try { person, right } => {
                     let account = accounts[person];
-                    let now = model.state.lock().expect("not poisoned").now;
                     let held = witness.waits(account, now).is_some();
                     let answered = try_at(&offline, &model, account, right);
                     if answered.is_some() && held {
@@ -784,14 +950,34 @@ mod tests {
                         witness.begin(account, now).expect("witnessed");
                     }
                 }
-                Event::Runs(seconds) => model.ran(seconds),
-                Event::Restart => {
-                    let now = model.state.lock().expect("not poisoned").now;
+                Event::Stopped { person } => {
+                    let stopped = offline.tried(&model, accounts[person], now, || {
+                        Err::<(), _>(atomos_tpm::Error::NotAPersonsKey(
+                            "the daemon stopped before the TPM".to_owned(),
+                        ))
+                    });
+                    assert!(stopped.is_ok(), "{stopped:?}");
                     offline = lines(directory.path(), now);
                 }
+                Event::Runs(seconds) => model.ran(seconds),
+                Event::Restart => offline = lines(directory.path(), now),
                 Event::Start { off, orderly } => {
                     model.started(off, orderly);
                     let now = model.state.lock().expect("not poisoned").now;
+                    offline = lines(directory.path(), now);
+                }
+                Event::Copied => {
+                    // No file yet: nothing to copy.
+                    if let Err(error) = std::fs::copy(&file, &copy) {
+                        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+                    }
+                }
+                Event::PutBack => {
+                    // No copy yet: the file as it was before any try.
+                    if let Err(error) = std::fs::copy(&copy, &file) {
+                        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+                        drop(std::fs::remove_file(&file));
+                    }
                     offline = lines(directory.path(), now);
                 }
             }
@@ -805,13 +991,16 @@ mod tests {
         /// Verifies: REQ-VAULT-356. Technique: property, state-transition.
         /// Oracle: attack-r46 D1 (a) as ruled 2026-12-31 -- no try of the
         /// daemon's reaches the TPM at or past the gate, whatever person
-        /// or way makes it -- and the gate's rule.
+        /// or way makes it -- the gate's rule, and the brief of
+        /// personledger, item 5: an older copy buys nothing past the gate.
         ///
-        /// Over any sequence of several persons' tries, right and wrong,
-        /// time run, restarts of the daemon, and starts of the machine after
-        /// a shutdown or a power cut, on a TPM of any figures -- atomos's
-        /// own, its lockout authorization clear, the reference's as found,
-        /// any --, the TPM is never asked a try at or past the gate.
+        /// Over any sequence of several persons' tries, right and wrong or
+        /// stopped before the TPM answered, time run, restarts of the
+        /// daemon, starts of the machine after a shutdown or a power cut,
+        /// and an older copy of the file of tries put back, on a TPM of any
+        /// figures -- atomos's own, its lockout authorization clear, the
+        /// reference's as found, any --, the TPM is never asked a try at or
+        /// past the gate.
         #[test]
         fn no_try_reaches_the_tpm_at_or_past_the_gate(
             figures in figures(),
@@ -823,26 +1012,52 @@ mod tests {
 
         /// Verifies: REQ-VAULT-356. Technique: property, state-transition.
         /// Oracle: the coordinator's ruling of 2026-12-30 20:10 -- "one
-        /// child's wrong tries hold that child alone" -- with atomos's own
-        /// figures, the TPM running through the waits.
+        /// child's wrong tries hold that child alone" -- across starts, as
+        /// the brief of personledger, item 4, claims it: the failures one
+        /// person brings the TPM's count to are at most their share; and
+        /// the review of personledger, finding 1 (a), as the coordinator
+        /// ruled it 2026-12-31: bounded by the cuts' failures the TPM has
+        /// not yet healed, the oldest first as it heals, not by every cut.
         ///
-        /// Over any sequence of one person's tries, each at or after the
-        /// moment their wait allows it, time run and restarts of the daemon,
-        /// on a TPM of atomos's own figures that forgives one failure each
-        /// 900 s it runs, the TPM's count never reaches the gate of 28: it
-        /// stays at ten at most -- five free, and five more whose waits are
-        /// all shorter than the TPM's interval. (Starts of the machine are
-        /// not among them: a start begins the TPM's interval again, and
-        /// while the machine is off nothing heals, so the waits run on the
-        /// wall clock while the TPM forgives nothing.)
+        /// Over any sequence of one person's tries, tries the daemon
+        /// stopped before the TPM answered, time run, restarts of the
+        /// daemon, and starts of the machine after a shutdown or a power
+        /// cut, the machine off for up to a day and more between them, on
+        /// a TPM of any figures, the TPM's count never stands higher than
+        /// [`SHARE`] above the cuts' failures still in it: whatever the
+        /// wall clock or the starts did, only the TPM's own healing gave
+        /// the person a try back, and it healed the cuts' failures in
+        /// their turn, never behind theirs. So the gate is reached by one
+        /// person's tries never, and with cuts only where the cuts' own
+        /// failures, not yet healed, stand within five of it.
         #[test]
         fn one_person_s_tries_alone_never_bring_the_count_to_the_gate(
+            figures in figures(),
             events in proptest::collection::vec(event(1, false), 1..200),
         ) {
-            let (state, outran) = lived(atomos_s(0), &events);
-            prop_assert!(state.highest <= 10, "{:?}", state);
-            prop_assert!(state.highest < gate(&state.figures), "{:?}", state);
-            prop_assert_eq!(outran, 0);
+            let (state, _) = lived(figures, &events);
+            prop_assert!(state.tries_held <= SHARE, "{:?}", state);
+        }
+
+        /// Verifies: REQ-VAULT-356. Technique: property, state-transition.
+        /// Oracle: the brief of personledger, item 3 -- each person's
+        /// share, five --: several persons' tries together hold no more
+        /// of the TPM's count than their shares and the cuts.
+        ///
+        /// Over any sequence of three persons' tries, tries the daemon
+        /// stopped before the TPM answered, time run, restarts and starts,
+        /// on a TPM of any figures, the TPM's count never stands higher
+        /// than three shares above the cuts' failures still in it -- a try
+        /// stopped before the TPM forgives the oldest failure on the
+        /// ledger, whoever's, a cut's among them, and the total stays the
+        /// TPM's.
+        #[test]
+        fn several_persons_tries_hold_no_more_of_the_count_than_their_shares(
+            figures in figures(),
+            events in proptest::collection::vec(event(3, false), 1..200),
+        ) {
+            let (state, _) = lived(figures, &events);
+            prop_assert!(state.tries_held <= 3 * SHARE, "{:?}", state);
         }
 
         /// Verifies: REQ-VAULT-356. Technique: property, state-transition.
@@ -856,14 +1071,13 @@ mod tests {
         /// the machine off for up to a day and more between them, on a TPM
         /// of any figures, every try the TPM is asked is one the person's
         /// line, as it was kept through every start, lets go: a line a
-        /// start forgot, or a wait not asked, would let more. What it does
-        /// not bound is the TPM's count: a start forgives nothing while the
-        /// waits run (decision 0270, "what it does not hold"), which the
-        /// follow-up's per-person ledger bounds.
+        /// start forgot, or a wait not asked, would let more. The ledger
+        /// beside it bounds the TPM's count
+        /// (`one_person_s_tries_alone_never_bring_the_count_to_the_gate`).
         #[test]
         fn one_person_s_tries_at_the_tpm_are_those_her_kept_line_lets_go_across_starts(
             figures in figures(),
-            events in proptest::collection::vec(event(1, true), 1..200),
+            events in proptest::collection::vec(event(1, false), 1..200),
         ) {
             let (state, outran) = lived(figures, &events);
             prop_assert_eq!(outran, 0, "{:?}", state);
