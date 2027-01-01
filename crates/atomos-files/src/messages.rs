@@ -198,6 +198,10 @@ pub const TRASH_EMPTY: Message = Message::new("Trash is Empty");
 /// read.
 pub const TRASH_UNLISTED: Message =
     Message::new("A disk's trash could not be read. Its files are not shown.");
+/// The banner over a search whose work ended at a fault before its end,
+/// which the journal says (R12.2).
+pub const SEARCH_BROKEN: Message =
+    Message::new("The search stopped at a fault before it was complete.");
 /// No starred file.
 pub const NO_STARRED: Message = Message::new("No Starred Files");
 /// No recent file.
@@ -504,6 +508,7 @@ fn states() -> Vec<Message> {
         FOLDER_EMPTY,
         TRASH_EMPTY,
         TRASH_UNLISTED,
+        SEARCH_BROKEN,
         NO_STARRED,
         NO_RECENT,
         LOADING,
@@ -668,13 +673,15 @@ pub fn filled(message: Message, arguments: &[&str]) -> String {
 }
 
 /// A text of the model's in the user's language, filled by its
-/// arguments.
+/// arguments: a plural's form chosen by its count, which fills its first
+/// placeholder as [`counted`] writes it.
 #[must_use]
 pub fn said(text: &Text) -> String {
-    atomos_gettext::filled(
-        &translation::message(DOMAIN, &text.message),
-        &text.arguments,
-    )
+    let arguments: Vec<&str> = text.arguments.iter().map(String::as_str).collect();
+    match text.count {
+        Some(count) => counted(text.message, count, &arguments),
+        None => atomos_gettext::filled(&translation::message(DOMAIN, &text.message), &arguments),
+    }
 }
 
 /// A plural message in the user's language, its form chosen by `count`,

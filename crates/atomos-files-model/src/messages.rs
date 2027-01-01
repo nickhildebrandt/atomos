@@ -6,13 +6,18 @@
 //! The model translates nothing. A message is the desktop's one message
 //! type, [`atomos_gettext::Message`] (CONTRIBUTING §5d rule 28): the
 //! `msgid` upstream hands `gettext(3)` -- byte for byte, the curly quotes
-//! included -- with its `msgctxt` where it has one. A [`Text`] is a message
-//! with the arguments that fill its `printf` placeholders in the order they
-//! are written; the program looks the message up in its catalogue and then
-//! fills it, and [`Text`]'s `Display` fills the English original, which is
-//! what a test or a person without a catalogue reads. [`all`] lists every
-//! message the crate can return, which the program's tests hold against the
-//! translation template.
+//! included -- with its `msgctxt` where it has one and its plural form where
+//! it is a plural. A [`Text`] is a message with the arguments that fill its
+//! `printf` placeholders in the order they are written, and with its count
+//! where it is a plural: the count chooses the form and fills the first
+//! placeholder, written by the program in the reader's digit groups, the
+//! arguments the placeholders after it. The program looks the message up in
+//! its catalogue and then fills it, and [`Text`]'s `Display` fills the
+//! English original, which is what a test or a person without a catalogue
+//! reads. [`all`] lists every message the crate can return, which the
+//! program's tests hold against the translation template, and [`note`] says
+//! to a translator what the placeholders of a message new in the port stand
+//! for.
 
 use std::fmt;
 
@@ -23,7 +28,11 @@ use atomos_gettext::Message;
 pub struct Text {
     /// The message, untranslated.
     pub message: Message,
-    /// The arguments of the message's placeholders (`%s`), in order.
+    /// The count of a plural message (`ngettext`'s `n`), which chooses its
+    /// form and fills its first placeholder (`%d`).
+    pub count: Option<u64>,
+    /// The arguments of the message's placeholders (`%s`), in order, after
+    /// the count's where it has one.
     pub arguments: Vec<String>,
 }
 
@@ -39,10 +48,21 @@ impl Text {
     pub fn with(message: Message, arguments: &[&str]) -> Self {
         Self {
             message,
+            count: None,
             arguments: arguments
                 .iter()
                 .map(|argument| (*argument).to_owned())
                 .collect(),
+        }
+    }
+
+    /// The plural `message` in the form `count` chooses, the count its
+    /// first placeholder and `arguments` the placeholders after it.
+    #[must_use]
+    pub fn counted(message: Message, count: u64, arguments: &[&str]) -> Self {
+        Self {
+            count: Some(count),
+            ..Self::with(message, arguments)
         }
     }
 }
@@ -51,9 +71,15 @@ impl fmt::Display for Text {
     /// The English original with its placeholders filled by the desktop's
     /// one filler, as a translation is filled.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let count = self.count.map(|count| count.to_string());
+        let filling: Vec<&str> = count
+            .iter()
+            .chain(&self.arguments)
+            .map(String::as_str)
+            .collect();
         formatter.write_str(&atomos_gettext::filled(
-            self.message.english(None),
-            &self.arguments,
+            self.message.english(self.count),
+            &filling,
         ))
     }
 }
@@ -186,5 +212,46 @@ pub fn all() -> Vec<Message> {
         crate::undo::REDO_RESTORE,
         crate::undo::UNDO_CREATE_FOLDER,
         crate::undo::REDO_CREATE_FOLDER,
+        // search
+        crate::search::RESULTS,
+        crate::search::FIRST_RESULTS,
+        crate::search::FOLDERS_HELD,
+        crate::search::INDEX_INCOMPLETE,
+        crate::search::INDEX_UNREAD,
+        crate::search::NOT_ASKED,
+        crate::search::STOPPED_SO_FAR,
+        crate::search::STOPPED_EMPTY,
+        crate::search::PASSED_OVER,
+        // a folder's and the trash's listing cut at their bounds
+        crate::listing::MORE_ENTRIES,
+        crate::trash::MORE_TRASHED,
     ]
+}
+
+/// What the placeholders of a message new in the port stand for, said to
+/// its translator in the template; none for upstream's, whose own
+/// catalogues translate them.
+#[must_use]
+pub fn note(message: Message) -> Option<&'static str> {
+    match message {
+        crate::search::RESULTS | crate::search::FIRST_RESULTS => {
+            Some("Translators: %d is a number of files and folders a search found.")
+        }
+        crate::search::FOLDERS_HELD => {
+            Some("Translators: %d is the most folders a search holds waiting to be searched.")
+        }
+        crate::search::STOPPED_SO_FAR | crate::search::STOPPED_EMPTY => {
+            Some("Translators: %d is the number of seconds a search may run.")
+        }
+        crate::search::PASSED_OVER => Some(
+            "Translators: %d is a number of folders a search could not read, %s the name of the first of them.",
+        ),
+        crate::listing::MORE_ENTRIES => {
+            Some("Translators: %d is the most files and folders a folder's view lists.")
+        }
+        crate::trash::MORE_TRASHED => {
+            Some("Translators: %d is the most files and folders the trash's view lists.")
+        }
+        _ => None,
+    }
 }

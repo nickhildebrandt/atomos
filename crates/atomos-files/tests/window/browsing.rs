@@ -25,11 +25,12 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use atomos_desktop_kit::location::{Mode, PathBar};
 use atomos_desktop_kit::motion::{DURATION, Transition};
+use atomos_desktop_kit::program;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::{ran_for, until_undrained};
-use atomos_desktop_testkit::{layout, motion};
-use atomos_files::application::Machine;
+use atomos_desktop_testkit::{accessibility, layout, motion, translations};
+use atomos_files::application::{self, Machine};
 use atomos_files::browser::{self, State};
 use atomos_files::format;
 use atomos_files::icon::Icon;
@@ -104,6 +105,14 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
         Test::new(
             "browsing_passes_over_a_disk_s_trash_it_cannot_list",
             unlisted_trash,
+        ),
+        Test::new(
+            "browsing_says_what_a_search_left_out_in_english_and_german",
+            search_gaps,
+        ),
+        Test::new(
+            "browsing_says_a_folder_and_the_trash_listed_to_their_bounds",
+            listed_to_bounds,
         ),
         Test::new(
             "browsing_opens_the_context_menus_and_selects_all",
@@ -1486,6 +1495,303 @@ fn unlisted_trash() {
     );
     went(&window, Location::Folder(project.path().to_path_buf()));
     assert!(!banner.is_revealed());
+    window.destroy();
+    trash::empty(&trash, &AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// The sentences a search that left something out is said by, in one
+/// language: the folder `locked` passed over; the first three hits shown
+/// of more; the deadline past with nothing found; the search service not
+/// asked; the search service asked, nothing found.
+struct GapSentences {
+    /// One folder passed over.
+    passed_over: &'static str,
+    /// Three hits shown, and more found.
+    first_three: &'static str,
+    /// The deadline, of no second, past before anything was found.
+    stopped: &'static str,
+    /// The search service not asked.
+    unasked: &'static str,
+    /// The search service asked, which names no folder it could not read,
+    /// and nothing found.
+    index_unread: &'static str,
+}
+
+/// The English sentences.
+const ENGLISH_GAPS: GapSentences = GapSentences {
+    passed_over: "1 folder could not be searched: \u{201c}locked\u{201d}.",
+    first_three: "Showing the first 3 results; there are more.",
+    stopped: "The search stopped after 0 seconds and found nothing so far.",
+    unasked: "The search service did not answer, so nothing was searched.",
+    index_unread: "Nothing was found, but the search service may have left out folders it could not read.",
+};
+
+/// The German sentences, atomos's own translation (R9.5).
+const GERMAN_GAPS: GapSentences = GapSentences {
+    passed_over: "1 Ordner konnte nicht durchsucht werden: \u{201e}locked\u{201c}.",
+    first_three: "Die ersten 3 Ergebnisse werden angezeigt; es gibt weitere.",
+    stopped: "Die Suche wurde nach 0 Sekunden abgebrochen und hatte bis dahin nichts gefunden.",
+    unasked: "Der Suchdienst hat nicht geantwortet, daher wurde nichts durchsucht.",
+    index_unread: "Es wurde nichts gefunden, doch der Suchdienst hat m\u{f6}glicherweise Ordner ausgelassen, die er nicht lesen konnte.",
+};
+
+/// What `window` says of its place shown in part: the banner's title
+/// over its items, or the title and description of the page of a search
+/// without results, which no banner repeats; each fitting the window at
+/// 360 pixels, and in its accessibility tree.
+#[track_caller]
+fn gaps_said(window: &Window) -> (String, Option<String>) {
+    assert_eq!(
+        layout::fits(window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
+    let banner: adw::Banner = part(window, "incomplete_banner");
+    // Its sentences name folders by their own names, which are no markup.
+    assert!(!banner.uses_markup());
+    let empty: adw::StatusPage = part(window, "empty_page");
+    let said = if browser_of(window).state() == State::NoResults {
+        assert_eq!(page(window), "empty");
+        assert!(!banner.is_revealed(), "the page says it, no banner");
+        (
+            empty.title().to_string(),
+            // A page without a description answers it empty.
+            empty
+                .description()
+                .filter(|description| !description.is_empty())
+                // The description is markup: what the page shows is its
+                // text.
+                .map(|description| {
+                    gtk::pango::parse_markup(&description, '\0').map_or_else(
+                        |error| panic!("{description:?}: {error}"),
+                        |(_, text, _)| text.to_string(),
+                    )
+                }),
+        )
+    } else {
+        assert!(banner.is_revealed());
+        (banner.title().to_string(), None)
+    };
+    let tree = accessibility::tree(window);
+    for sentence in std::iter::once(&said.0).chain(&said.1) {
+        assert!(
+            tree.contains(&format!("\"{}\"", sentence.escape_default())),
+            "{sentence:?} in the tree:\n{tree}"
+        );
+    }
+    said
+}
+
+/// Searches `window`'s place for `text` within `bounds`, and waits for the
+/// search's end.
+#[track_caller]
+fn searched_for(window: &Window, text: &str, bounds: browser::Bounds) {
+    let browser = browser_of(window);
+    browser.set_query("");
+    loaded(window);
+    browser.set_bounds(bounds);
+    loaded(window);
+    browser.set_query(text);
+    loaded(window);
+}
+
+/// A folder that can no longer be read when `window` searches it is said
+/// as a place that could not be read, never as a search that found
+/// nothing.
+#[track_caller]
+fn searched_unreadable(window: &Window) {
+    let shut = scratch("shut-");
+    std::fs::write(shut.path().join("report.txt"), "")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    went(window, Location::Folder(shut.path().to_path_buf()));
+    let shut_mode = |mode: u32| super::operations::moded(shut.path(), mode);
+    shut_mode(0o000);
+    browser_of(window).set_query("report");
+    loaded(window);
+    let empty: adw::StatusPage = part(window, "empty_page");
+    let failed = (
+        browser_of(window).state(),
+        empty.description().map(String::from),
+    );
+    shut_mode(0o755);
+    assert_eq!(
+        failed,
+        (
+            State::Failed,
+            Some(messages::translated(
+                atomos_files_model::messages::NO_PERMISSION
+            ))
+        )
+    );
+}
+
+/// Verifies: R23.6, R9.5. Technique: partition. Oracle: specification.
+///
+/// A search that left something out says what, in the banner over its hits and
+/// on the page of a search without any -- never "No Results Found" -- in
+/// English and in German, the window at 360 pixels fitting and each sentence in
+/// its accessibility tree (clarity round 57, root S): a folder of mode 000
+/// passed over, named, with no hit and under four hits; the hits' bound; the
+/// deadline past with nothing found; the search service not asked, nothing
+/// searched; the search service asked, nothing found, said as perhaps not every
+/// folder read (roadmap M22.834); the folder searched no longer readable, said
+/// as a place that could not be read. Inputs: equivalence partitioning of the
+/// outcome's states. Judged by: the sentences of the brief, and atomos's German
+/// translation of them.
+fn search_gaps() {
+    let compiled = translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let root = scratch("gaps-");
+    for name in [
+        "report-1.txt",
+        "report-2.txt",
+        "report-3.txt",
+        "report-4.txt",
+    ] {
+        std::fs::write(root.path().join(name), "")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let locked = root.path().join("locked");
+    std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(locked.join("report-secret.txt"), "")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mode = |mode: u32| super::operations::moded(&locked, mode);
+    mode(0o000);
+    assert_eq!(
+        std::fs::read_dir(&locked)
+            .map(drop)
+            .map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::PermissionDenied),
+        "the test process may not open locked/"
+    );
+    let unasked = glib::home_dir().join(super::index::UNASKED);
+    std::fs::create_dir_all(&unasked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(unasked.join("report.txt"), "")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let indexed = glib::home_dir().join(super::index::INDEXED);
+    std::fs::create_dir_all(&indexed).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for (german, sentences) in [(false, &ENGLISH_GAPS), (true, &GERMAN_GAPS)] {
+        if german {
+            application::PROGRAM.translate_from(compiled.path());
+        }
+        let window = window_in(root.path());
+        searched_for(&window, "secret", browser::Bounds::DEFAULT);
+        assert_eq!(browser_of(&window).state(), State::NoResults);
+        assert_eq!(gaps_said(&window), (sentences.passed_over.to_owned(), None));
+        searched_for(&window, "report", browser::Bounds::DEFAULT);
+        assert_eq!(browser_of(&window).state(), State::Items);
+        assert_eq!(names(&window).len(), 4);
+        assert_eq!(gaps_said(&window), (sentences.passed_over.to_owned(), None));
+        // The fourth hit, in the folder searched, ends the walk before it
+        // opens `locked/`.
+        let three = browser::Bounds {
+            results: 3,
+            ..browser::Bounds::DEFAULT
+        };
+        searched_for(&window, "report", three);
+        assert_eq!(browser_of(&window).state(), State::Items);
+        assert_eq!(names(&window).len(), 3);
+        assert_eq!(gaps_said(&window), (sentences.first_three.to_owned(), None));
+        let no_time = browser::Bounds {
+            search_time: Duration::ZERO,
+            ..browser::Bounds::DEFAULT
+        };
+        searched_for(&window, "report", no_time);
+        assert_eq!(browser_of(&window).state(), State::NoResults);
+        assert_eq!(gaps_said(&window), (sentences.stopped.to_owned(), None));
+        went(&window, Location::Folder(unasked.clone()));
+        searched_for(&window, "report", browser::Bounds::DEFAULT);
+        assert_eq!(browser_of(&window).state(), State::NoResults);
+        assert_eq!(gaps_said(&window), (sentences.unasked.to_owned(), None));
+        went(&window, Location::Folder(indexed.clone()));
+        searched_for(&window, "report", browser::Bounds::DEFAULT);
+        assert_eq!(browser_of(&window).state(), State::NoResults);
+        assert_eq!(
+            gaps_said(&window),
+            (sentences.index_unread.to_owned(), None)
+        );
+        searched_unreadable(&window);
+        window.destroy();
+        if german {
+            application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+        }
+    }
+    mode(0o755);
+    std::fs::remove_dir_all(&unasked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::remove_dir(&indexed).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// Verifies: R23.6. Technique: boundary. Oracle: specification.
+///
+/// A folder, and the trash, listed to a bound they hold more than say so in
+/// the banner over them, with the bound's figure and which are listed;
+/// listed to the bound they hold exactly, nothing (assurance round 16,
+/// finding 4). Inputs: a folder of four entries listed to three and four;
+/// a trash of two files listed to one and two. Judged by: the sentences of
+/// the model's catalogue, the figure the bound given.
+fn listed_to_bounds() {
+    let root = scratch("bounds-");
+    for name in ["a", "b", "c", "d"] {
+        std::fs::write(root.path().join(name), "")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let window = window_in(root.path());
+    let browser = browser_of(&window);
+    let banner: adw::Banner = part(&window, "incomplete_banner");
+    let listing = |entries: usize| browser::Bounds {
+        entries: listing::Bounds { entries },
+        ..browser::Bounds::DEFAULT
+    };
+    browser.set_bounds(listing(3));
+    loaded(&window);
+    assert_eq!(names(&window), ["a", "b", "c"]);
+    assert!(browser.incomplete() && banner.is_revealed());
+    assert_eq!(
+        banner.title(),
+        format!(
+            "This folder holds more than the {} items listed: those whose names come first by their bytes.",
+            browser.bounds().entries.entries
+        )
+    );
+    browser.set_bounds(listing(4));
+    loaded(&window);
+    assert_eq!(names(&window).len(), 4);
+    assert!(!browser.incomplete() && !banner.is_revealed());
+    let trash = super::person_trash();
+    trash::empty(&trash, &AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let project = AtHome::project();
+    for name in ["first.txt", "second.txt"] {
+        let file = project.path().join(name);
+        std::fs::write(&file, "").unwrap_or_else(|error| panic!("{}", said(&error)));
+        trash
+            .put(&file, &jiff::civil::date(2024, 3, 1).at(12, 0, 0, 0))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let trashed = |trashed: usize| browser::Bounds {
+        trashed,
+        ..browser::Bounds::DEFAULT
+    };
+    went(&window, Location::Trash);
+    browser.set_bounds(trashed(1));
+    loaded(&window);
+    assert_eq!(names(&window), ["first.txt"]);
+    assert!(browser.incomplete() && banner.is_revealed());
+    assert_eq!(
+        banner.title(),
+        format!(
+            "The trash holds more than the {} item listed: the one first in your home's trash by the bytes of its name.",
+            browser.bounds().trashed
+        )
+    );
+    browser.set_bounds(trashed(2));
+    loaded(&window);
+    assert_eq!(names(&window).len(), 2);
+    assert!(!browser.incomplete() && !banner.is_revealed());
     window.destroy();
     trash::empty(&trash, &AtomicBool::new(false))
         .unwrap_or_else(|error| panic!("{}", said(&error)));

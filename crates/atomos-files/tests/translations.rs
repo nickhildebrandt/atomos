@@ -19,7 +19,8 @@
 //! 3. the program's own, [`atomos_files::messages::all`], with their notes
 //!    ([`atomos_files::messages::note`]);
 //! 4. the model's, [`atomos_files_model::messages::all`] -- every message the
-//!    engine can return, whatever modules it gains;
+//!    engine can return, whatever modules it gains -- with their notes
+//!    ([`atomos_files_model::messages::note`]);
 //! 5. the desktop entry's `Name`, `GenericName`, `Comment` and `Keywords`,
 //!    its actions' names among them -- the keywords as one message, the list
 //!    whole, as `xgettext` extracts it;
@@ -109,7 +110,7 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         .messages(
             "the model's messages",
             atomos_files_model::messages::all(),
-            |_| None,
+            atomos_files_model::messages::note,
         )?
         .labels(
             "the shortcuts' names",

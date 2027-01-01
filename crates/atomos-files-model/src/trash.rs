@@ -4,8 +4,9 @@
 //! other file system's, a file put in, listed and restored as the
 //! freedesktop.org Trash Specification 1.0 lays them out -- is
 //! [`atomos_trash`]'s, the one way atomos keeps it; Files says what failed
-//! in upstream's sentences ([`text`]) and deletes what a trash holds for
-//! good ([`delete`], [`empty`]).
+//! in upstream's sentences ([`text`]) and a trash listed in part in its
+//! own ([`more_trashed`]), and deletes what a trash holds for good
+//! ([`delete`], [`empty`]).
 //!
 //! Deleting is the one bounded removal through no link of
 //! `operation`'s `removed` (decision 0296): each name in a trash's `files`
@@ -40,6 +41,21 @@ pub const CANNOT_BE_RESTORED: Message = Message::new("The item cannot be restore
 /// upstream's message ends with a blank.
 pub const COULD_NOT_DETERMINE_ORIGINAL: Message =
     Message::new("Could not determine original location of \u{201c}%s\u{201d} ");
+
+/// A trash listed in part, `%d` the most it lists (new in the port, where
+/// GNOME Files lists the trash whole: assurance round 16, finding 4).
+pub const MORE_TRASHED: Message = Message::counted(
+    "The trash holds more than the %d item listed: the one first in your home's trash by the bytes of its name.",
+    "The trash holds more than the %d items listed: your home's trash first, then each disk's, each by the bytes of their names.",
+);
+
+/// What a person reads of the trash listed `bound` things at most
+/// ([`atomos_trash::Trash::list`]) that held more
+/// ([`atomos_trash::Contents::truncated`]): how many it lists, and which.
+#[must_use]
+pub fn more_trashed(bound: usize) -> Text {
+    Text::counted(MORE_TRASHED, u64::try_from(bound).unwrap_or(u64::MAX), &[])
+}
 
 /// Why what a trash holds could not be deleted.
 #[derive(Debug, thiserror::Error)]
