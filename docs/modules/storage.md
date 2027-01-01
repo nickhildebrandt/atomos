@@ -934,12 +934,12 @@ An encrypted pool's datasets are `aes-256-gcm`, `keyformat=raw`,
 `keylocation=prompt`, each its own encryption root. Its key is 32 bytes the
 vault derives for the pool — HKDF-SHA256 over the vault's unlock key, `"atomos
 pool <pool>"` ([Q-131](../planning/decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key)
-as amended 2026-12-24, Q-369) — which is the device's own where the TPM
-opens the vault: atomos Setup makes it at random as it installs the machine,
-so that no two installations of one image share a pool's key (decision 0258,
-as amended 2026-12-24); where a passphrase or the hypervisor opens it, it is
-the passphrase's. The keyring gives it `atomos-pool-key-<pool>` as the credential
-`key` (`LoadCredential=key:/run/atomos-keyring/give`), and nobody else: the
+as amended 2026-12-24, Q-369) — which is the device's own, whichever way
+the vault opens, by the TPM, a passphrase or the hypervisor: atomos Setup
+makes it at random as it installs the machine, so that no two installations
+of one image share a pool's key (decision 0258, as amended 2026-12-27). The
+keyring gives it `atomos-pool-key-<pool>` as the credential `key`
+(`LoadCredential=key:/run/atomos-keyring/give`), and nobody else: the
 keyring's table names the unit: a line `pool`, `atomos-pool-key-<pool>`,
 `key`, `<pool>`, apart by tabs.
 The unit, `atomos-pools key <pool> aes-256-gcm <dataset>...`, reads it into
@@ -1917,13 +1917,16 @@ type that holds a file system, an old pool, or anything but noughts and
 labels a creation cut short left is refused, and the pool is not created:
 the machine says which, at the error level. A label whose checksum does not
 hold, a stray magic, data beside a label, or the signature of another
-format is anything — never what a creation cut short left. Clearing such a disk is a
-person's decision — `zpool labelclear` for an old pool, util-linux's `wipefs`
-as root (through `run0`, an administrator's), or an erase by Disks — never the
-machine's. What `wipefs` may do to the machine's own disks is held by the
-machine's rights alone: no person reaches a disk's node
-([decision 0300](../decisions/0300-the-exit-from-debian.md), point 4 as
-amended 2026-12-28).
+format is anything — never what a creation cut short left. Clearing such a
+disk's labels and signatures is a person's act, never the machine's:
+`zpool labelclear` for an old pool's, util-linux's `wipefs` as root (through
+`run0`, an administrator's) for another format's. Both clear what names the
+disk's contents, not the contents: the data behind them stays on the disk,
+readable by whoever holds it where it was not encrypted. What `wipefs` may
+do to the machine's own disks is held by the machine's rights alone: no
+person reaches a disk's node ([decision
+0300](../decisions/0300-the-exit-from-debian.md), point 4 as amended
+2026-12-28).
 
 **A pool is created once.** Changing `disks` or `survives` of a pool that
 exists changes nothing on the machine: its creation finds the pool and
