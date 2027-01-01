@@ -8,6 +8,8 @@
 //! country are its site's, in the project's file; the host name follows from
 //! the machine's name. What each recommends is [`crate::choices`]'.
 
+use std::fmt::Write as _;
+
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -58,6 +60,48 @@ impl Sleep {
             Self::Never => "never",
         }
     }
+}
+
+/// `pam_env`'s file of the command line's locale (decision 0413 point 6): what
+/// the last line of sshd's and `run0`'s session stacks
+/// ([`command_line_session`]) gives a command-line session, written by the
+/// `locale` module from [`command_line_locale`] on every image, and where a
+/// claim's breaker puts back a variable the file takes away.
+pub const COMMAND_LINE_LOCALE: &str = "/etc/security/command-line-locale.conf";
+
+/// [`COMMAND_LINE_LOCALE`]'s rules, `pam_env.conf(5)`'s: `LANG` the command
+/// line's locale ([`atomos_gettext::COMMAND_LINE`]) whatever a module
+/// before it set -- `pam_systemd` from a person's record, Debian's
+/// `/etc/default/locale` --, and every other variable that chooses a locale
+/// ([`atomos_gettext::BESIDE_LANG`]) taken away. `pam_env` takes a variable
+/// away only where the session holds it, and fails the session where it
+/// does not (`PAM_ABORT`, Linux-PAM 1.7.0, measured on Debian 13): so each
+/// is set first and then taken away, which holds whether a module before
+/// set it or not.
+#[must_use]
+pub fn command_line_locale() -> String {
+    let locale = atomos_gettext::COMMAND_LINE;
+    let mut rules = format!(
+        "# A command-line session -- an SSH login, run0's -- speaks English, its\n\
+         # messages and its formats, in UTF-8, whatever the machine's or a person's\n\
+         # language (decision 0413 point 6): LANG {locale} and no other variable\n\
+         # that chooses a locale. pam_env takes a variable away only where the\n\
+         # session holds it, so each is set first and then taken away.\n\
+         LANG OVERRIDE={locale}\n"
+    );
+    for variable in atomos_gettext::BESIDE_LANG {
+        let _ = writeln!(rules, "{variable} OVERRIDE={locale}\n{variable}");
+    }
+    rules
+}
+
+/// The PAM session line that gives a session the command line's locale: the
+/// last of sshd's and `run0`'s stacks to write the session's environment,
+/// `pam_env` reading [`COMMAND_LINE_LOCALE`] alone -- neither
+/// `/etc/environment` nor a file of the account's.
+#[must_use]
+pub fn command_line_session() -> String {
+    format!("session\trequired\tpam_env.so readenv=0 user_readenv=0 conffile={COMMAND_LINE_LOCALE}")
 }
 
 impl super::Config {
