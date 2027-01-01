@@ -103,6 +103,20 @@ impl Placement {
             Self::Spread | Self::ObjectStorage | Self::Unwritten => None,
         }
     }
+
+    /// The field it follows from, as the files write it, where one does:
+    /// the entry's `machines`, the one machine's entry, the volume a
+    /// workload mounts, or the project's `plane`.
+    #[must_use]
+    pub const fn field(&self) -> Option<&'static str> {
+        match self {
+            Self::Written { .. } => Some("machines"),
+            Self::Alone { .. } => Some("machines.name"),
+            Self::With { .. } => Some("workloads.mounts.volume"),
+            Self::Plane { .. } => Some("plane"),
+            Self::Spread | Self::ObjectStorage | Self::Unwritten => None,
+        }
+    }
 }
 
 impl Placement {
@@ -530,4 +544,53 @@ pub fn of_workload(
         },
         None => Placement::Spread,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::Placement;
+    use crate::error::Location;
+
+    /// Verifies: REQ-CONFIG-735. Technique: partition. Oracle: specification.
+    ///
+    /// Each placement names the field it follows from, as the files write
+    /// it, and those that follow from none name none.
+    #[test]
+    fn each_placement_names_the_field_it_follows_from() {
+        let machines = BTreeSet::from(["s1".to_owned()]);
+        let at = Location { line: 1, column: 1 };
+        let placements = [
+            (
+                Placement::Written {
+                    machines: machines.clone(),
+                    at,
+                },
+                Some("machines"),
+            ),
+            (
+                Placement::Alone {
+                    machines: machines.clone(),
+                    at,
+                },
+                Some("machines.name"),
+            ),
+            (
+                Placement::With {
+                    entry: "data".to_owned(),
+                    machines: machines.clone(),
+                    at,
+                },
+                Some("workloads.mounts.volume"),
+            ),
+            (Placement::Plane { machines, at }, Some("plane")),
+            (Placement::Spread, None),
+            (Placement::ObjectStorage, None),
+            (Placement::Unwritten, None),
+        ];
+        for (placement, field) in placements {
+            assert_eq!(placement.field(), field, "{placement:?}");
+        }
+    }
 }
