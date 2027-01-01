@@ -107,4 +107,5 @@ on the Service page.
 ## Related
 
 - [Expose a service](expose-a-service.md)
-- [Run a Debian service](run-a-debian-service.md)
+- [Workloads and the entries that keep their data](../../concepts/workloads.md)
+- [Choose where a program of your own runs](choose-where-a-program-runs.md)

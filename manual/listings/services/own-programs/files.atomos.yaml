@@ -1,0 +1,49 @@
+# files -- the office's file store, which also answers how much room its
+# files have left, by a small program of the office's own.
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: gb
+locale: en_GB.UTF-8
+file_cache: 50%  # of the memory left once what the machine runs has its share
+
+networks:
+  - network: private
+
+# The files under /srv, on a pool of two disks that mirror each other.
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv
+
+updates: { reachable_from: [private] }
+
+# The program, built for this machine and kept in the project's repository.
+files:
+  - from: bin/freespace
+    to: /usr/local/bin/freespace
+
+# It answers the free bytes under /srv on TCP port 9123, to the office's
+# network alone, and reads /srv and nothing else of the machine's data.
+services:
+  - name: freespace
+    command: [/usr/local/bin/freespace, --listen, "0.0.0.0:9123", /srv]
+    speaks: [tcp/9123]
+    reachable_from: [private]
+    reads: [/srv]
+
+# What the service is for, asked of the running machine: the program, as a
+# client, asks the service and compares its answer with what /srv has free.
+tests:
+  - name: freespace-answers-the-free-bytes
+    command: [/usr/local/bin/freespace, --ask, "127.0.0.1:9123", /srv]
+
+# What holds the build, each with why it is right anyway.
+acknowledge:
+  - warning: unbuilt-receiver
+    digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179
+    because: a new version reaches the machine by stick until its receiver is built
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the office's backups are another project's, and not part of this example
