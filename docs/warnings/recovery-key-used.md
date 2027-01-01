@@ -19,11 +19,18 @@ command by itself.
 ## Why it warns
 
 The recovery key stands in for every administrator: whoever holds the paper
-admits whom they like, and opens the vault. A use is right where every
-administrator was gone, and it is the one thing a stolen paper would be used
-for. So no use passes unseen: it is said to everybody who builds the project
-until another administrator has looked at it and written down why it was
-right.
+admits whom they like, and opens the vault. An admission with it is right
+where every administrator was gone, and it is how a stolen paper takes the
+project. So no admission passes unseen: it is said to everybody who builds
+the project until another administrator has looked at it and written down
+why it was right.
+
+This warning sees the admissions the paper signs, never a read. Whoever
+sees its words opens the vault with them, and with a device's disk or a
+copy of its ESP that device's unlock key, and so its vault and pools:
+offline, a computation on a copy that writes nothing, which nothing records
+and no warning says. A stolen or photographed paper is read before anything
+else is done with it, so the paper's custody is the one wall against it.
 
 It is an event of the project's operation, not a state its configuration
 describes, so `acknowledge` never answers it -- an acknowledgement by the
@@ -56,4 +63,22 @@ signs a confirmation.
 Where nobody knows the use -- the paper was taken -- the administrator
 admitted by it is removed (`atomos admin remove`), the key is replaced
 (`atomos key rotate recovery`), and the vault's entries are changed as
-`remove` lists them: the recovery key could open every one.
+`remove` lists them: the recovery key could open every one. The same is
+done where the paper may have been seen and no use is recorded, as a read
+shows nowhere.
+
+The devices stay open to the old paper. Each device installed from an image
+built while the old key was the project's keeps its unlock key escrowed to
+the old key on its ESPs until that device's escrow is renewed, and an older
+copy of an ESP keeps it whatever is renewed; the replacement's summary
+names the devices, under *Still opens*. With a device's disk or such a
+copy, the old paper opens that device's vault and pools. What you can do
+today: keep the devices' disks and every copy of their ESPs out of reach,
+and install anew, with atomos Setup from an image built after the
+replacement, each device whose disk someone else may hold: the installation
+gives it a new unlock key, escrowed to the new paper.
+
+<!-- The read and the devices are said as the product does them today
+(attack-r61-1): where the answer to attack-r61 D1 or to esc-1 changes what
+the paper reaches, or 04-escrowrotation renews the devices' escrows, the
+block that does it rewrites these paragraphs. -->
