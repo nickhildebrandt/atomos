@@ -183,3 +183,71 @@ programs an image ships, against [decision
 - **`tempfile`'s `persist` and `persist_noclobber` are refused by clippy**
   beside `std::fs::rename`: in a test, a file is laid by
   `atomos_syscall_process::replacement::moved`, the one move.
+
+## Amendment of 2026-12-31: the test's directory reached by a short link
+
+(socketroom; archreview-r128 R128-2.) A socket below
+`atomos_testkit::shallow::directory` was reached by the directory's path,
+and the directory refused where the system's temporary directory lay too
+deep for 32 bytes below it: seven of the eight reds of the release run on
+e0e9fcec1cc were that refusal or a socket that could not be bound, under
+`/srv/work/release/tmp/ci-XXXXXX/tmp` and, nested, a test's directory
+inside another's -- so a host's path decided a test.
+
+- **The directory is reached by a short link of the kit's own.**
+  `shallow::directory` makes it where it did before -- in the directory
+  of the test job's own under `/dev/shm` a run of the driver names in
+  `ATOMOS_TEST_SHALLOW`, or in `/dev/shm` itself (archreview-r104
+  R104-4) --, `atomos-<topic>-XXXXXX`, mode 0700, and returns
+  `shallow::Directory`, which makes a symbolic link to it in `/tmp`,
+  `atomos-XXXXXX`, exclusively, and removes the link before the
+  directory: `path()` is the link, 18 bytes wherever the directory lies,
+  by which the test, the code under test and every program it starts
+  bind, connect and send, and make and read files; `place()` is where it
+  lies, for what is said to a person and for a party that sees another
+  `/tmp`, which is started in the directory and told each socket by its
+  name (§5d rule 40); `address(name)` reaches a socket through the
+  directory's open descriptor, `/proc/self/fd/N/<name>`, for the test's
+  own code, and holds where the directory is renamed. The 88 bytes of
+  `shallow::ROOM` are left for a socket's name whatever the
+  depth -- a directory nested in another's spends nothing more --, and
+  nothing is refused for depth. **Departure:** the brief's way for every
+  party, the directory's descriptor as `/proc/<pid>/fd/N`, was built and
+  dropped before review: the kernel lets a process follow another's
+  descriptors only where it may trace it (`ptrace(2)`'s access mode), and
+  a program in a user namespace of its own (`unshare --user`) or holding
+  fewer capabilities than the test -- the pinned oracles, journald's,
+  Valgrind's runs, the settings daemon's program tests -- may not. A link
+  in `/tmp` is followed by every process of the user's; a test killed
+  before its drop leaves it behind, pointing nowhere once its directory is
+  gone, beside the directory it leaves. A path a program reads back whole
+  from where it lies -- `getcwd(3)`, `pwd` -- into a frame cut at its
+  width is no shorter for a link: `shallow::read_back` makes that
+  directory in `/tmp` itself, its files on `/tmp`'s file system whatever
+  `TMPDIR` says (`atomos validate`'s summary, the manual's transcripts).
+- **Every socket a test reaches by a path lies there** -- but a test that
+  proves a socket reached through a directory's descriptor
+  (`Directory::address`, `/proc/self/fd/N`) in a directory deeper than an
+  address on purpose --, whichever
+  directory held it before -- `tempfile`'s in the temporary directory or
+  under `CARGO_TARGET_TMPDIR` --, and the lint stage's C-SOCKETS-1 finds a
+  socket reached by a path below a directory the code made itself (§5d
+  rule 31).
+- **No setup bounds the temporary directory's depth:** no program the
+  tests start needs a socket's path that the link cannot give; the one
+  socket a driver binds for itself where no directory is named, the CI's
+  memory broker's, is made under `/tmp` rather than `TMPDIR`. Stage 3 on
+  the release runner is where `/tmp` is shown writable and shared by the
+  tests' processes there (the coordinator's ruling of 2027-01-01 on
+  socketroom-review decision 2, as recommended).
+- **A standing breaker:** the flakes stage's twelfth row runs the tests a
+  change adds or edits, and in stage 3 every crate's, with their
+  temporary directory 150 bytes deep and more (a directory of each
+  program's own the driver makes before it starts),
+  so that a socket reached below the temporary directory rather than the
+  link -- through a helper, a field or a path handed on, which
+  C-SOCKETS-1 cannot see -- fails in the block's own gate; the row's
+  breaker is the fixture `deep` of `atomos-xtask`'s `tests/flakes.rs`,
+  which fails in that row alone (CONTRIBUTING §10; the coordinator's
+  ruling of 2027-01-01 on socketroom-review decision 1, as
+  recommended).
