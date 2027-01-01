@@ -19,6 +19,7 @@
 
 use std::path::Path;
 
+use atomos_test_world::refusal::Borne;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
@@ -113,6 +114,16 @@ const CONFINEMENT: &str = "-p NoNewPrivileges -p LockPersonality -p RestrictReal
                            -p RestrictSUIDSGID -p SystemCallArchitectures \
                            -p RestrictAddressFamilies";
 
+/// The refusal the breaker of
+/// [`the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through`]
+/// provokes, which the kernel records as every filter's of a person's unit:
+/// the test daemon's `openat2(2)` answered `ENOSYS`, its program's alone,
+/// declared to the machine's judge and wanted at its end.
+pub(crate) fn openat2_refused_to_the_test_daemon() -> Borne {
+    Borne::of(atomos_programs::TESTD.path, "seccomp", "errno", "openat2")
+        .expect("a declaration of an enforcer's")
+}
+
 /// The breaker of [`the_home_is_walked_under_the_search_unit_s_whole_baseline`],
 /// after it: the search unit's confinement, as systemd holds it for the
 /// running unit, laid on a transient unit of `ada`'s service manager that
@@ -121,7 +132,8 @@ const CONFINEMENT: &str = "-p NoNewPrivileges -p LockPersonality -p RestrictReal
 /// and the same confinement but `RestrictSUIDSGID=no` on another, where
 /// `openat2` opens it: so the refusal is `RestrictSUIDSGID=`'s filter's,
 /// laid in the person's manager and refusing what the walk once called,
-/// and the walk's way is let through it.
+/// and the walk's way is let through it
+/// ([`openat2_refused_to_the_test_daemon`]).
 pub(crate) fn the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through(
     desktop: &Desktop,
 ) {
