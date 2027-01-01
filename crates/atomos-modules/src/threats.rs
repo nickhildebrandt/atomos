@@ -765,6 +765,7 @@ const FLOOR: Wanted = Wanted {
     template: floor::TEMPLATE,
     most: floor::MOST,
     sha256: None,
+    git: None,
 };
 
 /// The month of DB-IP's `step` was pinned to, laid down as the image's

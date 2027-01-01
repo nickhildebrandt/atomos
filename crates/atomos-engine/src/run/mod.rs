@@ -850,8 +850,18 @@ fn pinned_bytes(
 }
 
 impl Watched<'_> {
-    /// The pin of the step's download `name`, as the plan pinned it.
-    fn pin_of(&self, name: &str) -> Result<&atomos_modulekit::download::Pin, Refusal> {
+    /// The step's download `name`: what its module wants, and its pin, as
+    /// the plan pinned it.
+    fn pin_of(
+        &self,
+        name: &str,
+    ) -> Result<
+        (
+            &atomos_modulekit::download::Wanted,
+            &atomos_modulekit::download::Pin,
+        ),
+        Refusal,
+    > {
         let download = self
             .downloads
             .iter()
@@ -869,7 +879,7 @@ impl Watched<'_> {
                 download.wanted.unresolved()
             ))
         })?;
-        Ok(pin)
+        Ok((&download.wanted, pin))
     }
 
     /// The sandbox of a test's build, which gives its programs nothing:
@@ -892,10 +902,19 @@ impl Watched<'_> {
 
 impl Downloads for Watched<'_> {
     /// The step's download `name`, as the plan pinned it, from what the
-    /// build gives ([`crate::download::Fetching::bytes`]) -- or, in a test's
-    /// build that gives nothing, from its sandbox, held to the pin.
+    /// build gives ([`crate::download::Fetching::bytes`], or for one object
+    /// of a Git repository [`crate::download::Fetching::object`]) -- or, in
+    /// a test's build that gives nothing, from its sandbox, held to the
+    /// pin.
     fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
-        let pin = self.pin_of(name)?;
+        let (wanted, pin) = self.pin_of(name)?;
+        if let (Some(object), Some(fetching)) = (&wanted.git, self.fetching()) {
+            return fetching.object(
+                (wanted.template, object),
+                (&pin.sha256, Some(pin.size)),
+                pin.size,
+            );
+        }
         pinned_bytes((self.supplied.sandbox, self.supplied.supplies), name, pin)
     }
 
@@ -908,7 +927,7 @@ impl Downloads for Watched<'_> {
         name: &str,
         entry: &atomos_modulekit::download::Entry,
     ) -> Result<Vec<u8>, Refusal> {
-        let pin = self.pin_of(name)?;
+        let (_, pin) = self.pin_of(name)?;
         if let Some(fetching) = self.fetching() {
             return fetching.entry(pin, entry);
         }

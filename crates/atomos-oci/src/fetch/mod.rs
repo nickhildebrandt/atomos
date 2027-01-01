@@ -248,6 +248,21 @@ pub struct Wanted {
     pub need: u32,
 }
 
+/// One request whose answer is read as it arrives, never kept whole by the
+/// fetcher ([`Fetcher::exchange`]): Git's protocol, whose answer to a POST
+/// is a pack the reader streams into its file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Exchange<'a> {
+    /// Where it is asked: an HTTPS address.
+    pub url: &'a str,
+    /// Its headers beside the client's own, each its name and its value.
+    pub headers: &'a [(&'a str, &'a str)],
+    /// Its body and the body's media type, for a POST; none for a GET.
+    pub body: Option<(&'a str, &'a [u8])>,
+    /// The most bytes its answer's body may be.
+    pub limit: u64,
+}
+
 /// What a scheduler is told of the lines it fetches over.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -731,6 +746,55 @@ impl Fetcher {
     /// and its wait for a connection of its host's among it: where a
     /// connection comes with nothing of it left, no request is made.
     fn bytes_within(&self, url: &str, limit: u64, longest: Duration) -> Result<Vec<u8>, Error> {
+        self.attempted(url, limit, longest, &mut |client, host, left| {
+            self.inner.answer(client, host, url, (limit, left))
+        })
+    }
+
+    /// `exchange` asked of its host on the caller's thread, over a
+    /// connection of the host's, one of the number the host is given, and
+    /// its answer's body handed to `read` as it arrives -- bounded as
+    /// [`Fetcher::bytes`] bounds a body, within its limit, and asked again
+    /// from its start where it was lost, `read` called anew, within the
+    /// time a body of its limit is given all told ([`Settings::longest`]).
+    /// A redirect to another scheme is refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] for an answer that is not 200, [`Error::Unfetched`]
+    /// for no answer, a slow one, one longer than its limit or a redirect
+    /// refused, [`Error::NotNamed`] where `read` refused what came, and
+    /// [`Error::Stopped`] where this fetcher stopped.
+    pub fn exchange(
+        &self,
+        exchange: &Exchange<'_>,
+        read: &mut dyn FnMut(&mut dyn std::io::Read) -> Result<(), std::io::Error>,
+    ) -> Result<(), Error> {
+        let longest = self.inner.settings.longest(exchange.limit);
+        self.attempted(
+            exchange.url,
+            exchange.limit,
+            longest,
+            &mut |client, host, left| {
+                self.inner
+                    .exchanged(client, host, exchange, (left, &mut *read))
+            },
+        )
+    }
+
+    /// One request of `url`, of an answer of at most `limit` bytes, made by
+    /// `once` over a connection of its host's with the time left to it --
+    /// asked again where it was lost, up to [`Settings::attempts`], all
+    /// within `longest` from now, every attempt and its wait for a
+    /// connection among it: where a connection comes with nothing of it
+    /// left, no request is made.
+    fn attempted<T>(
+        &self,
+        url: &str,
+        limit: u64,
+        longest: Duration,
+        once: &mut dyn FnMut(&atomos_https::Client, &str, Duration) -> Result<T, transfer::Again>,
+    ) -> Result<T, Error> {
         let host = host_of(url);
         let ends = Instant::now() + longest;
         let mut attempt = 0;
@@ -749,7 +813,7 @@ impl Fetcher {
                     ),
                 });
             }
-            let answer = self.inner.answer(&client, &host, url, (limit, left));
+            let answer = once(&client, &host, left);
             let ending = answer
                 .as_ref()
                 .map_or_else(transfer::Again::ending, |_| Some(Ending::Answered));
@@ -770,7 +834,7 @@ impl Fetcher {
                     });
                 }
                 Err(transfer::Again::Final(error)) => return Err(error),
-                Ok(bytes) => return Ok(bytes),
+                Ok(answered) => return Ok(answered),
             }
         }
     }

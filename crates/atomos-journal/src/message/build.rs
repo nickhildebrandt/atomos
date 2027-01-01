@@ -249,6 +249,21 @@ messages! {
         finding: None,
     };
 
+    /// The way from a tag to one object of a Git repository, walked.
+    GIT_OBJECT_WALKED = Message {
+        id: 0x0769_3f55_b988_4afe_8173_c834_10bf_2ca8,
+        name: "git-object-walked",
+        subject: "The way to one object of a Git repository was walked",
+        explanation: "A download that is one object of a Git repository was \
+                      pinned: its tag was found to name the commit its \
+                      module pins, and each tree on its path was fetched \
+                      alone, its name recomputed from its bytes, to the \
+                      object the module pins. The line says the tag, the \
+                      commit, the trees and the object, by Git's names.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// Something fetched that the build's cache could not keep.
     FETCHED_NOT_KEPT = Message {
         id: 0x33e8_88c9_b7fc_4c15_97be_2b34_477d_8e7b,

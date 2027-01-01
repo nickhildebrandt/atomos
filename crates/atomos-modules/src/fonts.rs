@@ -16,17 +16,16 @@
 //!
 //! The image's own faces before this library -- Cantarell, the interface's,
 //! and `DejaVu` Sans, Serif and Sans Mono, by Debian's packages the desktop
-//! installs -- cover 102 of the 135 languages atomos ships translations in;
-//! 28 had no face for their script at all, Urdu, Pashto and Sindhi lost
-//! single letters, and Georgian and Greek one string each -- a capital of
-//! Georgian's Mtavruli, and a private-use character in the Greek credits,
-//! a defect of the catalogue mended where it was (the study
-//! uifontcoverage). What this library lays closes
-//! every gap, each script's face its project's own release as published
+//! installs -- left the scripts of many of atomos's languages without a
+//! face at all; Urdu, Pashto and Sindhi lost single letters, and Georgian
+//! and Greek one string each -- a capital of Georgian's Mtavruli, and a
+//! private-use character in the Greek credits, a defect of the catalogue
+//! mended where it was (the study uifontcoverage). What this library lays
+//! is every face our languages and the web need, and colour emoji
+//! (D-20261226-1702): each face its project's own release as published
 //! (decision 0300 point 2: fonts are taken as their makers' binaries),
-//! never a distribution's build of it, and the emoji from the nearest
-//! signed source that carries them (the coordinator's ruling of
-//! 2026-12-30):
+//! never a distribution's build of it, the emoji among them
+//! (D-20261230-2239):
 //!
 //! - **Nineteen script faces** ([`FACES`]), each from its family's own
 //!   release, its unhinted variable file -- every weight in one file,
@@ -45,17 +44,21 @@
 //!   noto-cjk publishes its text, and a machine-readable copyright file
 //!   that names every face, its release, its archive and its copyright
 //!   ([`COPYRIGHT`]), where every package of the image keeps its own;
-//! - **Noto Color Emoji** from Debian's package ([`EMOJI`]), which the
-//!   module that lays the faces installs: noto-emoji releases its fonts as
-//!   no asset of a release.
+//! - **Noto Color Emoji** in its vector form, `COLRv1`, of Unicode 18.0
+//!   ([`EMOJI`]), from noto-emoji's repository at its release's tag, where
+//!   alone noto-emoji publishes the face.
 //!
-//! Each face is a file of the ZIP its project releases it in, at the
-//! release's tag on GitHub: the archive is the download, pinned by its
+//! Each script's face is a file of the ZIP its project releases it in, at
+//! the release's tag on GitHub: the archive is the download, pinned by its
 //! SHA-256 and size, and the face its entry, pinned by its own
 //! ([`atomos_modulekit::download::Entry`]). The archive is a build's cost
 //! alone, fetched once for each version pinned and kept in the build's
 //! store, read from there and never whole into memory, and it never reaches
-//! a machine: what is laid is the face ([`laid`]).
+//! a machine: what is laid is the face ([`laid`]). The emoji's face is its
+//! download itself, one object of noto-emoji's repository fetched by Git's
+//! protocol and held to the SHA-256 its module pins
+//! ([`atomos_modulekit::download::GitObject`]), kept in the store as every
+//! download is.
 //!
 //! **The order by language** ([`ORDER`], [`order`]) is written once, the
 //! image's one order of faces: the interface's face, the monospace face and
@@ -86,7 +89,7 @@
 
 use atomos_config::error::Location;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::download::{Entry, Wanted};
+use atomos_modulekit::download::{Entry, GitObject, Wanted};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::step::Step;
@@ -165,11 +168,12 @@ pub struct Face {
     pub release: &'static str,
     /// Its download: the ZIP its project releases at the tag, held to its
     /// SHA-256 -- a build's cost alone, kept in the build's store, never
-    /// on a machine.
+    /// on a machine; or, for the emoji, the face itself, one object of its
+    /// project's repository at the tag ([`EMOJI`]).
     pub download: Wanted,
     /// Its file in that archive, held to its own SHA-256: the face as it
-    /// was reviewed.
-    pub entry: Entry,
+    /// was reviewed. None where the download is the face.
+    pub entry: Option<Entry>,
 }
 
 impl Face {
@@ -220,19 +224,20 @@ macro_rules! noto {
                 ),
                 most: $archive_size,
                 sha256: Some($archive_sha256),
+                git: None,
             },
-            entry: Entry {
+            entry: Some(Entry {
                 name: concat!($directory, "/unhinted/", $kind, "/", $file),
                 size: $size,
                 sha256: $sha256,
-            },
+            }),
         }
     };
 }
 
 /// The set, in the order of their families' names: nineteen script faces
 /// and the CJK collection (uifontcoverage §3; decision 0254 §5). The emoji
-/// are Debian's package's ([`EMOJI`]).
+/// are a face of their own ([`EMOJI`]).
 pub const FACES: [Face; 20] = [
     noto!(
         "noto-sans-arabic",
@@ -618,12 +623,13 @@ const CJK: Face = Face {
         template: "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip",
         most: 259_440_949,
         sha256: Some("d5e33aebad9f8a0c0896a4a29199ef85ca966134db164426c74e83e6f13c43cd"),
+        git: None,
     },
-    entry: Entry {
+    entry: Some(Entry {
         name: "Variable/OTC/NotoSansCJK-VF.otf.ttc",
         size: 32_682_580,
         sha256: "d3d8256cdec8dbcb3552284bc6b20c734dd60c2ee9df83b5758e34807c4bac32",
-    },
+    }),
 };
 
 /// The faces the PDF engine's substitutes take that [`FACES`] has not
@@ -715,18 +721,20 @@ const SERIF_CJK: Face = Face {
         template: "https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/02_NotoSerifCJK-OTF-VF.zip",
         most: 224_945_129,
         sha256: Some("7898cfb54156cc0d8a2f2c00d5645c573ff367d03d29085bb495966d99d2529e"),
+        git: None,
     },
-    entry: Entry {
+    entry: Some(Entry {
         name: "Variable/OTC/NotoSerifCJK-VF.otf.ttc",
         size: 57_488_648,
         sha256: "24720ea76c8b13e822059d155cefb0f9f6be1cfdee1e2bb67b61c96067de42c9",
-    },
+    }),
 };
 
 /// What a machine's screen shows the text of, and so which faces it lays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shown {
-    /// A kiosk's page or program: the screen's faces, [`FACES`].
+    /// A kiosk's page or program: the screen's faces, [`FACES`] and
+    /// [`EMOJI`].
     Screen,
     /// A desktop session, whose documents the PDF engine draws too: the
     /// screen's faces and the documents', [`DOCUMENT_FACES`].
@@ -740,7 +748,7 @@ impl Shown {
             Self::Screen => &[],
             Self::ScreenAndDocuments => &DOCUMENT_FACES,
         };
-        FACES.iter().chain(documents)
+        FACES.iter().chain(std::iter::once(&EMOJI)).chain(documents)
     }
 
     /// How a step says it, and reads it back ([`Self::said`]).
@@ -759,39 +767,43 @@ impl Shown {
     }
 }
 
-/// A face the image takes from Debian's package of it, pinned in the lock
-/// list as every package is: its family, its package, where the package
-/// lays its file, and the scripts it is carried for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Packaged {
-    /// Its family, as fontconfig names it.
-    pub family: &'static str,
-    /// The package that lays it, with its own copyright file.
-    pub package: &'static str,
-    /// Where the package lays its file.
-    pub path: &'static str,
-    /// The scripts it is carried for, by their ISO 15924 codes; for emoji,
-    /// `Zsye`.
-    pub scripts: &'static [&'static str],
-}
+/// The release of noto-emoji the emoji are from: its tag, of Unicode 18.0.
+pub const EMOJI_RELEASE: &str = "v2026-09-24-unicode18_0";
 
-/// Noto Color Emoji, from Debian 13's `fonts-noto-color-emoji` (2.051, of
-/// noto-emoji's 2025-08-18 build): its release of Unicode 18.0 is no
-/// release asset of noto-emoji's, which publishes the font in its
-/// repository alone (the coordinator's ruling of 2026-12-30). Its bitmap
-/// form, `CBDT` -- fontconfig's `70-no-bitmaps-except-emoji.conf` lets it
-/// through -- which draws every emoji up to Unicode 17.0, and none of the 19
-/// Unicode 18.0 added: U+1FAEB cracking face; U+1FAF9 and U+1FAFA, the left-
-/// and rightwards thumb signs, each with its five skin tones; U+1FACC monarch
-/// butterfly, U+1FADD pickle, U+1F6D9 lighthouse, U+1FA8B meteor, U+1FA8C
-/// eraser and U+1FA8D net with handle (measured 2026-12-30 against
-/// Unicode's `emoji-test.txt` 18.0). Until Debian's next version of the
-/// package, or a release asset of noto-emoji's that holds the font.
-pub const EMOJI: Packaged = Packaged {
+/// Noto Color Emoji in its vector form, `COLRv1` -- the form the owner was
+/// shown (D-20261226-1702) -- from noto-emoji's release of Unicode 18.0:
+/// every emoji of Unicode 18.0, the 19 it added among them -- U+1FAEB
+/// cracking face; U+1FAF9 and U+1FAFA, the left- and rightwards thumb
+/// signs, each with its five skin tones; U+1FACC monarch butterfly, U+1FADD
+/// pickle, U+1F6D9 lighthouse, U+1FA8B meteor, U+1FA8C eraser and U+1FA8D
+/// net with handle --, drawn sharp at every size. noto-emoji publishes the
+/// face in its repository alone, as no asset of a release: the download is
+/// the file `2D/fonts/Noto-COLRv1.ttf` at the release's tag, one object of
+/// the repository fetched by Git's protocol, pinned by its tag, the tag's
+/// commit, its path, its object's name, its size and its SHA-256
+/// (D-20261230-2239; [`atomos_modulekit::download::GitObject`]). Its
+/// version is 2.057 (`noto-emoji:20260911`), its copyright and family its
+/// `name` table's (read 2026-12-31).
+pub const EMOJI: Face = Face {
     family: "Noto Color Emoji",
-    package: "fonts-noto-color-emoji",
-    path: "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+    families: &["Noto Color Emoji"],
+    file: "Noto-COLRv1.ttf",
     scripts: &["Zsye"],
+    copyright: "Copyright 2022 Google Inc.",
+    release: EMOJI_RELEASE,
+    download: Wanted {
+        name: "noto-color-emoji",
+        template: "https://github.com/googlefonts/noto-emoji.git",
+        most: 5_038_236,
+        sha256: Some("b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c"),
+        git: Some(GitObject {
+            tag: EMOJI_RELEASE,
+            commit: "e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e",
+            path: "2D/fonts/Noto-COLRv1.ttf",
+            object: "d1c82373d26e6949d81bbaefa4323f1e19f77262",
+        }),
+    },
+    entry: None,
 };
 
 /// The licence's text, SIL's Open Font License 1.1, as noto-cjk publishes it
@@ -920,16 +932,17 @@ fn prepended(generic: &str, language: Option<&str>, family: &str) -> String {
 
 /// The copyright file ([`COPYRIGHT`]), in Debian's machine-readable format
 /// 1.0: one paragraph for each face `shown` lays, naming its file, the
-/// archive of its release and its file there, and its copyright, and the
-/// licence's, which names its text. The emoji's is their package's own.
+/// archive of its release and its file there -- for the emoji, the
+/// repository and the path at the tag's commit --, and its copyright, and
+/// the licence's, which names its text.
 #[must_use]
 pub fn copyright(shown: Shown) -> String {
     let faces: String = shown.faces().map(paragraph).collect();
     format!(
         "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n\
          Upstream-Name: Noto\n\
-         Comment: Each face as its project publishes it in its release's archive, laid by \
-         atomos.\n\
+         Comment: Each face as its project publishes it, in its release's archive or in its \
+         repository at the release's tag, laid by atomos.\n\
          {faces}\n\
          License: OFL-1.1\n SIL Open Font License, Version 1.1: its text is {LICENCE}, as \
          noto-cjk publishes it in {}, as {}.\n",
@@ -940,26 +953,40 @@ pub fn copyright(shown: Shown) -> String {
 /// The copyright file's paragraph of `face`.
 fn paragraph(face: &Face) -> String {
     format!(
-        "\nFiles: {}\nSource: {}, as {}\nComment: release {}\nCopyright: {}\nLicense: OFL-1.1\n",
+        "\nFiles: {}\nSource: {}\nComment: release {}\nCopyright: {}\nLicense: OFL-1.1\n",
         face.path(),
-        face.download.template,
-        face.entry.name,
+        source(face),
         face.release,
         face.copyright
     )
 }
 
+/// Where `face` is from, as its paragraph of the copyright file says it:
+/// its release's archive and its file there, or its repository and its path
+/// at the tag's commit.
+fn source(face: &Face) -> String {
+    let within = face.entry.map_or_else(
+        || {
+            face.download.git.map_or_else(String::new, |object| {
+                format!("{} at the commit {}", object.path, object.commit)
+            })
+        },
+        |entry| entry.name.to_owned(),
+    );
+    format!("{}, as {within}", face.download.template)
+}
+
 /// The input that holds `face`'s file in its archive, as its module pins
 /// it, so that the step's key covers it as it covers the archive's pin:
-/// `entry.<download>`, its name, its size and its SHA-256.
-fn entry_input(face: &Face) -> (String, String) {
-    (
-        format!("entry.{}", face.download.name),
-        format!(
-            "{} {} {}",
-            face.entry.name, face.entry.size, face.entry.sha256
-        ),
-    )
+/// `entry.<download>`, its name, its size and its SHA-256. None for a face
+/// that is its download, which the download's pin keys.
+fn entry_input(face: &Face) -> Option<(String, String)> {
+    face.entry.map(|entry| {
+        (
+            format!("entry.{}", face.download.name),
+            format!("{} {} {}", entry.name, entry.size, entry.sha256),
+        )
+    })
 }
 
 /// The input that marks the step laying the faces among its module's
@@ -974,8 +1001,7 @@ const SHOWS: &str = "shows";
 /// licence, the copyright file and the order, declared by its block `field`
 /// at `declared`. It writes files alone, so the order puts it after every
 /// step that runs a program: fontconfig's directory of configuration is its
-/// package's, which the module's install brings, as it brings the emoji's
-/// ([`EMOJI`]).
+/// package's, which the module's install brings.
 #[must_use]
 pub fn faces_step(module: ModuleId, field: &str, declared: Location, shown: Shown) -> Step {
     let step = Step::new(
@@ -994,10 +1020,12 @@ pub fn faces_step(module: ModuleId, field: &str, declared: Location, shown: Show
         ),
     );
     let step = shown.faces().fold(step, |step, face| {
-        let (key, value) = entry_input(face);
-        step.downloading(face.download)
-            .with(key, value)
-            .writes(Place::path(face.path()))
+        let step = step.downloading(face.download);
+        let step = match entry_input(face) {
+            Some((key, value)) => step.with(key, value),
+            None => step,
+        };
+        step.writes(Place::path(face.path()))
     });
     [COPYRIGHT, LICENCE, ORDER]
         .into_iter()
@@ -1013,8 +1041,9 @@ pub fn lays(step: &Step) -> bool {
 
 /// Do a [`faces_step`]: every face first, and the licence, each its file
 /// out of its release's archive ([`Build::entry`]: the archive held to its
-/// pin, the file found by its name and held to its own); then every file
-/// laid, one way for each.
+/// pin, the file found by its name and held to its own) -- the emoji the
+/// download itself ([`Build::downloaded`], held to its pin) --; then every
+/// file laid, one way for each.
 ///
 /// # Errors
 ///
@@ -1033,17 +1062,19 @@ pub fn laid(build: &mut Build<'_>, step: &Step) -> Result<(), Error> {
         })?;
     let entries = shown
         .faces()
-        .map(|face| (face.path(), face.download.name, &face.entry))
+        .map(|face| (face.path(), face.download.name, face.entry))
         .chain(std::iter::once((
             LICENCE.to_owned(),
             LICENCE_ARCHIVE,
-            &LICENCE_TEXT,
+            Some(LICENCE_TEXT),
         )));
     let mut written = Vec::new();
     for (path, name, entry) in entries {
-        let bytes = build
-            .entry(name, entry)
-            .map_err(|refusal| Error::download(module, name, refusal))?;
+        let bytes = match &entry {
+            Some(entry) => build.entry(name, entry),
+            None => build.downloaded(name),
+        }
+        .map_err(|refusal| Error::download(module, name, refusal))?;
         written.push((path, bytes));
     }
     written.push((COPYRIGHT.to_owned(), copyright(shown).into_bytes()));
@@ -1104,6 +1135,22 @@ mod tests {
         for face in Shown::ScreenAndDocuments.faces() {
             assert_eq!(face.download.checked(), Ok(()), "{face:?}");
             assert!(face.download.sha256.is_some_and(is_sha256), "{face:?}");
+            assert!(!face.copyright.is_empty(), "{face:?}");
+            names.push(face.download.name);
+            files.push(face.file);
+            families.push(face.family);
+            let Some(entry) = face.entry else {
+                // The face that is its download: the emoji's, the file at
+                // its path in the repository at the release's tag.
+                let object = face.download.git.expect("one object of a repository");
+                assert_eq!(*face, EMOJI);
+                assert_eq!(object.tag, face.release);
+                assert!(
+                    object.path.ends_with(&format!("/{}", face.file)),
+                    "{face:?}"
+                );
+                continue;
+            };
             assert!(
                 face.download
                     .template
@@ -1119,23 +1166,17 @@ mod tests {
                 face.download.template,
                 face.release
             );
-            assert!(is_sha256(face.entry.sha256), "{face:?}");
-            assert!(face.entry.size < face.download.most, "{face:?}");
+            assert_eq!(face.download.git, None, "{face:?}");
+            assert!(is_sha256(entry.sha256), "{face:?}");
+            assert!(entry.size < face.download.most, "{face:?}");
+            assert!(entry.name.ends_with(&format!("/{}", face.file)), "{face:?}");
             assert!(
-                face.entry.name.ends_with(&format!("/{}", face.file)),
-                "{face:?}"
-            );
-            assert!(
-                face.entry
+                entry
                     .name
                     .split('/')
                     .all(|part| !matches!(part, "" | "." | "..")),
                 "{face:?}"
             );
-            assert!(!face.copyright.is_empty(), "{face:?}");
-            names.push(face.download.name);
-            files.push(face.file);
-            families.push(face.family);
         }
         assert!(is_sha256(LICENCE_TEXT.sha256));
         assert_eq!(LICENCE_ARCHIVE, CJK.download.name);
@@ -1151,8 +1192,8 @@ mod tests {
         }
         assert_eq!(FACES.len(), 20);
         assert_eq!(DOCUMENT_FACES.len(), 4);
-        assert_eq!(Shown::Screen.faces().count(), 20);
-        assert_eq!(Shown::ScreenAndDocuments.faces().count(), 24);
+        assert_eq!(Shown::Screen.faces().count(), 21);
+        assert_eq!(Shown::ScreenAndDocuments.faces().count(), 25);
     }
 
     /// Verifies: R9.7. Technique: exhaustive. Oracle: specification.
@@ -1160,7 +1201,7 @@ mod tests {
     /// The step that lays the faces downloads each face's archive and says
     /// each face's file in it -- its name, size and SHA-256 -- and the
     /// licence's, so that its key changes when a file pinned in an archive
-    /// does.
+    /// does; the emoji's download is its face, which its pin keys alone.
     #[test]
     fn the_step_is_keyed_by_every_archive_and_every_file_it_takes_of_one() {
         let step = faces_step(
@@ -1176,11 +1217,18 @@ mod tests {
             .collect();
         for face in Shown::ScreenAndDocuments.faces() {
             assert!(downloaded.contains(&face.download.name), "{face:?}");
-            let (key, value) = entry_input(face);
-            assert_eq!(step.inputs.get(&key), Some(&value), "{key}");
-            assert!(value.contains(face.entry.sha256), "{value}");
+            match (entry_input(face), face.entry) {
+                (Some((key, value)), Some(entry)) => {
+                    assert_eq!(step.inputs.get(&key), Some(&value), "{key}");
+                    assert!(value.contains(entry.sha256), "{value}");
+                }
+                (input, entry) => {
+                    assert_eq!((input, entry, *face), (None, None, EMOJI));
+                    assert!(!step.inputs.contains_key("entry.noto-color-emoji"));
+                }
+            }
         }
-        assert_eq!(downloaded.len(), 24);
+        assert_eq!(downloaded.len(), 25);
         assert_eq!(
             step.inputs.get(&format!("entry.{LICENCE_ARCHIVE}.licence")),
             Some(&format!("LICENSE 4301 {}", LICENCE_TEXT.sha256))
@@ -1190,8 +1238,7 @@ mod tests {
     /// Verifies: R9.7. Technique: exhaustive. Oracle: specification.
     ///
     /// The study's set: nineteen script faces, the CJK collection and the
-    /// emoji -- Debian's package's -- every script of the 33 languages the
-    /// image could not draw.
+    /// emoji, every script of the 33 languages the image could not draw.
     #[test]
     fn the_set_carries_every_script_the_study_found_without_a_face() {
         let carried: Vec<&str> = FACES
@@ -1303,8 +1350,9 @@ mod tests {
     ///
     /// The copyright file names every face laid with its release, its
     /// archive, its file there and its copyright, under the one licence,
-    /// whose text it names; a kiosk's names none of the documents' faces it
-    /// does not lay, and neither names the emoji, whose package has its own.
+    /// whose text it names -- the emoji by their repository and their path
+    /// at the tag's commit --; a kiosk's names none of the documents' faces
+    /// it does not lay.
     #[test]
     fn the_copyright_file_names_every_face_and_the_licence_s_text() {
         let written = copyright(Shown::ScreenAndDocuments);
@@ -1312,19 +1360,30 @@ mod tests {
         for face in DOCUMENT_FACES {
             assert!(!screen.contains(&face.path()), "{screen}");
         }
-        for face in Shown::ScreenAndDocuments.faces() {
+        for face in Shown::ScreenAndDocuments
+            .faces()
+            .filter(|face| **face != EMOJI)
+        {
             let paragraph = format!(
                 "Files: {}\nSource: {}, as {}\nComment: release {}\nCopyright: {}\nLicense: \
                  OFL-1.1\n",
                 face.path(),
                 face.download.template,
-                face.entry.name,
+                face.entry.expect("a file of its archive").name,
                 face.release,
                 face.copyright
             );
             assert!(written.contains(&paragraph), "{paragraph}");
         }
-        assert!(!written.contains(EMOJI.family) && !written.contains(EMOJI.path));
+        let emoji = "Files: /usr/share/fonts/noto/Noto-COLRv1.ttf\nSource: \
+                     https://github.com/googlefonts/noto-emoji.git, as 2D/fonts/Noto-COLRv1.ttf \
+                     at the commit e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e\nComment: release \
+                     v2026-09-24-unicode18_0\nCopyright: Copyright 2022 Google Inc.\nLicense: \
+                     OFL-1.1\n";
+        assert!(
+            written.contains(emoji) && screen.contains(emoji),
+            "{written}"
+        );
         assert!(written.starts_with(
             "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n"
         ));

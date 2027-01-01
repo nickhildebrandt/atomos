@@ -205,6 +205,7 @@ impl Legacy for Programs {
                 template: "https://example.org/Test.ttf",
                 most: 64,
                 sha256: None,
+                git: None,
             });
         }
         Ok(vec![if self.order {
@@ -537,6 +538,7 @@ fn a_declared_action_that_carries_a_legacy_step_s_work_is_refused_before_its_fir
             template: "https://example.org/Other.ttf",
             most: 64,
             sha256: None,
+            git: None,
         })),
         refused("downloads a file of its own")
     );

@@ -81,9 +81,8 @@ opens, and **the browser** it opens in, offline.
   libadwaita, GLib's catalogue of its messages (`libglib2.0-data`, which
   GLib only recommends), GtkSourceView, GStreamer's core and base libraries, libinput,
   GBM, EGL and Mesa's drivers (the software rasteriser among them), the
-  keymaps, Cantarell and DejaVu, Noto's colour emoji
-  (`fonts-noto-color-emoji`, which the fonts library names; Noto's script
-  faces are no package: the
+  keymaps, Cantarell and DejaVu (Noto's script faces and its colour emoji
+  are no package: the
   [fonts library](../desktop/faces.md) lays them, the screen's and those the
   PDF engine draws a document's text with where the document embeds none,
   [decision
@@ -1563,8 +1562,8 @@ class with Files, the Calculator and the Console alone.
   given to one page instead of to people
 - [`system-file`](system-file.md) -- which writes `mimeapps.list`
 - [The faces of every script](../desktop/faces.md) -- beside Cantarell and
-  DejaVu, with the order by language, laid by this module's step of the
-  fonts library, and colour emoji, Debian's package of them
+  DejaVu, with the order by language and colour emoji, laid by this
+  module's step of the fonts library
 - [The app profile](../desktop/app-profile.md) -- each app's rights, laid
   with its unit
 - [`users`](users.md) -- the people the session is for

@@ -694,8 +694,8 @@ atomos-build3):
 | Its verity tree | 4,825,088 bytes | 5,222,400 bytes | +397,312 bytes |
 
 The faces were files beside the image's other faces, with no package, the
-emoji among them when this was measured; since 2026-12-30 the emoji are
-Debian's package of them (the [faces](../desktop/faces.md)). For
+emoji among them, as they are again since block emojivector
+(D-20261230-2239; the [faces](../desktop/faces.md)). For
 the desktop's root, the same 24 MB are 3.8 %
 ([0438](../measurements/0438-the-starts-and-the-image-with-the-faces-and-without.md)).
 The two runs' first frames were timed on different VMs, so they are not
@@ -808,6 +808,6 @@ installed machine that keeps nothing, in German, on a German keyboard.
 
 - [`systemd-unit`](systemd-unit.md) — the session and the browser's case
 - [`drivers`](drivers.md) — the graphics stack
-- [The faces of every script](../desktop/faces.md) — a page's, laid by this module's step of the fonts library on a machine with no desktop, and colour emoji, Debian's package of them, which it installs on a graphical display
+- [The faces of every script](../desktop/faces.md) — a page's and colour emoji, laid by this module's step of the fonts library on a machine with no desktop
 - [`users`](users.md) — the account
 - [`hardening`](hardening.md) — what runs as shipped beside it

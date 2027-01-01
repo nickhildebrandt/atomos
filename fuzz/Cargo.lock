@@ -1056,6 +1056,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-gettext",
+ "atomos-git-object",
  "atomos-graph",
  "atomos-hardware",
  "atomos-hexadecimal",
@@ -1493,6 +1494,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-gettext",
  "atomos-giac",
+ "atomos-git-object",
  "atomos-grafana",
  "atomos-graph",
  "atomos-graphics",
@@ -1706,6 +1708,17 @@ dependencies = [
 name = "atomos-giac"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-git-object"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-methods",
+ "atomos-cryptography",
+ "atomos-hexadecimal",
  "thiserror",
 ]
 

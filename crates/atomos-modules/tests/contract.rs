@@ -540,11 +540,13 @@ const ROWS: &[Row] = &[
         // booted machine, asked by `fc-list` and `fc-match` what it reads
         // of the faces and their order; Chromium and the Text Editor
         // drawing a page of every script with and without them; and the
-        // Text Editor drawing Han on a machine of each region's locale.
+        // Text Editor drawing Han on a machine of each region's locale; and
+        // Chromium drawing the emoji of every version of Unicode in colour.
         scenario: Tests(&[
             "a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws",
             "a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it",
             "a_desktop_draws_every_catalogue_and_every_script_with_its_faces",
+            "a_desktop_draws_the_emoji_of_every_unicode_version_in_colour",
             "a_session_draws_han_in_the_forms_of_its_locale_s_region",
         ]),
         faults: Not(RUNS_NOTHING),

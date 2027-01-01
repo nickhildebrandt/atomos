@@ -215,6 +215,9 @@ pub(crate) enum Own {
         atomos_modulekit::download::Wanted,
         atomos_modulekit::download::Entry,
     ),
+    /// A download that is the file itself, one object of a Git repository
+    /// (the emoji's face): its path, and what pins the object.
+    Object(String, atomos_modulekit::download::Wanted),
     /// A file atomos writes: its path and its contents.
     Written(String, Vec<u8>),
 }
@@ -230,6 +233,11 @@ impl Own {
                 entry.name,
                 entry.sha256
             ),
+            Self::Object(path, wanted) => format!(
+                "{path}\t{}\t{}\n",
+                wanted.sha256.unwrap_or_default(),
+                wanted.git.map_or("", |object| object.object)
+            ),
             Self::Written(path, contents) => format!(
                 "{path}\t{}\n",
                 atomos_hexadecimal::encode(atomos_cryptography::digest::content(contents))
@@ -239,13 +247,17 @@ impl Own {
 }
 
 /// The image's own files the environment holds: the desktop's faces of the
-/// fonts library, every one a desktop lays, and its order of the faces,
-/// whose bytes are the image's ([`atomos_modules::fonts::order`]).
+/// fonts library, every one a desktop lays -- a file of its archive, or the
+/// emoji's, its download itself --, and its order of the faces, whose bytes
+/// are the image's ([`atomos_modules::fonts::order`]).
 pub(crate) fn images_own() -> Vec<Own> {
     use atomos_modules::fonts;
     fonts::Shown::ScreenAndDocuments
         .faces()
-        .map(|face| Own::Fetched(face.path(), face.download, face.entry))
+        .map(|face| match face.entry {
+            Some(entry) => Own::Fetched(face.path(), face.download, entry),
+            None => Own::Object(face.path(), face.download),
+        })
         .chain(std::iter::once(Own::Written(
             fonts::ORDER.to_owned(),
             fonts::order().into_bytes(),
@@ -384,21 +396,28 @@ pub(crate) fn pin(
     .collect();
     let mut downloads = Vec::new();
     for file in own.files {
-        if let Own::Fetched(path, wanted, entry) = file {
-            // Pinned as its module pins it, once the archive fetched is
-            // that file and holds the file wanted of it.
-            let pin = atomos_modulekit::download::Pin {
-                url: wanted.template.to_owned(),
-                sha256: wanted.sha256.unwrap_or_default().to_owned(),
-                size: wanted.most,
-            };
-            had(path, &pin, entry, own)?;
-            downloads.push(atomos_engine::lock::Download {
-                name: wanted.name.to_owned(),
-                pin,
-                images: [IMAGE.to_owned()].into(),
-            });
-        }
+        let (path, wanted, entry) = match file {
+            Own::Fetched(path, wanted, entry) => (path, wanted, Some(entry)),
+            Own::Object(path, wanted) => (path, wanted, None),
+            Own::Written(..) => continue,
+        };
+        // Pinned as its module pins it, once the archive fetched is that
+        // file and holds the file wanted of it -- or the object fetched is
+        // the file.
+        let pin = atomos_modulekit::download::Pin {
+            url: wanted.template.to_owned(),
+            sha256: wanted.sha256.unwrap_or_default().to_owned(),
+            size: wanted.most,
+        };
+        match entry {
+            Some(entry) => had(path, &pin, entry, own)?,
+            None => object_had(path, (wanted, &pin), own)?,
+        };
+        downloads.push(atomos_engine::lock::Download {
+            name: wanted.name.to_owned(),
+            pin,
+            images: [IMAGE.to_owned()].into(),
+        });
     }
     let lock = Lock::of(releases, pinned).downloading(downloads);
     let written = workspace.join(LOCK);
@@ -482,6 +501,13 @@ fn laid_own(tree: &mut Rootfs, file: &Own, lock: &Lock, own: Owned<'_>) -> Resul
             let bytes = had(path, &pinned.pin, entry, own)?;
             (path, bytes, pinned.pin.url.clone())
         }
+        Own::Object(path, wanted) => {
+            let Some(pinned) = lock.download(wanted.name) else {
+                return Ok(());
+            };
+            let bytes = object_had(path, (wanted, &pinned.pin), own)?;
+            (path, bytes, pinned.pin.url.clone())
+        }
         Own::Written(path, contents) => (path, contents.clone(), String::new()),
     };
     tree.write(path, &bytes, 0o644).map_err(|error| Error::Own {
@@ -539,6 +565,87 @@ fn had(
         let _ = std::fs::remove_dir(place);
     }
     taken
+}
+
+/// The file `pin` names, one object of the repository `wanted` names, for
+/// the image's own file at `path`: fetched by its name alone through
+/// `own`'s fetcher ([`atomos_engine::git_object::fetched`]) into a file of
+/// its own in this process's directory beneath `own`'s place, held to the
+/// pin's size and SHA-256, and the file removed again.
+///
+/// # Errors
+///
+/// [`Error::Own`]: no SHA-256 to hold it to -- nothing is fetched then --,
+/// the object cannot be had, or is not the file the pin says.
+fn object_had(
+    path: &str,
+    (wanted, pin): (
+        &atomos_modulekit::download::Wanted,
+        &atomos_modulekit::download::Pin,
+    ),
+    own: Owned<'_>,
+) -> Result<Vec<u8>, Error> {
+    let refused = |why: String| Error::Own {
+        path: path.to_owned(),
+        url: pin.url.clone(),
+        why,
+    };
+    let digest = Digest::read(&format!("sha256:{}", pin.sha256))
+        .map_err(|error| refused(atomos_error::said(&error)))?;
+    let place = own.place.join(format!("fetching-{}", std::process::id()));
+    let into = place.join(digest.encoded());
+    let taken = std::fs::create_dir_all(&place)
+        .and_then(|()| {
+            std::fs::File::options()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&into)
+        })
+        .map_err(|error| refused(atomos_error::said(&error)))
+        .and_then(|mut file| {
+            let object = wanted.git.map_or("", |object| object.object);
+            atomos_engine::git_object::fetched(
+                own.fetcher,
+                (&pin.url, object),
+                pin.size,
+                &mut file,
+            )
+            .map_err(|error| refused(atomos_error::said(&error)))?;
+            read_back(&mut file, pin, &refused)
+        });
+    let _ = std::fs::remove_file(&into);
+    let _ = std::fs::remove_dir(&place);
+    taken
+}
+
+/// What `file` holds, read back from its start, held to `pin`'s size and
+/// SHA-256.
+///
+/// # Errors
+///
+/// What `refused` makes of why: the file not read back, or not the file
+/// the pin says.
+fn read_back(
+    file: &mut (impl std::io::Read + std::io::Seek),
+    pin: &atomos_modulekit::download::Pin,
+    refused: &dyn Fn(String) -> Error,
+) -> Result<Vec<u8>, Error> {
+    let mut bytes = Vec::new();
+    std::io::Seek::rewind(file)
+        .and_then(|()| std::io::Read::read_to_end(file, &mut bytes))
+        .map_err(|error| refused(atomos_error::said(&error)))?;
+    let found = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
+    if bytes.len() as u64 != pin.size || found != pin.sha256 {
+        return Err(refused(format!(
+            "{} bytes with the SHA-256 {found}, where it is pinned at {} bytes with {}",
+            bytes.len(),
+            pin.size,
+            pin.sha256
+        )));
+    }
+    Ok(bytes)
 }
 
 /// Each of [`ALTERNATIVES`] whose program `tree` holds, made in it as
@@ -784,8 +891,8 @@ pub(crate) mod tests {
     use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
     use super::{
-        ACCOUNTS, Error, IMAGE, LOCK, Mirrors, NOGROUP, Own, Owned, PACKAGES, accounts,
-        alternatives, fetched, images_own, lay, names, pin, written,
+        ACCOUNTS, Digest, Error, IMAGE, LOCK, Mirrors, NOGROUP, Own, Owned, PACKAGES, accounts,
+        alternatives, fetched, images_own, lay, names, object_had, pin, read_back, written,
     };
 
     /// The test archive of these tests, signed by a key of its own (made
@@ -1664,6 +1771,7 @@ pub(crate) mod tests {
             template: "https://faces.example/AFace-v1.zip",
             most: u64::try_from(bytes.len()).expect("small"),
             sha256: Some(sha256),
+            git: None,
         };
         (bytes, wanted)
     }
@@ -1862,6 +1970,7 @@ pub(crate) mod tests {
             template: "https://faces.example/AFace-v1.zip",
             most: 64,
             sha256: None,
+            git: None,
         };
         let unheld = [Own::Fetched(
             "/usr/share/fonts/noto/a-face.ttf".to_owned(),
@@ -1951,7 +2060,331 @@ pub(crate) mod tests {
                 path.starts_with(atomos_modules::fonts::DIRECTORY)
                     && wanted.sha256.is_some()
                     && path.ends_with(&format!("/{}", entry.name.rsplit('/').next().unwrap_or(""))),
+            Own::Object(path, wanted) =>
+                path.starts_with(atomos_modules::fonts::DIRECTORY)
+                    && wanted.sha256.is_some()
+                    && wanted.git.is_some_and(|object| path.ends_with(&format!(
+                        "/{}",
+                        object.path.rsplit('/').next().unwrap_or("")
+                    ))),
             Own::Written(..) => true,
         }));
+        assert!(
+            own.iter()
+                .any(|file| matches!(file, Own::Object(_, wanted) if *wanted == atomos_modules::fonts::EMOJI.download)),
+            "the emoji's face, one object of its repository"
+        );
+    }
+
+    /// A pkt-line of `data`, as Git's protocol frames one.
+    fn packet(data: &[u8]) -> Vec<u8> {
+        let mut framed = format!("{:04x}", data.len() + 4).into_bytes();
+        framed.extend_from_slice(data);
+        framed
+    }
+
+    /// A repository on a Git host, as the build's fetcher reaches it by
+    /// Git's protocol version 2, serving one blob by its name `named`: the
+    /// bytes `served`, which may be another blob's.
+    struct Repository {
+        named: String,
+        served: Vec<u8>,
+    }
+
+    impl atomos_engine::pool::Fetcher for Repository {
+        fn ahead(&self, _: Vec<atomos_oci::fetch::Wanted>) {}
+
+        fn have(&self, wanted: &atomos_oci::fetch::Wanted) -> Result<std::fs::File, Unfetched> {
+            panic!("{} was asked of the pool", wanted.into.display())
+        }
+
+        fn exchange(
+            &self,
+            exchange: &atomos_oci::fetch::Exchange<'_>,
+            read: &mut dyn FnMut(&mut dyn std::io::Read) -> Result<(), std::io::Error>,
+        ) -> Result<(), Unfetched> {
+            let answer = match exchange.body {
+                None => [
+                    packet(b"version 2\n"),
+                    packet(b"ls-refs=unborn\n"),
+                    packet(b"fetch=shallow wait-for-done filter\n"),
+                    b"0000".to_vec(),
+                ]
+                .concat(),
+                Some((_, body)) => {
+                    let want = format!("want {}", self.named);
+                    assert!(
+                        body.windows(want.len()).any(|line| line == want.as_bytes()),
+                        "{want} asked"
+                    );
+                    let size = u8::try_from(self.served.len()).expect("small");
+                    // A blob's header: its kind, 3, and its size in two
+                    // bytes of seven and four bits.
+                    let mut pack = b"PACK\0\0\0\x02\0\0\0\x01".to_vec();
+                    pack.extend_from_slice(&[0xb0 | (size & 0x0f), size >> 4]);
+                    pack.extend(
+                        atomos_archive_encoder::compressed(
+                            atomos_archive_methods::Zlib(6),
+                            &self.served,
+                        )
+                        .expect("zlib"),
+                    );
+                    let mut trailer = atomos_cryptography::digest::GitHashing::pack();
+                    trailer.update(&pack);
+                    pack.extend_from_slice(&trailer.finish());
+                    [
+                        packet(b"packfile\n"),
+                        packet(&[&[1][..], &pack].concat()),
+                        b"0000".to_vec(),
+                    ]
+                    .concat()
+                }
+            };
+            read(&mut answer.as_slice()).map_err(|error| {
+                Unfetched::Archive(atomos_oci::fetch::Error::NotNamed {
+                    url: exchange.url.to_owned(),
+                    why: atomos_error::said(&error),
+                })
+            })
+        }
+    }
+
+    /// A fetched object's file whose rewinding fails where `rewound` is
+    /// false, and whose every read fails.
+    struct Unreadable {
+        rewound: bool,
+    }
+
+    impl std::io::Read for Unreadable {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("the disk went away"))
+        }
+    }
+
+    impl std::io::Seek for Unreadable {
+        fn seek(&mut self, _: std::io::SeekFrom) -> std::io::Result<u64> {
+            if self.rewound {
+                Ok(0)
+            } else {
+                Err(std::io::Error::other("no rewinding"))
+            }
+        }
+    }
+
+    /// Verifies: REQ-BUILD-796. Technique: fault-injection. Oracle: specification.
+    ///
+    /// The object's file read back after its fetch: refused, saying why,
+    /// where it cannot be rewound or read; held to the pin where it can.
+    #[test]
+    fn an_object_s_file_that_cannot_be_read_back_is_refused_saying_why() {
+        let pin = atomos_modulekit::download::Pin {
+            url: "https://github.com/faces/emoji.git".to_owned(),
+            sha256: FACE_SHA256.to_owned(),
+            size: u64::try_from(FACE.len()).expect("small"),
+        };
+        let refused = |why: String| Error::Own {
+            path: "/emoji.ttf".to_owned(),
+            url: pin.url.clone(),
+            why,
+        };
+        for (rewound, said) in [(false, "no rewinding"), (true, "the disk went away")] {
+            let error =
+                read_back(&mut Unreadable { rewound }, &pin, &refused).expect_err("not read back");
+            assert_eq!(
+                atomos_error::said(&error),
+                format!("/emoji.ttf, the image's own, at {}: {said}", pin.url)
+            );
+        }
+        let whole = read_back(&mut std::io::Cursor::new(FACE.to_vec()), &pin, &refused);
+        assert_eq!(whole.expect("read back"), FACE);
+        let other = read_back(
+            &mut std::io::Cursor::new(b"another face".to_vec()),
+            &pin,
+            &refused,
+        )
+        .expect_err("not the pinned file");
+        assert!(
+            atomos_error::said(&other).contains("12 bytes with the SHA-256 "),
+            "{}",
+            atomos_error::said(&other)
+        );
+    }
+
+    /// Verifies: REQ-BUILD-796. Technique: fault-injection. Oracle: specification.
+    ///
+    /// The file the emoji's face is fetched into a folder already: refused,
+    /// naming why, and the folder as it was.
+    #[test]
+    fn a_file_that_cannot_be_fetched_into_is_refused_and_left_as_it_was() {
+        let mut named = format!("blob {}\0", FACE.len()).into_bytes();
+        named.extend_from_slice(FACE);
+        let named =
+            atomos_hexadecimal::encode(atomos_cryptography::digest::git_object_name(&named));
+        let wanted = atomos_modulekit::download::Wanted {
+            name: "an-emoji-face",
+            template: "https://github.com/faces/emoji.git",
+            most: u64::try_from(FACE.len()).expect("small"),
+            sha256: Some(FACE_SHA256),
+            git: Some(atomos_modulekit::download::GitObject {
+                tag: "v1",
+                commit: "0123456789abcdef0123456789abcdef01234567",
+                path: "fonts/emoji.ttf",
+                object: named.clone().leak(),
+            }),
+        };
+        let own = [Own::Object(
+            "/usr/share/fonts/noto/emoji.ttf".to_owned(),
+            wanted,
+        )];
+        let host = Repository {
+            named,
+            served: FACE.to_vec(),
+        };
+        let listing = workspace("greeting\n");
+        let owned = Owned {
+            files: &own,
+            fetcher: &host,
+            place: listing.path(),
+        };
+        let pinned = atomos_modulekit::download::Pin {
+            url: wanted.template.to_owned(),
+            sha256: FACE_SHA256.to_owned(),
+            size: wanted.most,
+        };
+        let place = listing
+            .path()
+            .join(format!("fetching-{}", std::process::id()));
+        let blocked = place.join(
+            Digest::read(&format!("sha256:{FACE_SHA256}"))
+                .expect("a digest")
+                .encoded(),
+        );
+        std::fs::create_dir_all(&blocked).expect("a folder in the file's place");
+        let Err(Error::Own { why, .. }) = object_had("/emoji.ttf", (&wanted, &pinned), owned)
+        else {
+            panic!("a file that cannot be opened is refused");
+        };
+        assert!(why.contains("directory"), "{why}");
+        assert!(blocked.is_dir(), "the folder as it was");
+        std::fs::remove_dir(&blocked).expect("the folder removed");
+        std::fs::remove_dir(&place).expect("the place removed");
+    }
+
+    /// Whether a fetch left a folder of its own in `place`.
+    fn fetching_left(place: &Path) -> bool {
+        std::fs::read_dir(place).expect("the place").any(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .starts_with("fetching-")
+        })
+    }
+
+    /// Verifies: REQ-BUILD-796. Technique: partition. Oracle: specification.
+    ///
+    /// The emoji's face, one object of noto-emoji's repository, is pinned
+    /// and laid as its module pins it, fetched by its name alone; another
+    /// object under its name, or one of another SHA-256, is neither.
+    #[test]
+    fn a_file_that_is_one_object_of_a_repository_is_pinned_and_laid_held_to_its_pin() {
+        let mut named = format!("blob {}\0", FACE.len()).into_bytes();
+        named.extend_from_slice(FACE);
+        let named =
+            atomos_hexadecimal::encode(atomos_cryptography::digest::git_object_name(&named));
+        let wanted = atomos_modulekit::download::Wanted {
+            name: "an-emoji-face",
+            template: "https://github.com/faces/emoji.git",
+            most: u64::try_from(FACE.len()).expect("small"),
+            sha256: Some(FACE_SHA256),
+            git: Some(atomos_modulekit::download::GitObject {
+                tag: "v1",
+                commit: "0123456789abcdef0123456789abcdef01234567",
+                path: "fonts/emoji.ttf",
+                object: named.clone().leak(),
+            }),
+        };
+        let own = [Own::Object(
+            "/usr/share/fonts/noto/emoji.ttf".to_owned(),
+            wanted,
+        )];
+        let host = Repository {
+            named: named.clone(),
+            served: FACE.to_vec(),
+        };
+        let listing = workspace("greeting\n");
+        let owned = Owned {
+            files: &own,
+            fetcher: &host,
+            place: listing.path(),
+        };
+        let lock = pin(
+            listing.path(),
+            &registry(true),
+            (&archive, &Mirrors::network()),
+            then(),
+            owned,
+        )
+        .expect("pinned");
+        let emoji = lock.download("an-emoji-face").expect("the download pinned");
+        assert_eq!(
+            (
+                emoji.pin.url.as_str(),
+                emoji.pin.sha256.as_str(),
+                emoji.pin.size
+            ),
+            (wanted.template, FACE_SHA256, wanted.most)
+        );
+        let listed = listing.path().join(LOCK);
+        let into = directory();
+        let laid =
+            lay(&listed, into.path(), (&archive, &Mirrors::network()), owned).expect("laid out");
+        assert_eq!(
+            std::fs::read(laid.join("usr/share/fonts/noto/emoji.ttf")).expect("laid"),
+            FACE
+        );
+        assert!(!fetching_left(listing.path()), "nothing of the fetch left");
+        // Another blob served under its name: refused by its name.
+        let lying = Repository {
+            named,
+            served: b"a face, as somebody else drew it!!!".to_vec(),
+        };
+        let refused = directory();
+        let Err(Error::Own { path, why, .. }) = lay(
+            &listed,
+            refused.path(),
+            (&archive, &Mirrors::network()),
+            Owned {
+                files: &own,
+                fetcher: &lying,
+                place: listing.path(),
+            },
+        ) else {
+            panic!("another object is refused");
+        };
+        assert_eq!(path, "/usr/share/fonts/noto/emoji.ttf");
+        assert!(why.contains("where") && why.contains("was wanted"), "{why}");
+        // The object as served, pinned with another SHA-256, or with none.
+        for (sha256, said) in [
+            (
+                "0000000000000000000000000000000000000000000000000000000000000000",
+                format!(
+                    "35 bytes with the SHA-256 {FACE_SHA256}, where it is pinned at 35 bytes \
+                     with 0000000000000000000000000000000000000000000000000000000000000000"
+                ),
+            ),
+            ("", "a digest".to_owned()),
+        ] {
+            let pinned = atomos_modulekit::download::Pin {
+                url: wanted.template.to_owned(),
+                sha256: sha256.to_owned(),
+                size: wanted.most,
+            };
+            let Err(Error::Own { why, .. }) = object_had("/emoji.ttf", (&wanted, &pinned), owned)
+            else {
+                panic!("{sha256:?} is not the object's");
+            };
+            assert!(why.contains(&said), "{why}");
+        }
     }
 }

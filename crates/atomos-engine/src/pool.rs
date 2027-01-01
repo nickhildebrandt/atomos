@@ -117,6 +117,26 @@ pub trait Fetcher: Sync {
     ///
     /// Why it could not be had, or what came is not it.
     fn have(&self, wanted: &Wanted) -> Result<File, Unfetched>;
+
+    /// `exchange` asked, and its answer handed to `read` as it arrives
+    /// ([`atomos_oci::fetch::Fetcher::exchange`]): one object of a Git
+    /// repository by Git's protocol ([`crate::git_object`]). A source that
+    /// is no network asks nothing.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not answered, or `read` refused what came; for a source
+    /// that is no network, that it reaches no repository.
+    fn exchange(
+        &self,
+        exchange: &atomos_oci::fetch::Exchange<'_>,
+        _read: &mut dyn FnMut(&mut dyn std::io::Read) -> Result<(), std::io::Error>,
+    ) -> Result<(), Unfetched> {
+        Err(Unfetched::Archive(atomos_oci::fetch::Error::Unfetched {
+            url: exchange.url.to_owned(),
+            why: "this build's files come from no network, and it reaches no repository".to_owned(),
+        }))
+    }
 }
 
 impl Fetcher for atomos_oci::fetch::Fetcher {
@@ -126,6 +146,14 @@ impl Fetcher for atomos_oci::fetch::Fetcher {
 
     fn have(&self, wanted: &Wanted) -> Result<File, Unfetched> {
         atomos_oci::fetch::Fetcher::have(self, wanted).map_err(Unfetched::from)
+    }
+
+    fn exchange(
+        &self,
+        exchange: &atomos_oci::fetch::Exchange<'_>,
+        read: &mut dyn FnMut(&mut dyn std::io::Read) -> Result<(), std::io::Error>,
+    ) -> Result<(), Unfetched> {
+        atomos_oci::fetch::Fetcher::exchange(self, exchange, read).map_err(Unfetched::from)
     }
 }
 

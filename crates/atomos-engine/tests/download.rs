@@ -98,6 +98,7 @@ fn countries(published: &Published, most: u64) -> Wanted {
         template: String::leak(published.url("/free/dbip-country-lite-{month}.csv.gz")),
         most,
         sha256: None,
+        git: None,
     }
 }
 
@@ -609,6 +610,7 @@ fn a_download_whose_address_names_no_month_is_fetched_at_that_address_alone() {
         template: String::leak(published.url("/asn.csv")),
         most: 16,
         sha256: None,
+        git: None,
     };
     let (_, plan) = planned(wanted, wanted.name);
     let fetch = from(&published);
@@ -660,6 +662,7 @@ fn a_release_its_module_pins_is_fetched_and_locked_at_that_sha_256_alone() {
         template: String::leak(published.url(path)),
         most: 16,
         sha256: Some(reviewed),
+        git: None,
     };
     let (_, plan) = planned(wanted, wanted.name);
     let fetch = from(&published);
@@ -809,6 +812,7 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
         template: String::leak(format!("https://{at}/dbip-country-lite-{{month}}.csv.gz")),
         most: 1 << 20,
         sha256: None,
+        git: None,
     };
     let registry = common::registry(
         vec![Box::new(Geography {
@@ -1143,6 +1147,7 @@ fn a_download_named_or_addressed_amiss_or_one_name_for_two_files_is_refused_by_t
         template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
         most: 1 << 20,
         sha256: None,
+        git: None,
     };
     assert_eq!(
         refused(vec![countries, countries]),
@@ -1660,6 +1665,7 @@ mod archives {
             template: url,
             most: archive.len() as u64,
             sha256: Some(String::leak(pin.sha256.clone())),
+            git: None,
         };
         let faces = || Faces {
             wanted,
@@ -1696,5 +1702,953 @@ mod archives {
                 "{step}: this build gives no step a download, and this one asks for a-face"
             ))
         );
+    }
+}
+
+/// One object of a Git repository, which a module pins by its tag, its
+/// commit, its path, its object's name and its SHA-256 (D-20261230-2239):
+/// pinned by the walk from the tag through the commit's trees, each object
+/// fetched alone, and fetched at a build by its name alone, held to its
+/// SHA-256 and size before the step reads it and kept in the store -- from
+/// a repository the test keeps, answering Git's protocol version 2 as
+/// GitHub answers it, in place of the build's one fetcher: no listener.
+mod git_objects {
+    use std::collections::BTreeMap;
+    use std::io::{self, Read};
+    use std::sync::Mutex;
+
+    use atomos_archive_encoder::compressed;
+    use atomos_archive_methods::Zlib;
+    use atomos_cryptography::digest::{GitHashing, git_object_name};
+    use atomos_engine::download::{self, Fetching};
+    use atomos_engine::lock::{Lock, Mode};
+    use atomos_engine::plan::{self, Auxiliary, Plan};
+    use atomos_engine::pool::Fetcher;
+    use atomos_engine::store::{Cache, Retention};
+    use atomos_engine::upstream::Unfetched;
+    use atomos_git_object::line::{self, Lines, Packet};
+    use atomos_git_object::{Kind, ObjectName};
+    use atomos_journal::message::build::GIT_OBJECT_WALKED;
+    use atomos_modulekit::download::{GitObject, Pin, Wanted};
+    use atomos_modulekit::sandbox::Refusal;
+    use atomos_oci::digest::Digest;
+    use atomos_oci::fetch::Exchange;
+
+    use super::{common, december, locking, planned, ran};
+
+    /// The repository, as its module names it.
+    const REPOSITORY: &str = "https://github.com/faces/emoji.git";
+
+    /// The tag the module pins.
+    const TAG: &str = "v2026-09-24-unicode18_0";
+
+    /// The face's path in the tag's tree.
+    const PATH: &str = "2D/fonts/Faces.ttf";
+
+    /// The download's name.
+    const NAME: &str = "an-emoji-face";
+
+    /// The most bytes of a pack a side-band packet carries: a pkt-line's
+    /// most, less its length and its band.
+    const BAND_MOST: usize = 65_515;
+
+    /// The face, as its project keeps it: 200,000 bytes that deflate
+    /// hardly at all, so that its pack spans many packets.
+    fn face() -> Vec<u8> {
+        (0_u32..200_000)
+            .map(|at| at.wrapping_mul(2_654_435_761).to_be_bytes()[0])
+            .collect()
+    }
+
+    /// Git's name of `content`, an object of `kind`.
+    fn named(kind: Kind, content: &[u8]) -> ObjectName {
+        let mut whole = format!("{} {}\0", kind.word(), content.len()).into_bytes();
+        whole.extend_from_slice(content);
+        ObjectName::new(git_object_name(&whole))
+    }
+
+    /// A tree of `entries`, each its mode, its name and its object, as Git
+    /// writes one.
+    fn tree(entries: &[(&str, &str, ObjectName)]) -> Vec<u8> {
+        let mut written = Vec::new();
+        for (mode, name, object) in entries {
+            written.extend_from_slice(format!("{mode} {name}\0").as_bytes());
+            written.extend_from_slice(object.bytes());
+        }
+        written
+    }
+
+    /// A pack of the one object of `kind` holding `content`, as Git writes
+    /// one: its header, its object's header and its deflated bytes, closed
+    /// by the SHA-1 of all of it.
+    fn pack(kind: Kind, content: &[u8]) -> Vec<u8> {
+        let code = match kind {
+            Kind::Commit => 1,
+            Kind::Tree => 2,
+            Kind::Blob => 3,
+            Kind::Tag => 4,
+        };
+        let mut written = b"PACK\0\0\0\x02\0\0\0\x01".to_vec();
+        let size = content.len() as u64;
+        written.push((code << 4) | (size & 0x0f).to_be_bytes()[7]);
+        let mut rest = size >> 4;
+        while rest > 0 {
+            if let Some(last) = written.last_mut() {
+                *last |= 0x80;
+            }
+            written.push((rest & 0x7f).to_be_bytes()[7]);
+            rest >>= 7;
+        }
+        written.extend(compressed(Zlib(6), content).expect("zlib"));
+        let mut trailer = GitHashing::pack();
+        trailer.update(&written);
+        written.extend_from_slice(&trailer.finish());
+        written
+    }
+
+    /// The data lines of a request of pkt-lines, as text.
+    fn asked(body: &[u8]) -> Vec<String> {
+        let mut lines = Lines::new(body);
+        let mut asked = Vec::new();
+        while let Some(packet) = lines.packet().expect("a request of pkt-lines") {
+            if let Packet::Data(data) = packet {
+                asked.push(String::from_utf8(line::text(data).to_vec()).expect("text"));
+            }
+        }
+        asked
+    }
+
+    /// A pkt-line of `data` written onto `written`.
+    fn packet(written: &mut Vec<u8>, data: &[u8]) {
+        line::write(written, data).expect("a pkt-line");
+    }
+
+    /// A repository on a Git host, as the build's fetcher reaches it: its
+    /// objects by their names, its tags, what it advertises, and what it
+    /// heard, in turn. An answer of a pack of a blob is cut off where
+    /// `losses` says, once for each, and asked again -- as the build's
+    /// fetcher asks a lost answer again from its start, three times at most.
+    struct GitHost {
+        objects: BTreeMap<ObjectName, (Kind, Vec<u8>)>,
+        tags: Vec<(String, ObjectName)>,
+        advertised: Vec<u8>,
+        commit: ObjectName,
+        trees: [ObjectName; 3],
+        face: ObjectName,
+        losses: Mutex<Vec<usize>>,
+        heard: Mutex<Vec<String>>,
+        refusing: Option<Refusing>,
+    }
+
+    /// What a host refuses with an `ERR` packet in its answer's place.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Refusing {
+        /// Its tags, asked by `ls-refs`.
+        Tags,
+        /// A tree, asked by `fetch`.
+        Trees,
+    }
+
+    impl GitHost {
+        /// A repository whose tag [`TAG`] names a commit whose trees lead
+        /// along [`PATH`] to `face`, advertising what GitHub advertised on
+        /// 2026-12-31.
+        fn holding(face: &[u8]) -> Self {
+            let mut objects = BTreeMap::new();
+            let mut add = |kind, content: &[u8]| {
+                let name = named(kind, content);
+                objects.insert(name, (kind, content.to_vec()));
+                name
+            };
+            let blob = add(Kind::Blob, face);
+            let readme = add(Kind::Blob, b"The faces, drawn.\n");
+            let fonts = add(
+                Kind::Tree,
+                &tree(&[("100644", "Faces.ttf", blob), ("100644", "README", readme)]),
+            );
+            let two = add(Kind::Tree, &tree(&[("40000", "fonts", fonts)]));
+            let root = add(
+                Kind::Tree,
+                &tree(&[("40000", "2D", two), ("100644", "README", readme)]),
+            );
+            let commit = add(
+                Kind::Commit,
+                format!(
+                    "tree {root}\nauthor The Faces <faces> 1798761600 +0000\ncommitter The \
+                     Faces <faces> 1798761600 +0000\n\nThe faces of Unicode 18.0\n"
+                )
+                .as_bytes(),
+            );
+            let mut advertised = b"001e# service=git-upload-pack\n0000".to_vec();
+            for capability in [
+                "version 2",
+                "agent=git/github-373ccfbe6392-Linux",
+                "ls-refs=unborn",
+                "fetch=shallow wait-for-done filter",
+                "server-option",
+                "object-format=sha1",
+            ] {
+                packet(&mut advertised, format!("{capability}\n").as_bytes());
+            }
+            advertised.extend_from_slice(b"0000");
+            Self {
+                objects,
+                tags: vec![(format!("refs/tags/{TAG}"), commit)],
+                advertised,
+                commit,
+                trees: [root, two, fonts],
+                face: blob,
+                losses: Mutex::new(Vec::new()),
+                heard: Mutex::new(Vec::new()),
+                refusing: None,
+            }
+        }
+
+        /// The tag [`TAG`] moved to the commit `commit`, kept with the
+        /// objects besides, each of `objects` a tree.
+        fn recommitted(&mut self, commit: &[u8], objects: &[&[u8]]) {
+            for tree in objects {
+                self.objects
+                    .insert(named(Kind::Tree, tree), (Kind::Tree, tree.to_vec()));
+            }
+            let name = named(Kind::Commit, commit);
+            self.objects.insert(name, (Kind::Commit, commit.to_vec()));
+            self.tags = vec![(format!("refs/tags/{TAG}"), name)];
+            self.commit = name;
+        }
+
+        /// What its module wants of it: the face, pinned by the SHA-256 of
+        /// `face`.
+        fn wanted(&self, face: &[u8]) -> Wanted {
+            Wanted {
+                name: NAME,
+                template: REPOSITORY,
+                most: 1 << 20,
+                sha256: Some(String::leak(common::sha256(face))),
+                git: Some(GitObject {
+                    tag: TAG,
+                    commit: String::leak(self.commit.to_string()),
+                    path: PATH,
+                    object: String::leak(self.face.to_string()),
+                }),
+            }
+        }
+
+        /// What it heard, in turn.
+        fn heard(&self) -> Vec<String> {
+            self.heard.lock().expect("heard").clone()
+        }
+
+        /// Its answer to `exchange`, held to what the build asks by Git's
+        /// protocol version 2 -- and whether a fetch of a blob was asked.
+        fn answered(&self, exchange: &Exchange<'_>) -> (Vec<u8>, bool) {
+            assert_eq!(exchange.headers, [("Git-Protocol", "version=2")]);
+            let hear = |what: String| self.heard.lock().expect("heard").push(what);
+            let Some((media, body)) = exchange.body else {
+                assert_eq!(
+                    exchange.url,
+                    format!("{REPOSITORY}/info/refs?service=git-upload-pack")
+                );
+                hear("advertisement".to_owned());
+                return (self.advertised.clone(), false);
+            };
+            assert_eq!(exchange.url, format!("{REPOSITORY}/git-upload-pack"));
+            assert_eq!(media, "application/x-git-upload-pack-request");
+            let asked = asked(body);
+            let mut written = Vec::new();
+            if asked.first().map(String::as_str) == Some("command=ls-refs") {
+                let prefix = asked
+                    .iter()
+                    .find_map(|line| line.strip_prefix("ref-prefix "))
+                    .expect("a prefix");
+                hear(format!("ls-refs {prefix}"));
+                if self.refusing == Some(Refusing::Tags) {
+                    packet(&mut written, b"ERR no tags today");
+                    return (written, false);
+                }
+                for (name, commit) in &self.tags {
+                    if name.starts_with(prefix) {
+                        packet(&mut written, format!("{commit} {name}\n").as_bytes());
+                    }
+                }
+                written.extend_from_slice(b"0000");
+                return (written, false);
+            }
+            assert_eq!(asked.first().map(String::as_str), Some("command=fetch"));
+            assert!(
+                asked.iter().any(|line| line == "filter tree:0"),
+                "{asked:?}"
+            );
+            let want = asked
+                .iter()
+                .find_map(|line| line.strip_prefix("want "))
+                .expect("a want");
+            let deepen = asked.iter().any(|line| line == "deepen 1");
+            hear(format!(
+                "fetch {want}{}",
+                if deepen { " deepen 1" } else { "" }
+            ));
+            let (kind, content) = &self.objects[&ObjectName::read(want).expect("a name")];
+            if self.refusing == Some(Refusing::Trees) && *kind == Kind::Tree {
+                packet(&mut written, b"ERR no trees today");
+                return (written, false);
+            }
+            if deepen {
+                packet(&mut written, b"shallow-info\n");
+                packet(&mut written, format!("shallow {want}\n").as_bytes());
+                written.extend_from_slice(b"0001");
+            }
+            packet(&mut written, b"packfile\n");
+            for piece in pack(*kind, content).chunks(BAND_MOST) {
+                let mut band = vec![1];
+                band.extend_from_slice(piece);
+                packet(&mut written, &band);
+            }
+            written.extend_from_slice(b"0000");
+            (written, *kind == Kind::Blob)
+        }
+    }
+
+    impl Fetcher for GitHost {
+        fn ahead(&self, _: Vec<atomos_oci::fetch::Wanted>) {}
+
+        fn have(&self, wanted: &atomos_oci::fetch::Wanted) -> Result<std::fs::File, Unfetched> {
+            panic!("{} was asked of the pool", wanted.into.display())
+        }
+
+        fn exchange(
+            &self,
+            exchange: &Exchange<'_>,
+            read: &mut dyn FnMut(&mut dyn Read) -> Result<(), io::Error>,
+        ) -> Result<(), Unfetched> {
+            let (answer, blob) = self.answered(exchange);
+            let unfetched = |why: String| {
+                Unfetched::Archive(atomos_oci::fetch::Error::Unfetched {
+                    url: exchange.url.to_owned(),
+                    why,
+                })
+            };
+            if answer.len() as u64 > exchange.limit {
+                return Err(unfetched(format!(
+                    "longer than the {} bytes it may be",
+                    exchange.limit
+                )));
+            }
+            for _ in 0..3 {
+                let cut = blob
+                    .then(|| self.losses.lock().expect("losses").pop())
+                    .flatten();
+                let mut given = Given {
+                    bytes: answer
+                        .get(..cut.unwrap_or(answer.len()))
+                        .unwrap_or(answer.as_slice()),
+                    lost: cut.is_some(),
+                    reached: false,
+                };
+                match read(&mut given) {
+                    Ok(()) => return Ok(()),
+                    Err(_) if given.reached => {}
+                    Err(error) => {
+                        return Err(Unfetched::Archive(atomos_oci::fetch::Error::NotNamed {
+                            url: exchange.url.to_owned(),
+                            why: atomos_error::said(&error),
+                        }));
+                    }
+                }
+            }
+            Err(unfetched("the connection was lost three times".to_owned()))
+        }
+    }
+
+    /// An answer as it arrives: its bytes in pieces, and where it was cut
+    /// off, the connection lost there.
+    struct Given<'a> {
+        bytes: &'a [u8],
+        lost: bool,
+        reached: bool,
+    }
+
+    impl Read for Given<'_> {
+        fn read(&mut self, out: &mut [u8]) -> Result<usize, io::Error> {
+            if self.bytes.is_empty() && self.lost {
+                self.reached = true;
+                return Err(io::Error::from(io::ErrorKind::ConnectionReset));
+            }
+            (&mut self.bytes).take(4096).read(out)
+        }
+    }
+
+    /// The plan of `wanted`'s step, `pin` pinning its download.
+    fn pinned(wanted: Wanted, pin: &Pin) -> Plan {
+        let (registry, _) = planned(wanted, NAME);
+        let mut aux = Auxiliary::new();
+        aux.pin(NAME, pin.clone());
+        plan::derive(&common::config(""), &registry, &aux).expect("a plan")
+    }
+
+    /// What pinning `wanted` of `host` into an empty lock list refused,
+    /// said whole, and what `cache` kept of it.
+    fn refused(host: &GitHost, wanted: Wanted, cache: &Cache) -> String {
+        let (_, plan) = planned(wanted, NAME);
+        let fetching = Fetching {
+            cache,
+            fetch: &common::unasked,
+            files: host,
+        };
+        let error = download::resolved(
+            &plan,
+            Some(&locking(Lock::default(), Mode::Kept)),
+            &fetching,
+            december(),
+        )
+        .expect_err("refused");
+        atomos_error::said(&error)
+    }
+
+    /// The store's file of the SHA-256 `sha256`, where it keeps one.
+    fn kept(cache: &Cache, sha256: &str) -> Option<Vec<u8>> {
+        let digest =
+            atomos_oci::digest::Digest::read(&format!("sha256:{sha256}")).expect("a digest");
+        cache.blob(&digest, None)
+    }
+
+    /// Verifies: REQ-BUILD-796. Technique: state-transition. Oracle: specification.
+    ///
+    /// Not pinned, then pinned and kept, then pinned and kept no more: the
+    /// face the repository holds, and what its host heard, decide.
+    #[test]
+    fn an_object_of_a_git_repository_is_pinned_by_its_walk_and_fetched_by_its_name_alone() {
+        let log = atomos_testkit::heard::listen();
+        let face = face();
+        let host = GitHost::holding(&face);
+        let wanted = host.wanted(&face);
+        let (_, plan) = planned(wanted, NAME);
+        let directory = common::directory("git-object");
+        let cache = common::cache(directory.path());
+        let fetching = Fetching {
+            cache: &cache,
+            fetch: &common::unasked,
+            files: &host,
+        };
+        let pins = download::resolved(
+            &plan,
+            Some(&locking(Lock::default(), Mode::Kept)),
+            &fetching,
+            december(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let pin = Pin {
+            url: REPOSITORY.to_owned(),
+            sha256: common::sha256(&face),
+            size: face.len() as u64,
+        };
+        assert_eq!(pins[NAME], pin, "pinned at its repository, by its SHA-256");
+        let [root, two, fonts] = host.trees;
+        let walk = [
+            "advertisement".to_owned(),
+            format!("ls-refs refs/tags/{TAG}"),
+            format!("fetch {} deepen 1", host.commit),
+            format!("fetch {root}"),
+            format!("fetch {two}"),
+            format!("fetch {fonts}"),
+            "advertisement".to_owned(),
+            format!("fetch {}", host.face),
+        ];
+        assert_eq!(host.heard(), walk, "the walk, then the object by its name");
+        assert_eq!(kept(&cache, &pin.sha256), Some(face.clone()), "kept");
+        let said = format!(
+            "{REPOSITORY}: the tag {TAG} names the commit {}, whose trees {root}, {two}, {fonts} \
+             lead to {PATH} as the object {}",
+            host.commit, host.face
+        );
+        assert!(
+            log.said()
+                .iter()
+                .any(|line| line.is(&GIT_OBJECT_WALKED) && line.text == said),
+            "{said:?} was not said"
+        );
+        // A step given it: from the store, nothing asked.
+        assert_eq!(
+            ran(&pinned(wanted, &pin), wanted, NAME, Some(&fetching)),
+            Ok(face.clone())
+        );
+        assert_eq!(host.heard(), walk, "from the store");
+        // A build of a store that keeps it no more: the object by its name
+        // alone, walking nothing, and kept.
+        let fresh = common::directory("git-object-fresh");
+        let anew = common::cache(fresh.path());
+        let fetching = Fetching {
+            cache: &anew,
+            fetch: &common::unasked,
+            files: &host,
+        };
+        assert_eq!(
+            ran(&pinned(wanted, &pin), wanted, NAME, Some(&fetching)),
+            Ok(face.clone())
+        );
+        assert_eq!(
+            host.heard().get(walk.len()..),
+            Some(&["advertisement".to_owned(), format!("fetch {}", host.face)][..])
+        );
+        assert_eq!(kept(&anew, &pin.sha256), Some(face));
+    }
+
+    /// Verifies: REQ-BUILD-796. Technique: fault-injection. Oracle: specification.
+    ///
+    /// One fault each -- no such tag, a tag moved, a path with no such
+    /// entry, through a file, ending at a tree, another object at its end --
+    /// refused, naming what differs.
+    #[test]
+    fn a_repository_that_does_not_hold_what_its_module_pins_where_it_pins_it_is_refused() {
+        let face = face();
+        let host = GitHost::holding(&face);
+        let wanted = host.wanted(&face);
+        let directory = common::directory("git-object-refused");
+        let cache = common::cache(directory.path());
+        let object = wanted.git.expect("an object");
+        let with = |object: GitObject| Wanted {
+            git: Some(object),
+            ..wanted
+        };
+        let commit = host.commit;
+        let other = "0123456789abcdef0123456789abcdef01234567";
+        let cases = [
+            (
+                with(GitObject {
+                    tag: "v1999",
+                    ..object
+                }),
+                format!("{REPOSITORY} names no tag v1999"),
+            ),
+            (
+                with(GitObject {
+                    commit: other,
+                    ..object
+                }),
+                format!(
+                    "{REPOSITORY}'s tag {TAG} names the commit {commit}, and its module pins \
+                     {other}"
+                ),
+            ),
+            (
+                with(GitObject {
+                    path: "2D/fonts/Other.ttf",
+                    ..object
+                }),
+                format!("2D/fonts/Other.ttf, at {commit}: Other.ttf is no entry of its tree"),
+            ),
+            (
+                with(GitObject {
+                    path: "README/Faces.ttf",
+                    ..object
+                }),
+                format!("README/Faces.ttf, at {commit}: README is no directory"),
+            ),
+            (
+                with(GitObject {
+                    path: "2D/fonts",
+                    ..object
+                }),
+                format!("2D/fonts, at {commit}: fonts is no file"),
+            ),
+            (
+                with(GitObject {
+                    object: other,
+                    ..object
+                }),
+                format!(
+                    "{PATH}, at {commit}, is the object {}, and its module pins {other}",
+                    host.face
+                ),
+            ),
+        ];
+        for (wanted, why) in cases {
+            let said = refused(&host, wanted, &cache);
+            assert!(
+                said.starts_with(&format!(
+                    "the download {NAME} of geography, one object of a Git repository: "
+                )) && said.ends_with(&why),
+                "{said} does not say {why}"
+            );
+        }
+        assert_eq!(kept(&cache, &common::sha256(&face)), None, "nothing kept");
+    }
+
+    /// Verifies: REQ-BUILD-796. Technique: fault-injection, state-transition. Oracle: specification.
+    ///
+    /// Another SHA-256, another object under the name and an answer cut off
+    /// each refused, and nothing of it kept; an answer lost and asked again
+    /// is written from its start and kept whole.
+    #[test]
+    fn an_object_another_than_pinned_or_cut_off_is_refused_and_nothing_of_it_kept() {
+        let face = face();
+        let host = GitHost::holding(&face);
+        let directory = common::directory("git-object-cut");
+        let cache = common::cache(directory.path());
+        let place = format!("{REPOSITORY}, {PATH} at {TAG}");
+        // Another SHA-256 than its module pins: walked, fetched, and
+        // refused before it is kept.
+        let forged = host.wanted(b"a face that is not the one in the repository");
+        let why = refused(&host, forged, &cache);
+        assert!(
+            why.ends_with(&format!(
+                "{place} is {} bytes with the SHA-256 {}, and its module pins it with {}",
+                face.len(),
+                common::sha256(&face),
+                forged.sha256.expect("pinned")
+            )),
+            "{why}"
+        );
+        assert_eq!(kept(&cache, &common::sha256(&face)), None, "nothing kept");
+        let wanted = host.wanted(&face);
+        let pin = Pin {
+            url: REPOSITORY.to_owned(),
+            sha256: common::sha256(&face),
+            size: face.len() as u64,
+        };
+        let step = format!(
+            "step 1 of 1, \"Place the countries\": geography: the download {NAME}: {place}: "
+        );
+        let fetching = Fetching {
+            cache: &cache,
+            fetch: &common::unasked,
+            files: &host,
+        };
+        // Cut off three times: refused, and nothing kept.
+        let (whole, _) = host.answered(&Exchange {
+            url: &format!("{REPOSITORY}/git-upload-pack"),
+            headers: &[("Git-Protocol", "version=2")],
+            body: Some((
+                "application/x-git-upload-pack-request",
+                &atomos_git_object::request::fetch(
+                    &atomos_git_object::advertisement::read(host.advertised.as_slice())
+                        .expect("advertised"),
+                    &host.face,
+                    false,
+                ),
+            )),
+            limit: u64::MAX,
+        });
+        let half = whole.len() / 2;
+        *host.losses.lock().expect("losses") = vec![half, half, half];
+        let why = ran(&pinned(wanted, &pin), wanted, NAME, Some(&fetching)).expect_err("cut");
+        assert!(
+            why.starts_with(&step)
+                && why.ends_with(&format!(
+                    "{REPOSITORY}/git-upload-pack: the connection was lost three times"
+                )),
+            "{why}"
+        );
+        assert_eq!(kept(&cache, &pin.sha256), None, "nothing kept");
+        // Lost once, at its middle and then near its end, and asked again:
+        // written from its start each time, whole, and kept.
+        *host.losses.lock().expect("losses") = vec![whole.len() - 8, half];
+        assert_eq!(
+            ran(&pinned(wanted, &pin), wanted, NAME, Some(&fetching)),
+            Ok(face.clone())
+        );
+        assert_eq!(kept(&cache, &pin.sha256), Some(face.clone()));
+        // Another object under the face's name: refused by its name.
+        let mut lying = GitHost::holding(&face);
+        let forged = b"a face that is not the one its name names".to_vec();
+        lying
+            .objects
+            .insert(lying.face, (Kind::Blob, forged.clone()));
+        let elsewhere = common::directory("git-object-lying");
+        let lied_to = common::cache(elsewhere.path());
+        let fetching = Fetching {
+            cache: &lied_to,
+            fetch: &common::unasked,
+            files: &lying,
+        };
+        let why = ran(&pinned(wanted, &pin), wanted, NAME, Some(&fetching)).expect_err("lied");
+        assert!(
+            why.ends_with(&format!(
+                "the pack holds the blob {}, where {} was wanted",
+                named(Kind::Blob, &forged),
+                lying.face
+            )),
+            "{why}"
+        );
+        assert_eq!(kept(&lied_to, &pin.sha256), None, "nothing kept");
+    }
+
+    /// Verifies: REQ-BUILD-796. Technique: partition. Oracle: specification.
+    ///
+    /// A host of Git's protocol version 1, and a build whose files come
+    /// from no network, each refused the object, naming why.
+    #[test]
+    fn a_host_of_version_1_or_a_build_of_no_network_is_refused_the_object() {
+        let face = face();
+        let host = GitHost::holding(&face);
+        let wanted = host.wanted(&face);
+        let pin = Pin {
+            url: REPOSITORY.to_owned(),
+            sha256: common::sha256(&face),
+            size: face.len() as u64,
+        };
+        let directory = common::directory("git-object-old");
+        let cache = common::cache(directory.path());
+        // A host of Git's protocol version 1.
+        let mut old = GitHost::holding(&face);
+        old.advertised = b"001e# service=git-upload-pack\n0000".to_vec();
+        packet(
+            &mut old.advertised,
+            format!("{} HEAD\0side-band-64k\n", old.commit).as_bytes(),
+        );
+        old.advertised.extend_from_slice(b"0000");
+        let fetching = Fetching {
+            cache: &cache,
+            fetch: &common::unasked,
+            files: &old,
+        };
+        let why = ran(&pinned(wanted, &pin), wanted, NAME, Some(&fetching)).expect_err("old");
+        assert!(
+            why.contains("the host does not speak Git's protocol version 2: it begins with"),
+            "{why}"
+        );
+        // A build whose files come from no network.
+        let fetching = Fetching {
+            cache: &cache,
+            fetch: &common::unasked,
+            files: &common::unasked,
+        };
+        let why = ran(&pinned(wanted, &pin), wanted, NAME, Some(&fetching)).expect_err("none");
+        assert!(
+            why.ends_with("this build's files come from no network, and it reaches no repository"),
+            "{why}"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-796. Technique: fault-injection. Oracle: specification.
+    ///
+    /// One fault each in what the walk reads -- a commit that names no
+    /// tree, a tree that is no list of entries, a tag no packet can hold, a
+    /// host that refuses its tags, one that refuses its trees -- refused,
+    /// naming why; and a build that keeps no cache refused the object, with
+    /// no place to fetch it into.
+    #[test]
+    fn a_walk_that_reads_what_is_no_commit_or_tree_or_is_refused_is_refused_naming_why() {
+        let face = face();
+        let directory = common::directory("git-object-unread");
+        let cache = common::cache(directory.path());
+        let dated = "author The Faces <faces> 1798761600 +0000\n\nThe faces\n";
+        let mut treeless = GitHost::holding(&face);
+        treeless.recommitted(
+            format!("parent {}\n{dated}", treeless.commit).as_bytes(),
+            &[],
+        );
+        let mut broken = GitHost::holding(&face);
+        let unlisted = b"100644 README".as_slice();
+        broken.recommitted(
+            format!("tree {}\n{dated}", named(Kind::Tree, unlisted)).as_bytes(),
+            &[unlisted],
+        );
+        let long = GitHost::holding(&face);
+        let mut silent = GitHost::holding(&face);
+        silent.refusing = Some(Refusing::Tags);
+        let mut bare = GitHost::holding(&face);
+        bare.refusing = Some(Refusing::Trees);
+        let tag: &'static str = String::leak("a".repeat(70_000));
+        let cases = [
+            (
+                &treeless,
+                treeless.wanted(&face),
+                "a commit whose first line names no tree",
+            ),
+            (
+                &broken,
+                broken.wanted(&face),
+                "a tree whose entry at byte 0 is none",
+            ),
+            (
+                &long,
+                Wanted {
+                    git: Some(GitObject {
+                        tag,
+                        ..long.wanted(&face).git.expect("an object")
+                    }),
+                    ..long.wanted(&face)
+                },
+                "a packet may be",
+            ),
+            (
+                &silent,
+                silent.wanted(&face),
+                "the host refused: no tags today",
+            ),
+            (
+                &bare,
+                bare.wanted(&face),
+                "the host refused: no trees today",
+            ),
+        ];
+        for (host, wanted, why) in cases {
+            let said = refused(host, wanted, &cache);
+            assert!(
+                said.starts_with(&format!(
+                    "the download {NAME} of geography, one object of a Git repository: "
+                )) && said.contains(why),
+                "{said} does not say {why}"
+            );
+        }
+        assert_eq!(kept(&cache, &common::sha256(&face)), None, "nothing kept");
+        // A build that keeps no cache: no place to fetch the object into.
+        let host = GitHost::holding(&face);
+        let wanted = host.wanted(&face);
+        let pin = Pin {
+            url: REPOSITORY.to_owned(),
+            sha256: common::sha256(&face),
+            size: face.len() as u64,
+        };
+        let none = Cache::none();
+        let fetching = Fetching {
+            cache: &none,
+            fetch: &common::unasked,
+            files: &host,
+        };
+        let why = ran(&pinned(wanted, &pin), wanted, NAME, Some(&fetching)).expect_err("no cache");
+        assert!(
+            why.ends_with("a build that keeps no cache has no place to fetch it into"),
+            "{why}"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-796. Technique: fault-injection. Oracle: specification.
+    ///
+    /// What the build's fetch of one object is handed, or finds in its
+    /// store, fails -- a SHA-256 that is none, an object's name that is
+    /// none, a file it cannot write the object into, the store's lock of
+    /// the blob that cannot be taken, its arriving file that cannot be
+    /// written --: each refused, naming why, and nothing kept; the same
+    /// fetch, nothing failing, kept whole.
+    #[test]
+    fn an_object_whose_digest_name_lock_or_file_fails_is_refused_naming_why() {
+        let face = face();
+        let host = GitHost::holding(&face);
+        let wanted = host.wanted(&face);
+        let object = wanted.git.expect("an object");
+        let sha256 = common::sha256(&face);
+        let directory = common::directory("git-object-faults");
+        let cache = common::cache(directory.path());
+        let fetching = Fetching {
+            cache: &cache,
+            fetch: &common::unasked,
+            files: &host,
+        };
+        let place = format!("{REPOSITORY}, {PATH} at {TAG}");
+        let fetch = |sha256: &str| {
+            fetching
+                .object((REPOSITORY, &object), (sha256, None), wanted.most)
+                .map_err(|Refusal(why)| why)
+        };
+        let why = fetch("not a digest").expect_err("no digest");
+        assert!(why.starts_with(&format!("{place}: ")), "{why}");
+        let mut file =
+            std::fs::File::create(directory.path().join("object")).expect("a file to write");
+        let error = atomos_engine::git_object::fetched(
+            &host,
+            (REPOSITORY, "not a name"),
+            wanted.most,
+            &mut file,
+        )
+        .expect_err("no name");
+        let said = atomos_error::said(&error);
+        assert!(
+            said.contains("an object's name that is not forty lower-case hexadecimal digits"),
+            "{said}"
+        );
+        // A file that can only be read: the answer cannot be written into it.
+        let mut read_only = std::fs::File::open(directory.path().join("object")).expect("opened");
+        let error = atomos_engine::git_object::fetched(
+            &host,
+            (REPOSITORY, object.object),
+            wanted.most,
+            &mut read_only,
+        )
+        .expect_err("not written");
+        let said = atomos_error::said(&error);
+        assert!(said.contains("the object could not be written"), "{said}");
+        // The store's lock of the blob, and its arriving file, each a
+        // folder in its place.
+        let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
+        let arriving = cache
+            .arriving(Retention::Collected, &digest)
+            .expect("a place to arrive at");
+        let key = arriving
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_prefix("arriving-"))
+            .expect("its key");
+        let lock = arriving.with_file_name(format!(".making-{key}.lock"));
+        std::fs::create_dir_all(&lock).expect("a folder in the lock's place");
+        let why = fetch(&sha256).expect_err("no lock");
+        assert!(why.starts_with(&format!("{place}: ")), "{why}");
+        std::fs::remove_dir(&lock).expect("the folder removed");
+        std::fs::create_dir_all(&arriving).expect("a folder in the file's place");
+        let why = fetch(&sha256).expect_err("no file");
+        assert!(
+            why.starts_with(&format!("{place}: {}: ", arriving.display())),
+            "{why}"
+        );
+        std::fs::remove_dir(&arriving).expect("the folder removed");
+        assert_eq!(kept(&cache, &sha256), None, "nothing kept");
+        assert_eq!(fetch(&sha256), Ok(face.clone()));
+        assert_eq!(kept(&cache, &sha256), Some(face));
+    }
+
+    /// Verifies: REQ-BUILD-797. Technique: partition. Oracle: specification.
+    ///
+    /// The network's fetcher asks an exchange of its host and hands the
+    /// answer's body to the reader as it comes: a `GET` of the
+    /// advertisement's place read whole, and a `POST` the host does not
+    /// answer with 200 refused, naming what it answered.
+    #[test]
+    fn the_network_s_fetcher_asks_an_exchange_of_its_host() {
+        let directory = common::directory("exchanged");
+        let refs = directory.path().join("emoji.git/info");
+        std::fs::create_dir_all(&refs).expect("its place");
+        std::fs::write(refs.join("refs"), b"an advertisement").expect("written");
+        let served = atomos_testkit::served::Served::start(directory.path());
+        let scheduler = atomos_oci::fetch::Scheduler::new(
+            atomos_oci::fetch::Settings {
+                attempts: 1,
+                ..atomos_oci::fetch::Settings::default()
+            },
+            atomos_cryptography::tls::revocation::Checked::Not(
+                atomos_cryptography::tls::revocation::Unchecked::TestAuthority,
+            ),
+        );
+        let fetcher = scheduler.fetcher();
+        let mut body = Vec::new();
+        Fetcher::exchange(
+            &fetcher,
+            &Exchange {
+                url: &format!("{}/emoji.git/info/refs", served.root()),
+                headers: &[("Git-Protocol", "version=2")],
+                body: None,
+                limit: 1024,
+            },
+            &mut |answer| {
+                body.clear();
+                answer.read_to_end(&mut body).map(|_| ())
+            },
+        )
+        .expect("answered");
+        assert_eq!(body, b"an advertisement");
+        let url = format!("{}/emoji.git/git-upload-pack", served.root());
+        let refused = Fetcher::exchange(
+            &fetcher,
+            &Exchange {
+                url: &url,
+                headers: &[("Git-Protocol", "version=2")],
+                body: Some(("application/x-git-upload-pack-request", b"0000")),
+                limit: 1024,
+            },
+            &mut |_| Ok(()),
+        )
+        .expect_err("not answered with 200");
+        let said = atomos_error::said(&refused);
+        assert!(said.contains(&format!("{url} answered 4")), "{said}");
     }
 }

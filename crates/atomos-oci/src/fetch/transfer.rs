@@ -6,7 +6,7 @@
 //! and a host's `Retry-After` read where it asks for a pause.
 
 use std::fs::File;
-use std::io::{Read as _, Seek as _, Write as _};
+use std::io::{self, Read, Seek as _, Write as _};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -20,7 +20,7 @@ use atomos_uri::Reference;
 use super::controller::Ending;
 use super::files::{self, Lock};
 use super::range::{self, Answer, Asked};
-use super::{CHUNK, Error, Inner, Outcome, RETRY_AFTER_MOST, Task, Wanted, attempt};
+use super::{CHUNK, Error, Exchange, Inner, Outcome, RETRY_AFTER_MOST, Task, Wanted, attempt};
 use crate::client::body_budget_at;
 
 /// Why a small file's transfer ended.
@@ -354,15 +354,87 @@ impl Inner {
         let response = client
             .get(url)
             .within(attempt(budget).min(left))
-            .call(atomos_http_agent::Bound::new(limit, budget))
-            .map_err(|error| match failure(url, &error) {
-                Outcome::Refused(error) => Again::Final(error),
-                _ => Again::Again {
-                    why: atomos_error::said(&error),
-                    after: None,
-                    ending: Ending::Lost,
-                },
-            })?;
+            .call(atomos_http_agent::Bound::new(limit, budget));
+        let mut body = self.body(host, url, response, limit)?;
+        let mut bytes = Vec::new();
+        match body.read_to_end(&mut bytes) {
+            Ok(_) => {
+                done(url, bytes.len(), started.elapsed(), "");
+                Ok(bytes)
+            }
+            Err(error) => Err(body.given_up(&error)),
+        }
+    }
+
+    /// `exchange` asked of its host as `host`'s, ended by the time `left`
+    /// of its fetch, and its answer's body handed to `read` as it arrives,
+    /// bounded as [`Inner::answer`] bounds a body; where the body was given
+    /// up, why, and where `read` refused what came, that it is not what was
+    /// asked for ([`Error::NotNamed`]).
+    pub(super) fn exchanged(
+        self: &Arc<Self>,
+        client: &atomos_https::Client,
+        host: &str,
+        exchange: &Exchange<'_>,
+        (left, read): (Duration, Reading<'_>),
+    ) -> Result<(), Again> {
+        let started = Instant::now();
+        let (url, limit) = (exchange.url, exchange.limit);
+        let budget = body_budget_at(limit, self.settings.slowest, self.settings.body_at_least);
+        let within = attempt(budget).min(left);
+        let bound = atomos_http_agent::Bound::new(limit, budget);
+        let response = match exchange.body {
+            None => exchange
+                .headers
+                .iter()
+                .fold(client.get(url), |request, (name, value)| {
+                    request.header(name, value)
+                })
+                .within(within)
+                .call(bound),
+            Some((media, body)) => exchange
+                .headers
+                .iter()
+                .fold(
+                    client.post(url).header("content-type", media),
+                    |request, (name, value)| request.header(name, value),
+                )
+                .within(within)
+                .send(body, bound),
+        };
+        let mut body = self.body(host, url, response, limit)?;
+        match read(&mut body) {
+            Ok(()) => {
+                done(url, body.arrived, started.elapsed(), "");
+                Ok(())
+            }
+            Err(error) => Err(body.lost.take().unwrap_or(Again::Final(Error::NotNamed {
+                url: url.to_owned(),
+                why: atomos_error::said(&error),
+            }))),
+        }
+    }
+
+    /// The body of `response`, the answer to a request of `url`, to be read
+    /// within `limit` and counted as `host`'s ([`Body`]) -- or why it is
+    /// asked again or refused: no answer, a redirect the scheme rule
+    /// refuses, an answer that asks for a pause or failed on the host's
+    /// side, one that is not the file.
+    fn body(
+        self: &Arc<Self>,
+        host: &str,
+        url: &str,
+        response: Result<atomos_http_agent::Answer, Failure>,
+        limit: u64,
+    ) -> Result<Body<'_>, Again> {
+        let response = response.map_err(|error| match failure(url, &error) {
+            Outcome::Refused(error) => Again::Final(error),
+            _ => Again::Again {
+                why: atomos_error::said(&error),
+                after: None,
+                ending: Ending::Lost,
+            },
+        })?;
         redirected(&response.redirects(), false).map_err(Again::Final)?;
         let status = response.status();
         match status {
@@ -392,68 +464,115 @@ impl Inner {
                 }));
             }
         }
-        let body = self.read_whole(host, url, response, limit)?;
-        done(url, body.len(), started.elapsed(), "");
-        Ok(body)
-    }
-
-    /// The body of `response`, from `url`, of at most `limit` bytes, read
-    /// whole and counted as `host`'s as it comes: or why not, with how many
-    /// bytes came -- one more than `limit`, a body that stood still, one
-    /// slower than the slowest waited out, one cut short.
-    fn read_whole(
-        self: &Arc<Self>,
-        host: &str,
-        url: &str,
-        response: atomos_http_agent::Answer,
-        limit: u64,
-    ) -> Result<Vec<u8>, Again> {
-        let began = Instant::now();
         let named = response
             .header("content-length")
             .and_then(|length| length.parse::<u64>().ok());
         let expected = named.unwrap_or(limit).min(limit);
-        let floor = body_budget_at(expected, self.settings.slowest, self.settings.body_at_least);
-        let lost = |why: String| Again::Again {
-            why,
-            after: None,
-            ending: Ending::Lost,
-        };
-        // Read within the answer's bound: a body of the limit itself is read
-        // whole, and one byte more is refused.
-        let mut reader = response.undecoded();
-        let mut body = Vec::new();
-        let mut buffer = vec![0u8; CHUNK];
-        loop {
-            let read = match reader.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(read) => read,
-                Err(error) => {
-                    return Err(match atomos_http_agent::Unread::from(error) {
-                        atomos_http_agent::Unread::Oversized { .. } => {
-                            Again::Final(Error::Unfetched {
-                                url: url.to_owned(),
-                                why: format!("longer than the {limit} bytes it may be"),
-                            })
-                        }
-                        // The body's own refusal -- stood still, late or
-                        // cut short -- with how much of it came.
-                        unread => lost(atomos_error::said(&unread)),
-                    });
-                }
-            };
-            body.extend_from_slice(&buffer[..read]);
-            self.arrived(host, None, read as u64);
-            let took = began.elapsed();
-            if took > floor && (body.len() as u64) < expected {
-                return Err(lost(slower(
-                    self.settings.slowest,
-                    (body.len() as u64, expected),
-                    took,
-                )));
+        Ok(Body {
+            inner: self,
+            host: host.to_owned(),
+            url: url.to_owned(),
+            limit,
+            expected,
+            floor: body_budget_at(expected, self.settings.slowest, self.settings.body_at_least),
+            began: Instant::now(),
+            arrived: 0,
+            reader: Box::new(response.undecoded()),
+            lost: None,
+        })
+    }
+}
+
+/// What an exchange hands its answer's body to as it arrives: the caller's
+/// reader, called anew for every attempt ([`super::Fetcher::exchange`]).
+type Reading<'r> = &'r mut dyn FnMut(&mut dyn Read) -> Result<(), io::Error>;
+
+/// The body of an answer as it arrives, read within its bound and counted
+/// as its host's: a read fails, and says why in [`Body::lost`], where one
+/// byte more than its limit comes, where the body stood still or was cut
+/// short, and where it comes slower than the slowest waited out.
+pub(super) struct Body<'a> {
+    /// The scheduler, which counts what arrives.
+    inner: &'a Arc<Inner>,
+    /// The host it is counted as.
+    host: String,
+    /// Where it was asked for.
+    url: String,
+    /// The most it may be.
+    limit: u64,
+    /// What it is reckoned at: the length its host names, or its limit.
+    expected: u64,
+    /// How long `expected` bytes may take at the slowest rate.
+    floor: Duration,
+    /// When the body began.
+    began: Instant,
+    /// How many bytes came.
+    arrived: u64,
+    /// The answer's body, undecoded.
+    reader: Box<dyn Read + 'a>,
+    /// Why it was given up, once it was.
+    lost: Option<Again>,
+}
+
+impl Body<'_> {
+    /// Why it was given up, where a read of it failed with `error`.
+    fn given_up(&mut self, error: &io::Error) -> Again {
+        self.lost.take().unwrap_or(Again::Final(Error::Unfetched {
+            url: self.url.clone(),
+            why: atomos_error::said(error),
+        }))
+    }
+
+    /// `again`, kept as why the body was given up, and the read's error.
+    fn lost(&mut self, again: Again) -> io::Error {
+        let error = io::Error::other(match &again {
+            Again::Again { why, .. } => why.clone(),
+            Again::Final(error) => atomos_error::said(error),
+        });
+        self.lost = Some(again);
+        error
+    }
+}
+
+impl Read for Body<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io::Error> {
+        let read = match self.reader.read(buffer) {
+            Ok(read) => read,
+            Err(error) => {
+                return Err(match atomos_http_agent::Unread::from(error) {
+                    atomos_http_agent::Unread::Oversized { .. } => {
+                        let limit = self.limit;
+                        self.lost(Again::Final(Error::Unfetched {
+                            url: self.url.clone(),
+                            why: format!("longer than the {limit} bytes it may be"),
+                        }))
+                    }
+                    // The body's own refusal -- stood still, late or cut
+                    // short -- with how much of it came.
+                    unread => self.lost(Again::Again {
+                        why: atomos_error::said(&unread),
+                        after: None,
+                        ending: Ending::Lost,
+                    }),
+                });
             }
+        };
+        self.inner.arrived(&self.host, None, read as u64);
+        self.arrived += read as u64;
+        let took = self.began.elapsed();
+        if read > 0 && took > self.floor && self.arrived < self.expected {
+            let why = slower(
+                self.inner.settings.slowest,
+                (self.arrived, self.expected),
+                took,
+            );
+            return Err(self.lost(Again::Again {
+                why,
+                after: None,
+                ending: Ending::Lost,
+            }));
         }
-        Ok(body)
+        Ok(read)
     }
 }
 
