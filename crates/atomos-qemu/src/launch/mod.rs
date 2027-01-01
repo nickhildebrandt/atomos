@@ -73,12 +73,13 @@ use std::ops::ControlFlow;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use atomos_syscall::process::{PidfdFlags, pidfd_of_child};
-use atomos_syscall_process::supervision::{Clock, Environment, Program, Streams, Waited};
+use atomos_syscall_process::supervision::{
+    Clock, Destination, Environment, Program, Started, Streams, Waited,
+};
 
 use crate::directory::{Directory, Unaddressed};
 use crate::machine::{self, Identity, Machine, Port, QEMU, Serial, TESTD_PORT, Written};
@@ -528,7 +529,7 @@ impl Prepared {
 #[derive(Debug)]
 struct Emulator {
     /// `swtpm`, none once it was stopped.
-    process: Option<Child>,
+    process: Option<Started>,
     tpm: Tpm,
     life: Life,
 }
@@ -559,7 +560,7 @@ impl Drop for Emulator {
 #[derive(Debug)]
 pub struct Launched {
     /// QEMU, asked whether it ended by whoever holds the machine.
-    qemu: Mutex<Child>,
+    qemu: Mutex<Started>,
     /// Its pidfd, opened while it is unreaped, so that it names QEMU
     /// whatever reuses its ID later: ready to read once QEMU ended, which a
     /// wait blocks on.
@@ -620,10 +621,11 @@ pub fn launch(
 /// QEMU as `described` is started: in its directory, which every socket it
 /// is told is named in, told what the description says, with `environment`
 /// alone, nothing on its standard input or output, and what it says on its
-/// standard error going to `errors` -- the one runner's command, its
-/// streams laid here: QEMU runs beside its caller, waited for by
-/// [`Launched::watch`] and stopped by [`Launched::stopped`], never run to
-/// an end by the runner.
+/// standard error going to `errors` -- started by the one runner, in a
+/// process group and, where one may be made, a control group of its own:
+/// QEMU runs beside its caller, waited for by [`Launched::watch`] and
+/// ended with its whole group by [`Launched::stopped`], never run to an end
+/// by the runner.
 ///
 /// # Errors
 ///
@@ -636,15 +638,17 @@ fn hypervisor(
     described: &Machine,
     environment: impl IntoIterator<Item = (OsString, OsString)>,
     errors: File,
-) -> Result<Child, Error> {
+) -> Result<Started, Error> {
     Program::new(QEMU, Environment::only(environment))
         .args(described.arguments()?)
         .current_dir(&described.directory)
-        .command()
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(errors)
-        .spawn()
+        .start(
+            Streams::Apart {
+                output: Destination::Discarded,
+                errors: Destination::Into(errors),
+            },
+            |_| {},
+        )
         .map_err(unstarted(QEMU))
 }
 
@@ -799,13 +803,14 @@ fn emulated(
 }
 
 /// `swtpm` started on `tpm`, manufactured: its socket bound and handed to
-/// it, its `commands` kept where it is told to, what it says added to its
-/// log.
+/// it as its standard input, its `commands` kept where it is told to, what
+/// it says added to its log -- started by the one runner, as QEMU is
+/// ([`hypervisor`]), and ended with its whole group.
 #[expect(
     clippy::disallowed_methods,
     reason = "§15.9: the machine's TPM, emulated by the one launch of a machine"
 )]
-fn emulator(tpm: &Tpm, commands: Commands) -> Result<Child, Error> {
+fn emulator(tpm: &Tpm, commands: Commands) -> Result<Started, Error> {
     let listening = tpm.listening().map_err(unmade(&tpm.socket()))?;
     let log = logged(tpm).map_err(unmade(&tpm.log()))?;
     let recording = match commands {
@@ -816,25 +821,34 @@ fn emulator(tpm: &Tpm, commands: Commands) -> Result<Child, Error> {
         .args(tpm.emulator())
         .args(recording)
         .current_dir(tpm.directory())
-        .command()
-        .stdin(Stdio::from(OwnedFd::from(listening)))
-        .stdout(Stdio::null())
-        .stderr(log)
-        .spawn()
+        .start(
+            Streams::Apart {
+                output: Destination::Discarded,
+                errors: Destination::Into(log),
+            },
+            |command| {
+                command.stdin(Stdio::from(OwnedFd::from(listening)));
+            },
+        )
         .map_err(unstarted(SWTPM))
 }
 
-/// `program` killed, and waited for: gone, whatever it was doing.
-fn stopped(program: &mut Child) {
-    let _ = program.kill();
-    let _ = program.wait();
+/// `program` ended with its whole group -- its process group and, where it
+/// has one, its control group, which holds what left the process group
+/// (`Started::kill`) -- and reaped: gone, whatever it was doing.
+fn stopped(program: &mut Started) {
+    program.kill();
+    let _ = program.waited();
 }
 
 /// A descriptor of the process of `program`, ready to read once it ended:
 /// opened while it is unreaped, so that it names that process whatever
 /// reuses its ID later.
-fn descriptor(program: &Child) -> Result<OwnedFd, std::io::Error> {
-    Ok(pidfd_of_child(program, PidfdFlags::empty())?)
+fn descriptor(program: &Started) -> Result<OwnedFd, std::io::Error> {
+    let pid = program
+        .id()
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
+    Ok(atomos_syscall_process::process::pidfd_open(pid, 0)?)
 }
 
 impl Launched {
@@ -847,13 +861,13 @@ impl Launched {
     ///
     /// As [`launch`] before it starts anything, or QEMU's pidfd cannot be
     /// opened.
-    pub fn adopted(qemu: Child, described: &Machine, log: &Path) -> Result<Self, Error> {
+    pub fn adopted(qemu: Started, described: &Machine, log: &Path) -> Result<Self, Error> {
         Self::assembled(qemu, prepared(described)?, log, None)
     }
 
     /// The machine `qemu` runs, as `prepared`, on `tpm`.
     fn assembled(
-        mut qemu: Child,
+        mut qemu: Started,
         prepared: Prepared,
         log: &Path,
         tpm: Option<Emulator>,
@@ -866,7 +880,9 @@ impl Launched {
             }
         };
         Ok(Self {
-            pid: qemu.id(),
+            pid: qemu
+                .id()
+                .map_or(0, |pid| pid.as_raw_nonzero().get().cast_unsigned()),
             qemu: Mutex::new(qemu),
             process,
             tpm: Mutex::new(tpm),
@@ -928,7 +944,7 @@ impl Launched {
     }
 
     /// QEMU, held while it is asked.
-    fn qemu(&self) -> MutexGuard<'_, Child> {
+    fn qemu(&self) -> MutexGuard<'_, Started> {
         self.qemu.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -938,9 +954,17 @@ impl Launched {
     ///
     /// # Errors
     ///
-    /// What the kernel answered to `waitid(2)`.
+    /// What the kernel answered to `waitid(2)` or `wait4(2)`.
     pub fn ended(&self) -> Result<Option<ExitStatus>, Error> {
-        let status = self.qemu().try_wait().map_err(Error::Unwaited)?;
+        let status = {
+            let mut qemu = self.qemu();
+            if qemu.ended().map_err(Error::Unwaited)? {
+                // Reaped, and its group ended with it (`Started::waited`).
+                Some(ExitStatus::from(qemu.waited().map_err(Error::Unwaited)?))
+            } else {
+                None
+            }
+        };
         if status.is_some()
             && let Some(tpm) = self
                 .tpm

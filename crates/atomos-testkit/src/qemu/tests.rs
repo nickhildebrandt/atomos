@@ -427,19 +427,35 @@ fn machines_on_one_wire_are_started_in_the_deepest_directory_around_their_own() 
 
 /// A process of the test's own that ends at once -- this test binary,
 /// asked for its list of tests -- standing for a QEMU that ended before
-/// it opened anything: ended, and not yet reaped.
-pub(in crate::qemu) fn ended_at_once() -> std::process::Child {
-    let child = crate::run::command(std::env::current_exe().expect("this binary"))
+/// it opened anything, started by the one runner as QEMU is: ended, and
+/// not yet reaped.
+pub(in crate::qemu) fn ended_at_once() -> atomos_syscall_process::supervision::Started {
+    let started = crate::run::program(std::env::current_exe().expect("this binary"))
         .arg("--list")
-        .stdout(std::process::Stdio::null())
-        .spawn()
+        .start(
+            atomos_syscall_process::supervision::Streams::Discarded,
+            |_| {},
+        )
         .expect("this binary runs");
     assert_eq!(
-        crate::processes::ended_within(child.id(), crate::timeout::Timeout::Answer.duration()),
+        crate::processes::ended_within(
+            process_of(&started),
+            crate::timeout::Timeout::Answer.duration()
+        ),
         Ok(true),
         "it never ended"
     );
-    child
+    started
+}
+
+/// The ID of `started`'s process, unreaped: what a QEMU's ID is to a test.
+pub(in crate::qemu) fn process_of(started: &atomos_syscall_process::supervision::Started) -> u32 {
+    started
+        .id()
+        .expect("unreaped")
+        .as_raw_nonzero()
+        .get()
+        .cast_unsigned()
 }
 
 /// A kernel's start as a machine's console shows it: its banner, its
@@ -545,7 +561,11 @@ fn transcript_file(machine: &Machine) -> std::path::PathBuf {
 /// A machine whose QEMU is `guest`, that said `said` on its console -- and
 /// in its daemon's transcript each daemon's line of it, from its `TESTD `
 /// on: the last one, where it has not ended, a record begun.
-fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Child) -> Machine {
+fn having_said(
+    workspace: &std::path::Path,
+    said: &str,
+    guest: atomos_syscall_process::supervision::Started,
+) -> Machine {
     let serial = workspace.join("serial.log");
     std::fs::write(&serial, said).expect("what it said");
     let transcript = workspace.join(super::TRANSCRIPT);
@@ -836,9 +856,12 @@ pub(in crate::qemu) fn transcribed(file: &Path, text: &str) {
 /// A machine whose QEMU still runs -- a process of the test's own that
 /// sleeps, stopped as the machine is dropped -- that said `said`.
 pub(in crate::qemu) fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
-    let sleeping = crate::run::command("sleep")
+    let sleeping = crate::run::program("sleep")
         .arg("60")
-        .spawn()
+        .start(
+            atomos_syscall_process::supervision::Streams::Discarded,
+            |_| {},
+        )
         .expect("it runs");
     having_said(workspace, said, sleeping)
 }
@@ -2691,12 +2714,13 @@ mod quitting {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::net::Shutdown;
     use std::os::unix::net::UnixListener;
-    use std::process::{ChildStdin, Stdio};
+    use std::process::ChildStdin;
     use std::time::Duration;
 
     use atomos_qemu::directory::Directory;
     use atomos_qemu::verdict::Verdict;
-    use atomos_syscall_process::process::{Pid, Signal, kill_process};
+    use atomos_syscall_process::process::{Signal, kill_process};
+    use atomos_syscall_process::supervision::Streams;
 
     use crate::qemu::{Machine, Unstopped};
     use crate::timeout::Timeout;
@@ -2733,13 +2757,12 @@ mod quitting {
         let serial = directory.path().join("serial.log");
         std::fs::write(&serial, "said\n").expect("its serial line");
         let listener = UnixListener::bind(&socket).expect("bound");
-        let mut qemu = crate::run::command("cat")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()
+        let mut qemu = crate::run::program("cat")
+            .input_kept()
+            .start(Streams::Discarded, |_| {})
             .expect("cat runs");
-        let input = qemu.stdin.take();
-        let pid = Pid::from_child(qemu.id()).expect("a process's ID");
+        let input = qemu.take_input();
+        let pid = qemu.id().expect("a process's ID");
         let monitor = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("connected");
             let mut writer = stream.try_clone().expect("cloned");

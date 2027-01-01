@@ -119,25 +119,38 @@ fn a_program_past_its_bound_ends_with_what_it_started_in_every_environment() {
     }
 }
 
-/// Verifies: REQ-CI-359. Technique: state-transition. Oracle: observation.
-/// What a program left running in its group when it ended by itself is left
-/// its own -- what of it ends with it, a test's profile of its coverage being
-/// written, is never cut off (the CI's scheduler's rule) --, and the program
-/// is reaped. Inputs: state transition. Decided by: proc(5) -- the process
-/// left is there and no zombie; the test then ends it, and its end is waited
-/// for by its pidfd.
+/// Verifies: REQ-CI-359. Technique: state-transition, partition -- a run
+/// with a control group of its own and one without. Oracle: observation.
+/// What a program left running in its group when it ended by itself is
+/// given a [`GRACE`] -- what of it ends with it, a test's profile of its
+/// coverage being written, is never cut off at once (the CI's scheduler's
+/// rule) -- and then, where the run has a control group of its own, ended
+/// with it (D-20261231-1827); without one, it is left its own. The program
+/// is reaped either way. Inputs: state transition. Decided by: proc(5) and
+/// the process's pidfd -- the process left ended with the run's group, or
+/// there and no zombie, then ended by the test.
 #[test]
-fn what_a_program_that_ended_by_itself_leaves_in_its_group_is_left_its_own() {
+fn what_a_program_that_ended_by_itself_leaves_in_its_group_is_given_its_grace() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let file = directory.path().join("left");
-    let said = sh(&format!(
+    let mut started = sh(&format!(
         "sleep 60 >/dev/null 2>&1 & echo $! >{}; exit 4",
         file.display()
     ))
-    .output(Bound::Within(LONG), None)
-    .expect("ran");
+    .start(Streams::Piped, |_| {})
+    .expect("started");
+    let grouped = started.control_group().is_some();
+    let began = Instant::now();
+    let said = started
+        .output(&mut Deadline::within(LONG), None)
+        .expect("ran");
     assert_eq!(said.exit, Exit::Code(4));
     let left = written_id(&file);
+    if grouped {
+        assert!(began.elapsed() >= GRACE, "given its grace first");
+        assert!(gone(left), "ended with the run's group");
+        return;
+    }
     let stat = std::fs::read_to_string(format!("/proc/{left}/stat")).expect("it runs on");
     assert!(!stat.contains(") Z "), "{stat}");
     let pid = Pid::from_raw(i32::try_from(left).expect("an ID")).expect("an ID");
@@ -524,6 +537,56 @@ fn a_program_s_streams_go_into_the_files_its_caller_names() {
     assert_eq!(read(&errors_path), b"err\n");
 }
 
+/// Verifies: REQ-CI-359. Technique: partition -- a capped program's output
+/// collected by the runner, handed on into a file, and taken by its caller.
+/// Oracle: specification (D-20261231-1909: a stream meant for somebody is
+/// handed on; the cap holds only for what the caller collects). Decided
+/// by: how each run ended, and every byte where it went.
+#[test]
+fn a_cap_holds_for_what_the_runner_collects_and_never_for_a_stream_handed_on() {
+    use std::io::Read as _;
+
+    let script = "head -c 4096 /dev/zero";
+    let collected = sh(script).capped(64).output(Bound::Within(LONG), None);
+    assert!(
+        matches!(collected, Err(Error::Excess { cap: 64, .. })),
+        "{collected:?}"
+    );
+
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let path = directory.path().join("stream");
+    let file = std::fs::File::create(&path).expect("made");
+    let mut started = sh(script)
+        .capped(64)
+        .start(
+            Streams::Apart {
+                output: Destination::Into(file),
+                errors: Destination::Discarded,
+            },
+            |_| {},
+        )
+        .expect("started");
+    let exit = started
+        .finished(&mut Deadline::within(LONG), None)
+        .expect("handed on whole");
+    assert!(exit.success());
+    assert_eq!(std::fs::read(&path).expect("read").len(), 4096);
+
+    let mut started = sh(script)
+        .capped(64)
+        .start(Streams::Piped, |_| {})
+        .expect("started");
+    let mut taken = started.take_output().expect("its output");
+    let mut stream = Vec::new();
+    taken.read_to_end(&mut stream).expect("read by its caller");
+    let said = started
+        .output(&mut Deadline::within(LONG), None)
+        .expect("taken whole by its caller");
+    assert!(said.exit.success());
+    assert_eq!(stream.len(), 4096);
+    assert_eq!(said.output, b"");
+}
+
 /// Verifies: REQ-CI-359. Technique: state-transition. Oracle: specification.
 /// Its errors apart, a caller hearing them is told them whole as they grow,
 /// and answering its output is told its output alone. Inputs: a program
@@ -761,16 +824,172 @@ fn a_program_whose_end_no_thread_can_watch_is_ended_and_reaped() {
     let program = sh("exec sleep 600");
     let mut command = program.command();
     command.process_group(0);
-    let error = super::Started::spawned(&program, command, Streams::Discarded, |pid| {
-        UNWATCHED.store(pid.as_raw_nonzero().get(), Ordering::SeqCst);
-        Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
-    })
+    let error = super::Started::spawned_in(
+        &program,
+        command,
+        Streams::Discarded,
+        |pid| {
+            UNWATCHED.store(pid.as_raw_nonzero().get(), Ordering::SeqCst);
+            Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
+        },
+        None,
+    )
     .expect_err("no thread to watch it");
     assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
     let pid = UNWATCHED.load(Ordering::SeqCst);
     assert!(pid > 0, "it was started");
     assert!(gone(pid.cast_unsigned()), "it was ended");
     assert!(!Path::new(&format!("/proc/{pid}")).exists(), "and reaped");
+}
+
+/// The process whose ID the file at `path` holds, once a program wrote it
+/// there: read as the program's end left it.
+fn written_pid(path: &Path) -> u32 {
+    std::fs::read_to_string(path)
+        .expect("the ID written")
+        .trim()
+        .parse()
+        .expect("an ID")
+}
+
+/// Verifies: REQ-CI-359. Technique: state-transition, partition -- a run
+/// asked to end whose child left its process group by `setsid(2)` in a
+/// double fork, where the run has a control group of its own and where it
+/// has none. Oracle: specification (D-20261231-1827, one clean end of its
+/// whole group; cgroup-v2.rst's `cgroup.kill`) and observation --
+/// `pidfd_open(2)` of the child that left. Decided by: whether that child
+/// ended with the run, and the run's group gone.
+#[test]
+fn a_child_that_left_the_process_group_ends_with_the_control_group() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let left = directory.path().join("left");
+    let script = "(setsid sh -c 'echo $$ > \"$0.tmp\"; mv \"$0.tmp\" \"$0\"; exec sleep 600' \"$0\" \
+                  </dev/null >/dev/null 2>&1 &); \
+                  while [ ! -e \"$0\" ]; do sleep 0.01; done; echo left; exec sleep 600";
+    let mut started = sh(script)
+        .arg(&left)
+        .start(Streams::Piped, |_| {})
+        .expect("started");
+    let group = started.control_group().cloned();
+    let stop = Stop::new();
+    let ran = started.output_answered(&mut Deadline::within(LONG), Some(&stop), &mut |said| {
+        if said == b"left\n" {
+            stop.set();
+        }
+    });
+    assert!(matches!(ran, Err(Error::Stopped { .. })), "{ran:?}");
+    let pid = written_pid(&left);
+    if let Some(group) = group {
+        assert!(gone(pid), "the child that left ended with the run's group");
+        assert!(!group.path().exists(), "and the group was removed");
+        assert!(started.control_group().is_none());
+        return;
+    }
+    // No group of its own here: the child that left is not ended with the
+    // run, as the module's words say, and the test ends it.
+    let pid = Pid::from_raw(pid.cast_signed()).expect("an ID");
+    let pidfd = pidfd_open(pid, 0).expect("still there");
+    assert_eq!(
+        readable(&[pidfd.as_fd()], Some(Duration::ZERO)).expect("polled"),
+        [false],
+        "outside a control group it outlives the run"
+    );
+    crate::process::kill_process(pid, crate::process::Signal::KILL).expect("ended by the test");
+}
+
+/// Verifies: REQ-CI-359. Technique: state-transition -- a program that
+/// ended by itself, leaving in its control group a child that left its
+/// process group and ends a moment later by itself. Oracle: specification
+/// (the module's words: what is left is given a grace to end by itself,
+/// then the group is removed). Decided by: the run's status, the child's
+/// end and the group gone once the run was reaped.
+#[test]
+fn what_a_program_leaves_is_given_its_grace_and_its_group_removed() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let left = directory.path().join("left");
+    let script = "(setsid sh -c 'echo $$ > \"$0.tmp\"; mv \"$0.tmp\" \"$0\"; exec sleep 1' \"$0\" \
+                  </dev/null >/dev/null 2>&1 &); \
+                  while [ ! -e \"$0\" ]; do sleep 0.01; done";
+    let mut started = sh(script)
+        .arg(&left)
+        .start(Streams::Piped, |_| {})
+        .expect("started");
+    let group = started.control_group().cloned();
+    let said = started
+        .output(&mut Deadline::within(LONG), None)
+        .expect("ended by itself");
+    assert!(said.exit.success(), "{said:?}");
+    if let Some(group) = group {
+        // Reaped, the run gave the child its grace, and it ended in it.
+        assert!(gone(written_pid(&left)));
+        assert!(!group.path().exists(), "the group was removed");
+    } else {
+        assert!(gone(written_pid(&left)), "it ends by itself all the same");
+    }
+}
+
+/// Verifies: REQ-CI-359. Technique: fault-injection -- a control group whose
+/// `cgroup.procs` the kernel will not let the child write: a descriptor
+/// open for reading alone. Oracle: specification (a placing the kernel
+/// refuses fails the start with its error, and the group is removed).
+/// Decided by: the start's error and the stand-in group gone.
+#[test]
+fn a_start_whose_control_group_refuses_it_fails_and_takes_the_group_away() {
+    use std::os::unix::process::CommandExt as _;
+
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let made = directory.path().join("group");
+    std::fs::create_dir(&made).expect("made");
+    let procs = directory.path().join("procs");
+    std::fs::write(&procs, "").expect("laid");
+    let unwritable = std::fs::File::open(&procs).expect("opened to read");
+    let program = sh("exit 0");
+    let mut command = program.command();
+    command.process_group(0);
+    let error = super::Started::spawned_in(
+        &program,
+        command,
+        Streams::Discarded,
+        super::started::watcher,
+        Some((
+            crate::control_group::Group::at(&made),
+            std::os::fd::OwnedFd::from(unwritable),
+        )),
+    )
+    .expect_err("the placing refused");
+    assert_eq!(error.raw_os_error(), Some(libc::EBADF), "{error}");
+    assert!(!made.exists(), "the group was taken away");
+}
+
+/// Verifies: REQ-CI-359. Technique: partition -- a hierarchy whose own group
+/// this process may not write, and one whose group made beneath it has no
+/// `cgroup.procs` of the kernel's. Oracle: specification (none where the
+/// kernel does not let this process make and enter a group). Decided by:
+/// what was given, and the stand-in left as it was.
+#[test]
+fn no_control_group_is_given_where_none_may_be_made_and_entered() {
+    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let hierarchy = crate::control_group::Hierarchy {
+        mount: root.path().join("groups"),
+        processes: root.path().join("processes"),
+    };
+    std::fs::create_dir_all(hierarchy.processes.join("self")).expect("made");
+    std::fs::create_dir_all(hierarchy.mount.join("own")).expect("made");
+    std::fs::write(hierarchy.processes.join("self/cgroup"), "0::/own\n").expect("laid");
+    // Its own group's `cgroup.procs` not there: no process may be moved.
+    assert!(super::started::group_of_its_own(&hierarchy).is_none());
+    // There, but a group made beneath it has none of the kernel's: the
+    // group made is taken away again.
+    std::fs::write(hierarchy.mount.join("own/cgroup.procs"), "").expect("laid");
+    assert!(super::started::group_of_its_own(&hierarchy).is_none());
+    let beneath: Vec<_> = std::fs::read_dir(hierarchy.mount.join("own"))
+        .expect("read")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    assert_eq!(beneath, ["cgroup.procs"]);
+    // No list of its groups at all: none.
+    std::fs::remove_file(hierarchy.processes.join("self/cgroup")).expect("taken away");
+    assert!(super::started::group_of_its_own(&hierarchy).is_none());
 }
 
 /// Technique: partition over why a run did not come to its own end --

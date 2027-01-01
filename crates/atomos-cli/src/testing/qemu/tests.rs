@@ -18,17 +18,19 @@ use atomos_qemu::machine::{
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
 use atomos_secret::SecretBox;
+use atomos_syscall_process::supervision::{Started, Streams};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
     ASKED, Asked, By, Lines, Machine, Opened, READ_AFTER, Running, Typing, Watched, answered,
 };
 
-/// A process to stand for QEMU, which runs until it is stopped.
-fn sleeping() -> std::process::Child {
-    atomos_testkit::run::command("sleep")
+/// A process to stand for QEMU, which runs until it is stopped: started
+/// by the one runner, as QEMU is.
+fn sleeping() -> Started {
+    atomos_testkit::run::program("sleep")
         .arg("60")
-        .spawn()
+        .start(Streams::Discarded, |_| {})
         .expect("sleep runs")
 }
 
@@ -58,7 +60,7 @@ impl StandIn {
 /// The machine `gw` launched in `at` as far as a test launches one, with
 /// `lines`: `qemu`, a process of the test's own, standing for QEMU, and
 /// no TPM to stop.
-fn stand_in(qemu: std::process::Child, at: &Path, lines: StandIn) -> Launched {
+fn stand_in(qemu: Started, at: &Path, lines: StandIn) -> Launched {
     let tpm = Tpm::named(at, "gw.tpm").expect("a name");
     let described = atomos_qemu::machine::Machine {
         serial: match lines.typed {
@@ -1272,9 +1274,9 @@ fn a_watch_is_woken_by_what_its_machine_says_and_by_qemu_s_end_never_by_its_pati
         "looked at again when it is to be typed"
     );
     // A QEMU that ends while it is waited on: its pidfd ends the wait.
-    let quick = atomos_testkit::run::command("sleep")
+    let quick = atomos_testkit::run::program("sleep")
         .arg("0.2")
-        .spawn()
+        .start(Streams::Discarded, |_| {})
         .expect("sleep runs");
     drop(running);
     let mut running = running_as(at, stand_in(quick, at, StandIn::read_on(at, serial)));

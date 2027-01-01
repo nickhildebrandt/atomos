@@ -169,6 +169,35 @@ pub(crate) fn set_child_subreaper(set: bool) -> Result<(), Errno> {
     .map(drop)
 }
 
+/// `command`'s program placed, before it runs, in the control group whose
+/// `cgroup.procs` is open as `procs`: in the child, between its fork and its
+/// exec, `0` -- the writing process itself (cgroup-v2.rst, "cgroup.procs")
+/// -- written there, so that it is in the group before it runs an
+/// instruction of its own and before anything it starts is born, as
+/// `clone3(2)`'s `CLONE_INTO_CGROUP` places a child. The descriptor is
+/// close-on-exec, so the program never holds it. A write the kernel refuses
+/// fails the start with the kernel's error.
+pub(crate) fn placed(command: &mut std::process::Command, procs: OwnedFd) {
+    use std::os::unix::process::CommandExt as _;
+    let procs = std::fs::File::from(procs);
+    // SAFETY: SC-16 and `pre_exec`'s own contract -- the closure runs in
+    // the child between `fork(2)` and `execve(2)`, where only calls
+    // signal-safety(7) names async-signal-safe may be made: it makes one,
+    // `write(2)` of one byte of a static string on the descriptor `procs`,
+    // which the closure owns for as long as the command lives, and reads
+    // `errno` where it failed; it allocates nothing and takes no lock.
+    unsafe {
+        command.pre_exec(move || {
+            use std::io::Write as _;
+            match (&procs).write(b"0") {
+                Ok(1) => Ok(()),
+                Ok(_) => Err(std::io::Error::from(std::io::ErrorKind::WriteZero)),
+                Err(error) => Err(error),
+            }
+        });
+    }
+}
+
 /// `prctl(PR_SET_PDEATHSIG)`: the signal this process is sent when the
 /// thread that started it ends, nought for none.
 pub(crate) fn set_parent_death_signal(signal: i32) -> Result<(), Errno> {

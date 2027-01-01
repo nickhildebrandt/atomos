@@ -199,7 +199,7 @@ pub(super) mod tests {
 
     use super::{CONSOLE, MonitorBus, QEMU};
     use crate::qemu::described;
-    use crate::qemu::tests::{ended_at_once, ended_before_its_line};
+    use crate::qemu::tests::{ended_at_once, ended_before_its_line, process_of};
     use crate::timeout::Timeout;
 
     /// A directory of the test's own for the monitors' bus and QMP: a
@@ -423,8 +423,9 @@ pub(super) mod tests {
         let directory = shallow();
         let mut bus = MonitorBus::serving(&directory.path().join("display.bus"));
         let mut qemu = ended_at_once();
-        let _ = qemu.wait();
-        bus.joined(qemu.id(), Duration::ZERO);
+        let pid = process_of(&qemu);
+        let _ = qemu.waited();
+        bus.joined(pid, Duration::ZERO);
     }
 
     #[test]

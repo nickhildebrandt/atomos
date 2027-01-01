@@ -12,8 +12,13 @@
 //! a program the same way:
 //!
 //! - **a process group of its own** ([`Started`]), so that the program and
-//!   everything it starts end as one; its standard input closed, or given
-//!   and closed after it, so that nothing waits for a person;
+//!   everything it starts end as one -- and **a control group of its own**
+//!   where this process may make one (systemd's delegation of a unit's or
+//!   a scope's group, cgroup-v2.rst's "Delegation"), made beneath its own
+//!   and entered before the program runs, which holds whatever leaves the
+//!   process group as well and is ended whole by one write
+//!   (`cgroup.kill`); its standard input closed, or given and closed after
+//!   it, so that nothing waits for a person;
 //! - **its output drained as it comes**, both streams -- apart, or merged
 //!   into one pipe as a terminal shows them -- each read as soon as the
 //!   kernel says it holds something, so that a program that says much on
@@ -46,8 +51,11 @@
 //!   (`SIGKILL`) a [`GRACE`] later -- a [`RELAYED`] later where a signal
 //!   this process noted ends it --, and whatever of its group outlives it
 //!   is ended before it is reaped. One that ended by itself is left its
-//!   group: what of it ends with it -- a test's profile of its coverage
-//!   being written -- is never cut off (the CI's scheduler's rule);
+//!   process group: what of it ends with it -- a test's profile of its
+//!   coverage being written -- is never cut off (the CI's scheduler's
+//!   rule); what is left in its control group is given a [`GRACE`] to end
+//!   by itself and then ended, and the group removed: the end of a run is
+//!   the end of its whole group (D-20261231-1827);
 //! - **a declared environment** ([`Environment`]): the caller's own, as a
 //!   daemon of the machine's has it; the caller's with its locale and zone
 //!   fixed, as the CI's driver starts every program; or exactly a list of
@@ -60,9 +68,12 @@
 //! daemon's and the engine's from the patience they declare: the runner
 //! enforces it ([`Clock`]), and draws nothing.
 //!
-//! A program that leaves its group -- a `setsid(2)`, a daemon's double fork
-//! -- is not ended with it: its run still ends at its bound, and what it
-//! holds of the output is read no further.
+//! A program that leaves its process group -- a `setsid(2)`, a daemon's
+//! double fork -- is ended with its control group, where it has one. Where
+//! this process may make none -- a person's login shell, whose session's
+//! scope is root's -- it is not: its run still ends at its bound, and what
+//! it holds of the output is read no further ([`Started::control_group`]
+//! says which).
 //!
 //! Starting a program is refused in every crate by its resolved path --
 //! `std::process::Command::new`, and [`Program::new`] beside it -- and
@@ -77,7 +88,7 @@ mod started;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub use bound::{Bound, Clock, Deadline, GRACE, RELAYED, Stop};
 pub use started::{Destination, Exit, Said, Started, Streams, Waited};
@@ -411,7 +422,9 @@ impl Program {
     /// Started in a process group of its own, its standard input as
     /// [`Program::input`] or [`Program::input_kept`] says, its output where
     /// `streams` says, `prepared` laying what else its caller lays on the
-    /// command -- a jobserver's descriptors -- before it starts.
+    /// command before it starts -- a jobserver's descriptors, or a
+    /// descriptor its caller hands it as its standard input in place of
+    /// none: a TPM emulator's socket.
     ///
     /// # Errors
     ///
@@ -422,9 +435,13 @@ impl Program {
         prepared: impl FnOnce(&mut Command),
     ) -> Result<Started, std::io::Error> {
         let mut command = self.command();
-        command.process_group(0);
+        command.process_group(0).stdin(match self.input {
+            Input::Closed => Stdio::null(),
+            Input::Given(_) | Input::Kept => Stdio::piped(),
+        });
         prepared(&mut command);
-        Started::spawned(self, command, streams, started::watcher)
+        let control = started::group_of_its_own(&crate::control_group::Hierarchy::system());
+        Started::spawned_in(self, command, streams, started::watcher, control)
     }
 
     /// Run to its end within `within` by the clock, or until `stop` is set,

@@ -12,7 +12,7 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_syscall_process::supervision::{Clock, Streams, Waited};
+use atomos_syscall_process::supervision::{Clock, Started, Streams, Waited};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
@@ -92,11 +92,12 @@ fn booted(disk: Disk, order: u16) -> Disk {
     }
 }
 
-/// A process standing for QEMU, which runs until it is stopped.
-fn sleeping() -> std::process::Child {
-    atomos_testkit::run::command("sleep")
+/// A process standing for QEMU, which runs until it is stopped: started
+/// by the one runner, as QEMU is.
+fn sleeping() -> Started {
+    atomos_testkit::run::program("sleep")
         .arg("600")
-        .spawn()
+        .start(Streams::Discarded, |_| {})
         .expect("sleep runs")
 }
 
@@ -633,7 +634,12 @@ fn a_fresh_tpm_is_manufactured_anew_emulated_on_its_socket_and_gone_with_it() {
         "one authority a run"
     );
     drop(neighbour);
-    let pid = emulator.process.as_ref().expect("running").id();
+    let pid = emulator
+        .process
+        .as_ref()
+        .and_then(Started::id)
+        .expect("running")
+        .as_raw_nonzero();
     drop(emulator);
     assert!(
         !tpm.state().exists() && !tpm.socket().exists(),

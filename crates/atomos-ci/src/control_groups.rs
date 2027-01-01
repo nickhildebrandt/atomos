@@ -116,6 +116,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_output::Output;
+use atomos_syscall_process::control_group::{self, Group};
 
 /// How every scope a run is laid in is named, by the stage's shell: its
 /// unit is `atomos-acceptance-<shell>-<n>.scope`, the shell's process ID
@@ -160,9 +161,6 @@ pub const PERIOD: usize = 100_000;
 /// kernel's `SIGKILL` ends a process at once, and QEMU gives its guest's
 /// memory back in a second or two.
 pub const EMPTIED_WITHIN: Duration = Duration::from_mins(1);
-
-/// How often a group is looked at while it empties.
-const LOOKED_EVERY: Duration = Duration::from_millis(50);
 
 /// A file of a group written as the tree is laid.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -478,8 +476,10 @@ pub fn enter(scope: &Path, test: &str, pid: u32) -> Result<PathBuf, Error> {
 /// two groups -- a machine its test, killed at its deadline, could not
 /// stop -- killed (`cgroup.kill`), and waited for until the groups are
 /// empty, within `patience`, so that the memory the next test is admitted
-/// by is free. The groups stay, empty, until the scope ends, which takes
-/// them with it.
+/// by is free: by the one home of both, atomos-syscall-process's
+/// [`Group`], which the runner ends every program's group by too, woken by
+/// the kernel's word that a group emptied, never by a period. The groups
+/// stay, empty, until the scope ends, which takes them with it.
 ///
 /// # Errors
 ///
@@ -490,25 +490,36 @@ pub fn end(scope: &Path, test: &str, patience: Duration) -> Result<(), Error> {
     let name = named(test)?;
     let groups = [scope.join(TESTS).join(name), scope.join(BUILDS).join(name)];
     for group in &groups {
-        written(&group.join("cgroup.kill"), "1")?;
+        Group::at(group).kill().map_err(|error| Error::Write {
+            path: group.join("cgroup.kill"),
+            source: io_of(error),
+        })?;
     }
     let until = Instant::now() + patience;
     for group in groups {
-        while populated(&group)? {
-            if Instant::now() >= until {
-                return Err(Error::Unemptied {
-                    group,
-                    within: patience,
-                });
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the group's emptying every 50 ms until the patience is spent; the event would be the group's cgroup.events file, whose populated line the kernel changes and poll(2) reports as POLLPRI"
-            )]
-            std::thread::sleep(LOOKED_EVERY);
+        let emptied = Group::at(&group)
+            .emptied_within(until.saturating_duration_since(Instant::now()))
+            .map_err(|error| Error::Read {
+                path: group.join("cgroup.events"),
+                source: io_of(error),
+            })?;
+        if !emptied {
+            return Err(Error::Unemptied {
+                group,
+                within: patience,
+            });
         }
     }
     Ok(())
+}
+
+/// What the kernel said to a group's file, as [`Group`] met it; what
+/// else it met, as the kernel never says it.
+pub(crate) fn io_of(error: control_group::Error) -> std::io::Error {
+    match error {
+        control_group::Error::Io { source, .. } => source,
+        other => std::io::Error::other(other),
+    }
 }
 
 /// Every process of `group` and of the groups below it, as their
@@ -694,13 +705,6 @@ fn named(test: &str) -> Result<&str, Error> {
     }
 }
 
-/// Whether `group` holds a process, as its `cgroup.events` says.
-fn populated(group: &Path) -> Result<bool, Error> {
-    Ok(read(&group.join("cgroup.events"))?
-        .lines()
-        .any(|line| line == "populated 1"))
-}
-
 /// `path` read.
 fn read(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).map_err(|source| Error::Read {
@@ -754,8 +758,8 @@ mod tests {
     use atomos_error::said;
 
     use super::{
-        BUILDS, BUILDS_WEIGHT, Error, Hierarchy, LOOKED_EVERY, RUNNER, Setting, TESTS,
-        TESTS_WEIGHT, answered, end, enter, lay, main, moved, scope_asked, settings, weight,
+        BUILDS, BUILDS_WEIGHT, Error, Hierarchy, RUNNER, Setting, TESTS, TESTS_WEIGHT, answered,
+        end, enter, lay, main, moved, scope_asked, settings, weight,
     };
 
     /// The scope a run is laid in, under the mount, as the user's service
@@ -982,16 +986,17 @@ mod tests {
         for group in &groups {
             std::fs::write(group.join("cgroup.events"), "populated 0\nfrozen 0\n")
                 .expect("written");
+            // The kernel's own file, which a kill never makes.
+            std::fs::write(group.join("cgroup.kill"), "").expect("written");
         }
         end(&scope, test, Duration::ZERO).expect("ended");
         for group in &groups {
             assert_eq!(read(&group.join("cgroup.kill")), "1");
         }
-        // A machine that does not go: said once the patience is spent,
-        // looked at again in between.
+        // A machine that does not go: said once the patience is spent.
         std::fs::write(groups[0].join("cgroup.events"), "populated 1\nfrozen 0\n")
             .expect("written");
-        let patience = LOOKED_EVERY * 3;
+        let patience = Duration::ZERO;
         let error = end(&scope, test, patience).expect_err("unemptied");
         assert!(
             matches!(&error, Error::Unemptied { group, within } if *group == groups[0] && *within == patience),
