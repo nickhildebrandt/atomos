@@ -10561,9 +10561,12 @@ grammar
 ## §7 Tests
 
 **No module without tests. No merge without a green pipeline.** Until 1.0 a
-red may stand on develop only where it is not the change's own and has a dated
-row with an owner in the list of open reds (D-20261229-0221); a release never
-stands on one. Never on develop, with a row or without: a change that does not
+red may stand on develop only where it has a dated row with an owner in the
+list of open reds, the list the project's coordination keeps of every red that
+stands and who mends it by which day (D-20261229-0221), and where it is not
+the change's own or the coordinator has ruled on it with its row, as for a
+SECURITY red below; a release never stands on one. Never on develop, with a
+row or without: a change that does not
 build or start; one that loses or damages a person's data; one that weakens a
 security property or brings a security red develop does not already carry
 with its row -- but for a red whose row is marked SECURITY and whose ruling
