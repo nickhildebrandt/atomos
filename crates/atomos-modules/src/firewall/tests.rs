@@ -906,7 +906,9 @@ mod reserved {
         let reset = fates("root", protocols::TCP, (states::NEW, original), Some(syn));
         assert!(
             !reset.is_empty()
-                && reset.iter().all(|outcome| matches!(outcome.fate, Fate::Reset(_))),
+                && reset
+                    .iter()
+                    .all(|outcome| matches!(outcome.fate, Fate::Reset(_))),
             "{reset:?}\n{text}"
         );
         let front = fates(
