@@ -517,7 +517,7 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
 
     // A WireGuard access, which the exposed network reaches.
     let tunnelled = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \
-                     name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
+                     name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        - \
                      name: phone\n          address: 10.99.0.2\n          key: \
                      AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
     let tunnel = "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\ndns:\n  \
@@ -1421,7 +1421,7 @@ fn a_service_s_devices_are_words_of_the_one_vocabulary() {
     assert_eq!(refused.field, "services.devices");
     assert_eq!(refused.problem, "a tunnel device for a service");
     assert_eq!((refused.location.line, refused.location.column), (8, 23));
-    assert!(refused.remedy.contains("wireguard"), "{}", refused.remedy);
+    assert!(refused.remedy.contains("`vpn`"), "{}", refused.remedy);
 }
 
 /// Requirement Q-193 as amended by the owner's answer of 2026-12-29

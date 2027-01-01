@@ -80,7 +80,7 @@ is reached by naming the network it reaches into (Q-336).
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, the resolvers its own resolver asks, over TLS and every answer checked, whatever it is told by a network (the owner's answer of 2026-12-22, item 11.8); required beside a fixed address on a network nobody in the project runs that is its way out -- a server behind somebody else's router. The project's own names are asked of the project's machine that runs the network it is on. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. Every resolver is asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)) -- under the name its certificate proves: the one atomos knows for Quad9's, Cloudflare's and Google's, and `tls_name` for any other -- DNS4EU's refused over TLS, as they agree no post-quantum exchange -- required there; `tls_name: none` asks in the clear, a weakening acknowledged as `dns-in-the-clear`. The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089), but the names the project's `allowances` lets through for its clients. The feeds are the project's `threats`, each a feed of the catalogue and, where it needs an account, its `key` from the vault. Turning the protection off is no switch: it is the project's `threats` leaving the feeds out. The block is the image file's alone: the project's file takes no `dns` |
 | `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts, both ways, what the feeds of addresses and networks the project's `threats` names list -- Feodo Tracker, Spamhaus DROP -- ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
-| `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel`, a choice written on every peer: `split`, the recommendation, or `full`, which needs a way out. Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
+| `vpn` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, written by `atomos vpn add`; `generate` refused, D-20261229-2152-19), `tunnel`, a choice written on every peer: `split`, the recommendation, or `full`, which needs a way out. Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `location` | map | **The project's**, where a machine has a desktop, and there a choice: `lookup`, whom an application's position is looked up with -- `beacondb`, the recommendation, or `google` with the project's `key`; never nobody, since which application has the position is the person's alone (D-20261222-2231). A site's `position` and its `rooms`' are the project's facts for managing its machines, never an application's position ([where a machine is](#where-a-machine-is)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from`; the domain is asked about every five minutes, the protocol's etiquette and no field ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
@@ -1290,13 +1290,13 @@ networks:
     internet: exposed
   - name: vpn
     range: 10.99.0.0/24            # no vlan: a tunnel, because it has an access
-    wireguard:
+    vpn:
       port: 51821                  # 51820 unless written
       peers:
         - name: sensor-hall        # a device or a site, never a person: a-z, 0-9 and -,
-                                   # it names the files the build writes
+                                   # it names the device in what the machine says
           address: 10.99.0.2       # its address on the network, which its rules know it by
-          key: generate            # or the device's public key, as `wg pubkey` prints it
+          key: DjX0GR6K6XKzv5fImXl37n3XDYucYSP9pFr7t2SitmU=  # its public key, as `wg pubkey` prints it
 machines:
   - name: gw01
     instances: one
@@ -1339,12 +1339,12 @@ own for each access a machine is the end of. One access per network.
 
 **The keys are stated by whose they are** (master prompt §26): the server's is
 the vault's, made once by the build; a peer's is the device's —
-its public half written here, or `generate`, for a pair the build makes once and
-hands over beside the other keys it generates, never into the image, with the
-file the device joins with: where it reaches the machine -- the `domain`, unless
+its public half written here, by `atomos vpn add`, which shows the device once
+the file it joins with and writes it nowhere (D-20261229-2152-19; `generate`,
+for a pair the build made, is refused since 2026-12-31): where it reaches the machine -- the `domain`, unless
 it is a name set aside for inside (`home.arpa`, `local`, `internal`, ...), else
 the exposed network's fixed address, else refused -- and the network alone
-through the tunnel (Q-158, [`wireguard`](../modules/wireguard.md#a-device-whose-key-is-generate)).
+through the tunnel (Q-158, [`wireguard`](../modules/wireguard.md#a-foreign-devices-configuration)).
 
 **Built:** both kinds of access, their peers' keys written
 ([`wireguard`](../modules/wireguard.md)) — beside a wire, the peers' interface

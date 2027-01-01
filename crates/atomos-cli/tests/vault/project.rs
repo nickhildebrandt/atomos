@@ -12,7 +12,7 @@ use crate::common::vault::PROJECT;
 /// machine ends is refused.
 pub(crate) const TUNNEL: &str = "  - name: vpn
     range: 10.99.0.0/24
-    wireguard:
+    vpn:
       peers:
         - name: sensor-hall
           address: 10.99.0.2

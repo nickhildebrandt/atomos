@@ -368,3 +368,21 @@ atomos vault show
 
 atomos vault verify
     [CONFIG]
+
+atomos vpn
+
+atomos vpn add
+    <NAME>
+    --network <NETWORK>  required
+    --address <ADDRESS>
+    --tunnel <TUNNEL>  one of split|full
+    --key <KEY>
+    --preshared-key <FILE>
+    -p, --project <PATH>
+    -n, --dry-run
+
+atomos vpn remove
+    <NAME>
+    --network <NETWORK>  required
+    -p, --project <PATH>
+    -n, --dry-run

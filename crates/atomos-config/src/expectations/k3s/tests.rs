@@ -299,6 +299,7 @@ fn every_claim_and_breaker_that_takes_k3s_away_says_it_takes_the_voter() {
             }
             Breaker::OfItsKind
             | Breaker::WireguardPeerRemoved { .. }
+            | Breaker::WireguardPresharedChanged { .. }
             | Breaker::Unbreakable(..) => false,
         })
         .map(|claim| claim.id.as_str())

@@ -1110,11 +1110,11 @@
           "x-atomos-absent": "Refused: the device's address in the tunnel"
         },
         "key": {
-          "description": "Its key: the public half, as `wg pubkey` prints it, or `generate`.",
+          "description": "Its key: the public half, as `wg pubkey` prints it.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "Refused: its public key, or `generate`: which of the two is the operator's to say"
+          "x-atomos-absent": "Refused: its public key, which the device made or `atomos vpn add` made and wrote"
         },
         "tunnel": {
           "description": "What it sends through the tunnel: the network alone, unless written (Q-158, Q-197).",
@@ -1792,8 +1792,8 @@
           "x-atomos-kind": "feature",
           "x-atomos-absent": "none: no machine joins it over the air"
         },
-        "wireguard": {
-          "description": "The devices that reach it through a tunnel, whose end is its provider; said at the tunnel's first line, the one below `wireguard:`.",
+        "vpn": {
+          "description": "The devices that reach it through a WireGuard tunnel, whose end is its provider; said at the tunnel's first line, the one below `vpn:`.",
           "allOf": [
             {
               "$ref": "#/definitions/Tunnelled"

@@ -946,8 +946,32 @@ pub(crate) fn resolution(project: &Path) -> Result<Arc<Resolution>, Error> {
 ///
 /// As [`resolution`].
 fn resolution_with(project: &Path, commands: Commands) -> Result<Arc<Resolution>, Error> {
+    resolution_from(project, hand_written(project)?, commands)
+}
+
+/// [`resolution`], of `source` in place of what the file at `project` holds
+/// now: the project as a command is about to write it, read -- its machines
+/// with it -- before anything is written. For reading alone, never to hold
+/// the vault to: it holds text the file does not.
+///
+/// # Errors
+///
+/// As [`resolution`].
+pub(crate) fn resolution_of(project: &Path, source: String) -> Result<Arc<Resolution>, Error> {
+    resolution_from(project, source, NOT_RUNNING)
+}
+
+/// [`resolution_with`], of `source` as the project's file.
+///
+/// # Errors
+///
+/// As [`resolution`].
+fn resolution_from(
+    project: &Path,
+    source: String,
+    commands: Commands,
+) -> Result<Arc<Resolution>, Error> {
     let display = project.display().to_string();
-    let source = hand_written(project)?;
     let (mut read, variables, standing) = project_read_with(project, &display, &source, commands)?;
     // The generation of each secret its workloads project, as the vault
     // beside it says it in the clear (roadmap M5.37). A vault that does
@@ -1789,9 +1813,24 @@ fn secrets(
             unmade.insert(format!("{} (for {})", reference.entry, reference.field));
             continue;
         }
-        let remedy = format!(
-            "put it in with `atomos vault set {display} {}`, or refer to one that is there",
-            reference.entry
+        // A device's preshared key is kept by the one command that writes a
+        // device, never set by hand: `vault set` takes no name of atomos's
+        // own (decision 0066, D-20261229-2152-19).
+        let remedy = atomos_config::schema::wireguard::preshared_of(&reference.entry).map_or_else(
+            || {
+                format!(
+                    "put it in with `atomos vault set {display} {}`, or refer to one that is \
+                     there",
+                    reference.entry
+                )
+            },
+            |(network, peer)| {
+                format!(
+                    "keep the device's preshared key with `atomos vpn add {peer} --network \
+                     {network} --key <its public key>`, which makes one and shows it once for \
+                     the device's side, or takes the one its side made with --preshared-key"
+                )
+            },
         );
         // Said of the file it is written in: a value the project gave, of
         // the project's file and of the field as that file writes it.
@@ -2090,7 +2129,7 @@ pub(crate) fn linking(
             }
         }
         if found.is_none() && matches!(absent, Absent::MadeForTheRun(_)) {
-            let made = atomos_engine::material::WireGuardPair::made(
+            let made = atomos_cryptography::wireguard::Pair::made(
                 atomos_cryptography::policy::keys::KeyKind::WireGuardLink,
             )
             .context("making a link's key for the run")?;

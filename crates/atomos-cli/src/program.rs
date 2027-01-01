@@ -20,12 +20,12 @@ use atomos_output::{Output, say};
 
 use crate::command_line::arguments::{
     Administrators, Admitted, Cli, Command, Devices, InitArguments, Modules, Refusals, Report,
-    Secrets, Serving, ShellName, SshHosts, TestArguments,
+    Secrets, Serving, ShellName, SshHosts, TestArguments, Tunnelling, Vpns,
 };
 use crate::{
     admin, approve, assignment, brake, build, cache, derived, dns, doctor, init, install,
     installer, journal, key, ledger, lock, machine, module, publish, reading, recipes, register,
-    restore, sarif, scan, ssh_hosts, testing, together, validate, vault,
+    restore, sarif, scan, ssh_hosts, testing, together, validate, vault, vpn,
 };
 
 /// The atomos Network Manager's preview, which only a test's arguments
@@ -195,6 +195,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Admin { what } => administrators(what, yes, output),
         Command::Key { what } => key::command(what, yes, output),
         Command::Ssh { what } => ssh_hosts(what, output),
+        Command::Vpn { what } => vpn_command(what, yes, output),
         Command::Device { what } => devices(what, (yes, cli.yes_to()), output),
         Command::Init(arguments) => founded(arguments, yes, output),
         Command::Coverage { what } => crate::coverage::command(what, output),
@@ -249,6 +250,51 @@ fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
             "--yes={name} names a device to write over, a machine whose vault is deleted or an \
              infrastructure machine to lock, and this command confirms none of these: --yes \
              alone says nobody is there"
+        ),
+    }
+}
+
+/// `atomos vpn <verb>`: a device let into a network of the project named,
+/// or the one in the working directory.
+fn vpn_command(what: &Vpns, yes: bool, output: &Output) -> Result<(), Error> {
+    match what {
+        Vpns::Add {
+            name,
+            network,
+            address,
+            tunnel,
+            key,
+            preshared_key,
+            project,
+            rehearsal,
+        } => vpn::add(
+            &reading::found(project.project.as_deref())?,
+            &vpn::Adding {
+                name,
+                network,
+                address: address.as_deref(),
+                tunnel: tunnel.map(|tunnel| match tunnel {
+                    Tunnelling::Split => atomos_config::schema::wireguard::Tunnel::Split,
+                    Tunnelling::Full => atomos_config::schema::wireguard::Tunnel::Full,
+                }),
+                key: key.as_deref(),
+                preshared: preshared_key.as_deref(),
+            },
+            rehearsal.dry_run,
+            &vault::Asking::new(yes),
+            output,
+        ),
+        Vpns::Remove {
+            name,
+            network,
+            project,
+            rehearsal,
+        } => vpn::remove(
+            &reading::found(project.project.as_deref())?,
+            &vpn::Removing { name, network },
+            rehearsal.dry_run,
+            &vault::Asking::new(yes),
+            output,
         ),
     }
 }

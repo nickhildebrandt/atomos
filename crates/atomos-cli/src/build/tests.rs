@@ -217,10 +217,8 @@ fn a_version_asked_for_is_a_minute_written_as_one_or_refused() {
 }
 
 #[test]
-fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
+fn a_build_s_material_is_kept_or_said_where_it_could_not_be() {
     use atomos_engine::material::{Given, Material, Want};
-    let config =
-        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n").expect("parses");
     let directory = tempfile::tempdir().expect("a directory");
     let kept_in = directory.path().join("keys");
     // The account's pair made and kept by the signer, where the build keeps
@@ -240,15 +238,9 @@ fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be
         &signing,
     )
     .expect("a key");
-    // The machine's own pair, private then public, as the signer kept it;
-    // no peer was handed a file, so nothing more.
-    let written = super::keep_material(
-        &kept_in,
-        (&config, &material),
-        &[],
-        &std::collections::BTreeMap::new(),
-    )
-    .expect("kept");
+    // The machine's own pair, private then public, as the signer kept it,
+    // and nothing more.
+    let written = super::keep_material(&kept_in, &material).expect("kept");
     assert_eq!(
         written,
         [kept_in.join("ssh-nick"), kept_in.join("ssh-nick.pub")]
@@ -280,18 +272,128 @@ fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be
     std::fs::write(&blocked, "").expect("written");
     let said = format!(
         "{:#}",
-        super::keep_material(
-            &blocked,
-            (&config, &material),
-            &[],
-            &std::collections::BTreeMap::new()
-        )
-        .expect_err("refused")
+        super::keep_material(&blocked, &material).expect_err("refused")
     );
     assert!(
         said.starts_with(&format!("keeping the material in {}", blocked.display())),
         "{said}"
     );
+}
+
+/// What a build of the machine `gw` keeps in `kept_in`, from nothing given:
+/// the material its configuration `config` wants, made, then kept as the
+/// build keeps it.
+fn kept_by_a_build(
+    config: &atomos_config::schema::Config,
+    kept_in: &std::path::Path,
+) -> Vec<String> {
+    let wants = Material::wanted(config);
+    // The accounts' pairs made and kept by the signer, where the build keeps
+    // the machine's keys.
+    let keys = atomos_build_signer::Keys::of_a_test_run()
+        .expect("keys of the run's own")
+        .keeping(Ok(Box::new(crate::material::KeptIn(kept_in.to_owned()))));
+    let signing =
+        atomos_engine::signing::Signing::new(keys.on_a_thread().expect("a thread of its own"));
+    let material = Material::produced(&wants, &atomos_engine::material::Given::new(), &signing)
+        .expect("a machine that can make a key");
+    super::keep_material(kept_in, &material).expect("kept");
+    let mut found = Vec::new();
+    let mut directories = vec![kept_in.to_owned()];
+    while let Some(directory) = directories.pop() {
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                directories.push(path.clone());
+            }
+            let relative = path.strip_prefix(kept_in).expect("within");
+            found.push(relative.display().to_string());
+        }
+    }
+    found.sort();
+    found
+}
+
+proptest::proptest! {
+    // Each case reads one project and keeps one build's material in a
+    // directory of its own; 64 reach every count of devices and accounts
+    // and every mix of keys written and asked to be made.
+    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+
+    /// Verifies: D-20261229-2152-19, Q-487 ("shown once ... and never
+    /// stored"), Q-489 (a private key lives with a person, in the project's
+    /// vault or in a machine's TPM, and nowhere else). Technique: property
+    /// over generated projects -- one to three devices on a network of the
+    /// VPN's own, each written by its public half or as `generate`, and
+    /// zero to two accounts, each with a key the build makes or one
+    /// written. Oracle: decision 0013 (a build keeps an account's pair, the
+    /// private half and its `.pub`, and nothing else) and the decisions
+    /// above: a project that asks the build to make a device's pair is
+    /// refused before any build, naming the decision and the command that
+    /// makes one; any other keeps exactly its accounts' pairs, and no file
+    /// is named for a device.
+    #[test]
+    fn a_build_keeps_its_accounts_pairs_and_nothing_of_a_device_s(
+        devices in proptest::collection::vec(proptest::bool::ANY, 1..=3),
+        accounts in proptest::collection::vec(proptest::bool::ANY, 0..=2),
+    ) {
+        use std::fmt::Write as _;
+
+        let written = "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=";
+        let mut blocks = "domain: office.example.com\nnetworks:\n  - name: external\n    \
+                          internet: exposed\n  - name: vpn\n    range: 10.99.0.0/24\n    \
+                          vpn:\n      peers:\n"
+            .to_owned();
+        for (index, generated) in devices.iter().enumerate() {
+            let key = if *generated { "generate" } else { written };
+            let _ = write!(
+                blocks,
+                "        - name: device-{index}\n          address: 10.99.0.{}\n          \
+                 key: {key}\n",
+                index + 2
+            );
+        }
+        let mut source = "networks:\n  - network: external\n  - network: vpn\n    role: \
+                          provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+                          unlock: passphrase\n"
+            .to_owned();
+        let mut expected = Vec::new();
+        if !accounts.is_empty() {
+            source.push_str("users:\n");
+            for index in 0..accounts.len() {
+                let _ = write!(source, "  - name: user{index}\n    service: false\n");
+            }
+            source.push_str("ssh:\n  reachable_from: [vpn]\n  users:\n");
+            for (index, generated) in accounts.iter().enumerate() {
+                let keys = if *generated {
+                    expected.push(format!("ssh-user{index}"));
+                    expected.push(format!("ssh-user{index}.pub"));
+                    "[generate]".to_owned()
+                } else {
+                    "\n        - \"ssh-ed25519 \
+                     AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs \
+                     user@somewhere\""
+                        .to_owned()
+                };
+                let _ = write!(source, "    - user: user{index}\n      keys: {keys}\n");
+            }
+        }
+        expected.sort();
+        let read = atomos_config::recommended::on(&blocks, &source);
+        if devices.iter().any(|generated| *generated) {
+            let said = read.map_or_else(|error| atomos_error::said(&error), |_| String::new());
+            proptest::prop_assert!(said.contains("D-20261229-2152-19"), "{}", said);
+            proptest::prop_assert!(said.contains("atomos vpn add"), "{}", said);
+        } else {
+            let config = read.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let directory = tempfile::tempdir().expect("a directory");
+            let kept_in = directory.path().join("keys");
+            proptest::prop_assert_eq!(kept_by_a_build(&config, &kept_in), expected);
+        }
+    }
 }
 
 #[test]
@@ -2276,13 +2378,6 @@ fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
 fn a_pair_the_signer_makes_is_said_as_it_is_made_before_anything_can_stop_the_build() {
     let kept_in = tempfile::tempdir().expect("a directory");
     let signing = crate::signer::of_a_run().expect("a run's signer");
-    let mut config = atomos_config::recommended::machine(
-        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
-         name: gw\n    instances: one\n",
-        "gw",
-        "users:\n  - name: nick\n    service: false\n",
-    )
-    .expect("it assembles");
     let wants = [atomos_engine::material::Want {
         name: "ssh-nick".to_owned(),
         comment: "nick@gw".to_owned(),
@@ -2290,8 +2385,7 @@ fn a_pair_the_signer_makes_is_said_as_it_is_made_before_anything_can_stop_the_bu
     }];
     let (output, kept) = atomos_output::Output::kept(false);
     let route = output.route("Build gw");
-    let (made, _) =
-        super::key_material((&route, &signing), kept_in.path(), &wants, &mut config).expect("made");
+    let made = super::key_material((&route, &signing), kept_in.path(), &wants).expect("made");
     assert_eq!(made.fresh(), ["ssh-nick"]);
     let status = kept.status();
     let private = kept_in.path().join("ssh-nick");
@@ -2308,8 +2402,7 @@ fn a_pair_the_signer_makes_is_said_as_it_is_made_before_anything_can_stop_the_bu
     // Asked again, the signer has it: kept, and said of nothing.
     let (output, kept) = atomos_output::Output::kept(false);
     let route = output.route("Build gw");
-    let (again, _) =
-        super::key_material((&route, &signing), kept_in.path(), &wants, &mut config).expect("kept");
+    let again = super::key_material((&route, &signing), kept_in.path(), &wants).expect("kept");
     assert!(again.fresh().is_empty(), "{:?}", again.fresh());
     let status = kept.status();
     assert!(!status.contains("made the pair"), "{status}");
@@ -2325,13 +2418,6 @@ fn a_pair_the_signer_makes_is_said_as_it_is_made_before_anything_can_stop_the_bu
 fn a_pair_made_before_a_refused_request_is_said_though_the_step_fails() {
     let kept_in = tempfile::tempdir().expect("a directory");
     let signing = crate::signer::of_a_run().expect("a run's signer");
-    let mut config = atomos_config::recommended::machine(
-        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
-         name: gw\n    instances: one\n",
-        "gw",
-        "users:\n  - name: alice\n    service: false\n",
-    )
-    .expect("it assembles");
     let account = |name: &str| atomos_engine::material::Want {
         name: name.to_owned(),
         comment: "an account of gw".to_owned(),
@@ -2340,7 +2426,7 @@ fn a_pair_made_before_a_refused_request_is_said_though_the_step_fails() {
     let wants = [account("ssh-alice"), account("ssh-.bob")];
     let (output, kept) = atomos_output::Output::kept(false);
     let route = output.route("Build gw");
-    let refused = super::key_material((&route, &signing), kept_in.path(), &wants, &mut config)
+    let refused = super::key_material((&route, &signing), kept_in.path(), &wants)
         .map(|_| ())
         .expect_err("ssh-.bob is no account's");
     let said = atomos_error::said(refused.as_ref());

@@ -567,7 +567,7 @@ fn devices(path: &str, service: &Service) -> Result<(), Error> {
             found: format!("{:?}", tun.value),
             remedy: "making a tunnel takes the power to administer the network, which no service \
                      of the project's is granted (CONTRIBUTING section 12); a VPN is atomos's own \
-                     -- `wireguard` -- and a program that makes its own tunnels runs in a \
+                     -- `vpn` -- and a program that makes its own tunnels runs in a \
                      virtual machine"
                 .to_owned(),
         }

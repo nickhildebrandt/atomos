@@ -429,7 +429,7 @@ fn of_the_project(out: &mut Defaults) {
     default_of(
         out,
         p,
-        "networks.wireguard.port",
+        "networks.vpn.port",
         schema::wireguard::DEFAULT_PORT.to_string(),
     );
     // A network's ceilings, where it says none: what every client may.

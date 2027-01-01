@@ -13,7 +13,7 @@ use atomos_netlink::wireguard::{
 use atomos_secret::Key;
 
 use super::kernel::Kernel;
-use super::{Taken, about, broken, peer_removed, set, setting};
+use super::{Taken, about, broken, peer_removed, preshared_changed, set, setting};
 use crate::answer::Answer;
 
 /// Set where a test runs inside its namespace.
@@ -114,6 +114,19 @@ fn set_up() {
             peers: &peers,
         })
         .expect("set");
+}
+
+/// The preshared key the peer of one byte repeated, `byte`, holds on `wg0`
+/// now, as the kernel says it.
+fn preshared_of(byte: u8) -> Option<[u8; 32]> {
+    Kernel::new()
+        .expect("generic netlink")
+        .device(Interface::Name("wg0"))
+        .expect("read")
+        .peers
+        .iter()
+        .find(|peer| peer.public_key == PublicKey::new([byte; 32]))
+        .and_then(|peer| peer.preshared_key.as_ref().map(|key| *key.expose_secret()))
 }
 
 /// The answer to `kind` with `fields`.
@@ -390,6 +403,46 @@ fn each_kind_broken_fails_and_holds_again_once_put_back() {
                 panic!("no such peer");
             };
             assert_eq!(why, format!("wg1 has no peer {}", printed(1)));
+        },
+    );
+}
+
+/// Verifies: decision 0066 (a device joins by its preshared key), Q-230.
+/// Technique: state transition -- a peer's preshared key held, changed by
+/// the daemon, put back -- and partitions of what cannot be changed: a
+/// peer the device has not, a key that is no key. Oracle: Noise's
+/// `IKpsk2` (the key both sides mix in) and docs/boot/testd.md: one side's
+/// key changed to one nobody holds, the peer still there, then the very
+/// bytes the kernel held put back.
+#[test]
+fn a_peer_s_preshared_key_changed_is_put_back_as_the_kernel_held_it() {
+    namespaced(
+        "a_peer_s_preshared_key_changed_is_put_back_as_the_kernel_held_it",
+        || {
+            set_up();
+            let phone = printed(1);
+            let held = preshared_of(1);
+            assert_eq!(held, Some([3; 32]));
+            let taken = preshared_changed("wg0", &phone).expect("changed");
+            let changed = preshared_of(1);
+            assert!(changed.is_some_and(|key| Some(key) != held), "unchanged");
+            assert!(
+                asked(
+                    "wireguard-peer",
+                    &["wg0", &phone, "exactly", "10.99.0.2/32"]
+                )
+                .holds()
+            );
+            taken.put_back().expect("put back");
+            assert_eq!(preshared_of(1), held);
+            let Err(why) = preshared_changed("wg1", &phone) else {
+                panic!("no such peer");
+            };
+            assert_eq!(why, format!("wg1 has no peer {phone}"));
+            let Err(why) = preshared_changed("wg0", "AAAA") else {
+                panic!("no key");
+            };
+            assert_eq!(why, "\"AAAA\" is no WireGuard public key");
         },
     );
 }
