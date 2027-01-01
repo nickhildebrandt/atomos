@@ -113,13 +113,21 @@ fn helpers_program(unit: &str) -> ProgramManifest {
     }
 }
 
-/// The call a helper lays `layer` of its confinement with first, as the
-/// kernel's record names it: Landlock's ruleset, or the filter.
-fn first_call(layer: &str) -> &'static str {
+/// The calls a helper lays `layer` of its confinement by, as the kernel's
+/// record names them, the one it makes first first: Landlock's three, or
+/// the filter's one. A breaker of a layer refuses these alone, so that the
+/// call it declares is the one refused in whatever order the helper lays
+/// its layers: since 9aaeba15847 the filter's layer lays Landlock before
+/// its filter, and a breaker that refused both stopped it at Landlock.
+pub(super) fn layer_calls(layer: &str) -> &'static [&'static str] {
     if layer == "landlock" {
-        "landlock_create_ruleset"
+        &[
+            "landlock_create_ruleset",
+            "landlock_add_rule",
+            "landlock_restrict_self",
+        ]
     } else {
-        "seccomp"
+        &["seccomp"]
     }
 }
 
@@ -142,12 +150,13 @@ fn as_a_property(line: &str) -> String {
 /// says it -- as the unit writer writes every service's -- but for the one
 /// name systemd-run spells otherwise ([`as_a_property`]).
 ///
-/// Broken by a drop-in over that unit that refuses it `@sandbox`, the one
-/// group the manifest allows beside the baseline's set: the baseline alone,
-/// which refuses a helper the calls it confines itself with, so that it ends
-/// before its work: the call its layer begins with answered `EPERM`, as an
-/// allow list answers a call of systemd's known set it does not hold, a
-/// refusal of the unit's filter declared ([`refusing_a_call`]). A refusal,
+/// Broken by a drop-in over that unit that refuses it the calls of its
+/// layer alone ([`layer_calls`]), of `@sandbox`, the one group the manifest
+/// allows beside the baseline's set, so that it ends before its work: the
+/// call its layer begins with answered `EPERM`, as an allow list answers a
+/// call of systemd's known set it does not hold, a refusal of the unit's
+/// filter declared ([`refusing_a_call`]) -- whatever other layer the
+/// helper lays before it. A refusal,
 /// not a reset: an empty `SystemCallFilter=` leaves a transient unit's
 /// filter as its properties made it (measured on atomos-build14,
 /// 2026-12-23).
@@ -182,11 +191,14 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
             ])
             .collect();
             Expectation {
-                breaker: refusing_a_call(
-                    &format!("{unit}.service"),
-                    &format!("SystemCallFilter=~{}\n", Helpers::SANDBOX),
-                    first_call(layer),
-                ),
+                breaker: {
+                    let calls = layer_calls(layer);
+                    refusing_a_call(
+                        &format!("{unit}.service"),
+                        &format!("SystemCallFilter=~{}\n", calls.join(" ")),
+                        calls.first().copied().unwrap_or_default(),
+                    )
+                },
                 id: format!("hardening:confined_helpers/{layer}"),
                 level: Level::Three,
                 origin: Origin::defaulted("hardening"),
