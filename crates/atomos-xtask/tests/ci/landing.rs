@@ -216,3 +216,43 @@ fn the_landing_s_verdict_is_one_exit_code_over_the_runs() {
         assert!(said.errors.contains(refused), "{misused:?}: {said:?}");
     }
 }
+
+// Requirement: decision 0424 points 3 and 5, a known red's last day is
+// judged at the landing alone, by one exit code: 0 where no row past its
+// day holds the landing, each such row named with why; 3 asked wrongly.
+// Technique: scenario over a landing onto develop whose list holds no row,
+// and the command asked without the commit it lands onto, and with a
+// commit that is no object's full name. Oracle: the decision's codes and
+// the judgement's words.
+#[test]
+fn the_landing_s_past_day_judgement_is_one_exit_code() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let repository = directory.path().join("repository");
+    let onto = landed_onto(&repository);
+    let overdue = |arguments: &[&str]| {
+        Said::from(
+            Run::new(PROGRAM)
+                .args(["__overdue"].iter().chain(arguments))
+                .current_dir(&repository)
+                .timeout(Timeout::Start)
+                .output()
+                .expect("the driver ran"),
+        )
+    };
+    let said = overdue(&["--onto", &onto, &onto]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.output
+            .ends_with("no row of ci/quarantine.tsv past its last day holds the landing\n"),
+        "{said:?}"
+    );
+    let said = overdue(&[&onto]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    let said = overdue(&["--onto", &onto, "develop"]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.errors
+            .contains("__overdue takes the landing's last commit"),
+        "{said:?}"
+    );
+}

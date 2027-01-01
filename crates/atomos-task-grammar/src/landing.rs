@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The commands of `cargo xtask landing verify`: the verdict a landing
-//! moves develop by, declared for the tree; the driver runs them
-//! (`atomos_ci::landing`).
+//! moves develop by, and of `cargo xtask __overdue`: whether a known red
+//! past its last day holds the landing, declared for the tree; the driver
+//! runs them (`atomos_ci::landing`).
 
-use atomos_arguments::{Argument, Arity, Command, Example, Kind, Operand, Relation};
+use atomos_arguments::{Argument, Arity, Command, Example, Flag, Kind, Operand, Relation};
 
-use crate::grammar::{DONE, FAILED, FOUND, ONTO, PARTLY, TREE, USAGE};
+use crate::grammar::{DONE, FAILED, FOUND, ONTO, PARTLY, TASK_EXITS, TREE, USAGE};
 
 /// What the verdict exits with: 0 proven, 2 proven with every failure
 /// classified, 4 a check did not run, 1 not proven.
@@ -47,5 +48,38 @@ pub static LANDING: Command = Command {
     ..Command::named(
         "landing",
         "A tree moved onto develop, by the runs that prove it",
+    )
+};
+
+/// `--lane`: the lane whose landing it is, as a known red's `owner:` names
+/// it (`__overdue`).
+pub static LANE: Flag = Flag::long(
+    "lane",
+    "the lane whose landing it is, as the known reds' owner column names it",
+)
+.takes(Argument::new("NAME", Kind::Text).read_as::<String>());
+
+/// `__overdue`: whether a row of the known reds past its last day holds
+/// the landing (decision 0424 points 3 and 5), the one place their days
+/// are judged; the start set's script asks it.
+pub static OVERDUE: Command = Command {
+    description: "Says whether a row of ci/quarantine.tsv, of the commit --onto names, past its \
+                  last day holds the landing of COMMIT onto that commit, judged on the day now: \
+                  a row holds it where a commit of the landing that is no revert changes its \
+                  test program's own crate, or for a job of the whole workspace the place its \
+                  measures column names, and never the landing of the lane its owner column \
+                  names. Asked in the repository whose history holds both commits.",
+    shown: false,
+    flags: &[&ONTO, &LANE],
+    operands: &[Operand::new(
+        Argument::new("COMMIT", Kind::Text).read_as::<String>(),
+        Arity::One,
+        "the landing's last commit, in full",
+    )],
+    relations: &[Relation::AtLeastOne(&[&ONTO])],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "__overdue",
+        "Say whether a known red past its day holds a landing",
     )
 };

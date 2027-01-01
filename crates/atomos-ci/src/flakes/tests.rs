@@ -582,15 +582,16 @@ fn the_rows_a_run_honours_are_the_admitted_and_each_other_is_said() {
     );
 }
 
-/// Verifies: REQ-CI-456, REQ-CI-655. Technique: decision table over
-/// the runs failed, the cause, the row's day, a test the network's row
-/// left out and the program's own failure. Oracle: specification -- a
-/// test the quarantine holds in force that failed in some of its
-/// program's runs, of its row's cause alone, its line aside, is held
-/// and named with its row; one that failed in every run it ran in --
-/// the runs that left it out not counted -- of another cause, past its
-/// row's last day, a test no row names and a program's own failure stay
-/// failures.
+/// Verifies: REQ-CI-456, REQ-CI-655, REQ-CI-6230. Technique: decision
+/// table over the runs failed, the cause, the row's day, a test the
+/// network's row left out and the program's own failure. Oracle:
+/// specification -- a test the quarantine holds that failed in some of its
+/// program's runs, of its row's cause alone, its line aside, is held and
+/// named with its row, past its last day too, then said to hold the
+/// landings that change its crate (decision 0424 point 5: no run judges
+/// the day); one that failed in every run it ran in -- the runs that left
+/// it out not counted -- of another cause, a test no row names and a
+/// program's own failure stay failures.
 #[test]
 fn a_quarantined_test_failing_in_some_runs_is_held_and_no_other() {
     let units = window();
@@ -648,7 +649,16 @@ fn a_quarantined_test_failing_in_some_runs_is_held_and_no_other() {
     );
     assert_eq!(others, failures[2..]);
     let past = Day::written("2026-12-31").expect("a day");
-    assert_eq!(held(&setting, &thrice, &rows, past).1, failures);
+    let (lines, others) = held(&setting, &thrice, &rows, past);
+    assert_eq!(
+        lines,
+        [
+            "flakes: atomos-a test/window flaky: failed in 2 of its 3 runs; in quarantine, past \
+             its last day 2026-12-30: it holds the landings that change atomos-a, mended by \
+             M0.180 (00-windowflakes)"
+        ]
+    );
+    assert_eq!(others, failures[2..]);
     // A program that ran in no round holds nothing.
     let never = rounds::Ran {
         runs: Vec::new(),

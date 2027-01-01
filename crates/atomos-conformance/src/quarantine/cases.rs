@@ -15,8 +15,8 @@ const TODAY: &str = "2026-12-23";
 macro_rules! list {
     ($($row:expr),* $(,)?) => {
         concat!(
-            "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t[runs:]\t\
-             [condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n",
+            "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t\
+             [measures:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n",
             $($row),*
         )
     };

@@ -28,6 +28,7 @@ cargo xtask stage list           # the stages and the tiers that run each
 cargo xtask publish --part 1/2 effect  # part 1 of 2 of the effect stage, on one machine
 cargo xtask run verify RUN RUN   # the one exit code over every part's run
 cargo xtask landing verify --tree TREE --onto COMMIT RUN...  # whether the runs prove the tree for the landing's tier
+cargo xtask __overdue --onto COMMIT --lane NAME COMMIT  # whether a known red past its day holds the landing
 cargo xtask history verify --tier release HISTORY   # the judge of times over a history
 cargo xtask __coverage EXPORTS host  # a coverage run's exports judged against the lists
 cargo xtask __job lint/rules     # a job of the driver's own, as a run starts it
@@ -790,6 +791,35 @@ failure classified, each named, and 1 where they do not, each red named --
 what is missing among them; 3 is a usage error. A landing moves develop on
 0 or 2 alone (the coordinator's LP-1 and LP-2 of 2026-12-27).
 
+`cargo xtask __overdue --onto COMMIT COMMIT`, with `--lane NAME` where the
+landing is a lane's, judges the known reds' last days at the landing, the
+one place they are judged (decision 0424 points 3 and 5;
+`atomos_ci::landing::past`), a hidden command, as the start set's script
+calls it: no stage reads a row's day -- C-LISTS-1 holds only that a row's
+`until:` is a day of the calendar within its seven days, and a run honours
+a flaky row past its day as before it. Each row of `ci/quarantine.tsv` of
+the commit `--onto` names, of either kind, past its last day, holds the
+landing -- every commit from that commit to the candidate, the operand,
+laid on it -- where the landing changes its test program's own crate: a
+file of the crate's directory, its sources, its manifest or its tests,
+never a crate that depends on it. It never holds its owner's mend: the
+landing of the lane its `owner:` names, which the landing says (`--lane
+NAME`); a landing of another lane, or of none, is held whether or not it
+takes the row out of the list. Nor a revert: a commit whose message names
+a commit of the history it lands onto that it reverts (`This reverts
+commit <object name>.`), that commit no revert itself, and whose change is
+that one's inverse, as Git's patch identity says without context lines,
+changes nothing here. A row naming a job of the driver's
+(`<stage>/<job>/<crate>`) holds by the crate it names; one of the whole
+workspace (`<stage>/<job>`) by the file or directory its `measures:`
+names, a path from the repository's root that C-QUARANTINE-1 holds to
+every path of the index, by name, and by nothing else. It exits 0 where no
+row holds the landing, 1 where one does -- each named with its last day,
+its owner and the crate or files the landing changes, with the commits
+that change it -- or where the landing cannot be judged, and 3 on a usage
+error. Every other row past its last day is named too, with why it holds
+the landing not.
+
 ```text
   stage 2, a landing                     after it, on develop
   ------------------                     --------------------
@@ -897,9 +927,8 @@ judged with its first run kept before it, both times said.
 gate honours, and the landing through its verdict -- a run whose every
 failure its run classified exits 2 and lands; a red not on it fails, and a
 row past its last day holds the landings that change its test program's
-own crate (amended 2026-12-28, decision 0424 point 5, 01-redcourse; until
-it lands, a row past its last day fails every run, as before; a landed
-row past its last day fails every gate, decision 0438 point 5).
+own crate, judged by `__overdue` at the landing alone (amended
+2026-12-28, decision 0424 point 5; built by pastdaystop, 2026-12-31).
 
 **Until 1.0** ([decision 0438](decisions/0438-landing-until-1-0.md);
 CONTRIBUTING §9): a landing on `develop` is proven in two parts -- before
