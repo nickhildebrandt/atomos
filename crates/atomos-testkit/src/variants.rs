@@ -829,6 +829,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          the project's tests and the QEMU test of three servers vary it",
     ),
     (
+        "sites_group",
+        "a seat of the sites' agreement group, derived as a project with a plane is assembled, \
+         never written in a file (decision 0081 as amended 2026-12-31); a seat needs the group's \
+         other sites, which a variant of one machine has not",
+    ),
+    (
         "asks",
         "taken from the project's tests as it is assembled, never written",
     ),
