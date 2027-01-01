@@ -12,9 +12,10 @@
 //! shell's answer. Where the index holds the folder, its names are what
 //! Files lists ([`search::indexed`]); where it does not, or the folder lies
 //! outside the home, the folder is walked ([`search::walked`]). A service
-//! that cannot be asked is said to the journal, and the search ends
-//! incomplete with nothing found: the walk stands in for no index that is
-//! there but failing, so that a broken index is seen, never hidden.
+//! that cannot be asked is said to the journal, and the search ends with
+//! nothing found, the outcome saying that nothing was searched
+//! ([`Ending::NotAsked`]): the walk stands in for no index that is there
+//! but failing, so that a broken index is seen, never hidden.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -26,7 +27,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::files::FILES_INDEX_NOT_ASKED;
 use atomos_search_interface::find::{self, Find, Found};
 
-use crate::search::{self, Hit, Indexed, Outcome, Query, SearchBounds};
+use crate::search::{self, Ending, Hit, Indexed, Outcome, PassedOver, Query, SearchBounds};
 
 /// The longest the bus is waited for, and the service's answer: the bus
 /// starts the service where it does not run, and a service that holds its
@@ -108,7 +109,13 @@ pub fn searched(
                         atomos_error::said(&unasked)
                     ),
                 );
-                return Ok(Outcome::Truncated);
+                return Ok(Outcome {
+                    shown: 0,
+                    ending: Ending::NotAsked,
+                    passed_over: PassedOver::default(),
+                    // Nothing was searched, which the ending says.
+                    index_unread: false,
+                });
             }
         }
     }
@@ -150,7 +157,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::{searched, session_bus};
-    use crate::search::{Outcome, Query, SearchBounds};
+    use crate::search::{Ending, Query, SearchBounds};
 
     /// A home of the test's own: a report at its root, one in a folder, a
     /// hidden one, and one in each of two folders the index holds closed,
@@ -194,8 +201,8 @@ mod tests {
     }
 
     /// The names a search of `folder` for "report" finds, relative to it
-    /// and sorted, and how it ended; the home at `home`, the bus at `bus`.
-    fn found(folder: &Path, home: &Path, bus: Option<&str>) -> (Vec<String>, Outcome) {
+    /// and sorted, and what ended it; the home at `home`, the bus at `bus`.
+    fn found(folder: &Path, home: &Path, bus: Option<&str>) -> (Vec<String>, Ending) {
         let query = Query::new("report").expect("a query");
         let mut hits = Vec::new();
         let outcome = searched(
@@ -217,7 +224,8 @@ mod tests {
         )
         .expect("searched");
         hits.sort();
-        (hits, outcome)
+        assert_eq!(outcome.shown, hits.len());
+        (hits, outcome.ending)
     }
 
     /// Verifies: R4.6. Technique: partition. Oracle: specification.
@@ -246,11 +254,7 @@ mod tests {
             names,
             ["Documents/report.odt", "node_modules/pad/report.js"]
         );
-        assert_eq!(
-            outcome,
-            Outcome::Truncated,
-            "the index's answer was cut short"
-        );
+        assert_eq!(outcome, Ending::Index, "the index's answer was cut short");
         assert_eq!(
             heard.recv().expect("heard"),
             Find {
@@ -277,26 +281,26 @@ mod tests {
         let (bus, _heard) = answering(Found::Unheld);
         assert_eq!(
             found(home.path(), home.path(), Some(bus.address())),
-            (walked.clone(), Outcome::Complete)
+            (walked.clone(), Ending::Complete)
         );
         bus.ended();
         let elsewhere = Path::new("/nonexistent-home");
         assert_eq!(
             found(home.path(), elsewhere, None),
-            (walked, Outcome::Complete)
+            (walked, Ending::Complete)
         );
     }
 
     /// Verifies: R13.2. Technique: fault-injection. Oracle: specification.
     ///
     /// A search service that cannot be asked is said, never hidden by a
-    /// walk: the search ends cut short with nothing found ("detect and
-    /// warn") -- no bus named, a bus not there, a refusal, a folder with no
-    /// URI.
+    /// walk: the search ends with nothing found, saying nothing was
+    /// searched ("detect and warn") -- no bus named, a bus not there, a
+    /// refusal, a folder with no URI.
     #[test]
-    fn a_service_that_cannot_be_asked_ends_the_search_cut_short() {
+    fn a_service_that_cannot_be_asked_ends_the_search_unasked() {
         let home = home();
-        let nothing = (Vec::new(), Outcome::Truncated);
+        let nothing = (Vec::new(), Ending::NotAsked);
         assert_eq!(found(home.path(), home.path(), None), nothing);
         let gone = home.path().join("no-bus");
         let address = format!("unix:path={}", gone.display());
