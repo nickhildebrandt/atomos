@@ -89,7 +89,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
 | `atomos-example-operation` | how each example project that builds only with an administrator is operated to its first build, one data and the one loop, which the bench operates its copies by | `thiserror` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-compositor-interface`, `atomos-output`, `atomos-statistics`; `thiserror` |
-| `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342); the one message type (CONTRIBUTING §5d rule 28), by which the driver names a verdict's word, heading and count and says a count with its noun in its plural (§5d rule 55); and the desktop's one list of languages with the one reader of a `LINGUAS` list, which `atomos-conformance` reads by (amendment of 2026-12-30; roadmap M22.756) | `thiserror` |
+| `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342); the list of messages not translated yet, its columns in the one escape of a table's column (amendment of 2026-12-28, tsvkinded1); the one message type (CONTRIBUTING §5d rule 28), by which the driver names a verdict's word, heading and count and says a count with its noun in its plural (§5d rule 55); and the desktop's one list of languages with the one reader of a `LINGUAS` list, which `atomos-conformance` reads by (amendment of 2026-12-30; roadmap M22.756) | `atomos-tsv`; `thiserror` |
 | `atomos-graph` | the one engine of every graph atomos reads ([decision 0159](0159-the-dependency-model-s-engine.md)), on which the driver reads cargo's graph: what a crate's test build is built from, what its library ships, and the reverse (amendment of 2026-12-29) | `atomos-tsv`; `thiserror` |
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-journal-export` | systemd's Journal Export Format, read once in both its forms, by which the hardware record names what drew a machine's frames from the session's entries journalctl exports (amendment of 2026-12-30, roadmap M7.114) | `thiserror` |
@@ -1308,8 +1308,8 @@ A list's debt is no part of a table's form but a row of the repository's
 rules (the coordinator's ruling of 2026-12-28 on tsvkinded1's review,
 amending his ruling Q-D1 on coretech-r13, which had put it into
 `atomos-tsv`). `atomos-tsv` is linked by shipped programs --
-`atomos-settings` through the graph at every boot, the Calculator
-through its model -- and none of them may carry the
+`atomos-settings` through the graph at every boot, every app of the
+desktop through `atomos-gettext` -- and none of them may carry the
 repository's bookkeeping. So a list's reader hands a debt's columns on as
 written, and the debt's one type, `atomos_roadmap::Debt`, reads them,
 beside the roadmap whose row ends a debt; with it, `atomos-roadmap` holds
@@ -1317,10 +1317,9 @@ the reader of a day as the repository's tables, roadmap and registers
 write one (`atomos_roadmap::day`), which `atomos-conformance`'s `Day` reads
 by. So
 `atomos-roadmap` links `atomos-tsv`, and `atomos-tsv` links neither the
-roadmap nor `jiff`. `atomos-gettext` keeps its own escape for its list
-of messages not translated yet: it is offered under MIT OR Apache-2.0
-(a1f6ca03464), and a part offered so links no crate offered under
-Apache-2.0 alone. The driver's closure gains no crate: each edge is
+roadmap nor `jiff`; `atomos-gettext`, which the driver links since block
+foldtranslations, links `atomos-tsv` for its list of messages not
+translated yet. The driver's closure gains no crate: each edge is
 between crates it links already.
 
 ## Amendment of 2026-12-29: the driver's SHA-256 is `atomos-cryptography`'s (M3.310, block checksumleaf)
