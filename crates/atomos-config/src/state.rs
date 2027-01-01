@@ -707,14 +707,15 @@ pub const SITES_MEMBER: Place = Place {
 /// The login daemon's attempts (decision 0270; D-20261230-0939 as amended
 /// 2026-12-31, a place of its own by the coordinator's word on coretech-r121
 /// B-1): every account's failed sign-ins, `attempts`, and every account's
-/// line of tries at the TPM, `offline` (`atomos_login::offline::OFFLINE`),
-/// each a line an account in a file the daemon's alone, mode 0600 by its
-/// writer. Kept, so that no start of the machine gives an account its
-/// waits back -- at the TPM, whose count no start resets, the five free
-/// tries the waits begin with would come back at each start. Readable, and
-/// so never beside the persons' records ([`PERSONS`]), which hold sealed
-/// secrets alone (D-20261230-0026-2). An older copy of it put back buys
-/// nothing past the TPM's own count (docs/desktop/login.md).
+/// line of tries at the TPM with the ledger of the failures it put into the
+/// TPM's count, `offline` (`atomos_login::offline::OFFLINE`), each a line
+/// an account in a file the daemon's alone, mode 0600 by its writer. Kept,
+/// so that no start of the machine gives an account its waits or its share
+/// back -- at the TPM, whose count no start resets, the five tries the
+/// share allows would come back at each start. Readable, and so never
+/// beside the persons' records ([`PERSONS`]), which hold sealed secrets
+/// alone (D-20261230-0026-2). An older copy of it put back buys nothing
+/// past the TPM's own count (docs/desktop/login.md).
 pub const ATTEMPTS: Place = Place {
     keeper: Keeper::Login,
     path: "/var/lib/atomos-login",

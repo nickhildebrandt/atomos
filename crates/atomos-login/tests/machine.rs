@@ -8,10 +8,11 @@
 //! where another TPM made it -- with every wrong password counted by the
 //! TPM itself, read back from it (`TPM2_PT_LOCKOUT_COUNTER`,
 //! `tpm2_getcap`), the oracle no code of atomos's answers; each person's
-//! own wait holding that person alone, and the machine's gate on the TPM's
-//! count -- 28 of 32 where its lockout authorization is set, four where it
-//! is clear (D-20261230-0939 as amended 2026-12-31) --, across restarts of
-//! the daemon and starts of the machine; and the TPM's own sign of a start
+//! own share of the TPM's count holding that person alone, forgiven only as
+//! the TPM's count falls, and the machine's gate on the TPM's count -- 28
+//! of 32 where its lockout authorization is set, four where it is clear
+//! (D-20261230-0939 as amended 2026-12-31) --, across restarts of the
+//! daemon and starts of the machine; and the TPM's own sign of a start
 //! that followed no shutdown, read as the daemon reads it. Each test needs
 //! `swtpm` and `tpm2-tools`.
 
@@ -21,7 +22,6 @@ use atomos_cryptography::password::Cost;
 use atomos_cryptography::tpm::Device;
 use atomos_login::offline::{Held, OFFLINE, Offline, gate};
 use atomos_login::store_key::{Keys, Machine, NAMES, Opened, Resealed, Sealer as _};
-use atomos_password_policy::throttle::Throttle;
 use atomos_secret::{KEY, Key, SecretString};
 use atomos_testkit::tpm::{Emulator, PARENTS};
 
@@ -85,13 +85,9 @@ fn counted_failures(emulator: &Emulator) -> u32 {
 fn daemon_at(directory: &Path, machine: Machine, now: u64) -> Keys {
     let attempts = directory.join("attempts");
     std::fs::create_dir_all(&attempts).expect("the place of attempts");
-    let (lines, unread) = Throttle::open(&attempts.join(OFFLINE), now);
+    let (lines, unread) = Offline::open(&attempts.join(OFFLINE), now);
     assert!(unread.is_none(), "the line reads");
-    Keys::new(
-        directory.join("persons"),
-        Offline::new(lines),
-        Box::new(machine),
-    )
+    Keys::new(directory.join("persons"), lines, Box::new(machine))
 }
 
 /// The daemon's keys over `machine`, as [`daemon_at`] opens them at the
@@ -302,115 +298,138 @@ fn orderly(machine: &Machine) -> bool {
     machine.lockout().expect("the figures").orderly
 }
 
-/// Verifies: REQ-VAULT-356, REQ-VAULT-98. Technique: state-transition, scenario. Oracle: specification.
+/// The machine stopped and started again: after a shutdown, which the TPM
+/// is told of, where `orderly`, or after a power cut. The emulator on the
+/// TPM's state, as the machine starts.
+fn started_again(emulator: Emulator, orderly: bool) -> Emulator {
+    if orderly {
+        emulator.tool("tpm2_shutdown", &["-c"]);
+    }
+    Emulator::on(emulator.lost_power())
+}
+
+/// A day, in seconds: what the daemon's clock moves on at each start in
+/// [`each_person_s_wrong_tries_stop_at_their_share_across_starts_and_only_the_tpm_s_healing_forgives`],
+/// past every wait and past the day after which a line forgets its run.
+const DAY: u64 = 86_400;
+
+/// Verifies: REQ-VAULT-356, REQ-VAULT-98. Technique: state-transition, scenario. Oracle: the TPM's own count, read by `tpm2_getcap`.
 ///
 /// On a TPM set as atomos sets a machine's -- 32 tries, one healed every
-/// 900 s, its lockout's authorization set --, one person's wrong tries
-/// hold that person alone (the coordinator's ruling of 2026-12-30 20:10):
-/// the password PAM took and four guesses go to the TPM, the next is held
-/// by her own wait without the TPM asked, and a second person's sign-in
-/// opens their store at once, the TPM's count below the gate of 28. A
-/// restart of the daemon and a start of the machine -- after a power cut,
-/// which the TPM counts and signs, and after a shutdown, which it signs
-/// too -- keep both counts: the TPM's and her line's.
+/// 900 s, its lockout's authorization set --, two persons whose passwords
+/// were changed elsewhere try, in turn, with a start of the machine before
+/// every try -- after a shutdown and after a power cut, by turns -- and
+/// the daemon's clock a day on at each, so that every wait has run out
+/// and each line has forgotten its run (the brief of personledger, item
+/// 6). Each person's wrong tries reach the TPM, one failure each, until
+/// five of theirs stand in its count; from then on every try of theirs is
+/// held by their share, without the TPM asked, start after start, while
+/// the other's go on -- whatever the clock says, as the TPM, started
+/// before each try, forgives nothing. The failures the cuts add, where
+/// the TPM counts them, are nobody's: they hold no person, and lie among
+/// the persons' in their place, so that the share's wait is an interval
+/// for each failure ahead of the person's oldest, a cut's too (the review
+/// of personledger, finding 1, as ruled). Each start is signed as the TPM
+/// signs it.
+/// Once the TPM's count falls -- its lockout's holder clears it --, the
+/// ledger forgives as much, and each person's password before opens their
+/// record.
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
-fn one_person_s_wrong_tries_hold_her_alone_across_restarts_and_starts() {
-    let directory = atomos_testkit::shallow::directory("login-own-wait").expect("a directory");
+fn each_person_s_wrong_tries_stop_at_their_share_across_starts_and_only_the_tpm_s_healing_forgives()
+{
+    let directory = atomos_testkit::shallow::directory("login-share").expect("a directory");
     let tpm = directory.path().join("tpm");
-    let (emulator, machine) = tpm_atomos_set(&tpm);
+    let (mut emulator, machine) = tpm_atomos_set(&tpm);
     let keys = daemon(directory.path(), machine);
-    opened_key(
-        keys.opened(1000, &account(1000), &typed("before"), 1)
-            .expect("made"),
-    )
-    .expect("a key");
-    let second = opened_key(
-        keys.opened(1001, &account(1001), &typed("theirs"), 1)
-            .expect("made"),
-    )
-    .expect("a key");
-    assert_eq!(
-        opened_key(
-            keys.opened(1000, &account(1000), &typed("after"), 2)
-                .expect("asked")
-        ),
-        None
-    );
-    for number in 0..4 {
-        assert!(matches!(
-            guessed(&keys, 1000, &format!("guess {number}"), 2),
-            Resealed::Wrong
-        ));
+    let mut sealed = Vec::new();
+    for uid in [1000, 1001] {
+        let made = keys
+            .opened(uid, &account(uid), &typed("before"), 1)
+            .expect("made");
+        sealed.push(opened_key(made).expect("a key"));
     }
-    assert_eq!(counted_failures(&emulator), 5);
-    let held = guessed(&keys, 1000, "guess 4", 2);
-    assert!(
-        matches!(
-            held,
-            Resealed::Held(Held {
-                person: Some(30),
-                machine: None
-            })
-        ),
-        "{held:?}"
-    );
-    assert_eq!(counted_failures(&emulator), 5, "the TPM not asked");
-    assert_eq!(
-        opened_key(
-            keys.opened(1001, &account(1001), &typed("theirs"), 2)
-                .expect("opened")
-        ),
-        Some(second)
-    );
+    drop(keys);
+    let mut now = 1;
+    let mut held = [0, 0];
+    // Whose each failure in the TPM's count is, by the TPM's own count
+    // before and after each start and try, the oldest first: a person's,
+    // or none, a cut's.
+    let mut failures: Vec<Option<usize>> = Vec::new();
+    for round in 0..8_u64 {
+        for (person, uid) in [1000, 1001].into_iter().enumerate() {
+            let orderly = (round + u64::try_from(person).expect("small")) % 2 == 0;
+            let before = counted_failures(&emulator);
+            emulator = started_again(emulator, orderly);
+            assert_eq!(started_orderly(&emulator), orderly, "the start signed");
+            now += DAY;
+            let keys = daemon_at(directory.path(), daemon_s_tpm(&emulator), now);
+            let counted = counted_failures(&emulator);
+            assert!(orderly || counted >= before, "round {round}, {uid}");
+            assert!(!orderly || counted == before, "round {round}, {uid}");
+            failures.extend((before..counted).map(|_| None));
+            let wrong = if round == 0 {
+                // The password PAM took: the one changed elsewhere.
+                match keys.opened(uid, &account(uid), &typed("after"), now) {
+                    Ok(Opened::Changed) => true,
+                    other => panic!("{other:?}"),
+                }
+            } else {
+                // Held, the share's wait an interval for each failure
+                // up to the person's oldest, a cut's or the other's.
+                let oldest = failures
+                    .iter()
+                    .position(|whose| *whose == Some(person))
+                    .expect("one of theirs");
+                let wait = 900 * (u64::try_from(oldest).expect("small") + 1);
+                match guessed(&keys, uid, &format!("guess {round}"), now) {
+                    Resealed::Wrong => true,
+                    Resealed::Held(Held {
+                        person: None,
+                        share: Some(seconds),
+                        machine: None,
+                    }) if seconds == wait => false,
+                    other => panic!("{other:?}"),
+                }
+            };
+            assert_eq!(
+                counted_failures(&emulator),
+                counted + u32::from(wrong),
+                "round {round}, {uid}"
+            );
+            if wrong {
+                failures.push(Some(person));
+            } else {
+                held[person] += 1;
+            }
+            // Five of each person's tries reach the TPM, the rest held.
+            assert_eq!(
+                held[person],
+                (round + 1).saturating_sub(5),
+                "round {round}, {uid}"
+            );
+        }
+    }
     let read = daemon_s_tpm(&emulator).lockout().expect("the figures");
     assert!(read.authorization_set);
-    assert_eq!(gate(&read), 28);
-    assert!(read.counter < gate(&read));
-    // The daemon started again: her wait and the TPM's count kept.
-    drop(keys);
-    let keys = daemon_at(directory.path(), daemon_s_tpm(&emulator), 3);
-    assert!(matches!(
-        guessed(&keys, 1000, "guess 5", 3),
-        Resealed::Held(Held {
-            person: Some(29),
-            ..
-        })
-    ));
-    assert_eq!(counted_failures(&emulator), 5);
-    // The machine started after a power cut: the TPM counts the start,
-    // and says it followed no shutdown; her wait is kept.
-    drop(keys);
-    let emulator = Emulator::on(emulator.lost_power());
-    assert_eq!(counted_failures(&emulator), 6, "the cut counted");
-    assert!(!orderly(&daemon_s_tpm(&emulator)));
-    let keys = daemon_at(directory.path(), daemon_s_tpm(&emulator), 4);
-    assert!(matches!(
-        guessed(&keys, 1000, "guess 6", 4),
-        Resealed::Held(Held {
-            person: Some(28),
-            ..
-        })
-    ));
-    // After a shutdown, a start counts nothing, and says so.
-    drop(keys);
-    emulator.tool("tpm2_shutdown", &["-c"]);
-    let emulator = Emulator::on(emulator.lost_power());
-    assert_eq!(counted_failures(&emulator), 6, "nothing counted");
-    assert!(orderly(&daemon_s_tpm(&emulator)));
-    let keys = daemon_at(directory.path(), daemon_s_tpm(&emulator), 32);
-    assert!(
-        matches!(guessed(&keys, 1000, "before", 32), Resealed::Kept(_)),
-        "her wait run out"
-    );
-    assert_eq!(
-        opened_key(
-            keys.opened(1001, &account(1001), &typed("theirs"), 32)
-                .expect("opened")
-        ),
-        Some(second)
-    );
-    assert_eq!(counted_failures(&emulator), 6);
+    assert!(read.counter < gate(&read), "{read:?}");
+    // The count cleared by the lockout's holder: a fall of all of it,
+    // which forgives every failure on the ledger.
+    emulator.tool("tpm2_dictionarylockout", &["-c", "-p", LOCKOUT]);
+    assert_eq!(counted_failures(&emulator), 0);
+    let keys = daemon_at(directory.path(), daemon_s_tpm(&emulator), now);
+    for (uid, key) in [1000, 1001].into_iter().zip(sealed) {
+        match guessed(&keys, uid, "before", now) {
+            Resealed::Kept(opened) => assert_eq!(*opened.expose_secret(), key),
+            other => panic!("{uid}: {other:?}"),
+        }
+    }
+    assert_eq!(counted_failures(&emulator), 0);
+}
+
+/// Whether the TPM on `emulator` says its last start followed a shutdown.
+fn started_orderly(emulator: &Emulator) -> bool {
+    orderly(&daemon_s_tpm(emulator))
 }
 
 /// Verifies: REQ-VAULT-356. Technique: decision table, scenario. Oracle: the coordinator's ruling of 2026-12-31 12:00 on simpler-r55 T3 (b).
@@ -454,7 +473,7 @@ fn the_gate_is_four_where_the_lockout_authorization_is_empty_and_28_where_it_is_
         .opened(1001, &account(1001), &typed("before"), 2)
         .expect("held");
     assert!(
-        matches!(held, Opened::Held(Held { person: None, machine: Some(at) }) if at.counter == 4),
+        matches!(held, Opened::Held(Held { person: None, share: None, machine: Some(at) }) if at.counter == 4),
         "{held:?}"
     );
     assert_eq!(counted_failures(&emulator), 4, "the TPM not asked");

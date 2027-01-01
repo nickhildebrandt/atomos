@@ -524,12 +524,17 @@ messages! {
                       -- every try charged before the TPM sees it, given back where it \
                       opens, never ended by a sign-in -- holds its wrong tries, five \
                       free, then a wait from 30 s doubling to an hour (decision 0270's \
-                      figures; D-20261230-0240-6 as amended 2026-12-31). One person's \
-                      wrong tries hold that person alone: the others' tries go on. The \
-                      TPM was not asked; the person, whose password the sign-in \
-                      accepted, is let in with their passwords and keys shut, and told \
-                      to sign in again after the wait. The entry names the account and \
-                      the seconds the wait runs still.",
+                      figures; D-20261230-0240-6 as amended 2026-12-31); and its share \
+                      of the TPM's count holds it while five of its failures stand there \
+                      not yet healed -- forgiven only as the TPM's count falls, never by \
+                      a clock, a start or a day (decision 0270 as amended \
+                      2026-12-31). One person's wrong tries hold that person alone: the \
+                      others' tries go on. The TPM was not asked; the person, whose \
+                      password the sign-in accepted, is let in with their passwords and \
+                      keys shut, and told to sign in again after the wait. The entry \
+                      names the account and the seconds until the next try at the \
+                      latest -- for the share, while the TPM runs and no other failure \
+                      begins its interval again --, and says the share where it holds.",
         remedy: "Nothing, where the person tries again later; many of them are \
                  guesses at the account's password before.",
         finding: None,

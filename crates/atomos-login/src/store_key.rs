@@ -1023,7 +1023,6 @@ mod tests {
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::value::Value;
     use atomos_namespace::{ReverseDomainName, Standard};
-    use atomos_password_policy::throttle::Throttle;
     use atomos_peer::Roots;
     use atomos_secret::{KEY, Key, SecretBox, SecretString};
     use atomos_syscall::fs::{CWD, FileType, Mode, mknodat};
@@ -1178,7 +1177,7 @@ mod tests {
     /// listing passes over as it passes over a replacement's leftovers; on
     /// a machine it lies in a place of its own (`crate::offline::OFFLINE`).
     fn lines(directory: &Path) -> Offline {
-        Offline::new(Throttle::open(&directory.join(".offline"), NOW).0)
+        Offline::open(&directory.join(".offline"), NOW).0
     }
 
     /// What `text`, the password PAM took, does to the key of the person
@@ -1415,14 +1414,16 @@ mod tests {
 
     /// Verifies: REQ-VAULT-356, REQ-SECRETS-81. Technique: state-transition, boundary. Oracle: specification.
     ///
-    /// Each try at the TPM is charged to its person's own line first
-    /// (D-20261230-0240-6 as amended 2026-12-31): a person whose password
-    /// was changed elsewhere spends the password PAM took and four typos,
-    /// the five free; the sixth try is held by their own wait, without the
-    /// TPM asked, while another person's try goes to it; a daemon started
-    /// again still holds it, as the line is kept; after the wait it goes.
-    /// A right password is given back whole: it holds nothing of its
-    /// person's.
+    /// Each try at the TPM is charged to its person's own line and the
+    /// ledger first (D-20261230-0240-6 as amended 2026-12-31; the brief of
+    /// personledger): a person whose password was changed elsewhere spends
+    /// the password PAM took and four typos, the five free and their share
+    /// of the TPM's count; the sixth try is held by their own wait and
+    /// their share, without the TPM asked, while another person's try goes
+    /// to it; a daemon started again still holds it, as both are kept;
+    /// after the wait, their share holds it until the TPM has healed one of
+    /// theirs, and then it goes. A right password is given back whole: it
+    /// holds nothing of its person's.
     #[test]
     fn a_person_s_own_wait_holds_their_try_before_the_tpm_and_nobody_else_s() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1450,8 +1451,10 @@ mod tests {
             assert_eq!(before(&keys, 1000, typo, NOW), Done::Wrong, "{typo}");
         }
         assert_eq!(sealer.failures.load(Ordering::SeqCst), 5);
+        let quarter = figures(0).interval.as_secs();
         let own = |seconds| Held {
             person: Some(seconds),
+            share: Some(quarter),
             machine: None,
         };
         assert_eq!(before(&keys, 1000, "five", NOW), Done::Held(own(30)));
@@ -1460,9 +1463,18 @@ mod tests {
         // Another person's try is not held by the first's.
         assert_eq!(before(&keys, 1001, "typo", NOW), Done::Wrong);
         drop(keys);
-        // Started again: still held, the line kept; after the wait, tried.
+        // Started again: still held, the line and the ledger kept; after
+        // the wait, held by the share until the TPM heals one -- the
+        // oldest, hers --, then tried.
         let keys = start();
         assert_eq!(before(&keys, 1000, "before", NOW + 29), Done::Held(own(1)));
+        let share = Held {
+            person: None,
+            share: Some(quarter),
+            machine: None,
+        };
+        assert_eq!(before(&keys, 1000, "before", NOW + 30), Done::Held(share));
+        sealer.failures.fetch_sub(1, Ordering::SeqCst);
         assert_eq!(before(&keys, 1000, "before", NOW + 30), Done::Kept(first));
     }
 
@@ -1487,6 +1499,7 @@ mod tests {
         sealer.failures.store(28, Ordering::SeqCst);
         let gate = Held {
             person: None,
+            share: None,
             machine: Some(figures(28)),
         };
         assert_eq!(before(&keys, 1001, "typo", NOW), Done::Held(gate));
@@ -1598,6 +1611,7 @@ mod tests {
             second.join().expect("the second guess"),
             Done::Held(Held {
                 person: None,
+                share: None,
                 machine: Some(figures(28))
             })
         );
