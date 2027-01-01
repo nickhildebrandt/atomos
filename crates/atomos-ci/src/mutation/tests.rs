@@ -8,10 +8,10 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use super::{
-    BASELINE_WITHIN, CHANGE_WITHIN, CORES_PER_COPY, DISK_PER_COPY, MEMORY_PER_COPY, MOST_COPIES,
-    MOST_LANES, MUTANT_WITHIN, Part, Scope, Tally, Verdict, WHOLE_WITHIN, Work, arguments,
-    available, bound, complete, copies, core, ended, fitting, held, joined, judged, lanes, removed,
-    shard, units_at_most, verdict,
+    Asked, BASELINE_WITHIN, CHANGE_WITHIN, CORES_PER_COPY, DISK_PER_COPY, MEMORY_PER_COPY,
+    MOST_COPIES, MOST_LANES, MUTANT_WITHIN, Part, Scope, Tally, Verdict, WHOLE_WITHIN, Work,
+    arguments, available, bound, complete, copies, copy_program, core, ended, fitting, held,
+    joined, judged, lanes, removed, shard, units_at_most, verdict,
 };
 use crate::continuous::mutants::Mutant;
 use crate::model::Tier;
@@ -199,7 +199,10 @@ fn a_copy_is_built_for_each_three_cores_within_its_bounds() {
 /// `--in-diff` for a change, `--file` for each file of the core,
 /// `--package` for a crate -- and the copies' needs: each mutates the
 /// copy it runs in (`--in-place`), its shard of the mutants by
-/// `--shard` and round-robin, the timeout's multiplier, the output.
+/// `--shard` and round-robin, the timeout's multiplier, its jobserver
+/// held to the copy's share of three cores -- two tokens besides the one
+/// its cargo counts as its own, make's rule for a recipe (decision 0200;
+/// measurement 0592) -- and the output.
 #[test]
 fn each_scope_hands_cargo_mutants_its_own_selection() {
     let words = |scope: &Scope, shard: Part| -> Vec<String> {
@@ -223,6 +226,8 @@ fn each_scope_hands_cargo_mutants_its_own_selection() {
             "--no-shuffle",
             "--timeout-multiplier",
             "5",
+            "--jobserver-tasks",
+            "2",
             "--output",
             "/w/out",
         ]
@@ -272,6 +277,114 @@ fn each_scope_hands_cargo_mutants_its_own_selection() {
         ]
         .concat()
     );
+}
+
+/// Verifies: REQ-CI-265, REQ-CI-328. Technique: equivalence partitioning
+/// over the scopes -- a gate's, the continuous job's. Oracle:
+/// systemd-run(1) and systemd.resource-control(5) -- a scope of the
+/// person's service manager in the job's slice or the run's, its memory
+/// at most 6 GiB and held back above 4 GiB, no swap -- and the copy's
+/// share of the cores, three, both as cargo-mutants' jobserver
+/// (cargo-mutants 27's `--jobserver-tasks`: two tokens besides the one
+/// its cargo counts as its own, make's rule for a recipe, decision 0200;
+/// measurement 0592) and as `CARGO_BUILD_JOBS` for a cargo that inherits
+/// none; the gate's record withheld: each copy's start, word by word.
+#[test]
+fn a_copy_runs_in_its_scope_held_to_its_share_of_the_cores_and_its_memory() {
+    let parent = tempfile::tempdir().expect("a directory");
+    let work = Work::made(parent.path()).expect("made");
+    let directory = parent.path().join("copies/1");
+    let setting = setting(&parent.path().join("checkout"), "/usr/bin");
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let unit = format!(
+        "--unit=atomos-mutation-{}-1",
+        work.path().file_name().expect("a name").to_string_lossy()
+    );
+    let changed = Scope::Changed {
+        base: "abc".to_owned(),
+    };
+    let part = Scope::Part {
+        package: "atomos-config".to_owned(),
+        part: Part { index: 0, count: 2 },
+    };
+    for (scope, placed, weight, chosen, shard_said) in [
+        (
+            &changed,
+            "--slice-inherit",
+            "CPUWeight=100",
+            &["--workspace", "--in-diff", "/w/change.diff"][..],
+            "1/2",
+        ),
+        (
+            &part,
+            "--slice=atomos-mutation.slice",
+            "CPUWeight=idle",
+            &["--package", "atomos-config"][..],
+            "2/4",
+        ),
+    ] {
+        let asked = Asked {
+            scope,
+            paths: &[],
+            diff: Path::new("/w/change.diff"),
+            work: &work,
+            within: WHOLE_WITHIN,
+        };
+        let program = copy_program(
+            &setting,
+            &asked,
+            &directory,
+            shard(scope, 1, 2),
+            Path::new("/w/out"),
+        );
+        let words: Vec<&str> = [
+            &[
+                "systemd-run",
+                "--user",
+                "--scope",
+                "--quiet",
+                "--collect",
+                placed,
+                unit.as_str(),
+                "--property",
+                "MemoryHigh=4G",
+                "--property",
+                "MemoryMax=6G",
+                "--property",
+                "MemorySwapMax=0",
+                "--property",
+                "OOMPolicy=continue",
+                "--property",
+                weight,
+                "--",
+                cargo.as_str(),
+                "mutants",
+                "--in-place",
+            ][..],
+            chosen,
+            &[
+                "--shard",
+                shard_said,
+                "--sharding",
+                "round-robin",
+                "--no-shuffle",
+                "--timeout-multiplier",
+                "5",
+                "--jobserver-tasks",
+                "2",
+                "--output",
+                "/w/out",
+            ][..],
+        ]
+        .concat();
+        assert_eq!(program.said(), words.join(" "));
+        assert_eq!(
+            program.sets("CARGO_BUILD_JOBS"),
+            Some(std::ffi::OsStr::new("3"))
+        );
+        assert!(program.withholds("CARGO_TARGET_DIR"));
+        assert!(program.withholds(super::recorded::RECORD));
+    }
 }
 
 /// Verifies: REQ-CI-328. Technique: property over the shards -- every

@@ -17,9 +17,13 @@
 //! ([`SLICE`]) is **frozen**, every process of its service and of its
 //! copies' scopes stopped where it stands, so that a gate has the
 //! processors, the caches and the disk to itself; once none is, it is
-//! thawed and goes on where it stood. What a frozen copy keeps of the
-//! memory is held to its high mark
-//! ([`crate::mutation::MEMORY_HIGH_PER_COPY`]).
+//! thawed and goes on where it stood. A frozen copy keeps the memory it
+//! holds: its anonymous memory whole, as its scope may not swap
+//! (`MemorySwapMax=0`), up to its scope's most
+//! ([`crate::mutation::MEMORY_PER_COPY`]); only its file cache can be taken
+//! back, which the kernel takes under pressure anyway. Its high mark
+//! ([`crate::mutation::MEMORY_HIGH_PER_COPY`]) holds back a running copy
+//! alone.
 //!
 //! The directory is shared by every gate's user, so a claim is made as no
 //! other file is followed into: exclusively (`O_CREAT | O_EXCL`), so that
