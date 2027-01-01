@@ -21,7 +21,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::control_groups::{APPS, Hierarchy, among_apps};
+use atomos_syscall_process::control_group::{self, Ceiling, Group, Hierarchy};
+
+use crate::control_groups::{APPS, among_apps};
 
 /// The leaf the job moves itself into.
 pub const RUNNER: &str = "runner";
@@ -34,7 +36,7 @@ const SLOT: &str = "slot-";
 pub enum Error {
     /// The job's own group could not be found.
     #[error("the job's own control group could not be found")]
-    Own(#[source] crate::control_groups::Error),
+    Own(#[source] control_group::Error),
     /// The job runs outside a scope its processor's controller was handed
     /// to.
     #[error(
@@ -60,33 +62,10 @@ pub enum Error {
         /// The group it runs in.
         group: PathBuf,
     },
-    /// A file of a group could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of a group could not be written.
-    #[error("{} could not be written", path.display())]
-    Write {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A group could not be made.
-    #[error("the group {} could not be made", path.display())]
-    Made {
-        /// The group.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+    /// A group or a file of it met what the one module of control groups
+    /// says.
+    #[error(transparent)]
+    Group(#[from] control_group::Error),
 }
 
 /// The group process `own`, the job, runs in, apart from a person's apps:
@@ -102,6 +81,7 @@ pub enum Error {
 /// found.
 pub fn apart(hierarchy: &Hierarchy, own: u32) -> Result<PathBuf, Error> {
     let group = hierarchy.group_of(own).map_err(Error::Own)?;
+    let group = group.path().to_path_buf();
     if among_apps(&group) {
         return Err(Error::AmongApps { group });
     }
@@ -111,13 +91,14 @@ pub fn apart(hierarchy: &Hierarchy, own: u32) -> Result<PathBuf, Error> {
 /// The groups of a starved run, laid in the job's scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Starving {
-    scope: PathBuf,
+    scope: Group,
 }
 
 impl Starving {
     /// The groups laid in the scope process `own`, the job, runs in:
-    /// itself moved into [`RUNNER`], and the processor's controller handed
-    /// down.
+    /// itself moved into [`RUNNER`], made where it is not there, and the
+    /// processor's controller handed down -- each through the one module
+    /// of control groups.
     ///
     /// # Errors
     ///
@@ -127,6 +108,7 @@ impl Starving {
     pub fn laid(hierarchy: &Hierarchy, own: u32) -> Result<Self, Error> {
         let scope = hierarchy.group_of(own).map_err(Error::Own)?;
         let scoped = scope
+            .path()
             .file_name()
             .and_then(|name| name.to_str())
             .is_some_and(|name| {
@@ -134,16 +116,13 @@ impl Starving {
                     .extension()
                     .is_some_and(|ending| ending == "scope")
             });
-        let controllers = read(&scope.join("cgroup.controllers"))?;
-        if !scoped || !controllers.split_whitespace().any(|name| name == "cpu") {
-            return Err(Error::Undelegated { group: scope });
+        if !scoped || !scope.has_controller("cpu")? {
+            return Err(Error::Undelegated {
+                group: scope.path().to_path_buf(),
+            });
         }
-        let runner = scope.join(RUNNER);
-        if !runner.is_dir() {
-            made(&runner)?;
-        }
-        written(&runner.join("cgroup.procs"), &own.to_string())?;
-        written(&scope.join("cgroup.subtree_control"), "+cpu")?;
+        scope.beneath(RUNNER)?.admit(own)?;
+        scope.hand_down("cpu")?;
         Ok(Self { scope })
     }
 
@@ -153,12 +132,9 @@ impl Starving {
     ///
     /// What making it or writing its quota met.
     pub fn slot(&self, slot: usize) -> Result<PathBuf, Error> {
-        let group = self.scope.join(format!("{SLOT}{slot}"));
-        if !group.is_dir() {
-            made(&group)?;
-        }
-        quota(&group, super::conditions::UNSTARVED)?;
-        Ok(group)
+        let group = self.scope.beneath(&format!("{SLOT}{slot}"))?;
+        group.limit(super::conditions::UNSTARVED)?;
+        Ok(group.path().to_path_buf())
     }
 
     /// What the program of `group` left there killed, once it ended, and
@@ -168,7 +144,7 @@ impl Starving {
     ///
     /// What writing its files met.
     pub fn emptied(&self, group: &Path) -> Result<(), Error> {
-        written(&group.join("cgroup.kill"), "1")?;
+        Group::at(group).kill()?;
         quota(group, super::conditions::UNSTARVED)
     }
 }
@@ -178,57 +154,52 @@ impl Starving {
 /// # Errors
 ///
 /// What writing it met.
-pub fn quota(group: &Path, value: &str) -> Result<(), Error> {
-    written(&group.join("cpu.max"), value)
-}
-
-/// `path` read.
-fn read(path: &Path) -> Result<String, Error> {
-    std::fs::read_to_string(path).map_err(|source| Error::Read {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
-/// `value` written to `path`.
-fn written(path: &Path, value: &str) -> Result<(), Error> {
-    std::fs::write(path, value).map_err(|source| Error::Write {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
-/// The group `path` made.
-fn made(path: &Path) -> Result<(), Error> {
-    std::fs::create_dir(path).map_err(|source| Error::Made {
-        path: path.to_path_buf(),
-        source,
-    })
+pub fn quota(group: &Path, ceiling: Ceiling) -> Result<(), Error> {
+    Ok(Group::at(group).limit(ceiling)?)
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
+    use atomos_syscall_process::control_group::{self, Ceiling, Hierarchy};
+
     use super::{Error, RUNNER, Starving, apart, quota};
-    use crate::control_groups::Hierarchy;
 
     /// The scope, under the stand-in mount.
     const SCOPE: &str = "user.slice/user-1000.slice/user@1000.service/app.slice/run-p41-i42.scope";
 
+    /// The files the kernel gives a group at its making, as the starved
+    /// row writes them.
+    const LAID: [&str; 4] = [
+        "cgroup.procs",
+        "cgroup.subtree_control",
+        "cgroup.kill",
+        "cpu.max",
+    ];
+
+    /// `group` laid as the kernel makes it.
+    fn laid(group: &Path) {
+        std::fs::create_dir_all(group).expect("made");
+        for file in LAID {
+            std::fs::write(group.join(file), "").expect("written");
+        }
+    }
+
     /// A stand-in of the hierarchy in `root`: process 41 in `group`, whose
-    /// controllers are `controllers`.
+    /// controllers are `controllers`, its runner's group and its first
+    /// four slots' laid as the kernel makes them.
     fn stand_in(root: &Path, group: &str, controllers: &str) -> Hierarchy {
         let hierarchy = Hierarchy {
             mount: root.join("cgroup"),
             processes: root.join("proc"),
         };
-        std::fs::create_dir_all(hierarchy.mount.join(group)).expect("made");
-        std::fs::write(
-            hierarchy.mount.join(group).join("cgroup.controllers"),
-            controllers,
-        )
-        .expect("written");
+        let scope = hierarchy.mount.join(group);
+        laid(&scope);
+        for below in [RUNNER, "slot-0", "slot-1", "slot-2", "slot-3"] {
+            laid(&scope.join(below));
+        }
+        std::fs::write(scope.join("cgroup.controllers"), controllers).expect("written");
         std::fs::create_dir_all(hierarchy.processes.join("41")).expect("made");
         std::fs::write(
             hierarchy.processes.join("41/cgroup"),
@@ -255,11 +226,15 @@ mod tests {
         let slot = starving.slot(3).expect("made");
         assert_eq!(slot, scope.join("slot-3"));
         assert_eq!(read(&slot.join("cpu.max")), "max 100000");
-        quota(&slot, "1000 100000").expect("written");
+        let starved = Ceiling {
+            quota: Some(1_000),
+            period: 100_000,
+        };
+        quota(&slot, starved).expect("written");
         assert_eq!(read(&slot.join("cpu.max")), "1000 100000");
-        assert_eq!(starving.slot(3).expect("made again"), slot);
+        assert_eq!(starving.slot(3).expect("found again"), slot);
         assert_eq!(read(&slot.join("cpu.max")), "max 100000");
-        quota(&slot, "1000 100000").expect("written");
+        quota(&slot, starved).expect("written");
         starving.emptied(&slot).expect("emptied");
         assert_eq!(read(&slot.join("cgroup.kill")), "1");
         assert_eq!(read(&slot.join("cpu.max")), "max 100000");
@@ -302,23 +277,35 @@ mod tests {
         let hierarchy = stand_in(root.path(), SCOPE, "cpu\n");
         let scope = hierarchy.mount.join(SCOPE);
         // The leaf's place taken by a file: it cannot be made.
+        std::fs::remove_dir_all(scope.join(RUNNER)).expect("removed");
         std::fs::write(scope.join(RUNNER), "").expect("written");
         assert!(matches!(
             Starving::laid(&hierarchy, 41),
-            Err(Error::Made { path, .. }) if path == scope.join(RUNNER)
+            Err(Error::Group(control_group::Error::Io { path, what: "made", .. }))
+                if path == scope.join(RUNNER)
         ));
         std::fs::remove_file(scope.join(RUNNER)).expect("removed");
+        // The leaf made where it is not there: the kernel lays its files.
+        assert!(matches!(
+            Starving::laid(&hierarchy, 41),
+            Err(Error::Group(control_group::Error::Io { path, what: "written", .. }))
+                if path == scope.join(RUNNER).join("cgroup.procs")
+        ));
+        std::fs::write(scope.join(RUNNER).join("cgroup.procs"), "").expect("laid");
         // The controllers handed down cannot be written.
+        std::fs::remove_file(scope.join("cgroup.subtree_control")).expect("removed");
         std::fs::create_dir(scope.join("cgroup.subtree_control")).expect("made");
         assert!(matches!(
             Starving::laid(&hierarchy, 41),
-            Err(Error::Write { path, .. }) if path == scope.join("cgroup.subtree_control")
+            Err(Error::Group(control_group::Error::Io { path, .. }))
+                if path == scope.join("cgroup.subtree_control")
         ));
         // The controllers cannot be read.
         std::fs::remove_file(scope.join("cgroup.controllers")).expect("removed");
         assert!(matches!(
             Starving::laid(&hierarchy, 41),
-            Err(Error::Read { path, .. }) if path == scope.join("cgroup.controllers")
+            Err(Error::Group(control_group::Error::Io { path, what: "read", .. }))
+                if path == scope.join("cgroup.controllers")
         ));
     }
 

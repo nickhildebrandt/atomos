@@ -4,10 +4,10 @@
 //! its own (§5d rule 36): its signals' handlers, its mask of permissions,
 //! the descriptors it hands on, the orphans it takes in, the end of its
 //! parent it hears, and the user and network namespaces it enters, whose
-//! loopback it brings up -- and the processor time the kernel accounts to
-//! the control group it is in. A test of a harness runs beside others on
-//! threads of one process; this is a program of its own, run once, that
-//! panics on the first claim that fails.
+//! loopback it brings up -- and the processor time and the most memory the
+//! kernel accounts to the control group it is in. A test of a harness runs
+//! beside others on threads of one process; this is a program of its own,
+//! run once, that panics on the first claim that fails.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::UdpSocket;
@@ -50,6 +50,7 @@ fn main() {
     every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now();
     a_network_of_its_own_has_its_loopback_brought_up_by_its_flags();
     a_group_s_processor_time_counts_what_a_reaped_child_in_it_spent();
+    a_group_s_peak_is_never_below_what_it_held_before();
     secret_memory_is_refused_by_the_lock_limit_s_name();
     an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end();
 }
@@ -305,6 +306,43 @@ fn a_group_s_processor_time_counts_what_a_reaped_child_in_it_spent() {
     assert!(
         after + 4 >= before + spent,
         "the group said {before} us, then {after} us; its child spent {spent} us"
+    );
+}
+
+/// Verifies: REQ-SYSCALL-7. Technique: property. Oracle: specification
+/// -- cgroup-v2.rst's "memory.peak", "the max memory usage recorded for
+/// the cgroup and its descendants since [its] creation", and what the group
+/// holds, `memory.current` less what the kernel can take back, never above
+/// `memory.current`.
+///
+/// The kernel's most of a group read back from the group this program runs
+/// in, after what it holds: the most it ever held is never below what it
+/// held a moment before, and above nought, as this program's own memory is
+/// charged to it. Nothing is made or written; the claim asks of the
+/// program's group what only a group the memory controller is handed to
+/// has (`memory.current`, `memory.stat`, `memory.peak`): a group other than
+/// the root -- whose files these are not -- whose parent hands `memory`
+/// down, as systemd's accounting of memory does for every unit and scope
+/// where it is on (systemd.resource-control(5), `DefaultMemoryAccounting=`,
+/// on in the build VMs' systemd), an SSH session's scope among them. A
+/// group without them fails the claim by the file it could not read.
+fn a_group_s_peak_is_never_below_what_it_held_before() {
+    let own = Hierarchy::system()
+        .own_group()
+        .expect("this program's group");
+    let held = own
+        .memory_held()
+        .expect("what it holds read: the program's group must be handed `memory`");
+    let peak = own
+        .memory_peak()
+        .expect("its most read: the program's group must be handed `memory`");
+    assert!(
+        peak >= held,
+        "the group's most is {peak} bytes, below the {held} it held"
+    );
+    assert!(
+        peak > 0,
+        "this program's own memory is charged to its group"
     );
 }
 
