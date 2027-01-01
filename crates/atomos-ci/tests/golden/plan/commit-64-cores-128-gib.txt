@@ -15,7 +15,7 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
    6  deps/rules       1 core, 512 MiB; the commit tier runs it
                        the repository's rules over the index, the driver's own program: cargo xtask __job deps/rules
    7  deps/graph       1 core, 512 MiB; the commit tier runs it
-                       what Cargo resolved for both workspaces: licences, sources, C libraries, the driver's own program: cargo xtask __job deps/graph
+                       what Cargo resolved for both workspaces: licences, sources, C libraries, the dependency tables' page, the driver's own program: cargo xtask __job deps/graph
    8  deps/shipped     1 core, 512 MiB; the commit tier runs it
                        cargo deny over each shipped program's graph (ci/deny-shipped.toml), the driver's own program: cargo xtask __job deps/shipped
    9  deps/deny        1 core, 512 MiB; the commit tier runs it
