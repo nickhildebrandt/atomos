@@ -327,6 +327,10 @@ fn ran(
         },
         say,
     )?;
+    if within.built_only {
+        say(&said::built_alone(programs.len()));
+        return Ok(Outcome::Passed);
+    }
     let crates = crate::repository::working(root, &["crates/"])?;
     let inventory = suites::asked(root, &cargo, &crates)?;
     let mut steps = chosen(&scope, &programs, &inventory)?;
@@ -477,16 +481,18 @@ pub fn installed(needed: &[&str], exists: &dyn Fn(&str) -> bool) -> Result<(), E
 
 /// The crates the job of `stage` tests in `within`'s tier, said to `say`: none
 /// where the change reaches no crate's test, or where the after-landing
-/// tier leaves them to coverage ([`left_to_coverage`]). The affected stage's selection is kept
-/// in the run's evidence beside it ([`affected::Reached`]), the base's
-/// tree laid out beneath the run's target directory.
+/// tier leaves them to coverage ([`left_to_coverage`]); every crate in a run
+/// that builds alone, whose programs hold any change's, if not always with
+/// its features. The affected stage's selection is kept in the run's
+/// evidence beside it ([`affected::Reached`]), the base's tree laid out
+/// beneath the run's target directory.
 fn scope(
     root: &Path,
     stage: Stage,
     within: &Within,
     say: &mut dyn FnMut(&str),
 ) -> Result<Option<Scope>, Error> {
-    if stage != Stage::Affected {
+    if stage != Stage::Affected || within.built_only {
         return Ok(Some(Scope::Every));
     }
     let base = base::resolved(root, within.base.as_deref()).map_err(Error::Baseless)?;
@@ -1910,6 +1916,7 @@ pub(crate) mod tests {
             handed: crate::base::Handed::default(),
             cores: None,
             record: None,
+            built_only: false,
         }
     }
 

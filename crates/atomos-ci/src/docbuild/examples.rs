@@ -617,6 +617,21 @@ fn placed(
     Ok(file)
 }
 
+/// `atomos-cli` built, as the job builds it to read the examples by:
+/// whether it built; why not, said as a failure.
+pub(super) fn built(setting: &Setting, said: &mut Said) -> bool {
+    let cargo = setting.cargo(["build", "--quiet", "-p", "atomos-cli"]);
+    let Some(built) = said.ran("documented examples: the CLI's build", &cargo, BUILT_WITHIN) else {
+        return false;
+    };
+    if !built.exit.success() {
+        said.shown(&built);
+        said.fail("documented examples: the CLI did not build");
+        return false;
+    }
+    true
+}
+
 /// The job: `atomos-cli` built, every example of `docs/` extracted and
 /// validated by it.
 pub fn run(setting: &Setting, said: &mut Said) {
@@ -625,13 +640,7 @@ pub fn run(setting: &Setting, said: &mut Said) {
         said.missing(PROJECT, "the documented examples' check");
         return;
     };
-    let cargo = setting.cargo(["build", "--quiet", "-p", "atomos-cli"]);
-    let Some(built) = said.ran("documented examples: the CLI's build", &cargo, BUILT_WITHIN) else {
-        return;
-    };
-    if !built.exit.success() {
-        said.shown(&built);
-        said.fail("documented examples: the CLI did not build");
+    if !built(setting, said) {
         return;
     }
     let Some(target) = super::target(setting, said, "documented examples") else {

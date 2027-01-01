@@ -136,6 +136,35 @@ pub fn run(setting: &Setting, log: File) -> Outcome {
     )
 }
 
+/// The models of [`crate::plan::LOOM_CRATES`] built as [`run`] builds
+/// them, into the build directory `setting` names, and none linted or run
+/// -- a run that builds alone ([`crate::building::Building::Stopped`]) --
+/// what it did written to `log`: how the job came out.
+#[must_use]
+pub fn built_alone(setting: &Setting, mut log: File) -> Outcome {
+    let crates = crate::plan::LOOM_CRATES;
+    let built = program_of(setting, "test", &setting.build)
+        .args(crates.iter().flat_map(|name| ["--package", *name]))
+        .args(["--lib", "--no-run"])
+        .start(&log, setting.jobserver.as_ref())
+        .and_then(|mut started| {
+            started.finished(&mut Deadline::within(BOUNDS.building), Some(&setting.stop))
+        });
+    match built {
+        Ok(exit) if exit.success() => Outcome::Passed,
+        Ok(exit) => failed(
+            &mut log,
+            format!(
+                "the loom models of {} did not build: cargo ended with status {}; what it said \
+                 is above ({DECISION})",
+                crates.join(", "),
+                exit.status()
+            ),
+        ),
+        Err(error) => ended(&mut log, &error),
+    }
+}
+
 /// The models of `crates` linted, built into `build` and run, within
 /// `bounds`, what it did written to `log`: how the job came out.
 #[must_use]
