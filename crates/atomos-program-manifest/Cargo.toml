@@ -18,6 +18,10 @@ kind = "own"
 # The local networks a program's reach is held to, each the one
 # vocabulary's prefix (decision 0364): a leaf, which links nothing.
 atomos-ip-address = { workspace = true }
+# Two names compared where a constant asks it, by the one comparison of
+# byte strings in a constant (`same`): a leaf on nothing, which the table
+# of programs links already.
+atomos-namespace = { workspace = true }
 # The one table of atomos's own programs: a manifest names one of them by
 # its entry, which alone says where it lies -- a leaf, which links nothing.
 atomos-programs = { workspace = true }

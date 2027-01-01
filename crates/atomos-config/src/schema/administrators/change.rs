@@ -686,6 +686,7 @@ fn set(
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::administrators::entry;
     use atomos_vault::administrator::rights::Grants;
     use atomos_vault::administrator::{
         Administrator, Appointment, PrivateKey, Recovery, RecoveryUse,
@@ -695,17 +696,6 @@ mod tests {
     use super::{Admission, Change, Error, appointed, changed};
 
     const PROJECT: &str = "name: office\n# the machines\nmachines:\n  - name: gw\n";
-
-    fn entry(name: &str) -> Administrator {
-        Administrator {
-            name: name.to_owned(),
-            key: PrivateKey::generate()
-                .and_then(|key| key.public())
-                .expect("a key"),
-            created: "2026-12-12".parse().expect("a day"),
-            expires: "2027-12-12".parse().expect("a day"),
-        }
-    }
 
     fn record(created: &str, scope: &str) -> Recovery {
         Recovery {

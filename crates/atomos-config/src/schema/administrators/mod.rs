@@ -720,10 +720,20 @@ fn record(
             )
         })
     };
-    let made = day(created, "created")?;
-    let ends = day(expires, "expires")?;
-    if ends <= made {
-        return Err(invalid(
+    let record = administrator::Administrator {
+        name: name.to_owned(),
+        key: read_key,
+        created: day(created, "created")?,
+        expires: day(expires, "expires")?,
+    };
+    // The days a key has are the vault's one rule (`bounded`), which
+    // answers `Backwards` or `Unbounded`: each said here at the field.
+    record.bounded().map_err(|error| match error {
+        administrator::Error::Backwards {
+            created: made,
+            expires: ends,
+            ..
+        } => invalid(
             path,
             at(expires),
             &format!("{prefix}.expires"),
@@ -733,16 +743,8 @@ fn record(
             ),
             format!("{ends}, and it was made {made}"),
             "a key is good for a year at most (Q-389)",
-        ));
-    }
-    let record = administrator::Administrator {
-        name: name.to_owned(),
-        key: read_key,
-        created: made,
-        expires: ends,
-    };
-    record.bounded().map_err(|error| {
-        invalid(
+        ),
+        unbounded => invalid(
             path,
             at(expires),
             &format!("{prefix}.expires"),
@@ -750,11 +752,11 @@ fn record(
                 "a key good for longer than a year",
                 "a day a year after `created` at the latest",
             ),
-            atomos_error::said(&error),
+            atomos_error::said(&unbounded),
             "a key is good for a year at most: a longer one would let a renewal backdated into \
              the grace of a key long expired reach today in one step; renew it with `atomos \
              key rotate administrator`",
-        )
+        ),
     })?;
     Ok(record)
 }
@@ -1612,6 +1614,27 @@ mod tests {
             .replace("expires: 2027-12-12", "expires: 2026-12-12")]);
         assert!(
             said.contains("administrators.expires") && said.contains("before it was made"),
+            "{said}"
+        );
+        // The vault's days of a key (`bounded`), each said by its own
+        // refusal: an expiry before the day it was made, and one past a
+        // year from it.
+        let said = refused(&[nick
+            .entry(None, YEAR)
+            .replace("expires: 2027-12-12", "expires: 2026-12-11")]);
+        assert!(
+            said.contains("administrators.expires")
+                && said.contains("a key that expires before it was made")
+                && said.contains("2026-12-11, and it was made 2026-12-12"),
+            "{said}"
+        );
+        let said = refused(&[nick
+            .entry(None, YEAR)
+            .replace("expires: 2027-12-12", "expires: 2027-12-13")]);
+        assert!(
+            said.contains("administrators.expires")
+                && said.contains("a key good for longer than a year")
+                && !said.contains("before it was made"),
             "{said}"
         );
 

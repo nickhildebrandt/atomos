@@ -669,21 +669,6 @@ mod tests {
         /// takes whole and no planning reads further.
         const ROOT: &str = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n";
 
-        /// Every file and directory of the example `from` copied into `to`,
-        /// a directory there.
-        fn example_copied_into(from: &Path, to: &Path) {
-            for entry in std::fs::read_dir(from).expect("the example lists") {
-                let entry = entry.expect("an entry");
-                let target = to.join(entry.file_name());
-                if entry.file_type().expect("its type").is_dir() {
-                    std::fs::create_dir(&target).expect("a directory made");
-                    example_copied_into(&entry.path(), &target);
-                } else {
-                    std::fs::copy(entry.path(), &target).expect("a file copied");
-                }
-            }
-        }
-
         /// Verifies: REQ-BUILD-770. Technique: scenario -- `atomos validate`
         /// of a project of two machines, its own log heard. Oracle:
         /// specification -- REQ-BUILD-770, and Q-464's judgement, which is
@@ -701,7 +686,7 @@ mod tests {
                 .prefix("atomos-asked-")
                 .tempdir()
                 .expect("a directory of the test's own");
-            example_copied_into(Path::new("../../examples/office"), directory.path());
+            atomos_testkit::tree::copied(Path::new("../../examples/office"), directory.path());
             let heard = atomos_testkit::heard::listen();
             super::super::every(
                 Some(directory.path()),
@@ -764,7 +749,10 @@ mod tests {
                         .tempdir()
                         .expect("a directory of the test's own");
                     match &written {
-                        None => example_copied_into(Path::new(&project_named), directory.path()),
+                        None => atomos_testkit::tree::copied(
+                            Path::new(&project_named),
+                            directory.path(),
+                        ),
                         Some(files) => {
                             for (path, text) in files {
                                 let path = directory.path().join(path);

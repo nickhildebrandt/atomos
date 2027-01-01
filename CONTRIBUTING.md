@@ -5411,7 +5411,10 @@ inherited from the workspace, each by the crate it is:
   from, as every program says it: `atomos-version` (decision 0068, roadmap
   M0.139). The PostgreSQL the pooler's and `atomos-db`'s tests share is
   the harness's, and its connection reads the server's protocol by
-  `atomos-pgwire`, the pooler's codec (decision 0158; M5.29). It is never linked
+  `atomos-pgwire`, the pooler's codec (decision 0158; M5.29). An
+  administrator's entry as a project's list holds one, which the tests of
+  `atomos-config` and of `atomos-cli` both list, is the harness's too
+  (§5d rule 30), made of `atomos-vault`'s one type of it. It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone

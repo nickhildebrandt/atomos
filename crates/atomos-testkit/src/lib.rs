@@ -138,7 +138,9 @@
 //! name, a hard link laid as data -- the one place of the kit's that
 //! links: [`links`].
 //! And a tree of directories made [`read_only`] for a while, every one of
-//! them, so that a store a test makes unwritable keeps nothing anywhere.
+//! them, so that a store a test makes unwritable keeps nothing anywhere;
+//! and a fixture's [`tree`] of directories and files copied whole where a
+//! test may change it.
 //! And a Git [`repository`] a test makes, Git's housekeeping off in its
 //! own configuration, so that no command run in it leaves a process
 //! behind.
@@ -149,6 +151,8 @@
 //! And the run of QEMU acceptance tests whose image steps a test shares
 //! with the run's others, or compares with them (D-20261229-1656):
 //! [`steps_of_the_run`].
+//! And an administrator's entry as a project's list holds one, a key of
+//! its own good for a year: [`administrators`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -157,6 +161,7 @@
 
 pub mod accepting;
 pub mod address_space;
+pub mod administrators;
 pub mod bound;
 pub mod budget;
 pub mod bus;
@@ -231,6 +236,7 @@ pub mod timeout;
 pub mod told;
 pub mod tpm;
 pub mod transcript;
+pub mod tree;
 pub mod udev;
 pub mod uki;
 pub mod variants;

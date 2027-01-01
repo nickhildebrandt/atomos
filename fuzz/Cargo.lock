@@ -463,6 +463,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-hexadecimal",
+ "atomos-namespace",
  "atomos-oscal",
  "thiserror",
 ]
@@ -2844,6 +2845,7 @@ name = "atomos-program-manifest"
 version = "0.1.0"
 dependencies = [
  "atomos-ip-address",
+ "atomos-namespace",
  "atomos-programs",
  "atomos-unit-file",
  "thiserror",
@@ -3642,6 +3644,7 @@ dependencies = [
  "atomos-test-harness",
  "atomos-test-world",
  "atomos-uri",
+ "atomos-vault",
  "atomos-version",
  "jiff",
  "netlink-packet-core",

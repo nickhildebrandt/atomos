@@ -27,6 +27,8 @@
 
 use std::borrow::Cow;
 
+use atomos_namespace::same;
+
 use crate::histogram::{BUCKET, COUNT, SUM};
 
 /// The field names no provider may write: those the receiver, or the
@@ -231,21 +233,6 @@ const fn field(name: &[u8]) -> Result<(), Error> {
         index += 1;
     }
     Ok(())
-}
-
-/// Whether two byte strings are equal, as a constant compares them.
-const fn same(left: &[u8], right: &[u8]) -> bool {
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut at = 0;
-    while at < left.len() {
-        if left[at] != right[at] {
-            return false;
-        }
-        at += 1;
-    }
-    true
 }
 
 /// Whether `name` is an interface's name, as Varlink has one: two dotted

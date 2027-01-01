@@ -38,7 +38,7 @@ use quote::quote;
 use crate::Error;
 use crate::documentation::{inner, outer};
 use crate::model::{HEADER, HTTP, Model, QUERY, REQUIRED, Shape};
-use crate::naming::{ident, is_identifier};
+use crate::naming::{ident, is_type_name};
 use crate::pins::Served;
 
 /// The namespace of the model's shapes.
@@ -142,7 +142,7 @@ fn operation(model: &Model, target: &str, shape: &Shape) -> Result<Bound, Error>
         literal => Path::Literal(
             literal
                 .strip_prefix('/')
-                .filter(|rest| is_identifier(rest))
+                .filter(|rest| is_type_name(rest))
                 .ok_or_else(unread)?
                 .to_owned(),
         ),
