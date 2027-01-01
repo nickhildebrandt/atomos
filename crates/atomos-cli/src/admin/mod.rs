@@ -9,9 +9,12 @@
 //! project admits themselves to `full` and has its vault encrypted to their
 //! key; anyone after asks. `add` is an owner -- an administrator who holds
 //! `full` -- admitting one who asked to the rights of atomos's fixed
-//! catalogue (decision 0096): their signature over the entry and its
-//! rights, and the vault encrypted to the new key as well where they are
-//! granted `full`. `set` appoints an administrator anew ([`appointment`]),
+//! catalogue (decision 0096), in a project with a Management Plane: one
+//! without has one administrator (D-20261229-2152-16), and `add --recovery`
+//! admits a successor where that one is gone (D-20261229-2152-17). The
+//! admission is the owner's or the recovery key's signature over the entry
+//! and its rights, and the vault is encrypted to the new key as well where
+//! they are granted `full`. `set` appoints an administrator anew ([`appointment`]),
 //! and `confirm` signs a use of the recovery key ([`recovery`]).
 //! `remove` takes one out -- an owner removing another, or anyone
 //! themselves: the vault encrypted anew to those who stay where they held
@@ -713,9 +716,11 @@ impl Granting<'_> {
 ///
 /// # Errors
 ///
-/// An administrator who is none, holds no `full` or whose key has expired,
-/// nobody of that name or one admitted already, a key that is not one,
-/// grants the catalogue refuses, or a file that cannot be written.
+/// A second person in a project without a plane, which has one
+/// administrator (D-20261229-2152-16), an administrator who is none, holds
+/// no `full` or whose key has expired, nobody of that name or one admitted
+/// already, a key that is not one, grants the catalogue refuses, or a file
+/// that cannot be written.
 pub(crate) fn add(
     project: &Path,
     name: &str,
@@ -726,6 +731,16 @@ pub(crate) fn add(
 ) -> Result<(), Error> {
     let rights = granting.grants()?;
     let before = read(project)?;
+    // One administrator without a plane, counted before anybody is asked
+    // anything and anything written, the register's act included.
+    if let Some(second) =
+        atomos_config::project::administration::beyond_the_one(&before, Some(name))
+    {
+        anyhow::bail!(
+            "{second}; nothing was changed -- name one administrator, or set up a plane: the \
+             project's `plane`"
+        );
+    }
     let original = crate::reading::hand_written(project)?;
     let (entry, mail, source) = admittee(
         project,
@@ -1181,7 +1196,7 @@ pub(crate) fn remove(
     else {
         anyhow::bail!("{display} lists nobody called {name:?}");
     };
-    let rotations = before_leaving(project, (name, &read_before), (rotate_recovery, writing))?;
+    before_leaving(project, (name, &read_before), (rotate_recovery, writing))?;
     let held_the_vault = read_before
         .administrators
         .iter()
@@ -1202,6 +1217,7 @@ pub(crate) fn remove(
         crate::register::listing(&mut vault::Guard::taken(project)?, &own, &removal, output)?;
     if own.public()? == leaving.key {
         themselves_alone(&entries, name, read_before.recovery.as_ref())?;
+        let rotations = once_removed(project, (name, false), (&entries, &read_before), None)?;
         removed_by_themselves(
             project,
             (name, leaving),
@@ -1225,6 +1241,12 @@ pub(crate) fn remove(
         "{name} admitted you, and an administrator admitted otherwise removes them: your \
          admission would be nobody's"
     );
+    let rotations = once_removed(
+        project,
+        (name, founder),
+        (&entries, &read_before),
+        Some((remover.name.as_str(), &own)),
+    )?;
     if rotate_recovery {
         recovery::rotated_with(project, (&own, &rotations), writing, (asking, output))?;
         // The recovery key named anew is an act of the register's: the
@@ -1280,13 +1302,39 @@ pub(crate) fn remove(
     Ok(())
 }
 
+/// How each key the project `project` derives is made anew, for what `name`
+/// could read: read of its file as their removal leaves it -- the entries
+/// they admitted, `founder` or not, admitted again and what they signed of
+/// the recovery key signed again by `by`, the remover, or nothing of it
+/// where they leave by themselves. The file before may admit two persons
+/// without a plane, a successor beside the one gone, which no machine reads
+/// (D-20261229-2152-16, -17); the file after has one.
+///
+/// # Errors
+///
+/// As [`readmitted`]'s and [`recovery::vouched_again`]'s, or a file that
+/// does not read.
+fn once_removed(
+    project: &Path,
+    (name, founder): (&str, bool),
+    (entries, read_before): (&[Listing], &atomos_config::project::Project),
+    by: Option<(&str, &PrivateKey)>,
+) -> Result<Rotations, Error> {
+    let original = crate::reading::hand_written(project)?;
+    let after = if let Some(by) = by {
+        let source = readmitted(&original, (name, founder), entries, by)?;
+        recovery::vouched_again(source, (project, read_before), name, by)?
+    } else {
+        change::changed(&original, &[Change::Removed { name }])?
+    };
+    Ok(crate::derived::rotations_after(project, after))
+}
+
 /// What `atomos admin remove` of `name` from the project `project`, read
 /// as `read_before`, checks of the recovery key before anything is asked:
 /// where its words and its sheet go said only of one `rotate_recovery`
 /// makes anew, and that one refused where it cannot be made; and who
 /// vouched for it, who may hold its paper, leaving only with it replaced.
-/// How each key the project derives is made anew, read for what they could
-/// read.
 ///
 /// # Errors
 ///
@@ -1296,7 +1344,7 @@ fn before_leaving(
     project: &Path,
     (name, read_before): (&str, &atomos_config::project::Project),
     (rotate_recovery, writing): (bool, recovery::Writing<'_>),
-) -> Result<Rotations, Error> {
+) -> Result<(), Error> {
     let given = [
         ("--recovery-key-file", writing.0),
         ("--blank-sheet-output", writing.1),
@@ -1320,7 +1368,7 @@ fn before_leaving(
     if rotate_recovery {
         recovery::replaceable(project, writing)?;
     }
-    Ok(crate::derived::rotations(project))
+    Ok(())
 }
 
 /// Whether `name` signed anything of the recovery key `recovery`: vouched

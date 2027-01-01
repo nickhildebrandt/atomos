@@ -100,9 +100,11 @@ depends on needs no mirror, Q-337), a backup where it keeps data
 (`data-without-backup`), a second owner where the project is large,
 250 people or machines or more (`sole-owner-at-organisation-scale`; for a
 household, a handful of people or an enterprise short of large, one owner
-is appropriate and nothing is said), no more owners than four at any
-scale (`too-many-owners`; where every administrator of three or more
-holds `full`, a hint, `every-administrator-an-owner`), the Management
+is appropriate and nothing is said; without a plane, which has one
+administrator, the finding names the plane as the way to a second), no
+more owners than four at any scale in a project with a plane
+(`too-many-owners`; where every administrator of three or more holds
+`full`, a hint, `every-administrator-an-owner`), the Management
 Plane off the perimeter where a machine of the project stands off it
 (`plane-on-the-perimeter`), a test of its behaviour for each application
 of the project's own where the machine's risk is elevated (`medium`) or

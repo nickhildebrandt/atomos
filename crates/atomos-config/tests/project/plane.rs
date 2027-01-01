@@ -4,8 +4,9 @@
 //! traced to the decision it holds -- Q-511 (the plane, indivisible, one
 //! per managed project, written), Q-621 (the boundary's list),
 //! D-20261229-2348-3 (a network served is no reason: a router alone, or
-//! with the machines it serves, has no plane), D-20261227-1526-31
-//! (administrators, however many, are no reason), Q-622 with
+//! with the machines it serves, has no plane), D-20261229-2152-16
+//! (administrators are no reason: a second is refused without a plane,
+//! never a trigger for one), Q-622 with
 //! D-20261223-0828 (a desktop session first, then the perimeter, by facts)
 //! and the coordinator's ruling of 2026-12-29 on Q-622 (the plane on one
 //! named member of a router pair, never moved by itself: D-20261226-1644,
@@ -231,11 +232,11 @@ fn a_plane_written_makes_a_project_managed_with_no_other_reason() {
 /// Verifies: REQ-PLANE-10. Technique: partition. Oracle: specification.
 #[test]
 fn administrators_however_many_never_make_a_project_managed() {
-    // D-20261227-1526-31: who is an administrator follows groups, from
-    // Identity or without it from the project's file -- several either
-    // way, so their number is no reason for a plane. Partition: none, one
-    // admitted owner, two admitted owners, and two of whom one asked and
-    // is not admitted.
+    // D-20261229-2152-16: a project without a plane has one administrator,
+    // and a second is refused where every machine is assembled
+    // (`administration::beyond_the_one`), never made a reason for a plane:
+    // the kind reads no count. Partition: none, one admitted owner, two
+    // admitted owners, and two of whom one asked and is not admitted.
     let none = project_text(&[], None);
     let one = crate::common::administrators::admitted(&none);
     let two = format!("{none}{}", admitting_two());

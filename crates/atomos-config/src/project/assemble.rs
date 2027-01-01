@@ -1243,6 +1243,25 @@ pub fn assemble_every<'p>(
     assemble_without(project, project_path, read, &[])
 }
 
+/// The choices of `read` settled, every one missing said at once (Q-518,
+/// decision 0100) -- a managed project's missing plane among them, whose
+/// remedy is said first -- and then the one administrator of a project
+/// without a plane (D-20261229-2152-16).
+///
+/// # Errors
+///
+/// As [`crate::choices::settle`], or a second person in force without a
+/// plane.
+fn choices_settled(
+    project: &Project,
+    project_path: &str,
+    read: &[(&Entry, String, ImageFile)],
+) -> Result<crate::choices::Settled, Error> {
+    let settled = crate::choices::settle(project, project_path, read)?;
+    super::administration::one_without_a_plane(project, project_path)?;
+    Ok(settled)
+}
+
 /// A machine whose file is refused, as an assembly of the others has it:
 /// its entry, its file as it is said, and what its file tells the others,
 /// where that reads ([`super::told::facing`]).
@@ -1288,8 +1307,8 @@ pub(super) fn assemble_without<'p>(
         .collect();
     every_variable_used(project, project_path, &read, &used)?;
     // Every choice written where it applies, every one missing said at once
-    // (Q-518, decision 0100).
-    let settled = crate::choices::settle(project, project_path, &read)?;
+    // (Q-518, decision 0100), then one administrator without a plane.
+    let settled = choices_settled(project, project_path, &read)?;
     // What only every machine says -- who provides a network, who ends its
     // tunnel -- is asked where every machine of the project is read, or
     // refused and tells what it provides.

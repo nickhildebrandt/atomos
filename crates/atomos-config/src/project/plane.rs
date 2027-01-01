@@ -16,10 +16,11 @@
 //! a kind of machine (Q-344, Q-623, D-20261223-0828). A cluster, the
 //! boundary's last reason (Q-621), is not one of them yet, though a site's
 //! `cluster` writes one: the gap roadmap M9.56 names. How many
-//! administrators the project has is none: who is one follows its groups,
-//! from Identity where the plane runs it and from the project's file
-//! without it, several either way (D-20261227-1526-31), so a team of
-//! administrators needs no plane for being one.
+//! administrators the project has is none: a project without a plane has
+//! one administrator (D-20261225-0852, D-20261229-2152-16), whose second
+//! is refused rather than made a reason for a plane
+//! ([`super::administration::beyond_the_one`]); several are a plane's,
+//! whose atomos Identity admits them.
 //!
 //! **A managed project has exactly one plane, written** (Q-511: "chosen
 //! explicitly in the YAML"; Q-394: never placed by atomos): the project's

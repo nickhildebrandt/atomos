@@ -11,6 +11,7 @@ use std::thread::JoinHandle;
 use super::vaulted::{PASSPHRASE, atomos_typed};
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
+use crate::common::founding::plane_written;
 
 /// The account name decision 0096's diagnostics right was once served by,
 /// before 2026-12-23: the name an administrator's key is offered for to
@@ -34,6 +35,9 @@ pub(crate) fn admitted_to_diagnose(at: &Path) -> PathBuf {
     // Admitted, the machine's versions come by stick alone, as it
     // acknowledges.
     acknowledging(at, "bounded.atomos.yaml", BY_STICK);
+    // Two administrators: the project writes its plane, on its one machine,
+    // as one without has one (D-20261229-2152-16).
+    plane_written(at, "bounded");
     let dora = admitted_holding_diagnostics(at, "dora", "bounded");
     let listed = std::fs::read_to_string(&project).expect("the project");
     assert!(

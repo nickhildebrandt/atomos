@@ -403,7 +403,9 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 > as below. *Changed 2026-12-28* (adminidentity; D-20261227-1526-31,
 > D-20261228-0305-4): without a plane, as many administrators as its
 > owners admit, each in force once signed; the writer reads the image's
-> list all the same.
+> list all the same. *Changed 2026-12-30* (planelessone;
+> D-20261229-2152-16): the change of 2026-12-28 is taken back: without a
+> plane a project has one administrator again, and a second is refused.
 
 > **Amended 2026-12-25** (D-20261224-0545-5, the owner's "look for old
 > technology and for speed to gain", 2026-12-24; block `updatewire`): **a

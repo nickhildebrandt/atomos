@@ -768,8 +768,18 @@ pub(crate) struct Machine {
 /// The file does not read, a variable cannot be filled, or a `${name}` in
 /// it is refused.
 pub(crate) fn resolution(project: &Path) -> Result<Arc<Resolution>, Error> {
+    resolution_of(project, hand_written(project)?)
+}
+
+/// [`resolution`], of the project's file as `source` says it rather than as
+/// it is written: what a command reads of the file it is about to write,
+/// its machines' files as they are.
+///
+/// # Errors
+///
+/// As [`resolution`]'s.
+pub(crate) fn resolution_of(project: &Path, source: String) -> Result<Arc<Resolution>, Error> {
     let display = project.display().to_string();
-    let source = hand_written(project)?;
     let (mut read, variables) = project_read(project, &display, &source)?;
     // The generation of each secret its workloads project, as the vault
     // beside it says it in the clear (roadmap M5.37). A vault that does

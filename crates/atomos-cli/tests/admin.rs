@@ -17,6 +17,8 @@ mod common;
 mod editing;
 #[path = "admin/machine_vault.rs"]
 mod machine_vault;
+#[path = "admin/one_administrator.rs"]
+mod one_administrator;
 #[path = "admin/reference.rs"]
 mod reference;
 #[path = "admin/seeded.rs"]
@@ -38,42 +40,6 @@ use common::{PHRASE, Workspace, commanded, opened, run, run_as, says_whole, stor
 /// Today, as the administrators' days are counted.
 fn today() -> Day {
     Day::today()
-}
-
-/// The project's plane written on its one machine, the one `atomos init`
-/// made in `at`: a managed project, whose plane -- atomos Identity with it
-/// -- runs nowhere while the test does, as when Identity is down (Q-353):
-/// what an administrator and the recovery key do from their own computer
-/// needs none of it. The machine the plane runs on never sleeps, so the
-/// `sleep` line `atomos init` wrote goes.
-fn plane_on_its_machine(at: &Path) {
-    let file = std::fs::read_dir(at)
-        .expect("the project's directory")
-        .map(|entry| entry.expect("an entry").path())
-        .find(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.ends_with(".atomos.yaml"))
-        })
-        .expect("the machine's file");
-    let name = file
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_suffix(".atomos.yaml"))
-        .expect("a machine's name")
-        .to_owned();
-    let machine = std::fs::read_to_string(&file).expect("the machine");
-    assert!(machine.contains("\nsleep: allowed\n"), "{machine}");
-    std::fs::write(&file, machine.replace("\nsleep: allowed\n", "\n")).expect("written");
-    // Before the administrators, which a test may add an entry to by hand.
-    let project = at.join("atomos.project.yaml");
-    let text = std::fs::read_to_string(&project).expect("the project");
-    let plane = format!("plane: {name}\n");
-    let text = match text.find("\nadministrators:\n") {
-        Some(at) => format!("{}\n{plane}{}", &text[..at], &text[at + 1..]),
-        None => format!("{text}{plane}"),
-    };
-    std::fs::write(&project, text).expect("written");
 }
 
 /// `text`, each line indented by `spaces`.
@@ -1179,7 +1145,7 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
     assert!(ok, "{said}");
     let words = printed_words(&said);
     let key = key_of(&at, &words);
-    plane_on_its_machine(&at);
+    common::founding::plane_on_its_machine(&at);
     let (ok, said) = stored(&at, &["vault", "set", "isp"], (PHRASE, "hunter2"));
     assert!(ok, "{said}");
     // Ada's key is lost; bert asks.
@@ -1423,7 +1389,7 @@ fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them
     );
     assert!(ok, "{said}");
     let words = printed_words(&said);
-    plane_on_its_machine(&at);
+    common::founding::plane_on_its_machine(&at);
     let [dora, bert] = ["dora", "bert"].map(|name| at.join(format!("{name}/id_atomos")));
     for (name, held) in [("dora", &dora), ("bert", &bert)] {
         common::asks(&at, held, name, PHRASE);

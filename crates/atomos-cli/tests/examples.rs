@@ -235,8 +235,9 @@ struct Making {
 const SECRET: &str = "the provider's password";
 
 /// Every example that makes or changes the project ([`Runs::InOrder`]), in
-/// the order a person runs them: a project made; an administrator admitted,
-/// given every right and removed; another person asking to be admitted;
+/// the order a person runs them: a project made; another person asking to
+/// be admitted -- whom nobody admits, as the reader's project writes no
+/// plane and has one administrator (D-20261229-2152-16);
 /// the reader's key rotated and the one before it retired, and the recovery
 /// key made anew; a secret put in, shown, listed, renamed and deleted, and
 /// one generated; the vault verified; a machine's host key recorded and
@@ -246,22 +247,6 @@ const STORY: &[Making] = &[
         line: "atomos init --mail you@example.org --people 1 --organisation \"Example Workshop\" --title \"My first atomos image\"",
         by: By::Founder,
         typed: &[PASSPHRASE, PASSPHRASE],
-    },
-    Making {
-        line: "atomos admin add bert --right diagnostics --mail bert@example.org --key \
-               \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk\"",
-        by: By::Reader,
-        typed: &[PASSPHRASE],
-    },
-    Making {
-        line: "atomos admin set bert --right full",
-        by: By::Reader,
-        typed: &[PASSPHRASE],
-    },
-    Making {
-        line: "atomos admin remove bert",
-        by: By::Reader,
-        typed: &[PASSPHRASE],
     },
     Making {
         line: "atomos admin init anna --mail anna@example.org",

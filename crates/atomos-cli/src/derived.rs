@@ -91,7 +91,20 @@ pub(crate) enum Rotations {
 /// keys its machines derive, as `atomos key rotate` finds them -- never told
 /// from an entry's name.
 pub(crate) fn rotations(project: &Path) -> Rotations {
-    let read = crate::reading::resolution(project).and_then(|read| {
+    rotations_read(crate::reading::resolution(project))
+}
+
+/// [`rotations`], of the project's file as `source` says it: the file a
+/// command is about to write. A successor removing the one gone reads them
+/// so -- the file before, of two persons without a plane, is one no
+/// machine reads (D-20261229-2152-16), the file after, of one, is.
+pub(crate) fn rotations_after(project: &Path, source: String) -> Rotations {
+    rotations_read(crate::reading::resolution_of(project, source))
+}
+
+/// The [`Rotations`] of a project read as `read`, or why it did not read.
+fn rotations_read(read: Result<std::sync::Arc<crate::reading::Resolution>, Error>) -> Rotations {
+    let read = read.and_then(|read| {
         Ok(read
             .machines()?
             .iter()

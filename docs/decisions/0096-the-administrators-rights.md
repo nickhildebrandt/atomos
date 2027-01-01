@@ -13,7 +13,8 @@ amended says);
 Q-491 (2026-12-16: a project lives in atomos's own project store, not in
 Git; this record's sentence on mail addresses in a Git history pointed
 there, and to the admission register, on 2026-12-31 by the block of
-decision 0445)
+decision 0445); 2026-12-30, D-20261229-2152-16 (a project without a
+Management Plane has one administrator)
 
 > **Amended 2026-12-23** (the owner, 2026-12-23 05:55 and 07:45,
 > D-20261223-0745): the diagnostics principal and its program removed. A
@@ -91,6 +92,14 @@ decision 0445)
 > `full`, the alarm and the record of every critical act, and
 > notification -- and the Consequence "the brake's co-signing reads them"
 > are superseded by this note.
+
+> **Amended 2026-12-30** (planelessone; the owner, 2026-12-29 21:52,
+> D-20261229-2152-16): "a second administrator is added without the
+> recovery key" holds in a project with a Management Plane. A project
+> without one has one administrator again (D-20261225-0852): `atomos admin
+> add` refuses a second person before anything is written, and `atomos
+> validate` refuses a file that admits one. The rights, the catalogue and
+> the administrator's own second key are unchanged.
 
 ## Context
 
@@ -249,6 +258,10 @@ Where each enforcement point reads the list is drawn in the manual's
   proposal that takes effect only once an administrator who holds `full`
   has signed it, so Identity alone still grants nothing and the signed list
   stays the one every enforcement point reads (roadmap M18.26, M18.57).
+  *Changed 2026-12-30* (planelessone; the owner, D-20261229-2152-16):
+  several administrators are a plane's, from Identity's groups; a project
+  without a plane has one, from its file, and `atomos validate` refuses a
+  second there.
 - **Per-scope vault compartments now.** Deferred: no scoped right needs a
   secret yet. The first that does -- `enrol`'s enrolment secret, the CA's key
   -- brings a recipient group per distinct scope, each its own data key

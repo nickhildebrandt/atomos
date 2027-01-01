@@ -103,6 +103,12 @@ const RECOVERED: &str = "it needs an administrator the project's recovery key ad
 /// off its TPM, or is a foreign device's key.
 const IDENTITY: &str = "it needs a machine's public identity, read off its TPM, or a WireGuard key";
 
+/// Why an example that admits a second administrator, or acts on one, is
+/// not run: the reader's project writes no plane, and a project without
+/// one has one administrator (D-20261229-2152-16).
+const SECOND: &str =
+    "it needs a second administrator, whom only a project with a Management Plane admits";
+
 /// Why an example that decides an admitted machine's standing is not run.
 const ADMITTED: &str = "it needs a machine the project's admission register admits";
 /// Why an example that reads the project ledger is not run: a reader's
@@ -150,7 +156,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             line: "atomos admin add bert --right diagnostics --mail bert@example.org --key \
                    \"ssh-ed25519 \
                    AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk\"",
-            runs: Runs::InOrder,
+            runs: Runs::Elsewhere(SECOND),
         }],
     ),
     (
@@ -183,7 +189,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         &[Example {
             does: "Take bert off the project's administrators.",
             line: "atomos admin remove bert",
-            runs: Runs::InOrder,
+            runs: Runs::Elsewhere(SECOND),
         }],
     ),
     (
@@ -191,7 +197,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         &[Example {
             does: "Give bert every right.",
             line: "atomos admin set bert --right full",
-            runs: Runs::InOrder,
+            runs: Runs::Elsewhere(SECOND),
         }],
     ),
     (

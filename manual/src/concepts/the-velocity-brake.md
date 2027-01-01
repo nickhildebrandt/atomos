@@ -209,8 +209,10 @@ owners raises `sole-owner-at-organisation-scale`, critical: nobody else
 notices what the one owner does, and nobody else can act when that owner
 is away or their key is lost. The project's file acknowledges it once,
 with a reason and the digest of the facts it answers, or a second owner
-ends it. The administrators counted are the owners, who hold `full`, once
-each as persons; more than four of them raise `too-many-owners` instead
+ends it -- a plane's, as a project without one has one administrator
+(D-20261229-2152-16). The administrators counted are the owners, who
+hold `full`, once each as persons; more than four of them raise
+`too-many-owners` instead
 ([how many owners](administrators-and-rights.md#how-many-owners)).
 
 ## What it cannot do

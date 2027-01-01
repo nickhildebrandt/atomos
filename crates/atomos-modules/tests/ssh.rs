@@ -2535,7 +2535,8 @@ fn administered() -> atomos_config::schema::Config {
 /// project of two machines, gw and nas at hamburg, whose owner is
 /// `tester` and which admits `others` beside them, each by name with the
 /// one right they hold: read and assembled as `atomos validate` reads a
-/// machine, each admission signed (decision 0096).
+/// machine, each admission signed (decision 0096). Its plane runs on nas,
+/// as a project without one has one administrator (D-20261229-2152-16).
 fn holding(
     site: &str,
     others: &[(&str, atomos_vault::administrator::rights::Grant)],
@@ -2545,7 +2546,7 @@ fn holding(
             "{PROJECT}sites:\n  - name: berlin\n    timezone: Europe/Berlin\n  - name: \
              hamburg\n    timezone: Europe/Berlin\nname: office\nmachines:\n  - name: gw\n    \
              instances: one\n    site: {site}\n  - name: nas\n    instances: one\n    site: \
-             hamburg\n"
+             hamburg\nplane: nas\n"
         ),
         others,
     );
