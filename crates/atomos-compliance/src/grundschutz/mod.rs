@@ -418,7 +418,7 @@ pub const fn each_once(rows: &[crate::Row]) -> bool {
         while second < rows.len() {
             if let (crate::Requirement::Grundschutz(one), crate::Requirement::Grundschutz(other)) =
                 (rows[first].requirement, rows[second].requirement)
-                && same(one.uuid, other.uuid)
+                && atomos_namespace::same(one.uuid.as_bytes(), other.uuid.as_bytes())
             {
                 return false;
             }
@@ -427,16 +427,6 @@ pub const fn each_once(rows: &[crate::Row]) -> bool {
         first += 1;
     }
     true
-}
-
-/// Whether `one` and `other` are the same text: `==` in a constant.
-const fn same(one: &str, other: &str) -> bool {
-    let (one, other) = (one.as_bytes(), other.as_bytes());
-    let mut index = 0;
-    while index < one.len() && index < other.len() && one[index] == other[index] {
-        index += 1;
-    }
-    index == one.len() && index == other.len()
 }
 
 /// The pin of `pinned`, as `src/grundschutz/pin.rs` holds it: the commit,

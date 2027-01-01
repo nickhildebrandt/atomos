@@ -19,6 +19,9 @@ kind = "own"
 # 0074).
 atomos-cryptography = { workspace = true }
 atomos-hexadecimal = { workspace = true }
+# Two requirements' UUIDs compared where a constant asks it, by the one
+# comparison of byte strings in a constant (`same`): a leaf on nothing.
+atomos-namespace = { workspace = true }
 # The catalogue's OSCAL document, read to pin a release of it.
 atomos-oscal = { workspace = true }
 thiserror = { workspace = true }

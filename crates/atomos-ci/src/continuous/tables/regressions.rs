@@ -11,6 +11,8 @@
 //! once the test it names is there: its file is, and defines the function
 //! as a test ([`defines`]).
 
+use atomos_conformance::lists::subjects::is_identifier;
+
 use super::{Misread, line, rows};
 use crate::continuous::tables::crashes::is_input;
 
@@ -49,16 +51,6 @@ impl Regression {
 
 /// The columns of a row, as the table's header declares them.
 const REGRESSIONS_FORM: atomos_tsv::Form<3> = atomos_tsv::Form::new(["input", "test", "why"]);
-
-/// Whether `name` is a Rust identifier of ASCII.
-fn is_identifier(name: &str) -> bool {
-    name.bytes()
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-}
 
 /// Whether `file` is a Rust file of the repository, named from its root.
 fn is_source(file: &str) -> bool {

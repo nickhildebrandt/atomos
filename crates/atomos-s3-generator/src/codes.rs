@@ -28,7 +28,7 @@ use serde::Deserialize;
 
 use crate::Error;
 use crate::documentation::{inner, outer, plain_block};
-use crate::naming::{ident, is_identifier};
+use crate::naming::{ident, is_type_name};
 
 /// The groups of the table whose codes are generated, in the order a code
 /// in two of them is taken.
@@ -86,7 +86,7 @@ pub(crate) fn kept(documented: &[Documented]) -> BTreeMap<&str, (&str, u16)> {
     let mut kept = BTreeMap::new();
     for group in GROUPS {
         for code in documented.iter().filter(|code| code.group == group) {
-            if let (true, Some(status)) = (is_identifier(&code.code), code.http_status_code) {
+            if let (true, Some(status)) = (is_type_name(&code.code), code.http_status_code) {
                 kept.entry(code.code.as_str())
                     .or_insert((code.description.as_str(), status));
             }
