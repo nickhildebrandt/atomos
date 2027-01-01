@@ -277,9 +277,10 @@ const DNS_JOINED: Row = Row {
     debt: Some(Debt {
         question: "the owner's answer of 2026-12-22 to item 11.8 (archreview-r18 \
                    R18-13): a resolver handed by DHCP or PPPoE asked by DNR, then \
-                   DDR, then plain with a finding",
+                   DDR, then plain with a finding; granted: Q-743, the carrier \
+                   48-foreignnames",
         row: "M3.196",
-        until: "2027-01-31",
+        until: "2027-03-22",
     }),
 };
 
