@@ -18,7 +18,10 @@
 # `systemd-tmpfiles --create` over lines that set a mode, a user or a group
 # without the `:` that leaves a place already there as it is, or a shell's
 # command by its words -- held to the module's golden copies: each such line and
-# directive there has its row, each row its repair there. A row is paid by
+# directive there has its row, each row its repair there. What the line
+# holds already has none (ci/repairs-settled.tsv, generated): a file a
+# typed debt of ci/repair-debts.tsv covers, and a state directory the
+# state model keeps nowhere, made again at every start with nothing kept. A row is paid by
 # setting the state where it arises -- the row is taken out then -- by its
 # owner, the work that carries it, by its last day, under its roadmap row.
 # The list only shrinks. Each row's last day and roadmap row (until:,
@@ -34,11 +37,7 @@ backup:/usr/lib/atomos/release-a-restore	zfs destroy -r	owner: 03-backupacts	unt
 crates/atomos-pools/src/acted/import.rs	imported	sites: 1	owner: 04-poolsinsetup	until: 2027-01-31	row: M4.236	A-3: the root dataset's properties set again at every import of the pool; paid by each property set once, as the pool is created
 crates/atomos-pools/src/acted/upkeep.rs	reserved	sites: 1	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-7: each dataset's reservation set again at every upkeep of the pool; paid by each reservation set once, as its dataset is made
 crates/atomos-pools/src/acted/upkeep.rs	shared	sites: 1	owner: 05-datasetsonce	until: 2027-02-15	row: M4.236	A-4: each received machine's quota set again at every start of the backup's delegations, a repair by itself against the owner's D-20261223-0423-2; the gap stands on D-20261231-1857-3, its end carried by 05-datasetsonce; paid by each quota set once, as its dataset is made
-kiosk:/etc/systemd/system/atomos-kiosk-program.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes the program's state directory again and gives it the unit's user at every start; paid by the place made once, by what makes its dataset
 networks:/etc/systemd/system/atomos-kea@*.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes Kea's state directory again and gives it its user at every start; paid by the place made once, by what makes its dataset
-networks:/etc/systemd/system/atomos-lease-names.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes the lease names' state directory again and gives it its user at every start; paid by the place made once, by what makes its dataset
 services:/etc/systemd/system/*.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes each service's state directory again and gives it the service's user at every start; paid by the place made once, by what makes its dataset
-storage:/etc/tmpfiles.d/atomos-homes.conf	d	owner: 04-homefolder	until: 2027-02-15	row: M6.39	A-1: a dataset's top that is a person's home given to its person and 0700 again at every start, once the local filesystems are mounted; paid by the home made once in a dataset of root's, by PID 1 as the person, no rule at every start
-storage:/etc/tmpfiles.d/atomos-state.conf	d	owner: 05-datasetsonce	until: 2027-02-15	row: M19.66	A-2: each service's state place made again and given its owner and mode at every start; paid by each place a dataset made with its owner and mode once (atomos_config::repairs::RepairDebt::StatePlacesOwned's day and row)
 telemetry:/etc/systemd/system/atomos-node-journal.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes the journal shipper's state directory again and gives it its user at every start; paid by the place made once, by what makes its dataset
 threats:/etc/systemd/system/atomos-feeds.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes the threat feeds' state directory again and gives it its user at every start; paid by the place made once, by what makes its dataset

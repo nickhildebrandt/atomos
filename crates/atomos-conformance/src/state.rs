@@ -53,10 +53,11 @@
 //! - each function that makes a debt has its row in [`LIST`] with their
 //!   number (`sites:`), and each row its debts;
 //! - each repair at every start a module writes as text -- a tmpfiles.d(5)
-//!   line on a persistent place, a unit's `StateDirectory=`, a unit that
-//!   runs `systemd-tmpfiles --create` as it starts over a configuration
-//!   that sets a mode, a user or a group without the `:` that keeps a place
-//!   there as it is -- has its row
+//!   line on a persistent place in a file no member of the typed register
+//!   of debts covers, a unit's `StateDirectory=` of a place the state model
+//!   keeps, a unit that runs `systemd-tmpfiles --create` as it starts over
+//!   a configuration that sets a mode, a user or a group without the `:`
+//!   that keeps a place there as it is -- has its row
 //!   in [`LIST`], keyed by the module and the file (`<module>:<file>`, a `*`
 //!   for a part of its name, a unit's instance or a person's service), as
 //!   the module's golden copies hold what it writes; and each such row,
@@ -120,6 +121,15 @@ pub const CHANGES: &[&str] = &[
 
 /// The list of the repairs that ship today.
 pub const LIST: &str = "ci/repairs.tsv";
+
+/// What the line holds already of a repair a module writes as text, which
+/// [`LIST`] states no row of: the files a member of the typed register of
+/// debts covers (`atomos_config::repairs::RepairDebt`, whose debt
+/// `ci/repair-debts.tsv` holds) and the state directories the state model
+/// keeps nowhere (`atomos_config::state::REBUILT`), which systemd makes
+/// again at every start with nothing kept in them -- written by
+/// atomos-config's test from both, as this crate links neither.
+pub const SETTLED: &str = "ci/repairs-settled.tsv";
 
 /// The book whose table lists the owner's acts.
 const BOOK: &str = "CONTRIBUTING.md";
@@ -695,7 +705,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
         .file(LIST)
         .map_or_default(|bytes| rows(bytes, &mut findings));
     debts(&rows.calls, &lifts, &mut findings);
-    texts(tree, &rows.texts, &mut findings);
+    let settled = settled(tree, &mut findings);
+    texts(tree, &rows.texts, &settled, &mut findings);
     findings
 }
 
@@ -1206,6 +1217,45 @@ const STATE_DIRECTORY: &str = "StateDirectory=";
 /// ([`creates`]).
 const CREATES: &str = "systemd-tmpfiles --create";
 
+/// What [`SETTLED`] says the line holds already.
+#[derive(Debug, Default)]
+struct Settled {
+    /// The files a member of the typed register of debts covers, absolute.
+    files: BTreeSet<String>,
+    /// The state directories kept nowhere, as `StateDirectory=` names one.
+    rebuilt: BTreeSet<String>,
+}
+
+/// What [`SETTLED`] says: a row of a file, `debt: <member>` beside it, or
+/// of a directory, `rebuilt` beside it; a row of neither form, a finding.
+fn settled(tree: &Tree, findings: &mut Vec<Finding>) -> Settled {
+    let mut settled = Settled::default();
+    let Some(bytes) = tree.file(SETTLED) else {
+        return settled;
+    };
+    for (index, written) in String::from_utf8_lossy(bytes).lines().enumerate() {
+        if written.is_empty() || written.starts_with('#') {
+            continue;
+        }
+        match written.split_once('\t') {
+            Some((file, debt)) if file.starts_with('/') && debt.starts_with("debt: ") => {
+                settled.files.insert(file.to_owned());
+            }
+            Some((directory, "rebuilt")) if !directory.starts_with('/') => {
+                settled.rebuilt.insert(directory.to_owned());
+            }
+            _ => findings.push(found(
+                SETTLED,
+                (index + 1, 0),
+                "is neither a file a typed debt covers (`debt: <member>`) nor a directory kept \
+                 nowhere (`rebuilt`): write the list again from atomos-config's test"
+                    .to_owned(),
+            )),
+        }
+    }
+    settled
+}
+
 /// A file a module writes, as its goldens hold it.
 #[derive(Debug, Clone)]
 struct Written {
@@ -1264,9 +1314,14 @@ fn take_in(
 
 /// The repairs at every start `text`, the file `file` a module writes,
 /// makes as text, each by what a row names it with: the type of a
-/// tmpfiles.d(5) line on a persistent place, a unit's [`STATE_DIRECTORY`].
-fn repairs(file: &str, text: &str) -> BTreeSet<String> {
+/// tmpfiles.d(5) line on a persistent place, a unit's [`STATE_DIRECTORY`]
+/// naming a place the state model keeps -- none that `settled` says the
+/// line holds already: a file of a typed debt's, a directory kept nowhere.
+fn repairs(file: &str, text: &str, settled: &Settled) -> BTreeSet<String> {
     let mut made = BTreeSet::new();
+    if settled.files.contains(file) {
+        return made;
+    }
     let tmpfiles = TMPFILES.iter().any(|directory| file.starts_with(directory));
     for line in text.lines() {
         if tmpfiles {
@@ -1277,7 +1332,15 @@ fn repairs(file: &str, text: &str) -> BTreeSet<String> {
             {
                 made.insert(kind.chars().take(1).collect());
             }
-        } else if file.contains("/systemd/") && line.starts_with(STATE_DIRECTORY) {
+        } else if file.contains("/systemd/")
+            && let Some(directories) = line.strip_prefix(STATE_DIRECTORY)
+            // `name:link` names its link as well; the place is the name's.
+            && directories.split_whitespace().any(|directory| {
+                !settled
+                    .rebuilt
+                    .contains(directory.split(':').next().unwrap_or(directory))
+            })
+        {
             made.insert(STATE_DIRECTORY.to_owned());
         }
     }
@@ -1342,8 +1405,8 @@ fn matches(pattern: &str, file: &str) -> bool {
 /// repair a file holds: for a repair the rule reads (a tmpfiles.d line's
 /// type, [`STATE_DIRECTORY`]), the one it makes; for a shell's command,
 /// its words in the file's text.
-fn holds(file: &str, text: &str, what: &str) -> bool {
-    let made = repairs(file, text);
+fn holds(file: &str, text: &str, what: &str, settled: &Settled) -> bool {
+    let made = repairs(file, text, settled);
     made.contains(what) || (made.is_empty() && what.contains(' ') && text.contains(what))
 }
 
@@ -1351,7 +1414,12 @@ fn holds(file: &str, text: &str, what: &str) -> bool {
 /// text, both ways: each a tmpfiles.d(5) line on a persistent place or a
 /// unit's [`STATE_DIRECTORY`] in a module's goldens has its row, and each
 /// row its repair in a file of its module's goldens.
-fn texts(tree: &Tree, rows: &BTreeMap<(String, String), usize>, findings: &mut Vec<Finding>) {
+fn texts(
+    tree: &Tree,
+    rows: &BTreeMap<(String, String), usize>,
+    settled: &Settled,
+    findings: &mut Vec<Finding>,
+) {
     let files = written(tree);
     let covered = |module: &str, file: &str, what: &str| {
         rows.keys().any(|(place, named)| {
@@ -1373,7 +1441,7 @@ fn texts(tree: &Tree, rows: &BTreeMap<(String, String), usize>, findings: &mut V
     for ((module, file), cases) in &files {
         let mut said = BTreeSet::new();
         for case in cases {
-            let mut made = repairs(file, &case.text);
+            let mut made = repairs(file, &case.text, settled);
             if file.contains("/systemd/")
                 && creates(&case.text, &|path| configured(&case.golden.0, path))
             {
@@ -1401,7 +1469,9 @@ fn texts(tree: &Tree, rows: &BTreeMap<(String, String), usize>, findings: &mut V
         let held = files.iter().any(|((of, file), cases)| {
             of == module
                 && matches(pattern, file)
-                && cases.iter().any(|case| holds(file, &case.text, what))
+                && cases
+                    .iter()
+                    .any(|case| holds(file, &case.text, what, settled))
         });
         if !held {
             findings.push(found(
@@ -1621,6 +1691,20 @@ const CREATED: &str = "== /etc/n/places.conf  file, 0644, 0:0\n# Its places.\n\
      == /etc/systemd/system/n.service  file, 0644, 0:0\n\
      ExecStart=-/usr/bin/systemd-tmpfiles --create --prefix=/home/n /etc/n/places.conf\n";
 
+/// Where the module `k`'s golden copy of a case lies.
+const GOLDEN_SETTLED: &str = "crates/atomos-modules/tests/golden/k/case.txt";
+
+/// What the module `k` writes in a case: a tmpfiles.d line on a persistent
+/// place in a file a typed debt covers, and a unit whose state directory,
+/// and its link, the state model keeps nowhere.
+const SETTLING: &str = "== /etc/tmpfiles.d/k.conf  file, 0644, 0:0\n\
+     d /var/lib/k 0700 k k -\n\
+     == /etc/systemd/system/k.service  file, 0644, 0:0\nStateDirectory=k k:l\n";
+
+/// What the line holds already of [`SETTLING`]'s repairs.
+const SETTLED_LIST: &str = "# kind: data\n# columns:\tplace\tsettled\n\
+     /etc/tmpfiles.d/k.conf\tdebt: K\nk\trebuilt\n";
+
 /// The test daemon's crate: the one program only a test's image carries.
 const TESTD: &str = "[package]\nname = \"atomos-testd\"\n\n[package.metadata.atomos]\n\
      role = \"service\"\n";
@@ -1642,7 +1726,7 @@ pub(crate) const RULE: Rule = Rule {
     // repairs against the debts, each both ways.
     class: Class::Positive,
     reach: Reach::Tree,
-    places: &[BOOK, owners::TABLE, LIST, "crates/", "fuzz/"],
+    places: &[BOOK, owners::TABLE, LIST, SETTLED, "crates/", "fuzz/"],
     set: Set::Lint,
     reads: Reads::Rust,
     check,
@@ -1851,6 +1935,22 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a row of a repair the line holds already",
+            files: &[
+                (BOOK, TABLE),
+                (owners::TABLE, OWNERS),
+                (GOLDEN_SETTLED, SETTLING),
+                (SETTLED, SETTLED_LIST),
+                (
+                    LIST,
+                    "# kind: exceptions\n# columns:\tplace\twhat\t[sites:]\t[owner:]\twhy\n\
+                  k:/etc/systemd/system/k.service\tStateDirectory=\towner: b\t\
+                  until: 2027-01-31\trow: M1.1\tagain\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a change of persistent state the owner table has no row of",
             files: &[
                 (BOOK, TABLE),
@@ -1875,6 +1975,8 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/t/src/lib.rs", BREAKER),
             (GOLDEN_CASE, GOLDEN),
             (GOLDEN_UNIT, CREATED),
+            (GOLDEN_SETTLED, SETTLING),
+            (SETTLED, SETTLED_LIST),
             (LIST, REPAIRS),
         ],
         links: &[],
@@ -1887,8 +1989,8 @@ mod tests {
 
     use super::{
         Act, BOOK, BREAKER, CODE, CREATED, GOLDEN, GOLDEN_CASE, GOLDEN_UNIT, Grant, LIST, OWNERS,
-        PROGRAM, REPAIRS, TABLE, TESTD, Tree, acts_against_the_table, check, holds, matches,
-        read_file, repairs, section, written,
+        PROGRAM, REPAIRS, SETTLED, Settled, TABLE, TESTD, Tree, acts_against_the_table, check,
+        holds, matches, read_file, repairs, section, settled, written,
     };
     use crate::owners;
 
@@ -2121,19 +2223,58 @@ mod tests {
     /// grammar and systemd.exec(5)'s `StateDirectory=`.
     #[test]
     fn a_repair_written_as_text_is_read_by_its_form() {
+        let none = Settled::default();
         let tmpfiles = "# a comment\nd /var/lib/m 0700 m m -\nz! /srv/m 0700 m m -\n\
                         d /run/m 0700 m m -\nL /tmp/m - - - - /x\n\n";
         assert_eq!(
-            repairs("/usr/lib/tmpfiles.d/m.conf", tmpfiles),
+            repairs("/usr/lib/tmpfiles.d/m.conf", tmpfiles, &none),
             std::collections::BTreeSet::from(["d", "z"].map(str::to_owned))
         );
-        assert!(repairs("/etc/m.conf", tmpfiles).is_empty());
+        assert!(repairs("/etc/m.conf", tmpfiles, &none).is_empty());
         let unit = "StateDirectory=m\n";
         assert_eq!(
-            repairs("/usr/lib/systemd/user/m.service.d/m.conf", unit),
+            repairs("/usr/lib/systemd/user/m.service.d/m.conf", unit, &none),
             std::collections::BTreeSet::from(["StateDirectory=".to_owned()])
         );
-        assert!(repairs("/etc/m/m.conf", unit).is_empty());
+        assert!(repairs("/etc/m/m.conf", unit, &none).is_empty());
+        // What the line holds already: a typed debt's file, and a state
+        // directory kept nowhere -- but beside one that is kept.
+        let mut findings = Vec::new();
+        let mut tree = Tree::new();
+        tree.insert(
+            SETTLED,
+            "# kind: data\n/usr/lib/tmpfiles.d/m.conf\tdebt: M\nm\trebuilt\nn\tkept\n\
+             /n\trebuilt\nm\tdebt: M\n",
+        );
+        let settled = settled(&tree, &mut findings);
+        let lines: Vec<(usize, &str)> = findings
+            .iter()
+            .map(|finding| (finding.line, finding.path.as_str()))
+            .collect();
+        assert_eq!(lines, [(4, SETTLED), (5, SETTLED), (6, SETTLED)]);
+        assert!(repairs("/usr/lib/tmpfiles.d/m.conf", tmpfiles, &settled).is_empty());
+        assert!(
+            repairs(
+                "/etc/systemd/system/m.service",
+                "StateDirectory=m:l\n",
+                &settled
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            repairs(
+                "/etc/systemd/system/m.service",
+                "StateDirectory=m n\n",
+                &settled
+            ),
+            std::collections::BTreeSet::from(["StateDirectory=".to_owned()])
+        );
+        assert!(!holds(
+            "/etc/systemd/system/m.service",
+            "StateDirectory=m\n",
+            "StateDirectory=",
+            &settled
+        ));
         assert!(matches(
             "/etc/systemd/system/m@*.service",
             "/etc/systemd/system/m@one.service"
@@ -2147,13 +2288,14 @@ mod tests {
         // A shell's command by its words, never a word alone, and never in
         // a file whose repairs the rule reads.
         let script = "#!/bin/sh\nzfs allow -u m create p\n";
-        assert!(holds("/usr/lib/atomos/m", script, "zfs allow"));
-        assert!(!holds("/usr/lib/atomos/m", script, "zfs"));
-        assert!(!holds("/usr/lib/atomos/m", script, "rm -rf"));
+        assert!(holds("/usr/lib/atomos/m", script, "zfs allow", &none));
+        assert!(!holds("/usr/lib/atomos/m", script, "zfs", &none));
+        assert!(!holds("/usr/lib/atomos/m", script, "rm -rf", &none));
         assert!(!holds(
             "/etc/tmpfiles.d/m.conf",
             "d /var/lib/m 0700 m m -\n",
-            "0700 m"
+            "0700 m",
+            &none
         ));
         // Two cases of one module, and a file of another module.
         let mut tree = Tree::new();

@@ -1429,7 +1429,11 @@ repairs at every start -- a tmpfiles.d line on a persistent place, a unit's
 starts over lines that set a mode, a user or a group without the `:` that
 leaves a place already there as it is, a shell's command -- has its row in
 `ci/repairs.tsv` too, keyed by the module and the file it writes, with its
-carrier and last day. The `lint` stage's rule C-STATE-1
+carrier and last day, but what the line holds already: a file a typed debt
+of `ci/repair-debts.tsv` covers, and a state directory the state model
+keeps nowhere, which systemd makes again at every start with nothing kept
+in it (`ci/repairs-settled.tsv`, written by atomos-config's test from
+both). The `lint` stage's rule C-STATE-1
 (`atomos-conformance`, class P) holds the classes, the declarations and the
 grants of a program's code outside its tests to each other, both ways,
 every owner row that names the rule to be one of its functions, the list's
