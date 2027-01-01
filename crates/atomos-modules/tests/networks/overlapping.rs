@@ -67,7 +67,8 @@ fn the_observer_of_overlaps_reads_the_kernel_s_addresses_and_reaches_nothing_els
         ("DynamicUser", "yes".to_owned()),
         ("RestrictAddressFamilies", "AF_UNIX AF_NETLINK".to_owned()),
         ("IPAddressDeny", "any".to_owned()),
-        ("MemoryMax", "32M".to_owned()),
+        ("MemoryHigh", "32M".to_owned()),
+        ("TasksMax", "4".to_owned()),
         ("WantedBy", "multi-user.target".to_owned()),
     ] {
         assert_eq!(said.get(key), Some(&value), "{key} in:\n{unit}");

@@ -336,6 +336,8 @@ SupplementaryGroups=atomos-feeds
 RuntimeDirectory=atomos-feeds-sets
 RuntimeDirectoryPreserve=yes
 ReadWritePaths=-/run/atomos-feeds
+# Its memory throttled above its need, and ended above its bound, a security property: it parses the lists the threat feeds' publishers serve, as the fetcher kept them (decision 0411 item 8).
+MemoryHigh=320M
 MemoryMax=512M
 TasksMax=4
 TimeoutStartSec=5min
@@ -399,6 +401,8 @@ StateDirectory=atomos-feeds
 RuntimeDirectory=atomos-feeds
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0770
+# Its memory throttled above its need, and ended above its bound, a security property: it parses the lists the threat feeds' publishers serve (decision 0411 item 8).
+MemoryHigh=80M
 MemoryMax=512M
 TasksMax=16
 RuntimeMaxSec=10min

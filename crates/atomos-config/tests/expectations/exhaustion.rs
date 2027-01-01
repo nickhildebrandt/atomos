@@ -1765,3 +1765,159 @@ fn disk_fill_reckons_journald_s_most_by_its_setting_and_reads_nothing_it_said() 
         );
     }
 }
+
+#[test]
+fn the_runaway_s_sibling_is_asked_only_once_it_holds_its_port_and_says_why_where_it_never_does() {
+    // The gateway's QEMU run of 2026-12-31: the sibling, asked from the
+    // moment `systemd-run` returned, was refused for ten seconds -- its
+    // program had no socket yet. Requirement: the claim asks it only once
+    // the kernel lists its port bound, and where it never is says what
+    // systemd says of the unit, not that it did not answer. Technique:
+    // equivalence partitioning over the kernel's table of UDP sockets --
+    // the sibling's port bound, another port bound, the sibling's port
+    // connected and not bound, an empty table -- with the table and
+    // `systemctl` stood in for. Oracle: proc(5)'s `/proc/net/udp`, local
+    // address and port in hexadecimal, `st` 07 a socket bound and not
+    // connected.
+    let script = attack_script("exhaustion:runaway_service");
+    let started = between(&script, "sibling_bound() {", "within 10 sibling_asked");
+    let header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   \
+                  uid  timeout inode ref pointer drops\n";
+    let socket = |address: &str, state: &str| {
+        format!(
+            "   7: {address} 00000000:0000 {state} 00000000:00000000 00:00000000 00000000     0 \
+             0 4242 2 0000000000000000 0\n"
+        )
+    };
+    for (table, holds) in [
+        (socket("0100007F:BBC7", "07"), true),
+        (socket("0100007F:BBC8", "07"), false),
+        (socket("0100007F:BBC7", "01"), false),
+        (String::new(), false),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        std::fs::write(at.join("udp"), format!("{header}{table}")).expect("the stand-in table");
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            "#!/bin/sh\nprintf 'ActiveState=activating\\nSubState=start\\n'\n",
+            0o755,
+        );
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "set -u; PATH='{at}':\"$PATH\"; fail() {{ echo \"$*\"; exit 1; }}; \
+                     within() {{ local n=$1; shift; for _ in $(seq \"$n\"); do \"$@\" && return \
+                     0; done; return 1; }}; {started}echo asked",
+                    at = at.display(),
+                    started =
+                        started.replace("/proc/net/udp", &at.join("udp").display().to_string()),
+                ),
+            ])
+            .output()
+            .expect("bash runs");
+        let printed = String::from_utf8_lossy(&ran.stdout);
+        if holds {
+            assert_eq!(printed, "asked\n", "{table}");
+        } else {
+            assert_eq!(
+                printed,
+                "the runaway's sibling did not bind 127.0.0.1:48071 in 30 seconds: \
+                 ActiveState=activating SubState=start \n",
+                "{table}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_runaway_s_sibling_is_heard_by_its_whole_answer_and_not_where_none_comes() {
+    // The second of the gateway's QEMU runs of the claim, 2026-12-31: the
+    // sibling bound and echoing, and every answer lost -- bash's `read`
+    // takes a socket a byte at a time, and the first byte's read took the
+    // whole datagram. Requirement: a request the sibling answers is heard,
+    // and one nobody answers is not. Technique: equivalence partitioning
+    // over the loopback's port -- an echo of the test's own, as `atomos-testd
+    // listen` answers, and a port nobody answers on. Oracle: udp(7), one
+    // datagram a read, its bytes past the read's length discarded.
+    let script = attack_script("exhaustion:runaway_service");
+    let asked = between(&script, "sibling_asked() {", "sibling_bound() {");
+    let echo = std::net::UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let echoing = echo.local_addr().expect("its address").port();
+    let answering = std::thread::spawn(move || {
+        let mut datagram = [0_u8; 2048];
+        if let Ok((length, sender)) = echo.recv_from(&mut datagram) {
+            echo.send_to(&datagram[..length], sender).expect("answered");
+        }
+    });
+    let (_held, silent) = atomos_testkit::listening::refusing_datagrams();
+    for (port, heard) in [(echoing, true), (silent.port(), false)] {
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "set -u; {}if sibling_asked; then echo heard; else echo unheard; fi",
+                    asked.replace(
+                        "/dev/udp/127.0.0.1/48071",
+                        &format!("/dev/udp/127.0.0.1/{port}")
+                    )
+                ),
+            ])
+            .output()
+            .expect("bash runs");
+        let printed = String::from_utf8_lossy(&ran.stdout);
+        assert_eq!(
+            printed,
+            if heard { "heard\n" } else { "unheard\n" },
+            "{port}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+    // Reached only once the echo was heard: its one answer given.
+    answering.join().expect("the echo ended");
+}
+
+#[test]
+fn the_runaway_s_claim_is_failed_by_its_sibling_s_misses_and_not_by_its_lifted_throttle() {
+    // The second review of 2026-12-31: under the breaker -- the runaway's
+    // own throttle lifted -- the claim failed whatever the sibling
+    // answered, so its oracle, the sibling's misses, was never shown to
+    // bite. Requirement: the claim's verdict after the asking rests on the
+    // sibling's answers: every one answered holds, a miss fails, whether
+    // the runaway has a throttle of its own or not. Technique: decision
+    // table over a throttle of its own and a miss. Oracle: the brief
+    // unitbounds' (a), "the sibling misses requests" its breaker.
+    let script = attack_script("exhaustion:runaway_service");
+    let verdict = between(&script, "ended=$(( $(counted", "; cleanup");
+    for (own, missed, holds) in [
+        ("true", "", true),
+        ("false", "", true),
+        ("true", " 7", false),
+        ("false", " 7", false),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        atomos_testkit::executable::write(at.join("systemctl"), "#!/bin/sh\nexit 0\n", 0o755);
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "set -u; PATH='{at}':\"$PATH\"; work=/nowhere; runaway=/nowhere; \
+                     fail() {{ echo \"failed: $*\"; exit 1; }}; noted() {{ echo \"noted: $*\"; }}; \
+                     counted() {{ echo 0; }}; own() {{ {own}; }}; missed='{missed}'; \
+                     pressure=none; {verdict}; echo held",
+                    at = at.display(),
+                ),
+            ])
+            .output()
+            .expect("bash runs");
+        let printed = String::from_utf8_lossy(&ran.stdout);
+        assert_eq!(
+            printed.ends_with("held\n"),
+            holds,
+            "own {own}, missed {missed:?}: {printed}{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+}

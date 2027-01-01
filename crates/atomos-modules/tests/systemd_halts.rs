@@ -11,7 +11,7 @@ mod common;
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modules::systemd::{self, AtShutdown, Halted, Ordering, Service};
-use atomos_program_manifest::ProgramManifest;
+use atomos_program_manifest::{Limits, ProgramManifest};
 
 use common::units::{BUILDER, plain, plain_service, unit_of};
 
@@ -47,7 +47,9 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     // And one that does not, neither.
     let mut plain = Rootfs::new();
     let quiet = Service::declared(
-        ProgramManifest::new("atomos-quiet", "Do nothing").running(&["/usr/bin/true"]),
+        ProgramManifest::new("atomos-quiet", "Do nothing")
+            .running(&["/usr/bin/true"])
+            .bounded(Limits::throttled(1 << 20, 4)),
     );
     systemd::install(&mut plain, BUILDER, &quiet)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

@@ -335,7 +335,7 @@ fn the_clipboard_history_is_a_unit_of_the_person_s_session_whose_memory_never_le
     assert_eq!(history.program.environment, told);
     // No swap, no compressed swap, no core: what it holds stays in
     // memory.
-    assert!(history.program.limits.unswapped);
+    assert!(history.program.holds_a_secret());
     // It draws nothing and reads none of the person's places.
     assert_eq!(history.program.devices, []);
     assert_eq!(history.program.persons_own, None);
@@ -641,14 +641,15 @@ mod scanning {
             "Restart=on-failure\n".to_owned(),
             "User=atomos-scand\nGroup=atomos-scand\n".to_owned(),
             "StateDirectory=atomos-scand\n".to_owned(),
-            // SC-5's 48 MiB and room above it; the service's own count
+            // Throttled above measurement 0328's peak and a quarter, and
+            // ended at SC-5's 48 MiB and room above it; the service's own count
             // of its threads, `serving::MOST_THREADS = 1 + 2 *
             // MOST_CONNECTIONS + INSTANCES_KEPT`: one that accepts, two
             // for each of its sixteen connections at most, and one that
             // stops a job for each of the 64 scanners a browse keeps at
             // most -- twice that, for the threads counted out whose
             // exit the kernel has not seen yet.
-            "MemoryMax=64M\nTasksMax=194\n".to_owned(),
+            "MemoryHigh=10M\nMemoryMax=64M\nTasksMax=194\n".to_owned(),
             format!("IPAddressDeny=any\nIPAddressAllow={allowed}\n"),
             "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n".to_owned(),
             "CapabilityBoundingSet=\n".to_owned(),

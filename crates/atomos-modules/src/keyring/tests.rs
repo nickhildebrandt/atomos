@@ -36,8 +36,8 @@ const UNITS: &str = "/etc/systemd/system";
 /// writing one of its own that would have to pass the configuration's
 /// own rules first.
 const POOLED: &str = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
-         encrypted: true\n    datasets:\n      - name: srv\n        \
-         path: /srv\n";
+     encrypted: true\n    datasets:\n      - name: srv\n        \
+     path: /srv\n";
 
 /// The ways a vault opens at boot, which the keyring's units are written
 /// for: every way (decision 0258).
@@ -257,9 +257,9 @@ fn ordered_and_granted(unit: &str, way: Unlock) {
             vec!["Before=sysinit.target shutdown.target"],
             vec![
                 "After=tpm2.target systemd-tpm2-setup-early.service \
-                     systemd-tpm2-setup.service systemd-pcrmachine.service \
-                     systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
-                     atomos-early-unlock.service",
+                 systemd-tpm2-setup.service systemd-pcrmachine.service \
+                 systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
+                 atomos-early-unlock.service",
             ],
         ),
         // Where it asks a person, after the console's keymap is
@@ -419,6 +419,42 @@ fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
     }
 }
 
+/// Verifies: REQ-VAULT-27. Technique: partition. Oracle: specification.
+///
+/// A header may ask a derivation up to the ceiling, and what every unit
+/// that needs a secret waits for never stands still at a bound
+/// (decision 0411 item 8 as the coordinator ruled on 2026-12-31,
+/// unitbounds' decision 2): for every way a vault opens at boot, the
+/// keyring's and the early unit's memory neither throttled nor ended,
+/// why said in the unit, and their tasks a thread for each lane of the
+/// costliest derivation a vault may ask for -- `Cost::CEILING`'s 64,
+/// written out -- beside the keyring's own five. Read as
+/// systemd.resource-control(5) has it: no `MemoryHigh=` nor
+/// `MemoryMax=` is no bound.
+#[test]
+fn the_keyring_is_never_throttled_and_has_a_task_for_each_lane_of_the_ceiling() {
+    assert_eq!(atomos_cryptography::password::Cost::CEILING.lanes(), 64);
+    for way in AT_BOOT {
+        let image = installed(way, true, Some("data"));
+        for name in [
+            "atomos-keyring.service",
+            atomos_config::schema::vault::EARLY_UNIT,
+        ] {
+            let unit = unit(&image, name);
+            assert!(set(&unit, "MemoryHigh").is_empty(), "{name}:\n{unit}");
+            assert!(set(&unit, "MemoryMax").is_empty(), "{name}:\n{unit}");
+            assert!(
+                unit.lines().any(|line| line.starts_with(
+                    "# Its memory neither throttled nor ended: what needs a secret of the \
+                     vault waits for it"
+                )),
+                "{name}:\n{unit}"
+            );
+            assert_eq!(set(&unit, "TasksMax"), ["TasksMax=69"], "{name}:\n{unit}");
+        }
+    }
+}
+
 /// Verifies: REQ-VAULT-367. Requirement: decision 0152 §7 as Q-499
 /// amends it, with decisions 0067 and 0078 -- on a machine an
 /// administrator signs versions for, the vault's gate that fails starts
@@ -566,8 +602,8 @@ fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_fo
         let after = match way {
             Unlock::Tpm => {
                 "After=tpm2.target systemd-tpm2-setup-early.service \
-                     systemd-tpm2-setup.service systemd-pcrmachine.service \
-                     systemd-pcrfs-root.service systemd-tmpfiles-setup.service atomos-early-unlock.service"
+                 systemd-tpm2-setup.service systemd-pcrmachine.service \
+                 systemd-pcrfs-root.service systemd-tmpfiles-setup.service atomos-early-unlock.service"
             }
             Unlock::Hypervisor => "After=dbus.service systemd-tmpfiles-setup.service",
             Unlock::Passphrase => {
@@ -995,7 +1031,7 @@ fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
             // the opening needs (`systemd::BEFORE_THE_POOLS`).
             Unlock::Tpm => (
                 "After=tpm2.target systemd-tpm2-setup-early.service \
-                     systemd-pcrmachine.service systemd-pcrfs-root.service",
+                 systemd-pcrmachine.service systemd-pcrfs-root.service",
                 "Before=sysinit.target atomos-early-key.service shutdown.target",
                 vec![],
             ),
@@ -1098,7 +1134,7 @@ fn the_barrier_before_the_pools_measures_its_phase_after_the_seal_s_opening() {
         let unit = unit(&image, atomos_config::schema::vault::BARRIER_UNIT);
         for wanted in [
             "ExecStart=/usr/bin/varlinkctl call /run/systemd/io.systemd.PCRExtend \
-                 io.systemd.PCRExtend.Extend {\\\"pcr\\\":11,\\\"text\\\":\\\"atomos-pools\\\"}",
+             io.systemd.PCRExtend.Extend {\\\"pcr\\\":11,\\\"text\\\":\\\"atomos-pools\\\"}",
             "Type=oneshot",
             "RemainAfterExit=yes",
             "Restart=no",
@@ -1130,10 +1166,10 @@ fn the_barrier_before_the_pools_measures_its_phase_after_the_seal_s_opening() {
         assert!(set(&unit, MACHINE_PIDS).is_empty(), "{unit}");
         let after = if way == Unlock::Tpm {
             "After=tpm2.target systemd-pcrextend.socket systemd-tpm2-setup-early.service \
-                 systemd-pcrmachine.service systemd-pcrfs-root.service atomos-early-unlock.service"
+             systemd-pcrmachine.service systemd-pcrfs-root.service atomos-early-unlock.service"
         } else {
             "After=tpm2.target systemd-pcrextend.socket systemd-tpm2-setup-early.service \
-                 systemd-pcrmachine.service systemd-pcrfs-root.service"
+             systemd-pcrmachine.service systemd-pcrfs-root.service"
         };
         assert_eq!(
             set(&unit, "After"),
@@ -1160,7 +1196,7 @@ fn the_barrier_before_the_pools_measures_its_phase_after_the_seal_s_opening() {
         assert!(
             profile.contains(&format!(
                 "profile \"atomos-pcrphase-pools\" flags=(attach_disconnected, \
-                     attach_disconnected.path={place}) {{"
+                 attach_disconnected.path={place}) {{"
             )) && profile.contains(&format!("\n  {place} r,\n")),
             "{profile}"
         );
@@ -1828,7 +1864,7 @@ fn a_table_s_reason_is_its_words_in_comment_lines_no_wider_than_its_width() {
     for why in [
         "short",
         "the resolver is issued a certificate for this machine's names, and its key, from \
-             the instance's CA at every start, to serve DNS over TLS with (Q-634)",
+         the instance's CA at every start, to serve DNS over TLS with (Q-634)",
         long.as_str(),
     ] {
         let issue = Issue {

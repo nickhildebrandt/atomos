@@ -15,7 +15,7 @@ use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_program_manifest::{AddressFamily, Alone, BASELINE, Capability, Root, Variable};
+use atomos_program_manifest::{AddressFamily, Alone, BASELINE, Capability, Memory, Root, Variable};
 use atomos_unit_file::UnitFile;
 use atomos_unit_file::written::{Line, Part, Unit, command_line, literal};
 
@@ -41,13 +41,19 @@ pub struct Daemon<'a> {
     /// said for every daemon, as nothing a package ships knows atomos's
     /// layers.
     pub layer: Layer,
-    /// The most tasks its program holds, where its own configuration bounds
-    /// them: its unit's `TasksMax=` is that, or what its start holds
-    /// ([`atomos_config::layers::start_tasks`]) where that is more, as the
-    /// drop-in's settings over its package's unit say -- the build sums it
-    /// for the workload's bound (decision 0152 §4); none leaves systemd's
-    /// default.
-    pub tasks: Option<u32>,
+    /// What it may hold while it runs, where it runs beyond its start
+    /// (decision 0411 item 8): its tasks and its memory, each with why, in
+    /// the drop-in. `None` for one that ends once it has started, as its
+    /// package's unit says (`Type=oneshot`): nothing of it is left running
+    /// to bound. The build refuses `None` for a daemon whose package's unit
+    /// in the image says any other type, or none -- systemd's `simple` --,
+    /// or that the image has no unit of.
+    pub bounds: Option<Bounds<'a>>,
+    /// What it is given that may be a secret: the paths it reads, writes
+    /// or is told that may hold one, and the secrets other daemons hand it.
+    /// Where it holds one by the rule a program of atomos's own is decided
+    /// by, none of its memory leaves it ([`Given`]).
+    pub given: &'a [Given<'a>],
     /// Why it runs, and why each grant below: a line each, in the drop-in.
     pub because: &'a [&'a str],
     /// The socket families it opens, of the one list of them
@@ -102,6 +108,219 @@ pub enum DaemonUser<'a> {
     /// one, netlink only where it hears the kernel, and the network only
     /// where it reaches it ([`Root::reaches_the_network`]).
     Root(Root),
+}
+
+/// What a package's daemon or service is given that may be a secret
+/// ([`Daemon::given`], [`place`]). Whether it holds one is decided by the
+/// rule a program of atomos's own is
+/// ([`atomos_program_manifest::ProgramManifest::holds_a_secret`]): a secret
+/// handed to it, as a credential handed to a program is one, or a path
+/// [`atomos_program_manifest::reaches_a_secret`] says reaches one. One that
+/// holds a secret says so in its drop-in, and none of its memory goes to a
+/// swap device or the kernel's compressed cache of one, nor to a core dump
+/// (`MemorySwapMax=0`, `MemoryZSwapMax=0`, `LimitCORE=0`), each of which
+/// would leave the secret on a device root reads (decision 0411 item 8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Given<'a> {
+    /// A file or a socket it reads, writes or is told by its configuration:
+    /// a secret where [`atomos_program_manifest::reaches_a_secret`] says it
+    /// reaches one -- a key file, or the keyring's sockets.
+    Path(&'a str),
+    /// A secret handed to it by another over the bus, or one it makes
+    /// with each of its peers, by what it is and who hands it: a line of
+    /// the drop-in, after `It holds `.
+    Handed(&'a str),
+}
+
+/// What in `given` a drop-in cannot say as it was given, if anything: a
+/// path that is not absolute or holds a space or a control character, and
+/// a secret said in no words or in more than one line.
+fn unsayable_given(given: &[Given<'_>]) -> Option<String> {
+    given.iter().find_map(|given| match *given {
+        Given::Path(path) => {
+            let listed = path.trim_start_matches('-').starts_with('/')
+                && !path.chars().any(|c| c.is_whitespace() || c.is_control());
+            (!listed).then(|| format!("{path:?} is not a path a secret is given by"))
+        }
+        Given::Handed(what) => {
+            let said =
+                !what.is_empty() && !what.chars().any(char::is_control) && !what.ends_with('\\');
+            (!said).then(|| format!("the secret {what:?} is not said in one line"))
+        }
+    })
+}
+
+/// Whether a daemon given `given` and writing `writes` holds a secret, by
+/// the rule of a program of atomos's own
+/// ([`atomos_program_manifest::ProgramManifest::holds_a_secret`]): one is
+/// handed to it, or a path it reaches reaches one
+/// ([`atomos_program_manifest::reaches_a_secret`]).
+fn holds_a_secret(given: &[Given<'_>], writes: &[&str]) -> bool {
+    given.iter().any(|given| matches!(given, Given::Handed(_)))
+        || secret_paths(given, writes).next().is_some()
+}
+
+/// The paths of those a daemon is given and writes that reach a secret
+/// ([`atomos_program_manifest::reaches_a_secret`]).
+fn secret_paths<'a>(
+    given: &'a [Given<'a>],
+    writes: &'a [&'a str],
+) -> impl Iterator<Item = &'a str> {
+    given
+        .iter()
+        .filter_map(|given| match given {
+            Given::Path(path) => Some(*path),
+            Given::Handed(_) => None,
+        })
+        .chain(writes.iter().copied())
+        .filter(|path| atomos_program_manifest::reaches_a_secret(path))
+}
+
+/// Close `part`, a drop-in's `[Service]`, with what keeps the secret of a
+/// daemon given `given` and writing `writes` in its memory, where it holds
+/// one ([`holds_a_secret`]): what it holds and what it reaches, a line
+/// each, then the lines a unit of atomos's own that holds one says
+/// ([`super::UNSWAPPED`]).
+fn with_secrets_kept(part: &mut Part, given: &[Given<'_>], writes: &[&str]) {
+    if !holds_a_secret(given, writes) {
+        return;
+    }
+    for given in given {
+        if let Given::Handed(what) = given {
+            part.comment(format!("It holds {what}."));
+        }
+    }
+    for path in secret_paths(given, writes) {
+        part.comment(format!(
+            "It reaches {path}, a key file or a socket of the keyring's."
+        ));
+    }
+    part.comment(
+        "Its memory holds a secret: none of it swapped, none of it dumped (decision 0411 item 8).",
+    );
+    for (directive, value) in super::UNSWAPPED {
+        part.directive(directive, value);
+    }
+}
+
+/// Why a package's daemon or service, of its package's unit's text
+/// `packaged`, cannot go without bounds, where it is given none: its
+/// package's unit runs beyond its start -- any `Type=` but `oneshot`, and
+/// none, systemd's `simple` -- or the image has no unit of its package's to
+/// say it does not. Every one that runs on is bounded in its tasks and its
+/// memory (decision 0411 item 8), so one given none is refused rather than
+/// written unbounded.
+fn runs_on_unbounded(bounds: Option<&Bounds<'_>>, packaged: &str) -> Option<String> {
+    if bounds.is_some() {
+        return None;
+    }
+    if packaged.is_empty() {
+        return Some(
+            "it is given no bounds, and the image has no unit of its package's to say it ends \
+             once started (Type=oneshot): one that runs beyond its start is bounded in its tasks \
+             and its memory (decision 0411 item 8)"
+                .to_owned(),
+        );
+    }
+    // A package's unit systemd loads nothing of says no type: `simple`.
+    let shipped = UnitFile::read(packaged).unwrap_or_default();
+    let kind = shipped.last("Service", "Type").unwrap_or("simple");
+    (kind != "oneshot").then(|| {
+        format!(
+            "it is given no bounds, and its package's unit runs beyond its start \
+             (Type={kind}): one that does is bounded in its tasks and its memory (decision 0411 \
+             item 8)"
+        )
+    })
+}
+
+/// What a package's daemon that runs beyond its start may hold while it
+/// runs (decision 0411 item 8): its tasks, and its memory throttled above
+/// its need -- each sized from what the daemon does and said with why in
+/// the drop-in that confines it ([`Daemon::bounds`]) or places it
+/// ([`place`]).
+///
+/// A throttle and never an end (`MemoryMax=`): systemd stops a whole unit
+/// once the kernel ends one of its processes for its memory
+/// (`OOMPolicy=stop`, its default), so an end would take the daemon's
+/// service with whatever filled it -- the network, the administrators' way
+/// in. Each daemon here bounds what hostile input makes it hold itself:
+/// `sshd` the connections it holds before they log in, a radio's daemon
+/// the devices in range it keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bounds<'a> {
+    /// The most tasks it holds (`TasksMax=`), or what its start holds
+    /// ([`atomos_config::layers::start_tasks`]) where that is more, as the
+    /// drop-in's settings over its package's unit say -- the build sums it
+    /// for the workload's bound (decision 0152 §4).
+    pub tasks: u32,
+    /// What its memory is throttled above (`MemoryHigh=`), in bytes, a
+    /// whole number of mebibytes: its need with the margin
+    /// [`atomos_program_manifest::spared`] gives it, at least what the
+    /// image's requirements count it by where they count it.
+    pub throttle: u64,
+    /// Why the two are what they are, a line each, in the drop-in beside
+    /// them.
+    pub because: &'a [&'a str],
+}
+
+/// A mebibyte, the step a throttle is said in.
+const MEBIBYTE: u64 = 1 << 20;
+
+/// What in `bounds` a drop-in cannot say as it was given, if anything: no
+/// reason, a reason that is not one line, a bound of nothing, or a throttle
+/// that is no whole number of mebibytes.
+fn unsayable_bounds(bounds: &Bounds<'_>) -> Option<String> {
+    if bounds.because.is_empty() {
+        return Some("bounds without why".to_owned());
+    }
+    if let Some(line) = bounds
+        .because
+        .iter()
+        .find(|line| line.chars().any(char::is_control) || line.ends_with('\\'))
+    {
+        return Some(format!("{line:?} is not one line"));
+    }
+    if bounds.tasks == 0 {
+        return Some("TasksMax=0 is no bound: systemd reads it as none".to_owned());
+    }
+    (bounds.throttle == 0 || !bounds.throttle.is_multiple_of(MEBIBYTE)).then(|| {
+        format!(
+            "a throttle of {} bytes is no whole number of mebibytes above nought",
+            bounds.throttle
+        )
+    })
+}
+
+/// The text of `unit` as its package shipped it, as systemd reads it under
+/// a drop-in: none where the image has no such unit.
+fn package_s_unit(rootfs: &Rootfs, unit: &str) -> String {
+    rootfs
+        .read(&format!("{}/{unit}", super::PACKAGED))
+        .map_or_else(String::new, |bytes| {
+            String::from_utf8_lossy(bytes).into_owned()
+        })
+}
+
+/// Close `part`, a drop-in's `[Service]` over the package's unit
+/// `packaged`, with `bounds`: why, then its tasks -- or what its start
+/// holds where that is more, as the drop-in's settings over the package's
+/// unit say them (decision 0152 §4) -- and its throttle.
+fn with_bounds(part: &mut Part, bounds: &Bounds<'_>, packaged: &str) {
+    // A package's unit systemd loads nothing of says nothing.
+    let shipped = UnitFile::read(packaged).unwrap_or_default();
+    let said: &Part = part;
+    let start = atomos_config::layers::start_tasks(|key| {
+        last(said, key)
+            .or_else(|| shipped.last("Service", key))
+            .map(str::to_owned)
+    });
+    for line in bounds.because {
+        part.comment(*line);
+    }
+    part.comment(Memory::Throttled(bounds.throttle).because())
+        .directive("TasksMax", u64::from(bounds.tasks).max(start).to_string())
+        .directive("MemoryHigh", format!("{}M", bounds.throttle / MEBIBYTE));
 }
 
 /// Whether root for `case` may open a socket of `family`: a local one where
@@ -173,6 +392,14 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
     }
     if daemon.alone.state && daemon.state.is_none() {
         return Some("its own alone, a directory it keeps it names none of".to_owned());
+    }
+    if let Some(problem) = daemon
+        .bounds
+        .as_ref()
+        .and_then(unsayable_bounds)
+        .or_else(|| unsayable_given(daemon.given))
+    {
+        return Some(problem);
     }
     match daemon.user {
         DaemonUser::Account(user)
@@ -252,23 +479,26 @@ fn directories(part: &mut Part, daemon: &Daemon<'_>) {
 /// [`Error::Unsupported`] for a unit name that is not one, a reason that is
 /// not one line, a path or a device a unit cannot list, a mode no directory
 /// has, a mask no mode has or one `UMask` also lifted, a lift of a
-/// directive the baseline does not have, or a directory its own alone
-/// ([`Alone`]) where the daemon has none; [`Error::Tree`],
-/// naming the drop-in.
+/// directive the baseline does not have, a directory its own alone
+/// ([`Alone`]) where the daemon has none, bounds without a reason of one
+/// line, of no task or throttled at no whole number of mebibytes, no bounds
+/// for a daemon whose package's unit runs beyond its start or that the image
+/// has no unit of, or a path or a secret given that a drop-in cannot say
+/// ([`Given`]); [`Error::Tree`], naming the drop-in.
 pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the hardening of {}: {problem}", daemon.unit),
+    };
     if let Some(problem) = unsayable_daemon(daemon) {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!("the hardening of {}: {problem}", daemon.unit),
-        });
+        return Err(refused(problem));
+    }
+    // The package's unit this drop-in lies over, as systemd reads the two.
+    let packaged = package_s_unit(rootfs, daemon.unit);
+    if let Some(problem) = runs_on_unbounded(daemon.bounds.as_ref(), &packaged) {
+        return Err(refused(problem));
     }
 
-    // The package's unit this drop-in lies over, as systemd reads the two.
-    let packaged = rootfs
-        .read(&format!("{}/{}", super::PACKAGED, daemon.unit))
-        .map_or_else(String::new, |bytes| {
-            String::from_utf8_lossy(bytes).into_owned()
-        });
     let mut part = Part::new("Service");
     for line in daemon.because {
         part.comment(*line);
@@ -333,19 +563,10 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         part.directive("DeviceAllow", *device);
     }
     directories(&mut part, daemon);
-    if let Some(tasks) = daemon.tasks {
-        // Its program's tasks, or what its start holds where that is more,
-        // as this drop-in's settings over its package's unit say them
-        // (decision 0152 §4).
-        // A package's unit systemd loads nothing of says nothing.
-        let shipped = UnitFile::read(&packaged).unwrap_or_default();
-        let start = atomos_config::layers::start_tasks(|key| {
-            last(&part, key)
-                .or_else(|| shipped.last("Service", key))
-                .map(str::to_owned)
-        });
-        part.directive("TasksMax", u64::from(tasks).max(start).to_string());
+    if let Some(bounds) = &daemon.bounds {
+        with_bounds(&mut part, bounds, &packaged);
     }
+    with_secrets_kept(&mut part, daemon.given, daemon.writes);
     for (directive, why) in daemon.lifted {
         part.comment(format!(
             "Lifted from the baseline: {directive}, because {why}."
@@ -919,14 +1140,27 @@ pub const PLACED: &str = "40-atomos-layer";
 /// Place a service a package ships, which a module runs as the package wrote
 /// it -- neither written by atomos nor confined by [`super::harden`], each of
 /// which says the slice itself -- in `layer`'s slice, in a drop-in of this
-/// project's own.
+/// project's own; and, where it runs beyond its start, bound it there by
+/// `bounds` (decision 0411 item 8). `None` for a service that ends once it
+/// has started, as its package's unit says (`Type=oneshot`). Where what it
+/// is `given` holds a secret, none of its memory leaves it, as a confined
+/// daemon's does not ([`Given`]).
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a name that is no service's; [`Error::Tree`],
-/// naming the drop-in.
-pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error> {
-    change(
+/// [`Error::Unsupported`] for a name that is no service's, bounds a drop-in
+/// cannot say ([`harden`]'s), no bounds for a service whose package's unit
+/// runs beyond its start or that the image has no unit of, or a path or a
+/// secret given that a drop-in cannot say; [`Error::Tree`], naming the
+/// drop-in.
+pub fn place(
+    rootfs: &mut Rootfs,
+    unit: &str,
+    layer: Layer,
+    bounds: Option<&Bounds<'_>>,
+    given: &[Given<'_>],
+) -> Result<(), Error> {
+    change_bounded(
         rootfs,
         &Changed {
             unit,
@@ -953,7 +1187,19 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             reload_cleared: false,
             logs: None,
         },
+        Some(Placed { bounds, given }),
     )
+}
+
+/// What [`place`] says of a service beside its layer: its bounds, `None`
+/// for one that ends once it has started, and what it is given that may be
+/// a secret.
+#[derive(Debug, Clone, Copy)]
+struct Placed<'a> {
+    /// Its bounds ([`Bounds`]).
+    bounds: Option<&'a Bounds<'a>>,
+    /// What it is given ([`Given`]).
+    given: &'a [Given<'a>],
 }
 
 /// What a [`Changed`] cannot say as it was given, if anything.
@@ -1462,12 +1708,38 @@ pub fn stopped_with_the_machine(
 /// NUL byte, or a credential that cannot be written; [`Error::Tree`], naming
 /// the drop-in.
 pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
-    if let Some(problem) = unsayable_change(changed) {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!("the change of {}: {problem}", changed.unit),
-        });
+    change_bounded(rootfs, changed, None)
+}
+
+/// [`change`], and where the unit is `placed`, the bounds of what it holds
+/// while it runs and what keeps a secret it holds in its memory, last in
+/// its `[Service]`, read over its package's unit ([`place`]): a unit placed
+/// without bounds whose package's unit runs beyond its start is refused.
+fn change_bounded(
+    rootfs: &mut Rootfs,
+    changed: &Changed<'_>,
+    placed: Option<Placed<'_>>,
+) -> Result<(), Error> {
+    let bounds = placed.and_then(|placed| placed.bounds);
+    let given: &[Given<'_>] = placed.map_or(&[], |placed| placed.given);
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the change of {}: {problem}", changed.unit),
+    };
+    if let Some(problem) = unsayable_change(changed)
+        .or_else(|| bounds.and_then(unsayable_bounds))
+        .or_else(|| unsayable_given(given))
+    {
+        return Err(refused(problem));
     }
+    // The package's unit this drop-in lies over, as systemd reads the two:
+    // read only where the unit is placed, as a plain change reads nothing
+    // its step did not declare.
+    let packaged = placed.map_or_else(String::new, |_| package_s_unit(rootfs, changed.unit));
+    if let Some(problem) = placed.and_then(|placed| runs_on_unbounded(placed.bounds, &packaged)) {
+        return Err(refused(problem));
+    }
+    let secret = holds_a_secret(given, &[]);
     let command = |argv: &[&str]| {
         command_line(
             &argv
@@ -1484,7 +1756,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     if let Some(unit) = unit_section(changed) {
         drop_in.push(unit);
     }
-    if says_of_the_service(changed) {
+    if says_of_the_service(changed) || bounds.is_some() || secret {
         let mut service = Part::new("Service");
         if let Some(layer) = changed.slice {
             service
@@ -1538,6 +1810,10 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
             // unit's every process one environment (`super::by_the_stream`).
             super::ByTheStream::ACommandBesideEnds.said(&mut service);
         }
+        if let Some(bounds) = bounds {
+            with_bounds(&mut service, bounds, &packaged);
+        }
+        with_secrets_kept(&mut service, given, &[]);
         drop_in.push(service);
     }
     let out = text_or_refusal(&drop_in, &format!("the change of {}", changed.unit))?;
@@ -1895,8 +2171,9 @@ mod tests {
     use atomos_modulekit::step::Step;
 
     use super::{
-        BOOT_CHECK, BootCheck, Carried, Failed, PLACED, Prerequisite, STOPPED_DROP_IN, boot_check,
-        carried, place, stopped_with_the_machine, stopping_with_the_machine,
+        BOOT_CHECK, BootCheck, Bounds, Carried, Failed, Given, PLACED, Prerequisite,
+        STOPPED_DROP_IN, boot_check, carried, place, stopped_with_the_machine,
+        stopping_with_the_machine,
     };
 
     /// The text of `path` in `rootfs`, past the two lines that say who wrote
@@ -1942,6 +2219,25 @@ mod tests {
         }
         assert!(stopped_with_the_machine(&mut rootfs, "no unit", &[]).is_err());
         assert!(stopped_with_the_machine(&mut rootfs, "a.socket", &["two\nlines"]).is_err());
+    }
+
+    /// A tree with `unit`'s file as its package lays it, of `text`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    fn packaged(unit: &str, text: &str) -> Rootfs {
+        let mut rootfs = Rootfs::new();
+        rootfs
+            .undergo(
+                &[],
+                vec![(
+                    format!("usr/lib/systemd/system/{unit}"),
+                    atomos_modulekit::rootfs::Entry::file(text, 0o644),
+                )],
+            )
+            .expect("laid as a package lays it");
+        rootfs
     }
 
     /// A step that makes a check.
@@ -2425,8 +2721,8 @@ mod tests {
     #[test]
     fn a_package_s_service_is_placed_in_its_layer_s_slice_and_nothing_else_is() {
         use atomos_config::layers::Layer;
-        let mut rootfs = Rootfs::new();
-        place(&mut rootfs, "nftables.service", Layer::Network).expect("placed");
+        let mut rootfs = packaged("nftables.service", ONESHOT);
+        place(&mut rootfs, "nftables.service", Layer::Network, None, &[]).expect("placed");
         let drop_in = body(
             &rootfs,
             &format!("/etc/systemd/system/nftables.service.d/{PLACED}.conf"),
@@ -2446,10 +2742,234 @@ mod tests {
         );
         for unit in ["nftables.timer", "nft tables.service", "../x.service"] {
             let mut rootfs = Rootfs::new();
-            let said = place(&mut rootfs, unit, Layer::Agent)
+            let said = place(&mut rootfs, unit, Layer::Agent, None, &[])
                 .expect_err("refused")
                 .to_string();
             assert!(said.contains(&format!("the change of {unit}")), "{said}");
+            assert!(rootfs.changes().is_empty(), "{said}");
+        }
+    }
+
+    /// A package's unit that ends once it has started.
+    const ONESHOT: &str = "[Service]\nType=oneshot\nExecStart=/usr/sbin/nft\n";
+
+    /// Requirement: decision 0411 item 8 and the unitbounds review's fourth
+    /// finding -- a package's service placed without bounds is refused,
+    /// naming it and why, with nothing written, unless its package's unit
+    /// ends once it has started (`Type=oneshot`); a unit the image does not
+    /// have says no such thing. One that runs on is placed with its bounds.
+    /// Technique: equivalence partitioning over the package's unit -- none
+    /// in the image, no `Type=`, `simple`, `notify`, `dbus`, `oneshot` --
+    /// each without bounds and with them. Oracle: systemd.service(5),
+    /// `Type=`, whose default is `simple` and of whose types `oneshot` alone
+    /// is done once it has started.
+    #[test]
+    fn a_service_placed_without_bounds_is_refused_unless_its_unit_ends_once_started() {
+        use atomos_config::layers::Layer;
+        let unit = |service: Option<&str>| {
+            service.map_or_else(Rootfs::new, |service| {
+                packaged(
+                    "quiet.service",
+                    &format!("[Service]\nExecStart=/usr/bin/quiet\n{service}"),
+                )
+            })
+        };
+        let bounds = Bounds {
+            tasks: 4,
+            throttle: 8 << 20,
+            because: &["It answers nobody, one thread, and holds little."],
+        };
+        let at = format!("/etc/systemd/system/quiet.service.d/{PLACED}.conf");
+        for (service, why) in [
+            (None, "the image has no unit of its package's"),
+            (Some(""), "(Type=simple)"),
+            (Some("Type=simple\n"), "(Type=simple)"),
+            (Some("Type=notify\n"), "(Type=notify)"),
+            (Some("Type=dbus\nBusName=quiet\n"), "(Type=dbus)"),
+        ] {
+            let mut rootfs = unit(service);
+            let said = place(&mut rootfs, "quiet.service", Layer::Agent, None, &[])
+                .expect_err(why)
+                .to_string();
+            assert!(
+                said.contains("the change of quiet.service: it is given no bounds"),
+                "{said}"
+            );
+            assert!(said.contains(why), "{why}: {said}");
+            assert!(rootfs.read(&at).is_none(), "{said}");
+            let mut rootfs = unit(service);
+            place(
+                &mut rootfs,
+                "quiet.service",
+                Layer::Agent,
+                Some(&bounds),
+                &[],
+            )
+            .expect("bounded");
+            assert!(body(&rootfs, &at).contains("\nTasksMax=4\n"));
+        }
+        let mut rootfs = unit(Some("Type=oneshot\n"));
+        place(&mut rootfs, "quiet.service", Layer::Agent, None, &[]).expect("a oneshot");
+        assert!(!body(&rootfs, &at).contains("TasksMax"));
+    }
+
+    /// Requirement: decision 0411 item 8 and the coordinator's ruling on the
+    /// unitbounds review's seventh finding -- a package's service placed
+    /// that holds a secret, by the rules a program of atomos's own is
+    /// decided by, lets none of its memory go, in the drop-in that places
+    /// it, after its bounds and why; one given nothing that holds one says
+    /// none of it. Technique: equivalence partitioning over what it is
+    /// given -- nothing, a path that holds no secret, a key file, a secret
+    /// handed to it --, the end of the drop-in compared whole. Oracle:
+    /// `ProgramManifest::holds_a_secret`'s rule of a path
+    /// (`atomos_program_manifest::reaches_a_secret`);
+    /// systemd.resource-control(5) and systemd.exec(5).
+    #[test]
+    fn a_placed_service_that_holds_a_secret_lets_none_of_its_memory_go() {
+        use atomos_config::layers::Layer;
+        let placed = |given: &[Given<'_>]| {
+            let mut rootfs = packaged("nftables.service", ONESHOT);
+            place(&mut rootfs, "nftables.service", Layer::Network, None, given).expect("placed");
+            body(
+                &rootfs,
+                &format!("/etc/systemd/system/nftables.service.d/{PLACED}.conf"),
+            )
+        };
+        for given in [&[][..], &[Given::Path("/etc/nftables.conf")][..]] {
+            let drop_in = placed(given);
+            for line in ["MemorySwapMax", "MemoryZSwapMax", "LimitCORE", "secret"] {
+                assert!(!drop_in.contains(line), "{given:?}: {drop_in}");
+            }
+        }
+        let drop_in = placed(&[Given::Handed("the keys of every connection's session")]);
+        assert!(
+            drop_in.ends_with(
+                "OOMScoreAdjust=-999\n\
+                 # It holds the keys of every connection's session.\n\
+                 # Its memory holds a secret: none of it swapped, none of it dumped (decision \
+                 0411 item 8).\n\
+                 MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n"
+            ),
+            "{drop_in}"
+        );
+        let drop_in = placed(&[Given::Path("/etc/nftables/peer.key")]);
+        assert!(
+            drop_in.contains(
+                "\n# It reaches /etc/nftables/peer.key, a key file or a socket of the keyring's.\n"
+            ),
+            "{drop_in}"
+        );
+        assert!(
+            drop_in.ends_with("MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n"),
+            "{drop_in}"
+        );
+    }
+
+    /// Requirement: decision 0411 item 8 -- a package's service placed
+    /// that runs beyond its start is bounded in the same drop-in: why,
+    /// then its tasks, or what its start holds where that is more, as the
+    /// package's unit says its start, and its memory throttled above its
+    /// need, never ended for it; bounds that say nothing, or say it in no
+    /// line or no size systemd reads, are refused with nothing written.
+    /// Technique: equivalence partitioning -- a start that holds fewer
+    /// tasks than the bound and one that holds more, and each kind of
+    /// refused bound. Oracle: systemd.resource-control(5), `TasksMax=` and
+    /// `MemoryHigh=`; `atomos_config::layers::start_tasks`.
+    #[test]
+    fn a_package_s_service_that_runs_on_is_bounded_where_it_is_placed() {
+        use atomos_config::layers::Layer;
+        let bounds = |tasks: u32| Bounds {
+            tasks,
+            throttle: 160 << 20,
+            because: &["Its listener, and two processes of each login to come."],
+        };
+        let placed = |rootfs: &Rootfs| {
+            body(
+                rootfs,
+                &format!("/etc/systemd/system/sshd.service.d/{PLACED}.conf"),
+            )
+        };
+        let mut rootfs = packaged(
+            "sshd.service",
+            "[Service]\nExecStart=/usr/sbin/sshd -D\nRuntimeDirectory=sshd\n",
+        );
+        place(
+            &mut rootfs,
+            "sshd.service",
+            Layer::Agent,
+            Some(&bounds(243)),
+            &[],
+        )
+        .expect("placed");
+        let drop_in = placed(&rootfs);
+        assert!(
+            drop_in.ends_with(
+                "[Service]\nSlice=base-agent.slice\nOOMScoreAdjust=-999\n\
+                 # Its listener, and two processes of each login to come.\n\
+                 # Its memory throttled above its need, never ended for it (decision 0411 item 8).\n\
+                 TasksMax=243\nMemoryHigh=160M\n"
+            ),
+            "{drop_in}"
+        );
+        assert!(!drop_in.contains("MemoryMax"), "{drop_in}");
+        // Its start holds the executor and its helper for the runtime
+        // directory the package's unit names: two, above a bound of one.
+        place(
+            &mut rootfs,
+            "sshd.service",
+            Layer::Agent,
+            Some(&bounds(1)),
+            &[],
+        )
+        .expect("placed");
+        assert!(
+            placed(&rootfs).contains("\nTasksMax=2\n"),
+            "{}",
+            placed(&rootfs)
+        );
+
+        for (refused, named) in [
+            (
+                Bounds {
+                    because: &[],
+                    ..bounds(8)
+                },
+                "bounds without why",
+            ),
+            (
+                Bounds {
+                    because: &["two\nlines"],
+                    ..bounds(8)
+                },
+                "is not one line",
+            ),
+            (bounds(0), "TasksMax=0 is no bound"),
+            (
+                Bounds {
+                    throttle: 0,
+                    ..bounds(8)
+                },
+                "a throttle of 0 bytes",
+            ),
+            (
+                Bounds {
+                    throttle: (1 << 20) + 1,
+                    ..bounds(8)
+                },
+                "a throttle of 1048577 bytes is no whole number of mebibytes",
+            ),
+        ] {
+            let mut rootfs = Rootfs::new();
+            let said = place(
+                &mut rootfs,
+                "sshd.service",
+                Layer::Agent,
+                Some(&refused),
+                &[],
+            )
+            .expect_err(named)
+            .to_string();
+            assert!(said.contains(named), "{named}: {said}");
             assert!(rootfs.changes().is_empty(), "{said}");
         }
     }

@@ -1,5 +1,7 @@
-# Debian's NetworkManager-wait-online.service, from network-manager in trixie (read 2026-12-31), as the package ships it:
-# a package's unit an image enables, held against what procps took away (M4.133).
+# Debian's NetworkManager-wait-online.service, from network-manager 1.52.1-1 in
+# trixie (read 2026-12-31), as the package ships it: a package's unit an image
+# enables, held against what procps took away (M4.133), and the unit atomos places
+# in its layer (decision 0152).
 [Unit]
 Description=Network Manager Wait Online
 Documentation=man:NetworkManager-wait-online.service(8)

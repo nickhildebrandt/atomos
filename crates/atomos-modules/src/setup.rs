@@ -162,6 +162,15 @@ pub fn declared(config: &Config) -> Declared {
     }
 }
 
+/// What atomos Setup needs at most, in bytes: its own program and the
+/// buffers of what it writes, what its unit is throttled above with a
+/// quarter to spare (decision 0411 item 8). From what it does; the claim
+/// `memory:within-bounds` reads its peak against it on every run.
+const SETUP_HELD: u64 = 256 << 20;
+
+/// Setup's tasks: its threads and the tools it runs, and room.
+const SETUP_TASKS: u32 = 64;
+
 /// atomos Setup's install program's service: wanted by [`SETUP_TARGET`]
 /// and ordered after the system's initialisation, with none of systemd's
 /// default dependencies, which would pull in `basic.target` (decision
@@ -202,6 +211,10 @@ fn service() -> Service {
     .running(&[atomos_programs::SETUP.path])
     .reaching(Network::Interfaces);
     program.kind = Kind::StandingBatch;
+    // Throttled above what it needs writing the image with a quarter to
+    // spare: what it writes passes through its memory, which the kernel
+    // takes back first where it holds more.
+    program.limits = atomos_program_manifest::Limits::throttled(SETUP_HELD, SETUP_TASKS);
     program.restart = Restart::Never;
     program.user = User::Root(Root::Install);
     program.devices = vec![Device::Disks, Device::VerifiedSystem];

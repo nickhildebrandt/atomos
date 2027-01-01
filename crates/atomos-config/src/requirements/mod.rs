@@ -440,6 +440,76 @@ pub fn tasks_beyond_the_bound(
     ))
 }
 
+/// A unit of the workload, and the memory it is throttled above
+/// (`MemoryHigh=`, in bytes).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Throttled {
+    /// Its name.
+    pub unit: String,
+    /// What its unit is throttled above, in bytes.
+    pub high: u64,
+}
+
+/// The finding of the workload's units `units` throttled at or above the
+/// workload's own throttle (`high` of [`atomos_layer_memory::of`]) on a
+/// machine of the image's least memory `memory`, worked out of its
+/// `MemTotal` ([`mem_total`]) as `atomos-init` works it out, the image's
+/// other slices keeping `kept` percent of it and its own holding `own`
+/// ([`own`]), as [`tasks_beyond_the_bound`] reckons the workload (decision
+/// 0411 item 8, decision 0152 §4): each named with its throttle and the
+/// least memory from which
+/// the workload's is above it. One such unit at its bound would throttle the
+/// workload whole, its siblings with it; below it, it throttles itself
+/// alone. None where each is below.
+#[must_use]
+pub fn throttles_at_the_workload_s(
+    units: &[Throttled],
+    memory: u64,
+    kept: u8,
+    own: &atomos_layer_memory::Own,
+) -> Option<Warning> {
+    let throttle = |memory: u64| {
+        let total = mem_total(memory);
+        atomos_layer_memory::of(total, kept, own.within(total)).high
+    };
+    let high = throttle(memory);
+    let at: Vec<String> = units
+        .iter()
+        .filter(|unit| unit.high >= high)
+        .map(|unit| {
+            let fits = (1..=SEARCH_MOST / SEARCH_STEP)
+                .map(|steps| steps * SEARCH_STEP)
+                .find(|memory| throttle(*memory) > unit.high);
+            let fits = fits.map_or_else(
+                || "on no machine".to_owned(),
+                |fits| {
+                    format!(
+                        "from {} on",
+                        Memory(fits).written_rounded(Rounding::Up, &Notation::ENGLISH)
+                    )
+                },
+            );
+            format!(
+                "{} at {} bytes, below the workload's {fits}",
+                unit.unit, unit.high
+            )
+        })
+        .collect();
+    if at.is_empty() {
+        return None;
+    }
+    Some(Warning::new(
+        &warnings::UNIT_AT_THE_WORKLOAD_S_THROTTLE,
+        format!(
+            "the workload is throttled above {high} bytes at the image's least memory, {}, and \
+             one unit of it at its own throttle would throttle it whole: {} -- say less memory for \
+             it, or raise the image's least memory",
+            Memory(memory).written_rounded(Rounding::Up, &Notation::ENGLISH),
+            at.join("; "),
+        ),
+    ))
+}
+
 /// A unit whose `TasksMax=` is a number below the tasks its start holds
 /// before its program runs ([`crate::layers::start_tasks`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -514,18 +584,70 @@ pub fn floor(config: &Config) -> Level {
 /// least on which its own, its workload's swap and what its other slices
 /// keep leave its workload a bound whose throttle starts a unit, at that
 /// memory and every memory above it (`least_memory_holding`; decision 0152
-/// §5 as amended 2026-12-27). The floor alone is what a test boots
+/// §5 as amended 2026-12-27), and to the least on which the workload's
+/// throttle is above every service's of the operator's by the room its
+/// siblings take (`least_memory_throttling_above`, Q-505). The floor alone is what a test boots
 /// the machine on (Q-513): the image's needs are above this anyway, which
 /// a test of every example holds.
 #[must_use]
 pub fn held_to(config: &Config) -> Level {
     let mut held = floor(config);
-    held.memory = held.memory.max(least_memory_holding(
-        0,
-        crate::memory::Shares::of(config).kept(),
-        &own(config),
-    ));
+    let kept = crate::memory::Shares::of(config).kept();
+    let own = own(config);
+    held.memory =
+        held.memory
+            .max(least_memory_holding(0, kept, &own))
+            .max(least_memory_throttling_above(
+                services_held_above(config),
+                kept,
+                &own,
+            ));
     held
+}
+
+/// What the workload of the machine `config` describes is to be throttled
+/// above for its services: the most any service of the operator's is
+/// throttled above (`memory_needed:`, [`SERVICE_MEMORY`] where it says
+/// none; [`crate::schema::services::Service::bounds`]) and the room its
+/// siblings take beside it ([`SERVICE_SIBLINGS_ROOM`]); nothing where it
+/// runs none.
+///
+/// [`SERVICE_MEMORY`]: crate::schema::services::SERVICE_MEMORY
+/// [`SERVICE_SIBLINGS_ROOM`]: crate::schema::services::SERVICE_SIBLINGS_ROOM
+fn services_held_above(config: &Config) -> u64 {
+    config
+        .services
+        .iter()
+        .map(|service| service.bounds().0)
+        .max()
+        .map_or(0, |most| {
+            most.saturating_add(crate::schema::services::SERVICE_SIBLINGS_ROOM)
+        })
+}
+
+/// The least memory, in quarters of a gibibyte, whose workload is
+/// throttled above `high` bytes (`high` of [`atomos_layer_memory::of`] at
+/// its `MemTotal`, [`mem_total`]), where the image's other slices keep
+/// `kept` percent of it and its own hold `own`, at every machine's above it
+/// too: none for nothing. What the image's services ask counts into the
+/// memory it needs (Q-505: an image's requirements derive from what it
+/// contains), so that a service at its own throttle never throttles the
+/// workload whole (decision 0411 item 8; the coordinator's ruling of
+/// 2026-12-31) -- an operator's plain `services:` entry, at its default,
+/// builds on every machine.
+fn least_memory_throttling_above(high: u64, kept: u8, own: &atomos_layer_memory::Own) -> u64 {
+    if high == 0 {
+        return 0;
+    }
+    let holds = |memory: u64| {
+        let total = mem_total(memory);
+        atomos_layer_memory::of(total, kept, own.within(total)).high > high
+    };
+    let past_the_step = holds(BELOW_FOUR_GIB + PAGE);
+    (1..=SEARCH_MOST / SEARCH_STEP)
+        .map(|steps| steps * SEARCH_STEP)
+        .find(|memory| holds(*memory) && (*memory > BELOW_FOUR_GIB || past_the_step))
+        .unwrap_or(u64::MAX)
 }
 
 /// A part of a machine atomos builds, as the acceptance runs measured it
@@ -595,19 +717,19 @@ impl Measured {
     /// spare, in whole mebibytes -- measurement 0193's margin over a
     /// measured peak, which a run's peaks stay well inside -- and what is
     /// exact as it is.
+    ///
+    /// The margin is the one a unit's throttle has over its need
+    /// ([`atomos_program_manifest::spared`]), so that what an image is
+    /// required to have for a part is what its unit may hold before it is
+    /// throttled (decision 0411 item 8).
     #[must_use]
     pub fn share(&self, count: u32) -> u64 {
-        const MIB: u64 = 1 << 20;
         let measured = self.held.saturating_sub(self.exact);
         let each = match self.counted {
             Counted::Once | Counted::InTurn => measured,
             Counted::Each { measured: runs, .. } => measured.div_ceil(u64::from(runs.get())),
         };
-        let spared = each
-            .saturating_add(each.div_ceil(4))
-            .div_ceil(MIB)
-            .saturating_mul(MIB);
-        spared
+        atomos_program_manifest::spared(each)
             .saturating_add(self.exact)
             .saturating_mul(u64::from(count))
     }
@@ -866,6 +988,10 @@ pub const JOURNAL: Measured = Measured {
 /// derivation's moment, its peak, by the worst case of its parts
 /// ([`KEYRING_PARTS`]), each as it is and none with a quarter to spare
 /// (measurement 0240, amended 2027-01-01).
+/// Its unit is not throttled: every unit that needs a secret of the vault
+/// waits for it, and a vault keeps the cost it was made with, up to
+/// `Cost::CEILING` (decision 0411 item 8, the coordinator's ruling of
+/// 2026-12-31).
 pub const KEYRING: Measured = Measured {
     name: "the keyring",
     units: &[crate::schema::vault::KEYRING_UNIT],

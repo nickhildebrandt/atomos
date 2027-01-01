@@ -292,6 +292,7 @@ it is one of a closed set, `block` where it holds others.
 | `services.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
 | `services.devices` | opening | list of `gpu`, `audio`, `microphone`, `camera`, `serial`, `kvm`, `tun`, `gpio` | none: a `/dev` of its own, with the pseudo devices alone |
 | `services.requires` | fact | list of text | none: it is started on its own, after nothing of the project's |
+| `services.memory_needed` | fact | size | 256MiB: its unit is throttled above it, and runs as many tasks as an eighth of it holds processes |
 | `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
 | `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
 | `vault.pin` | removed | none | none: refused wherever it is written, with any value -- no machine has a start PIN, and no setting makes a start ask for one (the owner's D-20261230-0009, decision 0080) |

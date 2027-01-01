@@ -193,6 +193,7 @@ mod tests {
         session: None,
         acts: &[],
         changes: &[],
+        holds_secrets: false,
     };
 
     /// A command of the tests', reached as `atomos open` and typed by two

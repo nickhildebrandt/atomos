@@ -245,6 +245,28 @@ const NTS_CERTIFICATE: &str = "nts.pem";
 /// The credential its key is.
 const NTS_KEY: &str = "nts.key";
 
+/// The most the synchroniser held in the acceptance runs, in bytes
+/// (measurement 0570): what it is throttled above, with a quarter to spare
+/// (decision 0411 item 8). The prober of `atomos test` peaked a little
+/// past the throttle this gives, at 6 MiB and at 8 MiB alike: a peak counts
+/// what the kernel takes back at the throttle, and what
+/// `memory:within-bounds` holds to it is what the synchroniser holds that
+/// the kernel cannot take back.
+const SYNCHRONISER_HELD: u64 = 4_743_168;
+
+/// The most the steerer held in the acceptance runs, in bytes (measurement
+/// 0570, 81 runs): what it is throttled above, with a quarter to spare
+/// (decision 0411 item 8).
+const STEERER_HELD: u64 = 2_662_400;
+
+/// The most the server held in the acceptance runs, in bytes (measurement
+/// 0570), NTS's handshakes among them.
+const SERVER_HELD: u64 = 5_193_728;
+
+/// The tasks the time service's synchroniser and server may have: their
+/// threads -- the loop, the resolver's, NTS's handshakes -- and room.
+const TIME_TASKS: u32 = 16;
+
 /// The module.
 #[derive(Debug)]
 pub struct Time;
@@ -606,11 +628,7 @@ fn steerer(places: &Context) -> Service {
             readable: vec![places.configuration.display().to_string()],
             user: User::Fixed(STEERER_ACCOUNT.to_owned()),
             // One process, one thread, as the broker that wakes the machine is.
-            limits: Limits {
-                memory: Some("32M".to_owned()),
-                tasks: Some(2),
-                ..Limits::default()
-            },
+            limits: Limits::throttled(STEERER_HELD, 2),
             ..ProgramManifest::new(
                 STEERER_UNIT.trim_end_matches(".service"),
                 "Set the clock as the time service asks, within the image's bounds",
@@ -660,6 +678,7 @@ fn synchroniser(places: &Context, guest: bool, root: Option<&str>) -> Service {
         kind: Kind::Exec,
         user: User::Fixed(ACCOUNT.to_owned()),
         clock: ClockAccess::Read,
+        limits: Limits::throttled(SYNCHRONISER_HELD, TIME_TASKS),
         directories: Directories {
             runtime: vec![RUNTIME.to_owned()],
             runtime_preserved: atomos_program_manifest::Preserved::Yes,
@@ -825,6 +844,7 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
         private_devices: true,
         credentials,
         optional_credentials,
+        limits: Limits::throttled(SERVER_HELD, TIME_TASKS),
         ..ProgramManifest::new(
             SERVER_UNIT.trim_end_matches(".service"),
             "Serve the clock over NTS and NTP to the networks this machine runs",

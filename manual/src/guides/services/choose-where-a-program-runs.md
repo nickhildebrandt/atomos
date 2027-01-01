@@ -247,6 +247,7 @@ $ atomos validate files --expectations
 │ services:listens/freespace/tcp/9123                                                              │
 │                                  Three  services.speaks:32:14                                    │
 │ services:reads/freespace/srv     Two    services.reads:34:13                                     │
+│ services:memory/freespace        Two    services.memory_needed (default)                         │
 │ services:reachable/freespace/private/tcp/9123                                                    │
 │                                  Four   services.reachable_from:33:22                            │
 ...
@@ -258,7 +259,8 @@ The firewall's claims say that port 9123 is open from `private`'s range
 and its link and closed beyond it. The test of the project's own is
 there. The service's say that it is enabled, runs and stays running,
 confined, with the command written; that it listens on the port it speaks,
-reads `/srv` and is reached from `private`. The last says that
+reads `/srv`, is held to its bounds of memory and tasks, and is reached
+from `private`. The last says that
 `/var/lib/freespace` is the service's own. `atomos test` asks them of the
 running machine, and [Test your project](../testing/test-your-project.md)
 runs them.

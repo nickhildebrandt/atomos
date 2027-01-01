@@ -77,6 +77,7 @@ use atomos_config::schema::vault::{
     MEASURED_STATE_CHANGED, OPENED_UNIT, POOLS_PHASE, POOLS_PHASE_DIRECTORY, RECORD_UNIT, Unlock,
 };
 use atomos_config::schema::{Config, at};
+use atomos_cryptography::password::Cost;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -84,7 +85,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Disconnected, Enforcement, Failing, Kind, Network, Output,
+    Capability, Device, Disconnected, Enforcement, Failing, Kind, Memory, Network, Output,
     PASSWORD_QUESTIONS, PCR_POLICY, Patience, Preserved, ProgramManifest, Restart, Root, Shown,
     SystemCalls, User,
 };
@@ -544,6 +545,34 @@ fn services(
     services
 }
 
+/// The keyring's own threads, each at most once at a time, beside the lanes
+/// of a key derivation (`atomos-keyring`'s `main.rs`): the main thread,
+/// which opens the vault -- a passphrase derived on it -- and then holds it,
+/// answering NetworkManager as its secret agent; the one that gives
+/// credentials (`give::serve`); the one that keeps what a unit hands over,
+/// or refuses it where the vault did not open (`keep::serve`,
+/// `keep::refuse`); the one the device vault's two units ask at, where a
+/// pool keeps it (`decided::serve`); and the watch over what it issued
+/// (`watch::keep`). The early unit runs one of its own: its loop, which
+/// gives the keys once the vault is open.
+const KEYRING_THREADS: u32 = 5;
+
+/// The tasks the keyring may have (decision 0411 item 8, the coordinator's
+/// ruling of 2026-12-31): a thread for each lane of the costliest
+/// derivation a vault's header may ask for, [`Cost::CEILING`]'s -- OpenSSL
+/// starts one for each lane, and a derivation one of whose threads cannot
+/// start fails, the vault shut -- beside its own threads. Its derivations
+/// run one after another (`atomos_keyring::wrapped::Kept::opened_by`), so
+/// one derivation's lanes are all there are at once.
+const KEYRING_TASKS: u32 = Cost::CEILING.lanes() + KEYRING_THREADS;
+
+/// Why the keyring's memory is neither throttled nor ended, said in its
+/// unit ([`Memory::Unthrottled`]; the coordinator's ruling of 2026-12-31 on
+/// unitbounds' decision 2).
+const KEYRING_UNTHROTTLED: &str = "what needs a secret of the vault waits for it, and its \
+     derivation of the vault's key takes the memory the vault was made with, up to \
+     Cost::CEILING's, one derivation at a time: it never stands still at a bound while they wait";
+
 /// What the keyring's and the early key's units share: root's
 /// ([`Root::Vault`] or [`Root::EarlyKey`]), ready once the vault or the key
 /// is open, or the keyring once it is known not to (`sd_notify`), never
@@ -569,8 +598,18 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
     program.standard_error = Output::JournalAndConsole;
     program.network = Network::Unix;
     program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
+    // Never throttled: everything that needs a secret of the vault -- and,
+    // for the early unit, the datasets its key opens -- waits for it, and
+    // a vault keeps the cost it was made with, up to `Cost::CEILING`, which
+    // a throttle sized from today's cost would hold it still at. What it
+    // holds is counted in the image's requirements instead
+    // (`requirements::KEYRING`). Its tasks bounded by the ceiling's lanes
+    // and its own threads.
+    program.limits.memory = Some(Memory::Unthrottled {
+        because: KEYRING_UNTHROTTLED,
+    });
+    program.limits.tasks = Some(KEYRING_TASKS);
     program.directories.alone.runtime = true;
-    program.limits.unswapped = true;
     match way {
         Unlock::Hypervisor => {
             program.imported_credentials = vec![IMPORTED.to_owned()];
@@ -1295,6 +1334,13 @@ const MEASURING_SOCKET: &str = "systemd-pcrextend.socket";
 /// does not answer holds no longer.
 const BARRIER_LIMIT: &str = "1min";
 
+/// What the serial line's password agent needs at most, in bytes: systemd's
+/// own agent, one process reading a question and a line typed, what its
+/// unit is throttled above with a quarter to spare (decision 0411 item 8).
+/// From what it does; the claim `memory:within-bounds` reads its peak
+/// against it on every run.
+const SERIAL_AGENT_HELD: u64 = 8 << 20;
+
 /// The serial line's password agent, systemd's own, beside the console's
 /// (Q-115): run once for the questions there are, while there are any --
 /// not watching the whole uptime (archreview-r21) -- and started by
@@ -1316,6 +1362,11 @@ fn serial_agent() -> Service {
         needed: true,
         ..Shown::read(PASSWORD_QUESTIONS)
     }]);
+    // Throttled above what it held at most with a quarter to spare; one
+    // process, and room. A passphrase typed on the line passes through its
+    // memory, kept from swap and from a core dump
+    // (`ProgramManifest::holds_a_secret`).
+    program.limits = atomos_program_manifest::Limits::throttled(SERIAL_AGENT_HELD, 4);
     Service::declared(program).in_layer(Layer::Trust)
 }
 

@@ -115,6 +115,8 @@ RestartMaxDelaySec=1min
 WatchdogSec=1min
 DynamicUser=yes
 ReadOnlyPaths=/usr/lib/atomos/reflect/table.json
+# Its memory throttled above its need, and ended above its bound, a security property: it parses the mDNS and SSDP messages any device of its networks sends (decision 0411 item 8).
+MemoryHigh=3M
 MemoryMax=64M
 TasksMax=4
 
@@ -177,6 +179,8 @@ RestartMaxDelaySec=1min
 WatchdogSec=1min
 DynamicUser=yes
 ReadOnlyPaths=/usr/lib/atomos/reflect/table.json
+# Its memory throttled above its need, and ended above its bound, a security property: it parses the mDNS and SSDP messages any device of its networks sends (decision 0411 item 8).
+MemoryHigh=3M
 MemoryMax=64M
 TasksMax=4
 
