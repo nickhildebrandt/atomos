@@ -71,6 +71,16 @@ pub(crate) const NAME: &str = "atomos-device-signer";
 /// handled it.
 const TPM_DEVICE: &str = "dev-tpmrm0.device";
 
+/// What the signer needs at most, in bytes: one request and its answer at a
+/// time, what its unit is throttled above with a quarter to spare
+/// (decision 0411 item 8). From what it does; the claim
+/// `memory:within-bounds` reads its peak against it on every run. Its keys
+/// never leave the TPM, so nothing of its memory is a secret.
+const HELD: u64 = 16 << 20;
+
+/// The signer's tasks: its threads, and room.
+const TASKS: u32 = 8;
+
 /// The signer's service: its program, its account in the TPM's group, the
 /// TPM through its role, its socket before `sysinit.target`, in the trust
 /// layer.
@@ -92,6 +102,9 @@ pub fn service() -> Service {
             // The boot it signs a start for is this one, as systemd says it:
             // the kernel's word, under /proc/sys, is hidden by ProcSubset=pid.
             boot_in: Some(BOOT),
+            // Throttled above what it needs with a quarter to spare; its
+            // threads, and room.
+            limits: atomos_program_manifest::Limits::throttled(HELD, TASKS),
             ..ProgramManifest::new(
                 NAME,
                 "Sign with the keys this machine's TPM keeps, for the units admitted",

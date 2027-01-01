@@ -439,7 +439,75 @@ impl Group {
     /// without the controller, and in the root --, [`Error::Uncounted`]
     /// where it says neither `max` nor one count of bytes.
     pub fn memory_bound(&self) -> Result<Option<u64>, Error> {
-        let path = self.0.join("memory.max");
+        self.most_or_none("memory.max")
+    }
+
+    /// Above how many bytes this group is throttled (`memory.high`, a
+    /// single-value file): none where it says `max`, no throttle. Above it
+    /// the kernel takes back what it can of the group's and makes its
+    /// allocations wait, and ends nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read -- `ENOENT` in a group
+    /// without the controller, and in the root --, [`Error::Uncounted`]
+    /// where it says neither `max` nor one count of bytes.
+    pub fn memory_high(&self) -> Result<Option<u64>, Error> {
+        self.most_or_none("memory.high")
+    }
+
+    /// How many processes and threads this group and those beneath it may
+    /// have at once (`pids.max`): none where it says `max`, no bound.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read -- `ENOENT` in a group
+    /// without the controller, and in the root --, [`Error::Uncounted`]
+    /// where it says neither `max` nor one count.
+    pub fn pids_bound(&self) -> Result<Option<u64>, Error> {
+        self.most_or_none("pids.max")
+    }
+
+    /// The most processes and threads this group and those beneath it had
+    /// at once since it was made (`pids.peak`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read -- `ENOENT` in a group
+    /// without the controller, and before Linux 6.1 --, [`Error::Uncounted`]
+    /// where it says no one count.
+    pub fn pids_peak(&self) -> Result<u64, Error> {
+        let path = self.0.join("pids.peak");
+        memory_peak::read(&read(&path)?).map_err(|source| Error::Uncounted { path, source })
+    }
+
+    /// How many times a process or thread was refused this group, or one
+    /// beneath it, at its bound (`pids.events`, its `max`: the kernel's
+    /// `Documentation/admin-guide/cgroup-v2.rst`, "pids.events").
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read, [`Error::Unread`] where
+    /// it says no `max` as one count, once.
+    pub fn pids_refused(&self) -> Result<u64, Error> {
+        let path = self.0.join("pids.events");
+        let text = read(&path)?;
+        let mut said = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("max ").map(str::trim));
+        match (said.next().map(str::parse::<u64>), said.next()) {
+            (Some(Ok(count)), None) => Ok(count),
+            _ => Err(Error::Unread {
+                path,
+                why: format!("`{}` says no `max` as one count, once", text.trim_end()),
+            }),
+        }
+    }
+
+    /// What a single-value file of this group's, `name`, bounds: none where
+    /// it says `max`, else its one count.
+    fn most_or_none(&self, name: &str) -> Result<Option<u64>, Error> {
+        let path = self.0.join(name);
         let text = read(&path)?;
         if text == "max\n" {
             return Ok(None);
@@ -951,6 +1019,58 @@ mod tests {
         std::fs::remove_file(group.path().join("memory.max")).expect("removed");
         assert!(matches!(
             group.memory_left(),
+            Err(Error::Io { what: "read", .. })
+        ));
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition -- each file bounding
+    /// at a count and at `max`, a peak, refusals counted none, some, and
+    /// beside the key a later kernel adds -- and fault-injection -- no
+    /// file, no count, `max` said twice. Oracle: specification (the
+    /// kernel's `Documentation/admin-guide/cgroup-v2.rst`: `memory.high`
+    /// and `pids.max` say `max` where they bound nothing; `pids.events`
+    /// counts `max` a line).
+    #[test]
+    fn a_group_s_throttle_and_its_tasks_are_read_as_the_kernel_writes_them() {
+        let at = tempfile::tempdir().expect("a directory");
+        let group = Group::at(at.path().join("a.service"));
+        std::fs::create_dir_all(group.path()).expect("made");
+        let file = |name: &str, text: &str| {
+            std::fs::write(group.path().join(name), text).expect("written");
+        };
+        file("memory.high", "8388608\n");
+        file("pids.max", "16\n");
+        file("pids.peak", "7\n");
+        file("pids.events", "max 0\n");
+        assert_eq!(group.memory_high().expect("read"), Some(8 << 20));
+        assert_eq!(group.pids_bound().expect("read"), Some(16));
+        assert_eq!(group.pids_peak().expect("read"), 7);
+        assert_eq!(group.pids_refused().expect("read"), 0);
+        file("memory.high", "max\n");
+        file("pids.max", "max\n");
+        file("pids.events", "max 3\nmax.imposed 5\n");
+        assert_eq!(group.memory_high().expect("read"), None);
+        assert_eq!(group.pids_bound().expect("read"), None);
+        assert_eq!(group.pids_refused().expect("read"), 3);
+        // What the kernel never writes is named, never taken for a count.
+        file("memory.high", "eight\n");
+        assert!(matches!(
+            group.memory_high(),
+            Err(Error::Uncounted { path, .. }) if path == group.path().join("memory.high")
+        ));
+        file("pids.peak", "-\n");
+        assert!(matches!(group.pids_peak(), Err(Error::Uncounted { .. })));
+        for events in ["max 1\nmax 2\n", "max x\n", "max.imposed 1\n"] {
+            file("pids.events", events);
+            assert!(
+                matches!(group.pids_refused(), Err(Error::Unread { ref path, .. })
+                    if *path == group.path().join("pids.events")),
+                "{events:?}"
+            );
+        }
+        std::fs::remove_file(group.path().join("pids.max")).expect("removed");
+        assert!(matches!(
+            group.pids_bound(),
             Err(Error::Io { what: "read", .. })
         ));
     }

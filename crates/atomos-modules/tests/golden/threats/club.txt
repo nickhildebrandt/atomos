@@ -283,9 +283,14 @@ StateDirectory=atomos-feeds
 RuntimeDirectory=atomos-feeds
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0770
+# Its memory throttled above its need, and ended above its bound, a security property: it parses the lists the threat feeds' publishers serve (decision 0411 item 8).
+MemoryHigh=80M
 MemoryMax=512M
 TasksMax=16
 RuntimeMaxSec=10min
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

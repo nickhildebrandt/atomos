@@ -1020,6 +1020,7 @@ mod tests {
         session: None,
         acts: &[],
         changes: &[],
+        holds_secrets: false,
     };
 
     /// Requirement: `validate` says each command the image carries, as a

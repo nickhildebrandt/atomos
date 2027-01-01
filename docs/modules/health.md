@@ -227,7 +227,16 @@ closed device policy — writes nothing, and opens only the local sockets the
 journal and systemd are told over. `systemd-analyze security` scores Debian's
 unit 9.4 and the confined one 2.2; the running machine holds it at the
 ceiling the drop-in says (`X-AtomosExposure=`,
-`hardening:confined/smartmontools.service`).
+`hardening:confined/smartmontools.service`). The same drop-in bounds it
+([decision 0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)
+item 8), each bound with why: `TasksMax=4` -- `smartd`, one thread that
+starts nothing (no `-m`, so no script on a warning), the `kill` Debian's
+unit runs beside it for a reload, and room -- and `MemoryHigh=16M`, a
+throttle and never an end: its program and each disk's last answers, a few
+kilobytes a disk. Sized from what it does: [measurement
+0079](../measurements/0079-smartd-confined.md) left its memory unread, and
+no virtual machine starts it, so the claim `memory:within-bounds` reads its
+peak on real hardware alone.
 
 ## Cut to atomos
 

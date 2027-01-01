@@ -692,6 +692,12 @@ entries! {
     /// a unit that declares none shares what is left, and is not counted.
     WORKLOAD_TASKS_BEYOND_ITS_BOUND = "workload-tasks-beyond-its-bound", Sense, Refused, Tree, None,
         "The workload's units declare more tasks than its bound holds";
+    /// A unit of the workload throttled at or above the workload's own
+    /// throttle on a machine of the image's least memory (decision 0411
+    /// item 8, decision 0152 §4): one such unit at its bound throttles the
+    /// whole workload, every other unit of it with it.
+    UNIT_AT_THE_WORKLOAD_S_THROTTLE = "unit-at-the-workload-s-throttle", Sense, Refused, Tree, None,
+        "A unit of the workload is throttled no lower than the workload itself";
     /// A unit whose `TasksMax=` is below the tasks its start holds before
     /// its program runs (decision 0152 §4): systemd's executor and the
     /// helpers it forks beside itself while it sets the unit up -- a start

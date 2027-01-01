@@ -26,6 +26,12 @@ pub const CONSOLES_SET_UP: &str = "console-setup.service";
 /// ([`atomos_program_manifest::UNKILLED`]).
 const UNKILLED_WEIGHT: i16 = -1000;
 
+/// What a console's holder needs at most, in bytes: one process that holds
+/// a console open and waits, what its unit is throttled above with a
+/// quarter to spare (decision 0411 item 8). From what it does; the claim
+/// `memory:within-bounds` reads its peak against it on every run.
+const HOLDER_HELD: u64 = 4 << 20;
+
 /// The holder of the console of a compositor's session, which `service`'s
 /// unit is bound to: `None` for any other service.
 ///
@@ -74,6 +80,9 @@ pub(super) fn console_holder(service: &Service) -> Option<Service> {
     // Started once its terminal is its own: before that, systemd's child
     // has taken it.
     program.kind = Kind::Exec;
+    // Throttled above what it needs with a quarter to spare: one
+    // process, and room.
+    program.limits = atomos_program_manifest::Limits::throttled(HOLDER_HELD, 4);
     program.user = User::Root(Root::ConsoleHolder);
     // Its end is the session's: a holder started again would hold a
     // console that was some other session's for a while.
