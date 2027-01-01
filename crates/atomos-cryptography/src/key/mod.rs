@@ -427,16 +427,6 @@ impl PublicKey {
         Some((modulus.to_vec(), exponent.to_vec()))
     }
 
-    /// An RSA key as PKCS #1 writes it (RFC 8017, A.1.1): the DER of a
-    /// `SEQUENCE` of the modulus and the exponent, each an unsigned
-    /// `INTEGER` -- what systemd names a PCR policy key by the SHA-256 of.
-    /// `None` for a key of another kind.
-    #[must_use]
-    pub fn rsa_pkcs1(&self) -> Option<Vec<u8>> {
-        let (modulus, exponent) = self.rsa_components()?;
-        Some(crate::public_key::rsa_pkcs1(&modulus, &exponent))
-    }
-
     /// What the key is, where the policy names its kind.
     #[must_use]
     pub fn kind(&self) -> Option<Kind> {
@@ -992,13 +982,11 @@ pub(crate) mod tests {
     fn an_rsa_key_s_pkcs1_form_is_its_modulus_and_exponent_as_unsigned_integers() {
         // A modulus whose first bit is set is led by a zero byte.
         let public = PublicKey::rsa(&[0x80, 0x01], &[1, 0, 1]).expect("a key");
+        let (modulus, exponent) = public.rsa_components().expect("RSA");
         assert_eq!(
-            atomos_hexadecimal::encode(public.rsa_pkcs1().expect("RSA")),
+            atomos_hexadecimal::encode(crate::public_key::rsa_pkcs1(&modulus, &exponent)),
             "300a02030080010203010001"
         );
-        let ed25519 =
-            PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::Ed25519)).expect("made");
-        assert_eq!(ed25519.public().expect("public").rsa_pkcs1(), None);
     }
 
     /// Verifies: REQ-SIGN-83. Technique: differential. Oracle: reference.
@@ -1028,8 +1016,9 @@ pub(crate) mod tests {
                 "pkcs1.der",
             ],
         );
+        let (modulus, exponent) = public.rsa_components().expect("RSA");
         assert_eq!(
-            public.rsa_pkcs1().expect("RSA"),
+            crate::public_key::rsa_pkcs1(&modulus, &exponent),
             std::fs::read(at.join("pkcs1.der")).expect("written")
         );
     }

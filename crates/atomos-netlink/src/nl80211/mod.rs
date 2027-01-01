@@ -20,10 +20,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::attributes::{self, Attribute, Malformed, Overlong};
 use crate::generic::{Command, Family, Reader};
 
-/// The family's group of configuration announcements: wiphys and
-/// interfaces made, changed and gone (`NL80211_MULTICAST_GROUP_CONFIG`).
-pub const CONFIG: &str = "config";
-
 /// The family's group of the regulatory domain's changes
 /// (`NL80211_MULTICAST_GROUP_REG`).
 pub const REGULATORY: &str = "regulatory";

@@ -169,6 +169,15 @@ buffer" on a real path.
    window's worth of the answering end, not the 325.5 MB the defaults let
    it take (archreview-r160's figure; measurement 0594, in the same form,
    320,848 kB); an HTTP/3 server sets a profile of its own.
+   *Amended 2027-01-01* (testsalonegone3): `ATTRIBUTION.md` lists a
+   whole unit of upstream under "Not taken" and a part within a unit it
+   follows under "What atomos changed", as C-ORIGIN-1 reads the one and
+   its own header says of the other; so went, with their ported tests,
+   the connection ID's lifetime and its retirement by age, padding to
+   the MTU, the keep-alive timer, stream priorities, a connection's send
+   window set and its stream limit read after its start, the count of
+   send streams, `Endpoint::refuse`, `EndpointEvent::drained`,
+   `EcnCodepoint::from_bits` and `VarInt::MAX_SIZE`.
 9. **Logging.** quinn's `tracing` calls are removed, not translated: the
    transport is a library without input or output, and what it sees is
    returned to its caller -- an event, an error, a drop with its reason

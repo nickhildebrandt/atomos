@@ -115,10 +115,7 @@ pub(crate) struct StreamsState {
     /// The index of the next stream of the peer's to tell the application
     /// of, by direction.
     pub(super) next_reported_remote: [u64; 2],
-    /// The number of send halves; unlike `send.len()`, without the streams
-    /// the peer may open but has not.
-    pub(super) send_streams: usize,
-    /// The streams with data to send, by priority.
+    /// The streams with data to send, in turn.
     pub(super) pending: PendingStreamsQueue,
     /// What the application is to learn of the streams.
     events: VecDeque<StreamEvent>,
@@ -185,7 +182,6 @@ impl StreamsState {
             next_remote: [0, 0],
             opened: [false, false],
             next_reported_remote: [0, 0],
-            send_streams: 0,
             pending: PendingStreamsQueue::new(),
             events: VecDeque::new(),
             connection_blocked: Vec::new(),
@@ -608,9 +604,8 @@ impl StreamsState {
     }
 
     /// Writes STREAM frames of the streams with data to send into `buffer`
-    /// up to `max_buffer_size`, the stream of the highest priority first, and
-    /// with `fair` the streams of one priority in turn; returns what each
-    /// frame carried.
+    /// up to `max_buffer_size`, in the order they were queued, and with
+    /// `fair` each in turn; returns what each frame carried.
     pub(crate) fn write_stream_frames(
         &mut self,
         buffer: &mut Vec<u8>,
@@ -619,8 +614,8 @@ impl StreamsState {
     ) -> StreamMetaVec {
         let mut stream_frames = StreamMetaVec::new();
         while buffer.len() + frame::Stream::SIZE_BOUND < max_buffer_size {
-            // The stream of the highest priority with data to send; it goes
-            // back below where it has data left after this frame.
+            // The stream queued first with data to send; it goes back below
+            // where it has data left after this frame.
             let Some(stream) = self.pending.pop() else {
                 break;
             };
@@ -649,12 +644,12 @@ impl StreamsState {
             }
 
             if stream.is_pending() {
-                // A stream with data left goes back, its priority as it is
-                // now; with fairness, after the others of its priority.
+                // A stream with data left goes back: with fairness, after
+                // the others; without, to be written next.
                 if fair {
-                    self.pending.push_pending(id, stream.priority);
+                    self.pending.push_pending(id);
                 } else {
-                    self.pending.reinsert_pending(id, stream.priority);
+                    self.pending.reinsert_pending(id);
                 }
             }
 
@@ -745,7 +740,7 @@ impl StreamsState {
             return;
         }
         if !stream.is_pending() {
-            self.pending.push_pending(frame.id, stream.priority);
+            self.pending.push_pending(frame.id);
         }
         stream.fin_pending |= frame.fin;
         stream.pending.retransmit(frame.offsets);
@@ -923,11 +918,6 @@ impl StreamsState {
         id.index() >= self.next[id.dir() as usize]
     }
 
-    /// Sets the most data this endpoint buffers to send.
-    pub(crate) fn set_send_window(&mut self, send_window: u64) {
-        self.send_window = send_window;
-    }
-
     /// Sets the connection's receive window, and returns whether it grew; a
     /// smaller one takes effect as reads return credit.
     pub(crate) fn set_receive_window(&mut self, receive_window: VarInt) -> bool {
@@ -1000,9 +990,6 @@ impl StreamsState {
                 self.allocated_remote_count[id.dir() as usize] -= 1;
                 self.ensure_remote_streams(id.dir());
             }
-        }
-        if half == StreamHalf::Send {
-            self.send_streams -= 1;
         }
     }
 

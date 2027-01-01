@@ -97,9 +97,6 @@ pub const MARGIN: i64 = 5_000;
 /// Where the kernel's thermal zones and cooling devices are.
 pub const ZONES: &str = "/sys/class/thermal";
 
-/// Where the kernel's processors are.
-pub const PROCESSORS: &str = "/sys/devices/system/cpu";
-
 /// Where the kernel's hardware monitors are, a fan's speed among what they
 /// read.
 pub const MONITORS: &str = "/sys/class/hwmon";
@@ -591,12 +588,16 @@ fn judged(
 mod tests {
     use std::time::Duration;
 
-    use super::{Load, PROCESSORS, Spinning, Throttles, ZONES, counted, measured};
+    use super::{Load, Spinning, Throttles, ZONES, counted, measured};
     use crate::command::Settings;
     use crate::energy::PACKAGE;
     use crate::machine::Machine;
     use crate::pace::Pace;
     use crate::record::{Record, Unit, Verdict};
+
+    /// Where the kernel's processors are, which atomos-hardware's reader of
+    /// their throttling reads ([`atomos_hardware::throttling`]).
+    const PROCESSORS: &str = "/sys/devices/system/cpu";
 
     /// What could not be read before the load and after it is said once
     /// each, the earlier first: a file unread at both ends once.

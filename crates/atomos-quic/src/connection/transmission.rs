@@ -110,7 +110,6 @@ impl Connection {
         let mut builder_storage: Option<PacketBuilder> = None;
         let mut sent_frames = None;
         let mut pad_datagram = false;
-        let mut pad_datagram_to_mtu = false;
         // Whether something other than the application held sending back:
         // the window, the pacer or the anti-amplification limit.
         let mut congestion_blocked = false;
@@ -134,8 +133,6 @@ impl Connection {
             if space_id == SpaceId::Data {
                 ack_eliciting |= self.can_send_1rtt();
             }
-
-            pad_datagram_to_mtu |= space_id == SpaceId::Data && self.config.pad_to_mtu;
 
             // Can we append more data into the current buffer?
             // It is not safe to assume that `buffer.len()` is the end of the data,
@@ -217,7 +214,7 @@ impl Connection {
                         builder.pad_to(min_mtu);
                     }
 
-                    if num_datagrams > 1 || pad_datagram_to_mtu {
+                    if num_datagrams > 1 {
                         // If too many padding bytes would be required to continue the GSO batch
                         // after this packet, end the GSO batch here. Ensures that fixed-size frames
                         // with heterogeneous sizes (e.g. application datagrams) won't inadvertently
@@ -234,8 +231,7 @@ impl Connection {
                         let packet_len_unpadded = cmp::max(builder.min_size, buffer.len())
                             - datagram_start
                             + builder.tag_len;
-                        if (packet_len_unpadded + MAX_PADDING < segment_size
-                            && !pad_datagram_to_mtu)
+                        if packet_len_unpadded + MAX_PADDING < segment_size
                             || datagram_start + segment_size > buffer_capacity
                         {
                             builder_storage = Some(builder);
@@ -403,15 +399,6 @@ impl Connection {
         if let Some(mut builder) = builder_storage {
             if pad_datagram {
                 builder.pad_to(min_mtu);
-            }
-
-            // If this datagram is a loss probe and `segment_size` is larger than `min_mtu`,
-            // then padding it to `segment_size` would risk failure to recover from a reduction in
-            // path MTU.
-            // Loss probes are the only packets for which we might grow `buffer_capacity`
-            // by less than `segment_size`.
-            if pad_datagram_to_mtu && buffer_capacity >= datagram_start + segment_size {
-                builder.pad_to(u16::try_from(segment_size).unwrap_or(u16::MAX));
             }
 
             builder.finish_and_track(now, self, sent_frames, buffer);

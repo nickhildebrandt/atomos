@@ -24,9 +24,12 @@ use crate::{Duration, INITIAL_MTU, MAX_UDP_PAYLOAD, VarInt, VarIntBoundsExceeded
 /// for higher bandwidths and latencies increases worst-case memory consumption, but does not impair
 /// performance at lower bandwidths and latencies. The default configuration is tuned for a 100Mbps
 /// link with a 100ms round trip time.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag is a switch of RFC 9000's or an extension's, set on its own"
+#[cfg_attr(
+    test,
+    expect(
+        clippy::struct_excessive_bools,
+        reason = "each flag is a switch set on its own; the tests' packet numbers add a fourth"
+    )
 )]
 pub struct TransportConfig {
     pub(crate) max_concurrent_bidi_streams: VarInt,
@@ -43,10 +46,8 @@ pub struct TransportConfig {
     pub(crate) initial_mtu: u16,
     pub(crate) min_mtu: u16,
     pub(crate) mtu_discovery_config: Option<MtuDiscoveryConfig>,
-    pub(crate) pad_to_mtu: bool,
 
     pub(crate) persistent_congestion_threshold: u32,
-    pub(crate) keep_alive_interval: Option<Duration>,
     pub(crate) crypto_buffer_size: usize,
     pub(crate) allow_spin: bool,
     #[cfg(test)]
@@ -189,32 +190,6 @@ impl TransportConfig {
         self
     }
 
-    /// Pad UDP datagrams carrying application data to current maximum UDP payload size
-    ///
-    /// Disabled by default. UDP datagrams containing loss probes are exempt from padding.
-    ///
-    /// Enabling this helps mitigate traffic analysis by network observers, but it increases
-    /// bandwidth usage. Without this mitigation precise plain text size of application datagrams as
-    /// well as the total size of stream write bursts can be inferred by observers under certain
-    /// conditions. This analysis requires either an uncongested connection or application datagrams
-    /// too large to be coalesced.
-    pub fn pad_to_mtu(&mut self, value: bool) -> &mut Self {
-        self.pad_to_mtu = value;
-        self
-    }
-
-    /// Period of inactivity before sending a keep-alive packet
-    ///
-    /// Keep-alive packets prevent an inactive but otherwise healthy connection from timing out.
-    ///
-    /// `None` to disable, which is the default. Only one side of any given connection needs keep-alive
-    /// enabled for the connection to be preserved. Must be set lower than the `idle_timeout` of both
-    /// peers to be effective.
-    pub fn keep_alive_interval(&mut self, value: Option<Duration>) -> &mut Self {
-        self.keep_alive_interval = value;
-        self
-    }
-
     /// Whether this end's connections may spin the latency spin bit of
     /// their short headers (RFC 9000 section 17.4), which lets an observer
     /// on the path time their round trips; `true` by default.
@@ -280,10 +255,8 @@ impl Default for TransportConfig {
             initial_mtu: INITIAL_MTU,
             min_mtu: INITIAL_MTU,
             mtu_discovery_config: Some(MtuDiscoveryConfig::default()),
-            pad_to_mtu: false,
 
             persistent_congestion_threshold: 3,
-            keep_alive_interval: None,
             crypto_buffer_size: 16 * 1024,
             allow_spin: true,
             #[cfg(test)]
@@ -312,9 +285,7 @@ impl fmt::Debug for TransportConfig {
             initial_mtu,
             min_mtu,
             mtu_discovery_config,
-            pad_to_mtu,
             persistent_congestion_threshold,
-            keep_alive_interval,
             crypto_buffer_size,
             allow_spin,
             #[cfg(test)]
@@ -337,12 +308,10 @@ impl fmt::Debug for TransportConfig {
             .field("initial_mtu", initial_mtu)
             .field("min_mtu", min_mtu)
             .field("mtu_discovery_config", mtu_discovery_config)
-            .field("pad_to_mtu", pad_to_mtu)
             .field(
                 "persistent_congestion_threshold",
                 persistent_congestion_threshold,
             )
-            .field("keep_alive_interval", keep_alive_interval)
             .field("crypto_buffer_size", crypto_buffer_size)
             .field("allow_spin", allow_spin)
             // congestion_controller_factory not debug

@@ -8,8 +8,9 @@
 //! - `0`: the rest as a `GVariant` variant in either byte order, through
 //!   `gvariant::read`: a value read is of the D-Bus type its `GVariant`
 //!   type says, and is one D-Bus can send in a variant;
-//! - `1`: the rest as a GVDB file, through `gvdb::read`: every table it
-//!   names opens or is refused, every value's bytes lie in the file;
+//! - `1`: the rest as a GVDB file, through `gvdb::read`: every table the
+//!   portal opens -- dconf's locks, each schema of the settings -- opens
+//!   or is refused, every value's bytes lie in the file;
 //! - `2`: the rest as a dconf profile, through `dconf::Profile::read`: a
 //!   database read is one file's name;
 //! - `3`: the rest as compiled schemas, through `schemas::read`: a schema
@@ -82,9 +83,10 @@ fn database(rest: &[u8]) {
             assert!(bytes.len() <= rest.len(), "a value longer than the file");
         }
     }
-    let tables: Vec<String> = table.tables().map(str::to_owned).collect();
-    for name in tables {
-        if let Some(Ok(inner)) = table.table(&name) {
+    // The tables the portal opens by name: dconf's locks, and the schemas
+    // the settings ask for.
+    for name in [".locks"].into_iter().chain(SCHEMAS) {
+        if let Some(Ok(inner)) = table.table(name) {
             assert_eq!(
                 inner.endianness(),
                 table.endianness(),

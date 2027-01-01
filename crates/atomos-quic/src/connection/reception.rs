@@ -34,9 +34,9 @@ use crate::{
 };
 
 impl Connection {
-    /// Counts an authenticated packet of `space_id`: the idle and keep-alive
-    /// timers set anew, its ECN mark counted, its number owed an
-    /// acknowledgement, and the spin bit taken from it.
+    /// Counts an authenticated packet of `space_id`: the idle timer set
+    /// anew, its ECN mark counted, its number owed an acknowledgement, and
+    /// the spin bit taken from it.
     fn on_packet_authenticated(
         &mut self,
         now: Instant,
@@ -46,7 +46,6 @@ impl Connection {
         spin: bool,
     ) {
         self.total_authed_packets += 1;
-        self.reset_keep_alive(now);
         self.reset_idle_timeout(now, space_id);
         self.permit_idle_reset = true;
         self.receiving_ecn |= ecn.is_some();
@@ -550,7 +549,7 @@ impl Connection {
             self.endpoint_events
                 .extend(reset_token.map(|token| EndpointEventInner::ResetToken(remote, token)));
             self.handle_peer_params(params)?;
-            self.issue_first_cids(now);
+            self.issue_first_cids();
         } else {
             // Server-only
             self.spaces[SpaceId::Data].pending.handshake_done = true;
@@ -591,7 +590,7 @@ impl Connection {
         {
             let params = self.peer_transport_parameters()?;
             self.handle_peer_params(params)?;
-            self.issue_first_cids(now);
+            self.issue_first_cids();
         }
         Ok(())
     }
@@ -827,7 +826,6 @@ impl Connection {
                     .on_cid_retirement(sequence, self.peer_params.issue_cids_limit())?;
                 self.endpoint_events
                     .push_back(EndpointEventInner::RetireConnectionId(
-                        now,
                         sequence,
                         allow_more_cids,
                     ));

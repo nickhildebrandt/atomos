@@ -265,12 +265,8 @@ impl Modifiers {
     pub const CONTROL: Self = Self(4);
     /// Super (the Windows or Command key).
     pub const SUPER: Self = Self(8);
-    /// Meta, as kitty's protocol tells it apart from Alt.
-    pub const META: Self = Self(32);
     /// Caps Lock on.
     pub const CAPS_LOCK: Self = Self(64);
-    /// Num Lock on.
-    pub const NUM_LOCK: Self = Self(128);
 
     /// The words each modifier is written with in this set's `Debug`, in
     /// the order of their bits.
@@ -363,9 +359,8 @@ mod tests {
             Modifiers::from_parameter(Some(8)),
             Some(Modifiers::SHIFT | Modifiers::ALT | Modifiers::CONTROL)
         );
-        // Hyper's bit, which no caller tells apart and no constant names:
-        // read as the others are.
-        let hyper = Modifiers(16);
+        // Hyper's, Meta's and Num Lock's bits, which no caller tells apart
+        // and no constant names: read as the others are.
         assert_eq!(
             Modifiers::from_parameter(Some(256)),
             Some(
@@ -373,10 +368,10 @@ mod tests {
                     | Modifiers::ALT
                     | Modifiers::CONTROL
                     | Modifiers::SUPER
-                    | hyper
-                    | Modifiers::META
+                    | Modifiers(16)
+                    | Modifiers(32)
                     | Modifiers::CAPS_LOCK
-                    | Modifiers::NUM_LOCK
+                    | Modifiers(128)
             )
         );
     }
@@ -416,7 +411,7 @@ mod tests {
     fn a_set_is_written_as_the_words_of_its_modifiers() {
         assert_eq!(format!("{:?}", Modifiers::NONE), "NONE");
         assert_eq!(
-            format!("{:?}", Modifiers::SHIFT | Modifiers::NUM_LOCK),
+            format!("{:?}", Modifiers::SHIFT | Modifiers(128)),
             "SHIFT | NUM_LOCK"
         );
     }

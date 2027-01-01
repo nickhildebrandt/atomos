@@ -1119,7 +1119,8 @@ mod tests {
             "workspace_root": "/r",
             "target_directory": "/r/target"
         }"#;
-        let found = crate::deps::metadata::read_members(said).expect("its form");
+        let found: crate::deps::metadata::Members =
+            atomos_json::from_slice(said).expect("its form");
         let members = super::members(&found, Path::new("/r"));
         assert_eq!(
             members,

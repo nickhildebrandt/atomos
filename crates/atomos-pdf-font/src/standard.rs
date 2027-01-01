@@ -565,7 +565,7 @@ mod tests {
 
     use atomos_budget::{Budget, Limits as BudgetLimits};
     use atomos_pdf_syntax::context::{Context, Limits};
-    use atomos_pdf_syntax::object::{Dictionary, FromBytes};
+    use atomos_pdf_syntax::object::{self, Dictionary, Object};
 
     use super::{
         Family, StandardFont, StandardMatch, Substituted, pick_standard_font, select_standard_font,
@@ -577,7 +577,10 @@ mod tests {
     use crate::substitute::{Synthesis, SystemFonts};
 
     fn dictionary(text: &str) -> Dictionary<'_> {
-        Dictionary::from_bytes(text.as_bytes()).unwrap_or_default()
+        object::read(text.as_bytes())
+            .ok()
+            .and_then(Object::cast)
+            .unwrap_or_default()
     }
 
     /// The fonts of a document with no budget limit, on a machine without

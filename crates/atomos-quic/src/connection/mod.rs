@@ -294,7 +294,7 @@ impl Connection {
             crypto,
             handshake_cid: loc_cid,
             rem_handshake_cid: rem_cid,
-            local_cid_state: CidState::new(cid_gen.cid_len(), cid_gen.cid_lifetime(), now, 1),
+            local_cid_state: CidState::new(cid_gen.cid_len(), 1),
             path: PathData::new(remote, allow_mtud, None, 0, now, &config),
             path_counter: 0,
             allow_mtud,
@@ -505,18 +505,10 @@ impl Connection {
                     self.set_loss_detection_timer(now);
                 }
             }
-            ConnectionEventInner::NewIdentifiers(ids, now) => {
-                self.local_cid_state.new_cids(&ids, now);
+            ConnectionEventInner::NewIdentifiers(ids) => {
+                self.local_cid_state.new_cids(&ids);
                 for issued in ids.into_iter().rev() {
                     self.spaces[SpaceId::Data].pending.new_cids.push(issued);
-                }
-                // Update Timer::PushNewCid
-                if self
-                    .timers
-                    .get(Timer::PushNewCid)
-                    .is_none_or(|deadline| deadline <= now)
-                {
-                    self.reset_cid_retirement();
                 }
             }
         }
@@ -545,9 +537,6 @@ impl Connection {
                 Timer::Idle => {
                     self.kill(Lost::TimedOut);
                 }
-                Timer::KeepAlive => {
-                    self.ping();
-                }
                 Timer::LossDetection => {
                     self.on_loss_detection_timeout(now);
                 }
@@ -566,14 +555,6 @@ impl Connection {
                     self.path.challenge_pending = false;
                 }
                 Timer::Pacing => (),
-                Timer::PushNewCid => {
-                    // Update `retire_prior_to` field in NEW_CONNECTION_ID frame
-                    let num_new_cid = self.local_cid_state.on_cid_timeout().into();
-                    if !self.state.is_closed() {
-                        self.endpoint_events
-                            .push_back(EndpointEventInner::NeedIdentifiers(now, num_new_cid));
-                    }
-                }
                 Timer::MaxAckDelay => {
                     // This timer is only armed in the Data space
                     self.spaces[SpaceId::Data]
@@ -590,9 +571,6 @@ impl Connection {
     /// call this only when all important communications have been completed, e.g. by calling
     /// [`SendStream::finish`] on outstanding streams and waiting for the corresponding
     /// [`StreamEvent::Finished`] event.
-    ///
-    /// If [`Streams::send_streams`] returns 0, all outstanding stream data has been
-    /// delivered. There may still be data from the peer that has not been received.
     ///
     /// [`StreamEvent::Finished`]: crate::StreamEvent::Finished
     pub fn close(&mut self, now: Instant, error_code: VarInt, reason: Bytes) {
@@ -696,11 +674,6 @@ impl Connection {
         self.state.is_drained()
     }
 
-    /// See [`TransportConfig::send_window()`]
-    pub fn set_send_window(&mut self, send_window: u64) {
-        self.streams.set_send_window(send_window);
-    }
-
     /// See [`TransportConfig::receive_window()`]
     pub fn set_receive_window(&mut self, receive_window: VarInt) {
         if self.streams.set_receive_window(receive_window) {
@@ -719,23 +692,6 @@ impl Connection {
         // once it closed.
         let bound = cmp::max(timeout, 3 * self.pto(space));
         self.timers.set(Timer::Idle, now + bound);
-    }
-
-    /// Sets the keep-alive timer anew from `now`, where one is configured
-    /// and the connection is established.
-    fn reset_keep_alive(&mut self, now: Instant) {
-        let interval = match self.config.keep_alive_interval {
-            Some(interval) if self.state.is_established() => interval,
-            _ => return,
-        };
-        self.timers.set(Timer::KeepAlive, now + interval);
-    }
-
-    /// Sets the timer of the next local connection ID to retire.
-    fn reset_cid_retirement(&mut self) {
-        if let Some(deadline) = self.local_cid_state.next_timeout() {
-            self.timers.set(Timer::PushNewCid, deadline);
-        }
     }
 
     /// Stops every timer: a closed connection keeps none but the close
@@ -840,17 +796,12 @@ impl Connection {
             .saturating_sub(self.path.in_flight.bytes)
     }
 
-    /// Whether no timer but keep-alive, identifier push, key discard and idle runs.
+    /// Whether no timer but key discard and idle runs.
     #[cfg(test)]
     pub(crate) fn is_idle(&self) -> bool {
         Timer::VALUES
             .iter()
-            .filter(|&&timer| {
-                !matches!(
-                    timer,
-                    Timer::KeepAlive | Timer::PushNewCid | Timer::KeyDiscard
-                )
-            })
+            .filter(|&&timer| timer != Timer::KeyDiscard)
             .filter_map(|&timer| Some((timer, self.timers.get(timer)?)))
             .min_by_key(|&(_, time)| time)
             .is_none_or(|(timer, _)| timer == Timer::Idle)
@@ -868,19 +819,13 @@ impl Connection {
         self.path.total_recvd
     }
 
-    /// The lowest and highest sequence numbers of the local identifiers in use.
-    #[cfg(test)]
-    pub(crate) fn active_local_cid_seq(&self) -> (u64, u64) {
-        self.local_cid_state.active_seq()
-    }
-
     /// Asks the peer, by `NEW_CONNECTION_ID`, to retire every local
     /// identifier below `sequence`.
     #[cfg(test)]
-    pub(crate) fn rotate_local_cid(&mut self, sequence: u64, now: Instant) {
+    pub(crate) fn rotate_local_cid(&mut self, sequence: u64) {
         let retired = self.local_cid_state.assign_retire_seq(sequence);
         self.endpoint_events
-            .push_back(EndpointEventInner::NeedIdentifiers(now, retired));
+            .push_back(EndpointEventInner::NeedIdentifiers(retired));
     }
 
     /// The sequence number of the peer's identifier in use.
@@ -1003,9 +948,8 @@ pub enum Lost {
     Reset,
     /// Communication with the peer has lapsed for longer than the negotiated idle timeout
     ///
-    /// If neither side is sending keep-alives, a connection will time out after a long enough idle
-    /// period even if the peer is still reachable. See also [`TransportConfig::max_idle_timeout()`]
-    /// and [`TransportConfig::keep_alive_interval()`].
+    /// A connection on which neither side sends will time out after a long enough idle period even
+    /// if the peer is still reachable. See also [`TransportConfig::max_idle_timeout()`].
     #[error("the peer was silent for longer than the idle timeout")]
     TimedOut,
     /// The local application closed the connection

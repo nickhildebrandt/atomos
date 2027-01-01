@@ -51,9 +51,6 @@ pub const DEFINITION: Interface = Interface::new(
 /// The interface's name.
 pub const INTERFACE: &str = DEFINITION.name().word();
 
-/// Its description.
-pub const DESCRIPTION: &str = DEFINITION.description();
-
 /// Where the owner listens: its runtime directory's socket.
 pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-firewall", "Firewall");
 
@@ -70,16 +67,15 @@ pub const NOT_APPLIED: &str = atomos_namespace::reverse_domain!("Firewall", "Not
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        DEFINITION, DESCRIPTION, INTERFACE, NO_SUCH_SET, NOT_APPLIED, SOCKET, VALUE_REFUSED,
-    };
+    use super::{DEFINITION, INTERFACE, NO_SUCH_SET, NOT_APPLIED, SOCKET, VALUE_REFUSED};
 
     /// Verifies: REQ-FIREWALL-228. Technique: partition, every member the
     /// description declares. Oracle: specification, the interface's
     /// description.
     #[test]
     fn the_description_is_the_interface_s() {
-        assert!(DESCRIPTION.contains(&format!("interface {INTERFACE}\n")));
+        let description = DEFINITION.description();
+        assert!(description.contains(&format!("interface {INTERFACE}\n")));
         for member in [
             "type Element (\n  values: []string,\n  timeout: ?int\n)",
             "method Change(set: string, add: []Element, remove: []Element) -> ()",
@@ -87,7 +83,7 @@ mod tests {
             "error ValueRefused (element: int, value: ?int)",
             "error NotApplied (errno: ?int)",
         ] {
-            assert!(DESCRIPTION.contains(member), "{member}");
+            assert!(description.contains(member), "{member}");
         }
     }
 

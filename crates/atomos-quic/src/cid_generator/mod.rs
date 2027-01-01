@@ -14,7 +14,6 @@ use std::sync::Arc;
 
 use atomos_cryptography::{mac, random};
 
-use crate::Duration;
 use crate::shared::ConnectionId;
 
 /// The length of the random part of an ID, in bytes.
@@ -55,25 +54,20 @@ pub enum Unmade {
 pub(crate) struct ConnectionIdGenerator {
     /// The key of the IDs' MAC, the endpoint's configuration's.
     key: Arc<mac::Key>,
-    /// How long an ID lives before the connection retires it, where it
-    /// does.
-    lifetime: Option<Duration>,
 }
 
 impl std::fmt::Debug for ConnectionIdGenerator {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("ConnectionIdGenerator")
-            .field("lifetime", &self.lifetime)
             .finish_non_exhaustive()
     }
 }
 
 impl ConnectionIdGenerator {
-    /// A generator under `key`, its IDs living `lifetime` where one is
-    /// given.
-    pub(crate) fn new(key: Arc<mac::Key>, lifetime: Option<Duration>) -> Self {
-        Self { key, lifetime }
+    /// A generator under `key`.
+    pub(crate) fn new(key: Arc<mac::Key>) -> Self {
+        Self { key }
     }
 
     /// A new ID.
@@ -108,11 +102,6 @@ impl ConnectionIdGenerator {
     )]
     pub(crate) fn cid_len(&self) -> usize {
         LENGTH
-    }
-
-    /// How long an ID lives, where it is retired.
-    pub(crate) fn cid_lifetime(&self) -> Option<Duration> {
-        self.lifetime
     }
 }
 

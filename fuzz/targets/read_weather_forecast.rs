@@ -3,22 +3,23 @@
 //! The forecast service's answer as the Weather's model reads it
 //! (`atomos_weather_model::forecast::read`; CONTRIBUTING.md 7: every parser
 //! boundary; rules R18.2, R22.6): the first byte chooses the place's zone
-//! of `ZONES`, the rest is read as JSON, as atomos-varlink
-//! hands a reply's parameters on, then as a reply's parameters and as an
-//! error reply's of each of the interface's errors. A reading never
-//! panics; what reads keeps the reader's bounds -- at most `STEPS` steps
-//! strictly in order of time, at most three periods each, of rising
-//! length, every number finite, every symbol of a symbol's form and read
-//! back the same from its code, one MET added as unknown -- and every view
-//! of the model computes over it without a fault.
+//! of `ZONES`, the rest is read as JSON, as atomos-varlink hands a reply's
+//! parameters on, then as a reply's parameters and as an error reply's of
+//! each of the interface's errors. A reading never panics; what reads keeps
+//! the reader's bounds -- at most the interface's `STEPS` steps strictly in
+//! order of time, at most three periods each, of rising length, every
+//! number finite, every symbol of a symbol's form and read back the same
+//! from its code, one MET added as unknown -- and every view of the model
+//! computes over it without a fault.
 //!
 //! Checksums: none.
 
+use atomos_forecasts_interface::forecast::STEPS;
 use atomos_forecasts_interface::symbol::well_formed;
 use atomos_json::Value;
 use atomos_quantity_notation::{Measurement, Numbers};
 use atomos_weather_model::condition::Symbol;
-use atomos_weather_model::forecast::{self, Forecast, STEPS};
+use atomos_weather_model::forecast::{self, Forecast};
 use atomos_weather_model::units::Units;
 use atomos_weather_model::{TimeZone, current, days, hours, trends};
 

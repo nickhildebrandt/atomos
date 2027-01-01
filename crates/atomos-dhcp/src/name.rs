@@ -63,14 +63,6 @@ impl DomainName {
         Self::of_labels(name.labels())
     }
 
-    /// Its labels, the leftmost first.
-    pub fn labels(&self) -> impl Iterator<Item = &str> {
-        // Letters, digits and hyphens alone, which `of_labels` holds: ASCII.
-        self.name
-            .labels()
-            .map(|label| std::str::from_utf8(label).unwrap_or_default())
-    }
-
     /// The name on the wire, uncompressed (RFC 1035, section 3.1): each
     /// label after its length, and the root's empty label last.
     #[must_use]

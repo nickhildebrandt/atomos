@@ -188,7 +188,7 @@ fn has_uniform_widths(widths: impl IntoIterator<Item = f32>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use atomos_pdf_syntax::object::{Dictionary, FromBytes};
+    use atomos_pdf_syntax::object::{self, Dictionary, Object};
 
     use super::{Described, FontFlags, strip_subset_prefix};
     use crate::standard::StandardFont;
@@ -219,7 +219,10 @@ mod tests {
     }
 
     fn dictionary(text: &str) -> Dictionary<'_> {
-        Dictionary::from_bytes(text.as_bytes()).unwrap_or_default()
+        object::read(text.as_bytes())
+            .ok()
+            .and_then(Object::cast)
+            .unwrap_or_default()
     }
 
     /// Verifies: REQ-PDF-42. Technique: partition. Oracle:

@@ -14,7 +14,7 @@ use atomos_geometry::{Affine, Rect};
 use atomos_paint::list::{Blend, Kind};
 
 use common::frozen::{Precision, Request, on_white, pixels_of};
-use common::{filled, group, item, list, rgb};
+use common::{filled, group, item, list, rgb, rgba};
 
 /// B(cb, cs) of a separable mode for one channel (W3C §10.2).
 fn separable(blend: Blend, backdrop: f64, source: f64) -> f64 {
@@ -145,10 +145,7 @@ fn drawn_pixel(
         filled(whole, rgb(backdrop[0], backdrop[1], backdrop[2])),
         item(
             Kind::Group(group(
-                vec![filled(
-                    whole,
-                    rgb(source[0], source[1], source[2]).with_alpha(alpha),
-                )],
+                vec![filled(whole, rgba(source[0], source[1], source[2], alpha))],
                 blend,
                 true,
                 false,

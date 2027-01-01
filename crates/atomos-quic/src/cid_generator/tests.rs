@@ -18,7 +18,7 @@ use crate::shared::ConnectionId;
 fn generator(byte: u8) -> ConnectionIdGenerator {
     let key =
         mac::Key::new(&atomos_secret::Key::new(Box::new([byte; 32]))).expect("the key is made");
-    ConnectionIdGenerator::new(Arc::new(key), None)
+    ConnectionIdGenerator::new(Arc::new(key))
 }
 
 /// Verifies: REQ-QUIC-7. Technique: partition. Oracle: specification.
@@ -100,14 +100,12 @@ fn an_id_of_eight_bytes_and_their_hmac_computed_apart_is_taken() {
 
 /// Verifies: REQ-QUIC-7. Technique: example. Oracle: specification.
 ///
-/// A generator's debug form says how long its IDs live and nothing of its
-/// key: whoever holds the key makes IDs the endpoint takes for its own.
+/// A generator's debug form says nothing of its key: whoever holds the key
+/// makes IDs the endpoint takes for its own.
 #[test]
-fn a_generators_debug_form_shows_its_lifetime_and_withholds_its_key() {
-    let key = mac::Key::new(&atomos_secret::Key::new(Box::new([1; 32]))).expect("the key is made");
-    let generator = ConnectionIdGenerator::new(Arc::new(key), Some(crate::Duration::from_secs(9)));
+fn a_generators_debug_form_withholds_its_key() {
     assert_eq!(
-        format!("{generator:?}"),
-        "ConnectionIdGenerator { lifetime: Some(9s), .. }"
+        format!("{:?}", generator(1)),
+        "ConnectionIdGenerator { .. }"
     );
 }

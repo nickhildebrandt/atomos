@@ -42,14 +42,6 @@ pub struct Number(Value);
 impl Number {
     /// The integer zero.
     pub const ZERO: Self = Self(Value::Integer(0));
-    /// The integer one.
-    pub const ONE: Self = Self(Value::Integer(1));
-
-    /// The real `value`.
-    #[must_use]
-    pub fn from_f32(value: f32) -> Self {
-        Self(Value::Real(f64::from(value)))
-    }
 
     /// The number as the nearest `f64`.
     #[must_use]
