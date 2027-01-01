@@ -427,6 +427,21 @@ pub(crate) fn with_profile(jpeg: &[u8], profile: &[u8]) -> Vec<u8> {
     )
 }
 
+/// `jpeg` with the ICC `profile` in as many `APP2` segments as it takes,
+/// each a piece of at most 65,519 bytes numbered from one, as ICC.1's Annex
+/// B lays a profile longer than one segment holds.
+pub(crate) fn with_pieces(jpeg: &[u8], profile: &[u8]) -> Vec<u8> {
+    let pieces: Vec<&[u8]> = profile.chunks(65_519).collect();
+    let count = u8::try_from(pieces.len()).expect("at most 255 pieces");
+    let mut changed = jpeg[..2].to_vec();
+    for (number, piece) in (1..=count).zip(pieces) {
+        let identifier = [b"ICC_PROFILE\0".as_slice(), &[number, count]].concat();
+        segment(&mut changed, 0xe2, &[identifier.as_slice(), piece].concat());
+    }
+    changed.extend_from_slice(&jpeg[2..]);
+    changed
+}
+
 /// `jpeg` with the size its frame declares changed to `width` by `height`.
 pub(crate) fn declaring(jpeg: &[u8], width: u16, height: u16) -> Vec<u8> {
     let mut changed = jpeg.to_vec();
@@ -544,6 +559,95 @@ pub(crate) fn png(
 /// profile deflated.
 pub(crate) fn iccp(profile: &[u8]) -> Vec<u8> {
     [b"profile\0\0".as_slice(), &zlib(profile)].concat()
+}
+
+/// Bits written as deflate packs them: each value's low bit first, into
+/// the low bits of each byte first (RFC 1951, 3.1.1).
+struct Bits {
+    bytes: Vec<u8>,
+    filled: u32,
+}
+
+impl Bits {
+    /// `count` bits of `value`, its low bit first.
+    fn put(&mut self, value: u32, count: u32) {
+        for bit in 0..count {
+            if self.filled == 0 {
+                self.bytes.push(0);
+            }
+            if (value >> bit) & 1 == 1 {
+                *self.bytes.last_mut().expect("a byte") |= 1 << self.filled;
+            }
+            self.filled = (self.filled + 1) % 8;
+        }
+    }
+
+    /// The Huffman code `code` of `length` bits, its high bit first, as
+    /// deflate writes a code (RFC 1951, 3.1.1).
+    fn code(&mut self, code: u32, length: u32) {
+        self.put(code.reverse_bits() >> (32 - length), length);
+    }
+
+    /// The fixed code of the literal or length symbol `symbol` (RFC 1951,
+    /// 3.2.6).
+    fn symbol(&mut self, symbol: u32) {
+        match symbol {
+            0..=143 => self.code(0x30 + symbol, 8),
+            256..=279 => self.code(symbol - 256, 7),
+            _ => self.code(0xc0 + symbol - 280, 8),
+        }
+    }
+}
+
+/// `length` bytes of nought as a zlib stream of one block of deflate's
+/// fixed codes (RFC 1950, RFC 1951 3.2.6): a literal nought, then matches
+/// at distance one, 258 bytes each and the rest -- some thirteen bits for
+/// every 258 bytes, so that hundreds of MiB lie in a few MiB of a picture.
+pub(crate) fn zeros_zlib(length: u64) -> Vec<u8> {
+    // Each length symbol's base and its extra bits (RFC 1951, 3.2.5).
+    const BASES: [u32; 29] = [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+        131, 163, 195, 227, 258,
+    ];
+    let extra = |index: usize| match index {
+        0..=7 | 28 => 0,
+        _ => u32::try_from((index - 4) / 4).expect("a few bits"),
+    };
+    let mut bits = Bits {
+        bytes: vec![0x78, 0x01],
+        filled: 0,
+    };
+    // The last block, of fixed codes.
+    bits.put(1, 1);
+    bits.put(1, 2);
+    let mut left = length;
+    if left > 0 {
+        bits.symbol(0);
+        left -= 1;
+    }
+    while left > 0 {
+        if left < 3 {
+            bits.symbol(0);
+            left -= 1;
+            continue;
+        }
+        let run = u32::try_from(left.min(258)).expect("at most 258");
+        let index = BASES
+            .iter()
+            .rposition(|&base| base <= run)
+            .expect("a base at or below");
+        bits.symbol(257 + u32::try_from(index).expect("a symbol"));
+        bits.put(run - BASES[index], extra(index));
+        // The distance one: code nought of five bits.
+        bits.code(0, 5);
+        left -= u64::from(run);
+    }
+    bits.symbol(256);
+    let mut stream = bits.bytes;
+    // Adler-32 of noughts: its first sum stays one, its second counts them.
+    let second = u32::try_from(length % 65_521).expect("below the modulus");
+    stream.extend(((second << 16) | 1).to_be_bytes());
+    stream
 }
 
 /// The first `bytes` of a picture: one whose data ends early.
