@@ -812,7 +812,7 @@ fn the_host_id_is_written_before_any_pool_by_root_holding_no_capability() {
     assert!(image.exists(&format!(
         "/etc/systemd/system/local-fs.target.wants/{hostid}"
     )));
-    assert!(atomos_config::expectations::ENFORCED.contains(&hostid));
+    assert!(atomos_config::expectations::is_enforced(hostid));
     assert_eq!(
         atomos_pools_model::hostid::FILE,
         atomos_modules::storage::HOSTID_FILE

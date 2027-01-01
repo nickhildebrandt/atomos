@@ -475,6 +475,10 @@ atomos-kernel-firmware = { path = "../crates/atomos-kernel-firmware" }
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
+# The record of observed reach, the trace's rows of what a program was seen
+# to reach, read by the one reader the profiles' compiler and SELinux's
+# generator share (`read_observed_reach`, roadmap M4.334).
+atomos-modules = { path = "../crates/atomos-modules" }
 # A unit file, a drop-in or a manager's configuration, read by the one
 # reader of systemd's unit files, written again from its typed form and its
 # values read as command lines (`read_unit_file`, roadmap M3.340).
@@ -4467,3 +4471,7 @@ path = "targets/stroke_path.rs"
 [[bin]]
 name = "plain_serial_console"
 path = "targets/plain_serial_console.rs"
+
+[[bin]]
+name = "read_observed_reach"
+path = "targets/read_observed_reach.rs"

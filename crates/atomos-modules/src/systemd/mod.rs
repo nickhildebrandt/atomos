@@ -46,6 +46,7 @@ pub(crate) mod online;
 pub mod person;
 pub mod presets;
 mod profile;
+pub mod reach;
 mod sealing;
 mod serving;
 pub mod slices;
@@ -102,7 +103,6 @@ pub use drop_ins::{
 pub use halted::Halted;
 pub(crate) use mounts::written_by_a_mount;
 pub use mounts::{Dataset, bpf, dataset, in_memory, laid_place};
-pub use profile::TRACE_FORM;
 pub(crate) use profile::{beside as profile_beside, loader as profiles_loader};
 pub use sealing::{
     BEFORE_THE_POOLS, EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier,
