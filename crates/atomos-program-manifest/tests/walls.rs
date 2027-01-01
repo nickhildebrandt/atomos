@@ -1191,6 +1191,25 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
     }
 }
 
+/// Requirement: ESC-57 and section 12b -- what has journald write the
+/// journal to the pool again once its mount is back asks journald over its
+/// Varlink socket, a local socket of root's alone, and is the one case of
+/// root that does; it measures nothing, reads no process and acts on no
+/// manager. Technique: equivalence partitioning over the cases of root.
+/// Oracle: specification.
+#[test]
+fn the_journal_s_return_alone_asks_journald() {
+    assert!(Root::JournalBack.local_sockets());
+    assert!(Root::JournalBack.asks_journald());
+    assert!(!Root::JournalBack.asks_for_a_measurement());
+    assert_eq!(Root::JournalBack.shares_processes(), None);
+    assert_eq!(Root::JournalBack.acts_on_the_manager(), None);
+    assert!(Root::JournalBack.because().contains("root"));
+    for case in [Root::Barrier, Root::Vault, Root::JournalRetention] {
+        assert!(!case.asks_journald(), "{case:?}");
+    }
+}
+
 /// Requirement: section 12b -- a daemon a package ships that its unit runs
 /// as root is one of four cases of the closed list, never one a unit atomos
 /// writes runs as, each saying why, running among the machine's processes

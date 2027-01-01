@@ -30,6 +30,9 @@ const RETENTION: &str = "/etc/systemd/system/atomos-time-retain-journal.service"
 const RETAINED_EVERY: &str = "/etc/systemd/system/atomos-time-retain-journal.timer";
 const SYNCHRONISED: &str =
     "/etc/systemd/system/systemd-journal-flush.service.d/20-atomos-synchronised.conf";
+const BACK: &str = "/etc/systemd/system/atomos-journal-back.service";
+const BROUGHT_BACK: &str =
+    "/etc/systemd/system/var-log-journal.mount.d/20-atomos-journal-back.conf";
 
 /// The journal kept for `days` by `atomos-time retain-journal` (decision
 /// 0295), told what keeps the machine's clock, `keeper`, and the
@@ -309,6 +312,72 @@ fn journald_is_synchronised_before_it_leaves_the_pool_as_the_machine_stops() {
         !build("", &Nothing).exists(SYNCHRONISED),
         "in memory: nothing to leave, the flush unit as shipped"
     );
+}
+
+/// Verifies: REQ-OBSERVE-391. Technique: decision-table. Oracle:
+/// specification.
+///
+/// The table is where the journal is kept. The specification is
+/// systemd.unit(5) -- `Wants=` pulls a unit in; `After=`, `PartOf=` and a
+/// condition pull nothing in -- and journalctl(1), `--flush`, `--sync` and
+/// `--smart-relinquish-var`. On a pool, the journal's mount wants the unit
+/// that has journald write to the pool again, and that unit pulls nothing
+/// in: no job of either keeps the other's alive in a later transaction
+/// (the mount and systemd's flush that each pulled in the other did, and
+/// started the early unit again after a pool that did not import). It
+/// flushes, and its stop has journald synchronise and leave the pool, as
+/// the flush's does; it stops with the mount and is skipped where the
+/// mount is not there. In memory there is no such mount, and no such unit.
+/// Escape: ESC-57.
+#[test]
+fn the_journal_s_mount_brought_back_has_journald_write_to_the_pool_again() {
+    let pooled = build_on(EVIDENCE_30_DAYS, WITH_A_POOL, &Nothing);
+    assert_eq!(
+        settings(&text(&pooled, BROUGHT_BACK)),
+        ["[Unit]", "Wants=atomos-journal-back.service"]
+    );
+    let unit = text(&pooled, BACK);
+    let lines = settings(&unit);
+    for wanted in [
+        "DefaultDependencies=no",
+        "PartOf=var-log-journal.mount",
+        "ConditionPathIsMountPoint=/var/log/journal",
+        "Type=oneshot",
+        "RemainAfterExit=yes",
+        "ExecStart=/usr/bin/journalctl --flush",
+        "ExecStopPost=/usr/bin/journalctl --sync",
+        "ExecStopPost=/usr/bin/journalctl --smart-relinquish-var",
+        "User=root",
+        "CapabilityBoundingSet=",
+        "RestrictAddressFamilies=AF_UNIX",
+        "BindReadOnlyPaths=/run/systemd/journal/io.systemd.journal",
+    ] {
+        assert!(lines.contains(&wanted), "{wanted:?} in:\n{unit}");
+    }
+    let after: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| line.strip_prefix("After="))
+        .flat_map(|units| units.split(' '))
+        .collect();
+    for first in [
+        "var-log-journal.mount",
+        "systemd-journald.service",
+        "systemd-journal-flush.service",
+    ] {
+        assert!(after.contains(&first), "after {first}:\n{unit}");
+    }
+    // It pulls nothing in: no job of the mount's is kept by one of its own.
+    for pulling in ["Requires=", "Wants=", "BindsTo=", "Requisite=", "Upholds="] {
+        assert!(
+            !lines.iter().any(|line| line.starts_with(pulling)),
+            "{pulling} in:\n{unit}"
+        );
+    }
+    assert!(!unit.contains("[Install]"), "{unit}");
+    let memory = build("", &Nothing);
+    for path in [BACK, BROUGHT_BACK] {
+        assert!(!memory.exists(path), "in memory: {path}");
+    }
 }
 
 /// Verifies: REQ-OBSERVE-391. Technique: differential. Oracle: relation.
