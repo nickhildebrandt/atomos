@@ -5,8 +5,8 @@
 //! no later word on the line took one back (decision 0102).
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, Expectation, Level, Origin, Outcome, PtraceScope, Why,
-    kernel_command_line, of_the_scope, reports,
+    A_32_BIT_PROGRAM, Argv, Breaker, Check, Expectation, Level, Origin, Outcome, PtraceScope,
+    Scripted, Why, kernel_command_line, of_the_scope, reports,
 };
 use crate::schema::Config;
 
@@ -19,13 +19,13 @@ use crate::schema::Config;
 /// word the ptrace scope of `config` decides among them.
 pub(super) fn command_line(config: &Config) -> Vec<Expectation> {
     let said = |start: &str, needle: &str| Check::CommandOutputContains {
-        argv: vec![
+        argv: Argv::new(vec![
             "journalctl".to_owned(),
             "--dmesg".to_owned(),
             "--boot".to_owned(),
             "--output=cat".to_owned(),
             format!("--grep=^{start}"),
-        ],
+        ]),
         needle: needle.to_owned(),
     };
     let mut out = vec![
@@ -45,14 +45,14 @@ pub(super) fn command_line(config: &Config) -> Vec<Expectation> {
             "slab_nomerge",
             Level::Three,
             Check::CommandOutputExcludes {
-                argv: vec![
+                argv: Argv::new(vec![
                     "find".to_owned(),
                     "/sys/kernel/slab".to_owned(),
                     "-maxdepth".to_owned(),
                     "1".to_owned(),
                     "-type".to_owned(),
                     "l".to_owned(),
-                ],
+                ]),
                 needle: "/sys/kernel/slab/".to_owned(),
             },
         ),
@@ -65,7 +65,7 @@ pub(super) fn command_line(config: &Config) -> Vec<Expectation> {
             "vsyscall",
             Level::Three,
             Check::CommandOutputExcludes {
-                argv: vec!["cat".to_owned(), "/proc/self/maps".to_owned()],
+                argv: Argv::new(vec!["cat".to_owned(), "/proc/self/maps".to_owned()]),
                 needle: "[vsyscall]".to_owned(),
             },
         ),
@@ -104,19 +104,23 @@ pub(super) fn command_line(config: &Config) -> Vec<Expectation> {
 /// ([`the_line_as_a_whole`]) asks that the scope's own word is the one the
 /// kernel was given.
 fn proc_mem(config: &Config) -> Expectation {
+    let (id, argv) = Scripted::HardeningKernelProcMem.claim(
+        "",
+        [
+            "sh",
+            "-c",
+            "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
+             of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1",
+        ],
+    );
     Expectation {
+        id,
         origin: of_the_scope(config),
         ..kernel_claim(
             "proc_mem",
             Level::Three,
             Check::CommandOutputContains {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
-                     of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1"
-                        .to_owned(),
-                ],
+                argv,
                 needle: "Input/output error".to_owned(),
             },
         )
@@ -199,22 +203,22 @@ fn kfence() -> [Expectation; 2] {
 /// of `atomos-testkit` that boot a UKI under Secure Boot and read the line
 /// back.
 fn the_line_as_a_whole(ptrace: PtraceScope) -> Expectation {
+    let (id, argv) = Scripted::HardeningKernelCommandLine.claim(
+        "",
+        ["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]
+            .into_iter()
+            .chain(kernel_command_line(ptrace)),
+    );
     Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots: only another boot \
              changes it",
         ),
-        id: "hardening:kernel/command_line".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: ["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]
-                .into_iter()
-                .chain(kernel_command_line(ptrace))
-                .map(str::to_owned)
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -224,29 +228,31 @@ fn the_line_as_a_whole(ptrace: PtraceScope) -> Expectation {
 /// refusal as it is rather than run the file as a script, in a language
 /// every machine reads the same.
 fn ia32() -> Expectation {
+    let (id, argv) = Scripted::HardeningKernelIa32.claim(
+        "",
+        [
+            "env",
+            "LC_ALL=C",
+            "unshare",
+            "--mount",
+            "bash",
+            "-c",
+            "exec 2>&1; mount -t tmpfs -o size=1m,mode=0700 atomos-ia32 /mnt || exit; \
+             printf \"$0\" > /mnt/i386 && chmod 700 /mnt/i386 && /mnt/i386; echo \"exit $?\"",
+            A_32_BIT_PROGRAM,
+        ],
+    );
     Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots: only another boot \
              changes it",
         ),
-        id: "hardening:kernel/ia32".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandOutputContains {
-            argv: [
-                "env",
-                "LC_ALL=C",
-                "unshare",
-                "--mount",
-                "bash",
-                "-c",
-                "exec 2>&1; mount -t tmpfs -o size=1m,mode=0700 atomos-ia32 /mnt || exit; \
-                 printf \"$0\" > /mnt/i386 && chmod 700 /mnt/i386 && /mnt/i386; echo \"exit $?\"",
-                A_32_BIT_PROGRAM,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            argv,
             needle: "Exec format error".to_owned(),
         },
     }

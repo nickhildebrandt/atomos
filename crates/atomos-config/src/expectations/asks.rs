@@ -18,7 +18,7 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Why};
 use crate::error::Location;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
@@ -80,20 +80,26 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// A claim as a kind asked from a machine makes it: the field it is written
-/// under and its place, how much it proves, the command that asks it, and
-/// how it is broken.
-type Made = (&'static str, Location, Level, Vec<String>, Breaker);
+/// under and its place, how much it proves, the claim's id and the command
+/// that asks it, and how it is broken.
+type Made = (&'static str, Location, Level, (String, Argv), Breaker);
 
-/// The command that runs `script` with `arguments`, `$0` the first.
-fn scripted(script: &str, arguments: Vec<String>) -> Vec<String> {
-    let mut argv = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
-    argv.extend(arguments);
-    argv
+/// The claim of `test` that runs `script` with `arguments`, `$0` the first:
+/// the `tests:{}` family's, whose script stood at the owner's word.
+fn scripted(test: &Test, script: &str, arguments: Vec<String>) -> (String, Argv) {
+    let mut words = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
+    words.extend(arguments);
+    Scripted::TestsAsked.claim(&test.name.value, words)
+}
+
+/// The claim of `test` that asks by the test daemon's `words`, no script.
+fn asked_by(test: &Test, words: Vec<String>) -> (String, Argv) {
+    (super::operators_test(&test.name.value), Argv::new(words))
 }
 
 /// One test's claim, asked on this machine.
 fn asked(config: &Config, test: &Test) -> Option<Expectation> {
-    let (field, place, level, argv, breaker) = match test.kind()? {
+    let (field, place, level, (id, argv), breaker) = match test.kind()? {
         Kind::Port(written) => port(config, test, written)?,
         Kind::Tls(site) => certificate(test, site),
         Kind::Http(url, contains) => browsed(test, url, contains)?,
@@ -125,7 +131,7 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
     };
     let origin = Origin::in_the_project(field, Some(place));
     Some(Expectation {
-        id: super::operators_test(&test.name.value),
+        id,
         level,
         origin,
         check: Check::CommandSucceeds { argv },
@@ -151,7 +157,7 @@ fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made>
         "tests.port",
         at(written),
         Level::Three,
-        scripted(PORT, vec![host, number.to_string(), seconds, flag]),
+        scripted(test, PORT, vec![host, number.to_string(), seconds, flag]),
         if test.negated() {
             Breaker::Unbreakable(
                 Why::TurnedRound,
@@ -188,7 +194,7 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
         "tests.tls",
         at(site),
         Level::Four,
-        argv,
+        asked_by(test, argv),
         pointed_unless_turned(
             &name,
             test.negated(),
@@ -214,17 +220,20 @@ fn browsed(
         "tests.http",
         at(url),
         Level::Four,
-        vec![
-            super::reading::TESTD.to_owned(),
-            "ask-https".to_owned(),
-            host.clone(),
-            port.to_string(),
-            path,
-            seconds,
-            test.status_or_default().to_string(),
-            contains.map_or_else(String::new, |text| text.value.clone()),
-            flag,
-        ],
+        asked_by(
+            test,
+            vec![
+                super::reading::TESTD.to_owned(),
+                "ask-https".to_owned(),
+                host.clone(),
+                port.to_string(),
+                path,
+                seconds,
+                test.status_or_default().to_string(),
+                contains.map_or_else(String::new, |text| text.value.clone()),
+                flag,
+            ],
+        ),
         pointed_unless_turned(
             &host,
             test.negated(),
@@ -257,7 +266,7 @@ fn named(test: &Test, name: &Spanned<String>) -> Made {
         "tests.resolves",
         at(name),
         Level::Four,
-        scripted(NAME, vec![name.value.clone(), address, seconds, flag]),
+        scripted(test, NAME, vec![name.value.clone(), address, seconds, flag]),
         breaker,
     )
 }
@@ -409,7 +418,7 @@ mod tests {
         assert_eq!(
             asked(&config, &test).map(|expectation| expectation.check),
             Some(crate::expectations::Check::CommandSucceeds {
-                argv: [
+                argv: crate::expectations::Argv::new([
                     crate::expectations::reading::TESTD,
                     "ask-https",
                     "2001:db8::1",
@@ -419,9 +428,7 @@ mod tests {
                     "204",
                     "all well",
                     "1",
-                ]
-                .map(str::to_owned)
-                .to_vec()
+                ])
             })
         );
     }
@@ -458,7 +465,7 @@ mod tests {
                 panic!("{written} is asked by no command");
             };
             assert_eq!(argv.first().map(String::as_str), Some(TESTD), "{argv:?}");
-            daemon_words(&argv)
+            daemon_words(&argv[..])
         })
         .collect();
         held_by_the_daemon("certificate", &starts);

@@ -56,7 +56,7 @@ fn argv(claims: &[crate::expectations::Expectation], id: &str) -> Vec<String> {
         .expect("claimed")
         .check
     {
-        Check::CommandSucceeds { argv } | Check::Attack { argv, .. } => argv.clone(),
+        Check::CommandSucceeds { argv } | Check::Attack { argv, .. } => argv.to_vec(),
         other => panic!("{id}: {other:?}"),
     }
 }
@@ -651,11 +651,13 @@ fn no_plain_check_or_breaker_takes_k3s_away_unsaid() {
     let Check::CommandSucceeds { argv } = &mut before.check else {
         panic!("{:?}", before.check);
     };
-    let at = argv[4].find("has=").expect("the kubelet's root asked");
-    argv[4].insert_str(
+    let mut words = argv.to_vec();
+    let at = words[4].find("has=").expect("the kubelet's root asked");
+    words[4].insert_str(
         at,
         "systemctl restart k3s.service || { echo 'k3s did not start again'; exit 1; }\n",
     );
+    *argv = super::Scripted::K3sControllers.claim("", words).1;
     assert!(takes_k3s_unsaid(&before));
     // A message that names a restart runs none, nor does a status asked.
     for script in [

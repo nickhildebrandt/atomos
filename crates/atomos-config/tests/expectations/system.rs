@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Argv, Breaker, Check, Level, derive};
 use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
@@ -152,14 +152,10 @@ fn the_host_name_is_claimed_at_the_line_of_the_project_file_that_names_the_machi
         ("atomos.project.yaml: ".to_owned(), "machines.name", Some(4)),
         "a failure must be able to point at the declaration"
     );
-    assert_eq!(
-        hostname.check,
-        Check::CommandSucceeds {
-            argv: ["sh", "-c", "test \"$(hostname)\" = 'gw01'"]
-                .map(str::to_owned)
-                .to_vec()
-        }
-    );
+    let Check::CommandSucceeds { argv } = &hostname.check else {
+        panic!("{:?}", hostname.check);
+    };
+    assert_eq!(*argv, ["sh", "-c", "test \"$(hostname)\" = 'gw01'"]);
 }
 
 #[test]
@@ -263,21 +259,16 @@ fn every_image_claims_its_caches_were_made_in_the_build_and_none_remade_at_its_s
     assert_eq!(
         by_id("system:caches/catalogue").check,
         Check::CommandOutputContains {
-            argv: ["journalctl", "--dump-catalog", ENTRIES_LEFT_OUT]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::new(["journalctl", "--dump-catalog", ENTRIES_LEFT_OUT]),
             needle: "Subject: Entries left out for their number".to_owned(),
         }
     );
-    assert_eq!(
-        by_id("system:caches/accounts_made").check,
-        Check::CommandOutputExcludes {
-            argv: ["sh", "-c", "systemd-sysusers --dry-run 2>&1"]
-                .map(str::to_owned)
-                .to_vec(),
-            needle: "Would write".to_owned(),
-        }
-    );
+    let accounts_made = &by_id("system:caches/accounts_made").check;
+    let Check::CommandOutputExcludes { argv, needle } = accounts_made else {
+        panic!("{accounts_made:?}");
+    };
+    assert_eq!(*argv, ["sh", "-c", "systemd-sysusers --dry-run 2>&1"]);
+    assert_eq!(needle, "Would write");
     for (id, level, broken) in [
         (
             "system:caches/not_remade_at_start",
@@ -606,15 +597,16 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
         .find(|expectation| expectation.id == "system:fqdn")
         .expect("fqdn claim");
     // The whole name, compared whole: a part of it is in longer names.
+    let Check::CommandSucceeds { argv } = &fqdn.check else {
+        panic!("{:?}", fqdn.check);
+    };
     assert_eq!(
-        fqdn.check,
-        Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                "test \"$(hostname -f)\" = 'gw01.office.example.com'".to_owned(),
-            ],
-        }
+        *argv,
+        [
+            "sh",
+            "-c",
+            "test \"$(hostname -f)\" = 'gw01.office.example.com'",
+        ]
     );
     assert!(fqdn.level >= Level::Three, "asking the file would not do");
 }
@@ -812,7 +804,7 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
         assert_eq!(
             compiled.check,
             Check::CommandOutputContains {
-                argv: vec!["locale".to_owned(), "-a".to_owned()],
+                argv: Argv::new(["locale", "-a"]),
                 needle: listed.to_owned(),
             }
         );
@@ -963,7 +955,7 @@ fn openssl_policy() -> (String, String, Breaker) {
     let Check::CommandOutputContains { argv, needle } = claim.check else {
         panic!("{:?}", claim.check);
     };
-    let [shell, c, script] = argv.as_slice() else {
+    let [shell, c, script] = &argv[..] else {
         panic!("{argv:?}");
     };
     assert_eq!((shell.as_str(), c.as_str()), ("sh", "-c"));

@@ -10,7 +10,7 @@
 //! module page's "What a node writes about itself".
 
 use super::{namespace_taken_away, shell, warned};
-use crate::expectations::{Check, Expectation, Level, Origin};
+use crate::expectations::{Check, Expectation, Level, Origin, Scripted};
 use crate::project::{
     CLUSTER_DATA, K3S_UNIT, KUBELET_KUBECONFIG, NODE_PODS_MANIFEST, NODE_PODS_POLICY,
     NODE_PODS_REFUSAL,
@@ -195,29 +195,30 @@ const NODE_PODS_WITHIN: &str = "300";
 /// mirror pod then admitted, made and a ready endpoint of a workload's
 /// `Service`, which the claim's failure names.
 pub(super) fn node_pods(name: &str, origin: Origin) -> Expectation {
+    let (id, argv) = Scripted::K3sNodePods.claim(
+        "",
+        ["timeout".to_owned(), NODE_PODS_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(
+                &namespace_taken_away(NODE_PODS_CLAIM, &node_pods_asked()),
+                &[
+                    NODE_PODS_POLICY,
+                    &format!("{CLUSTER_DATA}/{KUBELET_KUBECONFIG}"),
+                    name,
+                    &node_pods_namespace(name),
+                    APPLIER,
+                    MANAGED_BY,
+                    MANAGER,
+                    NODE_PODS_REFUSAL,
+                ],
+            )),
+    );
     Expectation {
         breaker: warned(NODE_PODS_POLICY, NODE_PODS_MANIFEST),
-        id: "k3s:node_pods".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), NODE_PODS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
-                    &namespace_taken_away(NODE_PODS_CLAIM, &node_pods_asked()),
-                    &[
-                        NODE_PODS_POLICY,
-                        &format!("{CLUSTER_DATA}/{KUBELET_KUBECONFIG}"),
-                        name,
-                        &node_pods_namespace(name),
-                        APPLIER,
-                        MANAGED_BY,
-                        MANAGER,
-                        NODE_PODS_REFUSAL,
-                    ],
-                ))
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 

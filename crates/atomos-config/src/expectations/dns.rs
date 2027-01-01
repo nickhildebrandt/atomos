@@ -16,8 +16,8 @@
 use atomos_dns::{PORT, TLS_PORT};
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, Section, answers, dropped_in,
-    dropped_on_the_way_out, dropped_on_the_way_out_and, quoted, request_taken, world,
+    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, answers,
+    dropped_in, dropped_on_the_way_out, dropped_on_the_way_out_and, quoted, request_taken, world,
 };
 use crate::schema::Config;
 use crate::schema::dns::{Forwarding, RESOLVER_UNIT, Resolution};
@@ -270,7 +270,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
         // Over TLS, as the resolver asks it: on port 853, its certificate
         // checked against the machine's trust store for the name it proves.
         let asked = Check::CommandOutputContains {
-            argv: proven.as_ref().map_or_else(
+            argv: Argv::new(proven.as_ref().map_or_else(
                 || {
                     vec![
                         "dig".to_owned(),
@@ -294,7 +294,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
                         REACHED.to_owned(),
                     ]
                 },
-            ),
+            )),
             needle: answered(world::REACHED),
         };
         out.push(Expectation {
@@ -433,18 +433,21 @@ fn retried(config: &Config) -> Option<Expectation> {
     } else {
         Origin::defaulted("firewall.routes")
     };
+    let (id, check) = answers(
+        Scripted::DnsThreatsRetried,
+        "",
+        &format!(
+            "for property in RestartForceExitStatus RestartUSec RestartSteps \
+             RestartMaxDelayUSec; do systemctl show -P \"$property\" {unit}; done"
+        ),
+        &format!("{RETRY}\n{FIRST_RETRY}\n{}\n{LAST_RETRY}", RETRIES - 1),
+    );
     Some(Expectation {
         breaker: dropped_in(&unit, Section::Service, "RestartForceExitStatus=\n"),
-        id: "dns:threats/retried".to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: answers(
-            &format!(
-                "for property in RestartForceExitStatus RestartUSec RestartSteps \
-                 RestartMaxDelayUSec; do systemctl show -P \"$property\" {unit}; done"
-            ),
-            &format!("{RETRY}\n{FIRST_RETRY}\n{}\n{LAST_RETRY}", RETRIES - 1),
-        ),
+        check,
     })
 }
 
@@ -457,6 +460,14 @@ fn retried(config: &Config) -> Option<Expectation> {
 /// not read fails the claim. Broken by a zone of a policy's given to the
 /// resolver, which reads it without its file and refuses nothing.
 fn turned_off(written: Option<crate::error::Location>) -> Expectation {
+    let (id, argv) = Scripted::DnsThreatsOff.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            "grep -rqx 'rpz:' /etc/unbound; test $? -eq 1".to_owned(),
+        ],
+    );
     Expectation {
         breaker: told_the_resolver(&[
             POLICY_READ[0],
@@ -469,16 +480,10 @@ fn turned_off(written: Option<crate::error::Location>) -> Expectation {
             ),
             "    zonefile: \"/run/atomos-broken.rpz\"",
         ]),
-        id: "dns:threats/off".to_owned(),
+        id,
         level: Level::One,
         origin: Origin::written("threats", written),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                "grep -rqx 'rpz:' /etc/unbound; test $? -eq 1".to_owned(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -487,34 +492,36 @@ fn turned_off(written: Option<crate::error::Location>) -> Expectation {
 fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
     let canary = feed.canary();
     let word = feed.word();
+    let (id, argv) = Scripted::DnsThreats.claim(
+        word,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            // The refusal's line waited for: unbound writes it as it
+            // answers, and journald reads it from unbound's stream after.
+            format!(
+                "said=$(dig +time=3 +tries=1 {canary}) && printf '%s\\n' \"$said\" | \
+                 grep -q 'status: NXDOMAIN' && printf '%s\\n' \"$said\" | grep -q \
+                 'flags: qr aa rd;' && {}",
+                super::reading::says(
+                    &format!("--boot --unit={RESOLVER_UNIT} --output=cat"),
+                    &[&quoted(&format!(
+                        "rpz: applied [{word}] {canary}. rpz-nxdomain"
+                    ))],
+                    super::reading::LATE
+                )
+            ),
+        ],
+    );
     Expectation {
         breaker: told_the_resolver(&[
             "server:",
             &format!("    local-data: \"{canary}. 300 IN A 127.0.0.1\""),
         ]),
-        id: format!("dns:threats/{word}"),
+        id,
         level: Level::Four,
         origin: Origin::written("threats", config.threats.as_ref().map(crate::schema::at)),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                // The refusal's line waited for: unbound writes it as it
-                // answers, and journald reads it from unbound's stream after.
-                format!(
-                    "said=$(dig +time=3 +tries=1 {canary}) && printf '%s\\n' \"$said\" | \
-                     grep -q 'status: NXDOMAIN' && printf '%s\\n' \"$said\" | grep -q \
-                     'flags: qr aa rd;' && {}",
-                    super::reading::says(
-                        &format!("--boot --unit={RESOLVER_UNIT} --output=cat"),
-                        &[&quoted(&format!(
-                            "rpz: applied [{word}] {canary}. rpz-nxdomain"
-                        ))],
-                        super::reading::LATE
-                    )
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -523,24 +530,26 @@ fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
 /// shows. Broken by an answer of the resolver's own for the name.
 fn version(feed: atomos_feeds::feed::Feed) -> Expectation {
     let name = feed.version();
+    let (id, argv) = Scripted::DnsThreatsVersion.claim(
+        feed.word(),
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "dig +time=3 +tries=1 +short TXT {name} | grep -qE '^\"since=[0-9]+ \
+                 entries=[0-9]+\"$'"
+            ),
+        ],
+    );
     Expectation {
         breaker: told_the_resolver(&[
             "server:",
             &format!("    local-data: \"{name}. 300 IN TXT nothing\""),
         ]),
-        id: format!("dns:threats/{}/version", feed.word()),
+        id,
         level: Level::Four,
         origin: Origin::defaulted("dns"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "dig +time=3 +tries=1 +short TXT {name} | grep -qE '^\"since=[0-9]+ \
-                     entries=[0-9]+\"$'"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -627,7 +636,7 @@ fn not_let_through_here(allowed: &crate::threats::Allowed) -> Expectation {
         check: Check::CommandOutputExcludes {
             // Every zone of the names let through, read whole; none at all
             // is read as nothing, which lets nothing through.
-            argv: [
+            argv: Argv::new([
                 "find",
                 "/etc/unbound/policies",
                 "-name",
@@ -636,9 +645,7 @@ fn not_let_through_here(allowed: &crate::threats::Allowed) -> Expectation {
                 "cat",
                 "{}",
                 "+",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: format!("\n{} CNAME rpz-passthru.\n", allowed.name),
         },
     }
@@ -760,71 +767,71 @@ pub(super) const UNHELD: &str = "unheld-by-any-zone";
 /// Debian's. Broken by a zone forwarded in the clear
 /// ([`forwarded_in_the_clear`]).
 fn nothing_in_the_clear(origin: Origin) -> Expectation {
+    // Bounded as a whole, a name at a time by `dig`'s own wait: the
+    // daemon gives the command what its `timeout` gives it.
+    let (id, argv) = Scripted::DnsNothingInTheClear.claim(
+        "",
+        [
+            "timeout",
+            "--kill-after=10",
+            "120",
+            "sh",
+            "-c",
+            // The table taken away, the resolver read again and what it
+            // remembers of the servers it asks forgotten on every way
+            // out, ended by `timeout` too: its resolvers are reached
+            // again, and none is remembered as out of reach -- a reload
+            // keeps Unbound's infrastructure cache (`infra_adjust`), both
+            // resolvers in it out of reach for 900 s as its `dump_infra`
+            // says, so it is flushed apart. Held only where Unbound
+            // started, listed its zones -- a name a line, each one word of
+            // the shell's -- and answered every name asked: a count of
+            // nothing asked is no claim. How long its start took, and
+            // whether every name was answered, are said beside the
+            // count: a claim failed by what left, or by what went
+            // unanswered, each in its own words. What leaves for port 53
+            // is refused as a closed port refuses it, by protocol -- a
+            // datagram by ICMP's port unreachable, a connection by a
+            // reset -- so that the resolver gives up on it at once
+            // (over TCP, refused by ICMP alone, it asked for longer than
+            // `dig` waits: the oracle of this claim's breaker). Its
+            // chain comes before the firewall's own output chain, whose
+            // wall would drop what leaves for port 53 first and leave
+            // nothing here to count (`firewall:resolver_walled`).
+            &format!(
+                "{restored}; nft add table inet {COUNTED} && nft add counter inet \
+                 {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
+                 output priority -1; }}' && nft add rule inet {COUNTED} out oifname != lo \
+                 udp dport {PORT} counter name clear reject && nft add rule inet \
+                 {COUNTED} out oifname != lo tcp dport {PORT} counter name clear reject \
+                 with tcp reset && nft add rule inet {COUNTED} out oifname != lo tcp dport \
+                 {TLS_PORT} reject with tcp reset && began=$(date +%s%N) && systemctl \
+                 restart {RESOLVER_UNIT} && \
+                 started=$(( ($(date +%s%N) - began) / 1000000 )) && \
+                 zones=$({TESTD} list-auth-zones) && asked=all && for zone in $zones \
+                 {REACHED}.; do dig +time=5 +tries=1 \
+                 \"{UNHELD}.$zone\" > /dev/null || asked=some; done; said=$(nft list \
+                 counter inet {COUNTED} clear); printf 'started again in %s ms; %s of \
+                 the names answered; %s\\n' \"$started\" \"$asked\" \"$said\" >&2; \
+                 [ \"$asked\" = all ] && printf '%s\\n' \"$said\" | grep -q 'packets 0 \
+                 bytes'",
+                restored = super::layers::on_every_end(
+                    &format!(
+                        "nft delete table inet {COUNTED}; systemctl reload {RESOLVER_UNIT}; \
+                         {TESTD} flush-infra all"
+                    ),
+                    "exit 1",
+                    "TERM"
+                ),
+            ),
+        ],
+    );
     Expectation {
         breaker: forwarded_in_the_clear(),
-        id: "dns:nothing_in_the_clear".to_owned(),
+        id,
         level: Level::Four,
         origin,
-        check: Check::CommandSucceeds {
-            // Bounded as a whole, a name at a time by `dig`'s own wait: the
-            // daemon gives the command what its `timeout` gives it.
-            argv: [
-                "timeout",
-                "--kill-after=10",
-                "120",
-                "sh",
-                "-c",
-                // The table taken away, the resolver read again and what it
-                // remembers of the servers it asks forgotten on every way
-                // out, ended by `timeout` too: its resolvers are reached
-                // again, and none is remembered as out of reach -- a reload
-                // keeps Unbound's infrastructure cache (`infra_adjust`), both
-                // resolvers in it out of reach for 900 s as its `dump_infra`
-                // says, so it is flushed apart. Held only where Unbound
-                // started, listed its zones -- a name a line, each one word of
-                // the shell's -- and answered every name asked: a count of
-                // nothing asked is no claim. How long its start took, and
-                // whether every name was answered, are said beside the
-                // count: a claim failed by what left, or by what went
-                // unanswered, each in its own words. What leaves for port 53
-                // is refused as a closed port refuses it, by protocol -- a
-                // datagram by ICMP's port unreachable, a connection by a
-                // reset -- so that the resolver gives up on it at once
-                // (over TCP, refused by ICMP alone, it asked for longer than
-                // `dig` waits: the oracle of this claim's breaker). Its
-                // chain comes before the firewall's own output chain, whose
-                // wall would drop what leaves for port 53 first and leave
-                // nothing here to count (`firewall:resolver_walled`).
-                &format!(
-                    "{restored}; nft add table inet {COUNTED} && nft add counter inet \
-                     {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
-                     output priority -1; }}' && nft add rule inet {COUNTED} out oifname != lo \
-                     udp dport {PORT} counter name clear reject && nft add rule inet \
-                     {COUNTED} out oifname != lo tcp dport {PORT} counter name clear reject \
-                     with tcp reset && nft add rule inet {COUNTED} out oifname != lo tcp dport \
-                     {TLS_PORT} reject with tcp reset && began=$(date +%s%N) && systemctl \
-                     restart {RESOLVER_UNIT} && \
-                     started=$(( ($(date +%s%N) - began) / 1000000 )) && \
-                     zones=$({TESTD} list-auth-zones) && asked=all && for zone in $zones \
-                     {REACHED}.; do dig +time=5 +tries=1 \
-                     \"{UNHELD}.$zone\" > /dev/null || asked=some; done; said=$(nft list \
-                     counter inet {COUNTED} clear); printf 'started again in %s ms; %s of \
-                     the names answered; %s\\n' \"$started\" \"$asked\" \"$said\" >&2; \
-                     [ \"$asked\" = all ] && printf '%s\\n' \"$said\" | grep -q 'packets 0 \
-                     bytes'",
-                    restored = super::layers::on_every_end(
-                        &format!(
-                            "nft delete table inet {COUNTED}; systemctl reload {RESOLVER_UNIT}; \
-                             {TESTD} flush-infra all"
-                        ),
-                        "exit 1",
-                        "TERM"
-                    ),
-                ),
-            ]
-            .map(str::to_owned)
-            .into(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -842,28 +849,43 @@ fn alone(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     }
     let name = config.host_name();
-    // Every pattern a line of what dig said, which a failure prints none of.
-    let asked = |name: &str, said: &[&str]| Check::CommandSucceeds {
-        argv: vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            said.iter().fold(
-                "said=$(dig +time=1 +tries=1 \"$0\")".to_owned(),
-                |line, pattern| {
-                    format!("{line} && printf '%s\\n' \"$said\" | grep -qE '{pattern}'")
-                },
-            ),
-            name.to_owned(),
-        ],
+    // Every pattern a line of what dig said, which a failure prints none of:
+    // the claim of `family`, its id and its check.
+    let asked = |family: Scripted, name: &str, said: &[&str]| {
+        let (id, argv) = family.claim(
+            "",
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                said.iter().fold(
+                    "said=$(dig +time=1 +tries=1 \"$0\")".to_owned(),
+                    |line, pattern| {
+                        format!("{line} && printf '%s\\n' \"$said\" | grep -qE '{pattern}'")
+                    },
+                ),
+                name.to_owned(),
+            ],
+        );
+        (id, Check::CommandSucceeds { argv })
     };
+    let (own, own_answered) = asked(
+        Scripted::DnsAnswersItsOwnName,
+        name,
+        &["status: NOERROR", "ANSWER: [1-9]"],
+    );
+    let (refusing, refused_at_once) = asked(
+        Scripted::DnsRefusesTheWorldAtOnce,
+        REACHED,
+        &["status: REFUSED"],
+    );
     vec![
         Expectation {
             // Nobody to answer it.
             breaker: super::stopped(RESOLVER_UNIT, Outcome::Otherwise),
-            id: "dns:answers_its_own_name".to_owned(),
+            id: own,
             level: Level::Three,
             origin: Origin::placed("name", &config.name),
-            check: asked(name, &["status: NOERROR", "ANSWER: [1-9]"]),
+            check: own_answered,
         },
         Expectation {
             // The name let out of the refusal for a moment, forwarded to
@@ -878,10 +900,10 @@ fn alone(config: &Config) -> Vec<Expectation> {
                 &format!("    name: \"{REACHED}.\""),
                 "    forward-addr: 127.0.0.1@9",
             ]),
-            id: "dns:refuses_the_world_at_once".to_owned(),
+            id: refusing,
             level: Level::Three,
             origin: Origin::defaulted("dns"),
-            check: asked(REACHED, &["status: REFUSED"]),
+            check: refused_at_once,
         },
     ]
 }
@@ -905,6 +927,20 @@ fn of_the_world(config: &Config, dns: &crate::schema::dns::Dns, block: Origin) -
     // is: NOERROR, and no address. What dig said goes to the error output,
     // where a claim that fails shows it.
     if dns.asks_only_the_internet() {
+        let (id, argv) = Scripted::DnsRefusesRebinding.claim(
+            "",
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "said=$(dig +cd +time=3 +tries=1 {REBINDING}); \
+                     printf '%s\\n' \"$said\" >&2; \
+                     printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
+                     ! printf '%s\\n' \"$said\" | grep -qF '{}'",
+                    answered(world::REBINDING)
+                ),
+            ],
+        );
         out.push(Expectation {
             // The name let through as one the resolver may rebind, read
             // after what atomos wrote.
@@ -912,28 +948,13 @@ fn of_the_world(config: &Config, dns: &crate::schema::dns::Dns, block: Origin) -
                 "server:",
                 &format!("    private-domain: \"{REBINDING}\""),
             ]),
-            id: "dns:refuses_rebinding".to_owned(),
+            id,
             level: Level::Four,
             origin: block.clone(),
             // Asked once the boot's wait for the clock is over: the
             // resolver forwards over TLS and validates by the clock, as
             // `dns:reaches/` asks.
-            check: super::time::after_the_clock(
-                config,
-                Check::CommandSucceeds {
-                    argv: vec![
-                        "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "said=$(dig +cd +time=3 +tries=1 {REBINDING}); \
-                             printf '%s\\n' \"$said\" >&2; \
-                             printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
-                             ! printf '%s\\n' \"$said\" | grep -qF '{}'",
-                            answered(world::REBINDING)
-                        ),
-                    ],
-                },
-            ),
+            check: super::time::after_the_clock(config, Check::CommandSucceeds { argv }),
         });
     }
 
@@ -996,11 +1017,11 @@ fn unchecked_as_written(written: &atomos_yaml::Spanned<bool>) -> Expectation {
         level: Level::Two,
         origin: Origin::placed("dns.dnssec", written),
         check: Check::CommandOutputExcludes {
-            argv: vec![
+            argv: Argv::new(vec![
                 "unbound-checkconf".to_owned(),
                 "-o".to_owned(),
                 "module-config".to_owned(),
-            ],
+            ]),
             needle: "validator".to_owned(),
         },
     }
@@ -1034,31 +1055,41 @@ fn unchecked_as_written(written: &atomos_yaml::Spanned<bool>) -> Expectation {
 /// validation kept.
 fn validated(block: Origin) -> Vec<Expectation> {
     let breaker = || told_the_resolver(&["server:", "    module-config: \"respip iterator\""]);
-    let asked = |script: String| Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+    // The claim of `family`, its id and its check.
+    let asked = |family: Scripted, script: String| {
+        let (id, argv) = family.claim("", vec!["sh".to_owned(), "-c".to_owned(), script]);
+        (id, Check::CommandSucceeds { argv })
     };
+    let (validates, validating) = asked(
+        Scripted::DnsValidates,
+        format!(
+            "said=$(dig +dnssec +time=3 +tries=1 {REACHED}) && printf '%s\\n' \"$said\" | \
+             grep -q 'status: NOERROR' && printf '%s\\n' \"$said\" | grep -qE \
+             'flags:[a-z ]* ad[ ;]'"
+        ),
+    );
+    let (forgeries, refusing) = asked(
+        Scripted::DnsRefusesForgeries,
+        format!(
+            "[ \"$(dig +cd +short +time=3 +tries=1 {FORGED})\" = {} ] && dig +time=3 \
+             +tries=1 {FORGED} | grep -q 'status: SERVFAIL'",
+            answered(world::FORGED)
+        ),
+    );
     vec![
         Expectation {
             breaker: breaker(),
-            id: "dns:validates".to_owned(),
+            id: validates,
             level: Level::Four,
             origin: block.clone(),
-            check: asked(format!(
-                "said=$(dig +dnssec +time=3 +tries=1 {REACHED}) && printf '%s\\n' \"$said\" | \
-                 grep -q 'status: NOERROR' && printf '%s\\n' \"$said\" | grep -qE \
-                 'flags:[a-z ]* ad[ ;]'"
-            )),
+            check: validating,
         },
         Expectation {
             breaker: breaker(),
-            id: "dns:refuses_forgeries".to_owned(),
+            id: forgeries,
             level: Level::Four,
             origin: block.clone(),
-            check: asked(format!(
-                "[ \"$(dig +cd +short +time=3 +tries=1 {FORGED})\" = {} ] && dig +time=3 \
-                 +tries=1 {FORGED} | grep -q 'status: SERVFAIL'",
-                answered(world::FORGED)
-            )),
+            check: refusing,
         },
         Expectation {
             breaker: told_the_resolver(&["server:", "    ede: no"]),
@@ -1066,9 +1097,7 @@ fn validated(block: Origin) -> Vec<Expectation> {
             level: Level::Four,
             origin: block,
             check: Check::CommandOutputContains {
-                argv: ["dig", "+time=3", "+tries=1", FORGED]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["dig", "+time=3", "+tries=1", FORGED]),
                 needle: world::FORGERY_REASON.to_owned(),
             },
         },
@@ -1319,6 +1348,14 @@ fn itself(config: &Config) -> Vec<Expectation> {
         // it for a resolver nothing in the configuration names. Broken by
         // writing one into the file NetworkManager keeps there.
         if matches!(resolution, Resolution::Absent) {
+            let (id, argv) = Scripted::DnsTheMachineAsksNobody.claim(
+                "",
+                vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "! grep -qs '^nameserver' /etc/resolv.conf".to_owned(),
+                ],
+            );
             return vec![Expectation {
                 breaker: Breaker::Commands {
                     breaks: format!(
@@ -1328,16 +1365,10 @@ fn itself(config: &Config) -> Vec<Expectation> {
                     mends: format!("sed -i '/^nameserver {UNTOLD}$/d' {TOLD}"),
                     outcome: Outcome::Otherwise,
                 },
-                id: "dns:the_machine_asks_nobody".to_owned(),
+                id,
                 level: Level::Three,
                 origin,
-                check: Check::CommandSucceeds {
-                    argv: vec![
-                        "sh".to_owned(),
-                        "-c".to_owned(),
-                        "! grep -qs '^nameserver' /etc/resolv.conf".to_owned(),
-                    ],
-                },
+                check: Check::CommandSucceeds { argv },
             }];
         }
         // Told where to ask, by whoever runs the network it joined, in the
@@ -1431,12 +1462,12 @@ fn asks_itself(origin: Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(vec![
                     "dig".to_owned(),
                     "+time=3".to_owned(),
                     "+tries=1".to_owned(),
                     "localhost".to_owned(),
-                ],
+                ]),
                 needle: "status: NOERROR".to_owned(),
             },
         },
