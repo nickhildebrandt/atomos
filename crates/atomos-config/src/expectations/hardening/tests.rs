@@ -408,9 +408,10 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
 /// Requirement: the enforced units a machine runs are those of the daemons
 /// atomos confines on it ([`enforced_on`] reads the parts of that list an
 /// enforced unit comes from and not the whole, roadmap M4.9). Technique:
-/// equivalence partitioning -- no pool, a pool, and an encrypted pool whose
-/// key the vault keeps (the observer of overlaps in atomos-modules' tests,
-/// which build its router). Oracle:
+/// equivalence partitioning -- no pool, a pool, an encrypted pool whose
+/// key the vault keeps, and a machine an administrator signs versions for
+/// (the observer of overlaps in atomos-modules' tests, which build its
+/// router). Oracle:
 /// the enforced units among the whole list of confined daemons.
 #[test]
 fn the_enforced_units_are_those_among_the_confined_daemons() {
@@ -437,6 +438,20 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         );
         assert_eq!(enforced.len(), count, "{source}");
     }
+    // A machine an administrator signs versions for: the restart's wait
+    // (M9.63).
+    let mut signed = crate::recommended::alone("gw.atomos.yaml", "gw", "")
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    signed.published = Some(crate::schema::update::Published {
+        project: "office".to_owned(),
+        at: crate::error::Location { line: 1, column: 1 },
+        administrators: Vec::new(),
+        brake: atomos_brake::limits::Limits::default(),
+        entries: atomos_brake::kept::Kept::default(),
+    });
+    let enforced = enforced_on(&signed);
+    assert_eq!(enforced, [crate::schema::update::RESTARTER]);
+    assert_eq!(enforced, enforced_among(&confined_daemons(&signed)));
 }
 
 /// Requirement: each unit of the sound stack cites its research by the row

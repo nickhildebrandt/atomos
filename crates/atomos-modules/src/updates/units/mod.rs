@@ -12,7 +12,8 @@
 //! root's run as the unit module's case [`Root::Update`]: each to its end,
 //! alone in a PID namespace of its own, with no capability and local
 //! sockets alone. The restart's wait, which reads logind on the system bus
-//! (M9.63), is no root's: it runs as an account of its own.
+//! (M9.63), is no root's: it runs as an account of its own, under its own
+//! `AppArmor` profile, enforced (roadmap M4.9).
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
@@ -378,6 +379,13 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
 /// writing nothing; the first of a PID namespace of its own, so that a
 /// stop -- a shutdown's among them -- ends it by `SIGKILL` at once, which
 /// no oneshot counts a success, and starts nothing.
+///
+/// Under its own `AppArmor` profile, enforced (roadmap M4.9; the
+/// coordinator's ruling of 2027-01-01): loaded by the one loader of the
+/// machine's enforced profiles before it starts, attached without `-`,
+/// so that it never runs unconfined, and granting what it reads beside
+/// the bus and no more ([`restarter_reads`]) -- no capability, nothing
+/// written but its own temporary files.
 fn restarter(clustered: bool) -> Service {
     let mut program = ProgramManifest::new(
         name_of(RESTARTER, ".service"),
@@ -389,6 +397,10 @@ fn restarter(clustered: bool) -> Service {
     program.user = User::Fixed(RESTART_ACCOUNT.to_owned());
     program.pids = Pids::Own;
     program.restart = Restart::Recovering(RESTARTER_RECOVERY);
+    // What it reads beside the bus, said here so that its profile,
+    // enforced, grants it and nothing more (decision 0411).
+    program.readable = restarter_reads();
+    program.apparmor = atomos_program_manifest::Enforcement::Enforced;
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
     service.then_starts =
@@ -409,6 +421,34 @@ const RESTARTER_RECOVERY: Recovery = Recovery {
     steps: 4,
     last: "16min",
 };
+
+/// What the restart's wait reads beside logind on the system bus, each
+/// said in its manifest, which its profile, enforced, grants and no more
+/// (decision 0411): the reasons the updater left ([`RESTART`]), whose
+/// presence starts it; the update's settings
+/// (`atomos_update::settings::FILE`), which say how the machine
+/// restarts; and the peak of its own memory, which it says as it ends
+/// ([`restarter_peak`]).
+fn restarter_reads() -> Vec<String> {
+    vec![
+        RESTART.to_owned(),
+        atomos_update::settings::FILE.to_owned(),
+        restarter_peak(),
+    ]
+}
+
+/// Where the kernel keeps the peak of the restart's wait's memory, which
+/// the program reads by the group `/proc/self/cgroup` names
+/// (`atomos_peer::peak`): its unit's group, in the agents' slice beneath
+/// the base's ([`Layer::Agent`]). With `-`: a kernel without the file
+/// starts it all the same, and the program says no peak.
+fn restarter_peak() -> String {
+    format!(
+        "-/sys/fs/cgroup/{}/{}/{RESTARTER}/memory.peak",
+        atomos_config::layers::BASE,
+        Layer::Agent.slice()
+    )
+}
 
 /// The unit that starts the machine again where the updater decided it
 /// (decisions 0067 and 0098): the `OnSuccess=` of the restart's wait
