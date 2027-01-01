@@ -8,12 +8,12 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use atomos_ci::process::Program;
 use atomos_ci::replay::{self, BOUNDS, Bounds, Setting};
 use atomos_ci::run::Outcome;
+use atomos_syscall_process::supervision::Stop;
 use atomos_testkit::timeout::Timeout;
 
 /// The fixture's manifest: its five targets, each in `targets/`.
@@ -177,7 +177,13 @@ impl Fixture {
                 )
                 .expect("a jobserver"),
             ),
-            stop: Arc::new(AtomicBool::new(stop)),
+            stop: {
+                let stopped = Stop::new();
+                if stop {
+                    stopped.set();
+                }
+                Arc::new(stopped)
+            },
         }
     }
 
@@ -576,7 +582,7 @@ fn a_replay_asked_to_end_while_a_target_runs_is_cancelled() {
             atomos_testkit::watched::made(&mark, Timeout::Build.duration()),
             "the waiting target never ran"
         );
-        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        stop.set();
         replaying.join().expect("the replay ended without a panic")
     });
     assert_eq!(outcome, Outcome::Cancelled);

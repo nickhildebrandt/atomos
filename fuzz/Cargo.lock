@@ -3293,6 +3293,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-namespace",
  "atomos-syscall",
+ "atomos-syscall-process",
  "jiff",
  "thiserror",
 ]
