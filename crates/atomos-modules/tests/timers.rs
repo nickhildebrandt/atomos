@@ -74,6 +74,56 @@ fn a_timer_starts_its_service_on_the_calendar_spread_and_persistent() {
     );
 }
 
+/// Verifies: REQ-STORAGE-354. Technique: decision table over calendars.
+/// Oracle: specification (systemd.timer(5)) -- the coordinator's ruling of
+/// 2026-12-31 on poolrest's decision 2.
+///
+/// A timer whose moments are more than an hour apart makes up a start
+/// missed while the machine was off (`Persistent=yes`); one that fires every
+/// hour or more often does not, as its next moment comes within the hour of
+/// the start anyway -- and its stamp in `/var/lib/systemd/timers`, which
+/// systemd touches at each moment, would cost the pool a write every hour
+/// (measurement 0577).
+#[test]
+fn only_a_timer_more_than_an_hour_apart_makes_up_a_start_missed_while_off() {
+    let service = timed();
+    for (calendar, made_up) in [
+        ("monthly", true),
+        ("daily", true),
+        ("weekly", true),
+        ("*-*-1/7", true),
+        ("Sun *-*-* 03:00:00", true),
+        ("*-*-* 04:00:00", true),
+        ("*-*-* 0/2:00:00", true),
+        ("hourly", false),
+        ("minutely", false),
+        ("*:0/15", false),
+        ("*-*-* *:00:00", false),
+        ("*-*-* */1:30", false),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let timer = Timer {
+            calendar,
+            ..monthly(&service)
+        };
+        systemd::timer(&mut rootfs, BUILDER, &timer).expect("a writable tree");
+        let written = String::from_utf8(
+            rootfs
+                .read("/etc/systemd/system/thing.timer")
+                .expect("the timer is written")
+                .to_vec(),
+        )
+        .expect("text");
+        let said = directives(&written);
+        assert_eq!(said.get("OnCalendar").map(String::as_str), Some(calendar));
+        assert_eq!(
+            said.get("Persistent").map(String::as_str),
+            made_up.then_some("yes"),
+            "{calendar}:\n{written}"
+        );
+    }
+}
+
 /// Verifies: REQ-BOOT-166, M5.189. Technique: partition. Oracle:
 /// specification (systemd.timer(5), systemd.special(7)).
 #[test]
