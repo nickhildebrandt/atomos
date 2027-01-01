@@ -6,8 +6,9 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
-    AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart,
-    Root, SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls, User,
+    AddressFamily, Device, Directories, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids,
+    RUNTIME_DIRECTORY, Restart, Root, SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls,
+    User, apps,
 };
 use atomos_unit_file::written;
 
@@ -72,7 +73,10 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     {
         return Some(problem);
     }
-    if let Some(problem) = unsayable_user(service).or_else(|| unsayable_commands(service)) {
+    if let Some(problem) = unsayable_user(service)
+        .or_else(|| unsayable_app(service))
+        .or_else(|| unsayable_commands(service))
+    {
         return Some(problem);
     }
     if let Some(problem) = unsayable_run(service)
@@ -793,6 +797,117 @@ fn unsayable_user(service: &Service) -> Option<String> {
     }
 }
 
+/// What a person's app's unit may not say, if anything (decision 0396): it
+/// runs in the person's app slice, and nothing else does, and starts when
+/// it is used; an app under its own number is a row of the table of apps
+/// that has not left the images, in that row's template, in the groups its
+/// unit names alone, keeping what it keeps in the one directory its unit
+/// names and told its runtime directory by its unit, as no program of a
+/// session is; and one of the person's own programs is one of its case's.
+/// Among the machine's processes, as every account but a fixed one is
+/// ([`unsayable_commands`]).
+fn unsayable_app(service: &Service) -> Option<String> {
+    let program = &service.program;
+    let app = matches!(program.user, User::App(_) | User::Person(_));
+    if app != (program.slice == Slice::Apps) {
+        return Some(if app {
+            "a person's app runs in the person's app slice, user-%i-app.slice, and nowhere else \
+             (decision 0396)"
+                .to_owned()
+        } else {
+            "the person's app slice holds the person's apps alone, each under its own number or \
+             one of the person's own programs (decision 0396)"
+                .to_owned()
+        });
+    }
+    if app && !service.activation.is_on_demand() {
+        return Some(format!(
+            "{} is a person's app, a template of the person's instances, which starts when the \
+             person uses it: no target or unit wants it",
+            program.name
+        ));
+    }
+    match &program.user {
+        User::App(index) => {
+            let Some(row) = apps::app(*index) else {
+                return Some(format!(
+                    "no row of the table of apps has the index {}: an app runs under the number \
+                     of its row (decision 0396)",
+                    index.get()
+                ));
+            };
+            unsayable_app_of(service, row)
+        }
+        User::Person(case) => {
+            let stems: Vec<String> = apps::APPS
+                .iter()
+                .filter(|row| case.programs().contains(&row.program))
+                .map(apps::App::stem)
+                .collect();
+            (!stems.contains(&program.name)).then(|| {
+                format!(
+                    "{} runs as the person for {case:?}, whose programs' units are {}: one of the \
+                     person's own programs runs in its row's template (decision 0396)",
+                    program.name,
+                    stems.join(" and ")
+                )
+            })
+        }
+        User::Dynamic | User::Fixed(_) | User::Root(_) => None,
+    }
+}
+
+/// What the unit of `service`, an app under the number of the row `row`,
+/// may not say, if anything ([`unsayable_app`]).
+fn unsayable_app_of(service: &Service, row: &apps::App) -> Option<String> {
+    let program = &service.program;
+    let stem = row.stem();
+    if let Some(release) = row.retired {
+        Some(format!(
+            "the app of the index {} left the images in {release}: a retired row's number runs \
+             nothing, and is given no other app (decision 0396)",
+            row.index.get()
+        ))
+    } else if program.name != stem {
+        Some(format!(
+            "{} runs under the number of {}, whose unit is its row's template, {}: an app runs \
+             in its own row's alone (decision 0396)",
+            program.name,
+            row.id,
+            row.template()
+        ))
+    } else if !program.groups.is_empty() {
+        Some(format!(
+            "{stem} is in the group of its person's apps alone, and the render nodes' where it \
+             draws, which its unit names: no other group ({}) is an app's",
+            program.groups.join(" ")
+        ))
+    } else if program.directories != Directories::default() || !program.writable.is_empty() {
+        Some(format!(
+            "{stem} keeps what it keeps in its own directory alone, atomos-apps/%i/{}, which \
+             its unit names and systemd makes under its number: it names no other directory \
+             and no path to write",
+            row.short.word()
+        ))
+    } else if program.environment.contains_key(&RUNTIME_DIRECTORY) {
+        Some(format!(
+            "{stem} is told its runtime directory by its unit, its own: {RUNTIME_DIRECTORY} is no \
+             variable of its environment's own"
+        ))
+    } else if program.session.is_some()
+        || program.persons_own.is_some()
+        || program.person_bus.is_some()
+    {
+        Some(format!(
+            "{stem} is an app under its own number: no login session, nothing of the person's \
+             bound in and no bus of the person's runtime directory, which its number does not \
+             reach"
+        ))
+    } else {
+        None
+    }
+}
+
 /// Why `service` may not hold its console as a session, if it may not: the
 /// image's audit lets a session hold its console only where it is one of
 /// the set the unit builder writes sessions for (D-20261226-1715), and no
@@ -818,7 +933,7 @@ fn outside_the_console_sessions(service: &Service) -> Option<String> {
 /// unit file cannot say, if anything.
 fn unsayable_session(service: &Service) -> Option<String> {
     let account = match service.program.slice {
-        Slice::Layer => None,
+        Slice::Layer | Slice::Apps => None,
         Slice::Account(uid) => Some(format!("user-{uid}.slice")),
         Slice::Session(uid) => Some(atomos_peer::unit::session_slice(uid)),
     };
@@ -1153,4 +1268,51 @@ fn unsayable_persons_own(service: &Service) -> Option<String> {
                 service.program.name
             )
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_accounts::app::{AppIndex, ShortName};
+    use atomos_program_manifest::apps::App;
+    use atomos_program_manifest::{ProgramManifest, Slice, User};
+
+    use super::unsayable_app_of;
+    use crate::systemd::Service;
+
+    /// Verifies: R18.1. Technique: partition. Oracle: specification
+    /// (decision 0396 point 1: a retired index is given no app again).
+    ///
+    /// A row of the table that has left the images: no image's table holds
+    /// one yet, so the row is the test's own.
+    #[test]
+    fn a_retired_row_s_number_runs_nothing() {
+        let index = AppIndex::new(500).expect("an index");
+        let retired = App {
+            index,
+            short: ShortName::new("gone").expect("a short name"),
+            id: "de.ts13.atomos.Gone",
+            program: "atomos-gone",
+            first: "1.0",
+            retired: Some("1.2"),
+        };
+        let mut program = ProgramManifest::new(retired.stem(), "A retired app")
+            .running(&["/usr/bin/atomos-gone"]);
+        program.user = User::App(index);
+        program.slice = Slice::Apps;
+        let why = unsayable_app_of(&Service::declared(program), &retired).expect("refused");
+        assert!(
+            why.contains("the app of the index 500 left the images in 1.2"),
+            "{why}"
+        );
+        // The same row not retired says nothing.
+        let kept = App {
+            retired: None,
+            ..retired
+        };
+        let mut program =
+            ProgramManifest::new(kept.stem(), "An app").running(&["/usr/bin/atomos-gone"]);
+        program.user = User::App(index);
+        program.slice = Slice::Apps;
+        assert_eq!(unsayable_app_of(&Service::declared(program), &kept), None);
+    }
 }

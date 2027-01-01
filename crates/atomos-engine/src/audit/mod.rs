@@ -115,6 +115,9 @@
 //! The unit module refuses it as it writes one; this is where the units
 //! nobody wrote through it are asked too.
 //!
+//! **A person's app's number in another unit** (decision 0396): the
+//! rule of [`apps`].
+//!
 //! **Root asking the keyring.** The keyring gives a unit's credential to a
 //! process of root's in that unit, and takes it for systemd setting the
 //! unit's credentials up: a unit's own program is never root and able to
@@ -303,6 +306,7 @@
 //! package the project alone adds -- is told instead, as the journal's
 //! rule tells it.
 
+mod apps;
 mod cards;
 
 use atomos_accounts::{Database, passwd};
@@ -613,6 +617,25 @@ pub enum Carries {
     WholeProc {
         /// The unit, as the image keys its file.
         unit: String,
+    },
+
+    /// A unit that runs as a person's app's user or group but is no unit of
+    /// that app's, or an app's unit that runs as anybody but its app or the
+    /// person.
+    #[error(
+        "{unit:?} in the finished image says {line}: {why}. A person's app runs under its own \
+         number (decision 0396) as the user and group of its row's short name, \
+         `<short name>-%i`, in its row's template alone -- or, a program of the person's, as the \
+         person, `%i` --, so that the number an app's process runs under is the rule's and \
+         nobody else's"
+    )]
+    AnotherAppsNumber {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The line, as the unit says it.
+        line: String,
+        /// What makes it no app's own.
+        why: String,
     },
 
     /// A state directory the state model does not know.
@@ -2386,23 +2409,28 @@ fn primary_group(image: &Rootfs, user: &str) -> Option<String> {
         .map(|identity| identity.name.to_owned())
 }
 
-/// The two rules of who a service runs as, alone (§12b): no user of the
-/// moment that may leave something behind, and no unit of root's the
-/// keyring gives a credential to that may reach the keyring -- asked of
-/// every service unit of the tree, whoever wrote it, with every drop-in
-/// over it. What [`fit_to_ship`] asks of them, and what a module's test asks
-/// of the units the module wrote.
+/// The rules of who a service runs as, alone (§12b): no user of the moment
+/// that may leave something behind, no unit of root's the keyring gives a
+/// credential to that may reach the keyring, none of root's among the
+/// machine's processes or seeing the whole of `/proc` unsaid, and a
+/// person's app's number given to its own unit alone (decision 0396) --
+/// asked of every service unit of the tree, whoever wrote it, with every
+/// drop-in over it. What [`fit_to_ship`] asks of them, and what a module's
+/// test asks of the units the module wrote.
 ///
 /// # Errors
 ///
-/// [`Carries::LeftBehind`] or [`Carries::RootAsksTheKeyring`], naming the
-/// first such unit in the order of their names.
+/// [`Carries::LeftBehind`], [`Carries::RootAsksTheKeyring`],
+/// [`Carries::RootSharesProcesses`], [`Carries::WholeProc`] or
+/// [`Carries::AnotherAppsNumber`], naming the first such unit in the order
+/// of their names.
 pub fn who_the_services_run_as(image: &Rootfs) -> Result<(), Carries> {
     let services = services(image);
     no_user_of_the_moment_leaves_anything(&services)?;
     no_root_asks_the_keyring(&services)?;
     no_root_shares_the_machines_processes(&services)?;
-    no_unit_sees_the_whole_of_proc_unsaid(&services)
+    no_unit_sees_the_whole_of_proc_unsaid(&services)?;
+    apps::every_app_runs_under_its_own_number(&services)
 }
 
 /// A service unit of an image as the audit reads it, its drop-ins over it:

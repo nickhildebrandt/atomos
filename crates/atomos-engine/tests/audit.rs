@@ -2942,3 +2942,6 @@ mod drop_ins;
 
 #[path = "audit/services.rs"]
 mod services;
+
+#[path = "audit/apps.rs"]
+mod apps;

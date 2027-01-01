@@ -64,6 +64,51 @@ fn a_program_that_asks_for_nothing_gets_the_whole_baseline_and_reaches_nothing()
     assert_eq!(walls.decided(), decided);
 }
 
+/// Verifies: REQ-SEC-135. Technique: partition. Oracle: specification
+/// (the appaccounts study's unit, its report's section 4:
+/// `ProtectHome=tmpfs`).
+///
+/// An app under its own number (decision 0396) has the whole baseline but
+/// `ProtectHome=`, which shows it an empty file system in place of every
+/// home and says why; a program of the person's, and every other, keeps
+/// `ProtectHome=yes`.
+#[test]
+fn an_app_under_its_own_number_sees_an_empty_home_and_says_why() {
+    let index = atomos_accounts::app::AppIndex::new(1).expect("an index");
+    let app = ProgramManifest {
+        user: User::App(index),
+        ..plain()
+    };
+    let said = app.walls().lines();
+    let at = said
+        .iter()
+        .position(|line| line == "ProtectHome=tmpfs")
+        .expect("ProtectHome narrowed to tmpfs");
+    assert!(
+        at > 0
+            && said[at - 1].starts_with("# ProtectHome=tmpfs: an app under its own number")
+            && said[at - 1].contains("(decision 0396)"),
+        "{said:?}"
+    );
+    let decided = baseline_as(|directive, value| match directive {
+        "ProtectHome" => vec![said[at - 1].clone(), "ProtectHome=tmpfs".to_owned()],
+        _ => kept(directive, value),
+    });
+    assert_eq!(app.walls().decided(), decided);
+    for user in [
+        User::Person(atomos_program_manifest::PersonCase::Console),
+        User::Dynamic,
+    ] {
+        let other = ProgramManifest { user, ..plain() };
+        assert_eq!(
+            values(&other.walls().lines(), "ProtectHome"),
+            ["yes"],
+            "{:?}",
+            other.user
+        );
+    }
+}
+
 #[test]
 fn the_baseline_closes_what_section_12_names_and_allows_the_service_set() {
     for (directive, value) in [

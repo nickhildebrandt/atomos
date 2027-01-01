@@ -15,14 +15,18 @@
 //!
 //! A leaf but for atomos's one table of its own programs
 //! (`atomos_programs`), itself a leaf, by whose entry a manifest names one
-//! of them ([`ProgramManifest::own`]): the unit writer (`atomos-modules`),
-//! the claims (`atomos-config`) and the test oracles (`atomos-testkit`) all
-//! reach it, so that a fact a unit and its claims share is said once, here
+//! of them ([`ProgramManifest::own`]), and two leaves of an app's: the rule
+//! that numbers a person's apps (`atomos_accounts::app`, decision 0396),
+//! whose index and short name the table of apps holds ([`apps`]), and the
+//! names of an app's units (`atomos_app_id`). The unit writer
+//! (`atomos-modules`), the claims (`atomos-config`), the image's audit
+//! (`atomos-engine`) and the test oracles (`atomos-testkit`) all reach it,
+//! so that a fact a unit and its claims share is said once, here
 //! ([`facts`], [`Device::directives`], [`AddressFamily`]).
 //!
 //! | Part | Where |
 //! | --- | --- |
-//! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`Pids`] |
+//! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`PersonCase`], [`Pids`], and the table of apps, [`apps`] |
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
@@ -35,6 +39,7 @@
 
 mod addresses;
 mod apparmor;
+pub mod apps;
 mod baseline;
 mod compile;
 pub mod facts;
@@ -58,7 +63,7 @@ pub use apparmor::{
 };
 pub use baseline::{BASELINE, OPENS_BENEATH, REALTIME_LIMITED_BECAUSE, Realtime};
 pub use compile::Walls;
-pub use identity::{Pids, Root, Slice, User};
+pub use identity::{PersonCase, Pids, Root, Slice, User};
 pub use lifecycle::{
     Backoff, Command, Failing, Input, Kind, Output, Patience, Recovery, Restart, Stopped,
     Succeeding,

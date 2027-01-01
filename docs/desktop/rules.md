@@ -2007,13 +2007,21 @@ GTK's `Center` covers every app.
 
 *(extends §6 and §15.)*
 
-- **R18.1** An app runs as the user, never as root. It needs nothing beyond
-  what its function needs, so that a later confinement takes nothing away
-  that it uses.
+- **R18.1** An app runs under its app uid, never as root; the programs of
+  the person -- Files (with the Archive Manager while it stands), the
+  Console, the System Monitor and System Settings -- run as the person. It
+  needs nothing beyond what its function needs, so that a later
+  confinement takes nothing away that it uses.
+  *Amended 2026-12-31* (appnumbers; [decision
+  0396](../decisions/0396-every-application-of-a-person-runs-under-an-app-uid-of-its-own.md)):
+  "an app runs as the user" became "under its app uid", the programs of
+  the person named; an app runs as the person until its manifest moves it
+  to its number (`atomos_program_manifest::User::App`), with its port onto
+  the library.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | Q-591; M4.79; M22.3 | in force | security | critical | test: decision-table, fault-injection |
+  | Q-591; M4.79; M22.3; [0396](../decisions/0396-every-application-of-a-person-runs-under-an-app-uid-of-its-own.md) | in force; not met until M22.3 | security | critical | test: decision-table, fault-injection, partition, boundary, property, exhaustive |
 - **R18.2** Input from outside is untrusted and bounded: a pasted text, a
   file, a command-line argument, a D-Bus call. A parser of it is fuzzed.
 
