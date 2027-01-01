@@ -7,17 +7,18 @@
 //! An administrator is a person listed with their public key in the
 //! project's configuration; [`Administrator`] is that entry as the rest of
 //! this crate reads it. Each holds one key, [`PrivateKey`], Ed25519 under a
-//! passphrase of their own, which serves everything: an administrator
-//! admits another with it -- [`Signature`] over the new entry's
-//! [`Administrator::statement`] -- and renews it with it: the key before signs
-//! the entry of the key after ([`Administrator::renewed_with`]). The
+//! passphrase of their own, which serves everything: an administrator admits
+//! another with it -- [`Signature`] over the new entry's
+//! [`Administrator::statement`] -- and renews it with it: the key before
+//! signs the entry of the key after ([`Administrator::renewed_with`]). The
 //! project's vault is encrypted to it ([`crate::project`]). Beside the
 //! administrators stands the project's one recovery key, [`RecoveryKey`]
 //! (Q-384): kept on paper as the words of a recovery code rather than in a
-//! file, a recipient of the vault too, and an admitter -- every use of it recorded, [`RecoveryUse`]. A
-//! machine admits a connection of `atomos publish` by the certificate an
-//! administrator's key issues for it ([`admission`]). The formats are argued in
-//! [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
+//! file, a recipient of the vault too, and an admitter -- every admission by
+//! it recorded, [`RecoveryUse`]. A machine admits a connection of `atomos
+//! publish` by the certificate an administrator's key issues for it
+//! ([`admission`]). The formats are argued in [decision
+//! 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
 //!
 //! An admission vouches for more than the key: the person's [`Appointment`]
 //! -- their mail, whether they are staff, and the rights of the fixed

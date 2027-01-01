@@ -1137,12 +1137,13 @@ pub(crate) fn remove(
     else {
         anyhow::bail!("{display} lists nobody called {name:?}");
     };
-    let rotations = before_leaving(
+    let replacing = before_leaving(
         project,
         (name, &read_before),
         (rotate_recovery, writing),
         output,
     )?;
+    let rotations = &replacing.rotations;
     let held_the_vault = read_before
         .administrators
         .iter()
@@ -1167,7 +1168,7 @@ pub(crate) fn remove(
             project,
             (name, leaving),
             (held_the_vault, &own),
-            (&rotations, logging.as_ref()),
+            (rotations, logging.as_ref()),
             output,
         )?;
         return crate::register::listed(project, logging, output);
@@ -1187,7 +1188,7 @@ pub(crate) fn remove(
          admission would be nobody's"
     );
     if rotate_recovery {
-        recovery::rotated_with(project, (&own, &rotations), writing, (asking, output))?;
+        recovery::rotated_with(project, (&own, &replacing), writing, (asking, output))?;
         // The recovery key named anew is an act of the register's: the
         // removal judged again, after it.
         logging =
@@ -1213,7 +1214,7 @@ pub(crate) fn remove(
         crate::register::listed(project, logging, output)?;
         removal_said(
             (name, leaving),
-            (None, &rotations),
+            (None, rotations),
             (false, rotate_recovery),
             output,
         );
@@ -1234,7 +1235,7 @@ pub(crate) fn remove(
     crate::register::listed(project, logging, output)?;
     removal_said(
         (name, leaving),
-        (Some((path, &rekeyed, staying.len())), &rotations),
+        (Some((path, &rekeyed, staying.len())), rotations),
         (before.recovery.is_some(), rotate_recovery),
         output,
     );
@@ -1247,7 +1248,8 @@ pub(crate) fn remove(
 /// makes anew, and that one refused where it cannot be made; and who
 /// vouched for it, who may hold its paper, leaving only with it replaced.
 /// How each key the project derives is made anew, read for what they could
-/// read.
+/// read, and the devices whose unlock key the recovery key keeps, read in
+/// the same reading of the machines ([`recovery::Replacing`]).
 ///
 /// # Errors
 ///
@@ -1258,7 +1260,7 @@ fn before_leaving(
     (name, read_before): (&str, &atomos_config::project::Project),
     (rotate_recovery, writing): (bool, recovery::Writing<'_>),
     output: &Output,
-) -> Result<Rotations, Error> {
+) -> Result<recovery::Replacing, Error> {
     let given = [
         ("--recovery-key-file", writing.0),
         ("--blank-sheet-output", writing.1),
@@ -1282,7 +1284,7 @@ fn before_leaving(
     if rotate_recovery {
         recovery::replaceable(project, writing, output)?;
     }
-    Ok(crate::derived::rotations(project))
+    Ok(recovery::replacing(project))
 }
 
 /// Whether `name` signed anything of the recovery key `recovery`: vouched
