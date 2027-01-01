@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the firewall's module refuses: an image whose firewall could not
-//! be installed, a tree in the way of its rules, and a step missing a slot
-//! the ruleset needs or what brings the networks up.
+//! What the firewall's module refuses: an image whose firewall's owner
+//! could not be laid or whose tools could not be installed, a tree in the
+//! way of its declaration, and a step of no part of the module's, without
+//! its declaration, or that does not say what brings the networks up.
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_error::said;
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 
 use crate::common;
 use crate::common::sandboxes::Recording;
 
-/// A sandbox that installs nothing and refuses only the firewall's package:
-/// every other step before it goes by, and the firewall's is asked alone.
-struct RefusingTheFirewall;
+/// A sandbox that installs nothing and, where `tools`, refuses only nft's
+/// package: every other step before it goes by, and the firewall's is
+/// asked alone.
+struct RefusingTheFirewall {
+    tools: bool,
+}
 
 impl atomos_modulekit::sandbox::Sandbox for RefusingTheFirewall {
     fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
@@ -28,10 +33,11 @@ impl atomos_modulekit::sandbox::Sandbox for RefusingTheFirewall {
         grant: &atomos_modulekit::sandbox::Grant,
     ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
         let commands = grant.commands();
-        if commands
-            .iter()
-            .flatten()
-            .any(|word| word.ends_with("/nftables_1_amd64.deb"))
+        if self.tools
+            && commands
+                .iter()
+                .flatten()
+                .any(|word| word.ends_with("/nftables_1_amd64.deb"))
         {
             return Err(atomos_modulekit::sandbox::Refusal(
                 "nftables could not be installed".to_owned(),
@@ -41,27 +47,67 @@ impl atomos_modulekit::sandbox::Sandbox for RefusingTheFirewall {
     }
 }
 
-#[test]
-fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_one() {
+/// The build of a machine of nothing on `image`, with `sandbox`: its
+/// refusal said.
+fn refused_build(image: &mut Rootfs, sandbox: &RefusingTheFirewall) -> String {
     let config = common::alone("");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = common::image();
     let Err(error) = run::run(
         &plan,
         &registry,
-        &mut image,
+        image,
         &Sources::new("/nonexistent"),
-        &RefusingTheFirewall,
+        sandbox,
         &Cache::none(),
     ) else {
-        panic!("an image whose firewall could not be installed is not an image");
+        panic!("an image whose firewall could not be laid is not an image");
     };
-    assert!(said(&error).contains("nftables"), "{}", said(&error));
+    said(&error)
+}
+
+/// Verifies: the firewall's owner laid on every image, or no image
+/// (roadmap M21.57). Technique: error guessing -- the owner's unit's
+/// place taken by a directory. Oracle: specification (a machine without
+/// a firewall is not a machine this project builds).
+/// The build fails, naming the owner's unit, and the declaration --
+/// which nothing would load -- is not written.
+#[test]
+fn a_build_that_cannot_lay_the_firewall_s_owner_fails_rather_than_shipping_without_one() {
+    let mut image = common::image();
+    image
+        .directory(
+            &format!(
+                "/etc/systemd/system/{}",
+                atomos_config::schema::firewall::RULESET_UNIT
+            ),
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory in the way");
+    let refusal = refused_build(&mut image, &RefusingTheFirewall { tools: false });
     assert!(
-        !image.exists("/etc/nftables.conf"),
-        "and it did not write rules nothing will read"
+        refusal.contains(atomos_config::schema::firewall::RULESET_UNIT),
+        "{refusal}"
+    );
+    assert!(
+        !image.exists(atomos_firewall_interface::file::PLACE),
+        "and it did not write a declaration nothing will load"
+    );
+}
+
+/// Verifies: REQ-FIREWALL-21. nft's tools on every image, in a step of
+/// their own (roadmap M21.57: the tools that read the kernel's ruleset
+/// stay). Technique: fault injection -- the package refused. Oracle:
+/// specification (the build fails before the declaration).
+#[test]
+fn a_build_that_cannot_install_nft_s_tools_fails_before_the_declaration() {
+    let mut image = common::image();
+    let refusal = refused_build(&mut image, &RefusingTheFirewall { tools: true });
+    assert!(refusal.contains("nftables"), "{refusal}");
+    assert!(
+        !image.exists(atomos_firewall_interface::file::PLACE),
+        "and it did not write a declaration nothing will load"
     );
 }
 
@@ -75,7 +121,11 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
     // firewall says which file rather than that something went wrong.
     let mut image = common::image();
     image
-        .write("/etc/nftables.conf/something", b"in the way", 0o644)
+        .write(
+            &format!("{}/something", atomos_firewall_interface::file::PLACE),
+            b"in the way",
+            0o644,
+        )
         .expect("a directory in the way");
     let sandbox = Recording::default();
     let mut build = Build {
@@ -85,112 +135,84 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
         written: &atomos_modulekit::written::Written::default(),
     };
 
-    let Err(error) = atomos_modules::firewall::Firewall.run(&closing(), &mut build) else {
+    let Err(error) = atomos_modules::firewall::Firewall.run(&part("ruleset"), &mut build) else {
         panic!("nothing can be written through a link");
     };
     assert!(
-        error.to_string().contains("nftables.conf"),
+        error.to_string().contains("declaration.json"),
         "{}",
         said(&error)
     );
 }
 
-/// The step a machine that opens nothing gets: every slot, each one empty.
-///
-/// Each one *present* and empty, which is the distinction the module now insists
-/// on — an absent slot is a planner that changed, and an empty one is a machine
-/// with nothing open.
-fn closing() -> atomos_modulekit::step::Step {
-    // As the planner carries it: what a check of the boot's that fails for
-    // good does.
-    atomos_modules::systemd::Failed::Said
-        .carry(atomos_modulekit::step::Step::new(
-            atomos_modules::firewall::ID,
-            "close everything",
-            atomos_modulekit::limit::Limit::minutes(1),
-        ))
-        .with("carried", "")
-        .with("carried_sent", "")
-        .with("openings", "")
-        .with("named_limits", "")
-        .with("guards", "")
-        .with("sets", "")
-        .with("ceiling_sets", "")
-        .with("limits", "")
-        .with("ceilings", "")
-        .with("forwarding", "")
-        .with("translation", "")
-        .with("arrival", "")
-        .with("neighbours", "")
-        .with("early", "")
-        .with("early_output", "")
-        .with("ways_out", "")
-        .with("fragments", "")
-        .with("boundary", "")
-        .with("screened", "")
-        .with("objects", "")
-        .with("reputation", "")
-        .with("floor", "")
-        .with("pods", "")
-        .with("blocked", "")
-        .with("connections", "fixed")
-        .with("tracking", "")
-        .with("handshakes", "")
-        .with("browse_sets", "")
-        .with("browse_asked", "")
-        .with("browse_answers", "")
-        .with("walled", "")
-        .with("walled_counted", "")
-        .with("reserved", "")
-        .with("answered", "")
+/// The step of the firewall's `part` -- `tools`, `holder` or `ruleset` --
+/// a machine that opens nothing gets, as the planner carries it.
+fn part(part: &str) -> atomos_modulekit::step::Step {
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Legacy as _;
+    let config =
+        atomos_config::recommended::on("domain: home.arpa\n", "").expect("the configuration reads");
+    atomos_modules::firewall::Firewall
+        .steps(&config, &Generated::default())
+        .expect("its steps")
+        .into_iter()
+        .find(|step| step.inputs.get("part").map(String::as_str) == Some(part))
+        .unwrap_or_else(|| panic!("the firewall makes a step of its {part}"))
 }
 
 #[test]
-fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
-    // The reason the baseline is a template rather than a `replace` chain
-    // (decision 0014): a slot nothing fills used to leave the word `{sets}` in
-    // the ruleset, and nftables would have read it as a rule. Now it stops the
-    // build, and says which slot.
+fn a_step_of_no_part_of_the_module_s_or_without_its_declaration_is_refused_said() {
+    // What the planner carries is one of the module's three parts, and its
+    // ruleset step its declaration: a step that is neither is a planner
+    // that changed under the module, and is refused, said.
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
-    let mut image = common::image();
-    let sandbox = Recording::default();
-    let Err(error) = atomos_modules::firewall::Firewall.run(
-        &Step::new(
+    let refused = |step: &Step| {
+        let mut image = common::image();
+        let sandbox = Recording::default();
+        let Err(error) = atomos_modules::firewall::Firewall.run(
+            step,
+            &mut Build {
+                image: &mut image,
+                sources: &Sources::new("/nonexistent"),
+                sandbox: &sandbox,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        ) else {
+            panic!("a step the module does not make");
+        };
+        said(&error)
+    };
+    let step = || {
+        Step::new(
             atomos_modules::firewall::ID,
             "close everything",
             atomos_modulekit::limit::Limit::minutes(1),
         )
-        .with("openings", ""),
-        &mut Build {
-            image: &mut image,
-            sources: &Sources::new("/nonexistent"),
-            sandbox: &sandbox,
-            written: &atomos_modulekit::written::Written::default(),
-        },
-    ) else {
-        panic!("a step that fills one slot of eight");
     };
-    assert!(
-        error.to_string().contains("named_limits"),
-        "{}",
-        said(&error)
-    );
+    let said = refused(&step().with("part", "sets"));
+    assert!(said.contains("none of its parts: sets"), "{said}");
+    let said = refused(&step());
+    assert!(said.contains("none said"), "{said}");
+    let said = refused(&step().with("part", "ruleset"));
+    assert!(said.contains("without its declaration"), "{said}");
 }
 
 #[test]
 fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
-    // Every slot filled, and nothing said about the network: not even that
-    // there is none, which is what the planner says for a machine without one.
+    // Every input the step carries, and nothing said about the network: not
+    // even that there is none, which is what the planner says for a machine without one.
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Legacy as _;
 
     let mut image = common::image();
     let sandbox = Recording::default();
+    let mut holder = part("holder");
+    holder.inputs.remove("network");
     let Err(error) = atomos_modules::firewall::Firewall.run(
-        &closing(),
+        &holder,
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),

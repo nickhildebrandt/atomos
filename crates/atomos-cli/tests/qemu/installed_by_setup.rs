@@ -1571,9 +1571,9 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
 /// The targets `sysinit.target` reaches as Debian 13's systemd starts a
 /// machine, before Setup's: what Setup is allowed to reach and nothing
 /// past it (decision 0260). Among them the preparation for the network,
-/// which the firewall's `nftables.service`, wanted by `sysinit.target`,
-/// pulls in and loads its ruleset before -- the ruleset up before any
-/// interface, in Setup as everywhere; no network itself.
+/// which the firewall's `atomos-firewall.service`, wanted by
+/// `sysinit.target`, pulls in and loads its ruleset before -- the ruleset up
+/// before any interface, in Setup as everywhere; no network itself.
 pub(super) const SYSINIT: &[&str] = &[
     "Preparation for Network",
     "Preparation for Local File Systems",

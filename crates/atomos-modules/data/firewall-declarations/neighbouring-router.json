@@ -1,0 +1,1725 @@
+{
+  "ruleset": {
+    "tables": [
+      {
+        "name": "atomos",
+        "sets": [
+          {
+            "name": "served.dns_tcp.lan",
+            "comment": "On lan: the same, over TCP, counted per new connection at 200/second burst 100 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tcp.lan.seen",
+            "comment": "The senders accepted beside served.dns_tcp.lan: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.nts.lan",
+            "comment": "On lan: key exchanges for the clock from one client, counted per new connection at 30/minute burst 5 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.nts.lan.seen",
+            "comment": "The senders accepted beside served.nts.lan: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns.lan",
+            "comment": "On lan: queries from one client, counted per packet at 200/second burst 100 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns.lan.seen",
+            "comment": "The senders accepted beside served.dns.lan: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dhcp.lan",
+            "comment": "On lan: requests from one piece of hardware, which is what a client has before it has an address, counted per packet at 60/minute burst 5 packets.",
+            "key": "Ether",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dhcp.lan.seen",
+            "comment": "The senders accepted beside served.dhcp.lan: full, it refuses.",
+            "key": "Ether",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.ntp.lan",
+            "comment": "On lan: questions about the time from one client, counted per packet at 60/minute burst 8 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.ntp.lan.seen",
+            "comment": "The senders accepted beside served.ntp.lan: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "echo.lan",
+            "comment": "On lan: echoes from one client, counted per packet at 10/second burst 20 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "echo.lan.seen",
+            "comment": "The senders accepted beside echo.lan: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "ipv6.links",
+            "comment": "The links IPv6 is taken on: those of the networks this machine joins\nas a client and somebody else runs (A-6), as written here, and one it\njoins at run time: none, as only a desktop joins a link nobody named.\nEmpty, IPv6 is taken nowhere.",
+            "key": "Interface",
+            "constant": true,
+            "interval": false,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": null
+          },
+          {
+            "name": "atomos_concurrent",
+            "comment": "Each client's forwarded connections, counted (Q-156).",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": null,
+            "sweep": null,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "atomos_new",
+            "comment": "Each client's new forwarded connections, a second.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 60000,
+            "sweep": 6000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "network.lan.peer_attempts",
+            "comment": "Each client of lan that sent another what nothing lets through.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          }
+        ],
+        "limits": [],
+        "counters": [],
+        "timeouts": [],
+        "chains": [
+          {
+            "name": "boundary",
+            "comment": "IPv6 where this machine joins a network somebody else runs, as a\nclient (A-6), and nowhere else: what it serves, switches or routes\nis IPv4's alone (F06). Before the kernel reassembles fragments,\nwhich it does at -400: a fragment from elsewhere is never held.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -500,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10,
+                              "last": 10
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "InputInterface",
+                        "port": null,
+                        "negated": true,
+                        "set": "ipv6.links"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "fragments",
+            "comment": "Before the kernel reassembles fragments, which it does at -400:\none addressed to this machine on a network where nothing it runs\nor translates needs one, over IPv4.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -450,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": "Fragment"
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": false,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "early",
+            "comment": "What is dropped before the connection tracker looks at it, so that a\nflood of it costs no entry in its table and no lookup: sources no\npacket has, TCP flags no stack sends, and a source this machine would\nnot answer through the interface it came in on.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -300,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "The machine talking to itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "Sources no packet has but on the loopback; and the unspecified\none, but from a client without an address that asks for one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2130706432,
+                              "last": 2147483647
+                            },
+                            {
+                              "first": 3758096384,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 16777215
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": true,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 3758096384,
+                              "last": 3758096639
+                            },
+                            {
+                              "first": 4294967295,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "TCP flags no stack sends.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 63,
+                        "value": 0,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 3,
+                        "value": 3,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 6,
+                        "value": 6,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 5,
+                        "value": 5,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 17,
+                        "value": 1,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 24,
+                        "value": 8,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 48,
+                        "value": 32,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A source this machine would not answer through the interface the\npacket came in on: strict reverse-path filtering. The unspecified\nsource, a client asking for an address, the kernel's lookup lets\nthrough itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ReversePathMissing": {
+                        "strict": true
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "input",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Input",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": "How much one client may have of each of these, before what may be\nreached at all is decided below. A ceiling one machine can exhaust\nwould take the service away from everybody else, so each is counted\nper client (§12).",
+                "comment": "the same, over TCP",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tcp.lan",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 200,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 100
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "key exchanges for the clock from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.nts.lan",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 30,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 5
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "queries from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns.lan",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 200,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 100
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "requests from one piece of hardware, which is what a client has before it has an address",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 67,
+                              "last": 67
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dhcp.lan",
+                        "key": "HardwareSource",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 5
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "questions about the time from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 123,
+                              "last": 123
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.ntp.lan",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 8
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "echoes from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "echo.lan",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 10,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 20
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A reply to something this machine asked for. nftables has to be\ntold this; systems that do it invisibly are systems where nobody\nknows it is happening.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet that belongs to no conversation and says it does.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "The machine talking to itself, which is most of what a service does\n-- and the handshake the SYN proxy has checked, handed on to the\nservice as the machine's own. The loopback's addresses from anywhere\nelse were dropped before (early).",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet for an address this machine does not have on the interface\nit came in on. Linux answers for all its addresses on every\ninterface, so without this a guest could reach the resolver on the\nprivate network's address through the guests' interface -- past every\nopening below, which is written by interface. Broadcast stays, because\nthat is how a client without an address asks for one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": true,
+                        "kinds": [
+                          "Local",
+                          "Broadcast",
+                          "Multicast"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Nothing else. No ICMP from outside but an echo on a network this\nmachine serves, and what an existing conversation needs is already\ncovered above.\nAn echo, from what lan is.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "echo.lan.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What may be reached from lan, and nothing else.",
+                "comment": "the same, for an answer too long for one packet",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tcp.lan.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the keys of the clock this machine keeps, over NTS",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.nts.lan.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the resolver this machine runs",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns.lan.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the addresses this machine hands out",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 67,
+                              "last": 67
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dhcp.lan.seen",
+                        "key": "HardwareSource",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the clock this machine keeps",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 123,
+                              "last": 123
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.ntp.lan.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped input: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "forward",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Forward",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Every client: 8192 forwarded connections at once, a sixteenth of the\nconnection table, and 256 new ones a second, 1024 at once.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_concurrent",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "CountOver": 8192
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_new",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 256,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 1024
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Between networks, nothing -- until a route in the configuration\nsays otherwise, and then only that route.\nlan's clients are kept apart.\nAnything from one client to another: dropped, its sender counted.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lan"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "network.lan.peer_attempts",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": true
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped forward: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "output",
+            "comment": "Outbound is allowed. What this machine says is its own business;\nwhat reaches it is not.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Output",
+              "priority": 0,
+              "policy": "Accept"
+            },
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "writers": []
+}

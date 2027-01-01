@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! [`read`]: the ruleset's text made data, the subset of nftables' language
-//! the `firewall` module writes, and a refusal at its line for anything
-//! else.
+//! the value is shown in ([`super::shown`]), and a refusal at its line for
+//! anything else: the tests' form of a ruleset, and their oracle that what
+//! a person is shown says the value (feature `text`; no program of
+//! atomos's reads the text).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::Ipv6Addr;
 
 use super::tokens::{Kind, Token, Untokenised, cut};
 use super::{
-    AddressKind, Base, Chain, ChainKind, Comparison, Field, Hook, Include, Interval, Key, Limit,
-    Match, Meter, Policy, Rule, Ruleset, Set, Statement, Table, Term, Values, Verdict, families,
-    protocols, states,
+    AddressKind, Base, Chain, ChainKind, Comparison, Counter, Field, Hook, Interval, Key, Level,
+    Limit, Match, Meter, Per, Policy, Rate, Rule, Ruleset, Set, Statement, Synproxy, Table, Term,
+    TimedProtocol, TimedState, Timeout, Unit, Values, Verdict, families, make, states,
 };
 
 /// Why a ruleset's text was refused.
@@ -77,33 +79,11 @@ pub enum Error {
 /// name declared twice.
 pub fn read(input: &str) -> Result<Ruleset, Error> {
     let mut reader = Reader::new(input)?;
-    let mut ruleset = Ruleset {
-        flushes: false,
-        tables: Vec::new(),
-        includes: Vec::new(),
-    };
+    let mut ruleset = Ruleset { tables: Vec::new() };
     while let Some(token) = reader.next_significant() {
         let line = token.line;
         match reader.word_of(&token)?.as_str() {
-            // A flush after a table would take it away again, which the
-            // proof would not see: only the file's first statement flushes.
-            "flush"
-                if ruleset.flushes
-                    || !ruleset.tables.is_empty()
-                    || !ruleset.includes.is_empty() =>
-            {
-                return Err(Error::Unmodelled {
-                    line,
-                    what: "`flush` after the file's beginning".to_owned(),
-                });
-            }
-            "flush" => {
-                reader.keyword("ruleset")?;
-                reader.end_of_statement()?;
-                ruleset.flushes = true;
-            }
             "table" => ruleset.tables.push(reader.table(line)?),
-            "include" => ruleset.includes.push(reader.include(line)?),
             other => return Err(unmodelled(line, other)),
         }
     }
@@ -111,13 +91,13 @@ pub fn read(input: &str) -> Result<Ruleset, Error> {
 }
 
 /// Read `input` as a file of run time's elements -- what a program writes
-/// for a ruleset to include after its tables, and loads by `nft -f` -- into
-/// `filled`, the elements each set of `ruleset` holds by its table's and
-/// its own name: `flush set inet <table> <set>` empties the set, `add
-/// element inet <table> <set> { ... }` adds its elements, each in the
-/// order the file says it, as the kernel applies them. Every set named is
-/// one a table of `ruleset` declares, of IP addresses: its elements read as
-/// its key's. The sets it names, by their table's name and their own.
+/// and loads by `nft -f` as it runs -- into `filled`, the elements each set
+/// of `ruleset` holds by its table's and its own name: `flush set inet
+/// <table> <set>` empties the set, `add element inet <table> <set> { ...
+/// }` adds its elements, each in the order the file says it, as the kernel
+/// applies them. Every set named is one a table of `ruleset` declares, of
+/// IP addresses: its elements read as its key's. The sets it names, by
+/// their table's name and their own.
 ///
 /// # Errors
 ///
@@ -174,6 +154,12 @@ pub fn elements(
                     what: "the elements of a set of interfaces' names".to_owned(),
                 });
             }
+            Key::Ipv4AndPort | Key::Ipv6AndPort => {
+                return Err(Error::Unmodelled {
+                    line: at,
+                    what: "the elements of a set of addresses and ports".to_owned(),
+                });
+            }
         };
         let set = (table, name);
         named.insert(set.clone());
@@ -186,27 +172,6 @@ pub fn elements(
         reader.end_of_statement()?;
     }
     Ok(named)
-}
-
-/// Read `input` as the declarations a file included in a table's body
-/// holds: its sets, limits, counters, timeouts and variables.
-pub(crate) fn declarations(input: &str, into: &mut Table) -> Result<(), Error> {
-    let mut reader = Reader::new(input)?;
-    while let Some(token) = reader.next_significant() {
-        let line = token.line;
-        let word = reader.word_of(&token)?;
-        match word.as_str() {
-            "chain" | "include" => {
-                return Err(Error::Unmodelled {
-                    line,
-                    what: format!("`{word}` in an included file"),
-                });
-            }
-            "define" | "redefine" => reader.variable(&word, line, &mut into.variables)?,
-            _ => reader.declaration(&word, line, into)?,
-        }
-    }
-    Ok(())
 }
 
 /// The tokens, and the place reached in them.
@@ -363,13 +328,6 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// `include "path"`, its keyword taken.
-    fn include(&mut self, line: usize) -> Result<Include, Error> {
-        let path = self.quoted("the path of the file included")?;
-        self.end_of_statement()?;
-        Ok(Include { path, line })
-    }
-
     /// `table inet <name> { ... }`, its keyword taken.
     fn table(&mut self, line: usize) -> Result<Table, Error> {
         let (family, at) = self.word("the table's family")?;
@@ -388,8 +346,6 @@ impl<'t> Reader<'t> {
             limits: Vec::new(),
             counters: Vec::new(),
             timeouts: Vec::new(),
-            includes: Vec::new(),
-            variables: BTreeMap::new(),
             chains: Vec::new(),
         };
         loop {
@@ -400,66 +356,21 @@ impl<'t> Reader<'t> {
                 break;
             }
             let word = self.word_of(&token)?;
-            // nftables binds a rule's `$x` to the variable as it stands
-            // where the rule is: one defined, redefined or included after a
-            // chain would hold another value for the chains above it than
-            // the evaluation, which takes the last for all, gives them.
-            let binding = matches!(word.as_str(), "include" | "define" | "redefine");
-            if binding && !table.chains.is_empty() {
-                return Err(Error::Unmodelled {
-                    line: token.line,
-                    what: format!("`{word}` after a chain of the table"),
-                });
-            }
-            match word.as_str() {
-                "define" | "redefine" => {
-                    self.variable(&word, token.line, &mut table.variables)?;
+            if word == "chain" {
+                let chain = self.chain(token.line)?;
+                if table.chains.iter().any(|known| known.name == chain.name) {
+                    return Err(Error::Twice {
+                        line: chain.line,
+                        name: chain.name,
+                    });
                 }
-                "chain" => {
-                    let chain = self.chain(token.line)?;
-                    if table.chains.iter().any(|known| known.name == chain.name) {
-                        return Err(Error::Twice {
-                            line: chain.line,
-                            name: chain.name,
-                        });
-                    }
-                    table.chains.push(chain);
-                }
-                "include" => {
-                    let include = self.include(token.line)?;
-                    table.includes.push(include);
-                }
-                _ => self.declaration(&word, token.line, &mut table)?,
+                table.chains.push(chain);
+            } else {
+                self.declaration(&word, token.line, &mut table)?;
             }
         }
         self.end_of_statement()?;
         Ok(table)
-    }
-
-    /// `define <name> = "<limit>"`, or `redefine` of one defined before, its
-    /// keyword `word` taken: a variable of `variables` that names a limit,
-    /// the one value the subset gives a variable.
-    fn variable(
-        &mut self,
-        word: &str,
-        line: usize,
-        variables: &mut BTreeMap<String, String>,
-    ) -> Result<(), Error> {
-        let (name, _) = self.word("the variable's name")?;
-        self.punctuation("=")?;
-        let value = self.quoted("the name of a limit")?;
-        let defined = variables.contains_key(&name);
-        if word == "define" && defined {
-            return Err(Error::Twice { line, name });
-        }
-        if word == "redefine" && !defined {
-            return Err(Error::Unmodelled {
-                line,
-                what: format!("`redefine {name}`, which no `define` before it names"),
-            });
-        }
-        variables.insert(name, value);
-        self.end_of_statement()
     }
 
     /// A set, limit, counter or timeout declared in `table`, its keyword
@@ -475,14 +386,14 @@ impl<'t> Reader<'t> {
             // what exists already as it is, and refuses only another
             // definition under its name.
             let again = table.sets.iter().find(|known| known.name == set.name);
-            let declared = table.limits.iter().any(|limit| limit.name == set.name)
-                || table.counters.contains(&set.name)
-                || table.timeouts.contains(&set.name)
-                || again.is_some_and(|known| {
-                    (known.key, known.constant, &known.elements)
-                        != (set.key, set.constant, &set.elements)
-                });
-            if declared {
+            let same = again.is_some_and(|known| {
+                Set {
+                    line: set.line,
+                    comment: set.comment.clone(),
+                    ..known.clone()
+                } == set
+            });
+            if !same && table.declares(&set.name) {
                 return Err(Error::Twice {
                     line,
                     name: set.name,
@@ -493,11 +404,7 @@ impl<'t> Reader<'t> {
             }
             return self.end_of_statement();
         }
-        let declared = table.sets.iter().any(|set| set.name == name)
-            || table.limits.iter().any(|limit| limit.name == name)
-            || table.counters.contains(&name)
-            || table.timeouts.contains(&name);
-        if declared {
+        if table.declares(&name) {
             return Err(Error::Twice { line, name });
         }
         match word {
@@ -508,12 +415,15 @@ impl<'t> Reader<'t> {
             "counter" => {
                 self.punctuation("{")?;
                 self.closing("the end of the counter")?;
-                table.counters.push(name);
+                table.counters.push(Counter {
+                    name,
+                    line,
+                    comment: None,
+                });
             }
             "ct" => {
-                self.punctuation("{")?;
-                self.skipped_block()?;
-                table.timeouts.push(name);
+                let timeout = self.timeout(name, line)?;
+                table.timeouts.push(timeout);
             }
             other => return Err(unmodelled(line, other)),
         }
@@ -532,55 +442,146 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// A block whose content the evaluation does not read -- a timeout
-    /// policy's -- up to its `}`, its `{` taken.
-    fn skipped_block(&mut self) -> Result<(), Error> {
-        let mut depth = 1;
-        while depth > 0 {
-            let token = self.next("the end of the block")?;
-            match token.kind {
-                Kind::Punctuation("{") => depth += 1,
-                Kind::Punctuation("}") => depth -= 1,
-                _ => {}
+    /// `ct timeout <name> { protocol <p>; l3proto ip; policy = { <state>:
+    /// <seconds>, ... } }`, its name taken.
+    fn timeout(&mut self, name: String, line: usize) -> Result<Timeout, Error> {
+        self.punctuation("{")?;
+        let mut protocol = None;
+        let mut policy = Vec::new();
+        loop {
+            let token = self.next_significant().ok_or_else(|| Error::Ended {
+                expected: format!("the end of the timeout policy {name}"),
+            })?;
+            if token.kind == Kind::Punctuation("}") {
+                break;
             }
+            match self.word_of(&token)?.as_str() {
+                "protocol" => {
+                    let (word, at) = self.word("a protocol")?;
+                    protocol = Some(match word.as_str() {
+                        "tcp" => TimedProtocol::Tcp,
+                        "udp" => TimedProtocol::Udp,
+                        _ => return Err(unmodelled(at, &format!("protocol {word}"))),
+                    });
+                }
+                "l3proto" => {
+                    let (word, at) = self.word("`ip`")?;
+                    if word != "ip" {
+                        return Err(unmodelled(at, &format!("l3proto {word}")));
+                    }
+                }
+                "policy" => {
+                    self.punctuation("=")?;
+                    self.punctuation("{")?;
+                    loop {
+                        let (state, at) = self.word("a connection's state")?;
+                        // `established:` is one word: `:` cuts none.
+                        let state = if let Some(state) = state.strip_suffix(':') {
+                            state.to_owned()
+                        } else {
+                            self.keyword(":")?;
+                            state
+                        };
+                        let state = match state.as_str() {
+                            "established" => TimedState::Established,
+                            "unreplied" => TimedState::Unreplied,
+                            "replied" => TimedState::Replied,
+                            _ => return Err(unmodelled(at, &format!("the state {state}"))),
+                        };
+                        let (seconds, at) = self.word("seconds")?;
+                        let seconds = seconds.parse::<u32>().map_err(|_| Error::Value {
+                            line: at,
+                            value: seconds.clone(),
+                            what: "number of seconds",
+                        })?;
+                        policy.push((state, seconds));
+                        if !self.taken(&Kind::Punctuation(",")) {
+                            break;
+                        }
+                    }
+                    self.punctuation("}")?;
+                }
+                other => return Err(unmodelled(token.line, other)),
+            }
+            self.end_of_statement()?;
         }
-        Ok(())
+        let protocol = protocol.ok_or(Error::Unexpected {
+            line,
+            found: format!("the timeout policy {name} without a protocol"),
+            expected: "`protocol`".to_owned(),
+        })?;
+        if policy.iter().any(|(state, _)| state.protocol() != protocol) {
+            return Err(unmodelled(line, "a state of another protocol"));
+        }
+        Ok(Timeout {
+            name,
+            line,
+            comment: None,
+            protocol,
+            policy,
+        })
+    }
+
+    /// A set's `type`, the word taken: an address, a hardware address or
+    /// an interface's name, or an address and a port (`ipv4_addr .
+    /// inet_service`).
+    fn set_key(&mut self) -> Result<Key, Error> {
+        let (kind, at) = self.word("the set's type")?;
+        let port = self.taken_word(".");
+        if port {
+            self.keyword("inet_service")?;
+        }
+        match (kind.as_str(), port) {
+            ("ipv4_addr", false) => Ok(Key::Ipv4),
+            ("ipv6_addr", false) => Ok(Key::Ipv6),
+            ("ether_addr", false) => Ok(Key::Ether),
+            ("ifname", false) => Ok(Key::Interface),
+            ("ipv4_addr", true) => Ok(Key::Ipv4AndPort),
+            ("ipv6_addr", true) => Ok(Key::Ipv6AndPort),
+            _ => Err(Error::Unmodelled {
+                line: at,
+                what: format!("a set of `{kind}`"),
+            }),
+        }
     }
 
     /// `set <name> { ... }`, its name taken.
     fn set(&mut self, name: String, line: usize) -> Result<Set, Error> {
         self.punctuation("{")?;
-        let mut key = None;
-        let mut constant = false;
-        let mut elements = None;
+        let mut set = Set {
+            name,
+            line,
+            comment: None,
+            key: Key::Ipv4,
+            constant: false,
+            interval: false,
+            dynamic: false,
+            timeout: None,
+            sweep: None,
+            size: None,
+            elements: None,
+        };
+        let mut typed = false;
+        let mut timed = false;
         loop {
             let token = self.next_significant().ok_or_else(|| Error::Ended {
-                expected: format!("the end of the set {name}"),
+                expected: format!("the end of the set {}", set.name),
             })?;
             if token.kind == Kind::Punctuation("}") {
                 break;
             }
             match self.word_of(&token)?.as_str() {
                 "type" => {
-                    let (kind, at) = self.word("the set's type")?;
-                    key = Some(match kind.as_str() {
-                        "ipv4_addr" => Key::Ipv4,
-                        "ipv6_addr" => Key::Ipv6,
-                        "ether_addr" => Key::Ether,
-                        "ifname" => Key::Interface,
-                        _ => {
-                            return Err(Error::Unmodelled {
-                                line: at,
-                                what: format!("a set of `{kind}`"),
-                            });
-                        }
-                    });
+                    set.key = self.set_key()?;
+                    typed = true;
                 }
                 "flags" => loop {
                     let (flag, at) = self.word("a flag")?;
                     match flag.as_str() {
-                        "constant" => constant = true,
-                        "dynamic" | "timeout" | "interval" => {}
+                        "constant" => set.constant = true,
+                        "dynamic" => set.dynamic = true,
+                        "interval" => set.interval = true,
+                        "timeout" => timed = true,
                         _ => {
                             return Err(Error::Unmodelled {
                                 line: at,
@@ -592,31 +593,27 @@ impl<'t> Reader<'t> {
                         break;
                     }
                 },
-                "timeout" => {
-                    self.word("a duration")?;
-                }
-                "size" | "gc-interval" => {
-                    self.word("a number")?;
+                "timeout" => set.timeout = Some(self.milliseconds()?),
+                "gc-interval" => set.sweep = Some(self.milliseconds()?),
+                "size" => {
+                    let (size, at) = self.word("a number")?;
+                    set.size = Some(size.parse::<u32>().map_err(|_| Error::Value {
+                        line: at,
+                        value: size.clone(),
+                        what: "size",
+                    })?);
                 }
                 "elements" => {
-                    let kind = key.ok_or_else(|| Error::Unexpected {
-                        line: token.line,
-                        found: "`elements`".to_owned(),
-                        expected: "the set's type first".to_owned(),
-                    })?;
+                    if !typed {
+                        return Err(Error::Unexpected {
+                            line: token.line,
+                            found: "`elements`".to_owned(),
+                            expected: "the set's type first".to_owned(),
+                        });
+                    }
                     self.punctuation("=")?;
-                    let field = match kind {
-                        Key::Ipv4 => Field::Ipv4Source,
-                        Key::Ipv6 => Field::Ipv6Source,
-                        Key::Interface => Field::InputInterface,
-                        Key::Ether => {
-                            return Err(Error::Unmodelled {
-                                line: token.line,
-                                what: "the elements of a set of hardware addresses".to_owned(),
-                            });
-                        }
-                    };
-                    elements = Some(if kind == Key::Interface {
+                    let field = element_field(set.key, token.line)?;
+                    set.elements = Some(if set.key == Key::Interface {
                         Values::Names(self.several(Self::element_name)?)
                     } else {
                         Values::Intervals(self.several(|reader| reader.interval(field))?)
@@ -626,18 +623,78 @@ impl<'t> Reader<'t> {
             }
             self.end_of_statement()?;
         }
-        let key = key.ok_or(Error::Unexpected {
+        if !typed {
+            return Err(Error::Unexpected {
+                line,
+                found: format!("the set {} without a type", set.name),
+                expected: "`type`".to_owned(),
+            });
+        }
+        // A timeout gives a set the flag `timeout`, which the value says by
+        // it: the flag alone, elements timed each their own way, is none
+        // atomos writes.
+        if timed && set.timeout.is_none() {
+            return Err(Error::Unmodelled {
+                line,
+                what: "the flag `timeout` without a timeout".to_owned(),
+            });
+        }
+        Ok(set)
+    }
+
+    /// A duration, `10m`, `5d`, `90s` or a number of seconds, in seconds.
+    /// A duration, `1500ms` or as [`Self::duration`] reads it, in
+    /// milliseconds.
+    fn milliseconds(&mut self) -> Result<u32, Error> {
+        let Some(Token {
+            kind: Kind::Word(word),
             line,
-            found: format!("the set {name} without a type"),
-            expected: "`type`".to_owned(),
+            ..
+        }) = self.peek()
+        else {
+            return Ok(self.duration()?.saturating_mul(1_000));
+        };
+        let (line, written) = (*line, word.clone());
+        let Some(number) = written.strip_suffix("ms") else {
+            let seconds = self.duration()?;
+            return seconds.checked_mul(1_000).ok_or(Error::Value {
+                line,
+                value: written,
+                what: "duration of under 49 days",
+            });
+        };
+        let milliseconds = number.parse::<u32>().map_err(|_| Error::Value {
+            line,
+            value: written.clone(),
+            what: "duration",
         })?;
-        Ok(Set {
-            name,
+        self.at += 1;
+        Ok(milliseconds)
+    }
+
+    fn duration(&mut self) -> Result<u32, Error> {
+        let (written, line) = self.word("a duration")?;
+        let refused = || Error::Value {
             line,
-            key,
-            constant,
-            elements,
-        })
+            value: written.clone(),
+            what: "duration",
+        };
+        let (number, unit) = match written.char_indices().last() {
+            Some((at, unit)) if unit.is_ascii_alphabetic() => (&written[..at], unit),
+            _ => (written.as_str(), 's'),
+        };
+        let unit: u32 = match unit {
+            's' => 1,
+            'm' => 60,
+            'h' => 3_600,
+            'd' => 86_400,
+            _ => return Err(refused()),
+        };
+        number
+            .parse::<u32>()
+            .ok()
+            .and_then(|number| number.checked_mul(unit))
+            .ok_or_else(refused)
     }
 
     /// `limit <name> { rate [over] ... }`, its name taken.
@@ -649,46 +706,87 @@ impl<'t> Reader<'t> {
         if token.kind != Kind::Word("rate".to_owned()) {
             return Err(self.unexpected(&token, "`rate`"));
         }
-        let over = self.rate()?;
+        let rate = self.rate()?;
         self.end_of_statement()?;
         self.closing("the end of the limit")?;
-        Ok(Limit { name, line, over })
+        Ok(Limit {
+            name,
+            line,
+            comment: None,
+            rate,
+            sized: None,
+        })
     }
 
-    /// A rate after `rate`: `[over] <n>[ <unit>]/<window> [burst <n>
-    /// <unit>]`; whether it is `over`.
-    fn rate(&mut self) -> Result<bool, Error> {
+    /// A rate after `rate`: `[over] <n>/<window> [burst <n> packets]`, of
+    /// packets (Q-036), or `[over] <n> <bytes|kbytes|mbytes>/<window>
+    /// [burst <n> <unit>]`, of bytes.
+    fn rate(&mut self) -> Result<Rate, Error> {
         let over = self.taken_word("over");
-        let (amount, line) = self.word("a rate")?;
-        let per = if amount.contains('/') {
-            amount
-        } else {
-            amount.parse::<u64>().map_err(|_| Error::Value {
+        let (mut written, line) = self.word("a rate")?;
+        let mut multiple = None;
+        // `<n> <unit>/<window>`: a rate in bytes, its unit a word of its own.
+        if !written.contains('/') && written.parse::<u64>().is_ok() {
+            let (after, _) = self.word("the unit of a rate")?;
+            let (unit, window) = after.split_once('/').unwrap_or((after.as_str(), ""));
+            multiple = Some(bytes_unit(unit).ok_or_else(|| Error::Value {
                 line,
-                value: amount.clone(),
+                value: format!("{written} {after}"),
                 what: "rate",
-            })?;
-            self.word("a rate's unit")?.0
-        };
-        let (count, window) = per.split_once('/').ok_or_else(|| Error::Value {
+            })?);
+            written = format!("{written}/{window}");
+        }
+        let refused = || Error::Value {
             line,
-            value: per.clone(),
+            value: written.clone(),
             what: "rate",
-        })?;
-        let counted =
-            count.parse::<u64>().is_ok() || matches!(count, "bytes" | "kbytes" | "mbytes");
-        if !counted || !matches!(window, "second" | "minute" | "hour" | "day" | "week") {
-            return Err(Error::Value {
-                line,
-                value: per,
-                what: "rate",
-            });
-        }
+        };
+        let (count, window) = written.split_once('/').ok_or_else(refused)?;
+        let count = count
+            .parse::<u64>()
+            .ok()
+            .and_then(|count| count.checked_mul(multiple.unwrap_or(1)))
+            .ok_or_else(refused)?;
+        let per = match window {
+            "second" => Per::Second,
+            "minute" => Per::Minute,
+            "hour" => Per::Hour,
+            "day" => Per::Day,
+            _ => return Err(refused()),
+        };
+        let mut burst = None;
         if self.taken_word("burst") {
-            self.word("a burst")?;
-            self.word("a burst's unit")?;
+            let (written, line) = self.word("a burst")?;
+            let (unit, _) = self.word("the unit of a burst")?;
+            let times = if multiple.is_some() {
+                bytes_unit(&unit)
+            } else {
+                (unit == "packets").then_some(1)
+            };
+            burst = Some(
+                written
+                    .parse::<u32>()
+                    .ok()
+                    .zip(times)
+                    .and_then(|(count, times)| count.checked_mul(u32::try_from(times).ok()?))
+                    .ok_or_else(|| Error::Value {
+                        line,
+                        value: format!("{written} {unit}"),
+                        what: "burst in the rate's unit",
+                    })?,
+            );
         }
-        Ok(over)
+        Ok(Rate {
+            over,
+            count,
+            unit: if multiple.is_some() {
+                Unit::Bytes
+            } else {
+                Unit::Packets
+            },
+            per,
+            burst,
+        })
     }
 
     /// `chain <name> { ... }`, its keyword taken.
@@ -698,6 +796,7 @@ impl<'t> Reader<'t> {
         let mut chain = Chain {
             name,
             line,
+            comment: None,
             base: None,
             rules: Vec::new(),
         };
@@ -782,7 +881,6 @@ impl<'t> Reader<'t> {
         let first = self.next("a rule")?;
         self.at -= 1;
         let mut terms = Vec::new();
-        let mut last = first.end;
         let mut comment = None;
         loop {
             match self.peek().map(|token| token.kind.clone()) {
@@ -797,10 +895,7 @@ impl<'t> Reader<'t> {
                     self.end_of_statement()?;
                     break;
                 }
-                Some(_) => {
-                    terms.push(self.term()?);
-                    last = self.tokens[self.at - 1].end;
-                }
+                Some(_) => terms.push(self.term()?),
             }
         }
         if !matches!(terms.last(), Some(Term::Verdict(_)))
@@ -814,7 +909,7 @@ impl<'t> Reader<'t> {
         }
         Ok(Rule {
             line: first.line,
-            text: self.text[first.start..last].trim().to_owned(),
+            heading: None,
             comment,
             terms,
         })
@@ -837,24 +932,18 @@ impl<'t> Reader<'t> {
                 }
                 Term::Verdict(Verdict::Reset)
             }
-            "synproxy" => {
-                self.synproxy()?;
-                Term::Verdict(Verdict::Synproxy)
-            }
-            "counter" => {
-                if self.taken_word("name") {
-                    self.quoted("the counter's name")?;
-                }
-                Term::Statement(Statement::Counter)
-            }
-            "log" => {
-                self.log()?;
-                Term::Statement(Statement::Log)
-            }
+            "synproxy" => Term::Verdict(Verdict::Synproxy(self.synproxy()?)),
+            "counter" => Term::Statement(Statement::Counter(if self.taken_word("name") {
+                Some(self.quoted("the counter's name")?)
+            } else {
+                None
+            })),
+            "log" => Term::Statement(self.log()?),
             "notrack" => Term::Statement(Statement::Notrack),
             "masquerade" => Term::Statement(Statement::Masquerade),
             "limit" => self.limit_term()?,
-            "update" | "add" => Term::Match(self.update()?),
+            "update" => Term::Match(self.update(true)?),
+            "add" => Term::Match(self.update(false)?),
             "@th" => Term::Match(self.carried()?),
             "fib" => Term::Match(self.fib()?),
             "meta" if self.peek_word("mark") => self.mark()?,
@@ -930,54 +1019,70 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// `synproxy`'s options, its keyword taken.
-    fn synproxy(&mut self) -> Result<(), Error> {
-        loop {
-            if self.taken_word("mss") || self.taken_word("wscale") {
-                self.word("a number")?;
-            } else if !(self.taken_word("timestamp") || self.taken_word("sack-perm")) {
-                return Ok(());
-            }
-        }
+    /// `synproxy`'s options, its keyword taken: `mss <n> wscale <n>`, then
+    /// `timestamp` and `sack-perm` where the proxy answers with them.
+    fn synproxy(&mut self) -> Result<Synproxy, Error> {
+        let number = |reader: &mut Self, word: &str, what: &'static str, most: u16| {
+            reader.keyword(word)?;
+            let (written, line) = reader.word(what)?;
+            written
+                .parse::<u16>()
+                .ok()
+                .filter(|number| *number <= most)
+                .ok_or(Error::Value {
+                    line,
+                    value: written,
+                    what,
+                })
+        };
+        let mss = number(self, "mss", "segment size", u16::MAX)?;
+        let window_scale =
+            u8::try_from(number(self, "wscale", "window scale up to 14", 14)?).unwrap_or_default();
+        let timestamp = self.taken_word("timestamp");
+        let selective = self.taken_word("sack-perm");
+        Ok(Synproxy {
+            mss,
+            window_scale,
+            timestamp,
+            selective,
+        })
     }
 
-    /// `log`'s options, its keyword taken.
-    fn log(&mut self) -> Result<(), Error> {
-        loop {
-            if self.taken_word("prefix") {
-                self.quoted("the log's prefix")?;
-            } else if self.taken_word("level") {
-                self.word("a level")?;
-            } else {
-                return Ok(());
-            }
+    /// `log prefix "..." level <level>`, its keyword taken.
+    fn log(&mut self) -> Result<Statement, Error> {
+        self.keyword("prefix")?;
+        let prefix = self.quoted("the log's prefix")?;
+        // No level is nftables' own, `warn` (nft(8), LOG STATEMENT).
+        if !self.taken_word("level") {
+            return Ok(Statement::Log {
+                prefix,
+                level: Level::Warning,
+            });
         }
+        let (level, line) = self.word("a level")?;
+        let level = match level.as_str() {
+            "warn" => Level::Warning,
+            "notice" => Level::Notice,
+            "info" => Level::Info,
+            _ => return Err(unmodelled(line, &format!("level {level}"))),
+        };
+        Ok(Statement::Log { prefix, level })
     }
 
-    /// `limit rate ...`, `limit name "x"` or `limit name $x`, its keyword
-    /// taken.
+    /// `limit rate ...` or `limit name "x"`, its keyword taken.
     fn limit_term(&mut self) -> Result<Term, Error> {
         if self.taken_word("name") {
-            let token = self.next("the limit's name")?;
-            let named = match &token.kind {
-                Kind::Quoted(name) => Some(Match::NamedLimit(name.clone())),
-                Kind::Word(word) => word
-                    .strip_prefix('$')
-                    .filter(|variable| !variable.is_empty())
-                    .map(|variable| Match::LimitOf(variable.to_owned())),
-                _ => None,
-            };
-            return named
-                .map(Term::Match)
-                .ok_or_else(|| self.unexpected(&token, "the limit's name"));
+            return Ok(Term::Match(Match::NamedLimit(
+                self.quoted("the limit's name")?,
+            )));
         }
         self.keyword("rate")?;
-        let over = self.rate()?;
-        Ok(Term::Match(Match::Limit { over }))
+        Ok(Term::Match(Match::Limit(self.rate()?)))
     }
 
-    /// `update @set { key [meter] }`, its keyword taken.
-    fn update(&mut self) -> Result<Match, Error> {
+    /// `update @set { key [meter] [counter] }` where `renews`, else `add
+    /// @set { ... }`, its keyword taken.
+    fn update(&mut self, renews: bool) -> Result<Match, Error> {
         let (set, line) = self.word("the set written")?;
         let set = set
             .strip_prefix('@')
@@ -989,17 +1094,27 @@ impl<'t> Reader<'t> {
             .to_owned();
         self.punctuation("{")?;
         let key = self.selector()?;
-        let key = match key {
-            Field::Ipv4Source | Field::Ipv4Destination | Field::HardwareSource => key,
+        let mut prefix = None;
+        match key {
+            Field::Ipv4Source | Field::Ipv4Destination | Field::HardwareSource => {}
             // An address of IPv6 under a mask, its prefix, as atomos writes
-            // it (`and`) and as nftables prints it back (`&`): which key a
-            // set's element is changes only whose meter it is, which the
-            // evaluation asks of run time whatever the key.
+            // it (`and`) and as nftables prints it back (`&`).
             Field::Ipv6Source | Field::Ipv6Destination => {
                 if self.taken_word("and") || self.taken(&Kind::Punctuation("&")) {
-                    self.word("a mask")?;
+                    let (mask, line) = self.word("a mask")?;
+                    prefix = Some(
+                        mask.parse::<Ipv6Addr>()
+                            .ok()
+                            .map(u128::from)
+                            .filter(|mask| mask.leading_ones() + mask.trailing_zeros() == 128)
+                            .and_then(|mask| u8::try_from(mask.leading_ones()).ok())
+                            .ok_or_else(|| Error::Value {
+                                line,
+                                value: mask.clone(),
+                                what: "mask of leading bits",
+                            })?,
+                    );
                 }
-                key
             }
             _ => {
                 return Err(Error::Unmodelled {
@@ -1007,27 +1122,40 @@ impl<'t> Reader<'t> {
                     what: "a set keyed by that field".to_owned(),
                 });
             }
-        };
-        let meter = if self.taken_word("limit") {
-            self.keyword("rate")?;
-            Some(if self.rate()? {
-                Meter::RateOver
-            } else {
-                Meter::RateWithin
-            })
-        } else if self.taken_word("ct") {
-            self.keyword("count")?;
-            self.keyword("over")?;
-            self.word("a count")?;
-            Some(Meter::CountOver)
+        }
+        let port = if self.taken_word(".") {
+            Some(self.selector()?)
         } else {
             None
         };
-        // A counter of the element's own counts what matched it and
-        // decides nothing.
-        self.taken_word("counter");
+        let meter = if self.taken_word("limit") {
+            self.keyword("rate")?;
+            Some(Meter::Rate(self.rate()?))
+        } else if self.taken_word("ct") {
+            self.keyword("count")?;
+            self.keyword("over")?;
+            let (count, line) = self.word("a count")?;
+            Some(Meter::CountOver(count.parse::<u32>().map_err(|_| {
+                Error::Value {
+                    line,
+                    value: count.clone(),
+                    what: "count",
+                }
+            })?))
+        } else {
+            None
+        };
+        let counted = self.taken_word("counter");
         self.punctuation("}")?;
-        Ok(Match::Update { set, key, meter })
+        Ok(Match::Update {
+            renews,
+            set,
+            key,
+            port,
+            prefix,
+            meter,
+            counted,
+        })
     }
 
     /// `@th,<offset>,<length> <value>`, its `@th` taken: bits of what the
@@ -1337,6 +1465,18 @@ impl<'t> Reader<'t> {
             fields.push(self.selector()?);
         }
         let negated = self.taken(&Kind::Punctuation("!="));
+        // The set is asked for only after two fields: one field's `@set`
+        // is read below.
+        if let [field, port] = fields.as_slice()
+            && let Some(set) = self.set_named()
+        {
+            return Ok(Match::Member {
+                field: *field,
+                port: Some(*port),
+                negated,
+                set,
+            });
+        }
         if fields.len() > 1 {
             return Ok(Match::Concatenation {
                 tuples: self.tuples(&fields)?,
@@ -1345,16 +1485,10 @@ impl<'t> Reader<'t> {
             });
         }
         let field = fields[0];
-        if let Some(Token {
-            kind: Kind::Word(word),
-            ..
-        }) = self.peek()
-            && let Some(set) = word.strip_prefix('@')
-        {
-            let set = set.to_owned();
-            self.at += 1;
+        if let Some(set) = self.set_named() {
             return Ok(Match::Member {
                 field,
+                port: None,
                 negated,
                 set,
             });
@@ -1364,6 +1498,21 @@ impl<'t> Reader<'t> {
             negated,
             values: self.values(field)?,
         })
+    }
+
+    /// `@<name>`, taken where it comes next: the set a field is looked up
+    /// in.
+    fn set_named(&mut self) -> Option<String> {
+        let Some(Token {
+            kind: Kind::Word(word),
+            ..
+        }) = self.peek()
+        else {
+            return None;
+        };
+        let set = word.strip_prefix('@')?.to_owned();
+        self.at += 1;
+        Some(set)
     }
 
     /// The tuples of a concatenation, `{ a . b, c . d }`.
@@ -1577,12 +1726,14 @@ impl<'t> Reader<'t> {
                 "ipv6" => Interval::of(families::IPV6),
                 _ => return Err(refused("address family")),
             },
-            Field::Protocol => protocol(&written).ok_or_else(|| refused("transport protocol"))?,
+            Field::Protocol => make::protocol_number(&written)
+                .map(Interval::of)
+                .ok_or_else(|| refused("transport protocol"))?,
             Field::Ipv4Source | Field::Ipv4Destination => {
-                ipv4(&written).ok_or_else(|| refused("IPv4 address"))?
+                make::ipv4(&written).ok_or_else(|| refused("IPv4 address"))?
             }
             Field::Ipv6Source | Field::Ipv6Destination => {
-                ipv6(&written).ok_or_else(|| refused("IPv6 address"))?
+                make::ipv6(&written).ok_or_else(|| refused("IPv6 address"))?
             }
             Field::TcpSourcePort
             | Field::TcpDestinationPort
@@ -1594,8 +1745,12 @@ impl<'t> Reader<'t> {
             }
             Field::TcpWindow => range(&written, 65_535).ok_or_else(|| refused("window"))?,
             Field::Ipv6HopLimit => range(&written, 255).ok_or_else(|| refused("hop limit"))?,
-            Field::IcmpType => icmp_type(&written, false).ok_or_else(|| refused("ICMP type"))?,
-            Field::Icmpv6Type => icmp_type(&written, true).ok_or_else(|| refused("ICMPv6 type"))?,
+            Field::IcmpType => make::icmp_type(&written, false)
+                .map(Interval::of)
+                .ok_or_else(|| refused("ICMP type"))?,
+            Field::Icmpv6Type => make::icmp_type(&written, true)
+                .map(Interval::of)
+                .ok_or_else(|| refused("ICMPv6 type"))?,
             Field::ConnectionState => {
                 Interval::of(state(&written).ok_or_else(|| refused("connection state"))?)
             }
@@ -1652,18 +1807,6 @@ fn time(written: &str) -> Option<u64> {
     Some(milliseconds)
 }
 
-/// A transport protocol by its name or number.
-fn protocol(written: &str) -> Option<Interval> {
-    let number = match written {
-        "icmp" => protocols::ICMP,
-        "tcp" => protocols::TCP,
-        "udp" => protocols::UDP,
-        "icmpv6" => protocols::ICMPV6,
-        number => number.parse::<u8>().ok()?.into(),
-    };
-    Some(Interval::of(number))
-}
-
 /// A connection state's number.
 fn state(written: &str) -> Option<u128> {
     Some(match written {
@@ -1688,106 +1831,33 @@ fn range(written: &str, most: u128) -> Option<Interval> {
     (first <= last).then_some(Interval { first, last })
 }
 
-/// An IPv4 address, prefix `a/n` or range `a-b`, as the interval of its
-/// addresses' numbers.
-fn ipv4(written: &str) -> Option<Interval> {
-    let number = |text: &str| text.parse::<Ipv4Addr>().ok().map(u32::from);
-    if let Some((address, length)) = written.split_once('/') {
-        let length = length.parse::<u32>().ok().filter(|length| *length <= 32)?;
-        let mask = u32::MAX.checked_shl(32 - length).unwrap_or(0);
-        let first = number(address)? & mask;
-        return Some(Interval {
-            first: first.into(),
-            last: (first | !mask).into(),
-        });
+/// The field a set of `key` holds its elements as, where its elements are
+/// written at `line`: none for hardware addresses or pairs of an address
+/// and a port, whose elements the value does not model.
+fn element_field(key: Key, line: usize) -> Result<Field, Error> {
+    match key {
+        Key::Ipv4 => Ok(Field::Ipv4Source),
+        Key::Ipv6 => Ok(Field::Ipv6Source),
+        Key::Interface => Ok(Field::InputInterface),
+        Key::Ether => Err(Error::Unmodelled {
+            line,
+            what: "the elements of a set of hardware addresses".to_owned(),
+        }),
+        Key::Ipv4AndPort | Key::Ipv6AndPort => Err(Error::Unmodelled {
+            line,
+            what: "the elements of a set of addresses and ports".to_owned(),
+        }),
     }
-    let (first, last) = if let Some((first, last)) = written.split_once('-') {
-        (number(first)?, number(last)?)
-    } else {
-        let only = number(written)?;
-        (only, only)
-    };
-    (first <= last).then_some(Interval {
-        first: first.into(),
-        last: last.into(),
-    })
 }
 
-/// An IPv6 address, prefix `a/n` or range `a-b`, as the interval of its
-/// addresses' numbers.
-fn ipv6(written: &str) -> Option<Interval> {
-    let number = |text: &str| text.parse::<Ipv6Addr>().ok().map(u128::from);
-    if let Some((address, length)) = written.split_once('/') {
-        let length = length.parse::<u32>().ok().filter(|length| *length <= 128)?;
-        let mask = u128::MAX.checked_shl(128 - length).unwrap_or(0);
-        let first = number(address)? & mask;
-        return Some(Interval {
-            first,
-            last: first | !mask,
-        });
+/// How many bytes one of `unit` is, where it is a unit of bytes.
+fn bytes_unit(unit: &str) -> Option<u64> {
+    match unit {
+        "bytes" => Some(1),
+        "kbytes" => Some(1_024),
+        "mbytes" => Some(1_024 * 1_024),
+        _ => None,
     }
-    let (first, last) = if let Some((first, last)) = written.split_once('-') {
-        (number(first)?, number(last)?)
-    } else {
-        let only = number(written)?;
-        (only, only)
-    };
-    (first <= last).then_some(Interval { first, last })
-}
-
-/// The number of the `ICMPv6` type nftables names `name`, or writes as
-/// that number: as the reader reads it in a rule.
-#[must_use]
-pub fn icmpv6_type(name: &str) -> Option<u128> {
-    icmp_type(name, true).map(|interval| interval.first)
-}
-
-/// An ICMP type by its name in nftables' language, or its number; of
-/// `ICMPv6` where `version_6`.
-fn icmp_type(written: &str, version_6: bool) -> Option<Interval> {
-    const ICMP: &[(&str, u128)] = &[
-        ("echo-reply", 0),
-        ("destination-unreachable", 3),
-        ("source-quench", 4),
-        ("redirect", 5),
-        ("echo-request", 8),
-        ("router-advertisement", 9),
-        ("router-solicitation", 10),
-        ("time-exceeded", 11),
-        ("parameter-problem", 12),
-        ("timestamp-request", 13),
-        ("timestamp-reply", 14),
-        ("info-request", 15),
-        ("info-reply", 16),
-        ("address-mask-request", 17),
-        ("address-mask-reply", 18),
-    ];
-    const ICMPV6: &[(&str, u128)] = &[
-        ("destination-unreachable", 1),
-        ("packet-too-big", 2),
-        ("time-exceeded", 3),
-        ("parameter-problem", 4),
-        ("echo-request", 128),
-        ("echo-reply", 129),
-        ("mld-listener-query", 130),
-        ("mld-listener-report", 131),
-        ("mld-listener-done", 132),
-        ("mld-listener-reduction", 132),
-        ("nd-router-solicit", 133),
-        ("nd-router-advert", 134),
-        ("nd-neighbor-solicit", 135),
-        ("nd-neighbor-advert", 136),
-        ("nd-redirect", 137),
-        ("router-renumbering", 138),
-        ("mld2-listener-report", 143),
-    ];
-    let named = if version_6 { ICMPV6 } else { ICMP };
-    named
-        .iter()
-        .find(|(name, _)| *name == written)
-        .map(|(_, number)| *number)
-        .or_else(|| written.parse::<u8>().ok().map(u128::from))
-        .map(Interval::of)
 }
 
 /// The refusal of `word`, a construct the proof does not model.

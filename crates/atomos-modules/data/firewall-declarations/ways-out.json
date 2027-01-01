@@ -1,0 +1,3499 @@
+{
+  "ruleset": {
+    "tables": [
+      {
+        "name": "atomos",
+        "sets": [
+          {
+            "name": "wireguard.vpn",
+            "comment": "On dsl: handshakes begun from one address, counted per handshake begun at 60/second burst 256 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tcp.private",
+            "comment": "On private: the same, over TCP, counted per new connection at 200/second burst 100 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tcp.private.seen",
+            "comment": "The senders accepted beside served.dns_tcp.private: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.nts.private",
+            "comment": "On private: key exchanges for the clock from one client, counted per new connection at 30/minute burst 5 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.nts.private.seen",
+            "comment": "The senders accepted beside served.nts.private: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns.private",
+            "comment": "On private: queries from one client, counted per packet at 200/second burst 100 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns.private.seen",
+            "comment": "The senders accepted beside served.dns.private: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.ntp.private",
+            "comment": "On private: questions about the time from one client, counted per packet at 60/minute burst 8 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.ntp.private.seen",
+            "comment": "The senders accepted beside served.ntp.private: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tcp.vpn",
+            "comment": "On vpn: the same, over TCP, counted per new connection at 200/second burst 100 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tcp.vpn.seen",
+            "comment": "The senders accepted beside served.dns_tcp.vpn: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.nts.vpn",
+            "comment": "On vpn: key exchanges for the clock from one client, counted per new connection at 30/minute burst 5 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.nts.vpn.seen",
+            "comment": "The senders accepted beside served.nts.vpn: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns.vpn",
+            "comment": "On vpn: queries from one client, counted per packet at 200/second burst 100 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns.vpn.seen",
+            "comment": "The senders accepted beside served.dns.vpn: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.ntp.vpn",
+            "comment": "On vpn: questions about the time from one client, counted per packet at 60/minute burst 8 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.ntp.vpn.seen",
+            "comment": "The senders accepted beside served.ntp.vpn: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "echo.vpn",
+            "comment": "On vpn: echoes from one client, counted per packet at 10/second burst 20 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "echo.vpn.seen",
+            "comment": "The senders accepted beside echo.vpn: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "echo.private",
+            "comment": "On private: echoes from one client, counted per packet at 10/second burst 20 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "echo.private.seen",
+            "comment": "The senders accepted beside echo.private: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "bogons",
+            "comment": "What no sender on the internet has: the IANA special-purpose\nregistry's blocks that are not globally reachable (RFC 6890), and\nmulticast, which is never a source. Constant: nothing changes it\nwhile the ruleset holds it, so the proof before the version\nreads it as written (decision 0309).",
+            "key": "Ipv4",
+            "constant": true,
+            "interval": true,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": {
+              "Intervals": [
+                {
+                  "first": 0,
+                  "last": 16777215
+                },
+                {
+                  "first": 167772160,
+                  "last": 184549375
+                },
+                {
+                  "first": 1681915904,
+                  "last": 1686110207
+                },
+                {
+                  "first": 2130706432,
+                  "last": 2147483647
+                },
+                {
+                  "first": 2851995648,
+                  "last": 2852061183
+                },
+                {
+                  "first": 2886729728,
+                  "last": 2887778303
+                },
+                {
+                  "first": 3221225472,
+                  "last": 3221225479
+                },
+                {
+                  "first": 3221225480,
+                  "last": 3221225480
+                },
+                {
+                  "first": 3221225483,
+                  "last": 3221225483
+                },
+                {
+                  "first": 3221225484,
+                  "last": 3221225487
+                },
+                {
+                  "first": 3221225488,
+                  "last": 3221225503
+                },
+                {
+                  "first": 3221225504,
+                  "last": 3221225535
+                },
+                {
+                  "first": 3221225536,
+                  "last": 3221225599
+                },
+                {
+                  "first": 3221225600,
+                  "last": 3221225727
+                },
+                {
+                  "first": 3221225984,
+                  "last": 3221226239
+                },
+                {
+                  "first": 3227017986,
+                  "last": 3227017986
+                },
+                {
+                  "first": 3232235520,
+                  "last": 3232301055
+                },
+                {
+                  "first": 3323068416,
+                  "last": 3323199487
+                },
+                {
+                  "first": 3325256704,
+                  "last": 3325256959
+                },
+                {
+                  "first": 3405803776,
+                  "last": 3405804031
+                },
+                {
+                  "first": 3758096384,
+                  "last": 4294967295
+                }
+              ]
+            }
+          },
+          {
+            "name": "ipv6.links",
+            "comment": "The links IPv6 is taken on: those of the networks this machine joins\nas a client and somebody else runs (A-6), as written here, and one it\njoins at run time: none, as only a desktop joins a link nobody named.\nEmpty, IPv6 is taken nowhere.",
+            "key": "Interface",
+            "constant": true,
+            "interval": false,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": null
+          },
+          {
+            "name": "own.external",
+            "comment": "This machine's addresses on external, one of its ways out, as what\narrives asks for them: one handed out may change.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 432000000,
+            "sweep": 43200000,
+            "size": 16,
+            "elements": null
+          },
+          {
+            "name": "own.dsl",
+            "comment": "This machine's addresses on dsl, one of its ways out, as what\narrives asks for them: one handed out may change.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 432000000,
+            "sweep": 43200000,
+            "size": 16,
+            "elements": null
+          },
+          {
+            "name": "atomos_concurrent",
+            "comment": "Each client's forwarded connections, counted (Q-156).",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": null,
+            "sweep": null,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "atomos_new",
+            "comment": "Each client's new forwarded connections, a second.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 60000,
+            "sweep": 6000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "network.vpn.peer_attempts",
+            "comment": "Each client of vpn that sent another what nothing lets through.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "network.private.peer_attempts",
+            "comment": "Each client of private that sent another what nothing lets through.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          }
+        ],
+        "limits": [],
+        "counters": [
+          {
+            "name": "clear.unbound",
+            "comment": "What the resolver would have asked in the clear of a server its\nconfiguration does not name."
+          }
+        ],
+        "timeouts": [],
+        "chains": [
+          {
+            "name": "boundary",
+            "comment": "IPv6 where this machine joins a network somebody else runs, as a\nclient (A-6), and nowhere else: what it serves, switches or routes\nis IPv4's alone (F06). Before the kernel reassembles fragments,\nwhich it does at -400: a fragment from elsewhere is never held.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -500,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10,
+                              "last": 10
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "InputInterface",
+                        "port": null,
+                        "negated": true,
+                        "set": "ipv6.links"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "fragments",
+            "comment": "Before the kernel reassembles fragments, which it does at -400:\none addressed to this machine on a network where nothing it runs\nor translates needs one, over IPv4.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -450,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn",
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": "Fragment"
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": false,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "early",
+            "comment": "What is dropped before the connection tracker looks at it, so that a\nflood of it costs no entry in its table and no lookup: sources no\npacket has, TCP flags no stack sends, and a source this machine would\nnot answer through the interface it came in on.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -300,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "The machine talking to itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "Sources no packet has but on the loopback; and the unspecified\none, but from a client without an address that asks for one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2130706432,
+                              "last": 2147483647
+                            },
+                            {
+                              "first": 3758096384,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 16777215
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": true,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 3758096384,
+                              "last": 3758096639
+                            },
+                            {
+                              "first": 4294967295,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "TCP flags no stack sends.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 63,
+                        "value": 0,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 3,
+                        "value": 3,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 6,
+                        "value": 6,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 5,
+                        "value": 5,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 17,
+                        "value": 1,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 24,
+                        "value": 8,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 48,
+                        "value": 32,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Several ways out: what arrives by one is marked as its own, for\nthe check below to ask its table.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "external",
+                            "dsl"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "MarkByInterface": [
+                        [
+                          "external",
+                          1001
+                        ],
+                        [
+                          "dsl",
+                          1002
+                        ]
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": "A source this machine would not answer through the interface the\npacket came in on: strict reverse-path filtering. The unspecified\nsource, a client asking for an address, the kernel's lookup lets\nthrough itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ReversePathMissing": {
+                        "strict": true
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A tunnel's peers are routed asymmetrically by its nature: there, a\nsource no route at all leads to.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ReversePathMissing": {
+                        "strict": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Statement": {
+                      "Mark": 0
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": "WireGuard, on a network the internet reaches into: kept from the\ntracker, so that a forged datagram is no entry of its table.\nWireGuard limits each sender's handshakes itself.",
+                "comment": "WireGuard into vpn",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "dsl"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51821,
+                              "last": 51821
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Statement": "Notrack"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "WireGuard into vpn",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "external"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51821,
+                              "last": 51821
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Statement": "Notrack"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "early_output",
+            "comment": "What this machine sends, before the connection tracker looks at it.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Output",
+              "priority": -300,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": "WireGuard into vpn",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "dsl"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51821,
+                              "last": 51821
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": "Notrack"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "WireGuard into vpn",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "external"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51821,
+                              "last": 51821
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": "Notrack"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "ways_out",
+            "comment": "What this machine sends from its address on one of its ways out\nleaves by that one: an answer by the way its question came.",
+            "base": {
+              "kind": "Route",
+              "hook": "Output",
+              "priority": -150,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "own.external"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Mark": 1001
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "own.dsl"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Mark": 1002
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "input",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Input",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": "This machine's address on each of its ways out, as what arrives by\none asks for it: what it sends from there leaves by that one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "external"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "own.external",
+                        "key": "Ipv4Destination",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "dsl"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "own.dsl",
+                        "key": "Ipv4Destination",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": "On external, which the internet reaches into: a new conversation from\nan address no internet sender has, to one of this machine's that\nthe internet routes to, is a forgery. Where this machine's own\naddress there is one the internet does not route, what is in front\nof it is a private realm -- a provider's own network, a laboratory\n-- whose addresses are its neighbours'.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "external"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "bogons"
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Destination",
+                        "port": null,
+                        "negated": true,
+                        "set": "bogons"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "On dsl, which the internet reaches into: a new conversation from\nan address no internet sender has, to one of this machine's that\nthe internet routes to, is a forgery. Where this machine's own\naddress there is one the internet does not route, what is in front\nof it is a private realm -- a provider's own network, a laboratory\n-- whose addresses are its neighbours'.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "dsl"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "bogons"
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Destination",
+                        "port": null,
+                        "negated": true,
+                        "set": "bogons"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "How much one client may have of each of these, before what may be\nreached at all is decided below. A ceiling one machine can exhaust\nwould take the service away from everybody else, so each is counted\nper client (§12).",
+                "comment": "handshakes begun from one address",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "dsl"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51821,
+                              "last": 51821
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Carried": {
+                        "offset": 64,
+                        "length": 32,
+                        "value": 16777216
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "wireguard.vpn",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 256
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same, over TCP",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tcp.private",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 200,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 100
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "key exchanges for the clock from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.nts.private",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 30,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 5
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "queries from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns.private",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 200,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 100
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "questions about the time from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 123,
+                              "last": 123
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.ntp.private",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 8
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same, over TCP",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tcp.vpn",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 200,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 100
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "key exchanges for the clock from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.nts.vpn",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 30,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 5
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "queries from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns.vpn",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 200,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 100
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "questions about the time from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 123,
+                              "last": 123
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.ntp.vpn",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 8
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "echoes from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "echo.vpn",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 10,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 20
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "echoes from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "echo.private",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 10,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 20
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A reply to something this machine asked for. nftables has to be\ntold this; systems that do it invisibly are systems where nobody\nknows it is happening.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet that belongs to no conversation and says it does.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "The machine talking to itself, which is most of what a service does\n-- and the handshake the SYN proxy has checked, handed on to the\nservice as the machine's own. The loopback's addresses from anywhere\nelse were dropped before (early).",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet for an address this machine does not have on the interface\nit came in on. Linux answers for all its addresses on every\ninterface, so without this a guest could reach the resolver on the\nprivate network's address through the guests' interface -- past every\nopening below, which is written by interface. Broadcast stays, because\nthat is how a client without an address asks for one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": true,
+                        "kinds": [
+                          "Local",
+                          "Broadcast",
+                          "Multicast"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Nothing else. No ICMP from outside but an echo on a network this\nmachine serves, and what an existing conversation needs is already\ncovered above.\nAn echo, from what vpn is.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "echo.vpn.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "An echo, from what private is.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "echo.private.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What may be reached from dsl, and nothing else.",
+                "comment": "WireGuard into vpn",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "dsl"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51821,
+                              "last": 51821
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What may be reached from external, and nothing else.",
+                "comment": "WireGuard into vpn",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "external"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51821,
+                              "last": 51821
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What may be reached from private, and nothing else.",
+                "comment": "the same, for an answer too long for one packet",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tcp.private.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the keys of the clock this machine keeps, over NTS",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.nts.private.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the resolver this machine runs",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns.private.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the clock this machine keeps",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 123,
+                              "last": 123
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.ntp.private.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What may be reached from vpn, and nothing else.",
+                "comment": "the same, for an answer too long for one packet",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tcp.vpn.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the keys of the clock this machine keeps, over NTS",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.nts.vpn.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the resolver this machine runs",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns.vpn.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the clock this machine keeps",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 123,
+                              "last": 123
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.ntp.vpn.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped input: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "forward",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Forward",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": "What the tunnel vpn carries leaves by it alone.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 174260224,
+                              "last": 174260479
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Every client: 8192 forwarded connections at once, a sixteenth of the\nconnection table, and 256 new ones a second, 1024 at once.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_concurrent",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "CountOver": 8192
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_new",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 256,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 1024
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Between networks, nothing -- until a route in the configuration\nsays otherwise, and then only that route.\nvpn's clients are kept apart.\nAnything from one client to another: dropped, its sender counted.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "network.vpn.peer_attempts",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": true
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "private's clients are kept apart.\nAnything from one client to another: dropped, its sender counted.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "private"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "network.private.peer_attempts",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": true
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped forward: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "output",
+            "comment": "Outbound is allowed. What this machine says is its own business;\nwhat reaches it is not.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Output",
+              "priority": 0,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "What the tunnel vpn carries leaves by it alone.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 174260224,
+                              "last": 174260479
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "lo",
+                            "vpn"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "The resolver's questions to port 53 beyond the house: to the servers\nits configuration names for it in the clear, and to nobody else --\nanything else said, ten a second at most, counted and dropped.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "SocketUser",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "unbound"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "external",
+                            "dsl"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Protocol",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6,
+                              "last": 6
+                            },
+                            {
+                              "first": 17,
+                              "last": 17
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TransportDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-in-the-clear unbound.service: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "SocketUser",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "unbound"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "external",
+                            "dsl"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Protocol",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6,
+                              "last": 6
+                            },
+                            {
+                              "first": 17,
+                              "last": 17
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TransportDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "clear.unbound"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "writers": []
+}

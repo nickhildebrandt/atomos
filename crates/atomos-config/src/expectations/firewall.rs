@@ -35,9 +35,8 @@ use crate::machine::Subsystem;
 use crate::openings::Counting;
 use crate::schema::Config;
 use crate::schema::firewall::{
-    Connections, Port, Protocol, RULESET_FILE, RULESET_UNIT, Rated, Route, Way,
-    network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
-    peer_attempts_set, route_limit,
+    Connections, Port, Protocol, RULESET_UNIT, Rated, Route, Way, network_concurrent_set,
+    network_limit, network_new_set, nft_named_limit, parse_port, peer_attempts_set, route_limit,
 };
 use crate::schema::networks::{Fixed, Isolation, Network, Role, Served};
 
@@ -714,42 +713,36 @@ fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// Where the breaker of [`floored`] puts the declaration it binds over the
-/// floor's sets.
-const OPENED_DECLARATION: &str = "/run/atomos-broken-countries.nft";
+/// Why [`floored`] has no breaker of its own: the owner loads the ruleset
+/// at its start and its socket alone changes its table.
+const LOADED_AT_START: &str = "The firewall's owner loads the ruleset, this set declared in it, at \
+                               its start, and the kernel refuses another socket's change of its \
+                               table: only another start of the owner changes what the set is \
+                               declared as (roadmap M21.57).";
 
-/// That the ruleset as the machine loads it -- at every start and every
-/// reload of the firewall, before the loader runs -- fills `set`, the set
-/// of countries `service` is narrowed to, from the image's floor and never
-/// with the whole internet (decision 0092): the ruleset loaded alone in a
-/// network namespace of the claim's own, and the set asked there for
-/// elements and for an address no country has. Broken by the declaration
-/// before the floor, the whole internet until the loader runs, bound over
-/// the floor's sets.
+/// That the table the firewall's owner loaded declares `set`, the set of
+/// countries `service` is narrowed to, and that it never holds the whole
+/// internet (decision 0092): the set asked for on the running machine, and
+/// for an address no country has. What the claim cannot ask yet is whether
+/// the image's floor fills it as the ruleset loads: the ruleset is declared
+/// with the set empty and the owner loads the floor into it with roadmap
+/// M21.58 -- until then the set holds nothing, and the service is reached
+/// from no country at all, closed rather than open. Set at the owner's
+/// start, which nothing on a running machine repeats
+/// ([`Why::SetAtStart`]).
 fn floored(set: &str, service: &str, origin: Origin) -> Expectation {
-    let floor = atomos_feeds::floor::SETS;
     Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!(
-                "printf 'add element inet atomos {set} {{ 0.0.0.0/0 }}\\n' > {OPENED_DECLARATION} \
-                 && mount --bind {OPENED_DECLARATION} {floor}"
-            ),
-            mends: format!("umount {floor} && rm {OPENED_DECLARATION}"),
-            outcome: Outcome::Otherwise,
-        },
+        breaker: Breaker::Unbreakable(Why::SetAtStart, LOADED_AT_START),
         id: format!("firewall:countries/{service}/floor"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
             argv: vec![
-                "unshare".to_owned(),
-                "--net".to_owned(),
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "nft -f {RULESET_FILE} && nft list set inet atomos {set} | grep -q \
-                     'elements = ' && ! nft get element inet atomos {set} '{{ 255.255.255.254 }}' \
-                     2>/dev/null"
+                    "nft list set inet atomos {set} >/dev/null && ! nft get element inet atomos \
+                     {set} '{{ 255.255.255.254 }}' 2>/dev/null"
                 ),
             ],
         },
@@ -1144,13 +1137,13 @@ fn tracking(config: &Config) -> Vec<Expectation> {
 }
 
 /// That each port the SYN proxy answers is kept from the tracker above the
-/// threshold `atomos-connection-table` derived from the table it sized,
-/// `wanted` --
+/// threshold the firewall's owner sized to the table in force, `wanted`
+/// ([`atomos_ruleset::rules::threshold`]) --
 /// a [`crate::filtering::FLOOD_SHARE`]th of it over every proxied port, for
-/// [`crate::filtering::HANDSHAKE_SECONDS`] each entry. Broken by every limit
+/// [`atomos_ruleset::rules::HANDSHAKE_SECONDS`] each entry. Broken by every limit
 /// of a SYN a second, written into the ruleset again.
 fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origin) -> Expectation {
-    use crate::filtering::{FLOOD_SHARE, HANDSHAKE_SECONDS};
+    use atomos_ruleset::rules::{FLOOD_SHARE, HANDSHAKE_SECONDS};
     let names: Vec<String> = proxied
         .iter()
         .map(|opening| quoted(&opening.limit))

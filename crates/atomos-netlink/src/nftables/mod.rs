@@ -4,14 +4,15 @@
 //! -- each by its family and name, with its flags (dormant, owned,
 //! persistent), its number of chains, its handle and the port of the
 //! socket that owns it --, a table's sets ([`sets`]) and their elements,
-//! read; and a transaction of them written as one batch ([`batch`]), what
-//! the firewall's owner (roadmap M21.19, `atomos-firewall`) holds its
-//! table by. What the Network Manager reads before its first link goes up
+//! its chains, rules and stateful objects ([`rules`]), each rule's
+//! expressions ([`expressions`]), read; and a transaction of them written
+//! as one batch ([`batch`]), what the firewall's owner (roadmap M21.19,
+//! `atomos-firewall`) holds its table by and loads its ruleset in (roadmap
+//! M21.57). What the Network Manager reads before its first link goes up
 //! (research §4.13, O3) is the tables' dump ([`Tables`]); the owner's
-//! read-back is the dumps of a table's sets ([`sets::Sets`]) and of a
-//! set's elements ([`sets::SetElements`]). The chains and rules are read
-//! and written here too once that owner loads its ruleset (roadmap
-//! M21.57), never beside it.
+//! read-back is the dumps of a table's sets ([`sets::Sets`]), a set's
+//! elements ([`sets::SetElements`]), its chains, rules and objects
+//! ([`rules::Dump`]).
 //!
 //! A message of `nf_tables` is a netlink message whose type is the
 //! subsystem's number (`NFNL_SUBSYS_NFTABLES`, 10) above the message's,
@@ -21,6 +22,8 @@
 //! namespace, a read included: without it the kernel answers `EPERM`.
 
 pub mod batch;
+pub mod expressions;
+pub mod rules;
 pub mod sets;
 
 use crate::attributes::{self, Malformed};

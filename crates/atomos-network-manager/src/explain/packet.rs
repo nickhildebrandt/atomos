@@ -7,23 +7,14 @@
 //! version's ruleset and the enforcement the model holds -- with no
 //! `nftrace` and no capability.
 //!
-//! **The version's ruleset, one reading.** [`load`] reads the file the
-//! kernel loads ([`atomos_ruleset::FILE`]) by `atomos-ruleset`'s one
-//! reader, and each file a table of it includes -- the declarations it
-//! adds, which the program that sizes them writes at every start -- as the
-//! kernel reads them. A file included after the tables fills sets at run
-//! time, and fills none that the evaluation reads as fixed: a set the
-//! kernel holds constant takes no element once a rule refers to it
-//! (`nf_tables_newsetelem`, `EBUSY`), and the tables' rules come first.
-//! A pattern included there names the files a program writes as it runs
-//! and loads as it writes them -- the pods' own addresses on a member of a
-//! cluster, which k3s's unit writes and loads by `nft -f` --, so that they
-//! are what the kernel's sets hold: each file it matches is read as it
-//! stands when the packet is asked about, in nftables' order, and a set it
-//! fills is decided by the elements it gives, as one the model fills is. A
-//! file included by its name is the image's -- the sets of countries'
-//! floor, which the feeds' loader replaces as it runs -- and what it fills
-//! stays run time's.
+//! **The version's ruleset, one reading.** [`load`] reads the declaration
+//! the firewall's owner loads into the kernel
+//! ([`atomos_firewall_interface::file::PLACE`]) by the one reader of its
+//! form, the owner's own ([`atomos_firewall_interface::file::read`]): the
+//! ruleset as the value the build proved (roadmap M21.57), no text read
+//! back. The SYN proxy's thresholds the owner sizes to the table in force
+//! are limits of their kind whatever their rate, which is all the
+//! evaluation reads of a limit.
 //!
 //! **One packet, its class.** A [`Packet`] fixes every field it says, and
 //! what the model knows: what its destination is to the machine and
@@ -42,15 +33,15 @@
 //! feed's, a set of countries -- and every limit stay assumptions, said
 //! beside the fate they lead to.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 
 use atomos_ip_address::Prefix;
 use atomos_network_plan::InterfaceName;
-use atomos_ruleset::evaluation::{self, Assumption, Evaluation, Included, Load, Outcome, Place};
-use atomos_ruleset::rules::{self, Field, Interval, Ruleset, families, states};
+use atomos_ruleset::evaluation::{self, Assumption, Evaluation, Load, Outcome, Place};
+use atomos_ruleset::rules::{Field, Interval, Ruleset, families, states};
 use atomos_ruleset::space::{
     Atoms, Boundaries, Class, Dimension, Inconsistent, NO_INTERFACE, Space, destination,
     reverse_path,
@@ -193,24 +184,9 @@ pub enum Unexplained {
         #[source]
         source: io::Error,
     },
-    /// The ruleset does not read.
-    #[error("the ruleset does not read")]
-    Unreadable(#[source] rules::Error),
-    /// A file the ruleset includes after its tables, which fills its sets,
-    /// does not read.
-    #[error("{}, which the ruleset includes after its tables, does not read", path.display())]
-    Filling {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: rules::Error,
-    },
-    /// A file the ruleset includes by a pattern of a form the explanation
-    /// does not expand: every one but `<directory>/*<ending>`, the one form
-    /// atomos writes.
-    #[error("the ruleset includes {0}, a pattern the explanation does not expand")]
-    Pattern(String),
+    /// The declaration is not of its form.
+    #[error("the firewall's declaration does not read")]
+    Unreadable(#[source] atomos_firewall_interface::file::Error),
     /// The ruleset cannot be evaluated.
     #[error("the ruleset cannot be evaluated")]
     Unmodelled(#[source] evaluation::Unmodelled),
@@ -220,18 +196,11 @@ pub enum Unexplained {
     Addressed(Ipv4Addr),
 }
 
-/// The version's ruleset, as the image carries it: the file, and the text
-/// of each file a table of it includes, by the path it is included by; and
-/// what the files a pattern it includes after its tables matches fill as
-/// they stand: the sets each include's files fill, by the include's path
-/// (none for a file included by its name), and each such set's elements,
-/// by its table's name and its own.
+/// The version's ruleset, as the image carries it in the firewall's
+/// declaration.
 #[derive(Debug, Clone)]
 pub struct Loaded {
     ruleset: Ruleset,
-    declarations: Vec<(String, String)>,
-    run_time: Vec<(String, Vec<String>)>,
-    elements: BTreeMap<(String, String), Vec<Interval>>,
 }
 
 /// The file `path` names under `root`, the machine's root.
@@ -239,103 +208,39 @@ fn under(root: &Path, path: &str) -> PathBuf {
     root.join(path.trim_start_matches('/'))
 }
 
-/// The text of `path` under `root`.
-fn text(root: &Path, path: &str) -> Result<String, Unexplained> {
-    let file = under(root, path);
-    std::fs::read_to_string(&file).map_err(|source| Unexplained::Unread { path: file, source })
-}
-
-/// The ruleset the image carries under `root`, read by `atomos-ruleset`'s
-/// reader, with the declarations its tables include.
+/// The ruleset the image carries under `root`: the firewall's declaration,
+/// read by the one reader of its form, at most its longest.
 ///
 /// # Errors
 ///
-/// [`Unexplained`]: no ruleset, a file that cannot be read, a ruleset that
-/// does not read.
+/// [`Unexplained`]: no declaration, a file that cannot be read, one that
+/// is not of its form.
 pub fn load(root: &Path) -> Result<Loaded, Unexplained> {
-    let ruleset = match text(root, atomos_ruleset::FILE) {
-        Err(Unexplained::Unread { path, source }) if source.kind() == io::ErrorKind::NotFound => {
-            return Err(Unexplained::NoRuleset(path));
-        }
-        read => rules::read(&read?).map_err(Unexplained::Unreadable)?,
-    };
-    // Each file once, however many tables include it.
-    let paths: BTreeSet<&str> = ruleset
-        .tables
-        .iter()
-        .flat_map(|table| &table.includes)
-        .map(|include| include.path.as_str())
-        .collect();
-    let declarations = paths
-        .into_iter()
-        .map(|path| Ok((path.to_owned(), text(root, path)?)))
-        .collect::<Result<Vec<_>, Unexplained>>()?;
-    // What each pattern included after the tables fills, file by file in
-    // the order nftables reads them, as they stand now.
-    let mut elements = BTreeMap::new();
-    let mut run_time = Vec::new();
-    for include in &ruleset.includes {
-        let mut filled = BTreeSet::new();
-        for file in matched(root, &include.path)? {
-            let filling = std::fs::read_to_string(&file).map_err(|source| Unexplained::Unread {
-                path: file.clone(),
-                source,
-            })?;
-            let named = rules::elements(&filling, &ruleset, &mut elements)
-                .map_err(|source| Unexplained::Filling { path: file, source })?;
-            filled.extend(named.into_iter().map(|(_, set)| set));
-        }
-        run_time.push((include.path.clone(), filled.into_iter().collect()));
-    }
-    Ok(Loaded {
-        ruleset,
-        declarations,
-        run_time,
-        elements,
-    })
-}
+    use std::io::Read as _;
 
-/// The files a pattern `path` included after the tables matches under
-/// `root`, in the order nftables reads them -- it expands a pattern by
-/// glob(3) and includes what it matches in its sorted order, none where it
-/// matches nothing --: each file of its directory whose name ends as the
-/// pattern does and begins with no dot, as `*` matches none that does,
-/// sorted by its bytes, and no directory. None for a file included by its
-/// name, whose sets stay run time's. Only the pattern atomos writes,
-/// `<directory>/*<ending>`; any other is refused rather than guessed.
-fn matched(root: &Path, path: &str) -> Result<Vec<PathBuf>, Unexplained> {
-    const WILDCARDS: [char; 3] = ['*', '?', '['];
-    if !path.contains(WILDCARDS) {
-        return Ok(Vec::new());
-    }
-    let (directory, pattern) = path.rsplit_once('/').unwrap_or(("", path));
-    let ending = pattern
-        .strip_prefix('*')
-        .filter(|ending| !directory.contains(WILDCARDS) && !ending.contains(WILDCARDS))
-        .ok_or_else(|| Unexplained::Pattern(path.to_owned()))?;
-    let directory = under(root, directory);
-    let entries = match std::fs::read_dir(&directory) {
-        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        listed => listed.and_then(Iterator::collect::<io::Result<Vec<_>>>),
-    }
-    .map_err(|source| Unexplained::Unread {
-        path: directory.clone(),
+    use atomos_firewall_interface::file::{self, LONGEST, PLACE};
+    let path = under(root, PLACE);
+    let unread = |source: io::Error| Unexplained::Unread {
+        path: path.clone(),
         source,
-    })?;
-    let mut files: Vec<PathBuf> = entries
-        .iter()
-        .filter(|entry| {
-            let name = entry.file_name();
-            let bytes = name.as_encoded_bytes();
-            bytes.ends_with(ending.as_bytes()) && bytes.first() != Some(&b'.')
-        })
-        .map(std::fs::DirEntry::path)
-        // A directory its name matches nftables passes over, as its glob
-        // marks one.
-        .filter(|path| !path.is_dir())
-        .collect();
-    files.sort_by(|one, other| one.as_os_str().cmp(other.as_os_str()));
-    Ok(files)
+    };
+    let opened = match std::fs::File::open(&path) {
+        Err(source) if source.kind() == io::ErrorKind::NotFound => {
+            return Err(Unexplained::NoRuleset(path.clone()));
+        }
+        opened => opened.map_err(unread)?,
+    };
+    // One byte past the longest, for the reader to refuse a longer file.
+    let mut bytes = Vec::new();
+    opened
+        .take(u64::try_from(LONGEST).unwrap_or(u64::MAX).saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(unread)?;
+    let mut ruleset = file::read(&bytes).map_err(Unexplained::Unreadable)?.ruleset;
+    // Each part at the line of the text a person is shown it by, which a
+    // fate names its rule by: the file keeps no line of its own.
+    ruleset.lay_out();
+    Ok(Loaded { ruleset })
 }
 
 /// The kinds of address the machine holds on its links, as `model`'s links
@@ -517,7 +422,7 @@ fn rule_at(evaluation: &Evaluation, place: &Place) -> Rule {
         table: table.to_owned(),
         chain: chain.name.clone(),
         line: rule.map(|rule| rule.line),
-        text: rule.map(|rule| rule.text.clone()),
+        text: rule.map(atomos_ruleset::rules::Rule::text),
         comment: rule.and_then(|rule| rule.comment.clone()),
     }
 }
@@ -649,40 +554,21 @@ fn values(space: &Space, dimension: Dimension, atoms: &Atoms) -> String {
 }
 
 /// What `outcome` assumed, in words, and whether the model's enforcement
-/// and the files `loaded` includes after its tables let it be `packet`'s at
-/// all: a set the model fills, or one those files fill, that the way
-/// assumed otherwise than it holds is no way of this packet's.
+/// lets it be `packet`'s at all: a set the model fills that the way
+/// assumed otherwise than the model holds it is no way of this packet's.
 fn assumed(
     outcome: &Outcome,
     (packet, model, enforced_sets): (&Packet, &Model, &BTreeSet<&str>),
-    loaded: &Loaded,
 ) -> Option<Vec<String>> {
     let mut words = Vec::new();
     for assumption in outcome.trail.assumed.iter() {
         match assumption {
             Assumption::Listed {
-                table,
-                set,
-                field,
-                held,
+                set, field, held, ..
             } => {
-                let filled = loaded
-                    .ruleset
-                    .tables
-                    .get(*table)
-                    .and_then(|table| loaded.elements.get(&(table.name.clone(), set.clone())));
-                let known = address_of(packet, *field).and_then(|address| {
-                    if enforced_sets.contains(set.as_str()) {
-                        Some(enforced(model, set, address))
-                    } else {
-                        filled.map(|elements| {
-                            let number = u128::from(u32::from(address));
-                            elements
-                                .iter()
-                                .any(|element| element.first <= number && number <= element.last)
-                        })
-                    }
-                });
+                let known = address_of(packet, *field)
+                    .filter(|_| enforced_sets.contains(set.as_str()))
+                    .map(|address| enforced(model, set, address));
                 match known {
                     Some(holds) if holds != *held => return None,
                     Some(_) => {}
@@ -737,23 +623,10 @@ pub fn fates(
     model: &Model,
     enforced_sets: &BTreeSet<&str>,
 ) -> Result<Vec<Fate>, Unexplained> {
-    let mut included: Vec<(&str, Included<'_>)> = loaded
-        .declarations
-        .iter()
-        .map(|(path, text)| (path.as_str(), Included::Declarations(text)))
-        .collect();
-    // What a file included after the tables fills is run time's, as every
-    // set no rule fixes is: each set its files fill now named.
-    included.extend(
-        loaded
-            .run_time
-            .iter()
-            .map(|(path, filled)| (path.as_str(), Included::Elements(filled.clone()))),
-    );
     // No set is bounded by what its writer may add: the sets the model
     // holds are asked of it, and every other is taken as able to hold
     // anything, the most a packet's way can be.
-    let evaluation = Evaluation::new(&loaded.ruleset, &included, &[], &Boundaries::default())
+    let evaluation = Evaluation::new(&loaded.ruleset, &[], &Boundaries::default())
         .map_err(Unexplained::Unmodelled)?;
     let space = evaluation.space();
     let class = class_of(space, packet, model)?;
@@ -765,7 +638,7 @@ pub fn fates(
     .map_err(inconsistent)?;
     let mut fates: Vec<Fate> = Vec::new();
     for outcome in &outcomes {
-        let Some(mut assuming) = assumed(outcome, (packet, model, enforced_sets), loaded) else {
+        let Some(mut assuming) = assumed(outcome, (packet, model, enforced_sets)) else {
             continue;
         };
         for dimension in atomos_ruleset::space::DIMENSIONS {

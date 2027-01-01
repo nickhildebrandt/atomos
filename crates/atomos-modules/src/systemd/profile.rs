@@ -53,7 +53,7 @@ const TRACE: &str = include_str!("../../data/apparmor-trace.tsv");
 /// cannot say ([`atomos_program_manifest::Unsayable`]), naming it; and for
 /// a row of the trace that does not read ([`Unread`]), said whole.
 pub(super) fn compiled(service: &Service) -> Result<Option<SystemFile>, Error> {
-    if service.program.class() != Class::System {
+    if !laid(service) {
         return Ok(None);
     }
     let observed = traced(TRACE, &service.program.name).map_err(|unread| Error::Unsupported {
@@ -378,7 +378,14 @@ fn path_of(name: &str) -> String {
 /// The place `service`'s profile is laid at, if it is a system service's:
 /// what the step that installs it declares it writes, beside its unit.
 pub(super) fn place(service: &Service) -> Option<Place> {
-    (service.program.class() == Class::System).then(|| Place::path(path_of(&service.program.name)))
+    laid(service).then(|| Place::path(path_of(&service.program.name)))
+}
+
+/// Whether a profile is laid for `service`: a system service's, but for
+/// one that takes none ([`atomos_program_manifest::Enforcement::Unprofiled`]).
+fn laid(service: &Service) -> bool {
+    service.program.class() == Class::System
+        && service.program.apparmor != atomos_program_manifest::Enforcement::Unprofiled
 }
 
 /// The place the profile of the system service whose unit is the file
@@ -401,7 +408,9 @@ mod tests {
     use super::super::serving::Serving;
     use super::super::sockets::{Framing, Listening};
     use super::super::{Service, render, written_by};
-    use super::{GRANTED, TRACE, TRACE_FORM, UNGRANTED, handed, loader, traced, unsayable};
+    use super::{
+        GRANTED, TRACE, TRACE_FORM, UNGRANTED, compiled, handed, loader, traced, unsayable,
+    };
 
     /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle:
     /// specification.
@@ -629,7 +638,8 @@ mod tests {
     /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
     ///
     /// What a step that runs no program says it writes (Q-106): the
-    /// profile beside the unit, for a system service's alone.
+    /// profile beside the unit, for a system service's alone, and none for
+    /// one that takes none.
     #[test]
     fn a_system_service_s_step_declares_its_profile_among_what_it_writes() {
         let program = ProgramManifest::new("thing", "A thing").running(&["/usr/bin/thing"]);
@@ -638,6 +648,17 @@ mod tests {
             written.contains(&Place::path("/etc/apparmor.d/thing")),
             "{written:?}"
         );
+        // A system service that takes no profile (D-20270101-0213) has none
+        // laid, nor compiled.
+        let unprofiled = Service::declared(ProgramManifest {
+            apparmor: atomos_program_manifest::Enforcement::Unprofiled,
+            ..program.clone()
+        });
+        assert!(
+            !written_by(&unprofiled).contains(&Place::path("/etc/apparmor.d/thing")),
+            "{unprofiled:?}"
+        );
+        assert!(matches!(compiled(&unprofiled), Ok(None)));
         let browser = ProgramManifest {
             user: User::Fixed("someone".to_owned()),
             slice: Slice::Account(1000),
@@ -667,6 +688,7 @@ mod tests {
                 path: "/run/thing/socket".to_owned(),
                 mode: 0o666,
                 owner: None,
+                name: None,
                 framing,
             }),
             ..service()

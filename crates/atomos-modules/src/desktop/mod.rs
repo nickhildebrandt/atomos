@@ -1144,6 +1144,7 @@ pub fn broker() -> Service {
         path: atomos_wake_interface::SOCKET.to_owned(),
         mode: 0o666,
         owner: None,
+        name: None,
         framing: Framing::Records,
     });
     service

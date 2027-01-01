@@ -26,6 +26,14 @@ pub struct Listening {
     /// answers its synchronising process alone (decision 0207). Root's
     /// where none is named.
     pub owner: Option<String>,
+    /// The name systemd hands the socket to the service by
+    /// (`FileDescriptorName=`, read back as `LISTEN_FDNAMES`): for a
+    /// service that is handed other descriptors beside it, from its store,
+    /// and takes each by its name -- handed so among `LISTEN_FDS`
+    /// (`sd_listen_fds_with_names(3)`), never as its standard input, which
+    /// systemd hands no store beside. Where none is given, the socket is
+    /// the service's standard input (`StandardInput=socket`).
+    pub name: Option<String>,
     /// How what it carries is framed: what the service's protocol is
     /// spoken over.
     pub framing: Framing,
@@ -121,6 +129,9 @@ fn socket_unit(service: &Service, listening: &Listening) -> Unit {
         socket
             .directive("SocketUser", owner)
             .directive("SocketGroup", owner);
+    }
+    if let Some(name) = &listening.name {
+        socket.directive("FileDescriptorName", literal(name));
     }
     socket
         .directive("DirectoryMode", "0755")

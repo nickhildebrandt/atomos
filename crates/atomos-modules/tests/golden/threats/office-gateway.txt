@@ -193,6 +193,7 @@ atomos-resolver-tls:x:594:
 atomos-feeds:x:149:
 atomos-feeds-sets:x:215:
 atomos-ingress:x:487:
+atomos-firewall:x:879:
 nick:x:40907:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -210,6 +211,7 @@ atomos-resolver-tls:!::
 atomos-feeds:!::
 atomos-feeds-sets:!::
 atomos-ingress:!::
+atomos-firewall:!::
 nick:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -223,6 +225,7 @@ atomos-resolver-tls:x:594:594:atomos-resolver-tls:/nonexistent:/usr/sbin/nologin
 atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
 atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+atomos-firewall:x:879:879:atomos-firewall:/nonexistent:/usr/sbin/nologin
 nick:x:40907:40907:nick:/home/nick:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -236,6 +239,7 @@ atomos-resolver-tls:!:::::::
 atomos-feeds:!:::::::
 atomos-feeds-sets:!:::::::
 atomos-ingress:!:::::::
+atomos-firewall:!:::::::
 nick:!:::::::
 == /etc/systemd/system/atomos-feeds-load.path  file, 0644, 0:0
 # Written by atomos: what starts atomos-feeds-load.
@@ -317,7 +321,7 @@ WantedBy=paths.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Fill the firewall's sets from the lists kept
-After=nftables.service
+After=atomos-firewall.service
 
 [Service]
 Type=oneshot
@@ -372,7 +376,7 @@ DevicePolicy=closed
 X-AtomosExposure=1.5
 
 [Install]
-WantedBy=nftables.service
+WantedBy=atomos-firewall.service
 X-AtomosStartedBecause=the firewall's ruleset declares the feeds' sets empty, to be filled as it loads
 == /etc/systemd/system/atomos-feeds.service  file, 0644, 0:0
 # Written by atomos: the atomos-feeds service.
@@ -448,17 +452,7 @@ Unit=atomos-feeds.service
 
 [Install]
 WantedBy=timers.target
-== /etc/systemd/system/nftables.service.d/20-atomos-feeds-sets.conf  file, 0644, 0:0
-# Written by atomos: what this image changes of nftables.service.
-# Changes here are replaced on the next build; change the configuration instead.
-# A reload loads the ruleset again, which empties the sets: they are
-# filled again once it is done. Not waited for, as the sets' unit is
-# ordered after this one, whose reload would wait for it in turn.
-[Service]
-ExecReload=/usr/bin/systemctl --no-block restart atomos-feeds-sets.service
-# By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
-UnsetEnvironment=JOURNAL_STREAM
-== /etc/systemd/system/nftables.service.wants/atomos-feeds-sets.service  link to ../atomos-feeds-sets.service, 0777, 0:0
+== /etc/systemd/system/atomos-firewall.service.wants/atomos-feeds-sets.service  link to ../atomos-feeds-sets.service, 0777, 0:0
 == /etc/systemd/system/paths.target.wants/atomos-feeds-load.path  link to ../atomos-feeds-load.path, 0777, 0:0
 == /etc/systemd/system/paths.target.wants/atomos-feeds-sets.path  link to ../atomos-feeds-sets.path, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-feeds.service  link to ../atomos-feeds.service, 0777, 0:0
@@ -667,8 +661,8 @@ enable fstrim.timer
 
 # The units the firewall module runs:
 enable atomos-connection-table.service
-# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
-enable nftables.service
+enable atomos-firewall.service
+enable atomos-firewall.socket
 
 # The units the health module runs:
 enable atomos-node-health.service

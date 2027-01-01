@@ -5,26 +5,23 @@
 //! TCP one -- so that a test of a field a packet does not have never holds
 //! for it, `!=` or not.
 
-use atomos_ruleset::evaluation::{Evaluation, Fate, Included, Load};
+use atomos_ruleset::evaluation::{Evaluation, Fate, Load};
 use atomos_ruleset::rules::{self, Interval, families, protocols};
 use atomos_ruleset::space::{Boundaries, Dimension};
 
 /// The classes `rule`, alone in an input chain whose policy accepts,
-/// drops.
+/// drops: beside it a set of hardware addresses, `e`, and one of an IPv4
+/// address and a port, `p`, both filled at run time.
 fn dropped(rule: &str) -> (Evaluation, Vec<atomos_ruleset::space::Class>) {
     let text = format!(
-        "table inet t {{\n\tset e {{ type ether_addr; flags dynamic; }}\n\tchain c {{\n\t\ttype \
-         filter hook input priority 0; policy accept;\n\t\t{rule}\n\t}}\n}}\n"
+        "table inet t {{\n\tset e {{ type ether_addr; flags dynamic; }}\n\tset p {{ type \
+         ipv4_addr . inet_service; flags dynamic; }}\n\tchain c {{\n\t\ttype filter hook \
+         input priority 0; policy accept;\n\t\t{rule}\n\t}}\n}}\n"
     );
     let ruleset =
         rules::read(&text).unwrap_or_else(|error| panic!("{rule}: {}", atomos_error::said(&error)));
-    let evaluation = Evaluation::new(
-        &ruleset,
-        &[] as &[(&str, Included<'_>)],
-        &[],
-        &Boundaries::default(),
-    )
-    .unwrap_or_else(|error| panic!("{rule}: {}", atomos_error::said(&error)));
+    let evaluation = Evaluation::new(&ruleset, &[], &Boundaries::default())
+        .unwrap_or_else(|error| panic!("{rule}: {}", atomos_error::said(&error)));
     let classes = evaluation
         .arriving(&evaluation.space().everything(), Load::Within)
         .expect("of its space")
@@ -241,13 +238,7 @@ fn a_connection_s_mark_is_read_of_a_tracked_packet_alone_and_a_reset_answers_tcp
     let text = "table inet t {\n\tchain c {\n\t\ttype filter hook input priority 0; policy \
                 accept;\n\t\treject with tcp reset\n\t}\n}\n";
     let ruleset = rules::read(text).expect("reads");
-    let evaluation = Evaluation::new(
-        &ruleset,
-        &[] as &[(&str, Included<'_>)],
-        &[],
-        &Boundaries::default(),
-    )
-    .expect("modelled");
+    let evaluation = Evaluation::new(&ruleset, &[], &Boundaries::default()).expect("modelled");
     let space = evaluation.space();
     let tcp = space.covering(Dimension::Protocol, &[Interval::of(protocols::TCP)]);
     // What is addressed to the machine, which the input chain judges.
@@ -293,4 +284,33 @@ fn a_connection_s_mark_is_read_of_a_tracked_packet_alone_and_a_reset_answers_tcp
             .iter()
             .any(|outcome| matches!(outcome.fate, Fate::Reset(_)))
     );
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, a set of an
+/// address and a port looked up and written. Oracle: specification
+/// (nftables reads `ip saddr . tcp dport` of TCP over IPv4 alone, whether
+/// it looks the pair up or writes it).
+#[test]
+fn an_address_and_a_port_in_a_set_are_read_of_tcp_over_ipv4_alone() {
+    for rule in [
+        "ip saddr . tcp dport @p drop",
+        "update @p { ip saddr . tcp dport } drop",
+    ] {
+        let (evaluation, classes) = dropped(rule);
+        let space = evaluation.space();
+        assert!(!classes.is_empty(), "{rule}");
+        let only = |dimension, value| space.covering(dimension, &[Interval::of(value)]);
+        for class in &classes {
+            assert_eq!(
+                class.atoms(Dimension::Family),
+                &only(Dimension::Family, families::IPV4),
+                "{rule}"
+            );
+            assert_eq!(
+                class.atoms(Dimension::Protocol),
+                &only(Dimension::Protocol, protocols::TCP),
+                "{rule}"
+            );
+        }
+    }
 }

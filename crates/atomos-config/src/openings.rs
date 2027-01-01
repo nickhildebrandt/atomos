@@ -319,9 +319,9 @@ pub enum Counting {
 }
 
 /// How long the tracker keeps the entry of a handshake nobody completed, at
-/// the longest, in seconds ([`crate::filtering::HANDSHAKE_SECONDS`]): two
-/// minutes of a SYN no SYN-ACK answered.
-pub const HANDSHAKE_UNCOMPLETED: u64 = crate::filtering::HANDSHAKE_SECONDS;
+/// the longest, in seconds ([`atomos_ruleset::rules::HANDSHAKE_SECONDS`]):
+/// two minutes of a SYN no SYN-ACK answered.
+pub const HANDSHAKE_UNCOMPLETED: u64 = atomos_ruleset::rules::HANDSHAKE_SECONDS;
 
 /// How long the tracker keeps the entry of a handshake the server answered
 /// and nobody completed, in seconds
@@ -356,7 +356,7 @@ const _: () = assert!(HANDSHAKE_ANSWERED_UNCOMPLETED % 60 == 0);
 /// handshake begun until it completes, is reset, or two minutes have
 /// passed ([`HANDSHAKE_UNCOMPLETED`]); at 68 a second two minutes of them
 /// hold no more of the least table, 131,072 entries, than the sixteenth
-/// any one client may ([`crate::filtering::threshold`] of one opening),
+/// any one client may ([`atomos_ruleset::rules::threshold`] of one opening),
 /// where no SYN proxy answers for the table -- with the 1,024 begun at once
 /// ([`HANDSHAKES_BEGUN_AT_ONCE`]), 9,184 entries at the most, 7 % of it. A
 /// handshake completed over the opening's ceiling holds its entry ten
@@ -2203,7 +2203,7 @@ mod tests {
         // SYN proxy's threshold of one opening of the least table.
         assert_eq!(
             super::HANDSHAKES_BEGUN,
-            crate::filtering::threshold(131_072, 1)
+            atomos_ruleset::rules::threshold(131_072, 1)
         );
         assert_eq!(super::mark_bits(0), "0x00000000");
         let bits = [

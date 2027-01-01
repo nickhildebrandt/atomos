@@ -1,0 +1,3518 @@
+{
+  "ruleset": {
+    "tables": [
+      {
+        "name": "atomos",
+        "sets": [
+          {
+            "name": "cluster.tcp2379.lab",
+            "comment": "On lab: connections from one member, counted per new connection at 600/minute burst 200 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp2379.lab.6",
+            "comment": "The same over IPv6, counted per address, the network's clients sharing one /64.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp2379.lab.seen",
+            "comment": "The senders accepted beside cluster.tcp2379.lab: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp2379.lab.6.seen",
+            "comment": "The senders accepted beside cluster.tcp2379.lab.6: full, it refuses.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp2380.lab",
+            "comment": "On lab: connections from one member, counted per new connection at 600/minute burst 200 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp2380.lab.6",
+            "comment": "The same over IPv6, counted per address, the network's clients sharing one /64.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp2380.lab.seen",
+            "comment": "The senders accepted beside cluster.tcp2380.lab: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp2380.lab.6.seen",
+            "comment": "The senders accepted beside cluster.tcp2380.lab.6: full, it refuses.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp6443.lab",
+            "comment": "On lab: connections from one member, counted per new connection at 600/minute burst 200 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp6443.lab.6",
+            "comment": "The same over IPv6, counted per address, the network's clients sharing one /64.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp6443.lab.seen",
+            "comment": "The senders accepted beside cluster.tcp6443.lab: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp6443.lab.6.seen",
+            "comment": "The senders accepted beside cluster.tcp6443.lab.6: full, it refuses.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp10250.lab",
+            "comment": "On lab: connections from one member, counted per new connection at 600/minute burst 200 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp10250.lab.6",
+            "comment": "The same over IPv6, counted per address, the network's clients sharing one /64.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp10250.lab.seen",
+            "comment": "The senders accepted beside cluster.tcp10250.lab: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.tcp10250.lab.6.seen",
+            "comment": "The senders accepted beside cluster.tcp10250.lab.6: full, it refuses.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.udp51820.lab",
+            "comment": "On lab: flows started from one member, counted per new connection at 600/minute burst 200 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.udp51820.lab.6",
+            "comment": "The same over IPv6, counted per address, the network's clients sharing one /64.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.udp51820.lab.seen",
+            "comment": "The senders accepted beside cluster.udp51820.lab: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "cluster.udp51820.lab.6.seen",
+            "comment": "The senders accepted beside cluster.udp51820.lab.6: full, it refuses.",
+            "key": "Ipv6",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "ipv6.links",
+            "comment": "The links IPv6 is taken on: those of the networks this machine joins\nas a client and somebody else runs (A-6), as written here, and one it\njoins at run time: none, as only a desktop joins a link nobody named.\nEmpty, IPv6 is taken nowhere.",
+            "key": "Interface",
+            "constant": true,
+            "interval": false,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": {
+              "Names": [
+                "lab"
+              ]
+            }
+          },
+          {
+            "name": "bogons.6",
+            "comment": "What no sender on the internet has over IPv6: the IANA special-purpose\nregistry's blocks that are not globally reachable (RFC 6890), and\nall but the global unicast space, 2000::/3 (RFC 4291 2.4). Constant,\nas the set over IPv4 is (decision 0309).",
+            "key": "Ipv6",
+            "constant": true,
+            "interval": true,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": {
+              "Intervals": [
+                {
+                  "first": 0,
+                  "last": 524413980667603649783483181312245759
+                },
+                {
+                  "first": 524413980667603649783483185607213056,
+                  "last": 42535295865117307932921825928971026431
+                },
+                {
+                  "first": 42540488241204005274814694018844196864,
+                  "last": 42540488241204005274814694018844196864
+                },
+                {
+                  "first": 42540488241204005274814694018844196868,
+                  "last": 42540488399660330303343369205932097535
+                },
+                {
+                  "first": 42540488478888492817607706799476047872,
+                  "last": 42540488479219738492182115193345540095
+                },
+                {
+                  "first": 42540488479220947418001729822520246272,
+                  "last": 42540490697277043217009159418706657279
+                },
+                {
+                  "first": 42540493232578243673467962412113068032,
+                  "last": 42540528726795050063891204319802818559
+                },
+                {
+                  "first": 42540766411282592856903984951653826560,
+                  "last": 42540766490510755371168322545197776895
+                },
+                {
+                  "first": 85065399433376081038215121361612832768,
+                  "last": 85065723951929739464941904517633409023
+                },
+                {
+                  "first": 85070591730234615865843651857942052864,
+                  "last": 340282366920938463463374607431768211455
+                }
+              ]
+            }
+          },
+          {
+            "name": "pods_own",
+            "comment": "The addresses this member's own pods send from: its subnet of the\npods' range, as k3s's flannel says it at every start, which k3s's\nunit gives the set (decision 0148).",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": true,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": null
+          },
+          {
+            "name": "atomos_concurrent",
+            "comment": "Each client's forwarded connections, counted (Q-156).",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": null,
+            "sweep": null,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "atomos_new",
+            "comment": "Each client's new forwarded connections, a second.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 60000,
+            "sweep": 6000,
+            "size": 65535,
+            "elements": null
+          }
+        ],
+        "limits": [],
+        "counters": [],
+        "timeouts": [],
+        "chains": [
+          {
+            "name": "boundary",
+            "comment": "IPv6 where this machine joins a network somebody else runs, as a\nclient (A-6), and nowhere else: what it serves, switches or routes\nis IPv4's alone (F06). Before the kernel reassembles fragments,\nwhich it does at -400: a fragment from elsewhere is never held.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -500,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10,
+                              "last": 10
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "InputInterface",
+                        "port": null,
+                        "negated": true,
+                        "set": "ipv6.links"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "fragments",
+            "comment": "Before the kernel reassembles fragments, which it does at -400:\none addressed to this machine on a network where nothing it runs\nor translates needs one, over either family -- over IPv6 one\nwith a fragment header.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -450,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": "Fragment"
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": false,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": "Ipv6Fragment"
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": false,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "early",
+            "comment": "What is dropped before the connection tracker looks at it, so that a\nflood of it costs no entry in its table and no lookup: sources no\npacket has, TCP flags no stack sends, and a source this machine would\nnot answer through the interface it came in on.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -300,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "The machine talking to itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "Sources no packet has but on the loopback; and the unspecified\none, but from a client without an address that asks for one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2130706432,
+                              "last": 2147483647
+                            },
+                            {
+                              "first": 3758096384,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 16777215
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": true,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 3758096384,
+                              "last": 3758096639
+                            },
+                            {
+                              "first": 4294967295,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Over IPv6 the unspecified source, but from a neighbour that asks\nwhether an address is taken, or reports its groups, on the link\n(RFC 4861 7.1.1, RFC 3810 5.2.13). The loopback's address and\nmulticast from a wire the kernel drops as it takes them in.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv6Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 0
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv6Destination",
+                        "negated": true,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 338963523518870617245727861364146307072,
+                              "last": 338968715815729152073356391860475527167
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "TCP flags no stack sends.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 63,
+                        "value": 0,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 3,
+                        "value": 3,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 6,
+                        "value": 6,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 5,
+                        "value": 5,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 17,
+                        "value": 1,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 24,
+                        "value": 8,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 48,
+                        "value": 32,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A pod's own interface, which a frame bridged from it to another pod\narrives by: no route leads back through it, so its source is held\nto this member's own pods' addresses rather than to the routes --\nnot another member's pods', nor any other (decision 0148).",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "veth*"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": true,
+                        "set": "pods_own"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A source this machine would not answer through the interface the\npacket came in on: strict reverse-path filtering. The unspecified\nsource, a client asking for an address, the kernel's lookup lets\nthrough itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "veth*"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ReversePathMissing": {
+                        "strict": true
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "And over IPv6, strict wherever it is on, as no tunnel carries it;\nthe unspecified source of a neighbour's duplicate address\ndetection the kernel's lookup lets through itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10,
+                              "last": 10
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ReversePathMissing": {
+                        "strict": true
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "input",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Input",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": "Over IPv6, where it is on: a new conversation from an address no\ninternet sender has, to one of this machine's that the internet\nroutes to, is a forgery -- a neighbour's link-local or unique-local\naddress asks this machine's own of the same kind.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv6Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "bogons.6"
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv6Destination",
+                        "port": null,
+                        "negated": true,
+                        "set": "bogons.6"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "How much one client may have of each of these, before what may be\nreached at all is decided below. A ceiling one machine can exhaust\nwould take the service away from everybody else, so each is counted\nper client (§12).",
+                "comment": "connections from one member",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2379,
+                              "last": 2379
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp2379.lab",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same over IPv6, per address, the network's clients sharing one /64",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2379,
+                              "last": 2379
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp2379.lab.6",
+                        "key": "Ipv6Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "connections from one member",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2380,
+                              "last": 2380
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp2380.lab",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same over IPv6, per address, the network's clients sharing one /64",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2380,
+                              "last": 2380
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp2380.lab.6",
+                        "key": "Ipv6Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "connections from one member",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6443,
+                              "last": 6443
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp6443.lab",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same over IPv6, per address, the network's clients sharing one /64",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6443,
+                              "last": 6443
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp6443.lab.6",
+                        "key": "Ipv6Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "connections from one member",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10250,
+                              "last": 10250
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp10250.lab",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same over IPv6, per address, the network's clients sharing one /64",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10250,
+                              "last": 10250
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp10250.lab.6",
+                        "key": "Ipv6Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "flows started from one member",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51820,
+                              "last": 51820
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.udp51820.lab",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same over IPv6, per address, the network's clients sharing one /64",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51820,
+                              "last": 51820
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.udp51820.lab.6",
+                        "key": "Ipv6Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 200
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A reply to something this machine asked for. nftables has to be\ntold this; systems that do it invisibly are systems where nobody\nknows it is happening.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet that belongs to no conversation and says it does.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "The machine talking to itself, which is most of what a service does\n-- and the handshake the SYN proxy has checked, handed on to the\nservice as the machine's own. The loopback's addresses from anywhere\nelse were dropped before (early).",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet for an address this machine does not have on the interface\nit came in on. Linux answers for all its addresses on every\ninterface, so without this a guest could reach the resolver on the\nprivate network's address through the guests' interface -- past every\nopening below, which is written by interface. Broadcast stays, because\nthat is how a client without an address asks for one.\nThe cluster lab's pods, to this member's API server.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "cni0"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362252,
+                              "last": 168362252
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6443,
+                              "last": 6443
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": true,
+                        "kinds": [
+                          "Local",
+                          "Broadcast",
+                          "Multicast"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "What a host needs of ICMPv6 where IPv6 is on (RFC 4890 4.4). The\nerrors of its own conversations -- Packet Too Big among them, which\npath MTU discovery is (RFC 8201) -- are related, above; the rest\ncomes from the link alone, which its hop limit proves.",
+                "comment": "a router's advertisement (RFC 4890 4.4.1; RFC 4861 6.1.2)",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Icmpv6Type",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 134,
+                              "last": 134
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv6HopLimit",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 255,
+                              "last": 255
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv6Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 338288524927261089654018896841347694592,
+                              "last": 338620831926207318622244848606417780735
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "neighbour discovery (RFC 4890 4.4.1; RFC 4861 7.1.1, 7.1.2)",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Icmpv6Type",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 135,
+                              "last": 135
+                            },
+                            {
+                              "first": 136,
+                              "last": 136
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv6HopLimit",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 255,
+                              "last": 255
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "a multicast router's query (RFC 4890 4.4.1; RFC 3810 5, 6.2)",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Icmpv6Type",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 130,
+                              "last": 130
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv6HopLimit",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv6Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 338288524927261089654018896841347694592,
+                              "last": 338620831926207318622244848606417780735
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "Every other ICMPv6 message: an echo, as over IPv4 on a network this\nmachine does not serve (Q-255), and what a host does not act on. A\nredirect (RFC 4890 4.4.4) the tracker found invalid above, as no\nconversation begins with one; this holds it too.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Protocol",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 58,
+                              "last": 58
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Nothing else. No ICMP from outside but an echo on a network this\nmachine serves, and what an existing conversation needs is already\ncovered above.\nWhat may be reached from lab, and nothing else.",
+                "comment": "etcd's clients of the cluster lab, for node1 at 10.9.1.11 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362251,
+                              "last": 168362251
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2379,
+                              "last": 2379
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp2379.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "etcd's clients of the cluster lab, for node3 at 10.9.1.13 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362253,
+                              "last": 168362253
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2379,
+                              "last": 2379
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp2379.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "etcd's peers of the cluster lab, for node1 at 10.9.1.11 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362251,
+                              "last": 168362251
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2380,
+                              "last": 2380
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp2380.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "etcd's peers of the cluster lab, for node3 at 10.9.1.13 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362253,
+                              "last": 168362253
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2380,
+                              "last": 2380
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp2380.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the API server of the cluster lab, for node1 at 10.9.1.11 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362251,
+                              "last": 168362251
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6443,
+                              "last": 6443
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp6443.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the API server of the cluster lab, for node3 at 10.9.1.13 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362253,
+                              "last": 168362253
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6443,
+                              "last": 6443
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp6443.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the kubelet of the cluster lab, for node1 at 10.9.1.11 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362251,
+                              "last": 168362251
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10250,
+                              "last": 10250
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp10250.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the kubelet of the cluster lab, for node3 at 10.9.1.13 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362253,
+                              "last": 168362253
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10250,
+                              "last": 10250
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.tcp10250.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the pods' tunnel of the cluster lab, for node1 at 10.9.1.11 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362251,
+                              "last": 168362251
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51820,
+                              "last": 51820
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.udp51820.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the pods' tunnel of the cluster lab, for node3 at 10.9.1.13 alone",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362253,
+                              "last": 168362253
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 51820,
+                              "last": 51820
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "cluster.udp51820.lab.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped input: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "forward",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Forward",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": "What the tunnel flannel-wg carries leaves by it alone.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "cni0",
+                            "flannel-wg"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "veth*"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Every client: 8192 forwarded connections at once, a sixteenth of the\nconnection table, and 256 new ones a second, 1024 at once.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_concurrent",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "CountOver": 8192
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_new",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 256,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 1024
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Between networks, nothing -- until a route in the configuration\nsays otherwise, and then only that route.\nThe cluster lab's pods, to each other.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "cni0",
+                            "flannel-wg"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "cni0",
+                            "flannel-wg"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "cni0",
+                            "flannel-wg"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "veth*"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "veth*"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "cni0",
+                            "flannel-wg"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "veth*"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "veth*"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "And to the other members' API servers.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "cni0"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lab"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 168362251,
+                              "last": 168362251
+                            },
+                            {
+                              "first": 168362253,
+                              "last": 168362253
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6443,
+                              "last": 6443
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped forward: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "output",
+            "comment": "Outbound is allowed. What this machine says is its own business;\nwhat reaches it is not.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Output",
+              "priority": 0,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "What the tunnel flannel-wg carries leaves by it alone.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 170524672,
+                              "last": 170590207
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "lo",
+                            "cni0",
+                            "flannel-wg"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "veth*"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "writers": []
+}

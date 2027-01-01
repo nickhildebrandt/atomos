@@ -4,9 +4,12 @@
 //! 0148): the interfaces their packets cross, their addresses, the set of
 //! the member's own, and what they ask of the member itself.
 
-use std::fmt::Write as _;
-
 use atomos_config::schema::Config;
+use atomos_modulekit::module::Error;
+use atomos_ruleset::rules::make::{self, ACCEPT};
+use atomos_ruleset::rules::{Field, Rule, Term};
+
+use super::ipv4;
 
 /// The bridge k3s's pods are on, a member of a cluster's: flannel's.
 pub(super) const PODS_BRIDGE: &str = atomos_config::project::POD_BRIDGE;
@@ -42,21 +45,6 @@ pub(super) const POD_RANGE: &str = atomos_config::project::POD_RANGE;
 /// unit fills ([`atomos_node::pods`]).
 pub(super) const PODS_OWN: &str = atomos_node::pods::SET;
 
-/// What every load of a member's ruleset includes after its table: the
-/// set's element as k3s's unit last wrote it -- nothing before k3s's first
-/// start, when no pod exists to send. None for any other machine.
-pub(super) fn pods(config: &Config) -> String {
-    if config.cluster.is_none() {
-        return String::new();
-    }
-    format!(
-        "\n# The addresses this member's own pods send from, as k3s's unit last\n\
-         # wrote them (decision 0148); none before its first start.\n\
-         include \"{}/*.nft\"\n",
-        atomos_node::pods::DIRECTORY
-    )
-}
-
 /// What a member of a cluster's pods ask of the member itself, on its
 /// address on the cluster's network, as their packet arrives on their
 /// bridge -- where the address is no local one of the bridge's, and the
@@ -64,25 +52,42 @@ pub(super) fn pods(config: &Config) -> String {
 /// which the cluster's service address is translated to, and its resolver,
 /// where it runs one (roadmap M5.245), which the kubelet tells them of.
 /// Nothing for any other machine.
-pub(super) fn pods_to_their_member(config: &Config) -> String {
+///
+/// # Errors
+///
+/// [`Error::Unsupported`]: an address the configuration gives that is none
+/// -- which its validation refuses before.
+pub(super) fn pods_to_their_member(config: &Config) -> Result<Vec<Rule>, Error> {
     let Some(cluster) = &config.cluster else {
-        return String::new();
+        return Ok(Vec::new());
     };
-    let mut out = format!(
-        "\t\t# The cluster {}'s pods, to this member's API server.\n\
-         \t\tiifname \"{PODS_BRIDGE}\" ip saddr {POD_RANGE} ip daddr {} tcp dport {} accept\n",
-        cluster.name,
-        cluster.address,
-        atomos_config::project::API_PORT
-    );
+    let from_pods = || -> Result<[Term; 2], Error> {
+        Ok([
+            make::names(Field::InputInterface, &[PODS_BRIDGE]),
+            make::is(Field::Ipv4Source, &[ipv4(POD_RANGE)?]),
+        ])
+    };
+    let mut server = Vec::from(from_pods()?);
+    server.extend([
+        make::is(Field::Ipv4Destination, &[ipv4(&cluster.address)?]),
+        make::port(Field::TcpDestinationPort, atomos_config::project::API_PORT),
+        ACCEPT,
+    ]);
+    let mut out = vec![Rule::of(server).headed(format!(
+        "The cluster {}'s pods, to this member's API server.",
+        cluster.name
+    ))];
     if let Some(address) = config.pods_resolver() {
-        let _ = writeln!(
-            out,
-            "\t\t# And to its resolver, which the kubelet tells them of.\n\
-             \t\tiifname \"{PODS_BRIDGE}\" ip saddr {POD_RANGE} ip daddr {address} meta l4proto \
-             {{ tcp, udp }} th dport {} accept",
-            atomos_dns::PORT
+        let mut resolver = Vec::from(from_pods()?);
+        resolver.extend([
+            make::is(Field::Ipv4Destination, &[ipv4(address)?]),
+            make::tcp_or_udp(),
+            make::port(Field::TransportDestinationPort, atomos_dns::PORT),
+            ACCEPT,
+        ]);
+        out.push(
+            Rule::of(resolver).headed("And to its resolver, which the kubelet tells them of."),
         );
     }
-    out
+    Ok(out)
 }

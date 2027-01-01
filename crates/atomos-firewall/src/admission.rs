@@ -161,6 +161,13 @@ fn value(field: Field, text: &str) -> Option<Value> {
         Field::Ipv6 => text.parse::<Ipv6Addr>().ok().map(Value::Ipv6),
         Field::Ether => hardware(text).map(Value::Ether),
         Field::Port => port(text).map(Value::Port),
+        // Keys of the rules' own, which no caller's set has.
+        Field::Interface
+        | Field::Protocol
+        | Field::State
+        | Field::AddressType
+        | Field::Icmpv6Type
+        | Field::Mark => None,
     }
 }
 
@@ -197,7 +204,7 @@ mod tests {
     use atomos_netlink::nftables::{TableFamily, TableName};
     use proptest::prelude::{any, proptest};
 
-    use super::{Admitted, Denied, LONGEST_TIMEOUT, admitted, hardware, port};
+    use super::{Admitted, Denied, LONGEST_TIMEOUT, admitted, hardware, port, value};
     use crate::declaration::{Declaration, Declared};
 
     /// The link agent's user.
@@ -214,6 +221,7 @@ mod tests {
                 },
                 timeout: None,
                 size: Some(64),
+                gc_interval: None,
             },
             writers: writers.iter().copied().collect::<BTreeSet<_>>(),
         };
@@ -414,7 +422,7 @@ mod tests {
     /// specification, each field's text.
     /// A port is decimal digits with no sign and no leading nought, up to
     /// 65535; a hardware address six pairs of hexadecimal digits joined by
-    /// colons.
+    /// colons; a field of the rules' own takes no text.
     #[test]
     fn a_port_and_a_hardware_address_are_read_by_their_one_form() {
         for (text, read) in [
@@ -441,6 +449,17 @@ mod tests {
             ("+2:00:5e:10:00:01", None),
         ] {
             assert_eq!(hardware(text), read, "{text:?}");
+        }
+        // The rules' own fields, which no caller's set has, take no text.
+        for field in [
+            Field::Interface,
+            Field::Protocol,
+            Field::State,
+            Field::AddressType,
+            Field::Icmpv6Type,
+            Field::Mark,
+        ] {
+            assert_eq!(value(field, "1"), None, "{field:?}");
         }
     }
 

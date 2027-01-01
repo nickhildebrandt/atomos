@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the evaluation refuses to model, each at its line, and the files a
-//! ruleset includes as their writer says them: a proof never passes over a
-//! construct it does not know.
+//! What the evaluation refuses to model, each at its line: a proof never
+//! passes over a construct it does not know.
 
 use std::collections::BTreeSet;
 
 use atomos_ruleset::evaluation::{
-    Additions, Assumption, Evaluation, Fate, Included, Load, Outcome, Place, UNTRACKED_ICMPV6,
-    Unmodelled,
+    Additions, Assumption, Evaluation, Fate, Load, Outcome, Place, UNTRACKED_ICMPV6, Unmodelled,
 };
 use atomos_ruleset::rules::{self, Interval, families, protocols, states};
 use atomos_ruleset::space::{Atoms, Boundaries, Dimension, Inconsistent, NO_INTERFACE};
@@ -18,16 +16,16 @@ fn table(body: &str) -> String {
     format!("table inet t {{\n{body}\n}}\n")
 }
 
-/// The evaluation of `text` with `included`.
-fn evaluated(text: &str, included: &[(&str, Included<'_>)]) -> Result<Evaluation, Unmodelled> {
+/// The evaluation of `text`.
+fn evaluated(text: &str) -> Result<Evaluation, Unmodelled> {
     let ruleset =
         rules::read(text).unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)));
-    Evaluation::new(&ruleset, included, &[], &Boundaries::default())
+    Evaluation::new(&ruleset, &[], &Boundaries::default())
 }
 
 /// Why `text` is not modelled, as said.
-fn refused(text: &str, included: &[(&str, Included<'_>)]) -> String {
-    match evaluated(text, included) {
+fn refused(text: &str) -> String {
+    match evaluated(text) {
         Ok(_) => panic!("{text} was modelled"),
         Err(error) => error.to_string(),
     }
@@ -126,7 +124,7 @@ fn a_construct_the_evaluation_does_not_model_is_refused_at_its_line() {
         ),
     ];
     for (text, expected) in cases {
-        assert_eq!(refused(&text, &[]), expected, "{text}");
+        assert_eq!(refused(&text), expected, "{text}");
     }
 }
 
@@ -232,7 +230,7 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
             "line 2: a drop policy in a chain of type nat, which the evaluation does not model",
         ),
         (
-            chain("forward", "0", "tcp dport 22 synproxy mss 1460"),
+            chain("forward", "0", "tcp dport 22 synproxy mss 1460 wscale 7"),
             "line 6: the SYN proxy outside a filter chain of the input hook, which the \
              evaluation does not model",
         ),
@@ -243,7 +241,7 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
         ),
     ];
     for (text, expected) in cases {
-        assert_eq!(refused(&text, &[]), expected, "{text}");
+        assert_eq!(refused(&text), expected, "{text}");
     }
 }
 
@@ -274,7 +272,7 @@ fn a_reset_its_chain_does_not_let_the_evaluation_follow_is_refused() {
         ),
     ];
     for (text, expected) in cases {
-        assert_eq!(refused(&text, &[]), expected, "{text}");
+        assert_eq!(refused(&text), expected, "{text}");
     }
 }
 
@@ -330,7 +328,7 @@ fn a_construct_on_the_way_out_the_evaluation_does_not_follow_is_refused() {
         ),
     ];
     for (text, expected) in cases {
-        assert_eq!(refused(&text, &[]), expected, "{text}");
+        assert_eq!(refused(&text), expected, "{text}");
     }
 }
 
@@ -448,7 +446,7 @@ fn a_window_read_after_its_write_on_what_the_machine_sends_is_refused_at_the_rea
         ),
     ];
     for (text, expected) in cases {
-        assert_eq!(refused(&text, &[]), expected, "{text}");
+        assert_eq!(refused(&text), expected, "{text}");
     }
 }
 
@@ -501,17 +499,14 @@ fn a_window_read_before_its_write_or_where_the_evaluation_follows_it_is_modelled
             "tcp window set 1\ntcp window 1 counter\ntcp window 0 drop",
         ),
     ] {
-        assert!(evaluated(&text, &[]).is_ok(), "{text}");
+        assert!(evaluated(&text).is_ok(), "{text}");
     }
     // On the arriving way the write is followed: every TCP segment leaves
     // the rule announcing the window written, so that `tcp window 0` after
     // it drops none; what is not TCP has no window to write and keeps
     // every one.
-    let evaluation = evaluated(
-        &chain("input", "0", "tcp window set 1\ntcp window 0 drop"),
-        &[],
-    )
-    .expect("modelled");
+    let evaluation =
+        evaluated(&chain("input", "0", "tcp window set 1\ntcp window 0 drop")).expect("modelled");
     let space = evaluation.space();
     let tcp = space.covering(Dimension::Protocol, &[Interval::of(protocols::TCP)]);
     let written = space.covering(Dimension::Window, &[Interval::of(1)]);
@@ -558,7 +553,7 @@ fn a_refusal_with_a_reset_is_modelled_on_the_output_hook_and_refused_in_nat() {
          oifname \"lo\" tcp dport 8853 reject with tcp reset\n\
          oifname != \"lo\" tcp dport 8853 reject with tcp reset",
     );
-    let evaluation = evaluated(&text, &[]).expect("modelled");
+    let evaluation = evaluated(&text).expect("modelled");
     let fates: Vec<Fate> = evaluation
         .sending(&evaluation.space().everything(), Load::Within)
         .expect("of its space")
@@ -578,95 +573,29 @@ fn a_refusal_with_a_reset_is_modelled_on_the_output_hook_and_refused_in_nat() {
         "a reset is a fate of its own, never a drop: {fates:?}"
     );
     assert_eq!(
-        refused(
-            &table(
-                "chain c {\ntype nat hook postrouting priority srcnat; policy accept;\n\
-                 tcp dport 8853 reject with tcp reset\n}"
-            ),
-            &[]
-        ),
+        refused(&table(
+            "chain c {\ntype nat hook postrouting priority srcnat; policy accept;\n\
+             tcp dport 8853 reject with tcp reset\n}"
+        )),
         "line 4: a reset outside the input, forward and output hooks, or in a chain of type nat, \
          which the evaluation does not model"
     );
 }
 
-/// Verifies: REQ-FIREWALL-2. Technique: partition, each way a file is
-/// included and said. Oracle: specification (nftables reads an included
-/// file in its place).
+/// Verifies: REQ-FIREWALL-2. Technique: partition, a fate decided at a
+/// rule and at a policy. Oracle: specification (a place names a rule of a
+/// chain of a table, or the chain's policy).
 #[test]
-fn an_included_file_is_what_its_writer_says_it_is_and_nothing_else() {
-    let outer = "include \"/elements\"\n";
-    let inner = "include \"/declarations\"\n";
-    assert_eq!(
-        refused(outer, &[]),
-        "line 1: /elements, which the ruleset includes, is a file nobody says the content of"
+fn a_place_names_its_rule_in_its_chain_of_its_table() {
+    let text = table(
+        "set listed { type ipv4_addr; }
+         chain c {
+type filter hook input priority 0; policy accept;
+         ip saddr @listed drop
+ip daddr @listed drop
+}",
     );
-    assert_eq!(
-        refused(&table(inner), &[]),
-        "line 2: /declarations, which the ruleset includes, is a file nobody says the content of"
-    );
-    assert_eq!(
-        refused(
-            outer,
-            &[(
-                "/elements",
-                Included::Declarations("set x { type ipv4_addr; }")
-            )]
-        ),
-        "line 1: declarations included outside a table, /elements, which the evaluation does \
-         not model"
-    );
-    for (text, why) in [
-        (
-            "chain c {\n}",
-            "line 1: `chain` in an included file, which the proof does not model",
-        ),
-        (
-            "\n\ninclude \"/more\"",
-            "line 3: `include` in an included file, which the proof does not model",
-        ),
-        ("set x { type", "the text ends where the set's type belongs"),
-        ("set \"x", "line 1: a quoted string the line ends inside"),
-    ] {
-        let error = evaluated(
-            &table(inner),
-            &[("/declarations", Included::Declarations(text))],
-        )
-        .err()
-        .unwrap_or_else(|| panic!("{text} was modelled"));
-        assert_eq!(
-            error.to_string(),
-            "/declarations, which the ruleset includes",
-            "{text}"
-        );
-        let source = std::error::Error::source(&error).map(ToString::to_string);
-        assert_eq!(source.as_deref(), Some(why), "{text}");
-    }
-    // A set the included file declares is asked about as the table's own,
-    // and a set an included file fills is filled at run time, constant or
-    // not: a packet from 10.0.0.1 may be dropped at the first rule and may
-    // be accepted.
-    let text = format!(
-        "{outer}{}",
-        table(&format!(
-            "{inner}set listed {{ type ipv4_addr; flags constant; elements = {{ 10.0.0.1 }} }}\n\
-             include \"/fed\"\nset fed {{ type ipv4_addr; flags constant; elements = {{ 10.0.0.2 }} }}\n\
-             chain c {{\ntype filter hook input priority 0; policy accept;\n\
-             ip saddr @declared drop\nip saddr @listed drop\nip daddr @fed drop\n}}"
-        ))
-    );
-    let evaluation = evaluated(
-        &text,
-        &[
-            ("/elements", Included::Elements(vec!["listed".to_owned()])),
-            ("/fed", Included::Elements(vec!["fed".to_owned()])),
-            (
-                "/declarations",
-                Included::Declarations("set declared { type ipv4_addr; }\ncounter n { }"),
-            ),
-        ],
-    )
-    .expect("modelled");
+    let evaluation = evaluated(&text).expect("modelled");
     let fates: Vec<Fate> = evaluation
         .arriving(&evaluation.space().everything(), Load::Within)
         .expect("of its space")
@@ -680,11 +609,10 @@ fn an_included_file_is_what_its_writer_says_it_is_and_nothing_else() {
     };
     assert!(fates.contains(&Fate::Dropped(at(0))));
     assert!(fates.contains(&Fate::Dropped(at(1))));
-    assert!(fates.contains(&Fate::Dropped(at(2))));
     assert!(fates.contains(&Fate::Accepted));
     assert_eq!(
-        evaluation.rule(&at(1)).map(|rule| rule.text.as_str()),
-        Some("ip saddr @listed drop")
+        evaluation.rule(&at(1)).map(rules::Rule::text).as_deref(),
+        Some("ip daddr @listed drop")
     );
     let (name, chain) = evaluation.chain(&at(1));
     assert_eq!((name, chain.name.as_str()), ("t", "c"));
@@ -697,8 +625,8 @@ fn an_included_file_is_what_its_writer_says_it_is_and_nothing_else() {
 }
 
 /// Verifies: REQ-FIREWALL-2. Technique: partition, a set declared constant
-/// with its elements, constant with none, given elements but not constant,
-/// and constant but filled by an included file. Oracle: specification (the
+/// with its elements, constant with none, and given elements but not
+/// constant. Oracle: specification (the
 /// kernel lets no element of a constant set be added or taken away while a
 /// rule refers to it; any other set a program may fill at run time).
 #[test]
@@ -707,16 +635,10 @@ fn only_a_constant_set_the_ruleset_alone_fills_is_fixed() {
         "set kept { type ipv4_addr; flags constant; elements = { 10.0.0.1 } }\n\
          set empty { type ipv4_addr; flags constant; }\n\
          set seeded { type ipv4_addr; elements = { 10.0.0.2 } }\n\
-         include \"/fed\"\n\
-         set fed { type ipv4_addr; flags constant; elements = { 10.0.0.3 } }\n\
          chain c {\ntype filter hook input priority 0; policy accept;\n\
-         ip saddr @kept drop\nip saddr @empty drop\nip saddr @seeded drop\nip saddr @fed drop\n}",
+         ip saddr @kept drop\nip saddr @empty drop\nip saddr @seeded drop\n}",
     );
-    let evaluation = evaluated(
-        &text,
-        &[("/fed", Included::Elements(vec!["fed".to_owned()]))],
-    )
-    .expect("modelled");
+    let evaluation = evaluated(&text).expect("modelled");
     let space = evaluation.space();
     let outcomes = evaluation
         .arriving(&space.everything(), Load::Within)
@@ -733,7 +655,7 @@ fn only_a_constant_set_the_ruleset_alone_fills_is_fixed() {
             | Assumption::Marked { .. } => None,
         })
         .collect();
-    assert_eq!(asked, BTreeSet::from(["fed", "seeded"]));
+    assert_eq!(asked, BTreeSet::from(["seeded"]));
     // The constant set drops its own address and no other; the empty one
     // drops nothing.
     let kept = space.covering(Dimension::Ipv4Source, &[Interval::of(0x0a00_0001)]);
@@ -794,7 +716,7 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
         names: vec!["a".to_owned(), "b".to_owned()],
         ..Boundaries::default()
     };
-    let evaluation = Evaluation::new(&ruleset, &[], &[], &boundaries).expect("modelled");
+    let evaluation = Evaluation::new(&ruleset, &[], &boundaries).expect("modelled");
     let space = evaluation.space();
     let outcomes = evaluation
         .arriving(&space.everything(), Load::Any)
@@ -898,7 +820,7 @@ fn passing(text: &str, additions: Option<Additions>) -> (Vec<String>, BTreeSet<S
         names: vec!["a".to_owned(), "b".to_owned()],
         ..Boundaries::default()
     };
-    let evaluation = Evaluation::new(&ruleset, &[], &bounded, &boundaries).expect("modelled");
+    let evaluation = Evaluation::new(&ruleset, &bounded, &boundaries).expect("modelled");
     let space = evaluation.space();
     let ipv6 = space
         .everything()
@@ -989,7 +911,7 @@ fn a_set_of_interfaces_holds_its_names_and_what_its_writer_may_add() {
     );
     // The constant set of interfaces drops IPv4 on its one name alone.
     let ruleset = rules::read(&given).expect("reads");
-    let evaluation = Evaluation::new(&ruleset, &[], &[], &Boundaries::default()).expect("modelled");
+    let evaluation = Evaluation::new(&ruleset, &[], &Boundaries::default()).expect("modelled");
     let space = evaluation.space();
     let ipv4 = space
         .everything()
@@ -1041,29 +963,24 @@ fn a_joined_link_is_never_the_loopback_or_one_the_plan_names() {
 /// Verifies: REQ-FIREWALL-2. Technique: partition, each set a bound may
 /// not be said of. Oracle: specification (a bound is what a program that
 /// changes a set at run time may put into it: never of a set the kernel
-/// holds fixed, one the ruleset itself writes or fills, or one of another
+/// holds fixed, one the ruleset itself writes, or one of another
 /// key than the interfaces it adds).
 #[test]
 fn a_bound_on_a_set_the_ruleset_fixes_or_fills_is_refused() {
-    let bound = |body: &str, additions: Additions, included: &[(&str, Included<'_>)]| {
+    let bound = |body: &str, additions: Additions| {
         let text = table(body);
         let ruleset = rules::read(&text).expect("reads");
-        Evaluation::new(
-            &ruleset,
-            included,
-            &[("x", additions)],
-            &Boundaries::default(),
-        )
-        .map(|_| ())
-        .map_err(|error| atomos_error::said(&error))
+        Evaluation::new(&ruleset, &[("x", additions)], &Boundaries::default())
+            .map(|_| ())
+            .map_err(|error| atomos_error::said(&error))
     };
     let joined = || Additions::Joined(Vec::new());
     assert_eq!(
-        bound("set y { type ifname; }", joined(), &[]),
+        bound("set y { type ifname; }", joined()),
         Err("the set x, said to be bounded at run time, which no table declares".to_owned())
     );
     assert_eq!(
-        bound("set x { type ifname; flags constant; }", joined(), &[]),
+        bound("set x { type ifname; flags constant; }", joined()),
         Err(
             "line 2: the set x, bounded at run time, is declared constant, which the evaluation \
              does not model"
@@ -1072,27 +989,23 @@ fn a_bound_on_a_set_the_ruleset_fixes_or_fills_is_refused() {
     );
     let written = "set x { type ipv4_addr; flags dynamic; }\nchain c {\ntype filter hook input \
                    priority 0; policy accept;\nupdate @x { ip saddr }\n}";
-    let said = "line 2: the set x, bounded at run time, is written by a rule or an included file, \
-                which the evaluation does not model"
-        .to_owned();
-    assert_eq!(bound(written, joined(), &[]), Err(said.clone()));
     assert_eq!(
-        bound(
-            "include \"/fed\"\nset x { type ifname; }",
-            joined(),
-            &[("/fed", Included::Elements(vec!["x".to_owned()]))]
-        ),
-        Err(said.replace("line 2", "line 3"))
+        bound(written, joined()),
+        Err(
+            "line 2: the set x, bounded at run time, is written by a rule, which the evaluation \
+             does not model"
+                .to_owned()
+        )
     );
     assert_eq!(
-        bound("set x { type ipv4_addr; }", joined(), &[]),
+        bound("set x { type ipv4_addr; }", joined()),
         Err(
             "line 2: the set x, bounded at run time, is given interfaces but holds no names, \
              which the evaluation does not model"
                 .to_owned()
         )
     );
-    assert_eq!(bound("set x { type ifname; }", joined(), &[]), Ok(()));
+    assert_eq!(bound("set x { type ifname; }", joined()), Ok(()));
 }
 
 /// Verifies: REQ-FIREWALL-2. Technique: partition, a set of interfaces
@@ -1103,13 +1016,10 @@ fn a_bound_on_a_set_the_ruleset_fixes_or_fills_is_refused() {
 #[test]
 fn a_set_of_interfaces_asked_where_it_cannot_answer_is_refused() {
     let set = |rule: &str, hook: &str, priority: &str| {
-        refused(
-            &table(&format!(
-                "set i {{ type ifname; }}\nchain c {{\ntype filter hook {hook} priority {priority}; \
-                 policy accept;\n{rule}\n}}"
-            )),
-            &[],
-        )
+        refused(&table(&format!(
+            "set i {{ type ifname; }}\nchain c {{\ntype filter hook {hook} priority {priority}; \
+             policy accept;\n{rule}\n}}"
+        )))
     };
     assert_eq!(
         set("ip saddr @i drop", "input", "0"),
@@ -1153,7 +1063,7 @@ fn what_the_machine_sends_meets_the_output_and_postrouting_hooks_alone() {
         names: vec!["a".to_owned(), "b".to_owned()],
         ..Boundaries::default()
     };
-    let evaluation = Evaluation::new(&ruleset, &[], &[], &boundaries).expect("modelled");
+    let evaluation = Evaluation::new(&ruleset, &[], &boundaries).expect("modelled");
     let space = evaluation.space();
     // Sent by a: the route chain's mark has it routed again, by any
     // interface -- b among them, where the filter drops it.
@@ -1195,7 +1105,7 @@ fn what_the_machine_sends_meets_the_output_and_postrouting_hooks_alone() {
     let quiet =
         rules::read(&text.replace("ip saddr @own meta mark set 1", "ip saddr @own counter"))
             .expect("reads");
-    let quiet = Evaluation::new(&quiet, &[], &[], &boundaries).expect("modelled");
+    let quiet = Evaluation::new(&quiet, &[], &boundaries).expect("modelled");
     let quiet_space = quiet.space();
     let quietly_by_a = quiet_space
         .everything()
@@ -1243,8 +1153,8 @@ type filter hook postrouting priority 0; policy accept;
          meta mark set 2
 }",
     );
-    let marking = evaluated(&text, &[]).expect("modelled");
-    let quiet = evaluated(&text.replace("meta mark set 1", "counter"), &[]).expect("modelled");
+    let marking = evaluated(&text).expect("modelled");
+    let quiet = evaluated(&text.replace("meta mark set 1", "counter")).expect("modelled");
     let (space, quiet_space) = (marking.space(), quiet.space());
     assert_eq!(
         (
@@ -1296,29 +1206,30 @@ type filter hook postrouting priority 0; policy accept;
     );
     // A space cut alike is one space: its classes are taken, and meet the
     // same fates.
-    let again = evaluated(&text, &[]).expect("modelled");
+    let again = evaluated(&text).expect("modelled");
     let sent = marking.sending(&class, Load::Any).expect("of its space");
     assert_ne!(sent, Vec::<Outcome>::new());
     assert_eq!(again.sending(&class, Load::Any), Ok(sent));
 }
 
-/// Verifies: REQ-FIREWALL-2. Technique: partition, a variable's limit as
-/// the table leaves it, as a file it includes redefines it, and as nothing
-/// declares it. Oracle: specification (nftables binds `limit name $x` to
-/// the variable as `define` and the last `redefine` above the rule leave
-/// it; measured with Debian's nft 1.1.3, block startwritesinrun).
+/// Verifies: REQ-FIREWALL-2. Technique: partition, a named limit within
+/// its rate and one over it, and one no table declares. Oracle:
+/// specification (decision 0309 as amended 2026-12-28 and 2026-12-30: a
+/// limit is read by its kind alone, so that the rate the loader gives one
+/// the connection table sizes changes no fate).
 #[test]
-fn a_limit_a_variable_names_is_the_one_its_last_redefinition_names() {
-    // The image's limit matches what stays within its rate, the start's
-    // only what goes over it: under a load within every rate, a rule of
-    // the image's limit drops, and one of the start's lets through.
-    let text = table(
-        "limit least { rate 1/second }\ndefine l = \"least\"\ninclude \"/sized\"\n\
-         chain c {\ntype filter hook input priority 0; policy accept;\nlimit name $l drop\n}",
-    );
-    let fates = |sized: &str| -> Vec<Fate> {
-        let evaluation = evaluated(&text, &[("/sized", Included::Declarations(sized))])
-            .unwrap_or_else(|error| panic!("{sized}: {}", atomos_error::said(&error)));
+fn a_named_limit_is_read_by_its_kind_alone() {
+    let text = |rate: &str| {
+        table(&format!(
+            "limit l {{ rate {rate} }}
+             chain c {{
+type filter hook input priority 0; policy accept;
+limit name \"l\" drop\n}}"
+        ))
+    };
+    let fates = |rate: &str| -> Vec<Fate> {
+        let evaluation = evaluated(&text(rate))
+            .unwrap_or_else(|error| panic!("{rate}: {}", atomos_error::said(&error)));
         evaluation
             .arriving(&evaluation.space().everything(), Load::Within)
             .expect("of its space")
@@ -1331,106 +1242,18 @@ fn a_limit_a_variable_names_is_the_one_its_last_redefinition_names() {
         chain: 0,
         rule: Some(0),
     });
-    // What arrives for the machine meets the rule; what it forwards, which
-    // no chain here judges, is accepted either way.
-    assert!(fates("").contains(&dropped));
-    let sized = fates("limit sized { rate over 5/second }\nredefine l = \"sized\"\n");
-    assert!(!sized.contains(&dropped), "{sized:?}");
-    assert!(sized.contains(&Fate::Accepted), "{sized:?}");
+    // Under a load within every rate, a limit that matches what stays
+    // within it drops, and one that matches what goes over it lets
+    // through, whatever the rate.
+    assert!(fates("1/second").contains(&dropped));
+    for rate in ["over 5/second", "over 5000/minute burst 9 packets"] {
+        let over = fates(rate);
+        assert!(!over.contains(&dropped), "{over:?}");
+        assert!(over.contains(&Fate::Accepted), "{over:?}");
+    }
     assert_eq!(
-        refused(
-            &text,
-            &[("/sized", Included::Declarations("redefine l = \"nowhere\""))]
-        ),
-        "line 7: the limit nowhere, which the table does not declare"
-    );
-    assert_eq!(
-        refused(
-            &text.replace("$l", "$m"),
-            &[("/sized", Included::Declarations(""))]
-        ),
-        "line 7: the variable m, which the table does not declare"
-    );
-    let error = evaluated(
-        &text,
-        &[("/sized", Included::Declarations("redefine k = \"least\""))],
-    )
-    .err()
-    .unwrap_or_else(|| panic!("a redefinition of nothing was modelled"));
-    assert_eq!(
-        std::error::Error::source(&error)
-            .map(ToString::to_string)
-            .as_deref(),
-        Some(
-            "line 1: `redefine k`, which no `define` before it names, which the proof does not model"
-        )
-    );
-}
-
-/// A table whose rule's limit a variable names, a limit over its rate,
-/// and a file a program may write at start, `/sized`, included after it.
-fn started() -> String {
-    table(
-        "limit least { rate over 1/second }\ndefine l = \"least\"\ninclude \"/sized\"\n\
-         chain c {\ntype filter hook input priority 0; policy accept;\nlimit name $l drop\n}",
-    )
-}
-
-/// Why a start's file `sized` is refused.
-fn refused_start(sized: &str) -> String {
-    refused(&started(), &[("/sized", Included::Redefinitions(sized))])
-}
-
-/// Verifies: REQ-FIREWALL-2. Technique: error guessing, a start's file
-/// that redefines a limit to one of the other kind. Oracle: specification (a
-/// file that may be written or not changes no fate: decision 0309).
-#[test]
-fn a_start_s_file_that_redefines_a_limit_to_the_other_kind_is_refused() {
-    assert!(
-        evaluated(
-            &started(),
-            &[(
-                "/sized",
-                Included::Redefinitions(
-                    "limit sized { rate over 5/second }\nredefine l = \"sized\"\n"
-                )
-            )]
-        )
-        .is_ok()
-    );
-    assert_eq!(
-        refused_start("limit sized { rate 5/second }\nredefine l = \"sized\"\n"),
-        "/sized, which the ruleset includes, may redefine a limit only to one of its kind, and \
-         holds $l redefined to sized, a limit of another kind than least"
-    );
-}
-
-/// Verifies: REQ-FIREWALL-2. Technique: error guessing, a start's file
-/// that redefines a limit to one no table declares. Oracle: specification
-/// (decision 0309).
-#[test]
-fn a_start_s_file_that_names_an_unknown_limit_is_refused() {
-    assert_eq!(
-        refused_start("redefine l = \"nowhere\"\n"),
-        "/sized, which the ruleset includes, may redefine a limit only to one of its kind, and \
-         holds $l redefined to nowhere, a limit the table does not declare"
-    );
-}
-
-/// Verifies: REQ-FIREWALL-2. Technique: error guessing, a start's file
-/// that holds a set, and one that declares a limit no redefinition names.
-/// Oracle: specification (decision 0309).
-#[test]
-fn a_start_s_file_that_holds_anything_else_is_refused() {
-    assert_eq!(
-        refused_start("set x { type ipv4_addr; }"),
-        "/sized, which the ruleset includes, may redefine a limit only to one of its kind, and \
-         holds a set, a counter or a timeout"
-    );
-    assert_eq!(
-        refused_start("limit spare { rate over 5/second }\n"),
-        "/sized, which the ruleset includes, may redefine a limit only to one of its kind, and \
-         holds the limit spare, which no redefinition names"
+        refused(&text("1/second").replace("name \"l\"", "name \"nowhere\"")),
+        "line 5: the limit nowhere, which the table does not declare"
     );
 }
 
@@ -1450,7 +1273,7 @@ fn a_set_only_the_output_hook_writes_is_filled_at_run_time_on_an_arriving_packet
          chain arrived {\ntype filter hook input priority 0; policy drop;\n\
          ip saddr != @answered ip saddr != @fixed drop\nip saddr @answered accept\n}",
     );
-    let evaluation = evaluated(&text, &[]).expect("modelled");
+    let evaluation = evaluated(&text).expect("modelled");
     let space = evaluation.space();
     // What is addressed to the machine over IPv4, which the input chain
     // judges.

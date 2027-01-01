@@ -202,7 +202,7 @@ fn checks_as_declared(
             }
             "systemd-boot-check-no-failures.service"
             | "atomos-time.service"
-            | "nftables.service"
+            | "atomos-firewall.service"
             | "NetworkManager.service"
             | "unbound.service"
             | "ssh.service"

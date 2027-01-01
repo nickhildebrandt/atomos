@@ -2,8 +2,8 @@
 
 //! The proof before the version (roadmap M21.24; the owner's A-8 (a) of
 //! 2026-12-18; [decision 0309](../../../../docs/decisions/0309-the-ruleset-proved-from-its-text.md)):
-//! the ruleset a step writes, read as the kernel will load it, held to what
-//! the plan intends -- the isolation matrix (V1), the administrators' way
+//! the ruleset a step writes, the value its owner loads into the kernel,
+//! held to what the plan intends -- the isolation matrix (V1), the administrators' way
 //! in (V2) and the IPv6 boundary (V6) -- before a plan with the step
 //! exists. Validating a
 //! configuration derives its plan, and so refuses what building would.
@@ -15,8 +15,8 @@
 //! opens there (Q-492's hairpins) -- a link between sites by its other
 //! end's networks (Q-274), and the administrators' ways
 //! in ([`super::administrators`]) from every address the plan lets an
-//! administrator come from on that network. The ruleset's text is
-//! `atomos_ruleset`'s to read and evaluate.
+//! administrator come from on that network. The ruleset is
+//! `atomos_ruleset`'s to evaluate.
 //!
 //! What the configuration's words name is read once, by the module's own
 //! functions, for the rules and for the intent alike -- the networks a
@@ -34,40 +34,29 @@
 //! reading that leaves it nothing to prove: a network `ssh.reachable_from`
 //! names where no way in arrives is refused.
 
-use atomos_config::filtering::{self, BOGONS};
+use atomos_config::filtering::BOGONS;
 use atomos_config::ipv6;
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::{CONNECTION_TABLE, Protocol};
+use atomos_config::schema::firewall::Protocol;
 use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr, parse_octets};
 use atomos_modulekit::module::{Asking, Error};
-use atomos_modulekit::step::Step;
-use atomos_ruleset::evaluation::Included;
 use atomos_ruleset::proof::{Carried, Crossing, Essential, Intent, Ipv6, WayIn};
 use atomos_ruleset::reach::Question;
-use atomos_ruleset::rules::{self, Interval, protocols};
+use atomos_ruleset::rules::{self, Interval, Ruleset, protocols};
 
 use super::reach::{self, Reach};
 use super::{Carriage, ID, PODS_BRIDGE, administrators, once, pairs, pods_crossings};
 
-/// Prove the ruleset `step` writes for the configuration `asking` asks,
-/// and hold it to every claim of who reaches what the image makes: the
-/// claims, each answered.
+/// Prove `ruleset`, the value the step writes for the configuration
+/// `asking` asks -- or a mutant of it -- and hold it to every claim of who
+/// reaches what the image makes, by one evaluation: the claims, each
+/// answered.
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`]: the ruleset cannot be read or evaluated, it
-/// breaks a property, each finding said, or it contradicts a claim.
-pub(super) fn proved(asking: &Asking<'_>, step: &Step) -> Result<Vec<Reach>, Error> {
-    held(asking, step, &super::rendered(step)?)
-}
-
-/// Prove `text`, the ruleset `step` writes for the configuration `asking`
-/// asks -- or a mutant of it -- and hold it to the image's claims of who
-/// reaches what, by one evaluation: the claims, each answered. The proof is
-/// the one its command made of the same ruleset, includes, intent and
-/// questions where it made one ([`atomos_modulekit::proofs::Kept`]); what
-/// is checked around it is checked at every asking.
-pub(super) fn held(asking: &Asking<'_>, step: &Step, text: &str) -> Result<Vec<Reach>, Error> {
+/// [`Error::Unsupported`]: the ruleset cannot be evaluated, it breaks a
+/// property, each finding said, or it contradicts a claim.
+pub(super) fn proved(asking: &Asking<'_>, ruleset: &Ruleset) -> Result<Vec<Reach>, Error> {
     let config: &Config = asking.claimed();
     if let Some(network) = unreached(config) {
         return Err(Error::Unsupported {
@@ -78,124 +67,26 @@ pub(super) fn held(asking: &Asking<'_>, step: &Step, text: &str) -> Result<Vec<R
             ),
         });
     }
-    let refused = |what: &str, error: &dyn std::error::Error| Error::Unsupported {
-        module: ID,
-        problem: format!(
-            "{what} (the proof before the version, roadmap M21.24): {}",
-            atomos_error::said(error)
-        ),
-    };
-    let ruleset = read(text)?;
-    let includes = Includes::of(config, step);
     let asked = reach::asked(asking.claimed());
     let questions: Vec<Question> = asked.iter().map(|asked| asked.question.clone()).collect();
-    // The SYN proxy's thresholds: the image's for the least table, and the
-    // start's, which redefine each to a limit of its kind where it wrote
-    // them -- a file the evaluation refuses where it holds anything else,
-    // and which changes no fate: one proof holds where the start wrote
-    // none and where it wrote them.
-    let started = includes.sized(config, u64::from(CONNECTION_TABLE));
+    // The SYN proxy's thresholds are limits of their kind whatever the
+    // table they are sized to (decision 0309): one proof holds for every
+    // table the owner loads them for. The proof is the one its command made
+    // of the same ruleset, intent and questions where it made one
+    // ([`atomos_modulekit::proofs::Kept`]); what is checked around it is
+    // checked at every asking.
     let proven = asking
         .proofs()
-        .prove(&ruleset, &started.said(), &intent(config), &questions)
-        .map_err(|error| refused("the ruleset this configuration makes is refused", &error))?;
+        .prove(ruleset, &intent(config), &questions)
+        .map_err(|error| Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the ruleset this configuration makes is refused (the proof before the \
+                 version, roadmap M21.24): {}",
+                atomos_error::said(&error)
+            ),
+        })?;
     reach::held(asked, proven.answers)
-}
-
-/// `text`, the ruleset a step writes, read as the kernel will load it: what
-/// the proof and every question of who reaches what read, one reading.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`]: it does not read, with where and why.
-pub(super) fn read(text: &str) -> Result<rules::Ruleset, Error> {
-    rules::read(text).map_err(|error| Error::Unsupported {
-        module: ID,
-        problem: format!(
-            "the ruleset this configuration makes cannot be read (the proof before the \
-             version, roadmap M21.24): {}",
-            atomos_error::said(&error)
-        ),
-    })
-}
-
-/// What the files the ruleset includes hold, as their writers say: the
-/// limits of the handshakes the step writes for the least table, the
-/// start's for the table it sized where it wrote them, the sets of
-/// countries the feeds fill, and on a member of a cluster its pods' own
-/// addresses, which
-/// k3s's unit writes as the one element of their set after the table
-/// (decision 0148). What the proof and every question of who reaches what
-/// read the ruleset with, one list.
-pub(super) struct Includes {
-    /// The handshakes' limits, the step's own text.
-    handshakes: String,
-    /// The handshakes' limits the start writes for the table it sized, none
-    /// where it wrote none.
-    start: String,
-    /// The sets of countries the feeds fill.
-    countries: Vec<String>,
-    /// Where the pods' addresses are written, on a member of a cluster.
-    pods: Option<String>,
-}
-
-impl Includes {
-    /// What `step`, made for `config`, includes.
-    pub(super) fn of(config: &Config, step: &Step) -> Self {
-        Self {
-            handshakes: step.inputs.get("handshakes").cloned().unwrap_or_default(),
-            start: String::new(),
-            countries: atomos_config::threats::narrowings(config)
-                .iter()
-                .map(|countries| atomos_config::threats::country_set(countries))
-                .collect(),
-            pods: config
-                .cluster
-                .as_ref()
-                .map(|_| format!("{}/*.nft", atomos_node::pods::DIRECTORY)),
-        }
-    }
-
-    /// These, where the start wrote the thresholds of a table of `entries`
-    /// it sized for `config`'s proxied openings, which redefine the
-    /// image's.
-    pub(super) fn sized(&self, config: &Config, entries: u64) -> Self {
-        let limits: Vec<String> = filtering::proxied(config)
-            .into_iter()
-            .map(|opening| opening.limit)
-            .collect();
-        Self {
-            handshakes: self.handshakes.clone(),
-            start: filtering::sized_handshake_limits(entries, &limits),
-            countries: self.countries.clone(),
-            pods: self.pods.clone(),
-        }
-    }
-
-    /// Each file by its path, with what it holds.
-    pub(super) fn said(&self) -> Vec<(&str, Included<'_>)> {
-        let mut included = vec![
-            (
-                atomos_connection_table::LEAST_HANDSHAKES,
-                Included::Declarations(self.handshakes.as_str()),
-            ),
-            (
-                atomos_connection_table::SIZED_HANDSHAKES,
-                Included::Redefinitions(self.start.as_str()),
-            ),
-            (
-                atomos_feeds::floor::SETS,
-                Included::Elements(self.countries.clone()),
-            ),
-        ];
-        if let Some(pods) = &self.pods {
-            included.push((
-                pods.as_str(),
-                Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
-            ));
-        }
-        included
-    }
 }
 
 /// A network `ssh.reachable_from` names that no way in of the
@@ -273,7 +164,7 @@ fn essentials() -> Vec<Essential> {
             types: essential
                 .types
                 .iter()
-                .filter_map(|name| rules::icmpv6_type(name))
+                .filter_map(|name| rules::icmp::v6(name))
                 .collect(),
             hop_limit: essential.hop_limit,
             link_local_source: essential.link_local_source,
@@ -645,21 +536,12 @@ mod tests {
     use atomos_modulekit::module::{Asking, Error, Legacy};
     use atomos_modulekit::proofs::Kept;
     use atomos_modulekit::step::Step;
-    use atomos_ruleset::evaluation::Evaluation;
     use atomos_ruleset::proof::Carried;
-    use atomos_ruleset::rules::Interval;
-    use atomos_ruleset::space::Boundaries;
+    use atomos_ruleset::rules::{self, Interval, Ruleset};
 
     use super::super::reach::Reach;
-    use super::super::{Firewall, exempted, rendered};
-    use super::{Includes, essentials, intent};
-
-    /// `text`, the ruleset `step` writes for `config` or a mutant of it,
-    /// held as planning holds it, `config` asked as a command of its own.
-    fn held(config: &Config, step: &Step, text: &str) -> Result<Vec<Reach>, Error> {
-        let claimed = Claimed::new(config.clone());
-        super::held(&Asking::new(&claimed, &Kept::new()), step, text)
-    }
+    use super::super::{Firewall, carried, exempted, ruleset_step, step_text};
+    use super::{essentials, intent, proved};
 
     /// A router's project: the internet reaching in, a network of its own
     /// whose clients reach each other (`isolation: none`) and a guests'
@@ -694,14 +576,26 @@ mod tests {
         configured(PROJECT, &format!("{ROUTER}{}", ssh("private")))
     }
 
-    /// The step `config` makes, proved, and the ruleset it writes.
+    /// The ruleset step `config` makes, proved, and the ruleset it
+    /// writes as a person is shown it.
     fn written(config: &Config) -> (Step, String) {
-        let mut steps = Firewall
-            .steps(config, &Generated::default())
-            .expect("the ruleset is proved");
-        let step = steps.remove(0);
-        let text = rendered(&step).expect("it renders");
+        let step = ruleset_step(
+            Firewall
+                .steps(config, &Generated::default())
+                .expect("the ruleset is proved"),
+        );
+        let text = step_text(&step);
         (step, text)
+    }
+
+    /// The text `text`, a ruleset shown or a mutant of one, read back and
+    /// proved for `config` as planning proves it, `config` asked as a
+    /// command of its own.
+    fn held(config: &Config, _step: &Step, text: &str) -> Result<Vec<Reach>, Error> {
+        let ruleset = rules::read(text)
+            .unwrap_or_else(|error| panic!("{}\n{text}", atomos_error::said(&error)));
+        let claimed = Claimed::new(config.clone());
+        proved(&Asking::new(&claimed, &Kept::new()), &ruleset)
     }
 
     /// Why the mutant `text` of `config`'s ruleset is refused.
@@ -716,7 +610,10 @@ mod tests {
     fn a_mutant_that_cuts_the_administrators_off_is_refused() {
         let config = router();
         let (step, text) = written(&config);
-        let exemption = exempted(&config);
+        let exemption = format!(
+            "{} ",
+            rules::shown::terms(&[exempted(&config).expect("the administrators' way in")])
+        );
         assert!(text.contains(&exemption), "{exemption}\n{text}");
         let said = refused(&config, &step, &text.replace(&exemption, ""));
         assert!(
@@ -828,14 +725,25 @@ mod tests {
     fn a_mutant_the_proof_cannot_read_is_refused() {
         let config = router();
         let (step, text) = written(&config);
+        let head = "table inet atomos {\n";
+        assert!(text.contains(head), "{text}");
         let said = refused(
             &config,
             &step,
-            &format!("{text}add rule inet atomos input accept\n"),
+            &text.replacen(
+                head,
+                &format!(
+                    "{head}\tchain nowhere {{\n\t\ttype nat hook postrouting priority srcnat; \
+                     policy drop;\n\t}}\n"
+                ),
+                1,
+            ),
         );
         assert!(
-            said.contains("the ruleset this configuration makes cannot be read")
-                && said.contains("`add`, which the proof does not model"),
+            said.contains(
+                "a drop policy in a chain of type nat, which the evaluation does not \
+                           model"
+            ),
             "{said}"
         );
     }
@@ -1463,37 +1371,50 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-2. Technique: boundary values, the start's
-    /// thresholds for the least table and for the largest it sizes, beside
-    /// none written. Oracle: specification (decision 0309: the evaluation
-    /// reads a limit by its kind alone, and the start redefines each
-    /// threshold to a limit of its kind, so one proof holds whether it
-    /// wrote them or not).
+    /// Verifies: REQ-FIREWALL-2. Technique: boundary values, the SYN
+    /// proxy's thresholds sized for the least table and for the largest the
+    /// owner loads them for, beside the build's. Oracle: specification
+    /// (decision 0309: the evaluation reads a limit by its kind alone, and a
+    /// threshold sized is a limit of its kind, so one proof holds for every
+    /// table).
     #[test]
-    fn the_start_s_thresholds_at_the_least_and_the_largest_table_leave_the_evaluation_equal() {
+    fn the_thresholds_of_the_least_and_the_largest_table_leave_the_evaluation_equal() {
         let config = configured(
             "networks:\n  - name: home\n    internet: exposed\n",
             "networks:\n  - network: home\nservices:\n  - name: echo\n    command: \
              [/usr/bin/socat, \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    speaks: \
              [tcp/7000]\n    reachable_from: [home]\n",
         );
-        let (step, text) = written(&config);
-        let ruleset = super::read(&text).expect("it reads");
-        let evaluation = |includes: &Includes| {
-            Evaluation::new(&ruleset, &includes.said(), &[], &Boundaries::default())
+        let (step, _) = written(&config);
+        let ruleset = carried(&step).expect("the step carries its ruleset");
+        assert!(
+            ruleset.tables[0]
+                .limits
+                .iter()
+                .any(|limit| limit.name == "handshakes.home.tcp7000" && limit.sized.is_some()),
+            "{ruleset:?}"
+        );
+        let sized = |entries: u64| {
+            let mut sized = ruleset.clone();
+            for limit in &mut sized.tables[0].limits {
+                if let Some(of) = limit.sized {
+                    limit.rate.count = rules::threshold(entries, of.openings);
+                }
+            }
+            sized
+        };
+        // What the proof and who reaches what find of it, which reads no
+        // rate: each table's the same as the build's.
+        let claimed = Claimed::new(config.clone());
+        let found = |ruleset: &Ruleset| {
+            proved(&Asking::new(&claimed, &Kept::new()), ruleset)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         };
-        let unwritten = Includes::of(&config, &step);
-        let least = unwritten.sized(&config, atomos_connection_table::LEAST);
-        let largest = unwritten.sized(&config, atomos_connection_table::MOST);
-        assert!(
-            least.start.contains("redefine handshakes.home.tcp7000 = "),
-            "{}",
-            least.start
-        );
-        assert_ne!(least.start, largest.start);
-        let none = evaluation(&unwritten);
-        assert_eq!(evaluation(&least), none);
-        assert_eq!(evaluation(&largest), none);
+        let least = sized(atomos_connection_table::LEAST);
+        let largest = sized(atomos_connection_table::MOST);
+        assert_ne!(least, largest);
+        let built = found(&ruleset);
+        assert_eq!(found(&least), built);
+        assert_eq!(found(&largest), built);
     }
 }

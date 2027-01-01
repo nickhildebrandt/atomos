@@ -10,7 +10,12 @@
 //! elements land in one transaction of several messages; ranges,
 //! timeouts and a set of ranges of a concatenation read back as written;
 //! a transaction as large as its room says the socket's buffers hold is
-//! answered whole, one larger refused at its send.
+//! answered whole, one larger refused at its send; a ruleset -- sets,
+//! objects, chains and a rule of every construct the firewall module
+//! writes, each with its sets of its own -- lands in one transaction and
+//! reads back as it was sent; a rule is taken away by its handle and
+//! others placed after a kept one in one transaction, in their order; and
+//! a ruleset's transaction refused leaves the rules as they were.
 //!
 //! The kernel answers a batch within the `sendmsg` that carries it
 //! (`nfnetlink_rcv_batch` runs in the sender's context) and a dump's next
@@ -18,8 +23,10 @@
 //! answer that has not come when it is read fails at once (CONTRIBUTING
 //! §5d rules 35, 38).
 
-use std::collections::BTreeSet;
-use std::net::Ipv4Addr;
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::os::fd::OwnedFd;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -27,6 +34,13 @@ use std::time::Duration;
 use atomos_netlink::flags::DUMP;
 use atomos_netlink::nftables::batch::{
     ANSWER_ROOM, Batch, Change, Ownership, Refused, Transaction,
+};
+use atomos_netlink::nftables::expressions::{
+    Expression, Limit, ObjectKind, SetReference, Unit, Verdict,
+};
+use atomos_netlink::nftables::rules::{
+    Base, Chain, ChainKind, Dump, Hook, Listed, Named, Object, Policy, Position, ReadChain,
+    ReadObject, Rule, Timeouts,
 };
 use atomos_netlink::nftables::sets::{
     self, Element, Elements, Field, Flags, Key, Range, Read, Set, SetElements, Sets, Value,
@@ -67,6 +81,18 @@ fn main() -> ExitCode {
         Test {
             name: "a_transaction_is_answered_whole_within_its_room_and_refused_beyond_it",
             body: a_transaction_is_answered_whole_within_its_room_and_refused_beyond_it,
+        },
+        Test {
+            name: "a_ruleset_lands_in_one_transaction_and_reads_back_as_it_was_sent",
+            body: a_ruleset_lands_in_one_transaction_and_reads_back_as_it_was_sent,
+        },
+        Test {
+            name: "a_rule_is_taken_by_its_handle_and_others_placed_after_a_kept_one_in_order",
+            body: a_rule_is_taken_by_its_handle_and_others_placed_after_a_kept_one_in_order,
+        },
+        Test {
+            name: "a_ruleset_s_transaction_refused_leaves_the_rules_as_they_were",
+            body: a_ruleset_s_transaction_refused_leaves_the_rules_as_they_were,
         },
     ])
 }
@@ -142,25 +168,33 @@ impl Socket {
     }
 
     /// Every message of the dump `request` asks.
+    fn dumped<Q: Payload, T: Readable>(&mut self, request: &Q) -> Vec<T> {
+        self.answered(request).0
+    }
+
+    /// Every message of the dump `request` asks, and the datagrams of the
+    /// kernel's answer one after the other.
     #[expect(
         clippy::disallowed_methods,
         reason = "its test asks the kernel over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
     )]
-    fn dumped<Q: Payload, T: Readable>(&mut self, request: &Q) -> Vec<T> {
+    fn answered<Q: Payload, T: Readable>(&mut self, request: &Q) -> (Vec<T>, Vec<u8>) {
         let request = self.requests.framed(request, DUMP);
         atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .expect("sent");
         let mut answer = request.answer();
         let mut buffer = vec![0; 64 * 1024];
         let mut read = Vec::new();
+        let mut said = Vec::new();
         loop {
             let (size, _) =
                 atomos_syscall::net::recv(&self.socket, &mut buffer, RecvFlags::empty())
                     .expect("the kernel's answer, queued before this receive");
+            said.extend_from_slice(&buffer[..size]);
             // A datagram the reader refuses is shown whole: what the
             // kernel said is the evidence of the refusal.
             match answer.read(&buffer[..size], |message| read.push(message)) {
-                Ok(Heard::Dumped) => return read,
+                Ok(Heard::Dumped) => return (read, said),
                 Ok(_) => {}
                 Err(refused) => panic!("the dump: {refused:?}, of {:02x?}", &buffer[..size]),
             }
@@ -173,6 +207,24 @@ impl Socket {
             .into_iter()
             .map(|NfTables::Table(table)| table)
             .collect()
+    }
+
+    /// The chains of `table`: the kernel says those of every table of its
+    /// family, whatever table the dump names.
+    fn chains(&mut self, table: &TableName) -> Vec<ReadChain> {
+        let read: Vec<ReadChain> = self.dumped(&Dump::chains(table).expect("a name"));
+        read.into_iter()
+            .filter(|chain| match chain {
+                ReadChain::Chain { table: of, .. } | ReadChain::Foreign { table: of, .. } => {
+                    *of == table.name
+                }
+            })
+            .collect()
+    }
+
+    /// The rules of `table`, in their chains' order.
+    fn rules(&mut self, table: &TableName) -> Vec<Listed> {
+        self.dumped(&Dump::rules(table).expect("a name"))
     }
 
     /// The elements of `set` of `table`, in every message of the dump.
@@ -188,6 +240,9 @@ impl Socket {
 /// attributes say them in.
 const SET_TIMEOUT: u64 = 600_000;
 const ELEMENT_TIMEOUT: u64 = 30_000;
+/// A minute, in the milliseconds the kernel's attributes say one in: a
+/// set's sweep, and the timeout of a set whose elements pass within one.
+const MINUTE: u64 = 60_000;
 
 fn table(name: &str) -> TableName {
     TableName {
@@ -203,6 +258,7 @@ fn ipv4_set(name: &str) -> Set {
         flags: Flags::default(),
         timeout: None,
         size: None,
+        gc_interval: None,
     }
 }
 
@@ -578,6 +634,7 @@ fn ranges_and_timeouts_read_back_as_written() {
             ..Flags::default()
         },
         size: Some(64),
+        gc_interval: None,
         ..ipv4_set("pairs")
     };
     socket
@@ -671,4 +728,561 @@ fn a_transaction_is_answered_whole_within_its_room_and_refused_beyond_it() {
         socket.elements(&table("roomy"), "listed").len(),
         usize::try_from(changes + fits).expect("a count")
     );
+}
+
+/// A set of `key` declared as the firewall module declares one the rules
+/// fill as packets pass: dynamic, at most 65,535 elements, each kept ten
+/// minutes, looked over every minute.
+fn passing(name: &str, field: Field) -> Set {
+    Set {
+        name: name.to_owned(),
+        key: Key::of(field),
+        flags: Flags {
+            timeout: true,
+            dynamic: true,
+            ..Flags::default()
+        },
+        timeout: Some(Duration::from_millis(SET_TIMEOUT)),
+        size: Some(65_535),
+        gc_interval: Some(Duration::from_millis(MINUTE)),
+    }
+}
+
+/// A base chain of `hook` at `priority`.
+fn base(name: &str, kind: ChainKind, hook: Hook, priority: i32, policy: Policy) -> Chain {
+    Chain {
+        name: name.to_owned(),
+        base: Some(Base {
+            kind,
+            hook,
+            priority,
+            policy,
+        }),
+    }
+}
+
+/// The ruleset of `data/nft-netlink/constructs.nft` in one transaction on
+/// `table`, owned: its sets and their elements, its objects, its chains
+/// and its rules, in that order.
+fn constructs(table: &TableName) -> impl FnOnce(&mut Batch<'_>) + '_ {
+    move |batch| {
+        batch.table(table, Ownership::Owned).expect("a table");
+        for set in constructs_sets() {
+            batch.declare(table, &set).expect("a set");
+        }
+        let bogons = sets::intervals(
+            &Key::of(Field::Ipv4),
+            &[
+                Range {
+                    first: 0,
+                    last: 0x00ff_ffff,
+                },
+                Range {
+                    first: 0x0a00_0000,
+                    last: 0x0aff_ffff,
+                },
+                Range {
+                    first: 0xc000_0008,
+                    last: 0xc000_0008,
+                },
+                Range {
+                    first: 0xe000_0000,
+                    last: 0xffff_ffff,
+                },
+            ],
+            None,
+        )
+        .expect("ranges");
+        let documentation = u128::from(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0));
+        let bogons_6 = sets::intervals(
+            &Key::of(Field::Ipv6),
+            &[
+                Range {
+                    first: documentation,
+                    last: documentation | (u128::MAX >> 32),
+                },
+                Range {
+                    first: u128::from(Ipv6Addr::new(0x4000, 0, 0, 0, 0, 0, 0, 0)),
+                    last: u128::MAX,
+                },
+            ],
+            None,
+        )
+        .expect("ranges");
+        let home = Element::of(
+            &Key::of(Field::Interface),
+            &[Value::interface("home").expect("a name")],
+        )
+        .expect("an element");
+        batch
+            .add(table, "bogons", &bogons)
+            .expect("elements")
+            .add(table, "bogons.6", &bogons_6)
+            .expect("elements")
+            .add(table, "ipv6.links", &[home])
+            .expect("an element");
+        for object in objects() {
+            batch.object(table, &object).expect("an object");
+        }
+        for chain in chains() {
+            batch.chain(table, &chain).expect("a chain");
+        }
+        for rule in common::rules() {
+            batch.rule(table, &rule, Position::Last).expect("a rule");
+        }
+    }
+}
+
+/// The named sets of `constructs.nft`.
+fn constructs_sets() -> Vec<Set> {
+    let timed_minute = Set {
+        timeout: Some(Duration::from_millis(MINUTE)),
+        gc_interval: None,
+        ..passing("own.external", Field::Ipv4)
+    };
+    let concurrent = Set {
+        flags: Flags {
+            dynamic: true,
+            ..Flags::default()
+        },
+        timeout: None,
+        gc_interval: None,
+        ..passing("atomos_concurrent", Field::Ipv4)
+    };
+    let constant = |name: &str, field: Field, interval: bool| Set {
+        name: name.to_owned(),
+        key: Key::of(field),
+        flags: Flags {
+            constant: true,
+            interval,
+            ..Flags::default()
+        },
+        timeout: None,
+        size: None,
+        gc_interval: None,
+    };
+    let feodo = Set {
+        flags: Flags {
+            interval: true,
+            ..Flags::default()
+        },
+        ..ipv4_set("blocked.feodo")
+    };
+    vec![
+        passing("ssh.admin", Field::Ipv4),
+        passing("served.dhcp.private", Field::Ether),
+        passing("ssh.admin.6", Field::Ipv6),
+        concurrent,
+        passing("network.private.peer_attempts", Field::Ipv4),
+        constant("bogons", Field::Ipv4, true),
+        constant("bogons.6", Field::Ipv6, true),
+        constant("ipv6.links", Field::Interface, false),
+        feodo,
+        timed_minute,
+    ]
+}
+
+/// The objects of `constructs.nft`.
+fn objects() -> Vec<Named> {
+    let named = |name: &str, object| Named {
+        name: name.to_owned(),
+        object,
+    };
+    vec![
+        named("clear.unbound", Object::Counter),
+        named(
+            "handshakes.home.tcp80",
+            Object::Limit(Limit {
+                rate: 68,
+                unit: Unit::Second,
+                burst: 5,
+                bytes: false,
+                over: true,
+            }),
+        ),
+        named(
+            "carried.lab",
+            Object::Limit(Limit {
+                rate: 1_280_000,
+                unit: Unit::Second,
+                burst: 131_072,
+                bytes: true,
+                over: true,
+            }),
+        ),
+        named(
+            "translated",
+            Object::Timeouts(Timeouts {
+                family: 2,
+                protocol: 6,
+                // CTA_TIMEOUT_TCP_ESTABLISHED.
+                policy: BTreeMap::from([(3, 7_440)]),
+            }),
+        ),
+        named(
+            "translated.udp",
+            Object::Timeouts(Timeouts {
+                family: 2,
+                protocol: 17,
+                // CTA_TIMEOUT_UDP_UNREPLIED and _REPLIED.
+                policy: BTreeMap::from([(1, 30), (2, 180)]),
+            }),
+        ),
+    ]
+}
+
+/// The chains of `constructs.nft`.
+fn chains() -> Vec<Chain> {
+    vec![
+        base(
+            "boundary",
+            ChainKind::Filter,
+            Hook::Prerouting,
+            -500,
+            Policy::Accept,
+        ),
+        base(
+            "fragments",
+            ChainKind::Filter,
+            Hook::Prerouting,
+            -450,
+            Policy::Accept,
+        ),
+        base(
+            "early",
+            ChainKind::Filter,
+            Hook::Prerouting,
+            -300,
+            Policy::Accept,
+        ),
+        base(
+            "early_output",
+            ChainKind::Filter,
+            Hook::Output,
+            -300,
+            Policy::Accept,
+        ),
+        base("input", ChainKind::Filter, Hook::Input, 0, Policy::Drop),
+        base("forward", ChainKind::Filter, Hook::Forward, 0, Policy::Drop),
+        base("output", ChainKind::Filter, Hook::Output, 0, Policy::Accept),
+        base(
+            "translation",
+            ChainKind::Nat,
+            Hook::Postrouting,
+            100,
+            Policy::Accept,
+        ),
+    ]
+}
+
+impl Socket {
+    /// What `listed` holds where `sent` holds a set of its own: that set's
+    /// elements as the kernel holds them, under the name it gave it, as
+    /// ranges where its elements are ranges; every other expression as it
+    /// was sent.
+    fn holds(&mut self, table: &TableName, sent: &Rule, listed: &Listed) -> bool {
+        if sent.chain != listed.chain || sent.expressions.len() != listed.expressions.len() {
+            return false;
+        }
+        sent.expressions
+            .iter()
+            .zip(&listed.expressions)
+            .all(|(sent, read)| match (sent, read) {
+                (
+                    Expression::Lookup {
+                        source,
+                        set: SetReference::Anonymous(own),
+                        destination,
+                        inverted,
+                    },
+                    Expression::Lookup {
+                        source: read_source,
+                        set: SetReference::Named(name),
+                        destination: read_destination,
+                        inverted: read_inverted,
+                    },
+                ) => {
+                    let held: Vec<Element> = self
+                        .elements(table, name)
+                        .into_iter()
+                        .map(|held| held.element)
+                        .collect();
+                    let same_elements = if own.interval {
+                        sets::ranges(&own.key, &held) == sets::ranges(&own.key, &own.elements)
+                    } else {
+                        held.iter().collect::<BTreeSet<_>>()
+                            == own.elements.iter().collect::<BTreeSet<_>>()
+                    };
+                    name.starts_with("__")
+                        && same_elements
+                        && (source, destination, inverted)
+                            == (read_source, read_destination, read_inverted)
+                }
+                (sent, read) => sent == read,
+            })
+    }
+}
+
+/// Verifies: REQ-NETLINK-48, REQ-NETLINK-49. Technique: scenario. Oracle:
+/// the kernel's own read-back.
+/// The ruleset of `constructs.nft` -- sets and their elements, a counter,
+/// two limits and two timeout policies, eight chains of five hooks and
+/// three types, 57 rules of every construct with their sets of their own
+/// -- lands in one transaction, and the kernel's dumps read it back as it
+/// was sent: every chain, every object (each timeout said among the
+/// kernel's own for every other state), and every rule in its chain's
+/// order with its expressions, its own sets' elements among them.
+fn a_ruleset_lands_in_one_transaction_and_reads_back_as_it_was_sent() {
+    let mut socket = Socket::new();
+    let table = table("constructs");
+    socket.change(constructs(&table)).expect("committed");
+    let read_chains: Vec<Chain> = socket
+        .chains(&table)
+        .into_iter()
+        .map(|read| match read {
+            ReadChain::Chain { chain, .. } => chain,
+            ReadChain::Foreign { name, .. } => panic!("a chain read as foreign: {name}"),
+        })
+        .collect();
+    assert_eq!(read_chains, chains());
+    let read_objects: Vec<ReadObject> = socket.dumped(&Dump::objects(&table).expect("a name"));
+    let read_objects: BTreeMap<String, Object> = read_objects
+        .into_iter()
+        .map(|read| match read {
+            ReadObject::Object { named, .. } => (named.name, named.object),
+            ReadObject::Foreign { name, .. } => panic!("an object read as foreign: {name}"),
+        })
+        .collect();
+    for sent in objects() {
+        let read = read_objects.get(&sent.name).expect("the object read");
+        match (&sent.object, read) {
+            (Object::Timeouts(sent), Object::Timeouts(read)) => {
+                assert!(sent.held_in(read), "{sent:?} in {read:?}");
+            }
+            (sent, read) => assert_eq!(sent, read),
+        }
+    }
+    assert_eq!(read_objects.len(), objects().len());
+    let listed = socket.rules(&table);
+    let sent = common::rules();
+    assert_eq!(listed.len(), sent.len());
+    // The kernel says the rules chain by chain, in the order the chains
+    // were declared; each chain's in its own order.
+    let mut by_chain: Vec<&Rule> = Vec::new();
+    for chain in chains() {
+        by_chain.extend(sent.iter().filter(|rule| rule.chain == chain.name));
+    }
+    for (index, (sent, listed)) in by_chain.iter().zip(&listed).enumerate() {
+        assert!(
+            socket.holds(&table, sent, listed),
+            "rule {index}: sent {sent}\nread {:?}",
+            listed.expressions
+        );
+    }
+}
+
+/// A rule of `chain` that accepts packets of the mark `mark`.
+fn marked(chain: &str, mark: u32) -> Rule {
+    Rule {
+        chain: chain.to_owned(),
+        expressions: vec![
+            Expression::Meta {
+                key: atomos_netlink::nftables::expressions::MetaKey::Mark,
+                destination: common::reg(1),
+            },
+            Expression::Compare {
+                source: common::reg(1),
+                comparison: atomos_netlink::nftables::expressions::Comparison::Equal,
+                data: mark.to_ne_bytes().to_vec(),
+            },
+            Expression::Immediate {
+                destination: atomos_netlink::nftables::expressions::Register::VERDICT,
+                data: atomos_netlink::nftables::expressions::Immediate::Verdict(Verdict::Accept),
+            },
+        ],
+    }
+}
+
+/// The marks the rules of `table` accept, in their order.
+fn marks(socket: &mut Socket, table: &TableName) -> Vec<u32> {
+    socket
+        .rules(table)
+        .iter()
+        .map(|listed| match listed.expressions.get(1) {
+            Some(Expression::Compare { data, .. }) => {
+                u32::from_ne_bytes(data.as_slice().try_into().expect("a mark"))
+            }
+            other => panic!("no mark: {other:?}"),
+        })
+        .collect()
+}
+
+/// Verifies: REQ-NETLINK-48. Technique: state-transition. Oracle: the
+/// kernel's own read-back.
+/// A chain of rules 1, 2, 3; then, in one transaction, rule 2 taken away
+/// by its handle and 4 and 5 placed after rule 1 -- the first by its
+/// handle, the second after the one the transaction placed before it --
+/// leave 1, 4, 5, 3; one placed first goes before them all.
+fn a_rule_is_taken_by_its_handle_and_others_placed_after_a_kept_one_in_order() {
+    let mut socket = Socket::new();
+    let table = table("placed");
+    let chain = base("input", ChainKind::Filter, Hook::Input, 0, Policy::Accept);
+    socket
+        .change(|batch| {
+            batch
+                .table(&table, Ownership::Owned)
+                .expect("a table")
+                .chain(&table, &chain)
+                .expect("a chain");
+            for mark in [1, 2, 3] {
+                batch
+                    .rule(&table, &marked("input", mark), Position::Last)
+                    .expect("a rule");
+            }
+        })
+        .expect("committed");
+    let handles: Vec<u64> = socket
+        .rules(&table)
+        .iter()
+        .map(|rule| rule.handle)
+        .collect();
+    socket
+        .change(|batch| {
+            batch
+                .delete_rule(&table, "input", handles[1])
+                .expect("a deletion")
+                .rule(&table, &marked("input", 4), Position::After(handles[0]))
+                .expect("a rule")
+                .rule(&table, &marked("input", 5), Position::AfterWritten)
+                .expect("a rule")
+                .rule(&table, &marked("input", 6), Position::First)
+                .expect("a rule");
+        })
+        .expect("committed");
+    assert_eq!(marks(&mut socket, &table), [6, 1, 4, 5, 3]);
+    let mut requests = atomos_netlink::Requests::default();
+    let mut batch = Batch::new(&mut requests);
+    assert!(matches!(
+        batch.rule(&table, &marked("input", 7), Position::AfterWritten),
+        Err(atomos_netlink::nftables::batch::Unwritable::Unplaced)
+    ));
+}
+
+/// Verifies: REQ-NETLINK-48, REQ-NETLINK-46. Technique: state-transition.
+/// Oracle: the kernel's own read-back.
+/// A transaction that takes a rule away, declares an object and a chain
+/// and places a rule that looks up a set the table does not have is
+/// refused at that rule (`ENOENT`), and the table's rules, chains and
+/// objects are as they were; the chain, the object and the set taken away
+/// in a transaction of their own, after the rules that use them, leave
+/// the table empty.
+fn a_ruleset_s_transaction_refused_leaves_the_rules_as_they_were() {
+    let mut socket = Socket::new();
+    let table = table("refused");
+    let chain = base("input", ChainKind::Filter, Hook::Input, 0, Policy::Accept);
+    socket
+        .change(|batch| {
+            batch
+                .table(&table, Ownership::Owned)
+                .expect("a table")
+                .declare(&table, &ipv4_set("listed"))
+                .expect("a set")
+                .chain(&table, &chain)
+                .expect("a chain")
+                .rule(&table, &marked("input", 1), Position::Last)
+                .expect("a rule");
+        })
+        .expect("committed");
+    let before = socket.rules(&table);
+    let absent = Rule {
+        chain: "input".to_owned(),
+        expressions: vec![
+            Expression::Meta {
+                key: atomos_netlink::nftables::expressions::MetaKey::Mark,
+                destination: common::reg(1),
+            },
+            Expression::Lookup {
+                source: common::reg(1),
+                set: SetReference::Named("absent".to_owned()),
+                destination: None,
+                inverted: false,
+            },
+        ],
+    };
+    let transaction = socket.transaction(|batch| {
+        batch
+            .delete_rule(&table, "input", before[0].handle)
+            .expect("a deletion")
+            .object(
+                &table,
+                &Named {
+                    name: "counted".to_owned(),
+                    object: Object::Counter,
+                },
+            )
+            .expect("an object")
+            .chain(
+                &table,
+                &Chain {
+                    name: "jumped".to_owned(),
+                    base: None,
+                },
+            )
+            .expect("a chain")
+            .rule(&table, &absent, Position::Last)
+            .expect("a rule");
+    });
+    let refused = socket.commit(&transaction).expect_err("a set not there");
+    assert_eq!(errno(&refused), Some(libc::ENOENT));
+    assert!(
+        matches!(&refused, Refused::At { index: 3, change: Change::Rule(chain), .. } if chain == "input")
+    );
+    assert_eq!(socket.rules(&table), before);
+    assert_eq!(socket.chains(&table).len(), 1);
+    let read: Vec<ReadObject> = socket.dumped(&Dump::objects(&table).expect("a name"));
+    assert_eq!(read, Vec::new());
+
+    socket
+        .change(|batch| {
+            batch
+                .delete_rule(&table, "input", before[0].handle)
+                .expect("a deletion")
+                .delete_chain(&table, "input")
+                .expect("a deletion")
+                .delete_set(&table, "listed")
+                .expect("a deletion");
+        })
+        .expect("committed");
+    assert_eq!(socket.chains(&table), Vec::new());
+    let read: Vec<Read> = socket.dumped(&Sets::of(&table).expect("a name"));
+    assert_eq!(read, Vec::new());
+    an_object_and_its_table_are_taken_away(&mut socket, &table);
+}
+
+/// An object declared in `table`, then taken away with the table in one
+/// transaction: the table is gone.
+fn an_object_and_its_table_are_taken_away(socket: &mut Socket, table: &TableName) {
+    socket
+        .change(|batch| {
+            batch
+                .object(
+                    table,
+                    &Named {
+                        name: "counted".to_owned(),
+                        object: Object::Counter,
+                    },
+                )
+                .expect("an object");
+        })
+        .expect("committed");
+    socket
+        .change(|batch| {
+            batch
+                .delete_object(table, ObjectKind::Counter.number(), "counted")
+                .expect("a deletion")
+                .delete_table(table)
+                .expect("a deletion");
+        })
+        .expect("committed");
+    assert!(!socket.tables().iter().any(|held| held.name == table.name));
 }

@@ -681,6 +681,7 @@ fn founding_record(pool: &str) -> systemd::Service {
         path: founding::SOCKET.to_owned(),
         mode: 0o600,
         owner: None,
+        name: None,
         framing: Framing::Stream,
     });
     // Started however often callers come: a start answers every caller
@@ -792,7 +793,7 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
         authorities,
         founding,
         "network-online.target".to_owned(),
-        "nftables.service".to_owned(),
+        atomos_config::schema::firewall::RULESET_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
     // Waited for by no target: none of systemd's default dependencies,
@@ -1234,7 +1235,7 @@ mod tests {
                     unit.as_str(),
                     founding.as_str(),
                     "network-online.target",
-                    "nftables.service"
+                    "atomos-firewall.service"
                 ]
             );
             assert_eq!(k3s.wants, ["network-online.target"]);

@@ -36,7 +36,10 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     ExitCode::from(program::serve(
-        Places::of_the_unit(std::env::var_os("CONFIGURATION_DIRECTORY")),
+        Places::of_the_unit(
+            std::env::var_os("CONFIGURATION_DIRECTORY"),
+            std::env::var_os("CREDENTIALS_DIRECTORY"),
+        ),
         inherited(taken, names.as_deref()),
         &Store {
             socket: std::env::var("NOTIFY_SOCKET").ok(),

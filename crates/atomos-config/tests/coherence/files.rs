@@ -66,12 +66,12 @@ fn a_copy_that_fights_a_generated_file_is_rejected() {
 
 #[test]
 fn a_copy_fighting_a_file_every_image_has_is_still_rejected() {
-    // /etc/nftables.conf is written whatever the file says, so there is no
+    // The firewall's declaration is written whatever the file says, so there is no
     // line to point at -- and the report says so rather than inventing one.
     let c = expect_contradiction(indoc! {"
         files:
           - from: ./rules
-            to: /etc/nftables.conf
+            to: /etc/atomos-firewall/declaration.json
     "});
     assert!(c.related.is_empty(), "nothing was written to point at: {c}");
 }
@@ -185,7 +185,7 @@ fn two_copies_to_one_file_by_two_spellings_are_two_copies_to_it() {
 #[test]
 fn a_copy_that_replaces_atomos_s_file_of_the_locked_core_is_refused() {
     for (to, owner) in [
-        ("/etc/nftables.conf", "firewall"),
+        ("/etc/atomos-firewall/declaration.json", "firewall"),
         ("/etc/atomos/time.yaml", "time"),
     ] {
         let c = expect_contradiction(&format!(
@@ -346,7 +346,7 @@ fn an_operator_s_test_may_check_a_copy_that_replaces_what_atomos_writes() {
 #[test]
 fn a_copy_onto_what_every_image_generates_is_refused_before_the_build() {
     for (to, owner) in [
-        ("/etc/nftables.conf", "firewall"),
+        ("/etc/atomos-firewall/declaration.json", "firewall"),
         ("/etc/hosts", "hostname"),
         ("/usr/lib/os-release", "name"),
         ("/etc/vconsole.conf", "keyboard"),

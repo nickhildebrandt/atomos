@@ -952,6 +952,7 @@ mod tests {
                 path: "/run/thing/records".to_owned(),
                 mode: 0o600,
                 owner: None,
+                name: None,
                 framing: Framing::Records,
             }),
             ..Service::declared(console())
@@ -989,6 +990,7 @@ mod tests {
                 path: "/run/thing/records".to_owned(),
                 mode: 0o600,
                 owner: None,
+                name: None,
                 framing: Framing::Records,
             }),
             ..accepting(at_a_path())

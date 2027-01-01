@@ -1374,6 +1374,18 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-feeds.service"),
     unprofiled("atomos-feeds-load.service"),
     unprofiled("atomos-feeds-sets.service"),
+    Debt {
+        unit: crate::schema::firewall::RULESET_UNIT,
+        granted: Some("Q-749"),
+        reason: "the firewall's owner, added on 2027-01-01, takes no AppArmor profile: SELinux \
+                 confines it once it enforces (07-selinuxmanifest1, 09-selinuxenforce), and its \
+                 unit's walls hold it until then -- its own account, CAP_NET_ADMIN alone, the \
+                 system call filter",
+        decision: "Q-749 (the owner, D-20261231-1857-3: no stopgap; the coordinator, \
+                   D-20270101-0213: no new AppArmor profile from 2027-01-01 on)",
+        row: PROFILES_ROW,
+        until: "2027-03-22",
+    },
     unprofiled("atomos-ingress.service"),
     unprofiled("atomos-ingress@*.service"),
     unprofiled("atomos-ingress-card@*.service"),

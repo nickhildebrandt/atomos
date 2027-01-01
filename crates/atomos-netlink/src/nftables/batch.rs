@@ -44,7 +44,8 @@
 
 use std::fmt;
 
-use super::sets::{self, Element, Set};
+use super::rules::{self, Chain, Named, Position, Rule};
+use super::sets::{self, Element, Flags, Set};
 use super::{
     FLAGS, NAME, NEW_SET, NEW_SET_ELEMENT, NEW_TABLE, OWNED, PERSIST, SUBSYSTEM, TableName,
 };
@@ -55,6 +56,19 @@ use crate::{CONTROL_ERROR, Error, Heard, Requests};
 /// `NFNL_MSG_BATCH_BEGIN` and `NFNL_MSG_BATCH_END`.
 const BATCH_BEGIN: u16 = 0x10;
 const BATCH_END: u16 = 0x11;
+
+/// `NFT_MSG_DELTABLE`, `NFT_MSG_DELCHAIN`, `NFT_MSG_DELRULE`,
+/// `NFT_MSG_DELSET` and `NFT_MSG_DELOBJ`.
+const DELETE_TABLE: u16 = SUBSYSTEM | 0x02;
+const DELETE_CHAIN: u16 = SUBSYSTEM | 0x05;
+const DELETE_RULE: u16 = SUBSYSTEM | 0x08;
+const DELETE_SET: u16 = SUBSYSTEM | 0x0b;
+const DELETE_OBJECT: u16 = SUBSYSTEM | 0x14;
+
+/// Places a rule after another, or at its chain's end (`NLM_F_APPEND`,
+/// `linux/netlink.h`): of no family's message but a new rule's, so not
+/// among [`crate::flags`].
+const APPEND: u16 = 0x800;
 
 /// `NFT_MSG_DELSETELEM` and `NFT_MSG_DESTROYSETELEM`.
 const DELETE_SET_ELEMENT: u16 = SUBSYSTEM | 0x0e;
@@ -102,6 +116,23 @@ pub enum Change {
     Remove(String),
     /// Every element taken from a set.
     Flush(String),
+    /// A chain declared.
+    Chain(String),
+    /// A rule placed in a chain, or a set of its own declared or filled
+    /// before it.
+    Rule(String),
+    /// An object declared.
+    Object(String),
+    /// A table taken away.
+    DeleteTable(String),
+    /// A chain taken away.
+    DeleteChain(String),
+    /// A rule of a chain, by its handle, taken away.
+    DeleteRule(String, u64),
+    /// A set taken away.
+    DeleteSet(String),
+    /// An object taken away.
+    DeleteObject(String),
 }
 
 impl fmt::Display for Change {
@@ -112,6 +143,21 @@ impl fmt::Display for Change {
             Self::Add(set) => write!(formatter, "elements added to set {set:?}"),
             Self::Remove(set) => write!(formatter, "elements taken from set {set:?}"),
             Self::Flush(set) => write!(formatter, "the emptying of set {set:?}"),
+            Self::Chain(chain) => write!(formatter, "the declaration of chain {chain:?}"),
+            Self::Rule(chain) => write!(formatter, "a rule placed in chain {chain:?}"),
+            Self::Object(object) => write!(formatter, "the declaration of object {object:?}"),
+            Self::DeleteTable(table) => write!(formatter, "the deletion of table {table:?}"),
+            Self::DeleteChain(chain) => write!(formatter, "the deletion of chain {chain:?}"),
+            Self::DeleteRule(chain, handle) => {
+                write!(
+                    formatter,
+                    "the deletion of rule {handle} of chain {chain:?}"
+                )
+            }
+            Self::DeleteSet(set) => write!(formatter, "the deletion of set {set:?}"),
+            Self::DeleteObject(object) => {
+                write!(formatter, "the deletion of object {object:?}")
+            }
         }
     }
 }
@@ -125,6 +171,10 @@ pub enum Unwritable {
     /// A value longer than an attribute's length can say.
     #[error(transparent)]
     Overlong(#[from] Overlong),
+    /// A rule to be placed after the one the transaction placed before,
+    /// where it placed none.
+    #[error("a rule placed after the rule before it, where the transaction placed none")]
+    Unplaced,
 }
 
 /// A batch being written on a socket's numbers: its beginning framed,
@@ -135,6 +185,10 @@ pub struct Batch<'a> {
     bytes: Vec<u8>,
     begin: u32,
     changes: Vec<(u32, Change)>,
+    /// How many rules it placed: the last one's number within the
+    /// transaction (`NFTA_RULE_ID`), which the next placed after it names
+    /// ([`Position::AfterWritten`]).
+    rules: u32,
 }
 
 impl<'a> Batch<'a> {
@@ -150,6 +204,7 @@ impl<'a> Batch<'a> {
             bytes,
             begin,
             changes: Vec::new(),
+            rules: 0,
         }
     }
 
@@ -307,24 +362,7 @@ impl<'a> Batch<'a> {
         change: &Change,
     ) -> Result<&mut Self, Unwritable> {
         list_head(table, set)?;
-        let mut lists = Vec::new();
-        let mut list = Vec::new();
-        for element in elements {
-            let mut writer = Writer::new();
-            writer.nest(1, |inner| element.write(inner));
-            let written = writer.bytes()?;
-            if written.len() > MOST_LIST {
-                return Err(Overlong.into());
-            }
-            if list.len() + written.len() > MOST_LIST {
-                lists.push(std::mem::take(&mut list));
-            }
-            list.extend_from_slice(&written);
-        }
-        if !list.is_empty() {
-            lists.push(list);
-        }
-        let messages = lists
+        let messages = lists(elements)?
             .iter()
             .map(|list| {
                 let mut writer = list_head(table, set)?;
@@ -344,6 +382,270 @@ impl<'a> Batch<'a> {
         Ok(self)
     }
 
+    /// `chain` declared in `table` (`NFT_MSG_NEWCHAIN`, created where it
+    /// is not there; a base chain there already takes the policy given).
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable`] for a name `nf_tables` does not hold.
+    pub fn chain(&mut self, table: &TableName, chain: &Chain) -> Result<&mut Self, Unwritable> {
+        rules::checked(&chain.name)?;
+        let mut writer = Writer::new();
+        writer.string(rules::CHAIN_TABLE, table.checked()?);
+        chain.write(&mut writer);
+        let attributes = writer.bytes()?;
+        self.change(
+            rules::NEW_CHAIN,
+            CREATE,
+            table.family.number(),
+            &attributes,
+            Change::Chain(chain.name.clone()),
+        );
+        Ok(self)
+    }
+
+    /// `rule` placed in its chain of `table` at `position`
+    /// (`NFT_MSG_NEWRULE`), each set of its own declared and filled before
+    /// it in the same transaction: anonymous and constant, named `__set%d`
+    /// (a map `__map%d`) and numbered within the transaction
+    /// (`NFTA_SET_ID`), which its lookup names it by.
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable`] for a name `nf_tables` does not hold, a set of its
+    /// own whose elements its key cannot hold, or an attribute longer than
+    /// its length can say.
+    pub fn rule(
+        &mut self,
+        table: &TableName,
+        rule: &Rule,
+        position: Position,
+    ) -> Result<&mut Self, Unwritable> {
+        let table_name = table.checked()?;
+        rules::checked(&rule.chain)?;
+        let change = Change::Rule(rule.chain.clone());
+        // Every message is written before the first joins the batch, so
+        // that a refusal leaves the batch as it was.
+        let mut messages = Vec::new();
+        let mut ids = Vec::new();
+        let first = self.changes.len();
+        for set in rule.anonymous() {
+            let id = u32::try_from(first + messages.len()).unwrap_or(u32::MAX);
+            let declared = Set {
+                name: set.name().to_owned(),
+                key: set.key.clone(),
+                flags: Flags {
+                    constant: true,
+                    interval: set.interval,
+                    ..Flags::default()
+                },
+                timeout: None,
+                size: None,
+                gc_interval: None,
+            };
+            let mut writer = Writer::new();
+            writer.string(sets::SET_TABLE, table_name);
+            declared.write_as(&mut writer, id, sets::ANONYMOUS_SET, set.data);
+            messages.push((NEW_SET, CREATE, writer.bytes()?));
+            for list in lists(&set.elements)? {
+                let mut writer = list_head(table, set.name())?;
+                writer
+                    .u32_network(sets::LIST_SET_ID, id)
+                    .put(sets::LIST_ELEMENTS | NESTED, &list);
+                messages.push((NEW_SET_ELEMENT, CREATE, writer.bytes()?));
+            }
+            ids.push(id);
+        }
+        let number = self.rules.saturating_add(1);
+        let mut writer = Writer::new();
+        writer
+            .string(rules::RULE_TABLE, table_name)
+            .string(rules::RULE_CHAIN, &rule.chain);
+        rule.write_expressions(&mut writer, &ids);
+        writer.u32_network(rules::RULE_ID, number);
+        let flags = match position {
+            Position::First => CREATE,
+            Position::Last => CREATE | APPEND,
+            Position::After(handle) => {
+                writer.put(rules::RULE_POSITION, &handle.to_be_bytes());
+                CREATE | APPEND
+            }
+            Position::AfterWritten => {
+                if self.rules == 0 {
+                    return Err(Unwritable::Unplaced);
+                }
+                writer.u32_network(rules::RULE_POSITION_ID, self.rules);
+                CREATE | APPEND
+            }
+        };
+        messages.push((rules::NEW_RULE, flags, writer.bytes()?));
+        for (message_type, flags, attributes) in messages {
+            self.change(
+                message_type,
+                flags,
+                table.family.number(),
+                &attributes,
+                change.clone(),
+            );
+        }
+        self.rules = number;
+        Ok(self)
+    }
+
+    /// `object` declared in `table` (`NFT_MSG_NEWOBJ`, created where it is
+    /// not there).
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable`] for a name `nf_tables` does not hold.
+    pub fn object(&mut self, table: &TableName, object: &Named) -> Result<&mut Self, Unwritable> {
+        let mut writer = Writer::new();
+        writer
+            .string(rules::OBJECT_TABLE, table.checked()?)
+            .string(rules::OBJECT_NAME, rules::checked(&object.name)?)
+            .u32_network(rules::OBJECT_TYPE, object.object.kind().number());
+        object.object.write(&mut writer);
+        let attributes = writer.bytes()?;
+        self.change(
+            rules::NEW_OBJECT,
+            CREATE,
+            table.family.number(),
+            &attributes,
+            Change::Object(object.name.clone()),
+        );
+        Ok(self)
+    }
+
+    /// `table` taken away, with everything in it (`NFT_MSG_DELTABLE`): one
+    /// another socket owns refuses the batch (`EPERM`), one not there
+    /// (`ENOENT`).
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable`] for a name `nf_tables` does not hold.
+    pub fn delete_table(&mut self, table: &TableName) -> Result<&mut Self, Unwritable> {
+        let mut writer = Writer::new();
+        writer.string(NAME, table.checked()?);
+        let attributes = writer.bytes()?;
+        self.change(
+            DELETE_TABLE,
+            0,
+            table.family.number(),
+            &attributes,
+            Change::DeleteTable(table.name.clone()),
+        );
+        Ok(self)
+    }
+
+    /// `chain` of `table` taken away (`NFT_MSG_DELCHAIN`): one that still
+    /// holds a rule, or that a rule jumps to, refuses the batch (`EBUSY`).
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable`] for a name `nf_tables` does not hold.
+    pub fn delete_chain(
+        &mut self,
+        table: &TableName,
+        chain: &str,
+    ) -> Result<&mut Self, Unwritable> {
+        let mut writer = Writer::new();
+        writer
+            .string(rules::CHAIN_TABLE, table.checked()?)
+            .string(rules::CHAIN_NAME, rules::checked(chain)?);
+        let attributes = writer.bytes()?;
+        self.change(
+            DELETE_CHAIN,
+            0,
+            table.family.number(),
+            &attributes,
+            Change::DeleteChain(chain.to_owned()),
+        );
+        Ok(self)
+    }
+
+    /// The rule of `handle` in `chain` of `table` taken away
+    /// (`NFT_MSG_DELRULE`), with the sets of its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable`] for a name `nf_tables` does not hold.
+    pub fn delete_rule(
+        &mut self,
+        table: &TableName,
+        chain: &str,
+        handle: u64,
+    ) -> Result<&mut Self, Unwritable> {
+        let mut writer = Writer::new();
+        writer
+            .string(rules::RULE_TABLE, table.checked()?)
+            .string(rules::RULE_CHAIN, rules::checked(chain)?)
+            .put(rules::RULE_HANDLE, &handle.to_be_bytes());
+        let attributes = writer.bytes()?;
+        self.change(
+            DELETE_RULE,
+            0,
+            table.family.number(),
+            &attributes,
+            Change::DeleteRule(chain.to_owned(), handle),
+        );
+        Ok(self)
+    }
+
+    /// `set` of `table` taken away (`NFT_MSG_DELSET`): one a rule still
+    /// refers to refuses the batch (`EBUSY`).
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable`] for a name `nf_tables` does not hold.
+    pub fn delete_set(&mut self, table: &TableName, set: &str) -> Result<&mut Self, Unwritable> {
+        let mut writer = Writer::new();
+        writer
+            .string(sets::SET_TABLE, table.checked()?)
+            .string(sets::SET_NAME, Set::checked_name(set)?);
+        let attributes = writer.bytes()?;
+        self.change(
+            DELETE_SET,
+            0,
+            table.family.number(),
+            &attributes,
+            Change::DeleteSet(set.to_owned()),
+        );
+        Ok(self)
+    }
+
+    /// The object `name` of `kind` in `table` taken away
+    /// (`NFT_MSG_DELOBJ`): `kind` the kernel's number of its kind, which
+    /// the kernel names an object by beside its name -- an
+    /// [`ObjectKind`](super::expressions::ObjectKind)'s, or a foreign
+    /// object's as its dump said it ([`rules::ReadObject::Foreign`]), so
+    /// that an object atomos does not write is taken away too; one a rule
+    /// still applies refuses the batch (`EBUSY`).
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable`] for a name `nf_tables` does not hold.
+    pub fn delete_object(
+        &mut self,
+        table: &TableName,
+        kind: u32,
+        name: &str,
+    ) -> Result<&mut Self, Unwritable> {
+        let mut writer = Writer::new();
+        writer
+            .string(rules::OBJECT_TABLE, table.checked()?)
+            .string(rules::OBJECT_NAME, rules::checked(name)?)
+            .u32_network(rules::OBJECT_TYPE, kind);
+        let attributes = writer.bytes()?;
+        self.change(
+            DELETE_OBJECT,
+            0,
+            table.family.number(),
+            &attributes,
+            Change::DeleteObject(name.to_owned()),
+        );
+        Ok(self)
+    }
+
     /// The batch ended: its end framed with the next number.
     #[must_use]
     pub fn ended(mut self) -> Transaction {
@@ -354,6 +656,29 @@ impl<'a> Batch<'a> {
             changes: std::mem::take(&mut self.changes),
         }
     }
+}
+
+/// The lists `elements` are written in: each as long as an attribute
+/// holds; none for no element.
+fn lists(elements: &[Element]) -> Result<Vec<Vec<u8>>, Unwritable> {
+    let mut lists = Vec::new();
+    let mut list = Vec::new();
+    for element in elements {
+        let mut writer = Writer::new();
+        writer.nest(1, |inner| element.write(inner));
+        let written = writer.bytes()?;
+        if written.len() > MOST_LIST {
+            return Err(Overlong.into());
+        }
+        if list.len() + written.len() > MOST_LIST {
+            lists.push(std::mem::take(&mut list));
+        }
+        list.extend_from_slice(&written);
+    }
+    if !list.is_empty() {
+        lists.push(list);
+    }
+    Ok(lists)
 }
 
 /// A table's and a set's names, as a list of elements begins.
@@ -567,9 +892,11 @@ mod tests {
 
     use proptest::prelude::{any, proptest};
 
-    use super::{Batch, Change, MOST_LIST, Ownership, Refused, Transaction, Unwritable};
+    use super::{APPEND, Batch, Change, MOST_LIST, Ownership, Refused, Transaction, Unwritable};
     use crate::attributes;
     use crate::flags::{ACKNOWLEDGE, CREATE, REQUEST};
+    use crate::nftables::expressions::{Anonymous, Expression, ObjectKind, Register, SetReference};
+    use crate::nftables::rules::{Chain, Named, Object, Position, Rule};
     use crate::nftables::sets::{Element, Field, Flags, Key, Refusal, Set};
     use crate::nftables::{TableFamily, TableName};
     use crate::{Error, Heard, Requests};
@@ -619,6 +946,7 @@ mod tests {
                 key: number.to_be_bytes().to_vec(),
                 ends: false,
                 timeout: None,
+                data: None,
             })
             .collect()
     }
@@ -637,6 +965,7 @@ mod tests {
                     flags: Flags::default(),
                     timeout: None,
                     size: None,
+                    gc_interval: None,
                 },
             )
             .expect("a set")
@@ -764,6 +1093,7 @@ mod tests {
             key: vec![0; 70_000],
             ends: false,
             timeout: None,
+            data: None,
         };
         assert!(matches!(
             batch.add(&atomos(), "listed", &[huge]),
@@ -774,6 +1104,7 @@ mod tests {
             key: vec![0; 65_520],
             ends: false,
             timeout: None,
+            data: None,
         };
         assert!(matches!(
             batch.add(&atomos(), "listed", std::slice::from_ref(&long)),
@@ -798,6 +1129,225 @@ mod tests {
             Change::Flush("s".to_owned()),
         ] {
             assert!(change.to_string().contains('"'));
+        }
+    }
+
+    fn own_set_rule() -> Rule {
+        Rule {
+            chain: "input".to_owned(),
+            expressions: vec![
+                Expression::Lookup {
+                    source: Register::of(1).expect("a register"),
+                    set: SetReference::Anonymous(Anonymous {
+                        key: Key::of(Field::Port),
+                        interval: false,
+                        data: None,
+                        elements: vec![Element {
+                            key: 22_u16.to_be_bytes().to_vec(),
+                            ends: false,
+                            timeout: None,
+                            data: None,
+                        }],
+                    }),
+                    destination: None,
+                    inverted: false,
+                },
+                Expression::Counter,
+            ],
+        }
+    }
+
+    /// Verifies: REQ-NETLINK-48. Technique: partition, each position and
+    /// a rule with a set of its own. Oracle: specification, nft's batch as
+    /// strace read it.
+    /// A rule's own set is declared anonymous and constant and filled by
+    /// its number in the transaction before the rule, which names it by
+    /// that number; each rule is numbered in turn, placed last, first,
+    /// after a handle or after the rule placed before it; a rule after
+    /// none placed before is refused, leaving the batch as it was.
+    #[test]
+    fn a_rule_s_own_set_goes_before_it_and_each_position_is_said() {
+        let mut requests = Requests::default();
+        let mut batch = Batch::new(&mut requests);
+        assert_eq!(
+            batch
+                .rule(&atomos(), &own_set_rule(), Position::AfterWritten)
+                .map(|_| ()),
+            Err(Unwritable::Unplaced)
+        );
+        batch
+            .rule(&atomos(), &own_set_rule(), Position::Last)
+            .expect("a rule");
+        for position in [Position::First, Position::After(41), Position::AfterWritten] {
+            batch
+                .rule(
+                    &atomos(),
+                    &Rule {
+                        chain: "input".to_owned(),
+                        expressions: vec![Expression::Counter],
+                    },
+                    position,
+                )
+                .expect("a rule");
+        }
+        let read = messages(batch.ended().bytes());
+        let types = read.iter().map(|message| message.0).collect::<Vec<_>>();
+        assert_eq!(
+            types,
+            [0x10, 0x0a09, 0x0a0c, 0x0a06, 0x0a06, 0x0a06, 0x0a06, 0x11]
+        );
+        let set = attributes::by_kind(&read[1].3[4..]).expect("attributes");
+        assert_eq!(attributes::string_of(set[&2]), Ok("__set%d".to_owned()));
+        // NFT_SET_ANONYMOUS | NFT_SET_CONSTANT, numbered 0: the batch's
+        // count of changes before it.
+        assert_eq!(attributes::u32_network(set[&3]), Ok(0x3));
+        assert_eq!(attributes::u32_network(set[&10]), Ok(0));
+        let elements = attributes::by_kind(&read[2].3[4..]).expect("attributes");
+        assert_eq!(attributes::u32_network(elements[&4]), Ok(0));
+        assert_eq!(
+            attributes::string_of(elements[&2]),
+            Ok("__set%d".to_owned())
+        );
+        let said = |index: usize| attributes::by_kind(&read[index].3[4..]).expect("attributes");
+        let first = said(3);
+        assert_eq!(attributes::u32_network(first[&9]), Ok(1));
+        assert!(!first.contains_key(&6) && !first.contains_key(&10));
+        assert_eq!(
+            Expression::read(attributes::read(first[&4]).expect("a list")[0].value),
+            Ok(Expression::Lookup {
+                source: Register::of(1).expect("a register"),
+                set: SetReference::Named("__set%d".to_owned()),
+                destination: None,
+                inverted: false,
+            })
+        );
+        let append = REQUEST | ACKNOWLEDGE | CREATE | APPEND;
+        assert_eq!(read[3].1, append);
+        assert_eq!(read[4].1, REQUEST | ACKNOWLEDGE | CREATE);
+        assert_eq!(attributes::u32_network(said(4)[&9]), Ok(2));
+        assert_eq!(read[5].1, append);
+        assert_eq!(attributes::u64_network(said(5)[&6]), Ok(41));
+        assert_eq!(read[6].1, append);
+        assert_eq!(attributes::u32_network(said(6)[&10]), Ok(3));
+        assert_eq!(attributes::u32_network(said(6)[&9]), Ok(4));
+    }
+
+    /// Verifies: REQ-NETLINK-48. Technique: partition, each change.
+    /// Oracle: specification, `linux/netfilter/nf_tables.h`.
+    /// Chains and objects are declared, and tables, chains, rules by
+    /// handle, sets and objects taken away, each its own message of its
+    /// type naming what it changes; bad names are refused before anything
+    /// is sent.
+    #[test]
+    fn chains_objects_and_deletions_are_framed_and_named() {
+        let mut requests = Requests::default();
+        let mut batch = Batch::new(&mut requests);
+        batch
+            .chain(
+                &atomos(),
+                &Chain {
+                    name: "input".to_owned(),
+                    base: None,
+                },
+            )
+            .expect("a chain")
+            .object(
+                &atomos(),
+                &Named {
+                    name: "counted".to_owned(),
+                    object: Object::Counter,
+                },
+            )
+            .expect("an object")
+            .delete_rule(&atomos(), "input", 7)
+            .expect("a rule")
+            .delete_set(&atomos(), "listed")
+            .expect("a set")
+            .delete_object(&atomos(), ObjectKind::Counter.number(), "counted")
+            .expect("an object")
+            .delete_chain(&atomos(), "input")
+            .expect("a chain")
+            .delete_table(&atomos())
+            .expect("a table");
+        let transaction = batch.ended();
+        let read = messages(transaction.bytes());
+        let types = read.iter().map(|message| message.0).collect::<Vec<_>>();
+        assert_eq!(
+            types,
+            [
+                0x10, 0x0a03, 0x0a12, 0x0a08, 0x0a0b, 0x0a14, 0x0a05, 0x0a02, 0x11
+            ]
+        );
+        let deleted = attributes::by_kind(&read[3].3[4..]).expect("attributes");
+        assert_eq!(attributes::u64_network(deleted[&3]), Ok(7));
+        let object = attributes::by_kind(&read[5].3[4..]).expect("attributes");
+        assert_eq!(attributes::u32_network(object[&3]), Ok(1));
+        assert_eq!(transaction.changes(), 7);
+        let mut batch = Batch::new(&mut requests);
+        let long = "c".repeat(256);
+        assert_eq!(
+            batch
+                .chain(
+                    &atomos(),
+                    &Chain {
+                        name: long.clone(),
+                        base: None,
+                    }
+                )
+                .map(|_| ()),
+            Err(Unwritable::Name(Refusal::Name))
+        );
+        assert_eq!(
+            batch.delete_rule(&atomos(), &long, 1).map(|_| ()),
+            Err(Unwritable::Name(Refusal::Name))
+        );
+        assert_eq!(
+            batch
+                .delete_object(&atomos(), ObjectKind::Limit.number(), "")
+                .map(|_| ()),
+            Err(Unwritable::Name(Refusal::Name))
+        );
+        assert_eq!(batch.ended().changes(), 0);
+    }
+
+    /// Verifies: REQ-NETLINK-48. Technique: partition, each change.
+    /// Oracle: specification.
+    /// Each change of a chain, a rule or an object is named as a refusal
+    /// names it.
+    #[test]
+    fn each_change_is_named() {
+        for (change, said) in [
+            (
+                Change::Chain("c".to_owned()),
+                "the declaration of chain \"c\"",
+            ),
+            (Change::Rule("c".to_owned()), "a rule placed in chain \"c\""),
+            (
+                Change::Object("o".to_owned()),
+                "the declaration of object \"o\"",
+            ),
+            (
+                Change::DeleteTable("t".to_owned()),
+                "the deletion of table \"t\"",
+            ),
+            (
+                Change::DeleteChain("c".to_owned()),
+                "the deletion of chain \"c\"",
+            ),
+            (
+                Change::DeleteRule("c".to_owned(), 7),
+                "the deletion of rule 7 of chain \"c\"",
+            ),
+            (
+                Change::DeleteSet("s".to_owned()),
+                "the deletion of set \"s\"",
+            ),
+            (
+                Change::DeleteObject("o".to_owned()),
+                "the deletion of object \"o\"",
+            ),
+        ] {
+            assert_eq!(change.to_string(), said);
         }
     }
 

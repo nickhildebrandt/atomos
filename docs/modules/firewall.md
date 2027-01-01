@@ -7,11 +7,20 @@ Closed, on every machine, and then opened in single places. The firewall is
 firewall, because a switch is a thing somebody sets once at three in the
 morning and nobody sees again ([§12](../../CONTRIBUTING.md#12-the-hardening-maxim)).
 
-The module makes one build step on every image, whatever the configuration
-says. It installs `nftables` through [apt](apt.md), writes the whole ruleset into
-`/etc/nftables.conf` through [system-file](system-file.md), and enables the
-package's own `nftables.service` for `multi-user.target`, which loads the file
-at boot. One table, `inet atomos`, with three chains — a fourth,
+The module makes three build steps on every image, whatever the
+configuration says. It installs `nftables` through [apt](apt.md), whose tools
+read the kernel's ruleset; it lays the firewall's owner, `atomos-firewall`,
+its socket and its unit, enabled for `sysinit.target` and started before
+`network-pre.target`, with the connection table it counts on; and, as a file
+step after every step that runs a program, it writes the build's declaration
+-- the whole ruleset as a value, and who may write which set -- to
+`/etc/atomos-firewall/declaration.json`, which the owner loads at every start
+as one transaction of nf_tables, in a table its socket owns (roadmap M21.57).
+The owner's unit is of its own account, with `CAP_NET_ADMIN` alone, ambient
+and bounding; it keeps the socket that owns the table in systemd's store
+across a stop and a restart (`FileDescriptorStoreMax=1`,
+`FileDescriptorStorePreserve=yes`), and its socket unit hands it
+`de.ts13.atomos.Firewall`'s socket by the name `varlink`. One table, `inet atomos`, with three chains — a fourth,
 `translation`, when a route leads to a network the internet is behind:
 
 - **input** — `policy drop`. Replies to what this machine started come back,
@@ -463,26 +472,15 @@ And what the rest of the ruleset holds to:
   `/etc/sysctl.d/80-atomos-connections.conf`, which holds the least table,
   131,072 -- of two files that set one key, the later name's wins
   (sysctl.d(5)) -- so that the machine keeps the least where the unit
-  fails. The SYN proxy's thresholds of the table in force go to
-  `/run/atomos-connection-table/handshakes.nft`: of the table sized, or --
-  where the share or the memory is not known -- of the least, for the ports
-  the image names in `/etc/atomos/handshakes.nft`, which nothing writes --
-  after the size, so that they are those of the table the kernel is given.
-  The ruleset includes the image's file, which declares each port's limit
-  for the least table and a variable of the port's name that names it
-  (`define`), and then every `*.nft` file of the unit's directory under
-  `/run`, which declares the sized limits and names them by the same
-  variables (`redefine`); each port's rule names its limit by its variable
-  (`limit name $handshakes.<network>.tcp<port>`). A wildcard nothing
-  matches includes nothing, so a start whose unit wrote no thresholds --
-  one that never ran, or ended before it wrote -- loads the ruleset with
-  the least table's, and the unit's failure is a finding of its own, as any
-  failed unit's; the file is written whole or not at all, under a name of
-  the replacement's own that no `*.nft` matches until it is whole
-  (measured with Debian's nft 1.1.3, block startwritesinrun: no file, a
-  sized file, and a staging name beside it load; a file cut short under the
-  matched name would not). It is held under the ceiling of the units that
-  give the kernel a parameter only the running machine knows,
+  fails. The SYN proxy's thresholds are not the unit's: the ruleset
+  declares each port's limit at the least table's threshold, marked sized,
+  and `atomos-firewall` puts in its place the threshold of the table the
+  kernel holds as it loads the ruleset, by the one function that works a
+  threshold out (`atomos_ruleset::rules::threshold`, roadmap M21.57); each
+  port's rule names its limit (`limit name "handshakes.<network>.tcp<port>"`).
+  The size's file is written whole or not at all (CONTRIBUTING.md 5d rule
+  52). It is held under the ceiling of the units that give the kernel a
+  parameter only the running machine knows,
   `hardening:confined/atomos-connection-table.service`, and stays active
   once it wrote its files, `hardening:running/atomos-connection-table.service`.
   Nothing of it is PID 1's
@@ -537,15 +535,17 @@ And what the rest of the ruleset holds to:
   session a route leads to, on the session's device — which has the network's
   name, so every rule here names it and none names the socket or the VLAN
   device it runs over, which the default drop leaves with nothing.
-- **The ruleset is a template rendered with a strict context**
-  ([decision 0014](../decisions/0014-minijinja-for-templates.md)): a slot nothing
-  filled stops the build with its name rather than leaving a word where a rule
-  belongs.
+- **The ruleset is a value, not a template.** The module builds it of typed
+  parts ([decision 0309](../decisions/0309-the-ruleset-proved-from-its-text.md)
+  as amended 2026-12-30 and 2027-01-01): there is no text with slots to fill,
+  and what the build cannot say as a part of the value it cannot write. What
+  stands between a wrong ruleset and a machine is the proof's refusal at the
+  build and the owner's load at the start, which the kernel reads back.
 
 **The networks wait for the firewall, and do not come up without it.** On a
 machine with a network, a drop-in of this module's,
 `NetworkManager.service.d/20-atomos-firewall.conf`, makes NetworkManager
-require `nftables.service` and start after it: a ruleset that fails to load
+require `atomos-firewall.service` and start after it: a ruleset that fails to load
 leaves the machine on no network at all — the console says `Dependency failed
 for NetworkManager.service` — rather than on every network with nothing in
 front of it, which is what it did before
@@ -567,7 +567,7 @@ All of it is derived; there is no field.
 | --- | --- | --- |
 | `chain early`, `prerouting` at `raw` (-300), every machine | The loopback accepted; martian sources dropped; `0.0.0.0/8` but to the limited broadcast or local multicast; seven TCP flag combinations no stack sends -- none at all, SYN with FIN or RST, FIN with RST, and FIN, PSH or URG without ACK | The tracker would look each one up only to call it invalid |
 | `chain early`, every machine | `fib saddr . mark . iif oif missing drop`: strict reverse-path filtering; on a `WireGuard` tunnel loose, `fib saddr oif missing`. The unspecified source the kernel's lookup lets by itself. Where there are several ways out, what arrives by one is first marked with that one's routing table, `meta mark set iifname map { ... }`, and the mark taken off after the check: the lookup of a sender on the internet asks the table of the way out the packet came by, not the first's | A client cannot make this machine answer into another network, nor an internet sender pass as an inside one, nor a sender on the internet be refused by the second way out while the first is up. The kernel's own `rp_filter` is off ([`hardening`](hardening.md#hardening)): it would look every forwarded packet's route up a second time |
-| `chain early`, a network the internet reaches into | A SYN, `tcp flags & (fin\|syn\|rst\|ack) == syn`, to each TCP opening there, for an address of the network it came in on (`fib daddr . iif type local`), `limit name $handshakes.<network>.tcp<port> notrack` -- a limit of its own per opening, named by its variable | The SYN proxy's first half, under pressure alone. The limits are the image's for the least table, `/etc/atomos/handshakes.nft`, and those of a file the ruleset includes after it by a wildcard, `/run/atomos-connection-table/*.nft`, which `atomos-connection-table` writes at every start for the table it sizes -- or the least where it sizes none -- before the ruleset loads, and which redefines each port's variable to name its own: a sixteenth of the table over 120 s over the machine's proxied openings -- 68 a second for one on the least table, 349 on a router of 4 GiB -- so that a flood below every threshold holds no more of it than one client's forwarded connections may, for `syn_sent`'s two minutes at the longest. The image's limits hold where the unit wrote none. Below it a SYN is tracked, the service answers it itself, and the client keeps every option it offered -- where the proxy would drop window scaling, SACK and ECN from a client that sends no timestamp, Windows' default. **The ceiling:** a public service that takes more SYNs a second than its threshold honestly is answered by the proxy for as long as it does, its clients without timestamps without window scaling and SACK |
+| `chain early`, a network the internet reaches into | A SYN, `tcp flags & (fin\|syn\|rst\|ack) == syn`, to each TCP opening there, for an address of the network it came in on (`fib daddr . iif type local`), `limit name "handshakes.<network>.tcp<port>" notrack` -- a limit of its own per opening | The SYN proxy's first half, under pressure alone. The ruleset declares each limit at the least table's threshold, and `atomos-firewall` sizes it to the table the kernel holds as it loads the ruleset (`atomos_ruleset::rules::threshold`, the one place it is worked out): a sixteenth of the table over 120 s over the machine's proxied openings -- 68 a second for one on the least table, 349 on a router of 4 GiB -- so that a flood below every threshold holds no more of it than one client's forwarded connections may, for `syn_sent`'s two minutes at the longest. Below it a SYN is tracked, the service answers it itself, and the client keeps every option it offered -- where the proxy would drop window scaling, SACK and ECN from a client that sends no timestamp, Windows' default. **The ceiling:** a public service that takes more SYNs a second than its threshold honestly is answered by the proxy for as long as it does, its clients without timestamps without window scaling and SACK |
 | `chain early_output`, a network the internet reaches into | `meta nfproto ipv4 tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack tcp window set 1` on each TCP opening the SYN proxy answers | The proxy's own answer, kept from the tracker as the SYN it answers was. The kernel sends it with no entry -- the SYN was untracked -- so the tracker would look it up afresh, and a client connecting again from the port of a connection it remembers, closed, finds that entry: its sequence number and timestamp shifted by the earlier connection's offsets, the cookie the client answers is no longer the proxy's, and the client is never handed on (measurement 0354, section 5). The window tells it apart: a listener's SYN-ACK announces one, the proxy's none (`synproxy_send_client_synack`), so the service's own answers below the threshold stay tracked. **Then given a window of one byte**, which the match has read as none before: under a flood, a client the proxy answered that speaks first -- a browser's TLS, an SSH client, a mail client over implicit TLS on 465, 993 or 995 -- and loses one packet after its cookie, its handshake ACK on the way or the proxy's SYN to the server, has room to send one byte at the cookie's own sequence number, its probe or its first byte; the proxy checks it, and hands the client on within the client's retransmission timeout -- but for 2 of 20,000 clients of the lab writing their first byte alone, reset instead, about a round trip after they connected, as the race below resets a client; that cause was not traced. At none it probes one below, which the kernel refuses for as long as the client lives -- in synproxytrace's lab, which lost 0.5 % of the packets on each of the proxy's two legs, 104 of 10,000 answered clients hung (measurement 0354, section 6). One byte, not a segment: a client that may send its whole request at once races its own hand-on, and is reset. The price, during a flood and for a client's first write alone: Linux's is cut into small segments, a few milliseconds when many connect at once; a sender of RFC 1122's strict rule sends its first byte right behind its ACK, which the proxy, still waiting for the server, takes for the handshake again and drops, and waits its retransmission timeout for it, up to a second (measurement 0354, section 6). **Open:** that sender is a model built from RFC 1122, and a real Windows client was never measured; whether Windows waits so, as the model does, is roadmap row M4.239's question. **What no ruleset can mend:** a client that waits for the server to speak first -- SMTP, IMAP, POP3, FTP -- sends nothing after its handshake ACK. Where that ACK is lost, nothing can carry its cookie again: it hangs until it gives up, as on every system that answers with SYN cookies (RFC 4987, section 3.6). Where the proxy's SYN to the server is lost, the proxy, which sends it once, waits as the client does, and it hangs the same. A kernel could mend the second with a timer of its own on that SYN, and the first only for a client that sends keep-alives, after two hours by Linux's default; no ruleset can mend either. The proxy answers only during a flood, above the port's threshold |
 | `chain early`, a network the internet reaches into | `udp dport <port> fib daddr . iif type local notrack` on each `WireGuard` port there, an access's or a link's; and in `early_output`, `oifname "<network>" udp sport <port> notrack` | A forged datagram is no entry of the table, where each would be one, unreplied. Its guard is `WireGuard`'s own: a handshake costs a sender a cookie once the device is under load, and every sender's handshakes are limited (`wg_ratelimiter`); the ruleset's ceiling counts them by the datagram's message type, as an untracked packet is no new connection ([the ceilings](#declared-ports)) |
 | `chain translation`, `postrouting` at `srcnat`, a machine that translates | `oifname { <ways out> } ct timeout set "translated"`, before each `masquerade` | The idle timeout of a translated connection, [above](#hardening). After the tracker, not in `early`: a timeout object binds only to an entry the tracker has made and not yet confirmed, and a rule before it matches and sets nothing -- the oracle `only_a_translated_connection_is_forgotten_idle_in_hours` found it so. A `nat` chain sees each new connection once, forwarded or the machine's own |
@@ -623,8 +623,8 @@ A pod sending as another pod of the same member still passes; each pod's
 interface held to its pod's own address is roadmap M5.157. The restricted
 standard takes `NET_RAW` from every container, and WireGuard's allowed
 addresses refuse such a frame between members. kube-proxy and flannel
-write tables of their own beside `atomos`; `flush ruleset` at a restart of
-`nftables.service` takes them away, and both write them again within
+write tables of their own beside `atomos`; a `flush ruleset` takes them
+away, and both write them again within
 their own periods (kube-proxy's check, flannel's), as they do after any
 other loss of them. A claim's breaker saves and puts back atomos's table
 alone, never the whole ruleset: nft lists the tables kube-proxy writes
@@ -834,7 +834,7 @@ what a rule on that way writes alike -- holding on the packet's own way
 what a write put into it from there on (decision 0465: the set of the
 refused a port's guard writes on the loopback, which the wire's rule looks
 up). The
-module writes none of these; a template change that
+module writes none of these; a change of the value that
 did would stop the build until the proof models it. The scan service's browse is
 one: its sets hold an address and a port (`type ipv4_addr . inet_service`),
 and the output hook writes what the input hook looks up. It is written
@@ -842,7 +842,7 @@ only where the machine runs the service, which none does before roadmap
 M22.130 teaches the proof both (decision 0224).
 
 A refusal names the property, what breaks it, one packet that does, the
-rule that decided its fate -- its line in `/etc/nftables.conf`, its text
+rule that decided its fate -- its line in the ruleset as a person is shown it, its text
 and its comment -- and what the proof assumed of the sets and the limits on
 the way:
 
@@ -936,7 +936,7 @@ What was decided:
 
 | For | Decision | Why |
 | --- | --- | --- |
-| Security | NetworkManager requires `nftables.service` and starts after it | Before, a ruleset that failed to load left the router on every network, serving and routing with no firewall; now it is on none until somebody looks. §12: the firewall is always on |
+| Security | NetworkManager requires the firewall's unit (`atomos-firewall.service` since roadmap M21.57) and starts after it | Before, a ruleset that failed to load left the router on every network, serving and routing with no firewall; now it is on none until somebody looks. §12: the firewall is always on |
 | Security | `ip saddr 127.0.0.0/8 drop` after `iif lo accept` | CIS's anti-spoofing rule, which holds whatever a package sets `route_localnet` to |
 | Speed | Nothing to change, yet | 3.2 Gbit/s across a router took a tenth of its processors; the fast path is asked, Q-155 |
 | Security | Every client 8192 forwarded connections at once and 256 new a second; the connection table at least 131072, and 6 % of the memory at 384 bytes an entry, at most 4194304, where the machine carries others' connections | One client filling the table took every new connection from everyone; the kernel's own size is one client's worth on a small machine (Q-156, Q-196) |
@@ -973,14 +973,14 @@ one, and organised by what can go wrong quietly:
 
 | Group | Tests prove |
 | --- | --- |
-| Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads; NetworkManager requires the firewall and starts after it on a machine with a network, and nothing is written for it on one without |
+| Always | A configuration that never mentions a firewall gets one; `nftables` is installed and the owner's `atomos-firewall.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads; NetworkManager requires the firewall and starts after it on a machine with a network, and nothing is written for it on one without |
 | Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else before the tracker; no `icmp` but an echo on a network the machine serves, counted per client, and through a route that names no port; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; a route names its two networks' interfaces and nothing inside them |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address, and where IPv6 is on by the IPv6 address -- the receiver's by its /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; a route's rate is one named limit each way, which every rule of its entry shares; a network's rate is one named limit each way over every route from it, its tunnel's peers in it too, beside the route's own; a route with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have the same ceilings, in one table, but a network's that says its own, counted in its own sets by the interfaces it arrives on and left out of everyone's; the connection table is sized at boot |
 | Translation | A route to a network the internet is behind masquerades on that interface only, reaching in or not; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
 | Browse | Where the machine runs the scan service, its browse asked by its account in the output chain and its answers let in from port 5353 of the local networks in the input chain, after the tracker's own; nothing of port 5353 on a machine without a desktop; each set holding twice every address and port a process's browses can ask from until it is collected; and, through the desktop machine's ruleset between two network namespaces (`tests/fixtures/firewall/browse.sh`), over IPv4 from a private address and over IPv6 from a link-local one, a responder's unicast answer reaching the port the account asked from and a datagram from port 5353 to a port nothing asked from dropped -- and the answer dropped too where another account asked |
-| Refusals | A step missing any one of its template slots is refused by name, and so is one that does not say what brings the networks up, or how the connection table is sized; a directory where the ruleset goes is refused naming the file |
+| Refusals | A step that is no part of the module's, or a ruleset step without its declaration, is refused, said; so is one that does not say what brings the networks up, or how the connection table is sized; a directory where the declaration goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
@@ -1045,8 +1045,9 @@ its provider's router, as every one does: a sender on the provider's wire
 asking from an address of another network is answered by nobody.
 
 On a booted machine, the acceptance test of the office gateway example waits for
-`Finished nftables.service` — nftables saying the generated file is a ruleset it
-loads, which is the oracle that decides. The claims derived from the
+`Started atomos-firewall.service` — the owner ready once the kernel took the
+build's declaration and read it back as declared, the kernel the oracle that
+decides. The claims derived from the
 configuration:
 
 | Claim | Level | What it asks |
@@ -1069,7 +1070,7 @@ prober asks a pair it stands on both of.
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_closed/<network>/from/<other>`, and the same for `ntp` | L4 | The resolver and the clock on one network's address do not answer from another network, whatever the routes: a route forwards between networks, and the baseline drops a packet for one of this machine's addresses that arrives on another network's interface |
 | `ssh:reachable/<net>`, `ssh:unreachable/<net>` | L4 | SSH answers from the networks named, and from no other |
-| `firewall:before_the_network` | L2 | `systemctl show` says NetworkManager requires `nftables.service` and starts after it. Only on a machine with a network |
+| `firewall:before_the_network` | L2 | `systemctl show` says NetworkManager requires `atomos-firewall.service` and starts after it. Only on a machine with a network |
 | `firewall:rate/<pair>/<way>` | L2 | The entry's named limit that way, as `nft list limit` prints it: an entry's ceiling counts what it permits (Q-095), each way on its own (Q-124). Only the ways the rate holds |
 | `firewall:rate_counts/<pair>/<way>` | L2 | The entry's rules drop through that limit |
 | `firewall:network_rate/<network>/<way>` | L2 | The network's named limit that way, as `nft list limit` prints it: one for what every route from it carries (roadmap M5.64). Only the ways its rate holds |
@@ -1121,28 +1122,30 @@ divides it, a set's addresses in ascending order.
   field.
 - **A ruleset that does not load takes the network with it**, on purpose: the
   machine is then reachable on no network and says why on its console. A
-  restart of nftables would restart NetworkManager too; it is refused by
+  restart of the owner would restart NetworkManager too; it is refused by
   hand as a stop is (below).
 - **Nobody switches the firewall off while the machine runs**
   ([decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md#kept-on-while-the-machine-runs-2026-12-24),
   D-20261224-1421), not to look for a fault either: `systemctl stop
-  nftables` and `systemctl restart nftables` are refused, root's too --
-  systemd says the unit "may be requested by dependency only" and points
-  at `systemctl status nftables`, which lists the drop-in
+  atomos-firewall` and `systemctl restart atomos-firewall` are refused,
+  root's too -- systemd says the unit "may be requested by dependency only"
+  and points at `systemctl status atomos-firewall`, which lists the drop-in
   `10-atomos-kept-on.conf` among its files and as its `Docs:`; the
   drop-in's header says why and names the Manual's section "A protection
   stays on while the machine runs" -- and `systemctl rescue` leaves it
   loaded. A firewall is changed in the project, tested, then rolled out as
   a new version. The machine's shutdown, reboot and an update's restart
-  stop it as before. Root can still take it away beside systemd -- the
-  drop-in lifted, the unit masked (`systemctl mask --runtime` and
-  `systemctl daemon-reload`) and stopped, or `nft flush ruleset` -- which
-  is a departure from the plan: the claims
-  `firewall:kept_on/nftables.service`, which reads `CanStop=no`, and
-  `firewall:answers/...` fail when the state is next read, not at once,
-  and the machine's next start brings the plan back. Nothing on the
-  machine sees it as it is made until `atomos-firewall` owns the tables
-  (M21.19).
+  stop it as before. Root can still take its service away beside systemd
+  -- the drop-in lifted, the unit masked (`systemctl mask --runtime` and
+  `systemctl daemon-reload`) and stopped -- which is a departure from the
+  plan: the claims `firewall:kept_on/atomos-firewall.service`, which reads
+  `CanStop=no`, and `firewall:answers/...` fail when the state is next
+  read, not at once, and the machine's next start brings the plan back.
+  The table stays loaded through such a stop, owned by the socket systemd
+  keeps, and no other socket changes it: `nft flush ruleset` leaves it, the
+  kernel refusing another socket's change of an owned table (decision
+  0450); a change that does get in -- a table another socket adopted while
+  none owned it -- the owner says as drift as it finds it.
 - **A route is one direction.** `from: private, to: external` lets `private`
   start conversations; `external` starting one towards `private` is a second
   route.
@@ -1219,7 +1222,34 @@ divides it, a set's addresses in ascending order.
   It is never refused -- `RefuseManualStop=` would block a full
   administrator (D-20261224-1452) -- and the units are not changed before,
   as work on what M21.20 removes (roadmap M5.49).
-- **A copy under `files` to `/etc/nftables.conf` is refused.** The ruleset is the
+- **A changed ruleset remakes whole chains, and resets their counters.**
+  The owner's load is one transaction of nf_tables, so a packet meets
+  either the ruleset before or the one after, never a chain half made. Its
+  unit of change is the chain, not the rule: a chain whose rules differ in
+  any one is emptied and filled again, and where a set, a named object
+  (a limit, a counter, a timeout policy) or a chain itself is made again --
+  its declaration changed -- every chain's rules are, as a rule may refer
+  to it and the kernel takes nothing away under a rule. What a remade rule
+  held is reset with it: its own counters (the packets and bytes `nft list
+  ruleset` shows), its own rate limits' buckets -- the limit of the logged
+  drops at the end of `input` and `forward` (R25-6) among them, which so
+  logs its burst again at once.
+  What stays: the sets' elements, which rules and callers wrote, each
+  client's `ct count` and rate among them (a set is made again only where
+  its declaration changed); the named objects whose declaration is the
+  same; the chains whose rules are the same; the connection tracker's
+  entries. A ruleset changes only with a new version or the owner's start
+  after one, so a reset comes with an update, never between two. Replacing single rules
+  would take each rule's place and handle: the held rules compared with
+  the value's in order, the ones that differ deleted by their handles and
+  the new ones placed after a kept neighbour's handle (or after a rule
+  added in the same transaction, by its position's id); and for a set or
+  an object made again, only the rules that refer to it -- which the
+  owner would have to find in each rule's expressions -- taken out and put
+  back around it (decision 0450, as amended 2027-01-01; the coordinator's
+  ruling of 2026-12-24 that only the rules that differ are replaced stays
+  the aim).
+- **A copy under `files` to `/etc/atomos-firewall/declaration.json` is refused.** The ruleset is the
   firewall's file, and two writers for it would leave the machine with whichever
   ran last.
 - **A byte rate per hour is refused** rather than quietly turned into another

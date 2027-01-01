@@ -222,15 +222,58 @@ fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
         .iter()
         .chain([&super::UNPROFILED_SERVICES])
     {
+        assert!(ended_with_the_profiles(debt), "{debt:?}");
+    }
+}
+
+/// Whether `debt` is the one debt every unit without a profile shares,
+/// or the firewall's owner's: the one unit added without a profile from
+/// 2027-01-01 on (D-20270101-0213), which stands by its settled question
+/// Q-749 and is ended by the same row on the same day. No other unit
+/// passes by naming a question of its own.
+fn ended_with_the_profiles(debt: &super::Debt) -> bool {
+    if debt.unit == crate::schema::firewall::RULESET_UNIT {
+        debt.decision.starts_with("Q-749 ")
+            && (debt.row, debt.until) == (super::PROFILES_ROW, "2027-03-22")
+    } else {
         // A unit the owner admitted later cites his grant beside the same
         // debt.
-        assert_eq!(
-            super::Debt {
-                granted: None,
-                ..*debt
-            },
-            super::unprofiled(debt.unit)
-        );
+        super::Debt {
+            granted: None,
+            ..*debt
+        } == super::unprofiled(debt.unit)
+    }
+}
+
+/// Verifies: STD-SEC-77 (the confinement half). Requirement: the
+/// exception for a unit without a profile is the firewall's owner's
+/// alone, by name -- another unit's row that names a question of its
+/// own, or the owner's row under another question or day, is refused.
+/// Technique: partition -- the owner's own row, the same row moved to
+/// another unit, to another question, and to a later day. Oracle: the
+/// coordinator's ruling of 2027-01-01 on decision 1.
+#[test]
+fn only_the_firewall_s_owner_stands_without_a_profile_by_a_question_of_its_own() {
+    let owner = super::UNPROFILED
+        .iter()
+        .find(|debt| debt.unit == crate::schema::firewall::RULESET_UNIT)
+        .expect("the owner's row");
+    assert!(ended_with_the_profiles(owner));
+    for moved in [
+        super::Debt {
+            unit: "atomos-elsewhere.service",
+            ..*owner
+        },
+        super::Debt {
+            decision: "Q-750 (a question of another unit)",
+            ..*owner
+        },
+        super::Debt {
+            until: "2027-03-23",
+            ..*owner
+        },
+    ] {
+        assert!(!ended_with_the_profiles(&moved), "{moved:?}");
     }
 }
 

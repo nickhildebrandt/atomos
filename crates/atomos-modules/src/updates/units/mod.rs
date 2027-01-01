@@ -839,8 +839,8 @@ fn rejoin() -> Service {
 ///
 /// Ordered after `sysinit.target` and `basic.target`, as systemd's default
 /// dependencies order a service, but requiring neither: a check that fails
-/// before `sysinit.target` is reached -- `nftables.service`, which the
-/// target wants -- starts this unit by its `OnFailure=` while the target's
+/// before `sysinit.target` is reached -- `atomos-firewall.service`, which
+/// the target wants -- starts this unit by its `OnFailure=` while the target's
 /// start is still queued, and a requirement on the target would add the
 /// target's start, and with it every unit it wants, to that transaction
 /// again: the failed check started anew, failing and starting this unit
