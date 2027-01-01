@@ -181,10 +181,6 @@ pub(crate) fn workspace(root: &Path) {
             "// SPDX-License-Identifier: Apache-2.0\n\n//! The secrets.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n",
         ),
         (
-            "crates/atomos-cli/src/main.rs",
-            "// SPDX-License-Identifier: Apache-2.0\n\n//! The program.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
-        ),
-        (
             "crates/atomos-xtask/Cargo.toml",
             &member("atomos-xtask", "tools", "The tasks.", ""),
         ),
@@ -228,6 +224,7 @@ pub(crate) fn workspace(root: &Path) {
         std::fs::write(path, text).expect("written");
     }
     hardware(root);
+    program(root);
     emulator(root);
     wayland(root);
     test_kinds(root);
@@ -270,6 +267,37 @@ fn hardware(root: &Path) {
         (
             "crates/atomos-hardware/src/level.rs",
             crate::conformant_fixture::LEVEL.to_owned(),
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+}
+
+/// The program's sources, written into the repository at `root`: its
+/// `main.rs`, and the writers the rule of what is said names (C-SECRET-3)
+/// in `testing/handing.rs`, where the rule names them -- a tree that holds
+/// atomos-cli without them is red by that rule.
+fn program(root: &Path) {
+    for (path, text) in [
+        (
+            "crates/atomos-cli/src/main.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The program.\n\n#![forbid(unsafe_code)]\n\n\
+             mod testing;\n\nfn main() {\n    testing::handing::devices();\n    \
+             testing::handing::lent();\n}\n",
+        ),
+        (
+            "crates/atomos-cli/src/testing/mod.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The tests' hand-overs.\n\n\
+             pub(crate) mod handing;\n",
+        ),
+        (
+            "crates/atomos-cli/src/testing/handing.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The hand-over of the devices' keys to \
+             the machine under test.\n\n/// Writes each device's key for the machine under \
+             test.\npub(crate) fn devices() {}\n\n/// Writes a borrowed device's key for the \
+             machine under test.\npub(crate) fn lent() {}\n",
         ),
     ] {
         let path = root.join(path);
