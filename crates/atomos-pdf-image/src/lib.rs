@@ -197,9 +197,13 @@ impl ImageCodec for Decoder<'_> {
 /// how many times.
 pub const FUEL_PER_KIB_OF_SAMPLES: u64 = 32;
 
-/// The work units a decode may spend per row of one component: each pass
-/// over the samples spends at least one a row, however narrow the image.
-pub const FUEL_PER_ROW: u64 = 128;
+/// The samples a row's own work is reckoned as, beside its samples: its
+/// setup, priced as atomos-jbig2 measured a row's (`fuel::ROW`, 0.10 to
+/// 0.13 us). A row buys the work of its samples and of that share, so a
+/// tall image one sample wide buys some 17 samples' work a row -- a
+/// sixtieth of a unit a pass -- where it bought 128 units a row whatever
+/// its width, about 1.3 ms of work (archreview-r184 Q2-7).
+pub const ROW_SAMPLES: u64 = 16;
 
 /// The work units a decode may spend per byte of its coded data: what the
 /// data itself names -- packets, code-blocks, segments, symbols, fax rows
@@ -230,14 +234,15 @@ pub struct Work {
 }
 
 /// The fuel of a decode of `work`: [`FUEL_PER_KIB_OF_SAMPLES`] per 1,024
-/// samples, [`FUEL_PER_ROW`] a row and [`FUEL_PER_CODED_BYTE`] a coded
-/// byte, beyond [`FUEL_FLOOR`].
+/// samples, each row counted as [`ROW_SAMPLES`] more, and
+/// [`FUEL_PER_CODED_BYTE`] a coded byte, beyond [`FUEL_FLOOR`]: one rule
+/// for every codec, the work an image asks for.
 #[must_use]
 pub fn fuel(work: Work) -> u64 {
     work.samples
+        .saturating_add(work.rows.saturating_mul(ROW_SAMPLES))
         .div_ceil(1024)
         .saturating_mul(FUEL_PER_KIB_OF_SAMPLES)
-        .saturating_add(work.rows.saturating_mul(FUEL_PER_ROW))
         .saturating_add(work.coded_bytes.saturating_mul(FUEL_PER_CODED_BYTE))
         .saturating_add(FUEL_FLOOR)
 }

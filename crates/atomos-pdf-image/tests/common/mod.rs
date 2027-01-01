@@ -171,3 +171,24 @@ fn decode_stream(
 pub(crate) fn open(bytes: Vec<u8>) -> Document {
     Document::read(bytes, context()).expect("the file opens")
 }
+
+/// An image dictionary of `width` by `height`, `components` of
+/// `bits` bits each.
+pub(crate) fn picture(width: u32, height: u32, components: u8, bits: u8) -> ImageAttributes {
+    ImageAttributes {
+        width,
+        height,
+        bits_per_component: Some(bits),
+        components: Some(components),
+        ..ImageAttributes::default()
+    }
+}
+
+/// The segment of `number` and type `kind` on page 1 holding `data`,
+/// referring to none (ITU-T T.88 7.2).
+pub(crate) fn segment(number: u8, kind: u8, data: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![0, 0, 0, number, kind, 0, 1];
+    bytes.extend_from_slice(&u32::try_from(data.len()).unwrap_or(u32::MAX).to_be_bytes());
+    bytes.extend_from_slice(data);
+    bytes
+}

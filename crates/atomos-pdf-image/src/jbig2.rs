@@ -116,6 +116,7 @@ fn refused(error: Error) -> ImageRefusal {
         | Error::ReferredCount
         | Error::ForwardReference
         | Error::MissingEndMarker
+        | Error::UnknownLength
         | Error::MissingPatternDictionary
         | Error::CombinationOperator
         | Error::RegionSize

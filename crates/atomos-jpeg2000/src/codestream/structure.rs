@@ -289,7 +289,8 @@ fn build_sub_band(
 }
 
 /// Builds the precincts of a sub-band, each with its code-blocks and tag
-/// trees; one work unit per precinct, and one per 1,024 code-blocks.
+/// trees; one work unit per precinct, and one per 1,024 code-blocks, and
+/// each tree one per 1,024 of its nodes, one at least.
 fn build_precincts(
     resolution_tile: &ResolutionTile<'_>,
     sub_band: Rectangle,
@@ -311,8 +312,8 @@ fn build_precincts(
         let down = rows.end - rows.start;
         spend(budget, u64::from(across) * u64::from(down))?;
         let code_blocks = build_code_blocks(columns, rows, (width, height), sub_band, storage)?;
-        let code_inclusion_tree = TagTree::new(across, down, &mut storage.tag_tree_nodes)?;
-        let zero_bitplane_tree = TagTree::new(across, down, &mut storage.tag_tree_nodes)?;
+        let code_inclusion_tree = TagTree::new(across, down, &mut storage.tag_tree_nodes, budget)?;
+        let zero_bitplane_tree = TagTree::new(across, down, &mut storage.tag_tree_nodes, budget)?;
         storage.precincts.push(Precinct {
             code_blocks,
             code_inclusion_tree,
