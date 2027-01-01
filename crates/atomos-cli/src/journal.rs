@@ -204,8 +204,12 @@ mod tests {
             command(
                 &Journals::Verify(JournalVerifyArguments {
                     config: Some(config.to_owned()),
+                    unlocking: crate::command_line::arguments::Unlocking::default(),
                 }),
-                &crate::vault::Asking::new(true),
+                &crate::vault::Asking::new(
+                    true,
+                    &crate::command_line::arguments::Unlocking::default(),
+                ),
                 &Output::new(false),
             )
         };

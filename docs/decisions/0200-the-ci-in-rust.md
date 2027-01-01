@@ -97,7 +97,7 @@ command-line standard's.)
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-journal-export` | systemd's Journal Export Format, read once in both its forms, by which the hardware record names what drew a machine's frames from the session's entries journalctl exports (amendment of 2026-12-30, roadmap M7.114) | `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-secret`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
-| `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary, and where a finding's page is in the manual, at atomos's namespace (roadmap M14.8); its I/O is its purpose | `atomos-arguments`, `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-namespace`, `atomos-quantity-notation`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
+| `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary, and where a finding's page is in the manual, at atomos's namespace (roadmap M14.8), and the one disclosure of secret material, written to a terminal alone (amendment of 2026-12-30); its I/O is its purpose | `atomos-arguments`, `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-namespace`, `atomos-quantity-notation`, `atomos-secret`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table; the words of the one build of every program, declared once and read by the one reader of command lines (amendment of 2026-12-29, the command spelled by the standard); each program's settings declared beside it (amendment of 2026-12-30), the desktop's among them (amendment of 2027-01-01); the owner's closed list of the acts a program does by itself, which C-STATE-1 holds the grants of every change of persistent state to | `atomos-arguments`, `atomos-gettext`, `atomos-namespace`, `atomos-preferences-model`; `thiserror` |
 | `atomos-preferences-model` | every setting of an atomos program declared once with its deciding level, a person's values, both settings files' forms and the one resolution of a value and its source, with no input or output (amendment of 2026-12-30; roadmap M22.617) | `atomos-cbor`, `atomos-gettext`, `atomos-hexadecimal`; `thiserror` |
 | `atomos-cbor` | CBOR read and written once ([decision 0322](0322-cbor-read-and-written-once.md)), which both settings files are written in (amendment of 2026-12-30) | `thiserror` |
@@ -116,7 +116,7 @@ command-line standard's.)
 | `atomos-openssl` | the one binding to OpenSSL, rust-openssl adopted, beneath `atomos-cryptography` alone ([decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)) | `atomos-foreign`, `atomos-secret`; `bitflags`, `libc`, `thiserror` |
 | `atomos-tss2` | the one binding to tpm2-tss, the TPM Software Stack, beneath `atomos-cryptography` alone and behind its feature `tpm`, which the driver does not turn on ([decision 0074](0074-the-cryptography-crate.md), [decision 0422](0422-one-standard-for-binding-a-c-library.md)) | `atomos-foreign`, `atomos-secret`; `thiserror` |
 | `atomos-foreign` | what every binding of a C library shares, in safe Rust alone ([decision 0422](0422-one-standard-for-binding-a-c-library.md) section 5): a callback's body contained, a foreign call's failure, a text across the border; beneath `atomos-openssl` and `atomos-tss2` here | `thiserror` |
-| `atomos-secret` | the box every secret `atomos-cryptography` makes, takes or hands back is held in, wiped when dropped, in secret memory | `atomos-syscall-process`; `thiserror`, `zeroize` |
+| `atomos-secret` | the box every secret `atomos-cryptography` makes, takes or hands back is held in, wiped when dropped, in secret memory, and the one `atomos-output`'s disclosure holds the recovery key's words in (amendment of 2026-12-30, roadmap M3.296) | `atomos-syscall-process`; `thiserror`, `zeroize` |
 | `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
 | `atomos-manual-pictures` | the manual's pictures as `manual/pictures.yaml` lists them and `manual/pictures.lock` pins them, read by one definition, by which C-PICTURES-1 holds each source's bytes to its pin (amendment of 2026-12-30, block picturerule) | `atomos-cryptography`, `atomos-hexadecimal`, `atomos-yaml`; `serde`, `thiserror` |
 | `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-manual-pictures` reads the list of the manual's pictures | `atomos-quantity-notation`, `atomos-text-location`; `serde`, `thiserror` |
@@ -1573,6 +1573,19 @@ from its job's measured run (measurement 0569). The repository's rule of
 the one unit writer (C-HARDENING-2) excepts the file that writes them,
 `crates/atomos-ci/src/job_units.rs`: the CI's units are user units of its
 own machines, which no image carries and §12's baseline does not reach.
+
+## Amendment of 2026-12-30: the disclosure's box in the driver's closure (M3.296, block clisecrets3)
+
+The recovery key's words are shown once, on a terminal alone (CLI-044), as
+`atomos_output::Disclosure`: laid out as every summary is, but of marks
+that stand for its glyphs, each glyph and the frame written held in
+`atomos-secret`'s box, in secret memory and wiped when it goes. It belongs
+in `atomos-output`, beside the summary it is laid out as, whose layout is
+the crate's own; so `atomos-output` links `atomos-secret`, which the
+driver links already through `atomos-cryptography` (the amendment of
+2026-12-29 on its SHA-256): the closure grows by no crate. Nothing of the
+product comes with it: the box makes no secret memory until a secret is
+put in it, and the driver puts none.
 
 ## Amendment of 2026-12-31: the reference grown by desks, read by atomos's YAML reader (M15.144, block countownpart)
 

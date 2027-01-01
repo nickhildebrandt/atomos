@@ -51,7 +51,7 @@ use atomos_output::{Output, Summary};
 use atomos_quantity_notation::{Notation, Stored};
 use atomos_vault::administrator::PrivateKey;
 
-use crate::command_line::arguments::Medium;
+use crate::command_line::arguments::{Medium, Unlocking};
 use crate::install::finished;
 use crate::reading::{self, Place};
 
@@ -76,11 +76,12 @@ pub(crate) fn command(
             settings,
             cache,
             sector_size,
+            unlocking,
         } => write(
             destination,
             (config.as_deref(), images.as_deref()),
             (settings, cache.as_ref(), *sector_size),
-            yes,
+            (yes, unlocking),
             output,
         ),
     }
@@ -116,7 +117,7 @@ fn write(
     destination: &Path,
     (config, images): (Option<&Path>, Option<&Path>),
     (settings, cache, files): (&[String], Option<&PathBuf>, Option<sector::Size>),
-    yes: (bool, Option<&str>),
+    (yes, unlocking): ((bool, Option<&str>), &Unlocking),
     output: &Output,
 ) -> Result<(), Error> {
     let (project, machines, settings) = match delivered(config, output)? {
@@ -175,7 +176,7 @@ fn write(
     // One administrator's key signs every machine's version, its passphrase
     // asked once at most (CLI-030), and only where a machine takes updates;
     // without the key the stick installs, and carries no signed version.
-    let asking = crate::vault::Asking::new(yes.0);
+    let asking = crate::vault::Asking::new(yes.0, unlocking);
     let signed = signed_versions(
         &machines,
         images,
@@ -997,6 +998,7 @@ mod tests {
                 settings: settings(at),
                 cache: None,
                 sector_size: files,
+                unlocking: crate::command_line::arguments::Unlocking::default(),
             },
             (true, None),
             &Output::new(false),
@@ -1353,6 +1355,7 @@ mod tests {
                     settings: given,
                     cache: None,
                     sector_size: None,
+                    unlocking: crate::command_line::arguments::Unlocking::default(),
                 },
                 (true, None),
                 &Output::new(false),
@@ -1746,6 +1749,7 @@ mod tests {
                     settings: Vec::new(),
                     cache: None,
                     sector_size: None,
+                    unlocking: crate::command_line::arguments::Unlocking::default(),
                 },
                 (true, None),
                 &Output::new(false),
@@ -1785,6 +1789,7 @@ mod tests {
                 settings: Vec::new(),
                 cache: None,
                 sector_size: None,
+                unlocking: crate::command_line::arguments::Unlocking::default(),
             },
             (true, None),
             &Output::new(false),
@@ -1817,6 +1822,7 @@ mod tests {
                 settings: Vec::new(),
                 cache: None,
                 sector_size: None,
+                unlocking: crate::command_line::arguments::Unlocking::default(),
             },
             (true, None),
             &Output::new(false),
@@ -1962,6 +1968,7 @@ mod tests {
                 settings: settings(at),
                 cache: None,
                 sector_size: None,
+                unlocking: crate::command_line::arguments::Unlocking::default(),
             },
             (false, None),
             &Output::new(false),
@@ -1987,6 +1994,7 @@ mod tests {
                 settings: settings(at),
                 cache: None,
                 sector_size: None,
+                unlocking: crate::command_line::arguments::Unlocking::default(),
             },
             (true, Some("sdc")),
             &Output::new(false),
@@ -2472,6 +2480,7 @@ mod tests {
                 settings: settings(at),
                 cache: None,
                 sector_size: None,
+                unlocking: crate::command_line::arguments::Unlocking::default(),
             },
             (true, None),
             &output,

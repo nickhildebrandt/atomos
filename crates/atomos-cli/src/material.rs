@@ -1057,6 +1057,34 @@ pub(crate) fn replace_file(
     crate::writing::replaced(&[replacement]).with_context(writing)
 }
 
+/// One file of `contents` at `mode`, which holds a secret -- a device's
+/// private key -- in place of the one that is there: written from the
+/// caller's buffer, which is the secret's own, and never copied into
+/// another, nor the file before it read, as [`replace_file`] reads it to
+/// put back. Whole or not at all: written beside it, synced, renamed over
+/// it -- a link there is replaced, never followed -- and the directory
+/// synced ([`replace`]).
+///
+/// # Errors
+///
+/// If the directory or the file cannot be made, or the rename fails.
+pub(crate) fn replace_secret_file(
+    directory: &Path,
+    file: &str,
+    contents: &str,
+    mode: u32,
+) -> Result<(), Error> {
+    make(directory)?;
+    let path = directory.join(file);
+    replace(
+        &path,
+        Attributes::mode(mode),
+        Existing::Replaced,
+        |mut written| written.write_all(contents.as_bytes()),
+    )
+    .with_context(|| format!("putting {} in place", path.display()))
+}
+
 /// The directory, at 0700, made if it is not there.
 pub(crate) fn make(directory: &Path) -> Result<(), Error> {
     use std::os::unix::fs::DirBuilderExt as _;
@@ -2554,5 +2582,22 @@ pub(crate) mod tests {
             unopened.starts_with(&format!("opening {}: ", lock.display())),
             "{unopened}"
         );
+    }
+
+    /// A secret's file that cannot be put in place -- a directory holds its
+    /// name -- is refused naming the path, and the directory is left.
+    #[test]
+    fn a_secret_s_file_that_cannot_be_put_in_place_is_said() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let taken = temporary.path().join("taken");
+        std::fs::create_dir_all(taken.join("inside")).expect("a directory where the file goes");
+        let refused = super::replace_secret_file(temporary.path(), "taken", "secret", 0o600)
+            .expect_err("a directory holds the name");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with(&format!("putting {} in place: ", taken.display())),
+            "{said}"
+        );
+        assert!(taken.join("inside").is_dir(), "the directory is left");
     }
 }

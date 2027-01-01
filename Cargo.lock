@@ -4358,6 +4358,7 @@ dependencies = [
  "atomos-json",
  "atomos-namespace",
  "atomos-quantity-notation",
+ "atomos-secret",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
@@ -7075,10 +7076,15 @@ dependencies = [
 name = "atomos-tui"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
+ "atomos-event-loop",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-harness",
  "atomos-testkit",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 

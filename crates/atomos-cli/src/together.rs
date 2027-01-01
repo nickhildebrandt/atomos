@@ -38,6 +38,19 @@ pub(crate) fn at_once<T: Send>(
     output: &Output,
 ) -> Result<Vec<T>, Error> {
     let run = atomos_engine::actions::Run::new(machines.len(), budget());
+    // One machine is built on the command's thread: what its build asks of
+    // a person -- the administrator's passphrase -- is asked where a prompt
+    // may be, the one thread that takes the terminal's signals (atomos-tui's
+    // "The terminal put back"). Several machines' command asks it before
+    // they start ([`crate::program`], [`crate::testing`]).
+    if let [machine] = machines {
+        let seat = run.seat(0);
+        let made = making(*machine, &seat);
+        if made.is_ok() {
+            seat.ended();
+        }
+        return made.map(|made| vec![made]);
+    }
     let made: Vec<Result<T, Error>> = std::thread::scope(|threads| {
         let building: Vec<_> = (machines.iter().enumerate())
             .map(|(at, &machine)| {
@@ -183,6 +196,29 @@ mod tests {
         );
         let alone = super::at_once(&machines[..1], &|_, _| Err::<String, _>(stopped()), &output);
         assert!(super::stopped_for_another(&alone.expect_err("stopped")));
+    }
+
+    /// Verifies: REQ-BUILD-741, REQ-VAULT-370. Technique: partition. Oracle: specification.
+    ///
+    /// One machine is built on the command's thread, where a prompt may ask
+    /// what its build needs of a person; several each on a thread of their
+    /// own. What each made is answered alike.
+    #[test]
+    fn one_machine_is_built_on_the_command_s_thread_and_several_apart() {
+        let places: Vec<Place> = ["a", "b"]
+            .iter()
+            .map(|name| Place::File(std::path::PathBuf::from(name)))
+            .collect();
+        let machines: Vec<_> = places.iter().map(Assigned::unbound).collect();
+        let output = atomos_output::Output::new(false);
+        let command = std::thread::current().id();
+        let on = |_: Assigned<'_>, _: &atomos_engine::actions::Seat<'_>| {
+            Ok::<_, anyhow::Error>(std::thread::current().id() == command)
+        };
+        let alone = super::at_once(&machines[..1], &on, &output);
+        assert_eq!(alone.expect("made"), [true]);
+        let apart = super::at_once(&machines, &on, &output);
+        assert_eq!(apart.expect("made"), [false, false]);
     }
 
     /// Verifies: REQ-BUILD-741. Technique: fault-injection. Oracle: specification.

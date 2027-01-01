@@ -250,8 +250,10 @@ at its place, one word miscopied is corrected and said ("word 14 is
 probably 'alarm'; correct your paper too"), two are refused, and a code of
 another kind or project is refused saying what it is -- and nothing
 changes. atomos keeps it nowhere: not in the project, not in the vault, not
-on the disk -- unless `--recovery-key-file <path>` names a file for its
-words, which is written for its owner alone and never over another --
+on the disk -- unless `--recovery-key-output <path>` names a file for its
+words, which is written for its owner alone and never over another; with
+no file named they are shown on a terminal alone, never down a pipe
+(CLI-044) --
 first, and taken away again where the project's file or its vault cannot be
 written after it, both put back as they were: no file holds a key the
 project does not name.
@@ -349,7 +351,7 @@ that say the same. -->
 **Removing who vouched for it.** The administrator who vouched for the
 current key may hold its paper. `atomos admin remove` refuses to remove them
 unless `--rotate-recovery` is given, which replaces the key in the same
-command before the removal -- printed, or written to `--recovery-key-file`
+command before the removal -- shown, or written to `--recovery-key-output`
 -- so the old key is no recipient of the vault any more. Every other removal
 says, under *To rotate*, to replace the recovery key where the person ever
 saw its paper.

@@ -942,8 +942,7 @@ fn lacked(error: &atomos_oci::fetch::Error) -> bool {
     }
 }
 
-/// The person's library and tracer, and the hands that type `atomos
-/// init`'s answers, compiled into `payload`.
+/// The person's library and tracer, compiled into `payload`.
 fn compiled(payload: &Path) {
     for (source, arguments) in [
         (
@@ -951,7 +950,6 @@ fn compiled(payload: &Path) {
             &["-shared", "-fPIC", "-o", "preloaded.so"][..],
         ),
         ("traced.c", &["-o", "traced"][..]),
-        ("typist.c", &["-o", "typist"][..]),
     ] {
         let ran = Run::new("cc")
             .current_dir(payload)
@@ -996,8 +994,8 @@ fn preloaded(kind: &str) -> String {
 fn services() -> Vec<(&'static str, String)> {
     let build = |cache: &str, output: &str| {
         format!(
-            "{INSTALLED}/atomos build {HOME}/first-image --yes --cache {HOME}/{cache} \
-             --output {HOME}/{output}/first-image"
+            "{INSTALLED}/atomos build {HOME}/first-image --yes --passphrase-file - \
+             --cache {HOME}/{cache} --output {HOME}/{output}/first-image"
         )
     };
     vec![
@@ -1054,7 +1052,7 @@ fn services() -> Vec<(&'static str, String)> {
             "copied",
             format!(
                 "{PERSON}{}ExecStart={HOME}/copy/atomos build {HOME}/first-image --yes \
-                 --cache {HOME}/copied-cache --output {HOME}/copied-built/first-image\n",
+                 --passphrase-file - --cache {HOME}/copied-cache --output {HOME}/copied-built/first-image\n",
                 standard_input(&[PASSPHRASE])
             ),
         ),
@@ -1071,8 +1069,8 @@ fn services() -> Vec<(&'static str, String)> {
                 "{PERSON}{}ExecStart=/usr/bin/cp -r {HOME}/first-image {HOME}/variable\n\
                  ExecStart=/usr/bin/install -m 0644 {PAYLOAD}/variable.atomos.yaml \
                  {HOME}/variable/first-image.atomos.yaml\n\
-                 ExecStart={INSTALLED}/atomos build {HOME}/variable --yes --cache \
-                 {HOME}/variable-cache --output {HOME}/variable-built/first-image\n",
+                 ExecStart={INSTALLED}/atomos build {HOME}/variable --yes \
+                 --passphrase-file - --cache {HOME}/variable-cache --output {HOME}/variable-built/first-image\n",
                 standard_input(&[PASSPHRASE])
             ),
         ),
@@ -1110,8 +1108,8 @@ fn configured() -> Vec<(&'static str, String)> {
                 "{PERSON}{}ExecStart=/usr/bin/cp -r {HOME}/first-image {HOME}/configured\n\
                  ExecStart=/usr/bin/install -m 0644 {PAYLOAD}/crafted.atomos.yaml \
                  {HOME}/configured/first-image.atomos.yaml\n\
-                 ExecStart={INSTALLED}/atomos build {HOME}/configured --yes --cache \
-                 {HOME}/configured-cache --output {HOME}/configured-built/first-image\n",
+                 ExecStart={INSTALLED}/atomos build {HOME}/configured --yes \
+                 --passphrase-file - --cache {HOME}/configured-cache --output {HOME}/configured-built/first-image\n",
                 standard_input(&[PASSPHRASE])
             ),
         ),
@@ -1123,7 +1121,7 @@ fn configured() -> Vec<(&'static str, String)> {
             "watched",
             format!(
                 "{PERSON}{}ExecStart={HOME}/traced --watch {INSTALLED}/atomos build \
-                 {HOME}/first-image --yes --cache {HOME}/watch-cache --output \
+                 {HOME}/first-image --yes --passphrase-file - --cache {HOME}/watch-cache --output \
                  {HOME}/watch-built/first-image\n",
                 standard_input(&[PASSPHRASE])
             ),
@@ -1133,18 +1131,23 @@ fn configured() -> Vec<(&'static str, String)> {
 }
 
 /// The person's project made by `atomos init`, and the manual's machine put
-/// in it: what they answer typed in, the recovery key's words written to a
-/// file of their home, as onto paper, and typed back from it (the
-/// `typist`, as tests/common/recovery.rs types them here).
+/// in it, as a script makes it (CLI-026): every answer a flag, the
+/// passphrase of the new key on standard input (`--passphrase-file -`),
+/// the recovery key's words written to a file of their home and read back
+/// from it, as decision 0060's amendment lets a run under `--yes` do. A
+/// person's run -- each answer typed on a terminal, the words typed back
+/// from the paper -- is the tests' own on a pseudo-terminal
+/// (tests/common/mod.rs, `given`).
 fn init() -> String {
     format!(
-        "{PERSON}WorkingDirectory={HOME}/first-image\n\
-         ExecStart={HOME}/typist {HOME}/recovery-key 300 true \"{PASSPHRASE}\" \"{PASSPHRASE}\" -- \
-         {INSTALLED}/atomos init --mail you@example.org --people 1 \
-         --organisation \"Example Workshop\" --title \"My first atomos image\" \
+        "{PERSON}{}WorkingDirectory={HOME}/first-image\n\
+         ExecStart={INSTALLED}/atomos init --yes --mail you@example.org \
+         --people 1 --organisation \"Example Workshop\" --title \"My first atomos image\" \
+         --passphrase-file - --recovery-key-output {HOME}/recovery-key \
          --recovery-key-file {HOME}/recovery-key\n\
          ExecStart=/usr/bin/install -m 0644 {PAYLOAD}/first-image.atomos.yaml \
-         first-image.atomos.yaml\n"
+         first-image.atomos.yaml\n",
+        standard_input(&[PASSPHRASE])
     )
 }
 
@@ -1226,7 +1229,6 @@ fn setup() -> String {
         format!("/usr/bin/install {person} -m 0644 /dev/null {HOME}/crafted/ready"),
         format!("/usr/bin/install {person} -m 0644 -t {HOME} {PAYLOAD}/preloaded.so"),
         format!("/usr/bin/install {person} -m 0755 -t {HOME} {PAYLOAD}/traced"),
-        format!("/usr/bin/install {person} -m 0755 -t {HOME} {PAYLOAD}/typist"),
         format!("/usr/bin/install {person} -m 0755 -t {HOME}/copy {programs}"),
         format!("/usr/bin/install {person} -m 0644 /dev/null {HOME}/reports"),
     ]

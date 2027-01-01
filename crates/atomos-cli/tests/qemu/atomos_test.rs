@@ -668,7 +668,13 @@ fn an_image_a_build_made_is_tested_as_the_help_shows_its_vault_opened_from_the_p
     let built = common::atomos()
         .env("ATOMOS_ADMIN_KEY", administrator_key_file())
         .current_dir(&project)
-        .args(["--yes", "build", "kept.atomos.yaml"])
+        .args([
+            "--yes",
+            "build",
+            "kept.atomos.yaml",
+            "--passphrase-file",
+            "-",
+        ])
         .args(common::released::programs())
         .args(["--cache".as_ref(), cache.as_os_str()])
         .stdin(format!("{PASSPHRASE}\n"))

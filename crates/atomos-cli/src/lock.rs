@@ -681,6 +681,7 @@ fn raise(
         cache,
         cache_size,
         from_record,
+        unlocking,
     } = what;
     let project = crate::reading::found(config.as_deref())?;
     let root = crate::program::cache_root(cache.as_ref())?;
@@ -726,7 +727,10 @@ fn raise(
     let path = kept_beside(&project);
     let read = text_at(&path)?;
     let before = parsed(&path, Whose::Project, read.as_deref())?.unwrap_or_default();
-    let asking = crate::vault::Asking::new(yes);
+    let asking = crate::vault::Asking::new(yes, unlocking);
+    // Whether what the raise's builds open can be opened, said before its
+    // first step (REQ-VAULT-241).
+    asking.before_opening(&crate::derived::opening(&places, None)?)?;
     if places.len() > 1 {
         crate::derived::for_the_project(&places, &asking, output)?;
     }
@@ -1965,6 +1969,7 @@ mod tests {
             cache: Some(at.join(cache)),
             cache_size: None,
             from_record: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         }
     }
 
