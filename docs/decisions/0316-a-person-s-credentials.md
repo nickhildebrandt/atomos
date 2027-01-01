@@ -18,7 +18,8 @@ section "Rows" lists · decisions [0230](0230-the-database-standards.md), [0216]
 when this record was written) · [Q-087](../QUESTIONS.md#settled), Q-349, Q-384, Q-392, Q-489,
 Q-575, Q-577 · **Amended by:** D-20261229-1822 and D-20261229-1816 (the owner, 2026-12-29: no browser
 extension and no web app for the password manager, before or after 1.0, and other devices reached by
-atomos running on them; the amendment of 2026-12-29 below)
+atomos running on them; the amendment of 2026-12-29 below); D-20261225-0833, -0837 and -0844-2 (the
+owner, 2026-12-25: synchronised through the control plane alone; point 6, amended 2026-12-31)
 
 ## Context
 
@@ -141,7 +142,21 @@ escrowed to the project (M10.16).
    device delaying a re-root at most once; no collection key ever wrapped to a replaced root; every live
    record sealed again after a re-root or a loss; and **starting over** (a new empty root after 30 days
    announced, opening nothing old) for a person with neither code nor device. When two parties both
-   hold a device and the password, the paper code is the only tiebreak.
+   hold a device and the password, the paper code is the only tiebreak. **Amended 2026-12-31** (the
+   owner, voice, 2026-12-25: D-20261225-0833, -0837 and -0844-2; block credentialsync): passwords are
+   never synchronised from device to device -- no direct exchange between devices and no post box --;
+   the synchronising goes through the control plane and Identity alone, a service chosen in addition,
+   and a device changes items offline, merged through the server later. The chain is a crate of its own,
+   `atomos-collection`, generic over what its records hold and without input or output: the person's
+   credentials its first user, the settings' synchronisation its second, and no code of either in it. A
+   collection's chain is a log of atomos-ledger (0307): each batch one entry of it, the order, a
+   rollback and a fork the ledger's checkpoints and proofs, the checkpoint signed by the device that
+   appends, a pruning statement carried out by the ledger's pruning; the chain keeps no hash chain of
+   its own. Review H3's "headers kept for good, payloads pruned" is held by the ledger's tree and the
+   checkpoints the devices pin: a pruning takes whole batches away, headers with them, through the
+   ledger's pruning (`Log::prune`, as brief item 10 names it), and what stood below its minimum stays
+   proven by the tree's hashes every later checkpoint signs and by the checkpoints each device holds,
+   not by headers kept.
 7. **One recovery engine** (`atomos-recovery`) makes, words, shows, confirms, prints, enters, verifies,
    replaces and records every recovery code atomos has: the project's recovery key, a person's recovery
    code, the release root. One format: a header naming kind, version and language, 24 words of 11 bits

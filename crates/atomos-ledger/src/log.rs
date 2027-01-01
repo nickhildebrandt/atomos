@@ -498,11 +498,39 @@ impl<S: Store, G: Signer> Log<S, G> {
     /// directories and the groups below it; a tile's 255 widths), and a
     /// removal for each needless partial form found -- whatever the log's
     /// size.
-    pub fn open(store: S, mut signer: G, origin: &str) -> Result<Self, Error> {
+    pub fn open(store: S, signer: G, origin: &str) -> Result<Self, Error> {
+        Self::among(store, signer, origin, &[])
+    }
+
+    /// The log `origin` in `store`, written by several writers in turn --
+    /// `signer` one of them, the keys of the others `others` -- each
+    /// appending under its own key: its head read and held to the keys of
+    /// them all, or, where the store holds none, begun by `signer`, as
+    /// [`Log::open`] begins one. What a log of a person's devices is, each
+    /// device appending what it wrote and signing the checkpoint over it
+    /// (`atomos-collection`). The writers take the store one at a time, as
+    /// [`Log::open`]'s writer holds its directory: an append writes its
+    /// tiles before it swaps the head, and the swap alone refuses the
+    /// second of two appends at once only after it wrote tiles over the
+    /// first's, so a store several writers share holds a lock or a lease of
+    /// its own for each append.
+    ///
+    /// # Errors
+    ///
+    /// As [`Log::open`]'s, the head held to the keys of every writer.
+    pub fn among(
+        store: S,
+        mut signer: G,
+        origin: &str,
+        others: &[Verifier],
+    ) -> Result<Self, Error> {
         named(origin)?;
         let verifier = Verifier::of(&signer).map_err(Error::Key)?;
         if let Some(bytes) = store.head()? {
-            return Self::kept(store, (signer, verifier), origin, bytes);
+            let trusted: Vec<Verifier> = std::iter::once(verifier)
+                .chain(others.iter().cloned())
+                .collect();
+            return Self::kept(store, signer, &trusted, origin, bytes);
         }
         let head = Checkpoint {
             origin: origin.to_owned(),
@@ -538,19 +566,20 @@ impl<S: Store, G: Signer> Log<S, G> {
         let bytes = store.head()?.ok_or_else(|| Error::Absent {
             key: HEAD.to_owned(),
         })?;
-        Self::kept(store, (signer, verifier), origin, bytes)
+        Self::kept(store, signer, &[verifier], origin, bytes)
     }
 
     /// The log `origin` in `store` whose head is `bytes`, held to
-    /// `verifier`, the key of `signer`, who writes on: what a cut left
-    /// taken away first.
+    /// `trusted`, the keys of `signer`, who writes on, and of the writers
+    /// beside it: what a cut left taken away first.
     fn kept(
         store: S,
-        (signer, verifier): (G, Verifier),
+        signer: G,
+        trusted: &[Verifier],
         origin: &str,
         bytes: Vec<u8>,
     ) -> Result<Self, Error> {
-        let reader = Reader::held(store, origin, &[verifier], bytes)?;
+        let reader = Reader::held(store, origin, trusted, bytes)?;
         let mut log = Self {
             untidied: left(&reader)?,
             reader,
