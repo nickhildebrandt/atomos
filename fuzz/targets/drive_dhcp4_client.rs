@@ -38,7 +38,10 @@
 //! | 12, 13 | the link sends, sends no more | |
 //!
 //! What the client sends is its card's, a request, and reads back as itself;
-//! on a foreign network it names no host. Nothing asks to be woken before
+//! on a foreign network it names no host. On a link that is no way out,
+//! every route a lease keeps lies inside one of the private ranges
+//! (`atomos_ip_address::private_blocks`), so that no union of them holds an
+//! address the internet reaches (Q-330; finding acts-r5-1). Nothing asks to be woken before
 //! now; what the detector and link-local addressing send is the card's, and
 //! link-local addressing claims only addresses of 169.254/16 that RFC 3927
 //! hands out.
@@ -117,6 +120,9 @@ impl Randomness for Cycled {
 struct Machines {
     now: Duration,
     foreign: bool,
+    /// Whether the link is no way out, and the private ranges a lease's
+    /// routes are held to there.
+    aside: Option<Vec<atomos_ip_address::Prefix>>,
     client: Client,
     client_wake: Option<Duration>,
     transaction: u32,
@@ -166,6 +172,25 @@ impl Machines {
                 Output::Bound(lease) | Output::Renewed(lease) => {
                     assert!(lease.prefix_length <= 32);
                     assert!(lease.acquired <= self.now);
+                    if let Some(private) = &self.aside {
+                        for route in &lease.routes {
+                            let kept = atomos_ip_address::Prefix::new(
+                                route.destination.into(),
+                                route.length,
+                            )
+                            .expect("a lease's route is a prefix");
+                            assert!(
+                                private.iter().any(|block| block.covers(kept)),
+                                "{kept} kept on a link that is no way out, outside the private ranges"
+                            );
+                            for edge in [kept.address(), kept.last()] {
+                                assert!(
+                                    !atomos_ip_address::globally_reachable(edge),
+                                    "{kept} reaches {edge}, an address of the internet's"
+                                );
+                            }
+                        }
+                    }
                 }
                 Output::Probe { .. } | Output::Lost { .. } | Output::Unanswered => {}
                 Output::Ignored(why) => assert!(!why.is_empty()),
@@ -267,9 +292,12 @@ fn exercise(data: &[u8]) {
         remembered: None,
         ..configuration.clone()
     };
+    let aside = (flags & 64 == 0)
+        .then(|| atomos_ip_address::private_blocks(atomos_ip_address::Family::Ipv4));
     let mut machines = Machines {
         now: Duration::ZERO,
         foreign,
+        aside,
         client: Client::new(configuration),
         client_wake: None,
         transaction: 0,
