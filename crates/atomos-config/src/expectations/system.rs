@@ -8,6 +8,8 @@
 //! behaves that way. The second is the one that matters — reading back a file
 //! the builder just wrote proves only that the builder can write files (§7).
 
+use std::fmt::Write as _;
+
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
@@ -555,7 +557,7 @@ fn keymap_compiled_once(origin: Origin) -> Expectation {
 fn locale(config: &Config) -> Vec<Expectation> {
     let value = config.locale.value.as_str().to_owned();
     let origin = Origin::placed("locale", &config.locale);
-    vec![
+    let mut out = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
             id: "system:locale/file".to_owned(),
@@ -611,13 +613,106 @@ fn locale(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: "system:locale/single".to_owned(),
             level: Level::One,
-            origin,
+            origin: origin.clone(),
             check: Check::SymlinkTargetEndsWith {
                 path: "/etc/default/locale".to_owned(),
                 suffix: "locale.conf".to_owned(),
             },
         },
-    ]
+    ];
+    out.extend(command_line(config.locale.value.as_str(), &origin));
+    out
+}
+
+/// What a command-line session speaks on a machine whose locale is
+/// `locale` (decision 0413 point 6; D-20261227-1936-3, D-20261229-2100-4):
+/// English, its messages and its formats, in UTF-8 -- `LANG` the command
+/// line's locale and no other variable that chooses one -- asked of
+/// `run0`'s session, which the service manager starts from its own
+/// environment, the machine's locale in it, as root asks for it. sshd's
+/// sessions take the same line of the same file, which a login from
+/// outside asks (the tests' scenario of a German machine).
+///
+/// Every machine claims the environment; one whose language is not English
+/// claims besides what that environment makes of a foreign program: an
+/// error the C library and coreutils say in English, a number and a day's
+/// and a month's names as English writes them -- each true only through
+/// the environment there, where the machine's language has its own words.
+/// Each breaker puts the machine's locale back into the session through the
+/// one file that takes it away ([`command_line_broken`]): into
+/// `LC_MESSAGES`, or into `LC_TIME` and `LC_NUMERIC`.
+fn command_line(locale: &str, origin: &Origin) -> Vec<Expectation> {
+    let session = |command: &str| argv(&["run0", "sh", "-c", command]);
+    let variables = std::iter::once("LANG")
+        .chain(atomos_gettext::BESIDE_LANG)
+        .collect::<Vec<_>>()
+        .join("|");
+    let mut out = vec![Expectation {
+        breaker: command_line_broken(&["LC_MESSAGES"], locale),
+        id: "system:locale/command_line/environment".to_owned(),
+        level: Level::Three,
+        origin: origin.clone(),
+        // Every variable that chooses a locale, sorted, on one line between
+        // brackets: the line whole is the answer, `LANG` alone.
+        check: Check::CommandOutputContains {
+            argv: session(&format!(
+                "printf '[%s]\\n' \"$(env | grep -E '^({variables})=' | sort | paste -sd ' ')\""
+            )),
+            needle: format!("[LANG={}]", atomos_gettext::COMMAND_LINE),
+        },
+    }];
+    if !matches!(atomos_gettext::language(locale), "C" | "POSIX" | "en") {
+        out.extend([
+            Expectation {
+                breaker: command_line_broken(&["LC_MESSAGES"], locale),
+                id: "system:locale/command_line/messages".to_owned(),
+                level: Level::Three,
+                origin: origin.clone(),
+                // coreutils' sentence and the C library's error after it.
+                check: Check::CommandOutputContains {
+                    argv: session("ls /nonexistent 2>&1"),
+                    needle: "cannot access '/nonexistent': No such file or directory".to_owned(),
+                },
+            },
+            Expectation {
+                breaker: command_line_broken(&["LC_TIME", "LC_NUMERIC"], locale),
+                id: "system:locale/command_line/formats".to_owned(),
+                level: Level::Three,
+                origin: origin.clone(),
+                // A decimal point, which a decimal comma refuses, and the
+                // first day of the epoch's names.
+                check: Check::CommandOutputContains {
+                    argv: session("/usr/bin/printf '%.1f ' 3.5 && date -u -d @0 '+%A %B'"),
+                    needle: "3.5 Thursday January".to_owned(),
+                },
+            },
+        ]);
+    }
+    out
+}
+
+/// Where [`COMMAND_LINE_LOCALE`] is kept while a breaker has written into
+/// it: in memory, gone at the next boot.
+///
+/// [`COMMAND_LINE_LOCALE`]: crate::schema::COMMAND_LINE_LOCALE
+const COMMAND_LINE_ASIDE: &str = "/run/atomos-command-line-locale-aside";
+
+/// A breaker of the command line's locale: the machine's `locale` set in
+/// `variables` after the file has taken them away, as a module after it
+/// would, and the file put back as it was. The claims' of `run0`'s
+/// session, and the tests' of an SSH login's, which reads the same file.
+#[must_use]
+pub fn command_line_broken(variables: &[&str], locale: &str) -> Breaker {
+    let file = crate::schema::COMMAND_LINE_LOCALE;
+    let lines = variables.iter().fold(String::new(), |mut lines, variable| {
+        let _ = write!(lines, "{variable} OVERRIDE={locale}\\n");
+        lines
+    });
+    Breaker::Commands {
+        breaks: format!("cp -p {file} {COMMAND_LINE_ASIDE} && printf '{lines}' >> {file}"),
+        mends: format!("mv {COMMAND_LINE_ASIDE} {file}"),
+        outcome: Outcome::Otherwise,
+    }
 }
 
 /// A locale as `locale -a` spells it: the codeset in lower case and without

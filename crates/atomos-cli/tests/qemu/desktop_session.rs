@@ -1757,11 +1757,17 @@ fn a_german_desktop_session_s_toolkit_speaks_german() {
     // Clocks, whose lays libgweather's, among them: a desktop that chooses
     // none claims neither (roadmap M22.298). Booted once more, each
     // catalogue is moved aside: its claim fails, and holds again once it is
-    // back.
+    // back. And the shell the Console starts there speaks English, its
+    // messages and its formats, while an app's unit speaks German (decision
+    // 0413 point 6, roadmap M3.402): the machine's claims of run0's session
+    // are among every claim it makes, each broken once more.
     let at = workspace();
     let key = a_desktop_built_in(&at, "de_DE.UTF-8");
     let DesktopMachine {
-        mut machine, told, ..
+        mut machine,
+        told,
+        port,
+        ..
     } = a_desktop_started(&at, &at, &key, acceptance::desktop::PROCESSORS).session();
     let said = told.said().plain();
     for domain in [
@@ -1779,8 +1785,16 @@ fn a_german_desktop_session_s_toolkit_speaks_german() {
             .unwrap_or_else(|| panic!("{claim}was not held:\n{}", tail(&said)));
         println!("{line}");
     }
+    for claim in [
+        "system:locale/command_line/environment",
+        "system:locale/command_line/messages",
+        "system:locale/command_line/formats",
+    ] {
+        assert!(claim_held(&said, claim), "{claim} failed");
+    }
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said, &machine);
+    acceptance::command_line::the_console_s_shell_speaks_english(&machine, port, &key);
     powered_off_and_judged(&mut machine);
     broken_again(
         &its_raw_disk(&at),
