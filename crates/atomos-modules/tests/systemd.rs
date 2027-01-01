@@ -1738,7 +1738,7 @@ fn keygen_changed() -> Changed<'static> {
     Changed {
         unit: "sshd-keygen.service",
         name: "20-atomos-test",
-        slice: Some(Layer::Agent),
+        layer: Some(Layer::Agent),
         because: &["Made otherwise.", "", "And handed over."],
         description: Some("Make it, 100% sure"),
         requires: &["atomos-keyring.service"],
@@ -1848,7 +1848,7 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
 #[test]
 fn a_change_of_one_part_writes_that_part_alone() {
     let written = changed(&Changed {
-        slice: None,
+        layer: None,
         description: None,
         requires: &[],
         after: &[],
@@ -1876,7 +1876,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
     assert!(!written.contains("ExecStart"), "{written}");
     // And one of the description alone has no service part at all.
     let written = changed(&Changed {
-        slice: None,
+        layer: None,
         requires: &[],
         after: &[],
         bound_to: &[],
@@ -1896,7 +1896,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
     assert!(!written.contains("[Service]"), "{written}");
     // And one that only requires has a unit part that says so.
     let written = changed(&Changed {
-        slice: None,
+        layer: None,
         description: None,
         after: &[],
         bound_to: &[],
@@ -1924,7 +1924,7 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
     // Kea speaks to Unbound's control socket, which Unbound gives its group:
     // the group is the whole of the change, and a service part says it.
     let written = changed(&Changed {
-        slice: None,
+        layer: None,
         description: None,
         requires: &[],
         after: &[],
@@ -1959,7 +1959,7 @@ fn a_change_of_its_stop_alone_replaces_the_package_s_stop_with_its_commands_in_o
     // journal's flush unit is changed so: journald synchronised before it
     // leaves the pool (REQ-OBSERVE-391).
     let written = changed(&Changed {
-        slice: None,
+        layer: None,
         description: None,
         requires: &[],
         after: &[],

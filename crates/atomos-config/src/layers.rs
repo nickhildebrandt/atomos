@@ -87,6 +87,50 @@ impl Layer {
         }
     }
 
+    /// What places a unit in the layer, each a directive of systemd's and its
+    /// value, in the order a unit says them: `Slice=` its layer's slice
+    /// ([`Self::slice`]) and, in the workload, a share of the workload's
+    /// processors of the unit's own ([`WORKLOAD_UNIT_CPU`], `CPUWeight=`). A
+    /// weight on any unit of a slice has systemd enable the processor's
+    /// controller in the slice's `cgroup.subtree_control`, so that every unit
+    /// there is weighed in a group of its own from its executor's first
+    /// instruction (`clone3` into its group): one unit's hundred processes no
+    /// longer outweigh another unit's one, and a unit's start is not queued
+    /// behind a storm's tasks. Without it the console's lock was held by a
+    /// workload unit's executor, runnable and not run among a fork bomb's tasks
+    /// in the slice's one group (measurement 0484); with it no workload task
+    /// was seen in a terminal's code beside the bomb (measurement 0500), and a
+    /// holder forced there was run at once (measurement 0590; the coordinator's
+    /// ruling of 2026-12-29 on M4.271 (A)). The base's units say no weight of
+    /// their own: the base shares its slices as systemd's default does, which
+    /// no measurement asked to change. The one statement of a unit's place: the
+    /// unit module writes it into every unit it places, and the claims of the
+    /// layers and of the exhaustion attacks give it to every unit they start in
+    /// the workload.
+    #[must_use]
+    pub fn placement(self) -> Vec<(&'static str, String)> {
+        let mut placed = vec![("Slice", self.slice().to_owned())];
+        if self == Self::Workload {
+            placed.push(("CPUWeight", WORKLOAD_UNIT_CPU.to_string()));
+        }
+        placed
+    }
+
+    /// `systemd-run`'s words that start a unit placed in the layer as the
+    /// unit module places every unit it writes there ([`Self::placement`]):
+    /// each directive a `--property=`, in its order, separated by a space --
+    /// so that a claim's, a harness's or a measurement's unit started in the
+    /// workload stands there as an operator's service does, weighed in a
+    /// group of its own.
+    #[must_use]
+    pub fn properties(self) -> String {
+        self.placement()
+            .iter()
+            .map(|(directive, value)| format!("--property={directive}={value}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
     /// The word the layer is written with.
     #[must_use]
     pub fn word(self) -> &'static str {
@@ -121,6 +165,13 @@ pub const BASE_CPU: u16 = 1000;
 /// The workload's share of the processors when they are busy: systemd's
 /// default, said.
 pub const WORKLOAD_CPU: u16 = 100;
+
+/// Each workload unit's share of the workload's processors when they are
+/// busy, against the workload's other units ([`Layer::placement`]):
+/// systemd's default, equal for every unit -- nothing measured asked for
+/// unequal shares (measurement 0500) -- said on each unit, which makes the
+/// processor's controller weigh it in a group of its own.
+pub const WORKLOAD_UNIT_CPU: u16 = 100;
 
 /// The service manager's share of the processors when they are busy: the
 /// base's. Every unit's start goes through PID 1, the base's own among
@@ -332,6 +383,44 @@ mod tests {
         assert_eq!(
             words,
             ["clock", "storage", "network", "trust", "agent", "workload"]
+        );
+    }
+
+    /// Requirement: decision 0152 §2 as amended 2026-12-31 -- a unit is
+    /// placed by its layer's slice, and in the workload with a share of the
+    /// processors of its own, systemd's default; a base unit says no weight.
+    /// Technique: exhaustive over [`Layer::ALL`]. Oracle: the paragraph,
+    /// and systemd.resource-control(5)'s `CPUWeight=` default of 100.
+    #[test]
+    fn a_unit_is_placed_by_its_layer_s_slice_and_in_the_workload_by_a_share_of_its_own() {
+        for layer in Layer::ALL {
+            let placed = layer.placement();
+            let slice = ("Slice", layer.slice().to_owned());
+            if layer.is_base() {
+                assert_eq!(placed, [slice], "{layer:?}");
+            } else {
+                assert_eq!(
+                    placed,
+                    [slice, ("CPUWeight", "100".to_owned())],
+                    "{layer:?}"
+                );
+            }
+        }
+    }
+
+    /// Requirement: decision 0152 §2 as amended 2026-12-31 -- a unit
+    /// `systemd-run` starts in a layer is placed as the unit module places
+    /// one it writes. Technique: partition -- the workload, a layer of the
+    /// base. Oracle: systemd-run(1), each `--property=` one directive.
+    #[test]
+    fn a_unit_started_is_placed_by_the_same_properties_as_one_written() {
+        assert_eq!(
+            Layer::Workload.properties(),
+            "--property=Slice=workload.slice --property=CPUWeight=100"
+        );
+        assert_eq!(
+            Layer::Network.properties(),
+            "--property=Slice=base-network.slice"
         );
     }
 

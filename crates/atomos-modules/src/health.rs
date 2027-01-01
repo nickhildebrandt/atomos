@@ -283,7 +283,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
         build.image,
         &Changed {
             unit: UNIT,
-            slice: None,
+            layer: None,
             name: "20-atomos-no-reload",
             because: &[
                 "What smartd watches is the image's and never changes while it runs, and",

@@ -384,7 +384,7 @@ fn synchronised_before_it_leaves(build: &mut Build<'_>) -> Result<(), Error> {
         &systemd::Changed {
             unit: FLUSH,
             name: SYNCHRONISED,
-            slice: None,
+            layer: None,
             because: &[
                 "journald synchronised before it leaves the pool (REQ-OBSERVE-391): it serves",
                 "a request before the records waiting on its sockets, so that, asked to leave",
@@ -519,7 +519,7 @@ fn wanted_by_its_mount(build: &mut Build<'_>) -> Result<(), Error> {
         &systemd::Changed {
             unit: &unit,
             name: BROUGHT_BACK,
-            slice: None,
+            layer: None,
             because: &[
                 "journald back on the pool as soon as its place is (ESC-57): a stop of anything",
                 "the journal's mount requires takes systemd's flush with it, whose stop has",

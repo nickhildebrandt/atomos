@@ -9,6 +9,7 @@
 
 use std::path::Path;
 
+use atomos_config::layers::Layer;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
@@ -60,11 +61,10 @@ const ASKED_AGAIN: &str = "/run/atomos-asked";
 /// second by bash's own words, which start no program and, while the claim
 /// runs, fork no subshell either: its name and the
 /// first three frames of its kernel stack; and where PID 1 or journald waits
-/// for a terminal's lock (`tty_lock`), every task whose kernel stack is in a
-/// terminal's, the serial driver's or the console's code, with its group,
-/// state, times on and waiting for a processor (`schedstat`) and the system
-/// call it is in, read up to three times, each four seconds after the last
-/// ended (measurement 0484). Said as `MEASURED asked <id>
+/// in a terminal's open ([`TERMINAL_READINGS`]), every task whose kernel
+/// stack is in a terminal's, the serial driver's or the console's code,
+/// read up to three times, each four seconds after the last ended
+/// (measurement 0484). Said as `MEASURED asked <id>
 /// round <n> spinning <0|1> [breaks <exit>] <step> exit <the claim's, or
 /// none> took <seconds> wall <ms> left <processes> beside <processes
 /// earlier asks left, as it began> [mends <exit>]` -- `wall` the time the
@@ -100,15 +100,13 @@ read -r -a timed < "$dir/timed"
 . "${dir%/*}/memory"
 bounds() { echo "pid_max $(cat /proc/sys/kernel/pid_max) default_tasks $(systemctl show -P DefaultTasksMax) workload_pids_max $(cat $work/pids.max 2>/dev/null) workload_refused $(awk '$1 == "max" { print $2 }' $work/pids.events 2>/dev/null) loaded $(systemctl show -P UnitsLoadTimestampMonotonic)"; }
 journal=$(systemctl show -P MainPID systemd-journald.service)
-serial() { local line; while read -r line; do case $line in 0:*) echo "${line#0: }"; return ;; esac; done < /proc/tty/driver/serial; }
-at_the_terminal() { local pid stack; for pid in 1 "$journal"; do stack=; IFS= read -r -d '' stack < "/proc/$pid/stack"; case $stack in *tty_lock*) return 0 ;; esac; done; return 1; }
-terminal() { local task stack comm state group key value times call; printf 'at %ss, the serial line: ' "$SECONDS"; serial; for task in /proc/[0-9]*/task/[0-9]*; do stack=; IFS= read -r -d '' stack < "$task/stack"; case $stack in *tty*|*uart*|*serial8250*|*console*) ;; *) continue ;; esac; comm=; read -r comm < "$task/comm"; group=; read -r group < "$task/cgroup"; state=; while read -r key value; do [ "$key" = State: ] && { state=$value; break; }; done < "$task/status"; times=; read -r times < "$task/schedstat"; call=; read -r call < "$task/syscall"; stack=${stack//"[<0>] "/}; echo "${task#/proc/} $comm [$state] ${group#0::} schedstat $times syscall ${call:-none}: ${stack//$'\n'/ }"; done; } 2>/dev/null
+. "${dir%/*}/terminal"
 sampled() { local pause pid comm frames line n scans=0 next=0; exec {pause}<> "$dir/pause"; while [ -e "$dir/sampling" ]; do while read -r pid; do comm=; frames=; read -r comm < "/proc/$pid/comm"; n=0; while [ "$n" -lt 3 ] && read -r line; do frames+="${line#*] } "; n=$((n + 1)); done < "/proc/$pid/stack"; echo "$comm: ${frames:-on a processor}"; done < "$group/cgroup.procs"; if [ "$scans" -lt 3 ] && [ "$SECONDS" -ge "$next" ] && at_the_terminal; then terminal >> "$dir/$1.terminal"; scans=$((scans + 1)); next=$((SECONDS + 4)); fi; read -t 1 -u "$pause"; done 2>/dev/null; }
 clocked() { local uptime; read -r uptime _ < /proc/uptime; wall_ms=$(( 10#${uptime/./} * 10 )); }
 asked() { local began=$SECONDS sampler ended left beside wall; beside=$(cat /sys/fs/cgroup$slice/atomos-asked-*.service/cgroup.procs 2>/dev/null | wc -l); : > "$dir/sampling"; rm -f "$dir/$1.terminal"; echo "before $(serial)" > "$dir/$1.serial"; sampled "$1" > "$dir/$1.waits" & sampler=$!; memory_began "$1"; clocked; wall=$wall_ms; systemd-run --quiet --wait --pipe --collect --slice=atomos-test.slice --unit="$unit" --setenv="$hosted" -p KillMode=process bash -c '"$@"; echo "atomos-asked exit $?"' asked "${timed[@]}" bash "$dir/claim" > "$dir/$1.said" 2>&1; clocked; memory_ended "$1"; rm -f "$dir/sampling"; wait "$sampler"; echo "after $(serial)" >> "$dir/$1.serial"; ended=$(sed -n 's/^atomos-asked exit //p' "$dir/$1.said" | tail -n 1); left=$(cat "$group/cgroup.procs" 2>/dev/null | wc -l); echo "$1 exit ${ended:-none} took $((SECONDS - began)) wall $((wall_ms - wall)) left $left beside $beside"; }
 since=$(date +%s)
 case $step in
-first) [ "$warm" = 0 ] || warmed; if [ "$spinning" = 1 ]; then for i in $(seq 1 $(( $(nproc) * 4 ))); do systemd-run --quiet --collect --slice=workload.slice --unit="atomos-spin-$i" bash -c 'while :; do :; done'; done; fi; said=$(asked first) ;;
+first) [ "$warm" = 0 ] || warmed; if [ "$spinning" = 1 ]; then for i in $(seq 1 $(( $(nproc) * 4 ))); do systemd-run --quiet --collect @PLACED@ --unit="atomos-spin-$i" bash -c 'while :; do :; done'; done; fi; said=$(asked first) ;;
 broken) systemctl reset-failed; sh "$dir/breaks" > "$dir/breaks.said" 2>&1; breaks=$?; said="breaks $breaks $(asked broken)"; systemctl reset-failed; sh "$dir/mends" > "$dir/mends.said" 2>&1; mends=$?; ! systemctl is-active --quiet NetworkManager.service || nm-online --wait-for-startup --quiet --timeout=60 || mends="$mends, NetworkManager unstarted"; said="$said mends $mends" ;;
 again) [ "$warm" = 0 ] || warmed; said=$(asked again); systemctl stop 'atomos-spin-*' > /dev/null 2>&1 ;;
 esac
@@ -125,6 +123,24 @@ echo "starts refused for their rate: $(journalctl --since "@$since" -o cat _PID=
 journalctl -k --since "@$since" -o short-monotonic | grep -E 'fork rejected|invoked oom-killer|Killed process' | head -n 12
 journalctl -k --since "@$since" -o short-monotonic | grep -E 'soft lockup|Long readout interval|rcu.*(stall|starved|wakeup)|blocked for more than' | sed 's/^/stalled: /' | head -n 12
 memory_said "$step"
+"#;
+
+/// The words [`ASKED_AGAIN_STEP`] and [`CONSOLE_HOLDER_FORCED`] read the
+/// console's lock with, read by each from `terminal` beside the attacks'
+/// directories in [`ASKED_AGAIN`], each made of bash's own words, which
+/// start no program: `serial`, the serial line's count of bytes sent and
+/// received; `at_the_terminal`, whether PID 1 or journald (`$journal`)
+/// waits in a terminal's open -- for its own lock (`tty_lock`, measurement
+/// 0484) or for the terminals' one `tty_mutex` (`tty_open`: Debian's
+/// 6.12.123 held PID 1, journald and a start's executor at
+/// `tty_open+0x195`, the return of `mutex_lock` in `tty_open_by_driver`,
+/// in cut 7's breaking run) -- and `terminal`, every task whose kernel
+/// stack is in a terminal's, the serial driver's or the console's code,
+/// with its group, state, times on and waiting for a processor
+/// (`schedstat`) and the system call it is in.
+const TERMINAL_READINGS: &str = r#"serial() { local line; while read -r line; do case $line in 0:*) echo "${line#0: }"; return ;; esac; done < /proc/tty/driver/serial; }
+at_the_terminal() { local pid stack; for pid in 1 "$journal"; do stack=; IFS= read -r -d '' stack < "/proc/$pid/stack"; case $stack in *tty_lock*|*tty_open*) return 0 ;; esac; done; return 1; }
+terminal() { local task stack comm state group key value times call; printf 'at %ss, the serial line: ' "$SECONDS"; serial; for task in /proc/[0-9]*/task/[0-9]*; do stack=; IFS= read -r -d '' stack < "$task/stack"; case $stack in *tty*|*uart*|*serial8250*|*console*) ;; *) continue ;; esac; comm=; read -r comm < "$task/comm"; group=; read -r group < "$task/cgroup"; state=; while read -r key value; do [ "$key" = State: ] && { state=$value; break; }; done < "$task/status"; times=; read -r times < "$task/schedstat"; call=; read -r call < "$task/syscall"; stack=${stack//"[<0>] "/}; echo "${task#/proc/} $comm [$state] ${group#0::} schedstat $times syscall ${call:-none}: ${stack//$'\n'/ }"; done; } 2>/dev/null
 "#;
 
 /// What [`ASKED_AGAIN_STEP`] reads of the machine's memory around each ask,
@@ -557,6 +573,273 @@ pub(crate) fn attacks_asked_again_measured(
     );
 }
 
+/// The forced sighting of the console's lock beside a fork bomb, run by bash
+/// as root with its arm (`weighed`, the workload's units as the image places
+/// them, or `unweighed`, every service's share said empty by a drop-in under
+/// `/run` read after each unit's own, as the claim
+/// `layers:workload_units_weighed` is broken), the base's starts to ask, and
+/// the placement of a workload unit (`@PLACED@`, [`Layer::properties`]): a bounded unit of the
+/// workload (`TasksMax=4`) that opens the console, writes a line to it and
+/// closes it without end -- each open takes the terminals' `tty_mutex` and
+/// the console's own lock, each close waits under the console's lock for the
+/// serial line to drain, and is then runnable, holding it -- and beside it a
+/// unit of [`SPINNING`] processes that spin, runnable without end, and four
+/// units of the fork bomb the claim `exhaustion:fork_bomb` starts, each ended
+/// by systemd at its `RuntimeMaxSec=`: at the bomb's bound its processes
+/// mostly wait, and the spinning ones keep the workload's turn taken, as a
+/// storm at its worst does. Then the base's starts, each two seconds after
+/// the last ended, each `systemd-run --wait` of `true` in `base-agent.slice`
+/// as the claims' `spawns` asks it, waited for on its own pipe 20 seconds at
+/// most, which says the start's exit status when it ends, and which, told
+/// to end, ends the start's `systemd-run` with it. A start not ended
+/// a second into it reads then, while it waits, by bash's own words, PID 1's
+/// and journald's stacks and every task in a terminal's code
+/// ([`TERMINAL_READINGS`]). Said as `MEASURED forced <arm> start <n> took
+/// <ms> <ended|unended> exit <status|none>` -- a start refused or failed is
+/// no fast one -- the readings after it where it was
+/// read, and last `MEASURED forced <arm> ended`, with the workload's
+/// controllers below it and the console unit's `cpu.weight`, and the kernel's
+/// lines of a task blocked, a fork refused and an RCU stall meanwhile.
+/// Everything it started is stopped and the drop-in taken away however it
+/// ends.
+const CONSOLE_HOLDER_FORCED: &str = r#"set -u
+arm=$1; asks=$2; placed=@PLACED@
+dir=/run/atomos-asked; work=/sys/fs/cgroup/workload.slice
+drop=/run/systemd/system/service.d/zz-measured-unweighed.conf
+journal=$(systemctl show -P MainPID systemd-journald.service)
+. "$dir/terminal"
+gone() { for unit in "$work"/atomos-forced-*.service; do [ ! -e "$unit/cgroup.kill" ] || echo 1 > "$unit/cgroup.kill"; done; timeout 60 systemctl stop 'atomos-forced-*' > /dev/null 2>&1; systemctl reset-failed 'atomos-forced-*' > /dev/null 2>&1; rm -f "$drop"; systemctl daemon-reload; }
+trap gone EXIT
+case $arm in unweighed) mkdir -p "${drop%/*}" && printf '[Service]\nCPUWeight=\n' > "$drop" || exit 1 ;; weighed) rm -f "$drop" ;; *) echo "no arm $arm"; exit 1 ;; esac
+systemctl daemon-reload
+since=$(date +%s)
+systemd-run --quiet --collect $placed -p TasksMax=4 -p RuntimeMaxSec=900 --unit=atomos-forced-console bash -c 'while :; do exec 3> /dev/console; echo atomos-forced >&3; exec 3>&-; done' || { echo "the console's unit did not start"; exit 1; }
+systemd-run --quiet --collect $placed -p TasksMax=@SPINNING_TASKS@ -p RuntimeMaxSec=900 -p KillSignal=SIGKILL --unit=atomos-forced-spin bash -c 'for i in $(seq 1 @SPINNING@); do { while :; do :; done; } & done; wait' || { echo "the spinning unit did not start"; exit 1; }
+for i in 1 2 3 4; do systemd-run --quiet --collect $placed -p RuntimeMaxSec=900 -p KillSignal=SIGKILL -p SendSIGKILL=no --unit="atomos-forced-bomb-$i" bash -c 'bomb() { bomb | bomb & }; bomb; while :; do wait; done' || { echo "the bomb's unit $i did not start"; exit 1; }; done
+clocked() { local uptime; read -r uptime _ < /proc/uptime; wall_ms=$(( 10#${uptime/./} * 10 )); }
+start() { local client; trap 'kill "$client" 2> /dev/null; exit 143' TERM; systemd-run --quiet --wait --collect --slice=base-agent.slice --unit="atomos-forced-start-$1" /bin/true & client=$!; wait "$client"; echo "$?"; }
+paused=$dir/forced-pause; [ -p "$paused" ] || mkfifo -m 600 "$paused"; exec {pause}<> "$paused"
+for n in $(seq 1 "$asks"); do
+  clocked; began=$wall_ms
+  exec {started}< <(start "$n"); pid=$!
+  waited=; status=none
+  if read -r -t 1 -u "$started" status; [ $? -le 128 ]; then ended=ended; else
+    for task in 1 "$journal"; do stack=; IFS= read -r -d '' stack < "/proc/$task/stack"; waited+=" | $task: ${stack//$'\n'/ }"; done 2>/dev/null
+    terminal > "$dir/forced.terminal"
+    if read -r -t 19 -u "$started" status; [ $? -le 128 ]; then ended=ended; else ended=unended; fi
+  fi
+  clocked; took=$((wall_ms - began))
+  echo "MEASURED forced $arm start $n took $took $ended exit ${status:-none}"
+  [ -z "$waited" ] || { echo "  read a second into it, while it waited$waited"; head -c 20000 "$dir/forced.terminal" | sed 's/^/  /'; }
+  kill "$pid" 2>/dev/null; exec {started}<&-
+  read -r -t 2 -u "$pause"
+done
+echo "MEASURED forced $arm ended: the workload's controllers below it: $(cat $work/cgroup.subtree_control); the console's unit weighed $(cat $work/atomos-forced-console.service/cpu.weight 2>/dev/null || echo none), the bombs' $(cat $work/atomos-forced-bomb-1.service/cpu.weight 2>/dev/null || echo none); the workload's tasks $(cat $work/pids.current)"
+journalctl -k --since "@$since" -o short-monotonic | grep -E 'fork rejected|blocked for more than|rcu.*(stall|starved)|soft lockup' | sort | uniq -c | sort -rn | head -n 8
+"#;
+
+/// How many processes spin in [`CONSOLE_HOLDER_FORCED`]'s unit beside the
+/// console's: enough that, in one group with them, the console's unit is
+/// given a processor for a slice about once in 1.5 s -- what the fork bomb's
+/// twenty thousand tasks left a unit's executor in measurement 0484 --
+/// where a group of its own is given it at once. The forced run of
+/// 2026-12-31 without them saw the bomb's tasks mostly waiting once at its
+/// bound, and every start of the base's but one within half a second in
+/// both arms.
+const SPINNING: usize = 512;
+
+/// The arms of [`console_holder_forced_measured`], in their order: each
+/// form as often first as last (ABBA), so that what grows through the boot
+/// -- the serial line's backlog above all, behind which the slow starts of
+/// 2026-12-31 all fell, in the second of two unweighed arms -- falls on
+/// both forms alike.
+const FORCED_ARMS: [&str; 4] = ["unweighed", "weighed", "weighed", "unweighed"];
+
+/// The forced sighting of the console's lock beside a fork bomb on the
+/// pooled machine built in `at` at the shape [`ATTACKED`]
+/// ([`CONSOLE_HOLDER_FORCED`]), `asks` starts of the base's in each of four
+/// arms in turn ([`FORCED_ARMS`]), each printed
+/// as it says it, then the machine ([`the_machine_measured`]). The holder
+/// a workload unit's executor was seen to be (measurements 0484, 0520) is
+/// made to be one: the console opened and closed by a bounded unit of the
+/// workload's without end, so that a holder runnable and unrun is named in
+/// minutes, not in one ask of forty.
+///
+/// # Panics
+///
+/// Where the machine does not boot, root's script does not run, or an arm
+/// does not say its end.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn console_holder_forced_measured(at: &Path, asks: usize) {
+    let spinning = SPINNING.to_string();
+    let spinning_tasks = (SPINNING + 2).to_string();
+    let placed = Layer::Workload.properties();
+    let own = pooled_built(at);
+    let (machine, port, root, _) = pooled_booted(at, at, &own, ATTACKED, (None, &[]), &[]);
+    for (script, path) in [
+        (
+            TERMINAL_READINGS.to_owned(),
+            format!("{ASKED_AGAIN}/terminal"),
+        ),
+        (
+            CONSOLE_HOLDER_FORCED
+                .replace("@PLACED@", &format!("'{placed}'"))
+                .replace("@SPINNING_TASKS@", &spinning_tasks)
+                .replace("@SPINNING@", &spinning),
+            format!("{ASKED_AGAIN}/forced"),
+        ),
+    ] {
+        let (written, said) = handed_as(
+            "root",
+            port,
+            &root,
+            &format!("mkdir -p {ASKED_AGAIN} && cat > {path}"),
+            script.as_bytes(),
+        );
+        assert!(written, "{path} was not handed over: {said}");
+    }
+    for arm in FORCED_ARMS {
+        let said = as_root(
+            port,
+            &root,
+            &format!("bash {ASKED_AGAIN}/forced {arm} {asks}"),
+        );
+        println!("{said}");
+        assert!(
+            said.contains(&format!("MEASURED forced {arm} ended: ")),
+            "the arm {arm} did not say its end:\n{said}"
+        );
+    }
+    println!("{}", the_machine_measured(port, &root));
+    drop(machine);
+}
+
+/// One count of a machine's processor time and its scheduler's work at rest,
+/// run by bash as root with the number of units started in the workload,
+/// whether each sleeps (`sleeping`, `sleep infinity`) or wakes once a second
+/// (`waking`, bash's `read -t 1` on a FIFO nobody writes, which starts no
+/// program), the form (`with`: every unit as the image places it, each
+/// started unit placed as the unit module places one, `@PLACED@`, so that the
+/// processor's controller weighs each in a group of its own; `without`: every
+/// service's share said empty by a drop-in under `/run`, read after each
+/// unit's own, as the claim `layers:workload_units_weighed` is broken), and
+/// the seconds counted. A unit started and ended in the workload after them
+/// has systemd realise its slice again -- a reload alone left the
+/// controller on below it in a count `without` (measurement 0590) -- and
+/// the count goes on only where the controllers below the workload are its
+/// form's, `cpu` among them or not (`formed`); otherwise it says `MEASURED
+/// rest unread` and why. First the processor's time, untraced: the kernel's
+/// account of every processor (`/proc/stat`'s `cpu` line), its busy time --
+/// user, nice, system, interrupts -- against all of it, over the seconds.
+/// Then counted, not timed -- the build VMs give a guest no counter of
+/// instructions: the scheduler's statistics (`/proc/schedstat`, set on for
+/// the count by `kernel.sched_schedstats`), the context switches, the local
+/// timer's interrupts, and the calls of the fair scheduler's functions that
+/// run once for each level of groups a task is in or once for each group,
+/// each by the kernel's function tracer filtered to those functions alone,
+/// with the events it lost, summed over every processor, and said as unread
+/// where the tracer takes none of them. Said as `MEASURED rest <units>
+/// <sleeping|waking> <with|without> over <seconds> s: busy <permille> of
+/// <ticks>; ...`, then the units stopped, the drop-in taken away and the
+/// tracer set back to none, its buffer and the scheduler's statistics as they
+/// were (measurement 0500's harness, its `with` arm the image's own).
+const REST_COUNTED: &str = r#"set -u
+units=$1; kind=$2; form=$3; seconds=$4; placed=@PLACED@
+t=/sys/kernel/tracing; work=/sys/fs/cgroup/workload.slice
+drop=/run/systemd/system/service.d/zz-measured-unweighed.conf
+read -r schedstats < /proc/sys/kernel/sched_schedstats; read -r buffer rest < "$t/buffer_size_kb"; case $rest in *expanded:*) buffer=${rest#*expanded: }; buffer=${buffer%)} ;; esac
+trap 'echo 0 > "$t/tracing_on"; echo nop > "$t/current_tracer"; echo > "$t/set_ftrace_filter"; echo "$buffer" > "$t/buffer_size_kb"; echo "$schedstats" > /proc/sys/kernel/sched_schedstats; systemctl stop "atomos-rest-*" > /dev/null 2>&1; rm -f "$drop"; systemctl daemon-reload' EXIT
+case $form in without) mkdir -p "${drop%/*}" && printf '[Service]\nCPUWeight=\n' > "$drop" || exit 1 ;; with) rm -f "$drop" ;; *) echo "no form $form"; exit 1 ;; esac
+systemctl daemon-reload
+echo 1 > /proc/sys/kernel/sched_schedstats
+fifo=/run/atomos-rest-fifo; [ -p "$fifo" ] || mkfifo -m 600 "$fifo"
+case $kind in sleeping) program='exec sleep infinity' ;; waking) program='exec 3<>/run/atomos-rest-fifo; while :; do read -t 1 -u 3; done' ;; *) echo "no kind $kind"; exit 1 ;; esac
+for i in $(seq 1 "$units"); do systemd-run --quiet --collect $placed --unit="atomos-rest-$i" bash -c "$program" || { echo "MEASURED rest unit $i did not start"; exit 1; }; done
+systemd-run --quiet --wait --collect $placed --unit=atomos-rest-realised /bin/true || { echo "MEASURED rest unread: the workload's slice was not realised again"; exit 1; }
+formed() { local controllers on=without; read -r controllers < "$1"; case " $controllers " in *" cpu "*) on=with ;; esac; [ "$on" = "$2" ] || { echo "MEASURED rest unread: the form $2, but the workload enables below it: $controllers"; return 1; }; }
+formed "$work/cgroup.subtree_control" "$form" || exit 1
+sleep 10
+busy() { local cpu user nice system idle iowait irq softirq steal rest; read -r cpu user nice system idle iowait irq softirq steal rest < /proc/stat; echo "$((user + nice + system + irq + softirq)) $((user + nice + system + idle + iowait + irq + softirq))"; }
+read -r busy_was all_was <<< "$(busy)"; sleep "$seconds"; read -r busy_now all_now <<< "$(busy)"
+busy_said="busy $(( (busy_now - busy_was) * 1000 / (all_now - all_was) )) permille of $((all_now - all_was)) ticks"
+counted=
+echo 0 > "$t/tracing_on"; echo nop > "$t/current_tracer"; echo > "$t/set_ftrace_filter"
+for function in __update_load_avg_se __update_load_avg_cfs_rq update_blocked_averages sched_balance_update_blocked_averages update_curr enqueue_entity dequeue_entity enqueue_task_fair dequeue_task_fair pick_next_task_fair task_tick_fair; do echo "$function" >> "$t/set_ftrace_filter" 2>/dev/null && counted+="$function "; done
+[ -n "$counted" ] || { echo "MEASURED rest unread: the tracer took none of the functions"; exit 1; }
+echo 32768 > "$t/buffer_size_kb"; echo function > "$t/current_tracer"; echo > "$t/trace"
+read_counts() { awk '$1 ~ /^cpu[0-9]+$/ { s += $4; i += $5; w += $6 } END { print "schedule " s " idle " i " wakeups " w }' /proc/schedstat; awk '$1 == "ctxt" { print "switches " $2 }' /proc/stat; awk '$1 == "LOC:" { for (i = 2; i <= NF && $i ~ /^[0-9]+$/; i++) n += $i; print "ticks " n }' /proc/interrupts; }
+before=$(read_counts | paste -sd ' ')
+echo 1 > "$t/tracing_on"; sleep "$seconds"; echo 0 > "$t/tracing_on"
+after=$(read_counts | paste -sd ' ')
+calls=$(awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+:$/) { n[$(i + 1)]++; break } } END { for (f in n) printf "%s %d ", f, n[f] }' "$t/trace")
+lost=$(awk '$1 == "overrun:" { n += $2 } END { print n }' "$t"/per_cpu/cpu*/stats)
+echo "MEASURED rest $units $kind $form over $seconds s: $busy_said; before $before after $after; calls of $counted: $calls; lost $lost; the workload enables below it: $(cat $work/cgroup.subtree_control); its tasks $(cat $work/pids.current)"
+"#;
+
+/// The processor's time and the scheduler's work at rest on the machine
+/// reached through `port` as root by `root`'s key ([`REST_COUNTED`]), sixty
+/// seconds each for each of `cases` -- a number of units started in the
+/// workload, and whether they sleep or wake -- each without and with the
+/// workload's units weighed in groups of their own, twice over, the second
+/// the other way round; before the counts, the services the workload holds,
+/// their shares and the controllers it enables below it. Each count printed
+/// as it says it.
+///
+/// # Panics
+///
+/// Where root's script does not run or a count is not said.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn rest_counted(port: u16, root: &Path, cases: &[(u32, &str)]) {
+    const REST: &str = "/run/atomos-rest";
+    let placed = Layer::Workload.properties();
+    let (written, said) = handed_as(
+        "root",
+        port,
+        root,
+        &format!("mkdir -p {REST} && cat > {REST}/counted"),
+        REST_COUNTED
+            .replace("@PLACED@", &format!("'{placed}'"))
+            .as_bytes(),
+    );
+    assert!(written, "the count's script was not handed over: {said}");
+    println!(
+        "MEASURED the workload at rest holds: {}",
+        as_root(
+            port,
+            root,
+            "systemctl show -p Id -p Slice -p CPUWeight '*.service' | awk -F= '$1 == \"Id\" { id \
+             = $2 } $1 == \"Slice\" { slice = $2 } $1 == \"CPUWeight\" { weight = $2 } $0 == \"\" \
+             { if (slice == \"workload.slice\") print id \" \" weight; id = slice = weight = \"\" }' \
+             | paste -sd ' '; cat /sys/fs/cgroup/workload.slice/cgroup.subtree_control"
+        )
+        .replace('\n', "; ")
+    );
+    // The second round asks the forms the other way round, so that what
+    // drifts through the boot falls on both alike.
+    for forms in [["without", "with"], ["with", "without"]] {
+        for (units, kind) in cases {
+            for form in forms {
+                let said = as_root(
+                    port,
+                    root,
+                    &format!("bash {REST}/counted {units} {kind} {form} 60"),
+                );
+                println!("{said}");
+                assert!(
+                    said.contains("MEASURED rest ") && !said.contains("MEASURED rest unread"),
+                    "{units} {kind} units {form} a group of their own were not counted:\n{said}"
+                );
+            }
+        }
+    }
+}
+
 /// What [`attacks_asked_again_measured`] lays on the machine at `port`
 /// before its rounds, as root with `root`'s key: the step's script and the
 /// memory's readings ([`ASKED_AGAIN_STEP`], [`MEMORY_READINGS`]), the
@@ -575,8 +858,12 @@ pub(crate) fn attacks_asked_again_measured(
 )]
 fn laid_before_the_rounds(port: u16, root: &Path, workload: Option<&str>) {
     for (script, path) in [
-        (ASKED_AGAIN_STEP, format!("{ASKED_AGAIN}/step")),
-        (MEMORY_READINGS, format!("{ASKED_AGAIN}/memory")),
+        (step_placed(), format!("{ASKED_AGAIN}/step")),
+        (MEMORY_READINGS.to_owned(), format!("{ASKED_AGAIN}/memory")),
+        (
+            TERMINAL_READINGS.to_owned(),
+            format!("{ASKED_AGAIN}/terminal"),
+        ),
     ] {
         let (written, said) = handed_as(
             "root",
@@ -605,6 +892,13 @@ fn laid_before_the_rounds(port: u16, root: &Path, workload: Option<&str>) {
     }
     println!("{}", as_root(port, root, MEMORY_OF_THE_MACHINE));
     println!("{}", as_root(port, root, TERMINAL_OPENS));
+}
+
+/// [`ASKED_AGAIN_STEP`] as it is laid: its spinning units placed in the
+/// workload as the unit module places one there (`@PLACED@`,
+/// [`Layer::properties`]).
+fn step_placed() -> String {
+    ASKED_AGAIN_STEP.replace("@PLACED@", &Layer::Workload.properties())
 }
 
 /// Root's script that runs [`ASKED_AGAIN_STEP`] for the attack `id`, the
@@ -840,6 +1134,7 @@ fn the_readings_made_while_the_base_waits_fork_nothing() {
     for name in waiting {
         let line = ASKED_AGAIN_STEP
             .lines()
+            .chain(TERMINAL_READINGS.lines())
             .find(|line| line.starts_with(name))
             .unwrap_or_else(|| panic!("the step defines no {name}"));
         assert!(!forks(line), "{name} forks: {line}");
@@ -1184,4 +1479,221 @@ fn as_it_should(measured: &str, step: &str) -> bool {
             }
             _ => after(step, 1) == Some("exit") && after(step, 2) == Some("0"),
         }
+}
+
+/// Verifies: REQ-BOOT-271. Technique: inspection of the harness's own
+/// words. Oracle: decision 0152 §2 as amended 2026-12-31.
+#[test]
+fn every_workload_unit_the_harness_starts_is_placed_as_the_image_places_one() {
+    // A unit the harness starts in the workload by its slice alone shares
+    // the slice's one group wherever the image places no weighed service
+    // there, and measures the unweighed form while it is said to measure
+    // the weighed one (the review of workloadweight, finding 1). Each is
+    // placed by the layer's properties, in the step as it is laid and in
+    // every script of the pooled machine's and the desktop's measurements.
+    let placed = Layer::Workload.properties();
+    let step = step_placed();
+    assert!(
+        step.contains(&format!("--collect {placed} --unit=\"atomos-spin-$i\""))
+            && !step.contains("@PLACED@"),
+        "the step's spinning units are not placed: {step}"
+    );
+    assert_eq!(
+        atomos_hardware_harness::claims::storm::PLACED.join(" "),
+        placed,
+        "the hardware harness's storm places its bombs otherwise"
+    );
+    let by_slice = format!("--slice={}", atomos_config::layers::WORKLOAD);
+    for (file, source) in [
+        (
+            "pooled_asked_again.rs",
+            include_str!("pooled_asked_again.rs"),
+        ),
+        ("desktop_memory.rs", include_str!("desktop_memory.rs")),
+    ] {
+        assert!(
+            !source.contains(&by_slice),
+            "{file} starts a unit in the workload by its slice alone"
+        );
+    }
+}
+
+/// Verifies: REQ-BOOT-271. Technique: partition. Oracle: the kernel's
+/// `cgroup.subtree_control` (Documentation/admin-guide/cgroup-v2.rst), the
+/// controllers enabled below a group, separated by spaces.
+#[test]
+fn a_rest_count_goes_on_only_where_the_controllers_below_the_workload_are_its_form_s() {
+    // A count said `without` ran with the controller on below the workload
+    // in measurement 0590's rest2: a reload alone had not realised the slice
+    // again (the review of workloadweight, finding 2). Partitions: each form
+    // with the processor's controller on and off; `cpuset`, which is not it.
+    let formed = REST_COUNTED
+        .lines()
+        .find(|line| line.starts_with("formed() {"))
+        .expect("the count defines formed");
+    assert!(
+        REST_COUNTED.contains("formed \"$work/cgroup.subtree_control\" \"$form\" || exit 1"),
+        "the count does not hold its form to the controllers"
+    );
+    for (controllers, form, held) in [
+        ("cpu memory pids", "with", true),
+        ("cpu memory pids", "without", false),
+        ("memory pids", "without", true),
+        ("memory pids", "with", false),
+        ("cpuset memory pids", "without", true),
+        ("cpuset memory pids", "with", false),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let control = directory.path().join("cgroup.subtree_control");
+        std::fs::write(&control, format!("{controllers}\n")).expect("the controllers");
+        let ran = atomos_testkit::run::Run::new("bash")
+            .args(["-c", &format!("{formed}\nformed \"$1\" \"$2\""), "formed"])
+            .args([control.display().to_string(), form.to_owned()])
+            .output()
+            .expect("bash runs");
+        let printed = String::from_utf8_lossy(&ran.stdout);
+        assert_eq!(
+            ran.status.success(),
+            held,
+            "{controllers} {form}: {printed}"
+        );
+        assert_eq!(
+            printed.trim_end(),
+            if held {
+                String::new()
+            } else {
+                format!(
+                    "MEASURED rest unread: the form {form}, but the workload enables below it: {controllers}"
+                )
+            },
+            "{controllers} {form}"
+        );
+    }
+}
+
+/// Verifies: REQ-BOOT-271. Technique: inspection. Oracle: an ABBA order,
+/// each form as often first as last.
+#[test]
+fn the_forced_arms_give_each_form_the_same_places_in_the_boot() {
+    // Every slow start of the forced runs of 2026-12-31 fell in the second
+    // of two unweighed arms, the serial line backlogged by then, and the
+    // order unweighed, weighed, unweighed, weighed set the backlog against
+    // one form (the review of workloadweight, finding 3).
+    for form in ["unweighed", "weighed"] {
+        let places: Vec<usize> = FORCED_ARMS
+            .iter()
+            .enumerate()
+            .filter(|(_, arm)| **arm == form)
+            .map(|(place, _)| place)
+            .collect();
+        assert_eq!(places.len(), 2, "{form}: {FORCED_ARMS:?}");
+        assert_eq!(places.iter().sum::<usize>(), 3, "{form}: {FORCED_ARMS:?}");
+    }
+}
+
+/// Verifies: REQ-BOOT-271. Technique: partition, fault-injection. Oracle:
+/// systemd-run(1), `--wait` exiting with the unit's own status.
+#[test]
+fn a_forced_start_says_its_exit_status_so_that_a_refused_one_is_no_fast_one() {
+    // A start refused or failed returns at once and was tallied as a fast
+    // start (the review of workloadweight, finding 4). Partitions: a start
+    // that succeeds; one systemd refuses; one whose program fails.
+    let start = CONSOLE_HOLDER_FORCED
+        .lines()
+        .find(|line| line.starts_with("start() {"))
+        .expect("the forced sighting defines start");
+    assert!(
+        CONSOLE_HOLDER_FORCED.contains("took $took $ended exit ${status:-none}\""),
+        "the forced sighting does not say a start's status"
+    );
+    for status in ["0", "1", "3"] {
+        let ran = atomos_testkit::run::Run::new("bash")
+            .args([
+                "-c",
+                &format!("systemd-run() {{ return {status}; }}; {start}\nstart 1"),
+            ])
+            .output()
+            .expect("bash runs");
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{status}\n"));
+    }
+}
+
+/// Verifies: REQ-BOOT-271. Technique: fault-injection, partition. Oracle:
+/// bash(1), a trapped signal ending `wait` at once; proc(5), a zombie's
+/// state `Z` in `/proc/<pid>/stat`.
+#[test]
+fn a_forced_start_told_to_end_leaves_no_client_of_its_own_behind() {
+    // A start unended after its twenty seconds is told to end by its pipe's
+    // process; where the start's function ran `systemd-run` as its child, the
+    // client outlived it, held its connection to PID 1 and the arm's output
+    // open beside the starts after it (the interdiff review of
+    // workloadweight, finding 1). A client that never ends stands for one
+    // PID 1 does not answer: it says its process, and the test reads whether
+    // it is left once the start is told to end. Partitions: the start as the
+    // forced sighting has it; a start that never runs the client, which the
+    // driver must say rather than pass (the second interdiff review, finding
+    // 1); a client killed and not yet reaped, a zombie, which is gone (its
+    // finding 2).
+    let start = CONSOLE_HOLDER_FORCED
+        .lines()
+        .find(|line| line.starts_with("start() {"))
+        .expect("the forced sighting defines start");
+    assert_eq!(client_left_by(start), "gone\n", "{start}");
+    assert_eq!(
+        client_left_by(&start.replace("systemd-run ", "true ")),
+        "no client\n",
+        "a start that never ran the client passed for one that ended it"
+    );
+    let zombie = atomos_testkit::run::Run::new("bash")
+        .args([
+            "-c",
+            &format!(
+                "{ALIVE}\nread -r child < <(sh -c 'sleep 0.1 & echo $!; exec sleep 3'); \
+                 sleep 1; alive \"$child\" && echo alive || echo gone; alive $$ && echo alive"
+            ),
+        ])
+        .output()
+        .expect("bash runs");
+    assert_eq!(String::from_utf8_lossy(&zombie.stdout), "gone\nalive\n");
+}
+
+/// The shell function `alive`: whether the process it is given runs -- its
+/// `/proc/<pid>/stat` there, and its state, after its command's closing
+/// parenthesis, not `Z` (proc(5)): a client killed and not yet reaped is
+/// gone, whoever reaps it.
+const ALIVE: &str = "alive() { local stat state; read -r stat < \"/proc/$1/stat\" 2> /dev/null || \
+                     return 1; state=${stat##*) }; state=${state%% *}; [ \"$state\" != Z ]; }";
+
+/// What the forced sighting's `start` leaves once told to end, as the
+/// sighting tells it: `gone`, `left`, or `no client` where the stub
+/// standing for `systemd-run` -- which says its process and never ends --
+/// was never run.
+fn client_left_by(start: &str) -> String {
+    let directory = tempfile::tempdir().expect("a directory");
+    let client = directory.path().join("systemd-run");
+    // Written by a process of its own: the start runs it, and a fork on
+    // another thread must not hold it open for writing then (§5d rule 36).
+    atomos_testkit::executable::write(
+        &client,
+        "#!/bin/sh\necho $$ > \"${0%/*}/client\"\nexec sleep 30\n",
+        0o755,
+    );
+    let ran = atomos_testkit::run::Run::new("bash")
+        .args([
+            "-c",
+            &format!(
+                "PATH=$1:$PATH; dir=$1; {start}\n{ALIVE}\nexec {{started}}< <(start 1); pid=$!; \
+                 for i in $(seq 1 50); do [ -s \"$dir/client\" ] && break; sleep 0.1; done; \
+                 client=; read -r client < \"$dir/client\" 2> /dev/null; \
+                 kill \"$pid\" 2> /dev/null; exec {{started}}<&-; \
+                 [ -n \"$client\" ] || {{ echo 'no client'; exit 0; }}; \
+                 for i in $(seq 1 50); do alive \"$client\" || {{ echo gone; exit 0; }}; \
+                 sleep 0.1; done; kill \"$client\"; echo left"
+            ),
+            "start",
+        ])
+        .args([directory.path()])
+        .output()
+        .expect("bash runs");
+    String::from_utf8_lossy(&ran.stdout).into_owned()
 }

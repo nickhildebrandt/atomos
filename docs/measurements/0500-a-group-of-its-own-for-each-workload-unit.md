@@ -1,6 +1,15 @@
 # 0500 -- a group of its own for each workload unit
 
 **Date:** 2026-12-28
+**Laid:** 2026-12-31 by the block workloadweight (decision 0152 §2 and §3
+as amended that day, the coordinator's ruling of 2026-12-29 on roadmap
+M4.271, (A)): every unit placed in the workload says `CPUWeight=100`. The
+harness this study measured with -- the weight's input
+`ATOMOS_ASKED_AGAIN_WORKLOAD_CPU_WEIGHT`, the scheduler's trace, the first
+form of the count at rest -- stayed on the study's branch, its staged
+state kept as commit `7dfa50b4525`; [measurement
+0590](0590-each-workload-unit-s-own-share-laid.md) measures the form as
+the image lays it.
 **Question:** `workload.slice` enables no processor controller below it, so
 every task of every workload unit is scheduled in the slice's one group,
 and every holder of the console's lock measurement 0484 read beside a fork

@@ -192,7 +192,7 @@ fn a_package_s_unit_given_a_secret_of_the_vault_by_a_drop_in_waits_by_the_same_r
             &mut rootfs,
             &Changed {
                 unit: "unbound.service",
-                slice: None,
+                layer: None,
                 name: "20-atomos-test",
                 because: &["Given a key."],
                 description: None,

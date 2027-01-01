@@ -30,10 +30,12 @@ use atomos_test_world::answer::{HOSTED, Taken};
 
 use super::delivery::the_command_line_saying;
 use super::reading::TESTD;
-use super::{Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Section, SliceUnits, StandIn, Takes, dropped_in,
+};
 use crate::layers::{
-    BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, PID_MAX,
-    PID_MAX_CONF, UNITS, WORKLOAD, WORKLOAD_CPU,
+    BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, Layer, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, PID_MAX,
+    PID_MAX_CONF, UNITS, WORKLOAD, WORKLOAD_CPU, WORKLOAD_UNIT_CPU,
 };
 
 /// The unit the claims start in the base to stand for its services.
@@ -260,14 +262,32 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// printed after it.
 pub(super) fn prelude() -> String {
     format!(
-        "{PRELUDE_BEGINS}{}; {PRELUDE_JUDGES}{}{PRELUDE_KEPT}{}{}{}{}{}{PRELUDE_ENDS}",
+        "{PRELUDE_BEGINS}{}; {PRELUDE_JUDGES}{}{PRELUDE_KEPT}{}{}{}{}{}{}{PRELUDE_ENDS}",
         on_every_end("cleanup", "start_unended; exit 124", "TERM"),
         ended_itself(),
+        standing_in_words(),
         pressed_words(),
         starting_words(),
         attack_words(),
         gone_words(),
         freezing()
+    )
+}
+
+/// `systemd-run`'s words that place a unit it starts in the workload
+/// ([`Layer::properties`]): the claims' stand-in, their attacks and their
+/// probes stand there as an operator's service does.
+pub(super) fn in_the_workload() -> String {
+    Layer::Workload.properties()
+}
+
+/// The prelude's `stand_in`, the unit that stands for the workload's,
+/// placed there as every unit of the workload is ([`in_the_workload`]).
+fn standing_in_words() -> String {
+    format!(
+        "stand_in() {{ systemd-run --quiet --collect {} --unit=atomos-layers-upper \
+         --property=KillSignal=SIGKILL sleep infinity; }}; ",
+        in_the_workload()
     )
 }
 
@@ -367,8 +387,6 @@ const PRELUDE_KEPT: &str = "kept() { echo \"$1\" | while read -r unit id; do [ -
     done; noted \"the base's start waited: ${waited:0:8192}\"; }; \
     sentinel() { systemd-run --quiet --collect --slice=base-agent.slice \
     --unit=atomos-layers-sentinel sleep infinity; }; \
-    stand_in() { systemd-run --quiet --collect --slice=workload.slice \
-    --unit=atomos-layers-upper --property=KillSignal=SIGKILL sleep infinity; }; \
     ending() { local fifo=/run/atomos-attack-ending.$$; rm -f \"$fifo\"; mkfifo -m 600 \"$fifo\" \
     && exec {ending}<>\"$fifo\" && rm -f \"$fifo\" || fail \"the attack's end could not be set: no \
     FIFO at $fifo\"; { exec >/dev/null 2>&1; read -t \"$1\" -u \"$ending\" && exit; killed; echo \
@@ -433,11 +451,12 @@ fn attack_words() -> String {
          /dev/shm/atomos-attack-*; local release=/run/atomos-attack-release.$$; rm -f \
          \"$release\"; mkfifo -m 600 \"$release\" && exec {{released}}<>\"$release\" || fail \"the \
          attack's release could not be set: no FIFO at $release\"; for i in $(seq 1 \"$1\"); do \
-         systemd-run --quiet --slice=workload.slice --unit=\"atomos-attack-$i\" \
+         systemd-run --quiet {placed} --unit=\"atomos-attack-$i\" \
          --expand-environment=no -p RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p \
          SendSIGKILL=no $PROPERTIES bash -c \"read -r _ < $release; $3\" || fail \"the attack's \
          unit $i did not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
-         done; }}; "
+         done; }}; ",
+        placed = in_the_workload()
     )
 }
 
@@ -791,8 +810,9 @@ fn workload_unpressed() -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
-                "! timeout 20 systemd-run --quiet --wait --collect --slice={WORKLOAD} \
-                 --unit=atomos-layers-pressing --property=MemoryMax=4096 true"
+                "! timeout 20 systemd-run --quiet --wait --collect {} \
+                 --unit=atomos-layers-pressing --property=MemoryMax=4096 true",
+                in_the_workload()
             ),
             mends: format!(
                 "{PRESSED} /sys/fs/cgroup/workload.slice/memory.events > /run/atomos-layers-pressed"
@@ -877,7 +897,7 @@ fn killed_in_order(takes: Takes) -> Expectation {
          workload's processes do not all weigh more than the base's {BASE_OOM_SCORE_ADJUST} to \
          the kernel's killer: ${{light%, }}; the workload's processes weigh ${{spread%; }}\"; \
          }}; pressing=1; timeout --foreground 20 systemd-run --quiet --collect \
-         --slice=workload.slice \
+         {in_the_workload} \
          --unit=atomos-layers-weighed --property=Type=exec --property=OOMScoreAdjust=1000 \
          --property=KillSignal=SIGKILL sleep infinity || fail \"the workload's stand-in did not \
          start within 20 s\"; pid=$(systemctl show -P MainPID atomos-layers-weighed); [ \"$(cat \
@@ -901,7 +921,8 @@ fn killed_in_order(takes: Takes) -> Expectation {
          $(victim)\"; noted \"the kernel's pick of what to kill for the machine's memory took \
          the workload's stand-in, process $pid, and nothing of the base's: the workload's \
          oom_kill $(struck \"$work\") from $work_was, the base's $base_was; the workload's \
-         processes weigh ${{spread%; }}\"; cleanup"
+         processes weigh ${{spread%; }}\"; cleanup",
+        in_the_workload = in_the_workload()
     );
     Expectation {
         breaker: Breaker::Commands {
@@ -990,11 +1011,54 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
             },
         },
         manager_share(),
+        workload_units_weighed(),
         tasks_from_the_start(),
         workload_unpressed(),
         killed_in_order(takes),
         lower_layers_serve(takes),
     ]
+}
+
+/// `layers:workload_units_weighed`: every unit of the workload weighed by
+/// the processor's controller in a group of its own (decision 0152 §2 as
+/// amended 2026-12-31, measurement 0500) -- `cpu` among the controllers
+/// `workload.slice` enables below it, and, of the claim's stand-in, placed
+/// as every unit of the workload is ([`Layer::placement`]) so that an empty
+/// workload is asked too, and of every service of a unit file in the
+/// workload's slice or a slice beneath it that runs, starts or waits for its
+/// restart (a transient unit is none), its share the one systemd holds for
+/// it ([`WORKLOAD_UNIT_CPU`]) and, where it has a group, its group's
+/// `cpu.weight` the same. On a cluster's member k3s's unit is one of them:
+/// its delegated group's children are the kubelet's to weigh, below k3s's
+/// one share, as they were. Asked by the daemon itself, of systemd's
+/// manager and the control groups' files ([`Check::SliceUnitsHold`]),
+/// never a shell's words (D-20261227-1526-3). Broken by a drop-in over
+/// every service, read after each unit's own, that says no share
+/// (`CPUWeight=` empty): no unit of the slice then weighs, so that systemd
+/// enables no `cpu` below it -- the answer the daemon gives first, before
+/// the stand-in's and each service's "not set" -- another answer.
+fn workload_units_weighed() -> Expectation {
+    Expectation {
+        breaker: dropped_in("service", Section::Service, "CPUWeight=\n"),
+        id: "layers:workload_units_weighed".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("layers"),
+        check: Check::SliceUnitsHold(SliceUnits {
+            slice: WORKLOAD.to_owned(),
+            controller: "cpu".to_owned(),
+            property: "CPUWeight".to_owned(),
+            value: u64::from(WORKLOAD_UNIT_CPU),
+            file: "cpu.weight".to_owned(),
+            stand_in: Some(StandIn {
+                unit: UPPER.to_owned(),
+                placement: Layer::Workload
+                    .placement()
+                    .into_iter()
+                    .map(|(directive, value)| (directive.to_owned(), value))
+                    .collect(),
+            }),
+        }),
+    }
 }
 
 /// `layers:manager_share`: the service manager, PID 1, has the base's share

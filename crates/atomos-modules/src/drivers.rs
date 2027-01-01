@@ -459,7 +459,7 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
         build.image,
         &systemd::Changed {
             unit: SUPPLICANT.unit,
-            slice: None,
+            layer: None,
             name: "20-atomos-no-reload",
             because: &[
                 "Nothing reloads wpa_supplicant: NetworkManager tells it every network over",

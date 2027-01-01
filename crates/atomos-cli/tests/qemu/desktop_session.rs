@@ -1879,6 +1879,29 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
 }
 
 #[test]
+#[ignore = "a measurement: run it with --ignored when the workload units' processor shares, or the scheduler's cost of a group, change (measurements 0500, 0590)"]
+fn the_idle_session_s_processor_time_is_counted_with_and_without_each_workload_unit_s_share() {
+    // Roadmap M4.271: the desktop machine's session at rest, nobody at the
+    // seat, then with one unit sleeping and twenty waking in the workload,
+    // each with every workload unit weighed as the image places it and
+    // with every share said empty, the processor's busy time and the
+    // scheduler's work counted for a minute each, printed as
+    // `MEASURED rest`.
+    let at = workspace();
+    let DesktopMachine {
+        mut machine, port, ..
+    } = a_desktop_machine(&at).session();
+    acceptance::pooled::asked_again::rest_counted(
+        port,
+        &at.join("keys/ssh-root"),
+        &[(0, "sleeping"), (1, "sleeping"), (20, "waking")],
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
 fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
     let _machines = qemu::declared(desktops(1, Display::VirtioVga));
     // Roadmap M22.426, on a virtio GPU, whose cursor plane keeps the
