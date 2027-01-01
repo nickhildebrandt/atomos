@@ -658,6 +658,18 @@ fn given_back(
         );
         atomos_syscall::net::sendto(socket, &frame, card)?;
     }
+    // Measuring only (refs/keep/releasereds-kea-measure, never landed): one
+    // ask, judged by nobody, a tenth of a second after the release --
+    // within the grant's own second of the server's clock, mostly -- which
+    // Kea's journal records with its offer, its transaction ending in 0xfe.
+    if let [lease] = taken {
+        handed_until(socket, Instant::now() + Duration::from_millis(100), |_| {
+            false
+        })?;
+        let transaction = CHECKED | (index_of(lease) << 8) | 0xfe;
+        let frame = asking_for(Card::Checker.address(), transaction, lease.address);
+        atomos_syscall::net::sendto(socket, &frame, card)?;
+    }
     // Another client offered or granted an address given back meanwhile.
     let mut elsewhere = Vec::new();
     if let Some(last) = taken.iter().map(|lease| lease.granted).max() {
