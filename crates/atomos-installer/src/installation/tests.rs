@@ -5,7 +5,7 @@
 
 #![cfg(test)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -719,6 +719,66 @@ fn an_image_is_installed_onto_the_disk_its_settings_name_once_every_hold_holds()
         file(crate::install::SETTINGS_ON_THE_ESP),
         Some(DESK.as_bytes().to_vec())
     );
+}
+
+#[test]
+fn a_class_device_s_esp_holds_the_installer_s_files_alone_each_the_image_s_or_its_own() {
+    // Requirement: what a disk taken out of a class's device gives on its
+    // ESP, as the manual's "A lost or stolen device" says it
+    // (realuse-r25-1): the files the installer writes and no other, each
+    // the image's -- the same bytes on every device of it -- or the
+    // device's own, drawn for it or given to it, and none a key. Technique:
+    // example, two devices of one image installed. Oracle: each ESP read
+    // back by the image crate's reader, held to the names the installer
+    // writes its files by.
+    let esp = || {
+        let desk = Desk::new();
+        linked(&desk.root, "LATE-1");
+        desk.installed(&desk.declared, &mut desk.front(None))
+            .expect("installed");
+        atomos_image::read::esp(&desk.root.join("dev/sdb"))
+            .expect("its ESP")
+            .files
+            .into_iter()
+            .collect::<BTreeMap<String, Vec<u8>>>()
+    };
+    let (one, another) = (esp(), esp());
+    let version = atomos_image::entries::Version::new(VERSION).expect("a moment");
+    // The boot loader and its settings, the version's UKI and its two
+    // entries, and the mark that the first start makes the SSH host key.
+    let image = [
+        atomos_image::disk::BOOT_FILE.to_owned(),
+        atomos_image::entries::LOADER_CONF.to_owned(),
+        atomos_image::disk::boot_image(VERSION),
+        atomos_image::entries::path(version, atomos_image::entries::Kind::System),
+        atomos_image::entries::path(version, atomos_image::entries::Kind::Setup),
+        atomos_image::disk::HOST_KEY_TO_MAKE.to_owned(),
+    ];
+    // The machine's ID and its pools' members, each drawn for the device,
+    // and the settings it was given.
+    let own = [
+        atomos_init::esp::ID_FILE,
+        atomos_image::disk::MEMBERS_FILE,
+        crate::install::SETTINGS_ON_THE_ESP,
+    ];
+    let wanted: BTreeSet<&str> = image.iter().map(String::as_str).chain(own).collect();
+    for read in [&one, &another] {
+        assert_eq!(
+            read.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+            wanted
+        );
+        assert_eq!(read[crate::install::SETTINGS_ON_THE_ESP], DESK.as_bytes());
+        assert_eq!(
+            read[atomos_image::disk::HOST_KEY_TO_MAKE],
+            atomos_image::disk::HOST_KEY_TO_MAKE_SAYS
+        );
+    }
+    for path in &image {
+        assert_eq!(one[path], another[path], "{path} is the image's");
+    }
+    for path in [atomos_init::esp::ID_FILE, atomos_image::disk::MEMBERS_FILE] {
+        assert_ne!(one[path], another[path], "{path} is drawn for each device");
+    }
 }
 
 /// A front end that says nothing at any moment: where it lays a disk out,

@@ -69,7 +69,9 @@ settings, laid out as in GNOME:
   in the bar says it is on, and its tooltip says so in words. It is off
   again at your next login and after the shell restarts: keeping a
   machine awake longer than you meant to costs its battery, and leaves an
-  unlocked screen in front of whoever passes by. It holds off only what
+  unlocked screen in front of whoever passes by. Today the screen does
+  not lock before the machine sleeps; what follows of the lock holds once
+  roadmap M22.11 and M22.109 are built. Keep Awake holds off only what
   your absence would do: closing a laptop's lid still suspends it where
   it would have without Keep Awake. Ending your session once it has
   stayed locked for 24 hours, as at logging out, so that your keys leave

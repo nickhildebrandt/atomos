@@ -607,7 +607,9 @@ decision that keeps it. The table is written from the register.
   the TPM, so that a machine starts again by itself after a power cut. The
   system itself is public, signed and checked, and is not encrypted.
   [Encryption at rest](../foundations/storage/encryption-at-rest.md#where-atomos-uses-it)
-  says all that atomos claims against theft.
+  says all that atomos claims against theft, and [A lost or stolen
+  device](../guides/secrets/a-lost-or-stolen-device.md) what to do when a
+  machine is lost.
 - **Sealed once, at installation**: a vault that the TPM opens at boot
   opens with the device's own key, made at random as the machine is
   installed. The installation puts the vault's master key, wrapped under

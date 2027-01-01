@@ -227,17 +227,20 @@ counter is refused.
   service can ask it for a quote, never for a signature over bytes of its
   choosing.
 - No machine's start asks for a PIN, and no setting makes it ask for one.
-  The data that matters is the persons' and the services' datasets: a
-  person's opens only with that person's login (roadmap M6.27), and the
-  services' open by the TPM, so that a machine starts again by itself
-  after a power cut. The system itself is
-  public, signed and checked, and is not encrypted. A whole stolen machine
-  opens what its TPM opens -- the measured start holding out anything
-  changed -- and a person's data stays closed until that person signs in;
-  a reset-and-replay attack on a discrete TPM is not held out. Where a
+  Today a person's data has no key of its own yet and opens with the
+  machine's, and a disk taken out gives what its pools hold unless a pool
+  is written `encrypted: true`. Once 04-encrypteddefault and 39-personkeys
+  have landed, this holds. The data that matters is the persons' and the
+  services' datasets: a person's opens only with that person's login
+  (roadmap M6.27), and the services' open by the TPM, so that a machine
+  starts again by itself after a power cut. The system itself is public,
+  signed and checked, and is not encrypted. A whole stolen machine opens
+  what its TPM opens -- the measured start holding out anything changed --
+  and a person's data stays closed until that person signs in; a
+  reset-and-replay attack on a discrete TPM is not held out. Where a
   machine's desktop signs a person in at boot, the claim does not hold for
-  that person's data: whoever starts the stolen machine finds that person's
-  session open, and such a session is a finding on every machine.
+  that person's data: whoever starts the stolen machine finds that
+  person's session open, and such a session is a finding on every machine.
   [Encryption at rest](../storage/encryption-at-rest.md#where-atomos-uses-it)
   says all that atomos claims against theft.
 - `atomos test` gives every machine it starts a virtual TPM, `swtpm`.

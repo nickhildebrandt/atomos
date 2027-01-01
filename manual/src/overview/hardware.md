@@ -100,11 +100,17 @@ to provide, and they matter most for a machine others depend on.
   rack and room, and access control. Whoever can open the machine can
   take its disks, its TPM and its time.
 - **No machine has a start PIN.** No machine asks for a PIN when it
-  starts, and no setting makes it ask. After a power cut every machine
-  starts by itself, its vault opened by its TPM, and the data of its
-  persons stays closed until each of them signs in (roadmap M6.27). What
-  atomos claims against a stolen machine, and nothing beyond it, is said in
-  [Encryption at rest](../foundations/storage/encryption-at-rest.md).
+  starts, and no setting makes it ask. Today a person's data has no key of
+  its own yet and opens with the machine's, and a disk taken out gives
+  what its pools hold unless a pool is written `encrypted: true`. Once
+  04-encrypteddefault and 39-personkeys have landed, this holds. After a
+  power cut every machine starts by itself, its vault opened by its TPM,
+  and the data of its persons stays closed until each of them signs in
+  (roadmap M6.27). What atomos claims against a stolen machine, and
+  nothing beyond it, is said in [Encryption at
+  rest](../foundations/storage/encryption-at-rest.md). [A lost or stolen
+  device](../guides/secrets/a-lost-or-stolen-device.md) says what to do
+  when a machine is lost or stolen.
 - **Power.** Give a machine others depend on two power supplies on two
   separate feeds, two switches, and an uninterruptible power supply (UPS).
 - **A network that blocks UDP.** A machine of atomos reaches its project

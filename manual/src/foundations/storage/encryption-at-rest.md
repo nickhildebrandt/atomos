@@ -198,9 +198,11 @@ Where a machine's desktop signs a person in at boot, the claim does not hold
 for that person's data: whoever starts the stolen machine finds that
 person's session open, and such a session is a finding on every machine.
 
-Ending a person's session once it has stayed locked for 24 hours, as at
-logging out, so that the person's keys leave memory while the machine runs
-on, is planned (roadmap M22.16).
+Today the screen does not lock before the machine sleeps, and a machine
+taken asleep wakes into the session that was open, until roadmap M22.11
+and M22.109 are built. Ending a person's session once it has stayed
+locked for 24 hours, as at logging out, so that the person's keys leave
+memory while the machine runs on, is planned (roadmap M22.16).
 
 ## Specifications
 

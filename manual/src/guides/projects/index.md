@@ -25,6 +25,7 @@ make one, and answer what `atomos validate` asks of it:
 | Task | Area | Pages |
 | --- | --- | --- |
 | Give people access | [Users and access](../users/index.md) | [Add users and SSH keys](../users/add-users-and-ssh-keys.md), [Manage administrators and the recovery key](../users/manage-administrators.md) |
+| Answer a lost or stolen device | Secrets and keys | [A lost or stolen device](../secrets/a-lost-or-stolen-device.md) |
 | Connect machines | [Networking](../networking/index.md) | [Define networks and VLANs](../networking/define-networks-and-vlans.md) |
 | Run and reach a service | [Services](../services/index.md) | [Choose where a program of your own runs](../services/choose-where-a-program-runs.md), [Expose a service](../services/expose-a-service.md), [Run a kiosk](../services/run-a-kiosk.md), [Observing a workload](../services/observe-a-workload.md) |
 | Build images | Building | [Manage the build cache](../building/manage-the-build-cache.md), [Add a module](../building/add-a-module.md), [Troubleshoot a build](../building/troubleshoot-a-build.md), [Give accounts their subordinate ids](../building/give-accounts-subordinate-ids.md) |
