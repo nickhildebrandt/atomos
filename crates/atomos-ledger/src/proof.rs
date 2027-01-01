@@ -318,12 +318,128 @@ pub fn verify_consistency(
     }
 }
 
+/// How many hashes a proof takes, counted as transparency-dev/merkle counts
+/// them (`decompInclProof`, `VerifyConsistency`): a second reading of RFC
+/// 9162 section 2.1, by the bits of the sizes, beside the section's walk
+/// the verifiers take -- the oracle of the proofs and tests below.
+#[cfg(any(test, kani))]
+mod counted {
+    /// The hashes of an inclusion proof below the split of leaf `index`
+    /// from the tree's last leaf, and those beside the border above it:
+    /// `decompInclProof(index, size)`, `index` below `size`.
+    fn decomposed(index: u64, size: u64) -> (u32, u32) {
+        let inner = (index ^ (size - 1)).bit_width();
+        let border = index.checked_shr(inner).unwrap_or(0).count_ones();
+        (inner, border)
+    }
+
+    /// How many hashes the inclusion proof of leaf `index` in a tree of
+    /// `size` leaves holds, `index` below `size`.
+    pub(super) fn inclusion(index: u64, size: u64) -> usize {
+        let (inner, border) = decomposed(index, size);
+        usize::try_from(inner + border).unwrap_or(usize::MAX)
+    }
+
+    /// How many hashes the consistency proof from a tree of `first` leaves
+    /// to one of `second` holds, `first` above nought and below `second`:
+    /// the first tree's last leaf's inclusion in the second, less the
+    /// levels of the first tree's largest perfect subtree that ends it,
+    /// whose root the proof begins with unless it is the first tree whole.
+    pub(super) fn consistency(first: u64, second: u64) -> usize {
+        let (inner, border) = decomposed(first - 1, second);
+        let seed = u32::from(!first.is_power_of_two());
+        usize::try_from(seed + inner - first.trailing_zeros() + border).unwrap_or(usize::MAX)
+    }
+}
+
+/// Proofs of the verifiers for Kani (decision 0259: on the router's VM, in
+/// no stage; `cargo kani -p atomos-ledger -Z stubbing`), beside the tests'
+/// property over every size of 64 bits and their decision tables: which
+/// side each hash of a proof takes, and so how many a proof must hold, is
+/// the sizes' alone and never the hashes', so the node's hash is stubbed
+/// and every index, size and length is drawn.
+#[cfg(kani)]
+mod proofs {
+    use super::{Error, counted, verify_consistency, verify_inclusion};
+    use crate::hash::Hash;
+
+    /// The node's hash as the proofs take it: any function of the two
+    /// hashes, the verifiers' walk being the same whatever it is.
+    fn node(left: &Hash, _right: &Hash) -> Hash {
+        *left
+    }
+
+    /// The most hashes a proof is drawn with: one past the longest a
+    /// consistency proof of 64-bit sizes holds, its seed and 64 levels.
+    const LONGEST: usize = 66;
+
+    /// Proof: for every index, size and length of a proof, the inclusion
+    /// verifier refuses a leaf outside the tree, and a proof whose length
+    /// is not the one RFC 9162's `PATH` has -- as transparency-dev counts
+    /// it -- for its length; it takes every other proof to its root, and
+    /// never panics.
+    #[kani::proof]
+    #[kani::stub(crate::hash::node, node)]
+    #[kani::unwind(67)]
+    fn an_inclusion_proof_holds_only_as_many_hashes_as_its_sizes_give() {
+        let index: u64 = kani::any();
+        let size: u64 = kani::any();
+        let length: usize = kani::any();
+        kani::assume(length <= LONGEST);
+        let leaf: Hash = kani::any();
+        let root: Hash = kani::any();
+        let proof = [[0; 32]; LONGEST];
+        let verdict = verify_inclusion(index, size, &leaf, &proof[..length], &root);
+        if index >= size {
+            assert!(verdict == Err(Error::Outside { index, size }));
+        } else if length != counted::inclusion(index, size) {
+            assert!(verdict == Err(Error::Length { length }));
+        } else {
+            assert!(matches!(verdict, Ok(()) | Err(Error::Root)));
+        }
+    }
+
+    /// Proof: for every two sizes and length of a proof, the consistency
+    /// verifier refuses a shrunk tree, the empty one, and a proof whose
+    /// length is not the one RFC 9162's `PROOF` has -- none between equal
+    /// sizes -- for its length; it takes every other proof to its roots,
+    /// and never panics.
+    #[kani::proof]
+    #[kani::stub(crate::hash::node, node)]
+    #[kani::unwind(67)]
+    fn a_consistency_proof_holds_only_as_many_hashes_as_its_sizes_give() {
+        let first: u64 = kani::any();
+        let second: u64 = kani::any();
+        let length: usize = kani::any();
+        kani::assume(length <= LONGEST);
+        let first_root: Hash = kani::any();
+        let second_root: Hash = kani::any();
+        let proof = [[0; 32]; LONGEST];
+        let verdict =
+            verify_consistency(first, second, &first_root, &second_root, &proof[..length]);
+        if first > second {
+            assert!(verdict == Err(Error::Shrunk { first, second }));
+        } else if first == 0 {
+            assert!(verdict == Err(Error::Empty));
+        } else if (first == second && length > 0)
+            || (first < second && length != counted::consistency(first, second))
+        {
+            assert!(verdict == Err(Error::Length { length }));
+        } else {
+            assert!(matches!(verdict, Ok(()) | Err(Error::Root)));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::convert::Infallible;
 
+    use proptest::prelude::{prop_assert, proptest};
+    use proptest::strategy::Strategy as _;
+
     use super::{
-        Error, Made, Subtrees, consistency, inclusion, range, split, verify_consistency,
+        Error, Made, Subtrees, consistency, counted, inclusion, range, split, verify_consistency,
         verify_inclusion,
     };
     use crate::hash::{self, Hash};
@@ -518,5 +634,133 @@ mod tests {
             verify_consistency(3, 5, &root, &root, &[]),
             Err(Error::Length { length: 0 })
         );
+    }
+
+    /// Verifies: REQ-OBSERVE-115, REQ-OBSERVE-395, REQ-FLEET-298.
+    /// Technique: differential -- every proof the generator makes, by RFC
+    /// 9162's `PATH` and `SUBPROOF`, against the count by the sizes' bits
+    /// the properties below and the Kani proofs take as their oracle.
+    /// Oracle: reference -- transparency-dev/merkle's `decompInclProof` and
+    /// `VerifyConsistency`, a second reading of the same sections.
+    #[test]
+    fn the_count_by_the_sizes_bits_is_the_length_of_every_proof_made() {
+        let tree = leaves(70);
+        for size in 1..=70u64 {
+            for index in 0..size {
+                let proof = inclusion(&tree, index, size).expect("in the tree");
+                assert_eq!(
+                    proof.len(),
+                    counted::inclusion(index, size),
+                    "{index} of {size}"
+                );
+            }
+            for first in 1..size {
+                let proof = consistency(&tree, first, size).expect("a prefix");
+                assert_eq!(
+                    proof.len(),
+                    counted::consistency(first, size),
+                    "{first} to {size}"
+                );
+            }
+        }
+    }
+
+    /// What a verifier says of a proof of `length` hashes of one value,
+    /// where the length is the sizes' own or not: a wrong length is
+    /// refused as a length, whatever the hashes; the right one is held to
+    /// the root, which these hashes never reach.
+    fn judged_by_length(verdict: Result<(), Error>, length: usize, right: usize) -> bool {
+        if length == right {
+            verdict == Err(Error::Root)
+        } else {
+            verdict == Err(Error::Length { length })
+        }
+    }
+
+    /// The lengths a test asks of a proof whose sizes give `right`: one
+    /// short, the right one, one long, and `drawn`.
+    fn lengths(right: usize, drawn: usize) -> [usize; 4] {
+        [right.saturating_sub(1), right, right + 1, drawn]
+    }
+
+    /// Verifies: REQ-OBSERVE-395. Technique: boundary -- the smallest and
+    /// largest trees of 64 bits and those at a power of two, the first,
+    /// middle and last leaf of each, each with a proof one short, of the
+    /// right length and one long. Oracle: reference -- the count by the
+    /// sizes' bits (`counted`).
+    #[test]
+    fn a_proof_of_a_tree_at_the_bounds_of_64_bits_holds_as_many_hashes_as_its_sizes_give() {
+        let (leaf, root) = (hash::leaf(b"leaf"), hash::leaf(b"root"));
+        let proof = vec![hash::EMPTY; 66];
+        for size in [
+            1,
+            2,
+            3,
+            1 << 32,
+            (1 << 32) + 1,
+            1 << 63,
+            u64::MAX - 1,
+            u64::MAX,
+        ] {
+            for index in [0, size / 2, size - 1] {
+                let right = counted::inclusion(index, size);
+                for length in lengths(right, 0) {
+                    let verdict = verify_inclusion(index, size, &leaf, &proof[..length], &root);
+                    assert!(
+                        judged_by_length(verdict, length, right),
+                        "{index} of {size}, {length} hashes: {verdict:?}"
+                    );
+                }
+            }
+            for first in [1, 2, size / 2, size - 1]
+                .into_iter()
+                .filter(|first| (1..size).contains(first))
+            {
+                let right = counted::consistency(first, size);
+                for length in lengths(right, 0) {
+                    let verdict = verify_consistency(first, size, &leaf, &root, &proof[..length]);
+                    assert!(
+                        judged_by_length(verdict, length, right),
+                        "{first} to {size}, {length} hashes: {verdict:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-OBSERVE-395. Technique: property -- any index and
+        /// size of 64 bits, any two sizes, and a proof one short, of the
+        /// right length, one long or of any length up to 66 hashes: the
+        /// stable twin of the Kani proofs above. Oracle: reference -- the
+        /// count by the sizes' bits (`counted`).
+        #[test]
+        fn every_proof_of_64_bit_sizes_holds_as_many_hashes_as_its_sizes_give(
+            (index, size) in (1..=u64::MAX).prop_flat_map(|size| (0..size, proptest::strategy::Just(size))),
+            first in 1..=u64::MAX,
+            drawn in 0..=66usize,
+        ) {
+            let (leaf, root) = (hash::leaf(b"leaf"), hash::leaf(b"root"));
+            let proof = vec![hash::EMPTY; 67];
+            let right = counted::inclusion(index, size);
+            for length in lengths(right, drawn) {
+                let verdict = verify_inclusion(index, size, &leaf, &proof[..length], &root);
+                prop_assert!(judged_by_length(verdict, length, right), "{length} hashes: {verdict:?}");
+            }
+            let (first, second) = (first.min(size), first.max(size));
+            if first == second {
+                for length in [0, drawn] {
+                    let verdict = verify_consistency(first, second, &leaf, &root, &proof[..length]);
+                    prop_assert!(judged_by_length(verdict, length, 0), "{length} hashes: {verdict:?}");
+                }
+            } else {
+                let right = counted::consistency(first, second);
+                for length in lengths(right, drawn) {
+                    let verdict = verify_consistency(first, second, &leaf, &root, &proof[..length]);
+                    prop_assert!(judged_by_length(verdict, length, right), "{length} hashes: {verdict:?}");
+                }
+            }
+        }
     }
 }

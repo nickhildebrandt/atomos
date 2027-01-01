@@ -699,8 +699,9 @@ atomos-secret-service = { path = "../crates/atomos-secret-service" }
 # 0281).
 atomos-security-documents = { path = "../crates/atomos-security-documents" }
 # The secret a target hands what it reads, as the programs hold one
-# (`dial_pppoe`, `read_dns_answer`), and the key the Secret Service's store
-# seals each secret under (`drive_secret_service`).
+# (`dial_pppoe`, `read_dns_answer`), the key the Secret Service's store
+# seals each secret under (`drive_secret_service`), and the seed of the
+# key a log's checkpoints are signed with (`verify_ledger_log`).
 atomos-secret = { path = "../crates/atomos-secret" }
 # A file as the secrets stage reads it, and the list of findings a test
 # holds on purpose (`scan_secrets`, decision 0059); and whether a text
@@ -1053,8 +1054,9 @@ bytes = "1.12.1"
 # `read_ssh_host_certificate`, `read_device_master_wrap`, ...).
 atomos-vault = { path = "../crates/atomos-vault" }
 # The one log engine's signed notes, checkpoints and verifier keys
-# (`read_ledger_checkpoint`), and its tiles' paths, hashes and entry
-# bundles (`read_ledger_tile`, decision 0307).
+# (`read_ledger_checkpoint`), its tiles' paths, hashes and entry bundles
+# (`read_ledger_tile`, decision 0307), and a log read whole from a store
+# anything may have written (`verify_ledger_log`, roadmap M18.6).
 atomos-ledger = { path = "../crates/atomos-ledger" }
 # The machine's revocation list, one of Mozilla's CRLite filters in it and
 # the register's table of standing, as the one reader reads them
@@ -3526,6 +3528,10 @@ path = "targets/code_erasure_shards.rs"
 [[bin]]
 name = "read_ledger_tile"
 path = "targets/read_ledger_tile.rs"
+
+[[bin]]
+name = "verify_ledger_log"
+path = "targets/verify_ledger_log.rs"
 
 [[bin]]
 name = "read_machine_ledger"
