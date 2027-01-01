@@ -1006,7 +1006,9 @@ impl Prober {
             // honest one below the SYN proxy's threshold: each SYN of the
             // prober's own from a port of its own, a new one each time it is
             // asked.
-            ("synproxied", [network, port, scale]) => self.synproxied(network, port, scale, &run),
+            ("synproxied", [network, port, scale, crowd]) => {
+                self.synproxied(network, port, (scale, crowd), &run)
+            }
             ("window-scaled", [network, port, scale]) => {
                 self.window_scaled(network, port, scale, (&run, source_port(SystemTime::now())))
             }

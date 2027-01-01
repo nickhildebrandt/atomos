@@ -66,6 +66,15 @@
 #                                        `listening` written to <told> once bound
 #   long <target> <port>                 a datagram of 3000 bytes
 #   flags <target> <port> <flags>        one segment with those flags
+#   crowd <target> <port> <count> <deadline>
+#                                        <count> clients of one address that
+#                                        wait for the server to speak first,
+#                                        their connects all begun at once:
+#                                        `crowd: <g> greeted, <r> refused, <x>
+#                                        reset, <s> silent of <count>` -- greeted
+#                                        within <deadline> s, refused at their
+#                                        SYN, reset after their handshake, or
+#                                        neither by then
 import errno
 import json
 import random
@@ -544,3 +553,46 @@ elif what == "flags":
     s.connect((target, port))
     source = a(s.getsockname()[0])
     raw().sendto(tcp(source, a(target), 41000, port, flags), (target, 0))
+elif what == "crowd":
+    target, port, count, deadline = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), float(sys.argv[5])
+    began = time.monotonic()
+    waiting = {}
+    for _ in range(count):
+        c = socket.socket()
+        c.setblocking(False)
+        c.connect_ex((target, port))
+        waiting[c.fileno()] = (c, "connecting")
+    said = {"greeted": 0, "refused": 0, "reset": 0, "silent": 0}
+    poller = select.poll()
+    for fd in waiting:
+        poller.register(fd, select.POLLOUT | select.POLLIN)
+    while waiting:
+        left = deadline - (time.monotonic() - began)
+        if left <= 0:
+            break
+        for fd, _ in poller.poll(left * 1000):
+            c, state = waiting[fd]
+            error = c.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+            if state == "connecting":
+                if error:
+                    said["refused" if error == errno.ECONNREFUSED else "reset"] += 1
+                    poller.unregister(fd)
+                    del waiting[fd]
+                    c.close()
+                    continue
+                waiting[fd] = (c, "connected")
+                poller.modify(fd, select.POLLIN)
+                continue
+            try:
+                heard = c.recv(5)
+                said["greeted" if heard == b"hello" else "reset"] += 1
+            except OSError:
+                said["reset"] += 1
+            poller.unregister(fd)
+            del waiting[fd]
+            c.close()
+    said["silent"] = len(waiting)
+    for c, _ in waiting.values():
+        c.close()
+    print("crowd: %(greeted)d greeted, %(refused)d refused, %(reset)d reset, %(silent)d silent"
+          % said + " of %d" % count)

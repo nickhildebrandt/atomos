@@ -17,6 +17,13 @@
 #   tracked    a SYN's answer, then a flood of forged SYNs calmed once its
 #              count is out and its own SYN is judged, and how many entries
 #              the tracker kept
+#   crowd      CROWD clients of the world's one address that wait for the
+#              server to speak first, all at once under a flood, and the
+#              same again at once after: how many of each were greeted,
+#              refused at their SYN, reset or left silent (packets.py,
+#              `crowd`); and how many SYNs the loopback's guard took in
+#              and passed over its ceiling (`guard: <n> <n>`), and dropped
+#              (`dropped: <n>`)
 #   again      a client of the world connecting twice from one port, the
 #              server greeting and closing first; and the SYN proxy's
 #              counters
@@ -288,6 +295,16 @@ tracked)
     echo "flooded $probed"
     calm
     echo "tracked: $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
+    ;;
+crowd)
+    serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
+    answered=$(mktemp)
+    flood 30000 synack "${GATEWAY:-5.1.0.1}" "$answered"
+    heard "$answered" "flooded synack"
+    $W python3 "$H/packets.py" crowd "$ROUTER" 8080 "${CROWD:?}" 3
+    $W python3 "$H/packets.py" crowd "$ROUTER" 8080 "${CROWD:?}" 3
+    calm
+    $P/nft list chain inet atomos input | sed -n 's/^.*iif "lo" tcp dport 8080 .* counter packets \([0-9]*\) .* counter packets \([0-9]*\) .*$/guard: \1 \2/p;s/^.*iif "lo" tcp dport 8080 .* counter packets \([0-9]*\) bytes [0-9]* drop.*$/dropped: \1/p'
     ;;
 again)
     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30

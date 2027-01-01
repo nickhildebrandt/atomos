@@ -30,7 +30,16 @@
 //!   the set's elements and that bound is known not to be held, and only
 //!   the rest is asked.
 //!   A set only the output hook's rules write is such a set on an
-//!   arriving packet's way, which never meets that hook.
+//!   arriving packet's way, which never meets that hook; so is one the
+//!   rules on that way write, but for what the way itself wrote (below).
+//! - **A set a rule writes holds what it wrote**, on the way of the packet
+//!   it wrote it for, from that rule on: where `update @set { <field> ...
+//!   }` matched, the path knows the set holds its value of that field, and
+//!   asks anew what it had assumed of the set's other values; where an
+//!   update with a meter did not match -- below the meter's ceiling, the
+//!   value taken, or the set full, not -- it asks anew all it had assumed
+//!   of the set; where one without a meter did not, the set was full and
+//!   is as it was.
 //! - **A limit or a meter may be over or not**, under [`Load::Any`]; under
 //!   [`Load::Within`], every sender stays within every limit and every
 //!   set has room: what a property that holds "below the ceilings" asks.
@@ -307,6 +316,24 @@ pub struct Trail {
     /// The bits of the connection's mark the path's own statements set,
     /// which every later test on it reads set.
     pub marked: u32,
+    /// The sets rules on its way wrote, in order: no assumption of run
+    /// time, what the path itself did.
+    pub written: Rc<[Write]>,
+}
+
+/// A set a rule on a path wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Write {
+    /// The table the set is of, its place in the ruleset.
+    pub table: usize,
+    /// The set.
+    pub set: String,
+    /// The field of the packet it now holds, where the write is known to
+    /// have been taken and the value is the field's whole.
+    pub holds: Option<Field>,
+    /// How many assumptions the path had made before it: what those said
+    /// the set did not hold, it may hold now.
+    pub after: usize,
 }
 
 /// A ruleset made ready to evaluate: its tables, with what they include,
@@ -678,13 +705,7 @@ impl Evaluation {
                 }
                 for rule in &chain.rules {
                     for term in &rule.terms {
-                        checked_term(
-                            declared,
-                            (&written_sending, &written_arriving),
-                            rule.line,
-                            term,
-                            chain.base,
-                        )?;
+                        checked_term(declared, &written_sending, rule.line, term, chain.base)?;
                     }
                 }
             }
@@ -1111,7 +1132,7 @@ impl Evaluation {
             if pending.is_empty() {
                 break;
             }
-            if is_inert(rule) {
+            if is_inert(rule) && !self.writes_looked_up(table, rule) {
                 continue;
             }
             let place = Place {
@@ -1184,6 +1205,41 @@ impl Evaluation {
                         load,
                         (&mut still, next),
                     )?,
+                    Term::Match(test @ Match::Update { set, key, meter }) => {
+                        let asked = match kept.take() {
+                            Some(asked) => asked,
+                            None => self.asking(table, rule.line, test, load)?,
+                        };
+                        let (mut holds, mut fails) = (Vec::new(), Vec::new());
+                        asked.tested((class, assumed), (&mut holds, &mut fails))?;
+                        *kept = Some(asked);
+                        // Where it matched, the set took the value. Where a
+                        // meter's did not, it took it below the meter's
+                        // ceiling or was full, either; where an update
+                        // without one did not, the set was full and is as
+                        // it was.
+                        let set = (table, set.as_str());
+                        // An IPv6 key may be a prefix -- the reader takes
+                        // `ip6 saddr and <mask>` and `ip6 daddr and <mask>`
+                        // as the address -- which holds no address a lookup
+                        // asks about.
+                        let whole = (!matches!(key, Field::Ipv6Source | Field::Ipv6Destination))
+                            .then_some(*key);
+                        still.extend(
+                            holds
+                                .into_iter()
+                                .map(|(class, trail)| (class, written(trail, set, whole))),
+                        );
+                        if meter.is_some() {
+                            next.extend(
+                                fails
+                                    .into_iter()
+                                    .map(|(class, trail)| (class, written(trail, set, None))),
+                            );
+                        } else {
+                            next.extend(fails);
+                        }
+                    }
                     Term::Match(test) => {
                         let asked = match kept.take() {
                             Some(asked) => asked,
@@ -1273,6 +1329,23 @@ impl Evaluation {
             self.marked((mask, value), (on, assumed), load, (holds, fails));
         }
         Ok(())
+    }
+
+    /// Whether `rule` writes a set a rule of table `table` looks up: what
+    /// it writes may change a later rule's answer, so it is followed even
+    /// where it changes nothing else.
+    fn writes_looked_up(&self, table: usize, rule: &Rule) -> bool {
+        let looked_up = |name: &str| {
+            self.tables[table]
+                .chains
+                .iter()
+                .flat_map(|chain| &chain.rules)
+                .flat_map(|rule| &rule.terms)
+                .any(|term| matches!(term, Term::Match(Match::Member { set, .. }) if set == name))
+        };
+        rule.terms
+            .iter()
+            .any(|term| matches!(term, Term::Match(Match::Update { set, .. }) if looked_up(set)))
     }
 
     /// What `test`, of the rule on `line` of `table`, asks of every path
@@ -1894,25 +1967,15 @@ impl Asking {
                 Decided::Always => holds.push((class, assumed.clone())),
                 Decided::Never => fails.push((class, assumed.clone())),
                 Decided::Asked(question) => {
-                    let known = assumed.assumed.iter().find_map(|assumption| {
-                        match (assumption, question) {
-                            (
-                                Assumption::Listed {
-                                    table: of,
-                                    set,
-                                    field,
-                                    held,
-                                },
-                                Assumption::Listed {
-                                    table: asked_of,
-                                    set: asked,
-                                    field: about,
-                                    ..
-                                },
-                            ) if of == asked_of && set == asked && field == about => Some(*held),
-                            _ => None,
-                        }
-                    });
+                    let known = match question {
+                        Assumption::Listed {
+                            table, set, field, ..
+                        } => listed(&assumed, (*table, set), *field),
+                        Assumption::Loaded { .. }
+                        | Assumption::Carried { .. }
+                        | Assumption::Expiring { .. }
+                        | Assumption::Marked { .. } => None,
+                    };
                     let holding = match question {
                         Assumption::Listed { held, .. } => *held,
                         Assumption::Loaded { .. }
@@ -1934,6 +1997,7 @@ impl Asking {
                                         .collect(),
                                     accepted_by: assumed.accepted_by.clone(),
                                     marked: assumed.marked,
+                                    written: assumed.written.clone(),
                                 };
                                 into.push((class.clone(), more));
                             }
@@ -1944,6 +2008,67 @@ impl Asking {
         }
         Ok(())
     }
+}
+
+/// `trail` once a rule wrote the set `set` of table `table`: holding the
+/// packet's value of `holds` where the write is known to have been taken,
+/// and what the path assumed the set did not hold asked anew -- a write
+/// takes nothing out. Shared as it was where the write tells nothing.
+fn written(trail: Trail, (table, set): (usize, &str), holds: Option<Field>) -> Trail {
+    let unheld = trail.assumed.iter().any(|assumption| {
+        matches!(
+            assumption,
+            Assumption::Listed { table: of, set: named, held: false, .. }
+                if *of == table && named == set
+        )
+    });
+    if holds.is_none() && !unheld {
+        return trail;
+    }
+    let write = Write {
+        table,
+        set: set.to_owned(),
+        holds,
+        after: trail.assumed.len(),
+    };
+    Trail {
+        written: trail.written.iter().cloned().chain([write]).collect(),
+        ..trail
+    }
+}
+
+/// Whether the set `set` of table `table` holds the packet's value of
+/// `field` as far as `trail` knows: held where a rule on the way put it
+/// there; else as the path last assumed, but where it assumed the set did
+/// not hold it and a rule wrote the set since; none where it knows nothing.
+fn listed(trail: &Trail, (table, set): (usize, &str), field: Field) -> Option<bool> {
+    let writes = || {
+        trail
+            .written
+            .iter()
+            .filter(move |write| write.table == table && write.set == set)
+    };
+    if writes().any(|write| write.holds == Some(field)) {
+        return Some(true);
+    }
+    let since = writes().map(|write| write.after).max();
+    trail
+        .assumed
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(at, assumption)| match assumption {
+            Assumption::Listed {
+                table: of,
+                set: named,
+                field: about,
+                held,
+            } if *of == table && named == set && *about == field => {
+                Some((*held || since.is_none_or(|write| at >= write)).then_some(*held))
+            }
+            _ => None,
+        })
+        .flatten()
 }
 
 /// `question` answered `answer`.
@@ -2012,7 +2137,7 @@ fn with(assumed: &Rc<[Assumption]>, more: Assumption) -> Rc<[Assumption]> {
 
 /// Whether a rule changes nothing whatever it matches: no verdict and no
 /// statement that changes the packet -- a counter, a log line, a set
-/// written.
+/// written (which a later rule may ask: [`Evaluation::writes_looked_up`]).
 fn is_inert(rule: &Rule) -> bool {
     rule.terms.iter().all(|term| match term {
         Term::Match(_) => true,
@@ -2044,13 +2169,15 @@ fn may_drop(base: Base) -> bool {
 }
 
 /// One term checked against `table`, whose output hook's rules write the
-/// sets `written_sending` and whose other rules `written_arriving`, and
-/// where its chain hangs, `base` ([`staged`]): the sets and limits it names
-/// declared, a set looked up none of the rules on its packets' way writes, a
-/// source's kind the evaluation models.
+/// sets `written_sending`, and where its chain hangs, `base` ([`staged`]):
+/// the sets and limits it names declared, a set looked up on the output or
+/// the postrouting hook none of the output hook's rules writes, a source's
+/// kind the evaluation models. A set the rules on an arriving packet's way
+/// write is asked as one filled at run time, what the packet's own way
+/// wrote known ([`written`]).
 fn checked_term(
     table: &Table,
-    (written_sending, written_arriving): (&BTreeSet<&str>, &BTreeSet<&str>),
+    written_sending: &BTreeSet<&str>,
     line: usize,
     term: &Term,
     base: Option<Base>,
@@ -2090,19 +2217,17 @@ fn checked_term(
             // what the machine sends meets no chain but the output and
             // postrouting hooks': a lookup on the output hook, of what the
             // input chain learnt, is asked of a set no rule on its way
-            // writes -- unless a rule of the output hook writes it; one on
-            // an arriving packet's way, of what the output chain learnt,
-            // likewise -- unless a rule of a hook it meets writes it, or,
-            // on the postrouting hook, which what the machine sends meets
-            // after the output hook, a rule of that.
+            // writes -- unless a rule of the output hook writes it, or, on
+            // the postrouting hook, which what the machine sends meets
+            // after the output hook, a rule of that. One on an arriving
+            // packet's way is asked as a set filled at run time, what the
+            // packet's own way wrote known ([`written`]): of what the output
+            // chain learnt, which that way never meets, and of what a rule
+            // of a hook it meets writes alike.
             let set = set.as_str();
             let refusal = match base.map(|base| base.hook) {
                 Some(Hook::Output) => written_sending.contains(set).then_some(
                     "a set looked up on the output hook that a rule of the output hook writes",
-                ),
-                _ if written_arriving.contains(set) => Some(
-                    "a set looked up on an arriving packet's way that a rule of a hook an \
-                     arriving packet meets writes",
                 ),
                 Some(Hook::Postrouting) if written_sending.contains(set) => Some(
                     "a set looked up on the postrouting hook that a rule of the output hook writes",
