@@ -322,6 +322,13 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
     lifted: &[],
 };
 
+/// `bluetoothd`, where Debian's `bluetooth.service` starts it from.
+pub const BLUETOOTHD: &str = "/usr/libexec/bluetooth/bluetoothd";
+
+/// The drop-in that starts `bluetoothd` without the plugin whose socket its
+/// unit refuses, `.conf` left off.
+pub const BLUEZ_STARTED: &str = "20-atomos-no-sixaxis";
+
 /// Where the system bus is told that `bluetoothd`'s user may hold BlueZ's
 /// name (roadmap M22.104).
 pub const BLUEZ_POLICY: &str = "/etc/dbus-1/system.d/atomos-bluetoothd.conf";
@@ -774,6 +781,38 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
         "a Bluetooth controller found starts it, so that its devices can be paired and used",
     )?;
     systemd::harden(build.image, &BLUEZ)?;
+    // Every plugin bluez builds but sixaxis, which pairs a Sony gamepad by
+    // its USB cable and watches udev for one over a netlink socket: a family
+    // its unit is not given (measurement 0161), so that the plugin failed at
+    // every start, refused, and a refusal fails every test (row 68876fc1be).
+    systemd::change(
+        build.image,
+        &systemd::Changed {
+            unit: BLUEZ.unit,
+            slice: None,
+            name: BLUEZ_STARTED,
+            because: &[
+                "bluetoothd starts without its sixaxis plugin. It pairs a Sony gamepad by its",
+                "USB cable, watching udev for one over a netlink socket, a family the daemon",
+                "is not given; a gamepad pairs over the air, with an agent, as every device.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            start: &[BLUETOOTHD, "--noplugin=sixaxis"],
+            then: &[],
+            stop: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
+            reloaded: &[],
+            reload_cleared: false,
+        },
+    )?;
     // Its own user (roadmap M22.104), as ChromeOS runs BlueZ, which its
     // hardening runs it as with the two capabilities it keeps: given
     // BlueZ's name on the bus, and
