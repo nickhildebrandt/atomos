@@ -53,12 +53,14 @@ use atomos_cryptography::tls::{self, ResolverServer, Stream, Uninterrupted, Wind
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, Ping, Stop, make_ping};
 use atomos_ip_address::Prefix;
-use atomos_journal::message::Message;
+use atomos_journal::entry::Entry;
+use atomos_journal::field::{Field, Personal};
 use atomos_journal::message::resolver_tls::{
     DNS_OVER_TLS_CLIENT_ENDED, DNS_OVER_TLS_CROWDED, DNS_OVER_TLS_GIVEN_WAY,
     DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN, DNS_OVER_TLS_THREADLESS,
     DNS_OVER_TLS_UNANSWERED,
 };
+use atomos_journal::message::{Message, PEER_ADDRESS};
 use atomos_journal::{Journal, Priority};
 use atomos_secret::credential;
 use atomos_serving::accepting::{Accepted, Accepting, Listener};
@@ -343,6 +345,21 @@ impl Judge {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .say(priority, message, text);
+    }
+
+    /// `text`, an instance of `message`, said at `priority` in its journal
+    /// of a connection from `peer`: its client's address and port in the
+    /// entry's [`PEER_ADDRESS`] field alone, classed `Personal` -- a device
+    /// on a network the machine serves, which alone is pseudonymised where
+    /// an entry leaves the machine (decision 0160) -- and never in the
+    /// text, which says the finding alone (D-20261231-0708).
+    fn said_of(&self, priority: Priority, message: &'static Message, text: &str, peer: SocketAddr) {
+        let peer = peer.to_string();
+        let fields = [Field::new(PEER_ADDRESS, &Personal(peer.as_str()))];
+        self.journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .record(&Entry::new(priority, message, text).with(&fields));
     }
 
     /// What the clock says, in whole seconds since 1970 -- before it,
@@ -730,10 +747,10 @@ impl fmt::Display for Peer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Crowded {
     /// Its client is on none of the networks served.
-    #[error("{0} is on none of the networks served")]
+    #[error("its client is on none of the networks served")]
     Unserved(IpAddr),
     /// [`PER_PEER`] of its peer run already.
-    #[error("{PER_PEER} from {0} run already")]
+    #[error("{PER_PEER} of its client run already")]
     Peer(Peer),
     /// Its network's share runs already, and none of it waits for a query.
     #[error("the {} of {} run already, each carrying a query", .0.of, .0.network)]
@@ -908,10 +925,11 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
     let handle = match stream.try_clone() {
         Ok(handle) => handle,
         Err(why) => {
-            say(
+            front.judge.said_of(
                 Priority::Warning,
                 &DNS_OVER_TLS_CROWDED,
-                &format!("a connection from {peer} closed at once: its socket not held: {why}"),
+                &format!("a connection closed at once: its socket not held: {why}"),
+                peer,
             );
             return;
         }
@@ -919,17 +937,16 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
     let slot = match Slot::taken(front, peer.ip(), Some(handle)) {
         Ok(slot) => slot,
         Err(crowded) => {
-            say(
+            front.judge.said_of(
                 Priority::Warning,
                 &DNS_OVER_TLS_CROWDED,
-                &format!(
-                    "a connection from {peer} closed at once: {}",
-                    said(&crowded)
-                ),
+                &format!("a connection closed at once: {}", said(&crowded)),
+                peer,
             );
             return;
         }
     };
+    let judged = Arc::clone(front);
     let work = move || {
         let outcome = connection(&slot, &server, stream);
         let given_way = slot.given_way();
@@ -937,24 +954,25 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
         drop(slot);
         match outcome {
             // However its thread read the end of its socket.
-            _ if given_way => say(
+            _ if given_way => judged.judge.said_of(
                 Priority::Notice,
                 &DNS_OVER_TLS_GIVEN_WAY,
-                &format!(
-                    "a connection from {peer} waiting for a query was closed: a new one of its \
-                     network's took its place"
-                ),
+                "a connection waiting for a query was closed: a new one of its network's took \
+                 its place",
+                peer,
             ),
             Ok(_) => {}
-            Err(ended) if ended.the_client_s() => say(
+            Err(ended) if ended.the_client_s() => judged.judge.said_of(
                 Priority::Notice,
                 &DNS_OVER_TLS_CLIENT_ENDED,
-                &format!("a connection from {peer} ended: {}", said(&ended)),
+                &format!("a connection ended: {}", said(&ended)),
+                peer,
             ),
-            Err(ended) => say(
+            Err(ended) => judged.judge.said_of(
                 Priority::Warning,
                 &DNS_OVER_TLS_UNANSWERED,
-                &format!("a connection from {peer} ended: {}", said(&ended)),
+                &format!("a connection ended: {}", said(&ended)),
+                peer,
             ),
         }
     };
@@ -962,13 +980,14 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
         .name("connection".to_owned())
         .spawn(work)
     {
-        say(
+        front.judge.said_of(
             Priority::Error,
             &DNS_OVER_TLS_THREADLESS,
             &format!(
-                "a connection from {peer} closed at once: no thread could be made: {}",
+                "a connection closed at once: no thread could be made: {}",
                 said(&error)
             ),
+            peer,
         );
     }
 }
@@ -1127,7 +1146,7 @@ mod tests {
     use atomos_event_loop::EventLoop;
     use atomos_ip_address::Prefix;
     use atomos_journal::message::resolver_tls::{
-        DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN,
+        DNS_OVER_TLS_CROWDED, DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN,
     };
     use atomos_journal::{Priority, Recorded, Sending};
     use atomos_serving::accepting::{Accepted, Accepting, Listener};
@@ -1377,6 +1396,55 @@ mod tests {
         }
     }
 
+    /// Requirement: no record's text says what a `Personal` field of it
+    /// carries (D-20261231-0708; coretech-r148 P148-2): a client is a
+    /// device on a network the machine serves. Technique: one case of the
+    /// partition of the front's words of a connection -- a client of no
+    /// served network, closed at once. Oracle: the entry read back.
+    ///
+    /// The front's word of a connection names its client in the entry's
+    /// `ATOMOS_PEER_ADDRESS` field alone, classed personal -- its address
+    /// and port -- and its text holds no address.
+    #[test]
+    fn a_connection_s_client_is_said_in_its_personal_field_alone() {
+        let (said, heard) = mpsc::channel();
+        let front = given(
+            Front::new(
+                (SocketAddr::from((Ipv4Addr::LOCALHOST, 8853)), UNBOUND),
+                SERVED_CONNECTIONS,
+                &[prefix("192.168.10.0/24")],
+            )
+            .judged_by(SystemTime::now, Sending(said)),
+            server().0,
+        );
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let at = listener.local_addr().expect("its address");
+        let serving = Arc::clone(&front);
+        // The listener's own loop, for as long as the test runs.
+        std::thread::spawn(move || serve(vec![listener], &serving));
+        let client = TcpStream::connect(at).expect("connected");
+        let peer = client.local_addr().expect("its address").to_string();
+        let crowded = loop {
+            let entry: Recorded = heard
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the front's word of the connection");
+            if entry.message.map(|message| message.name) == Some(DNS_OVER_TLS_CROWDED.name) {
+                break entry;
+            }
+        };
+        assert_eq!(
+            crowded.text,
+            "a connection closed at once: its client is on none of the networks served"
+        );
+        assert!(!crowded.text.contains("127.0.0.1"), "{}", crowded.text);
+        assert_eq!(
+            crowded.fields,
+            [("ATOMOS_PEER_ADDRESS".to_owned(), peer)],
+            "{crowded:?}"
+        );
+        assert_eq!(crowded.personal, ["ATOMOS_PEER_ADDRESS"], "{crowded:?}");
+    }
+
     #[test]
     fn one_address_is_carried_per_peer_times_at_once_and_its_slot_is_given_back() {
         let front = front();
@@ -1405,7 +1473,7 @@ mod tests {
         assert_eq!(crowded, Err(Crowded::Peer(Peer::of(one))));
         assert_eq!(
             crowded.map_err(|crowded| crowded.to_string()),
-            Err(format!("{PER_PEER} from 2001:db8:1:2::1 run already"))
+            Err(format!("{PER_PEER} of its client run already"))
         );
         let neighbour: IpAddr = "2001:db8:1:2::2".parse().expect("an address");
         let neighbours: Vec<Slot> = (0..PER_PEER)
@@ -2008,13 +2076,22 @@ mod tests {
         }
 
         /// What it said of its certificate since it was last asked: each
-        /// message by its name, with its priority.
+        /// message by its name, with its priority -- not its words of a
+        /// connection, said in the same journal.
         fn said(&self) -> Vec<(&'static str, Priority)> {
+            let judgement = [
+                DNS_OVER_TLS_NO_VALID_CERTIFICATE.name,
+                DNS_OVER_TLS_SERVING_AGAIN.name,
+            ];
             let named = |entry: Recorded| {
                 let name = entry.message.map_or("-", |message| message.name);
                 (name, entry.priority)
             };
-            self.heard.try_iter().map(named).collect()
+            self.heard
+                .try_iter()
+                .map(named)
+                .filter(|(name, _)| judgement.contains(name))
+                .collect()
         }
 
         /// Whether a client that trusts `authority` alone, and judges the
