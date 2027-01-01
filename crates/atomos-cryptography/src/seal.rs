@@ -13,10 +13,12 @@ use atomos_secret::{Buffer, KEY, Key};
 
 use crate::{policy, random};
 
-/// Why a sealing did not open: deliberately nothing more (see [`unseal`]).
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("the sealing did not open")]
-pub struct Shut;
+atomos_error::error! {
+    /// Why a sealing did not open: deliberately nothing more (see [`unseal`]).
+    #[error("the sealing did not open")]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Shut;
+}
 
 /// How long a nonce is, in bytes: the policy's, AES-256-GCM-SIV's 96 bits
 /// (RFC 8452).
@@ -39,21 +41,23 @@ const _: () = assert!(policy::SEAL.aead.key() == KEY);
 // build, rather than seal with one it does not name.
 const _: () = assert!(matches!(policy::SEAL.aead, policy::Aead::Aes256GcmSiv));
 
-/// Why nothing was sealed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The OpenSSL linked has no AES-256-GCM-SIV.
-    #[error("this OpenSSL has no AES-256-GCM-SIV, which 3.2 and later have: {why}")]
-    Uncipherable {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// No nonce could be made.
-    #[error(transparent)]
-    Unrandom(#[from] random::Unavailable),
-    /// The cipher refused.
-    #[error("the secret could not be sealed")]
-    Unsealed,
+atomos_error::error! {
+    /// Why nothing was sealed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The OpenSSL linked has no AES-256-GCM-SIV.
+        #[error("this OpenSSL has no AES-256-GCM-SIV, which 3.2 and later have: {why}")]
+        Uncipherable {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// No nonce could be made.
+        #[error(transparent)]
+        Unrandom(#[from] random::Unavailable),
+        /// The cipher refused.
+        #[error("the secret could not be sealed")]
+        Unsealed,
+    }
 }
 
 /// AES-256-GCM-SIV, OpenSSL's since 3.2: the policy's

@@ -78,40 +78,42 @@ pub const APART: [&str; 7] = [
 /// The signals the reaper hands on to the driver.
 pub const HANDED_ON: [Signal; 3] = [Signal::INT, Signal::TERM, Signal::HUP];
 
-/// Why the reaper could not run the driver, or the driver is not run
-/// beneath its reaper.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The signals it hands on could not be noted.
-    #[error("the run's signals could not be noted")]
-    Noted(#[source] atomos_syscall_process::Errno),
-    /// It could not be made the reaper of its descendants' orphans.
-    #[error("the run's reaper could not be made (PR_SET_CHILD_SUBREAPER)")]
-    Subreaper(#[source] atomos_syscall_process::Errno),
-    /// Its own program, which the driver is, could not be found.
-    #[error("the driver's own program could not be found")]
-    Program(#[source] std::io::Error),
-    /// The driver could not be started.
-    #[error("the driver could not be started")]
-    Started(#[source] crate::process::Error),
-    /// The driver started has no process ID.
-    #[error("the driver has no process ID")]
-    Unnumbered,
-    /// The driver could not be waited for.
-    #[error("the driver could not be waited for")]
-    Waited(#[source] atomos_syscall_process::Errno),
-    /// The driver that ended could not be reaped.
-    #[error("the driver could not be reaped")]
-    Reaped(#[source] std::io::Error),
-    /// The reaper's ID the driver was told is none.
-    #[error("{REAPER}={0} names no process")]
-    Told(String),
-    /// The driver could not ask to hear its reaper's end.
-    #[error("the driver cannot hear its reaper's end (PR_SET_PDEATHSIG)")]
-    Unheard(#[source] atomos_syscall_process::Errno),
-    /// The reaper ended before its driver started.
-    #[error("the run's reaper {0} ended before its driver started; it is not run")]
-    Gone(u32),
+atomos_error::error! {
+    /// Why the reaper could not run the driver, or the driver is not run
+    /// beneath its reaper.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The signals it hands on could not be noted.
+        #[error("the run's signals could not be noted")]
+        Noted(#[source] atomos_syscall_process::Errno),
+        /// It could not be made the reaper of its descendants' orphans.
+        #[error("the run's reaper could not be made (PR_SET_CHILD_SUBREAPER)")]
+        Subreaper(#[source] atomos_syscall_process::Errno),
+        /// Its own program, which the driver is, could not be found.
+        #[error("the driver's own program could not be found")]
+        Program(#[source] std::io::Error),
+        /// The driver could not be started.
+        #[error("the driver could not be started")]
+        Started(#[source] crate::process::Error),
+        /// The driver started has no process ID.
+        #[error("the driver has no process ID")]
+        Unnumbered,
+        /// The driver could not be waited for.
+        #[error("the driver could not be waited for")]
+        Waited(#[source] atomos_syscall_process::Errno),
+        /// The driver that ended could not be reaped.
+        #[error("the driver could not be reaped")]
+        Reaped(#[source] std::io::Error),
+        /// The reaper's ID the driver was told is none.
+        #[error("{REAPER}={0} names no process")]
+        Told(String),
+        /// The driver could not ask to hear its reaper's end.
+        #[error("the driver cannot hear its reaper's end (PR_SET_PDEATHSIG)")]
+        Unheard(#[source] atomos_syscall_process::Errno),
+        /// The reaper ended before its driver started.
+        #[error("the run's reaper {0} ended before its driver started; it is not run")]
+        Gone(u32),
+    }
 }
 
 /// `cargo xtask` with `arguments`, its whole command line -- a run of the

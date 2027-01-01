@@ -77,19 +77,21 @@ pub fn path(dataset: &str) -> String {
     format!("{DIRECTORY}/{}", file_name(dataset))
 }
 
-/// Why a file in [`DIRECTORY`] was not read as a fact of a pool's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{file}, in the facts of the datasets held ({DIRECTORY}), is no fact of the pool {pool}'s: \
-     {why}"
-)]
-pub struct Unreadable {
-    /// The pool.
-    pub pool: String,
-    /// The file's name.
-    pub file: String,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// Why a file in [`DIRECTORY`] was not read as a fact of a pool's.
+    #[error(
+        "{file}, in the facts of the datasets held ({DIRECTORY}), is no fact of the pool {pool}'s: \
+         {why}"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unreadable {
+        /// The pool.
+        pub pool: String,
+        /// The file's name.
+        pub file: String,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 impl Held {
@@ -199,32 +201,34 @@ pub fn laid(directory: &Path, (named, given): (&[String], &[Given]), told: &mut 
     }
 }
 
-/// Why the facts of a pool's datasets held were not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The directory: the pool's import has systemd make it, so that one
-    /// not there is an import that never ran, never a pool that lost
-    /// nothing.
-    #[error("the facts of the datasets held, {}, were not read", directory.display())]
-    Directory {
-        /// The directory.
-        directory: PathBuf,
-        /// The kernel's reason.
-        #[source]
-        source: std::io::Error,
-    },
-    /// An entry of it, or a file.
-    #[error("the fact {} was not read", path.display())]
-    File {
-        /// The file, or the directory where the entry was not listed.
-        path: PathBuf,
-        /// The kernel's reason.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file that is no fact of the pool's.
-    #[error(transparent)]
-    Fact(#[from] Unreadable),
+atomos_error::error! {
+    /// Why the facts of a pool's datasets held were not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The directory: the pool's import has systemd make it, so that one
+        /// not there is an import that never ran, never a pool that lost
+        /// nothing.
+        #[error("the facts of the datasets held, {}, were not read", directory.display())]
+        Directory {
+            /// The directory.
+            directory: PathBuf,
+            /// The kernel's reason.
+            #[source]
+            source: std::io::Error,
+        },
+        /// An entry of it, or a file.
+        #[error("the fact {} was not read", path.display())]
+        File {
+            /// The file, or the directory where the entry was not listed.
+            path: PathBuf,
+            /// The kernel's reason.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file that is no fact of the pool's.
+        #[error(transparent)]
+        Fact(#[from] Unreadable),
+    }
 }
 
 /// The datasets of the pool `pool` held in `directory`, by their names,

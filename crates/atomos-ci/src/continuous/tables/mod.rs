@@ -42,14 +42,16 @@ use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;
 
-/// A row out of its table's form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Misread {
-    /// The line, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// A row out of its table's form.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Misread {
+        /// The line, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 /// The rows of a table's `text` in its `form`, each its line's number and

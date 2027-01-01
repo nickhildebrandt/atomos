@@ -212,41 +212,43 @@ pub struct Record {
     pub body: String,
 }
 
-/// Why a text that says it is a record of the kernel's, or a field of one,
-/// does not read as one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// Not `type=<type> audit(<seconds>.<millis>:<serial>): `.
-    #[error("its head is not type=<type> audit(<seconds>.<millis>:<serial>): {0}")]
-    Head(String),
-    /// A field that is no `<name>=<value>`.
-    #[error("a field is no name=value: {0}")]
-    Field(String),
-    /// A quoted value whose quote is never closed.
-    #[error("a quoted value is never closed: {0}")]
-    Unclosed(String),
-    /// An unquoted value of a field the kernel writes in hexadecimal that
-    /// is no hexadecimal.
-    #[error("{name}={value} is neither quoted nor hexadecimal")]
-    Encoding {
-        /// The field.
-        name: String,
-        /// What stands there.
-        value: String,
-    },
-    /// A record of `AppArmor`'s type without `AppArmor`'s verdict, or a
-    /// `USER_AVC` without the program's text.
-    #[error("a record of type {kind} without AppArmor's verdict: {body}")]
-    NoVerdict {
-        /// Its type.
-        kind: u32,
-        /// Its fields.
-        body: String,
-    },
-    /// A record of a system-call filter's decision without the fields the
-    /// kernel writes in every one ([`Filtered::read`]).
-    #[error("a record of a system-call filter's decision lacks or misshapes a field: {0}")]
-    Filtered(String),
+atomos_error::error! {
+    /// Why a text that says it is a record of the kernel's, or a field of one,
+    /// does not read as one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// Not `type=<type> audit(<seconds>.<millis>:<serial>): `.
+        #[error("its head is not type=<type> audit(<seconds>.<millis>:<serial>): {0}")]
+        Head(String),
+        /// A field that is no `<name>=<value>`.
+        #[error("a field is no name=value: {0}")]
+        Field(String),
+        /// A quoted value whose quote is never closed.
+        #[error("a quoted value is never closed: {0}")]
+        Unclosed(String),
+        /// An unquoted value of a field the kernel writes in hexadecimal that
+        /// is no hexadecimal.
+        #[error("{name}={value} is neither quoted nor hexadecimal")]
+        Encoding {
+            /// The field.
+            name: String,
+            /// What stands there.
+            value: String,
+        },
+        /// A record of `AppArmor`'s type without `AppArmor`'s verdict, or a
+        /// `USER_AVC` without the program's text.
+        #[error("a record of type {kind} without AppArmor's verdict: {body}")]
+        NoVerdict {
+            /// Its type.
+            kind: u32,
+            /// Its fields.
+            body: String,
+        },
+        /// A record of a system-call filter's decision without the fields the
+        /// kernel writes in every one ([`Filtered::read`]).
+        #[error("a record of a system-call filter's decision lacks or misshapes a field: {0}")]
+        Filtered(String),
+    }
 }
 
 impl Record {

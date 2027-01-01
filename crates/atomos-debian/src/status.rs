@@ -19,61 +19,63 @@ use crate::provides::{self, Provided};
 use crate::relation::{self, Relation};
 use crate::source::{self, Source};
 
-/// Why a text is not dpkg's database.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is not a control file's paragraphs.
-    #[error("not a control file's paragraphs")]
-    Paragraph(#[source] paragraph::Error),
-    /// A paragraph without a field dpkg writes into every one, or one that
-    /// is not one line.
-    #[error("the paragraph at line {line} has no {field} of one line")]
-    Missing {
-        /// The line the paragraph starts on.
-        line: usize,
-        /// The field.
-        field: &'static str,
-    },
-    /// A status that is not three words dpkg writes.
-    #[error("{package}: {written:?} is not a status dpkg writes")]
-    Status {
-        /// The package.
-        package: String,
-        /// The status, as written.
-        written: String,
-    },
-    /// A field of relationships that does not read.
-    #[error("{package}: its {field} does not read")]
-    Relations {
-        /// The package.
-        package: String,
-        /// The field.
-        field: String,
-        /// Why it does not, boxed so that the error stays a few words wide
-        /// wherever it is carried.
-        #[source]
-        why: Box<relation::Error>,
-    },
-    /// A `Source` that does not read, or is not one line.
-    #[error("{package}: its Source does not read")]
-    Source {
-        /// The package.
-        package: String,
-        /// Why it does not, boxed so that the error stays a few words wide
-        /// wherever it is carried; none where it is not one line.
-        #[source]
-        why: Option<Box<source::Error>>,
-    },
-    /// A `Provides` that does not read.
-    #[error("{package}: its Provides does not read")]
-    Provides {
-        /// The package.
-        package: String,
-        /// Why it does not, boxed so that the error stays a few words wide
-        /// wherever it is carried.
-        #[source]
-        why: Box<provides::Error>,
-    },
+atomos_error::error! {
+    /// Why a text is not dpkg's database.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is not a control file's paragraphs.
+        #[error("not a control file's paragraphs")]
+        Paragraph(#[source] paragraph::Error),
+        /// A paragraph without a field dpkg writes into every one, or one that
+        /// is not one line.
+        #[error("the paragraph at line {line} has no {field} of one line")]
+        Missing {
+            /// The line the paragraph starts on.
+            line: usize,
+            /// The field.
+            field: &'static str,
+        },
+        /// A status that is not three words dpkg writes.
+        #[error("{package}: {written:?} is not a status dpkg writes")]
+        Status {
+            /// The package.
+            package: String,
+            /// The status, as written.
+            written: String,
+        },
+        /// A field of relationships that does not read.
+        #[error("{package}: its {field} does not read")]
+        Relations {
+            /// The package.
+            package: String,
+            /// The field.
+            field: String,
+            /// Why it does not, boxed so that the error stays a few words wide
+            /// wherever it is carried.
+            #[source]
+            why: Box<relation::Error>,
+        },
+        /// A `Source` that does not read, or is not one line.
+        #[error("{package}: its Source does not read")]
+        Source {
+            /// The package.
+            package: String,
+            /// Why it does not, boxed so that the error stays a few words wide
+            /// wherever it is carried; none where it is not one line.
+            #[source]
+            why: Option<Box<source::Error>>,
+        },
+        /// A `Provides` that does not read.
+        #[error("{package}: its Provides does not read")]
+        Provides {
+            /// The package.
+            package: String,
+            /// Why it does not, boxed so that the error stays a few words wide
+            /// wherever it is carried.
+            #[source]
+            why: Box<provides::Error>,
+        },
+    }
 }
 
 /// Where dpkg keeps its database.
@@ -168,10 +170,12 @@ impl Status {
     }
 }
 
-/// A text that is not a status dpkg writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("not three words of a status dpkg writes")]
-pub struct Unread;
+atomos_error::error! {
+    /// A text that is not a status dpkg writes.
+    #[error("not three words of a status dpkg writes")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unread;
+}
 
 impl FromStr for Status {
     type Err = Unread;

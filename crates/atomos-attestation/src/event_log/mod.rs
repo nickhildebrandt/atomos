@@ -81,85 +81,89 @@ pub const DEVICE_SECURITY_DATABASE: Guid = Guid::stored([
 /// database (UEFI 2.11, section 32.7.2).
 pub const DEVICE_DATABASE: &str = "devdb";
 
-/// What can be wrong with bytes read as an event log, or with a log built:
-/// the rule of the PFP's layout broken, and the byte of the log it was
-/// found at.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("not a firmware's event log: at byte {at}, {fault}")]
-pub struct Error {
-    /// Where, from the log's start.
-    pub at: usize,
-    /// What.
-    pub fault: Fault,
+atomos_error::error! {
+    /// What can be wrong with bytes read as an event log, or with a log built:
+    /// the rule of the PFP's layout broken, and the byte of the log it was
+    /// found at.
+    #[error("not a firmware's event log: at byte {at}, {fault}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// Where, from the log's start.
+        pub at: usize,
+        /// What.
+        pub fault: Fault,
+    }
 }
 
-/// A rule of the event log's layout broken.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// The bytes end inside an event's fixed fields, its digests or its
-    /// data.
-    #[error("the log ends inside an event")]
-    CutShort,
-    /// An event's size says more data than the log holds after it.
-    #[error("an event says {size} bytes of data and the log holds {held} after it")]
-    Oversized {
-        /// The size the event says.
-        size: u64,
-        /// What the log holds after its fixed fields.
-        held: usize,
-    },
-    /// The first event is not the Specification ID event: another PCR or
-    /// type, a digest that is not noughts, or another signature.
-    #[error(
-        "the first event is not the Specification ID event (PCR 0, EV_NO_ACTION, a digest of \
-         noughts and the signature `Spec ID Event03`; PFP section 10.4.5.1): the log is not in \
-         the crypto-agile form"
-    )]
-    NoSpecification,
-    /// The Specification ID event's data ends inside its fields, or goes on
-    /// after its vendor's bytes.
-    #[error("the Specification ID event's data is not a TCG_EfiSpecIdEvent of its size")]
-    Specification,
-    /// The Specification ID event declares no bank.
-    #[error("the log declares no bank, so no event can measure anything")]
-    NoAlgorithm,
-    /// A bank is declared twice, or an event carries two digests of it.
-    #[error("the bank {algorithm:#06x} is named twice")]
-    Repeated {
-        /// The bank's algorithm.
-        algorithm: u16,
-    },
-    /// A bank is declared with digests of no bytes.
-    #[error("the bank {algorithm:#06x} is declared with digests of no bytes")]
-    Empty {
-        /// The bank's algorithm.
-        algorithm: u16,
-    },
-    /// An event carries a digest of a bank the log does not declare.
-    #[error(
-        "an event carries a digest of the bank {algorithm:#06x}, which the log does not declare"
-    )]
-    Undeclared {
-        /// The bank's algorithm.
-        algorithm: u16,
-    },
-    /// An event's digest is not the size its bank's are.
-    #[error("a digest of the bank {algorithm:#06x} is {size} bytes, and the bank's are {declared}")]
-    Sized {
-        /// The bank's algorithm.
-        algorithm: u16,
-        /// The digest's size.
-        size: usize,
-        /// The size the log declares for the bank.
-        declared: u16,
-    },
-    /// The vendor's bytes of the Specification ID event are more than its
-    /// one byte of size can say, or an event's data more than its four.
-    #[error("{size} bytes are more than the field that says their size can say")]
-    Unsizable {
-        /// The size.
-        size: usize,
-    },
+atomos_error::error! {
+    /// A rule of the event log's layout broken.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Fault {
+        /// The bytes end inside an event's fixed fields, its digests or its
+        /// data.
+        #[error("the log ends inside an event")]
+        CutShort,
+        /// An event's size says more data than the log holds after it.
+        #[error("an event says {size} bytes of data and the log holds {held} after it")]
+        Oversized {
+            /// The size the event says.
+            size: u64,
+            /// What the log holds after its fixed fields.
+            held: usize,
+        },
+        /// The first event is not the Specification ID event: another PCR or
+        /// type, a digest that is not noughts, or another signature.
+        #[error(
+            "the first event is not the Specification ID event (PCR 0, EV_NO_ACTION, a digest of \
+             noughts and the signature `Spec ID Event03`; PFP section 10.4.5.1): the log is not in \
+             the crypto-agile form"
+        )]
+        NoSpecification,
+        /// The Specification ID event's data ends inside its fields, or goes on
+        /// after its vendor's bytes.
+        #[error("the Specification ID event's data is not a TCG_EfiSpecIdEvent of its size")]
+        Specification,
+        /// The Specification ID event declares no bank.
+        #[error("the log declares no bank, so no event can measure anything")]
+        NoAlgorithm,
+        /// A bank is declared twice, or an event carries two digests of it.
+        #[error("the bank {algorithm:#06x} is named twice")]
+        Repeated {
+            /// The bank's algorithm.
+            algorithm: u16,
+        },
+        /// A bank is declared with digests of no bytes.
+        #[error("the bank {algorithm:#06x} is declared with digests of no bytes")]
+        Empty {
+            /// The bank's algorithm.
+            algorithm: u16,
+        },
+        /// An event carries a digest of a bank the log does not declare.
+        #[error(
+            "an event carries a digest of the bank {algorithm:#06x}, which the log does not declare"
+        )]
+        Undeclared {
+            /// The bank's algorithm.
+            algorithm: u16,
+        },
+        /// An event's digest is not the size its bank's are.
+        #[error("a digest of the bank {algorithm:#06x} is {size} bytes, and the bank's are {declared}")]
+        Sized {
+            /// The bank's algorithm.
+            algorithm: u16,
+            /// The digest's size.
+            size: usize,
+            /// The size the log declares for the bank.
+            declared: u16,
+        },
+        /// The vendor's bytes of the Specification ID event are more than its
+        /// one byte of size can say, or an event's data more than its four.
+        #[error("{size} bytes are more than the field that says their size can say")]
+        Unsizable {
+            /// The size.
+            size: usize,
+        },
+    }
 }
 
 /// The Specification ID event's data, `TCG_EfiSpecIdEvent` (PFP section

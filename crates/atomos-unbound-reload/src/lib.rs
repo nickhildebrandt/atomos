@@ -65,31 +65,31 @@ use atomos_unbound_control::reply::Reply;
 /// (`DefaultTimeoutStartSec=`), which would end the program first.
 pub const WITHIN: Duration = Duration::from_secs(60);
 
-/// Why the reload was not done.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The resolver could not be told: not running, or not reached.
-    #[error("the resolver could not be told to read its configuration again")]
-    Untold(#[source] atomos_unbound_control::Error),
-    /// The resolver refused the reload, and why, in its words.
-    #[error("the resolver refused to read its configuration again: {0}")]
-    Refused(String),
-    /// The resolver took the reload and did not answer again: it ended --
-    /// as it does on a configuration it cannot parse, the file and the line
-    /// said in its own words in its unit's journal, before this program's
-    /// line -- or did not answer within the time given.
-    #[error(
-        "the resolver took the reload and did not answer again: it ended, as it does on a \
-         configuration it cannot parse -- {configuration} or a fragment of {fragments} -- whose \
-         file and line its own words name in its unit's journal, before this line; or it did not \
-         answer within the time given",
-        configuration = atomos_unbound_control::CONFIGURATION,
-        fragments = atomos_unbound_control::FRAGMENTS
-    )]
-    Silent(#[source] atomos_unbound_control::Error),
-    /// The resolver answered again, but not with its status.
-    #[error("the resolver answered again, and not with its status: {0}")]
-    Unlike(String),
+atomos_error::error! {
+    /// Why the reload was not done.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The resolver could not be told: not running, or not reached.
+        #[error("the resolver could not be told to read its configuration again")]
+        Untold(#[source] atomos_unbound_control::Error),
+        /// The resolver refused the reload, and why, in its words.
+        #[error("the resolver refused to read its configuration again: {0}")]
+        Refused(String),
+        /// The resolver took the reload and did not answer again: it ended --
+        /// as it does on a configuration it cannot parse, the file and the line
+        /// said in its own words in its unit's journal, before this program's
+        /// line -- or did not answer within the time given.
+        #[error(
+            "the resolver took the reload and did not answer again: it ended, as it does on a \
+             configuration it cannot parse -- {configuration} or a fragment of {fragments} -- whose \
+             file and line its own words name in its unit's journal, before this line; or it did not \
+             answer within the time given", configuration = atomos_unbound_control::CONFIGURATION, fragments = atomos_unbound_control::FRAGMENTS
+        )]
+        Silent(#[source] atomos_unbound_control::Error),
+        /// The resolver answered again, but not with its status.
+        #[error("the resolver answered again, and not with its status: {0}")]
+        Unlike(String),
+    }
 }
 
 /// The resolver listening on `socket` told to read its configuration

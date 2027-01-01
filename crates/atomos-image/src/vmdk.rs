@@ -21,19 +21,21 @@
 
 use crate::sparse::Disk;
 
-/// Why a descriptor could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A disk that could not be described.
-    #[error(transparent)]
-    Disk(#[from] crate::sparse::Error),
+atomos_error::error! {
+    /// Why a descriptor could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A disk that could not be described.
+        #[error(transparent)]
+        Disk(#[from] crate::sparse::Error),
 
-    /// A name the descriptor cannot call the raw disk by ([`names`]).
-    #[error("{name:?} is no name a VMDK descriptor holds: it has a quote or a control character")]
-    Unnamable {
-        /// The name.
-        name: String,
-    },
+        /// A name the descriptor cannot call the raw disk by ([`names`]).
+        #[error("{name:?} is no name a VMDK descriptor holds: it has a quote or a control character")]
+        Unnamable {
+            /// The name.
+            name: String,
+        },
+    }
 }
 
 /// What a descriptor begins with, as VMware and `qemu-img` write one: what

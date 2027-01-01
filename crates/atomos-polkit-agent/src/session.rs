@@ -73,62 +73,66 @@ pub struct Session {
     id: String,
 }
 
-/// Why the agent has no session: its process is in no open desktop
-/// session of its user's.
-#[derive(Debug, thiserror::Error)]
-#[error("the agent is in no open desktop session of its user's")]
-pub struct Sessionless(#[source] pub atomos_peer::Refusal);
+atomos_error::error! {
+    /// Why the agent has no session: its process is in no open desktop
+    /// session of its user's.
+    #[error("the agent is in no open desktop session of its user's")]
+    #[derive(Debug)]
+    pub struct Sessionless(#[source] pub atomos_peer::Refusal);
+}
 
-/// Why a request's subject is not of the agent's session.
-#[derive(Debug, thiserror::Error)]
-pub enum Foreign {
-    /// polkitd named no process.
-    #[error("the request names no process to authenticate for")]
-    Unnamed,
-    /// The process's groups could not be read: it ended, or is hidden.
-    #[error("the groups of process {pid} could not be read")]
-    Unreadable {
-        /// The process.
-        pid: u32,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The process's groups do not read.
-    #[error("the groups of process {pid} do not read")]
-    Unplaced {
-        /// The process.
-        pid: u32,
-        /// Why.
-        #[source]
-        source: unit::Error,
-    },
-    /// The process is in a group of its person's manager that is no
-    /// unit's: a slice, or the manager itself (decision 0244).
-    #[error("process {pid} is in its person's manager, and in none of its units")]
-    Unitless {
-        /// The process.
-        pid: u32,
-        /// Where.
-        #[source]
-        source: unit::Error,
-    },
-    /// logind's record of the process's person, which names their display
-    /// session, does not read: where the process is is not told.
-    #[error("process {pid}'s person's record could not be read")]
-    Unrecorded {
-        /// The process.
-        pid: u32,
-        /// What reading it said.
-        #[source]
-        source: Box<atomos_peer::Refusal>,
-    },
-    /// The process is of another session, another person, or the system.
-    #[error("process {pid} is not of this session")]
-    Elsewhere {
-        /// The process.
-        pid: u32,
-    },
+atomos_error::error! {
+    /// Why a request's subject is not of the agent's session.
+    #[derive(Debug)]
+    pub enum Foreign {
+        /// polkitd named no process.
+        #[error("the request names no process to authenticate for")]
+        Unnamed,
+        /// The process's groups could not be read: it ended, or is hidden.
+        #[error("the groups of process {pid} could not be read")]
+        Unreadable {
+            /// The process.
+            pid: u32,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The process's groups do not read.
+        #[error("the groups of process {pid} do not read")]
+        Unplaced {
+            /// The process.
+            pid: u32,
+            /// Why.
+            #[source]
+            source: unit::Error,
+        },
+        /// The process is in a group of its person's manager that is no
+        /// unit's: a slice, or the manager itself (decision 0244).
+        #[error("process {pid} is in its person's manager, and in none of its units")]
+        Unitless {
+            /// The process.
+            pid: u32,
+            /// Where.
+            #[source]
+            source: unit::Error,
+        },
+        /// logind's record of the process's person, which names their display
+        /// session, does not read: where the process is is not told.
+        #[error("process {pid}'s person's record could not be read")]
+        Unrecorded {
+            /// The process.
+            pid: u32,
+            /// What reading it said.
+            #[source]
+            source: Box<atomos_peer::Refusal>,
+        },
+        /// The process is of another session, another person, or the system.
+        #[error("process {pid} is not of this session")]
+        Elsewhere {
+            /// The process.
+            pid: u32,
+        },
+    }
 }
 
 impl Session {

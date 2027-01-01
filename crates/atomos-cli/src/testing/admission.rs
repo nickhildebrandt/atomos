@@ -44,7 +44,7 @@
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::Path;
 
-use anyhow::{Context as _, Error, anyhow};
+use atomos_error::{Context as _, Error};
 use atomos_quantity_notation::{Memory, Notation, Rounding};
 use atomos_syscall_process::processor_ticks::{self, Ticks};
 use atomos_syscall_process::processor_time;
@@ -126,11 +126,9 @@ impl Room {
             None
         } else {
             Some(atomos_hardware::free::memory(root).ok().ok_or_else(|| {
-                anyhow!(
-                    "the kernel says nothing of the memory it has available: {} holds no \
+                Error::message(format!("the kernel says nothing of the memory it has available: {} holds no \
                      MemAvailable, or cannot be read",
-                    root.join("proc/meminfo").display()
-                )
+                    root.join("proc/meminfo").display()))
             })?)
         };
         Ok(Self::of(memory, spent, processors))
@@ -219,12 +217,12 @@ impl Spent {
     /// Where either does not say it as the kernel writes it.
     pub(super) fn of((stat, own): (&str, &str)) -> Result<Self, Error> {
         let host = processor_ticks::read(stat).ok_or_else(|| {
-            anyhow!("/{STAT} does not begin with the processors' time, as the kernel writes it")
+            Error::message(format!("/{STAT} does not begin with the processors' time, as the kernel writes it"))
         })?;
         let own = processor_time::process(own)
             .and_then(|process| process.own.checked_add(process.children))
             .ok_or_else(|| {
-                anyhow!("/{OWN} does not say the process's time, as the kernel writes it")
+                Error::message(format!("/{OWN} does not say the process's time, as the kernel writes it"))
             })?;
         Ok(Self { host, own })
     }

@@ -47,14 +47,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-journal",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-accounts"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -69,14 +68,13 @@ dependencies = [
  "atomos-text-location",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-app-id"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -84,10 +82,10 @@ name = "atomos-app-profile"
 version = "0.1.0"
 dependencies = [
  "atomos-app-id",
+ "atomos-error",
  "atomos-text-location",
  "atomos-yaml",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -95,7 +93,7 @@ name = "atomos-append"
 version = "0.1.0"
 dependencies = [
  "atomos-checksum",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -105,7 +103,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-checksum",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -113,11 +111,11 @@ name = "atomos-archive-decoder"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-methods",
+ "atomos-error",
  "brotli-decompressor",
  "bzip2",
  "flate2",
  "liblzma",
- "thiserror",
  "zstd",
 ]
 
@@ -141,12 +139,12 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-arguments",
  "atomos-confinement",
+ "atomos-error",
  "atomos-fnmatch",
  "atomos-matching",
  "atomos-syscall",
  "atomos-syscall-process",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -162,8 +160,8 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-checksum",
  "atomos-elf",
+ "atomos-error",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -186,7 +184,7 @@ dependencies = [
 name = "atomos-arguments"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -194,9 +192,9 @@ name = "atomos-attestation"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-image",
- "thiserror",
 ]
 
 [[package]]
@@ -210,15 +208,14 @@ dependencies = [
  "atomos-json",
  "atomos-xml",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-backup-moment"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -242,7 +239,6 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-varlink",
- "thiserror",
 ]
 
 [[package]]
@@ -258,14 +254,13 @@ dependencies = [
  "atomos-namespace",
  "atomos-setting-lines",
  "atomos-vault",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-budget"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -290,7 +285,6 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-version",
  "bitflags",
- "thiserror",
 ]
 
 [[package]]
@@ -299,9 +293,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-dbus",
+ "atomos-error",
  "atomos-text-location",
  "atomos-xml",
- "thiserror",
 ]
 
 [[package]]
@@ -313,11 +307,11 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-checksum",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-tree-digest",
- "thiserror",
 ]
 
 [[package]]
@@ -326,12 +320,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-arguments",
  "atomos-confinement",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "atomos-multiprecision",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -340,11 +334,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-arguments",
  "atomos-encoding",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-matching",
  "atomos-uri",
- "thiserror",
 ]
 
 [[package]]
@@ -352,9 +346,9 @@ name = "atomos-cargo"
 version = "0.1.0"
 dependencies = [
  "atomos-checksum",
+ "atomos-error",
  "atomos-json",
  "atomos-tsv",
- "thiserror",
 ]
 
 [[package]]
@@ -362,9 +356,9 @@ name = "atomos-cargo-workspace"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
+ "atomos-error",
  "atomos-fnmatch",
  "atomos-uri",
- "thiserror",
  "toml",
 ]
 
@@ -379,7 +373,7 @@ dependencies = [
 name = "atomos-cbor"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -387,7 +381,7 @@ name = "atomos-ccitt"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -395,9 +389,9 @@ name = "atomos-cddl"
 version = "0.1.0"
 dependencies = [
  "atomos-checksum",
+ "atomos-error",
  "atomos-secret-patterns",
  "atomos-text-location",
- "thiserror",
 ]
 
 [[package]]
@@ -451,7 +445,6 @@ dependencies = [
  "jiff",
  "serde",
  "tempfile",
- "thiserror",
  "toml",
 ]
 
@@ -460,13 +453,13 @@ name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "atomos-palette",
  "atomos-places",
  "atomos-syscall-process",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -482,7 +475,6 @@ dependencies = [
  "atomos-uri",
  "atomos-xml",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -491,19 +483,19 @@ version = "0.1.0"
 dependencies = [
  "atomos-cbor",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-ledger",
  "atomos-recovery",
  "atomos-secret",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-colour"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "moxcms",
- "thiserror",
 ]
 
 [[package]]
@@ -511,9 +503,9 @@ name = "atomos-compliance"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-oscal",
- "thiserror",
 ]
 
 [[package]]
@@ -535,7 +527,6 @@ dependencies = [
  "atomos-text-location",
  "atomos-unit-file",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -575,7 +566,6 @@ dependencies = [
  "atomos-wayland-server",
  "input",
  "serde",
- "thiserror",
  "xcursor",
  "xkbcommon",
 ]
@@ -584,10 +574,10 @@ dependencies = [
 name = "atomos-compositor-interface"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-json",
  "atomos-namespace",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -598,7 +588,6 @@ dependencies = [
  "atomos-gettext",
  "atomos-json",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -669,7 +658,6 @@ dependencies = [
  "atomos-zfs-model",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -682,7 +670,6 @@ dependencies = [
  "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -717,7 +704,6 @@ dependencies = [
  "pulldown-cmark",
  "regex",
  "syn 3.0.10",
- "thiserror",
  "toml",
  "unicode-normalization",
 ]
@@ -739,7 +725,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -747,11 +732,11 @@ name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-error",
  "atomos-namespace",
  "atomos-peer",
  "atomos-systemd-client",
  "atomos-uri",
- "thiserror",
 ]
 
 [[package]]
@@ -765,7 +750,6 @@ dependencies = [
  "atomos-secret",
  "atomos-text-location",
  "serde",
- "thiserror",
  "tss-esapi",
 ]
 
@@ -778,7 +762,6 @@ dependencies = [
  "atomos-json",
  "atomos-uri",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -798,18 +781,19 @@ name = "atomos-db"
 version = "0.1.0"
 dependencies = [
  "atomos-database-terms",
+ "atomos-error",
  "atomos-json",
  "atomos-pgwire",
  "atomos-pooler",
  "diesel",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-event-loop",
  "atomos-hexadecimal",
  "atomos-namespace",
@@ -818,21 +802,20 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-uri",
  "bitflags",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-debian"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-desktop-entry"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -840,11 +823,11 @@ name = "atomos-device-simulator"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-http",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-usb",
- "thiserror",
 ]
 
 [[package]]
@@ -858,7 +841,6 @@ dependencies = [
  "atomos-publicsuffix",
  "atomos-syscall-process",
  "atomos-uri",
- "thiserror",
 ]
 
 [[package]]
@@ -869,7 +851,7 @@ version = "0.1.0"
 name = "atomos-directories"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -880,8 +862,8 @@ version = "0.1.0"
 name = "atomos-dns"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hexadecimal",
- "thiserror",
 ]
 
 [[package]]
@@ -890,7 +872,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -898,9 +880,9 @@ name = "atomos-doc-model"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-json",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -909,12 +891,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-arguments",
  "atomos-budget",
+ "atomos-error",
  "atomos-gettext",
  "atomos-pdf-syntax",
  "atomos-pdf-write",
  "atomos-quantity-notation",
  "png",
- "thiserror",
  "zune-jpeg",
 ]
 
@@ -932,7 +914,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "bitflags",
- "thiserror",
 ]
 
 [[package]]
@@ -941,20 +922,20 @@ version = "0.1.0"
 dependencies = [
  "atomos-cbor",
  "atomos-directories",
+ "atomos-error",
  "atomos-removal",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-drive-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-ledger",
  "atomos-statement",
- "thiserror",
 ]
 
 [[package]]
@@ -980,7 +961,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-uri",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -991,7 +971,7 @@ version = "0.1.0"
 name = "atomos-ecmascript-pattern"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -1004,19 +984,19 @@ dependencies = [
  "atomos-archive-read",
  "atomos-cargo",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-json",
  "atomos-uri",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-elf"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-json",
- "thiserror",
 ]
 
 [[package]]
@@ -1095,7 +1075,6 @@ dependencies = [
  "atomos-yaml",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -1108,14 +1087,13 @@ dependencies = [
  "atomos-error",
  "atomos-graph",
  "atomos-namespace",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-erasure"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -1126,11 +1104,11 @@ version = "0.1.0"
 name = "atomos-escl"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-http",
  "atomos-http-agent",
  "atomos-uri",
  "atomos-xml",
- "thiserror",
 ]
 
 [[package]]
@@ -1152,25 +1130,24 @@ dependencies = [
  "atomos-json",
  "atomos-monotonic",
  "atomos-secret",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-event-loop"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-monotonic",
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-example-operation"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -1193,16 +1170,15 @@ dependencies = [
  "atomos-version",
  "atomos-xml",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-fat"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall-process",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -1237,7 +1213,6 @@ dependencies = [
  "atomos-uri",
  "atomos-version",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -1261,7 +1236,6 @@ dependencies = [
  "atomos-tree-walk",
  "atomos-uri",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -1282,16 +1256,16 @@ dependencies = [
 name = "atomos-files-thumbnailer-interface"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-find"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-patterns",
  "memchr",
- "thiserror",
 ]
 
 [[package]]
@@ -1313,19 +1287,18 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-firewall-interface"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-json",
  "atomos-namespace",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-varlink",
- "thiserror",
 ]
 
 [[package]]
@@ -1338,7 +1311,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "skrifa",
- "thiserror",
 ]
 
 [[package]]
@@ -1367,24 +1339,23 @@ dependencies = [
  "atomos-version",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-forecasts-interface"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-json",
  "atomos-namespace",
  "atomos-varlink",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-foreign"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -1392,9 +1363,9 @@ name = "atomos-frametrace"
 version = "0.1.0"
 dependencies = [
  "atomos-compositor-interface",
+ "atomos-error",
  "atomos-output",
  "atomos-statistics",
- "thiserror",
 ]
 
 [[package]]
@@ -1700,14 +1671,14 @@ dependencies = [
 name = "atomos-gettext"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-giac"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -1717,8 +1688,8 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
- "thiserror",
 ]
 
 [[package]]
@@ -1727,39 +1698,39 @@ version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-json",
  "atomos-jsonpath",
  "atomos-uri",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-graph"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-graphics"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-greeter-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-gettext",
  "atomos-json",
  "atomos-matching",
  "atomos-namespace",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -1774,7 +1745,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-uefi-variables",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -1817,14 +1787,13 @@ dependencies = [
  "atomos-version",
  "memchr",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-hexadecimal"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -1834,10 +1803,10 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-error",
  "atomos-uri",
  "jiff",
  "memchr",
- "thiserror",
 ]
 
 [[package]]
@@ -1846,10 +1815,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-error",
  "atomos-http",
  "atomos-secret",
  "atomos-uri",
- "thiserror",
 ]
 
 [[package]]
@@ -1857,6 +1826,7 @@ name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-http",
  "atomos-http-agent",
  "atomos-ip-address",
@@ -1865,7 +1835,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-uri",
- "thiserror",
 ]
 
 [[package]]
@@ -1885,7 +1854,6 @@ dependencies = [
  "atomos-json",
  "atomos-namespace",
  "atomos-update-interface",
- "thiserror",
 ]
 
 [[package]]
@@ -1896,10 +1864,10 @@ version = "0.1.0"
 name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-matching",
  "atomos-metadata",
  "atomos-statistics",
- "thiserror",
 ]
 
 [[package]]
@@ -1915,17 +1883,16 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-ingress-definition"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-network-plan",
  "atomos-programs",
- "thiserror",
 ]
 
 [[package]]
@@ -1951,17 +1918,16 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-uefi-variables",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-init-interface"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-fat",
  "atomos-hexadecimal",
  "atomos-layer-memory",
- "thiserror",
 ]
 
 [[package]]
@@ -1986,7 +1952,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-uefi-variables",
- "thiserror",
 ]
 
 [[package]]
@@ -1994,10 +1959,10 @@ name = "atomos-instance-channel"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-json",
  "atomos-namespace",
  "atomos-varlink",
- "thiserror",
 ]
 
 [[package]]
@@ -2013,17 +1978,16 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-varlink",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-intake"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-json",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -2042,7 +2006,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
- "thiserror",
 ]
 
 [[package]]
@@ -2054,27 +2017,27 @@ dependencies = [
  "atomos-budget",
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-http",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-intrusion-rules"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-ip-address",
  "atomos-text-location",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-ip-address"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -2082,11 +2045,11 @@ name = "atomos-ipp"
 version = "0.1.0"
 dependencies = [
  "atomos-dns",
+ "atomos-error",
  "atomos-http-agent",
  "atomos-https",
  "atomos-mdns",
  "atomos-uri",
- "thiserror",
 ]
 
 [[package]]
@@ -2095,7 +2058,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-ccitt",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -2113,14 +2076,13 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-programs",
  "atomos-syscall",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-journal-export"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -2128,7 +2090,7 @@ name = "atomos-jpeg"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
- "thiserror",
+ "atomos-error",
  "zune-jpeg",
 ]
 
@@ -2137,7 +2099,7 @@ name = "atomos-jpeg2000"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -2153,7 +2115,6 @@ dependencies = [
  "atomos-version",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -2165,7 +2126,6 @@ dependencies = [
  "itoa",
  "memchr",
  "serde",
- "thiserror",
  "zmij",
 ]
 
@@ -2173,17 +2133,17 @@ dependencies = [
 name = "atomos-jsonpath"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-json",
  "atomos-matching",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-kernel-firmware"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-kernel-modules",
- "thiserror",
 ]
 
 [[package]]
@@ -2191,8 +2151,8 @@ name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
  "atomos-elf",
+ "atomos-error",
  "atomos-fnmatch",
- "thiserror",
 ]
 
 [[package]]
@@ -2222,14 +2182,13 @@ dependencies = [
  "atomos-version",
  "atomos-yaml",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-kiosk-options"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -2237,6 +2196,7 @@ name = "atomos-kubernetes"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
@@ -2244,7 +2204,6 @@ dependencies = [
  "atomos-secret",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -2265,7 +2224,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-unbound-control",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -2273,8 +2231,8 @@ name = "atomos-lease-names-definition"
 version = "0.1.0"
 dependencies = [
  "atomos-dns",
+ "atomos-error",
  "atomos-ingress-definition",
- "thiserror",
 ]
 
 [[package]]
@@ -2282,9 +2240,9 @@ name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-secret",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -2315,7 +2273,6 @@ dependencies = [
  "atomos-uri",
  "atomos-varlink",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -2345,25 +2302,24 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-machine-ledger"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-ledger",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-machine-record"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-fat",
  "atomos-hexadecimal",
- "thiserror",
 ]
 
 [[package]]
@@ -2371,17 +2327,17 @@ name = "atomos-manual-pictures"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-yaml",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-matching"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
  "unicode-normalization",
 ]
 
@@ -2391,11 +2347,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-error",
  "atomos-ip-address",
  "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -2409,7 +2365,6 @@ dependencies = [
  "atomos-text-location",
  "atomos-xml",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -2421,7 +2376,6 @@ dependencies = [
  "atomos-json",
  "atomos-namespace",
  "atomos-varlink",
- "thiserror",
 ]
 
 [[package]]
@@ -2429,10 +2383,10 @@ name = "atomos-migrate"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-graph",
  "atomos-machine-ledger",
  "atomos-modulekit",
- "thiserror",
 ]
 
 [[package]]
@@ -2449,9 +2403,9 @@ dependencies = [
 name = "atomos-mime"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-text-location",
  "atomos-xml",
- "thiserror",
 ]
 
 [[package]]
@@ -2471,7 +2425,6 @@ dependencies = [
  "atomos-recipe",
  "atomos-ruleset",
  "atomos-unit-file",
- "thiserror",
 ]
 
 [[package]]
@@ -2479,8 +2432,8 @@ name = "atomos-monitor"
 version = "0.1.0"
 dependencies = [
  "atomos-display-scale",
+ "atomos-error",
  "atomos-hardware",
- "thiserror",
 ]
 
 [[package]]
@@ -2499,14 +2452,14 @@ version = "0.1.0"
 name = "atomos-mounts"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-multiprecision"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -2517,10 +2470,10 @@ version = "0.1.0"
 name = "atomos-netlink"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-ip-address",
  "atomos-network-plan",
  "atomos-secret",
- "thiserror",
 ]
 
 [[package]]
@@ -2558,19 +2511,18 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-network-plan"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-graph",
  "atomos-hexadecimal",
  "atomos-ip-address",
  "atomos-json",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -2578,13 +2530,13 @@ name = "atomos-network-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-ip-address",
  "atomos-network-plan",
  "atomos-packet",
  "atomos-pppoe",
  "atomos-secret",
  "atomos-serving",
- "thiserror",
 ]
 
 [[package]]
@@ -2626,7 +2578,6 @@ dependencies = [
  "atomos-tpm",
  "atomos-varlink",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -2640,7 +2591,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -2660,7 +2610,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -2668,9 +2617,9 @@ name = "atomos-ntp"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-secret",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -2678,11 +2627,11 @@ name = "atomos-objects"
 version = "0.1.0"
 dependencies = [
  "atomos-debian",
+ "atomos-error",
  "atomos-fnmatch",
  "atomos-namespace",
  "atomos-uri",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -2707,7 +2656,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-uri",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -2718,7 +2666,6 @@ dependencies = [
  "atomos-error",
  "atomos-json",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -2728,22 +2675,22 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-read",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-namespace",
  "atomos-png",
  "atomos-xml",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-openssl"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-foreign",
  "atomos-secret",
  "bitflags",
  "libc",
- "thiserror",
 ]
 
 [[package]]
@@ -2764,16 +2711,15 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-oscal"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-json",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -2788,14 +2734,13 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-packet"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -2816,10 +2761,10 @@ version = "0.1.0"
 name = "atomos-pam"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-secret",
  "bitflags",
  "libc",
- "thiserror",
 ]
 
 [[package]]
@@ -2828,10 +2773,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-matching",
  "atomos-secret",
  "atomos-syscall-process",
- "thiserror",
  "unicode-normalization",
 ]
 
@@ -2839,9 +2784,9 @@ dependencies = [
 name = "atomos-patterns"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "regex-automata",
  "regex-syntax",
- "thiserror",
 ]
 
 [[package]]
@@ -2851,11 +2796,11 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-budget",
+ "atomos-error",
  "atomos-pdf-syntax",
  "bitflags",
  "kurbo",
  "skrifa",
- "thiserror",
 ]
 
 [[package]]
@@ -2876,12 +2821,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-checksum",
+ "atomos-error",
  "atomos-paint",
  "atomos-pdf-font",
  "atomos-pdf-image",
  "atomos-pdf-syntax",
  "atomos-resample",
- "thiserror",
 ]
 
 [[package]]
@@ -2903,7 +2848,6 @@ dependencies = [
  "atomos-picture-loader",
  "atomos-syscall-process",
  "atomos-uri",
- "thiserror",
  "unicode-normalization",
 ]
 
@@ -2914,8 +2858,8 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-budget",
+ "atomos-error",
  "memchr",
- "thiserror",
 ]
 
 [[package]]
@@ -2927,11 +2871,11 @@ dependencies = [
  "atomos-budget",
  "atomos-colour",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-pdf-syntax",
  "atomos-syscall-process",
  "atomos-xml",
- "thiserror",
 ]
 
 [[package]]
@@ -2940,10 +2884,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-app-id",
+ "atomos-error",
  "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -2956,15 +2900,14 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-peer",
  "atomos-systemd-client",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-pgwire"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-text-location",
- "thiserror",
 ]
 
 [[package]]
@@ -2972,10 +2915,10 @@ name = "atomos-picture"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
+ "atomos-error",
  "atomos-metadata",
  "atomos-programs",
  "atomos-syscall",
- "thiserror",
 ]
 
 [[package]]
@@ -2999,11 +2942,11 @@ dependencies = [
 name = "atomos-pipewire"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-json",
  "atomos-syscall",
  "atomos-syscall-process",
  "bitflags",
- "thiserror",
 ]
 
 [[package]]
@@ -3016,16 +2959,15 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-namespace",
  "atomos-secret",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-places"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-matching",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -3035,7 +2977,6 @@ dependencies = [
  "atomos-error",
  "atomos-json",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -3046,7 +2987,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-checksum",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3054,21 +2995,21 @@ name = "atomos-polkit-agent-model"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-error",
  "atomos-gettext",
  "atomos-secret",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-pool-members"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hardware",
  "atomos-init",
  "atomos-init-interface",
  "atomos-mounts",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -3078,7 +3019,6 @@ dependencies = [
  "atomos-error",
  "atomos-pgwire",
  "atomos-secret",
- "thiserror",
 ]
 
 [[package]]
@@ -3095,14 +3035,13 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-zfs-model",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-port-access"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3126,7 +3065,6 @@ dependencies = [
  "atomos-trash",
  "atomos-version",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -3153,14 +3091,13 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-varlink",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3168,9 +3105,9 @@ name = "atomos-preferences-model"
 version = "0.1.0"
 dependencies = [
  "atomos-cbor",
+ "atomos-error",
  "atomos-gettext",
  "atomos-hexadecimal",
- "thiserror",
 ]
 
 [[package]]
@@ -3196,24 +3133,23 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-printer-raster"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-program-manifest"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-ip-address",
  "atomos-programs",
  "atomos-unit-file",
- "thiserror",
 ]
 
 [[package]]
@@ -3221,21 +3157,21 @@ name = "atomos-programs"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-error",
  "atomos-namespace",
  "atomos-preferences-model",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-project-ledger"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-ledger",
  "atomos-register",
  "atomos-statement",
  "atomos-vault",
- "thiserror",
 ]
 
 [[package]]
@@ -3248,14 +3184,13 @@ dependencies = [
  "atomos-modulekit",
  "atomos-statement",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-protobuf"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3263,14 +3198,14 @@ name = "atomos-publicsuffix"
 version = "0.1.0"
 dependencies = [
  "atomos-dns",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-pulseaudio"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3278,27 +3213,27 @@ name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-error",
  "atomos-event-loop",
  "atomos-hexadecimal",
  "atomos-namespace",
  "atomos-syscall",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-qr"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-quantity-notation"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-gettext",
- "thiserror",
 ]
 
 [[package]]
@@ -3306,13 +3241,13 @@ name = "atomos-quic"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-secret",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "bytes",
  "slab",
- "thiserror",
  "tinyvec",
 ]
 
@@ -3331,7 +3266,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -3342,6 +3276,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-debian",
  "atomos-elf",
+ "atomos-error",
  "atomos-graph",
  "atomos-hardware",
  "atomos-hexadecimal",
@@ -3353,7 +3288,6 @@ dependencies = [
  "atomos-yaml",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -3366,8 +3300,8 @@ dependencies = [
  "atomos-cryptography",
  "atomos-elf",
  "atomos-epoch",
+ "atomos-error",
  "atomos-recipe",
- "thiserror",
 ]
 
 [[package]]
@@ -3375,8 +3309,8 @@ name = "atomos-recovery"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-secret",
- "thiserror",
 ]
 
 [[package]]
@@ -3398,7 +3332,6 @@ dependencies = [
  "atomos-uri",
  "atomos-version",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -3408,11 +3341,11 @@ dependencies = [
  "atomos-brake",
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-ledger",
  "atomos-statement",
  "atomos-vault",
- "thiserror",
 ]
 
 [[package]]
@@ -3420,47 +3353,47 @@ name = "atomos-release-index"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-ledger",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-removal"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-replication"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-resample"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-resident-interface"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-revision"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3473,7 +3406,6 @@ dependencies = [
  "atomos-journal",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -3489,16 +3421,16 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-update-interface",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-ruleset"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3507,13 +3439,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-http",
  "atomos-secret",
  "atomos-uri",
  "atomos-xml",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -3545,7 +3477,6 @@ dependencies = [
  "atomos-uri",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -3575,7 +3506,6 @@ dependencies = [
  "atomos-usb",
  "atomos-varlink",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -3583,10 +3513,10 @@ name = "atomos-scanner-interface"
 version = "0.1.0"
 dependencies = [
  "atomos-document-scanner-model",
+ "atomos-error",
  "atomos-json",
  "atomos-namespace",
  "atomos-varlink",
- "thiserror",
 ]
 
 [[package]]
@@ -3594,7 +3524,7 @@ name = "atomos-scene"
 version = "0.1.0"
 dependencies = [
  "atomos-display-scale",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3616,7 +3546,6 @@ dependencies = [
  "atomos-uri",
  "atomos-version",
  "memchr",
- "thiserror",
 ]
 
 [[package]]
@@ -3629,7 +3558,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
- "thiserror",
 ]
 
 [[package]]
@@ -3637,16 +3565,16 @@ name = "atomos-search-interface"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-error",
  "atomos-namespace",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-secret"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall-process",
- "thiserror",
  "zeroize",
 ]
 
@@ -3662,7 +3590,6 @@ dependencies = [
  "atomos-secret",
  "atomos-statement",
  "atomos-vault",
- "thiserror",
 ]
 
 [[package]]
@@ -3692,7 +3619,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -3707,15 +3633,14 @@ dependencies = [
  "atomos-uri",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-selinux-policy"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-text-location",
- "thiserror",
 ]
 
 [[package]]
@@ -3728,7 +3653,6 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -3736,18 +3660,18 @@ name = "atomos-session-driver"
 version = "0.1.0"
 dependencies = [
  "atomos-compositor-interface",
+ "atomos-error",
  "atomos-json",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-setting-lines"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3762,7 +3686,6 @@ dependencies = [
  "atomos-network-plan",
  "atomos-yaml",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -3788,7 +3711,6 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "atomos-wayland-protocols",
- "thiserror",
  "wayland-client",
 ]
 
@@ -3797,13 +3719,13 @@ name = "atomos-shell-model"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "atomos-namespace",
  "atomos-palette",
  "atomos-programs",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -3811,8 +3733,8 @@ name = "atomos-signer"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-syscall",
- "thiserror",
 ]
 
 [[package]]
@@ -3820,9 +3742,9 @@ name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
- "thiserror",
 ]
 
 [[package]]
@@ -3830,16 +3752,16 @@ name = "atomos-statement"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-vault",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-statistics"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -3860,19 +3782,19 @@ name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
  "atomos-checksum",
+ "atomos-error",
  "atomos-yaml",
  "serde",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall-process",
  "bitflags",
  "libc",
- "thiserror",
 ]
 
 [[package]]
@@ -3880,9 +3802,9 @@ name = "atomos-syscall-process"
 version = "0.1.0"
 dependencies = [
  "atomos-checksum",
+ "atomos-error",
  "bitflags",
  "libc",
- "thiserror",
 ]
 
 [[package]]
@@ -3894,7 +3816,6 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-removal",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -3903,13 +3824,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-arguments",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -3917,6 +3838,7 @@ name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-error",
  "atomos-gettext",
  "atomos-json",
  "atomos-matching",
@@ -3926,7 +3848,6 @@ dependencies = [
  "atomos-pulseaudio",
  "atomos-syscall-process",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -3935,12 +3856,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-app-id",
  "atomos-dbus",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -3953,15 +3874,14 @@ dependencies = [
  "atomos-output",
  "atomos-programs",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-jinja",
- "thiserror",
 ]
 
 [[package]]
@@ -3969,11 +3889,11 @@ name = "atomos-terminal-emulator"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-terminal-text",
  "atomos-text",
  "atomos-uri",
- "thiserror",
 ]
 
 [[package]]
@@ -3994,7 +3914,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -4010,8 +3930,8 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hexadecimal",
- "thiserror",
 ]
 
 [[package]]
@@ -4081,7 +4001,6 @@ dependencies = [
  "atomos-uri",
  "atomos-varlink",
  "atomos-version",
- "thiserror",
 ]
 
 [[package]]
@@ -4136,7 +4055,6 @@ dependencies = [
  "jiff",
  "proptest",
  "tempfile",
- "thiserror",
 ]
 
 [[package]]
@@ -4154,11 +4072,11 @@ name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-error",
  "atomos-json",
  "atomos-matching",
  "atomos-uri",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -4196,7 +4114,6 @@ dependencies = [
  "atomos-yaml",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -4207,9 +4124,9 @@ version = "0.1.0"
 name = "atomos-time-record"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -4217,7 +4134,7 @@ name = "atomos-toolchain-file"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -4237,7 +4154,6 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall-process",
  "atomos-vault",
- "thiserror",
 ]
 
 [[package]]
@@ -4245,12 +4161,12 @@ name = "atomos-trash"
 version = "0.1.0"
 dependencies = [
  "atomos-desktop-entry",
+ "atomos-error",
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-uri",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -4273,27 +4189,27 @@ name = "atomos-trusted-list"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-xml",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-tsv"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-uefi-variables"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall",
  "atomos-syscall-process",
  "bitflags",
- "thiserror",
 ]
 
 [[package]]
@@ -4301,15 +4217,15 @@ name = "atomos-unbound-control"
 version = "0.1.0"
 dependencies = [
  "atomos-dns",
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-unit-file"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-text-location",
- "thiserror",
 ]
 
 [[package]]
@@ -4352,7 +4268,6 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -4366,17 +4281,17 @@ dependencies = [
 name = "atomos-uri"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
 name = "atomos-usb"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
 ]
 
 [[package]]
@@ -4394,7 +4309,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -4408,7 +4322,6 @@ dependencies = [
  "atomos-recovery",
  "atomos-secret",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -4423,15 +4336,15 @@ dependencies = [
 name = "atomos-vrrp"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-packet",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-wake-interface"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]
@@ -4455,7 +4368,6 @@ dependencies = [
  "atomos-tsv",
  "jiff",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -4476,15 +4388,14 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-wayland-protocols",
  "atomos-wayland-server",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-wayland-protocols"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-wayland-server",
- "thiserror",
  "wayland-backend",
  "wayland-client",
 ]
@@ -4494,6 +4405,7 @@ name = "atomos-wayland-scanner"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hexadecimal",
  "atomos-secret-patterns",
  "atomos-text-location",
@@ -4504,16 +4416,15 @@ dependencies = [
  "quote",
  "serde",
  "syn 3.0.10",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-wayland-server"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall",
  "atomos-syscall-process",
- "thiserror",
  "wayland-backend",
 ]
 
@@ -4522,6 +4433,7 @@ name = "atomos-weather-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-error",
  "atomos-forecasts-interface",
  "atomos-gettext",
  "atomos-json",
@@ -4529,7 +4441,6 @@ dependencies = [
  "atomos-places",
  "atomos-quantity-notation",
  "jiff",
- "thiserror",
 ]
 
 [[package]]
@@ -4538,11 +4449,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-append",
  "atomos-cbor",
+ "atomos-error",
  "atomos-matching",
  "atomos-publicsuffix",
  "atomos-syscall-process",
  "atomos-xml",
- "thiserror",
 ]
 
 [[package]]
@@ -4551,27 +4462,27 @@ version = "0.1.0"
 dependencies = [
  "atomos-cbor",
  "atomos-confinement",
+ "atomos-error",
  "atomos-secret",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-xml"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-text-location",
  "memchr",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-yaml"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-quantity-notation",
  "atomos-text-location",
  "serde",
- "thiserror",
 ]
 
 [[package]]
@@ -4586,14 +4497,13 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-yaml",
- "thiserror",
 ]
 
 [[package]]
 name = "atomos-zfs-model"
 version = "0.1.0"
 dependencies = [
- "thiserror",
+ "atomos-error",
 ]
 
 [[package]]

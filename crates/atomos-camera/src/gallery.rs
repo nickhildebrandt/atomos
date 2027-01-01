@@ -78,18 +78,20 @@ pub fn newest(places: &Places) -> Option<Capture> {
         .map(|(_, capture)| capture)
 }
 
-/// Why a capture could not be opened.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No app that opens its type is reached on the bus.
-    #[error("no app opens {media_type} by D-Bus activation")]
-    NoApp {
-        /// The capture's media type.
-        media_type: &'static str,
-    },
-    /// The session bus could not be reached, or the app refused.
-    #[error("the app could not open the capture")]
-    Refused(#[source] glib::Error),
+atomos_error::error! {
+    /// Why a capture could not be opened.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No app that opens its type is reached on the bus.
+        #[error("no app opens {media_type} by D-Bus activation")]
+        NoApp {
+            /// The capture's media type.
+            media_type: &'static str,
+        },
+        /// The session bus could not be reached, or the app refused.
+        #[error("the app could not open the capture")]
+        Refused(#[source] glib::Error),
+    }
 }
 
 /// Opens `capture` in its type's app, with an activation token of

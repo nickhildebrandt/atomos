@@ -475,46 +475,48 @@ pub enum Task {
     Headless(headless::Headless),
 }
 
-/// Why a command line the tree took is refused all the same: what the
-/// harness's bounds and a claim's or a topic's numbers say, which the tree
-/// cannot.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A number above the most the harness takes.
-    #[error("{option} takes a whole number from 1 to {most}, not {value}")]
-    Number {
-        /// The option.
-        option: String,
-        /// The most it takes.
-        most: u32,
-        /// What it was given.
-        value: String,
-    },
-    /// A sleep shorter than its alarm can be trusted to wake.
-    #[error(
-        "suspend takes --seconds of at least {LEAST_SLEEP}, not {0}: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
-    )]
-    Short(u32),
-    /// `--app` given to a claim that opens no app.
-    #[error("--app is taken by typed-at-once and clicked-at-once alone, not by {0}")]
-    AppUntaken(&'static str),
-    /// A number a topic does not take: `frames` and `suspend` take the
-    /// numbers of the claims they run, `gestures` the seconds it records.
-    #[error(
-        "the topic {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other topics none)"
-    )]
-    Untaken {
-        /// The topic.
-        topic: &'static str,
-        /// The option.
-        option: &'static str,
-    },
-    /// A reason of white space alone.
-    #[error("--reason is blank: the machine's journal is given a reason that is not")]
-    Blank,
-    /// The tree and the reading disagree: a fault of the program.
-    #[error(transparent)]
-    Misread(#[from] Misread),
+atomos_error::error! {
+    /// Why a command line the tree took is refused all the same: what the
+    /// harness's bounds and a claim's or a topic's numbers say, which the tree
+    /// cannot.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A number above the most the harness takes.
+        #[error("{option} takes a whole number from 1 to {most}, not {value}")]
+        Number {
+            /// The option.
+            option: String,
+            /// The most it takes.
+            most: u32,
+            /// What it was given.
+            value: String,
+        },
+        /// A sleep shorter than its alarm can be trusted to wake.
+        #[error(
+            "suspend takes --seconds of at least {LEAST_SLEEP}, not {0}: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
+        )]
+        Short(u32),
+        /// `--app` given to a claim that opens no app.
+        #[error("--app is taken by typed-at-once and clicked-at-once alone, not by {0}")]
+        AppUntaken(&'static str),
+        /// A number a topic does not take: `frames` and `suspend` take the
+        /// numbers of the claims they run, `gestures` the seconds it records.
+        #[error(
+            "the topic {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other topics none)"
+        )]
+        Untaken {
+            /// The topic.
+            topic: &'static str,
+            /// The option.
+            option: &'static str,
+        },
+        /// A reason of white space alone.
+        #[error("--reason is blank: the machine's journal is given a reason that is not")]
+        Blank,
+        /// The tree and the reading disagree: a fault of the program.
+        #[error(transparent)]
+        Misread(#[from] Misread),
+    }
 }
 
 /// The number `flag` was given, held to `most`.
@@ -647,113 +649,115 @@ pub fn task_of(invocation: &Invocation) -> Result<Task, Error> {
     }))
 }
 
-/// Why a run stopped before its claim had a record.
-#[derive(Debug, thiserror::Error)]
-pub enum Fault {
-    /// The machine did not answer.
-    #[error("{machine} could not be reached: {said}")]
-    Unreachable {
-        /// The machine.
-        machine: String,
-        /// What SSH said.
-        said: String,
-    },
-    /// The machine answered with a host key other than the one known.
-    #[error("{machine} answered with a host key other than the one it is known by: {said}")]
-    HostKey {
-        /// The machine.
-        machine: String,
-        /// What SSH said.
-        said: String,
-    },
-    /// A command on the machine failed.
-    #[error("`{command}` failed on {machine} with status {status}: {said}")]
-    Refused {
-        /// The machine.
-        machine: String,
-        /// The command.
-        command: String,
-        /// Its status.
-        status: i32,
-        /// What it said on its standard error.
-        said: String,
-    },
-    /// A program could not be started, or ran past its time.
-    #[error(transparent)]
-    Program(#[from] process::Error),
-    /// The claim's unit did not end within its time.
-    #[error("{unit} did not end within {} s; it was stopped where the machine still answered", within.as_secs())]
-    Overdue {
-        /// The unit.
-        unit: String,
-        /// Its time.
-        within: Duration,
-    },
-    /// What is asked starts the person's apps anew, and the machine carries
-    /// no test machine's mark.
-    #[error(
-        "{machine} carries no test machine's mark, {MARK}: {asked} starts its person's apps anew, which loses what is unsaved in them, and is asked of a test machine alone"
-    )]
-    Unmarked {
-        /// The machine.
-        machine: String,
-        /// What was asked.
-        asked: String,
-    },
-    /// The machine's boot and image could not be read.
-    #[error(transparent)]
-    Unidentified(#[from] remote::Unidentified),
-    /// The harness said no record.
-    #[error("{claim} said no record (status {status}; it said {errors:?})")]
-    Unrecorded {
-        /// The claim.
-        claim: String,
-        /// The harness's status.
-        status: i32,
-        /// What it said on its standard error.
-        errors: String,
-        /// Why its output is no record.
-        #[source]
-        source: record::Error,
-    },
-    /// The harness's program could not be read to be copied.
-    #[error("the harness's program {} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Nothing says where the user's state is, and no `--trend` was named.
-    #[error("no place for the trend: name one with --trend")]
-    Homeless(#[source] atomos_directories::Error),
-    /// The trend file could not be written.
-    #[error("the trend {} could not be written", path.display())]
-    Trend {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The trend file could not be read, to combine a claim's runs.
-    #[error("the trend {} could not be read", path.display())]
-    TrendUnread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of the trend file is no row.
-    #[error("line {line} of the trend {} is no row", path.display())]
-    TrendMalformed {
-        /// The file.
-        path: PathBuf,
-        /// The line, from one.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a run stopped before its claim had a record.
+    #[derive(Debug)]
+    pub enum Fault {
+        /// The machine did not answer.
+        #[error("{machine} could not be reached: {said}")]
+        Unreachable {
+            /// The machine.
+            machine: String,
+            /// What SSH said.
+            said: String,
+        },
+        /// The machine answered with a host key other than the one known.
+        #[error("{machine} answered with a host key other than the one it is known by: {said}")]
+        HostKey {
+            /// The machine.
+            machine: String,
+            /// What SSH said.
+            said: String,
+        },
+        /// A command on the machine failed.
+        #[error("`{command}` failed on {machine} with status {status}: {said}")]
+        Refused {
+            /// The machine.
+            machine: String,
+            /// The command.
+            command: String,
+            /// Its status.
+            status: i32,
+            /// What it said on its standard error.
+            said: String,
+        },
+        /// A program could not be started, or ran past its time.
+        #[error(transparent)]
+        Program(#[from] process::Error),
+        /// The claim's unit did not end within its time.
+        #[error("{unit} did not end within {} s; it was stopped where the machine still answered", within.as_secs())]
+        Overdue {
+            /// The unit.
+            unit: String,
+            /// Its time.
+            within: Duration,
+        },
+        /// What is asked starts the person's apps anew, and the machine carries
+        /// no test machine's mark.
+        #[error(
+            "{machine} carries no test machine's mark, {MARK}: {asked} starts its person's apps anew, which loses what is unsaved in them, and is asked of a test machine alone"
+        )]
+        Unmarked {
+            /// The machine.
+            machine: String,
+            /// What was asked.
+            asked: String,
+        },
+        /// The machine's boot and image could not be read.
+        #[error(transparent)]
+        Unidentified(#[from] remote::Unidentified),
+        /// The harness said no record.
+        #[error("{claim} said no record (status {status}; it said {errors:?})")]
+        Unrecorded {
+            /// The claim.
+            claim: String,
+            /// The harness's status.
+            status: i32,
+            /// What it said on its standard error.
+            errors: String,
+            /// Why its output is no record.
+            #[source]
+            source: record::Error,
+        },
+        /// The harness's program could not be read to be copied.
+        #[error("the harness's program {} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Nothing says where the user's state is, and no `--trend` was named.
+        #[error("no place for the trend: name one with --trend")]
+        Homeless(#[source] atomos_directories::Error),
+        /// The trend file could not be written.
+        #[error("the trend {} could not be written", path.display())]
+        Trend {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The trend file could not be read, to combine a claim's runs.
+        #[error("the trend {} could not be read", path.display())]
+        TrendUnread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of the trend file is no row.
+        #[error("line {line} of the trend {} is no row", path.display())]
+        TrendMalformed {
+            /// The file.
+            path: PathBuf,
+            /// The line, from one.
+            line: usize,
+        },
+    }
 }
 
 impl Fault {

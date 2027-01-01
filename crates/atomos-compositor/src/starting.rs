@@ -102,31 +102,33 @@ pub const MANAGER_COMES: Duration = Duration::from_secs(90);
 pub const NESTED: &str = "not the session's display server, nested in it: the person's \
                           graphical session is not started by it";
 
-/// Why the session's start could not be asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus failed.
-    #[error("the session's bus failed")]
-    Bus(#[from] connection::Error),
-    /// The system bus, where the person's manager is anchored, failed.
-    #[error("the system bus failed")]
-    System(#[source] connection::Error),
-    /// The manager refused, or could not be asked.
-    #[error("the person's service manager refused it")]
-    Manager(#[from] atomos_systemd_client::Error),
-    /// The holder of systemd's name on the session's bus was not anchored
-    /// as the person's manager.
-    #[error("the person's service manager was not anchored")]
-    Unanchored(#[from] anchor::Refusal),
-    /// The manager did not come onto the bus within `bound`, the wait's.
-    #[error(
-        "the person's service manager did not come onto the session's bus within {} s",
-        .bound.as_secs_f64()
-    )]
-    NoManager {
-        /// The longest the start waited for the manager.
-        bound: Duration,
-    },
+atomos_error::error! {
+    /// Why the session's start could not be asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus failed.
+        #[error("the session's bus failed")]
+        Bus(#[from] connection::Error),
+        /// The system bus, where the person's manager is anchored, failed.
+        #[error("the system bus failed")]
+        System(#[source] connection::Error),
+        /// The manager refused, or could not be asked.
+        #[error("the person's service manager refused it")]
+        Manager(#[from] atomos_systemd_client::Error),
+        /// The holder of systemd's name on the session's bus was not anchored
+        /// as the person's manager.
+        #[error("the person's service manager was not anchored")]
+        Unanchored(#[from] anchor::Refusal),
+        /// The manager did not come onto the bus within `bound`, the wait's.
+        #[error(
+            "the person's service manager did not come onto the session's bus within {} s",
+            bound.as_secs_f64()
+        )]
+        NoManager {
+            /// The longest the start waited for the manager.
+            bound: Duration,
+        },
+    }
 }
 
 impl Error {

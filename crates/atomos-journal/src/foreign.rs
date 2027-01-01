@@ -355,22 +355,33 @@ mod tests {
 
     use super::{Coded, DOMAINS, named, said};
 
-    /// An error of a library's as a test makes it: its domain, its code,
-    /// a peer's name for it, and a text that names a person's file.
-    #[derive(Debug, thiserror::Error)]
-    #[error("Error opening file /home/ada/quillwort.txt: No such file or directory")]
-    struct Foreign(Coded);
+    atomos_error::error! {
+        /// An error of a library's as a test makes it: its domain, its code,
+        /// a peer's name for it, and a text that names a person's file.
+        #[derive(Debug)]
+        struct Foreign(Coded);
+    }
 
-    /// An error of the program's own, over a cause.
-    #[derive(Debug, thiserror::Error)]
-    #[error("the document could not be read")]
-    struct Unread(#[source] Foreign);
+    impl std::fmt::Display for Foreign {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("Error opening file /home/ada/quillwort.txt: No such file or directory")
+        }
+    }
 
-    /// An error of the program's own whose text repeats its cause's, as a
-    /// layer of another crate's writes it.
-    #[derive(Debug, thiserror::Error)]
-    #[error("the history could not be opened: no such file")]
-    struct Repeating(#[source] std::io::Error);
+    atomos_error::error! {
+        /// An error of the program's own, over a cause.
+        #[error("the document could not be read")]
+        #[derive(Debug)]
+        struct Unread(#[source] Foreign);
+    }
+
+    atomos_error::error! {
+        /// An error of the program's own whose text repeats its cause's, as a
+        /// layer of another crate's writes it.
+        #[error("the history could not be opened: no such file")]
+        #[derive(Debug)]
+        struct Repeating(#[source] std::io::Error);
+    }
 
     /// What a test's program reads of its errors: a [`Foreign`]'s coding.
     fn coded(cause: &(dyn Error + 'static)) -> Option<Coded> {

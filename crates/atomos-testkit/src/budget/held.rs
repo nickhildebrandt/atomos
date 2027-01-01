@@ -81,56 +81,58 @@ const SCHEDSTAT_VERSION: u32 = 15;
 /// hundredth.
 pub const SIBLING_SHARE: u64 = 100;
 
-/// Why a count of the kernel's, or the line a run apart said, could not be
-/// read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// `/proc/schedstat` says no version.
-    #[error("no version said")]
-    NoVersion,
-    /// `/proc/schedstat`'s version is older than the one whose processor
-    /// lines say what each ran.
-    #[error(
-        "version {0}, whose processor lines may not say what each ran; {SCHEDSTAT_VERSION} or \
-         later is needed"
-    )]
-    Version(u32),
-    /// A processor's line names no number.
-    #[error("a processor's line names no number: {0:?}")]
-    Unnumbered(String),
-    /// A processor's line of `/proc/schedstat` says no time it ran.
-    #[error("a processor's line says no time it ran: {0:?}")]
-    NoTime(String),
-    /// A processor's line of `/proc/stat` says not its eight times.
-    #[error("a processor's line says not its eight times: {0:?}")]
-    NoTimes(String),
-    /// No processor's line at all.
-    #[error("no processor's line")]
-    NoProcessor,
-    /// A run apart said no measure.
-    #[error("no measure said; it said: {said}")]
-    NoMeasure {
-        /// All it said.
-        said: String,
-    },
-    /// A run apart's line is out of its form.
-    #[error("a measure out of its form: {line:?}; it said: {said}")]
-    Form {
-        /// The line, after its beginning.
-        line: String,
-        /// All it said.
-        said: String,
-    },
-    /// A run apart ran on another processor than the one it was held to.
-    #[error("it ran held to processor {on}, not {held}; it said: {said}")]
-    Elsewhere {
-        /// The processor it said.
-        on: String,
-        /// The processor it was held to.
-        held: usize,
-        /// All it said.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why a count of the kernel's, or the line a run apart said, could not be
+    /// read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// `/proc/schedstat` says no version.
+        #[error("no version said")]
+        NoVersion,
+        /// `/proc/schedstat`'s version is older than the one whose processor
+        /// lines say what each ran.
+        #[error(
+            "version {0}, whose processor lines may not say what each ran; {SCHEDSTAT_VERSION} or \
+             later is needed"
+        )]
+        Version(u32),
+        /// A processor's line names no number.
+        #[error("a processor's line names no number: {0:?}")]
+        Unnumbered(String),
+        /// A processor's line of `/proc/schedstat` says no time it ran.
+        #[error("a processor's line says no time it ran: {0:?}")]
+        NoTime(String),
+        /// A processor's line of `/proc/stat` says not its eight times.
+        #[error("a processor's line says not its eight times: {0:?}")]
+        NoTimes(String),
+        /// No processor's line at all.
+        #[error("no processor's line")]
+        NoProcessor,
+        /// A run apart said no measure.
+        #[error("no measure said; it said: {said}")]
+        NoMeasure {
+            /// All it said.
+            said: String,
+        },
+        /// A run apart's line is out of its form.
+        #[error("a measure out of its form: {line:?}; it said: {said}")]
+        Form {
+            /// The line, after its beginning.
+            line: String,
+            /// All it said.
+            said: String,
+        },
+        /// A run apart ran on another processor than the one it was held to.
+        #[error("it ran held to processor {on}, not {held}; it said: {said}")]
+        Elsewhere {
+            /// The processor it said.
+            on: String,
+            /// The processor it was held to.
+            held: usize,
+            /// All it said.
+            said: String,
+        },
+    }
 }
 
 /// A processor this thread may run on, and the other hardware threads of

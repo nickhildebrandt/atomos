@@ -144,18 +144,20 @@ pub fn listed(declared: &[(String, Declared)], history: &[Fields<'_>]) -> (Strin
     )
 }
 
-/// Why the declarations could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The listing's broker could not listen.
-    #[error("the listing's broker of the host's memory could not listen")]
-    Broker(#[source] std::io::Error),
-    /// A test could not be started: the test, and why.
-    #[error("{0} could not be started")]
-    Unstarted(String, #[source] crate::process::Error),
-    /// A test's end could not be waited for: the test, and why.
-    #[error("the end of {0} could not be waited for")]
-    Unwaited(String, #[source] std::io::Error),
+atomos_error::error! {
+    /// Why the declarations could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The listing's broker could not listen.
+        #[error("the listing's broker of the host's memory could not listen")]
+        Broker(#[source] std::io::Error),
+        /// A test could not be started: the test, and why.
+        #[error("{0} could not be started")]
+        Unstarted(String, #[source] crate::process::Error),
+        /// A test's end could not be waited for: the test, and why.
+        #[error("the end of {0} could not be waited for")]
+        Unwaited(String, #[source] std::io::Error),
+    }
 }
 
 /// What a test is answered as the listing reads its first request: every

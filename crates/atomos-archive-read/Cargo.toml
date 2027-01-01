@@ -53,15 +53,13 @@ atomos-checksum = { workspace = true }
 # A self-extractor's ELF stub told by its first bytes, as the one reader of
 # ELF tells one (CONTRIBUTING §5).
 atomos-elf = { workspace = true }
+atomos-error = { workspace = true }
 # A RAR entry's times -- RAR 4's MS-DOS date and time, carried over as
 # libarchive's `mktime` carries them, RAR 5's Unix seconds and FILETIME --
 # made dates, times and instants by the one calendar (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The workspace's one seeded stream, which the PPMd tests' text and hostile
 # models are drawn from (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }

@@ -196,13 +196,15 @@ impl fmt::Display for Finding {
     }
 }
 
-/// A drawing the check refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub struct Refusal {
-    /// The figure refused.
-    pub figure: ElementId,
-    /// Every finding, ordered by its rule and its subjects.
-    pub findings: Vec<Finding>,
+atomos_error::error! {
+    /// A drawing the check refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refusal {
+        /// The figure refused.
+        pub figure: ElementId,
+        /// Every finding, ordered by its rule and its subjects.
+        pub findings: Vec<Finding>,
+    }
 }
 
 impl fmt::Display for Refusal {

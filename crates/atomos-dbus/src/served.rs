@@ -326,23 +326,25 @@ pub trait Implementation {
     }
 }
 
-/// Why an answer could not be made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The message could not be made.
-    #[error("the answer could not be made")]
-    Message(#[from] message::Error),
-    /// The program gave a value of another type than its property's: the
-    /// program's fault, said to it rather than to the caller.
-    #[error("the value given of {property} of {interface} is not of its type {signature}")]
-    Mistyped {
-        /// The interface.
-        interface: ReverseDomainName,
-        /// The property.
-        property: &'static str,
-        /// The property's type.
-        signature: &'static str,
-    },
+atomos_error::error! {
+    /// Why an answer could not be made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The message could not be made.
+        #[error("the answer could not be made")]
+        Message(#[from] message::Error),
+        /// The program gave a value of another type than its property's: the
+        /// program's fault, said to it rather than to the caller.
+        #[error("the value given of {property} of {interface} is not of its type {signature}")]
+        Mistyped {
+            /// The interface.
+            interface: ReverseDomainName,
+            /// The property.
+            property: &'static str,
+            /// The property's type.
+            signature: &'static str,
+        },
+    }
 }
 
 impl Error {

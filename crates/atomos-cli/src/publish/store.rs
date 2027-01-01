@@ -52,7 +52,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_config::warnings::{self, Warning};
 use atomos_hardware::requirements::Requirements;
 use atomos_modulekit::migration::names::Generation;
@@ -335,17 +335,14 @@ impl Store {
             let [new, before] = [uki, kept_uki.as_path()].map(|path| {
                 std::fs::read(path).with_context(|| format!("reading {}", path.display()))
             });
-            anyhow::ensure!(
-                new? == before?,
-                "{} is another image of the version {} kept already, {}: two images of the same \
+            if new? != before? { return Err(Error::message(format!("{} is another image of the version {} kept already, {}: two images of the same \
                  inputs' moment are told apart by nothing a machine orders by, so every machine \
                  refuses the second -- lock the inputs again (`atomos lock update`) once the \
                  archive moved on, for a version of its own; a configuration changed alone gets \
                  one once it is a locked input (roadmap M9.78)",
                 uki.display(),
                 kept.version,
-                kept_uki.display()
-            );
+                kept_uki.display()))); }
             return Ok(kept);
         }
         let staged = self.at.join(format!("{}{STAGED}", kept.version));
@@ -376,7 +373,7 @@ impl Store {
     /// version left is kept a while longer and a directory left aside is
     /// read as none, and the next prune tries each again -- so nothing here
     /// fails a publication, whose push has succeeded by then.
-    pub(crate) fn pruned(&self, newest: &str) -> Vec<anyhow::Error> {
+    pub(crate) fn pruned(&self, newest: &str) -> Vec<atomos_error::Error> {
         let listing = match self.listing() {
             Ok(listing) => listing,
             Err(unlisted) => return vec![unlisted],
@@ -399,7 +396,7 @@ impl Store {
                 unpruned.entry(refused.path().to_owned()).or_insert(refused);
             }
         }
-        unpruned.into_values().map(anyhow::Error::from).collect()
+        unpruned.into_values().map(atomos_error::Error::from).collect()
     }
 
     /// The manifest of the kept `hop` of the machine `machine` of `project`,
@@ -491,15 +488,12 @@ impl Store {
     ) -> Result<(), Error> {
         let uki = self.part(version, Part::Uki);
         let image = std::fs::read(&uki).with_context(|| format!("reading {}", uki.display()))?;
-        anyhow::ensure!(
-            atomos_update::release::root_hash(&image).as_ref() == Some(root_hash),
-            "{name} runs {version}, another system than {}: two images of the same inputs' moment \
+        if atomos_update::release::root_hash(&image).as_ref() != Some(root_hash) { return Err(Error::message(format!("{name} runs {version}, another system than {}: two images of the same inputs' moment \
              are told apart by nothing a machine orders by, so {name} refuses it -- lock the \
              inputs again (`atomos lock update`) once the archive moved on, for a version of its \
              own; a configuration changed alone gets one once it is a locked input (roadmap \
              M9.78)",
-            uki.display()
-        );
+            uki.display()))); }
         Ok(())
     }
 
@@ -569,31 +563,23 @@ fn stated(
         declaration,
     }) = atomos_update::release::Stated::of_uki(image)
     else {
-        anyhow::bail!(
-            "{} is an image without a version: its signed .osrel names none, and every build of \
+        return Err(Error::message(format!("{} is an image without a version: its signed .osrel names none, and every build of \
              atomos writes the moment of its inputs there -- take {} away and publish a build of \
              the version again",
             path.display(),
-            kept.display()
-        );
+            kept.display())));
     };
-    anyhow::ensure!(
-        named == version,
-        "{} says it is {named}, and the version kept is {version}: take {} away and publish a \
+    if named != version { return Err(Error::message(format!("{} says it is {named}, and the version kept is {version}: take {} away and publish a \
          build of the version again",
         path.display(),
-        kept.display()
-    );
+        kept.display()))); }
     let wanted = declared.declaration().digest();
-    anyhow::ensure!(
-        declaration == Some(wanted),
-        "{} carries the declaration {} and its record declares {} -- the record kept beside it \
+    if declaration != Some(wanted) { return Err(Error::message(format!("{} carries the declaration {} and its record declares {} -- the record kept beside it \
          is not this image's: take {} away and publish a build of the version again",
         path.display(),
         declaration.map_or_else(|| "none".to_owned(), atomos_hexadecimal::encode),
         atomos_hexadecimal::encode(wanted),
-        kept.display()
-    );
+        kept.display()))); }
     Ok(())
 }
 
@@ -783,10 +769,7 @@ pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Ho
         .iter()
         .find(|one| one.version == target)
         .with_context(|| format!("{target} is no version kept"))?;
-    anyhow::ensure!(
-        running < target,
-        "the machine runs {running}, which is not older than {target}: nothing is pushed"
-    );
+    if running >= target { return Err(Error::message(format!("the machine runs {running}, which is not older than {target}: nothing is pushed"))); }
     // A generation never goes back (Q-383): a version kept after one of a
     // newer release of atomos is no version a machine of that release may
     // take.
@@ -795,13 +778,11 @@ pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Ho
         .filter(|one| one.version < asked.version && one.generation > asked.generation)
         .min_by_key(|one| &one.version)
     {
-        anyhow::bail!(
-            "{target} carries atomos's release {}, older than the release {} of {}, kept before \
+        return Err(Error::message(format!("{target} carries atomos's release {}, older than the release {} of {}, kept before \
              it: a release never goes back",
             asked.generation,
             newer.generation,
-            newer.version
-        );
+            newer.version)));
     }
     // A version requires the barrier of the generation atomos's release's
     // step rule names, among the generations kept.
@@ -1491,7 +1472,7 @@ mod tests {
     }
 
     /// Each of `refused`, said.
-    fn said_each(refused: &[anyhow::Error]) -> Vec<String> {
+    fn said_each(refused: &[atomos_error::Error]) -> Vec<String> {
         refused
             .iter()
             .map(|refused| atomos_error::said(refused.as_ref()))
@@ -1609,7 +1590,7 @@ mod tests {
     #[test]
     fn what_a_prune_could_not_do_is_warned_of_saying_that_the_push_succeeded() {
         let refused =
-            anyhow::Error::from(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+            atomos_error::Error::from(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
                 .context("taking away /keys/published/20240601t0000z.gone");
         let warning = super::unpruned("gw", "20240701t0000z", refused.as_ref());
         assert_eq!(
@@ -1666,7 +1647,7 @@ mod tests {
         let unput = super::put(at, "planned", true).err();
         std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
         let said =
-            |error: Option<anyhow::Error>| atomos_error::said(error.expect("refused").as_ref());
+            |error: Option<atomos_error::Error>| atomos_error::said(error.expect("refused").as_ref());
         let unkept = said(unkept);
         assert!(unkept.starts_with("keeping "), "{unkept}");
         let unput = said(unput);

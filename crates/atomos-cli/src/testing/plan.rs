@@ -376,7 +376,7 @@ impl super::Carried {
     pub(super) fn world_beside(
         &self,
         neighbours: &[super::Neighbour],
-    ) -> Result<World, anyhow::Error> {
+    ) -> Result<World, atomos_error::Error> {
         let hub = self.hub.as_ref().map(|pulling| pulling.name.as_str());
         let beside = |name: &String| {
             Some(name.as_str()) != hub && neighbours.iter().any(|it| it.name == *name)
@@ -386,7 +386,7 @@ impl super::Carried {
         let theirs = super::booting::run_beside(neighbours)?;
         let mut networks = String::new();
         for network in Network::all(&self.networks)
-            .map_err(|why| anyhow::anyhow!("its networks, {why}"))?
+            .map_err(|why| atomos_error::Error::message(format!("its networks, {why}")))?
             .into_iter()
             .filter(|network| !theirs.contains(network.name))
         {

@@ -15,14 +15,12 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The workspace's one FNV-1a, which a measurement's answer is told by
 # (roadmap M0.296).
 atomos-checksum = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The one definition of a median the measured analyses are said in
 # (decision 0343).
 atomos-statistics = { workspace = true }

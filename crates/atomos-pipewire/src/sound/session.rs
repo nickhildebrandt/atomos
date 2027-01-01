@@ -25,24 +25,26 @@ use crate::protocol::{self, Event, Refusal as Refused};
 /// The most events [`Session::serve`] takes in one call.
 pub const MOST_EVENTS: usize = 256;
 
-/// Why a change was not written, or the session failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What the change names is not there.
-    #[error(transparent)]
-    Refused(#[from] Refusal),
-    /// The connection failed.
-    #[error(transparent)]
-    Connection(#[from] connection::Error),
-    /// A write, a reading or a release names an object of the graph's that
-    /// was not bound: a session's own fault, as the graph names only what
-    /// it bound.
-    #[error("global {0} was not bound")]
-    Unbound(u32),
-    /// A key or type of the program's own holds a nought, which no text
-    /// of the protocol's may.
-    #[error("a key of the program's own is no text")]
-    Text(#[from] crate::pod::Error),
+atomos_error::error! {
+    /// Why a change was not written, or the session failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What the change names is not there.
+        #[error(transparent)]
+        Refused(#[from] Refusal),
+        /// The connection failed.
+        #[error(transparent)]
+        Connection(#[from] connection::Error),
+        /// A write, a reading or a release names an object of the graph's that
+        /// was not bound: a session's own fault, as the graph names only what
+        /// it bound.
+        #[error("global {0} was not bound")]
+        Unbound(u32),
+        /// A key or type of the program's own holds a nought, which no text
+        /// of the protocol's may.
+        #[error("a key of the program's own is no text")]
+        Text(#[from] crate::pod::Error),
+    }
 }
 
 /// The person's sound on a connection.

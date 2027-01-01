@@ -219,10 +219,12 @@ impl App {
     }
 }
 
-/// A word that names no app of [`App::ALL`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("--app takes one of {apps}, and was given {given:?}", apps = App::ALL.map(App::word).join(", "), given = .0)]
-pub struct UnknownApp(pub String);
+atomos_error::error! {
+    /// A word that names no app of [`App::ALL`].
+    #[error("--app takes one of {apps}, and was given {given:?}", apps = App::ALL.map(App::word).join(", "), given = .0)]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UnknownApp(pub String);
+}
 
 impl std::str::FromStr for App {
     type Err = UnknownApp;
@@ -355,30 +357,31 @@ pub fn docked(id: &str, text: &str, reading: &Reading) -> Option<Docked> {
 /// The group of a desktop entry's own keys.
 const ENTRY: &str = "Desktop Entry";
 
-/// Why no place of an app's dock item is known.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unplaced {
-    /// The dock shows no such app.
-    #[error(
-        "the dock shows no {0}: no desktop entry of it in {places} that the shell starts and shows",
-        places = APPLICATIONS
-    )]
-    Absent(String),
-    /// The shell draws the dock's icons smaller than [`ICON`] on this
-    /// screen: its items are narrower than the claim places its click by.
-    #[error(
-        "the dock draws its icons smaller than {icon} pixels on a screen of {width} x {height} \
-         with {count} apps, and the claim places its click by {icon}",
-        icon = ICON
-    )]
-    Shrunk {
-        /// The screen's width, logical.
-        width: i32,
-        /// Its height, logical.
-        height: i32,
-        /// The apps the dock shows.
-        count: i32,
-    },
+atomos_error::error! {
+    /// Why no place of an app's dock item is known.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unplaced {
+        /// The dock shows no such app.
+        #[error(
+            "the dock shows no {0}: no desktop entry of it in {places} that the shell starts and shows", .0, places = APPLICATIONS
+        )]
+        Absent(String),
+        /// The shell draws the dock's icons smaller than [`ICON`] on this
+        /// screen: its items are narrower than the claim places its click by.
+        #[error(
+            "the dock draws its icons smaller than {icon} pixels on a screen of {width} x {height} \
+             with {count} apps, and the claim places its click by {icon}",
+            icon = ICON
+        )]
+        Shrunk {
+            /// The screen's width, logical.
+            width: i32,
+            /// Its height, logical.
+            height: i32,
+            /// The apps the dock shows.
+            count: i32,
+        },
+    }
 }
 
 /// The centre of `id`'s item among `docked`, the apps the dock shows, on
@@ -864,30 +867,32 @@ fn used(
     })
 }
 
-/// Why the first frame after Super was not timed in the frames' record.
-#[derive(Debug, thiserror::Error)]
-enum Untimed {
-    /// The record is no trace the recorder writes.
-    #[error("the frames' record does not read")]
-    Unread(#[source] trace::Error),
-    /// The record's frames are of several outputs.
-    #[error("the frames' record does not read")]
-    Refused(#[source] frames::Refused),
-    /// The record proves nothing: events lost, its start or stop not in
-    /// it, or the blanks' handlers late (FL-22).
-    #[error("the frames' record does not count: {}", said_each(.0))]
-    Invalid(Vec<Invalidity>),
-    /// The display traces no vertical blank at all: a virtual GPU's, which
-    /// sends its flips' events with no blank behind them, as the desktop
-    /// machine's QEMU does.
-    #[error(
-        "the frames' record holds no vertical blank: the display traces none, as a virtual GPU's \
-         does, and no frame can be timed by it"
-    )]
-    Unblanked,
-    /// No new frame was latched after Super's release.
-    #[error("the frames' record holds no new frame latched after Super's release")]
-    Unanswered,
+atomos_error::error! {
+    /// Why the first frame after Super was not timed in the frames' record.
+    #[derive(Debug)]
+    enum Untimed {
+        /// The record is no trace the recorder writes.
+        #[error("the frames' record does not read")]
+        Unread(#[source] trace::Error),
+        /// The record's frames are of several outputs.
+        #[error("the frames' record does not read")]
+        Refused(#[source] frames::Refused),
+        /// The record proves nothing: events lost, its start or stop not in
+        /// it, or the blanks' handlers late (FL-22).
+        #[error("the frames' record does not count: {}", said_each(.0))]
+        Invalid(Vec<Invalidity>),
+        /// The display traces no vertical blank at all: a virtual GPU's, which
+        /// sends its flips' events with no blank behind them, as the desktop
+        /// machine's QEMU does.
+        #[error(
+            "the frames' record holds no vertical blank: the display traces none, as a virtual GPU's \
+             does, and no frame can be timed by it"
+        )]
+        Unblanked,
+        /// No new frame was latched after Super's release.
+        #[error("the frames' record holds no new frame latched after Super's release")]
+        Unanswered,
+    }
 }
 
 /// Each of `invalid`, said, one after another.

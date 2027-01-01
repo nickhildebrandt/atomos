@@ -85,25 +85,26 @@ compile_error!(
      by the machine that built them; hand it -C target-cpu=x86-64-v3 after its own flags"
 );
 
-/// A processor below the baseline as a hypervisor presents it, refused in
-/// one sentence that says why.
-///
-/// Only there is it said. On a processor that itself lacks the level no
-/// program of atomos reaches a check of its own: the start of its runtime,
-/// compiled for the level, already holds AVX, and the program ends at an
-/// illegal instruction before its first line (decision 0301, measured on
-/// QEMU's Westmere). Where a hypervisor hides instruction sets the hardware
-/// has -- a model below the level on a host of it, as QEMU's `IvyBridge` under
-/// KVM or a migration baseline below Haswell -- the program starts, and this
-/// says why it goes no further.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "this processor lacks {level} (AVX2, BMI2 and FMA among it), which every program of atomos \
-     is compiled for, so atomos does not run on it: a machine of Intel's Core from Haswell, its \
-     Atom cores from Gracemont, or AMD's Excavator and Zen (decision 0301)",
-    level = .0.word()
-)]
-pub struct Below(pub Level);
+atomos_error::error! {
+    /// A processor below the baseline as a hypervisor presents it, refused in
+    /// one sentence that says why.
+    ///
+    /// Only there is it said. On a processor that itself lacks the level no
+    /// program of atomos reaches a check of its own: the start of its runtime,
+    /// compiled for the level, already holds AVX, and the program ends at an
+    /// illegal instruction before its first line (decision 0301, measured on
+    /// QEMU's Westmere). Where a hypervisor hides instruction sets the hardware
+    /// has -- a model below the level on a host of it, as QEMU's `IvyBridge` under
+    /// KVM or a migration baseline below Haswell -- the program starts, and this
+    /// says why it goes no further.
+    #[error(
+        "this processor lacks {level} (AVX2, BMI2 and FMA among it), which every program of atomos \
+         is compiled for, so atomos does not run on it: a machine of Intel's Core from Haswell, its \
+         Atom cores from Gracemont, or AMD's Excavator and Zen (decision 0301)", level = .0.word()
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Below(pub Level);
+}
 
 /// That a processor of `features` has the baseline's level.
 ///

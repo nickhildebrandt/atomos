@@ -46,6 +46,7 @@ atomos-archive-encoder = { features = ["deflate", "zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+atomos-error = { workspace = true }
 # The one reader of an authority and of a URI reference (decision 0366's
 # amendment of 2026-12-29): a request's target and Host field are read by
 # it, HTTP's rules on top.
@@ -58,11 +59,8 @@ jiff = { workspace = true }
 # bytes, by SIMD where the processor has it: the reader's speed is the
 # speed a web guard reads uploads at (the multipart module).
 memchr = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole in a failed case (§5d rule 39).
-atomos-error = { workspace = true }
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51).
 atomos-testkit = { workspace = true }

@@ -143,61 +143,63 @@ pub struct Content {
     pub sha256: [u8; 32],
 }
 
-/// Why an archive's content is not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is in none of the compressions read: gzip and xz, and bzip2
-    /// with the feature `bzip2` -- said alike however the engine is built.
-    #[error(
-        "it is compressed in no form read here, of those a release's archive takes: gzip, xz and \
-         bzip2"
-    )]
-    Compression,
-    /// The tar inside does not read.
-    #[error("its tar does not read")]
-    Tar(#[source] atomos_archive_read::tar::Error),
-    /// A member's data does not read.
-    #[error("{0}: its data does not read")]
-    Data(String, #[source] std::io::Error),
-    /// A member that is no file, link or directory.
-    #[error("{0}: a member that is no file, link or directory, which no git tree holds")]
-    Kind(String),
-    /// A global pax header's record other than git's comment.
-    #[error(
-        "{0}: a global header's record {1}, which git archive never writes and an extractor \
-         applies to every member after it"
-    )]
-    Global(String, String),
-    /// A member's pax record that git archive never writes.
-    #[error("{0}: a pax record {1}, which git archive never writes and an extractor may lay")]
-    Record(String, String),
-    /// A member's mode with a bit git archive never writes.
-    #[error(
-        "{0}: the mode {1:04o}, set-user-ID, set-group-ID, sticky or executable by others but \
-         not its owner, which git archive never writes and an extractor running as root lays"
-    )]
-    Mode(String, u32),
-    /// A member stored sparse.
-    #[error("{0}: stored sparse, as git archive never writes a member")]
-    Sparse(String),
-    /// A member's path that is not one below the archive's top directory.
-    #[error("{0}: not a path below the archive's one top directory")]
-    Outside(String, #[source] Refusal),
-    /// A member's name or a link's target that is not UTF-8.
-    #[error(
-        "{0}: a name or a link's target that is not UTF-8, which no step of a build names as a \
-         path"
-    )]
-    NotText(String),
-    /// A path named twice, or as a file and as a directory.
-    #[error("{0}: named twice, or as a file and as a directory")]
-    Twice(String),
-    /// A member past what a release's file is.
-    #[error("{0}: past the {LARGEST_MEMBER} bytes a release's file is")]
-    Large(String),
-    /// Files past what a release's files are together.
-    #[error("{0}: the files up to it are past the {LARGEST_RELEASE} bytes a release's are")]
-    Whole(String),
+atomos_error::error! {
+    /// Why an archive's content is not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is in none of the compressions read: gzip and xz, and bzip2
+        /// with the feature `bzip2` -- said alike however the engine is built.
+        #[error(
+            "it is compressed in no form read here, of those a release's archive takes: gzip, xz and \
+             bzip2"
+        )]
+        Compression,
+        /// The tar inside does not read.
+        #[error("its tar does not read")]
+        Tar(#[source] atomos_archive_read::tar::Error),
+        /// A member's data does not read.
+        #[error("{0}: its data does not read")]
+        Data(String, #[source] std::io::Error),
+        /// A member that is no file, link or directory.
+        #[error("{0}: a member that is no file, link or directory, which no git tree holds")]
+        Kind(String),
+        /// A global pax header's record other than git's comment.
+        #[error(
+            "{0}: a global header's record {1}, which git archive never writes and an extractor \
+             applies to every member after it"
+        )]
+        Global(String, String),
+        /// A member's pax record that git archive never writes.
+        #[error("{0}: a pax record {1}, which git archive never writes and an extractor may lay")]
+        Record(String, String),
+        /// A member's mode with a bit git archive never writes.
+        #[error(
+            "{0}: the mode {1:04o}, set-user-ID, set-group-ID, sticky or executable by others but \
+             not its owner, which git archive never writes and an extractor running as root lays"
+        )]
+        Mode(String, u32),
+        /// A member stored sparse.
+        #[error("{0}: stored sparse, as git archive never writes a member")]
+        Sparse(String),
+        /// A member's path that is not one below the archive's top directory.
+        #[error("{0}: not a path below the archive's one top directory")]
+        Outside(String, #[source] Refusal),
+        /// A member's name or a link's target that is not UTF-8.
+        #[error(
+            "{0}: a name or a link's target that is not UTF-8, which no step of a build names as a \
+             path"
+        )]
+        NotText(String),
+        /// A path named twice, or as a file and as a directory.
+        #[error("{0}: named twice, or as a file and as a directory")]
+        Twice(String),
+        /// A member past what a release's file is.
+        #[error("{0}: past the {LARGEST_MEMBER} bytes a release's file is")]
+        Large(String),
+        /// Files past what a release's files are together.
+        #[error("{0}: the files up to it are past the {LARGEST_RELEASE} bytes a release's are")]
+        Whole(String),
+    }
 }
 
 /// What one file is, for both names: as git's tree has it.

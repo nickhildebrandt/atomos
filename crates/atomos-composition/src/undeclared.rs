@@ -128,16 +128,18 @@ impl Library {
     }
 }
 
-/// A row's file below the libraries' directory that makes no path of the
-/// tree: the text it makes, and why it is none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{text:?} makes no path of the tree")]
-pub struct Unnamed {
-    /// The text the libraries' directory and the row's file make.
-    pub text: String,
-    /// Why it is no path.
-    #[source]
-    pub cause: Unspelled,
+atomos_error::error! {
+    /// A row's file below the libraries' directory that makes no path of the
+    /// tree: the text it makes, and why it is none.
+    #[error("{text:?} makes no path of the tree")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed {
+        /// The text the libraries' directory and the row's file make.
+        pub text: String,
+        /// Why it is no path.
+        #[source]
+        pub cause: Unspelled,
+    }
 }
 
 /// Draws the loads of `file` -- whose own soname is `soname` and whose path

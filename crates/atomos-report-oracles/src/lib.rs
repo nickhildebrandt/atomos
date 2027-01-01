@@ -30,8 +30,10 @@ pub mod ctrf;
 pub mod stream;
 pub mod tap;
 
-/// What a reader found that breaks its format's specification: where it
-/// is, and what it breaks.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct Breach(pub String);
+atomos_error::error! {
+    /// What a reader found that breaks its format's specification: where it
+    /// is, and what it breaks.
+    #[error("{0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Breach(pub String);
+}

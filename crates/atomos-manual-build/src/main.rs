@@ -323,49 +323,51 @@ enum SiteTask {
     Pin,
 }
 
-/// Why a task failed.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// The manual's, or the target directory's.
-    #[error(transparent)]
-    Manual(#[from] manual::Error),
-    /// The desktop's.
-    #[error(transparent)]
-    Desktop(#[from] desktop::Error),
-    /// The oracles'.
-    #[error(transparent)]
-    Oracles(#[from] oracles::Error),
-    /// The website's.
-    #[error(transparent)]
-    Site(#[from] site::Error),
-    /// The sysroot's.
-    #[error(transparent)]
-    Sysroot(Box<sysroot::Error>),
-    /// The inside of a build sandbox's.
-    #[error("inside the build sandbox")]
-    Sandboxed(#[source] atomos_engine::sandbox::Error),
-    /// The Wayland protocols' code's.
-    #[error(transparent)]
-    Wayland(#[from] wayland::Error),
-    /// The generated files'.
-    #[error(transparent)]
-    Generated(#[from] generated::Error),
-    /// The PDF corpus's.
-    #[error(transparent)]
-    PdfLab(#[from] pdf_lab::Error),
-    /// The Grundschutz++ catalogue's pin's.
-    #[error(transparent)]
-    Compliance(#[from] compliance::Error),
-    /// A release of Rust's.
-    #[error(transparent)]
-    Rust(#[from] rust::Error),
-    /// The pinned ET Open rule set's.
-    #[error(transparent)]
-    IntrusionRules(#[from] intrusion_rules::Error),
-    /// The machine's revocation source's, which every fetch judges its
-    /// host by.
-    #[error("the machine's revocation source")]
-    Revocation(#[source] atomos_revocation::machine::Unopened),
+atomos_error::error! {
+    /// Why a task failed.
+    #[derive(Debug)]
+    enum Error {
+        /// The manual's, or the target directory's.
+        #[error(transparent)]
+        Manual(#[from] manual::Error),
+        /// The desktop's.
+        #[error(transparent)]
+        Desktop(#[from] desktop::Error),
+        /// The oracles'.
+        #[error(transparent)]
+        Oracles(#[from] oracles::Error),
+        /// The website's.
+        #[error(transparent)]
+        Site(#[from] site::Error),
+        /// The sysroot's.
+        #[error(transparent)]
+        Sysroot(Box<sysroot::Error>),
+        /// The inside of a build sandbox's.
+        #[error("inside the build sandbox")]
+        Sandboxed(#[source] atomos_engine::sandbox::Error),
+        /// The Wayland protocols' code's.
+        #[error(transparent)]
+        Wayland(#[from] wayland::Error),
+        /// The generated files'.
+        #[error(transparent)]
+        Generated(#[from] generated::Error),
+        /// The PDF corpus's.
+        #[error(transparent)]
+        PdfLab(#[from] pdf_lab::Error),
+        /// The Grundschutz++ catalogue's pin's.
+        #[error(transparent)]
+        Compliance(#[from] compliance::Error),
+        /// A release of Rust's.
+        #[error(transparent)]
+        Rust(#[from] rust::Error),
+        /// The pinned ET Open rule set's.
+        #[error(transparent)]
+        IntrusionRules(#[from] intrusion_rules::Error),
+        /// The machine's revocation source's, which every fetch judges its
+        /// host by.
+        #[error("the machine's revocation source")]
+        Revocation(#[source] atomos_revocation::machine::Unopened),
+    }
 }
 
 /// The sysroot's, boxed: it carries a whole facility's refusal.

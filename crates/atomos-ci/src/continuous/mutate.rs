@@ -260,14 +260,16 @@ impl Ran {
     }
 }
 
-/// A line of the record that says no run.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of the mutation record is no run: {why}")]
-pub struct Misread {
-    /// The line, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// A line of the record that says no run.
+    #[error("line {line} of the mutation record is no run: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Misread {
+        /// The line, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 /// The runs the record `text` holds, in its order; a blank line is none.
@@ -510,58 +512,60 @@ pub fn passes(records: &[Ran]) -> Vec<Pass> {
     newest.into_values().collect()
 }
 
-/// Why `cargo xtask __mutation run` failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// A file of the checkout or the results could not be read or written.
-    #[error("{} could not be read or written", path.display())]
-    File {
-        /// It.
-        path: PathBuf,
-        /// What the file system answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The record is out of its form.
-    #[error("{} is out of its form", path.display())]
-    Record {
-        /// It.
-        path: PathBuf,
-        /// Where.
-        #[source]
-        misread: Misread,
-    },
-    /// The core's list is out of its form.
-    #[error("{} is out of its form", path.display())]
-    Core {
-        /// It.
-        path: PathBuf,
-        /// Its first row out of the form.
-        #[source]
-        refused: atomos_tsv::Refused,
-    },
-    /// A run no line of the record can hold.
-    #[error("the run cannot be written as a line of the record")]
-    Unwritable(#[source] atomos_tsv::Unwritable),
-    /// Cargo could not say the workspace's graph.
-    #[error("the workspace's graph could not be read")]
-    Graph(#[from] metadata::Error),
-    /// A program could not be run, or refused: what it was and what it
-    /// said.
-    #[error("{program} failed: {said}")]
-    Program {
-        /// The program, as a person types it.
-        program: String,
-        /// What it said, or why it could not run.
-        said: String,
-    },
-    /// The machine has no room for a copy of the checkout, or could not
-    /// say its room.
-    #[error("no copy of the checkout could be built")]
-    Room(#[source] mutation::Error),
-    /// The jobserver the copies' builds would draw from could not be made.
-    #[error("no jobserver could be made")]
-    Jobserver(#[source] atomos_syscall_process::jobserver::Error),
+atomos_error::error! {
+    /// Why `cargo xtask __mutation run` failed.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// A file of the checkout or the results could not be read or written.
+        #[error("{} could not be read or written", path.display())]
+        File {
+            /// It.
+            path: PathBuf,
+            /// What the file system answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The record is out of its form.
+        #[error("{} is out of its form", path.display())]
+        Record {
+            /// It.
+            path: PathBuf,
+            /// Where.
+            #[source]
+            misread: Misread,
+        },
+        /// The core's list is out of its form.
+        #[error("{} is out of its form", path.display())]
+        Core {
+            /// It.
+            path: PathBuf,
+            /// Its first row out of the form.
+            #[source]
+            refused: atomos_tsv::Refused,
+        },
+        /// A run no line of the record can hold.
+        #[error("the run cannot be written as a line of the record")]
+        Unwritable(#[source] atomos_tsv::Unwritable),
+        /// Cargo could not say the workspace's graph.
+        #[error("the workspace's graph could not be read")]
+        Graph(#[from] metadata::Error),
+        /// A program could not be run, or refused: what it was and what it
+        /// said.
+        #[error("{program} failed: {said}")]
+        Program {
+            /// The program, as a person types it.
+            program: String,
+            /// What it said, or why it could not run.
+            said: String,
+        },
+        /// The machine has no room for a copy of the checkout, or could not
+        /// say its room.
+        #[error("no copy of the checkout could be built")]
+        Room(#[source] mutation::Error),
+        /// The jobserver the copies' builds would draw from could not be made.
+        #[error("no jobserver could be made")]
+        Jobserver(#[source] atomos_syscall_process::jobserver::Error),
+    }
 }
 
 /// The checkout a step works in, and what every program it asks is given

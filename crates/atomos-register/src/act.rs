@@ -788,27 +788,29 @@ pub struct Proposed {
     pub signers: Vec<PublicKey>,
 }
 
-/// Why an act does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No statement of the one form: past its bounds, its signatures or a
-    /// line of it not the form's.
-    #[error("the act is no signed statement of the one form")]
-    Form(#[source] atomos_statement::Error),
-    /// A statement of another ledger than the register's.
-    #[error("the statement's namespace {namespace} is no act's, `{LEDGER}/<kind>`")]
-    Ledger {
-        /// Its namespace.
-        namespace: String,
-    },
-    /// A line that is not the one expected there.
-    #[error("line {line} of the act is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
+atomos_error::error! {
+    /// Why an act does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No statement of the one form: past its bounds, its signatures or a
+        /// line of it not the form's.
+        #[error("the act is no signed statement of the one form")]
+        Form(#[source] atomos_statement::Error),
+        /// A statement of another ledger than the register's.
+        #[error("the statement's namespace {namespace} is no act's, `{LEDGER}/<kind>`")]
+        Ledger {
+            /// Its namespace.
+            namespace: String,
+        },
+        /// A line that is not the one expected there.
+        #[error("line {line} of the act is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: &'static str,
+        },
+    }
 }
 
 /// The fields of an act's statement, read one after another.

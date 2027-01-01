@@ -125,92 +125,96 @@ impl<'de> Deserialize<'de> for Integer {
     }
 }
 
-/// An integer beyond the range JSON carries exactly.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{value} is beyond the integers JSON carries exactly, +/-(2^53 - 1) (RFC 7493 2.2)")]
-pub struct Inexact {
-    /// The integer.
-    pub value: i64,
+atomos_error::error! {
+    /// An integer beyond the range JSON carries exactly.
+    #[error("{value} is beyond the integers JSON carries exactly, +/-(2^53 - 1) (RFC 7493 2.2)")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Inexact {
+        /// The integer.
+        pub value: i64,
+    }
 }
 
-/// Why a value has no canonical text, or bytes are none.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bytes are no JSON, or the value written refuses to be written.
-    #[error(transparent)]
-    Json(#[from] crate::Error),
-    /// The bytes are canonical JSON, but of no value of the type asked for;
-    /// the error says where, by its line and column.
-    #[error("the canonical JSON is no value of the type asked for")]
-    Data(#[source] crate::Error),
-    /// A number with a fraction or an exponent, which the form holds none
-    /// of.
-    #[error(
-        "at {at}: a number with a fraction or an exponent, which canonical JSON as \
-         atomos writes it holds none of"
-    )]
-    Fraction {
-        /// Where the number begins.
-        at: Location,
-    },
-    /// An integer beyond [`EXACT`].
-    #[error("at {at}: an integer beyond those JSON carries exactly, +/-(2^53 - 1) (RFC 7493 2.2)")]
-    Inexact {
-        /// Where the integer begins.
-        at: Location,
-    },
-    /// An object that names a member twice (RFC 8785 §3.1, by I-JSON's
-    /// rule): said by its place, never by the name read (C-SECRET-1).
-    #[error("at {at}: a member's name is written twice in its object")]
-    Twice {
-        /// Where the second name begins, its quotation mark.
-        at: Location,
-    },
-    /// Arrays and objects nested deeper than [`DEPTH`].
-    #[error("at {at}: arrays and objects nested deeper than {DEPTH}")]
-    Deep {
-        /// Where the array or object that is one too deep begins.
-        at: Location,
-    },
-    /// White space, which the form has none of (RFC 8785 §3.2.1).
-    #[error("at {at}: white space, which canonical JSON has none of (RFC 8785 3.2.1)")]
-    Space {
-        /// Where it is.
-        at: Location,
-    },
-    /// JSON of the form's values, but not their canonical text: another
-    /// escape, members out of order, a zero with a sign.
-    #[error("the JSON is not in its canonical form (RFC 8785): it differs from it at {at}")]
-    NotCanonical {
-        /// The first character that differs.
-        at: Location,
-    },
-    /// Canonical JSON of a value of the type asked for, but not the text
-    /// that value is written as: a form the type's reader takes and its
-    /// writer never writes, such as a record as an array.
-    #[error(
-        "the JSON is canonical, but not the text the value read is written as: it differs from \
-         it at {at}"
-    )]
-    OtherForm {
-        /// The first character that differs.
-        at: Location,
-    },
-    /// Canonical JSON of a value of the type asked for, but a value that
-    /// has no canonical text written back: a type that reads an integer as
-    /// a float. Said without the number, which was read (C-SECRET-1).
-    #[error(
-        "the JSON is canonical, but the value read has no canonical text: the type asked for \
-         holds a number as one with a fraction"
-    )]
-    Unwritable,
-    /// A value to write that holds a number with no canonical text: a
-    /// fraction, or an integer beyond [`EXACT`].
-    #[error("{number} is no integer JSON carries exactly, so canonical JSON holds no text of it")]
-    Number {
-        /// The number.
-        number: Number,
-    },
+atomos_error::error! {
+    /// Why a value has no canonical text, or bytes are none.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bytes are no JSON, or the value written refuses to be written.
+        #[error(transparent)]
+        Json(#[from] crate::Error),
+        /// The bytes are canonical JSON, but of no value of the type asked for;
+        /// the error says where, by its line and column.
+        #[error("the canonical JSON is no value of the type asked for")]
+        Data(#[source] crate::Error),
+        /// A number with a fraction or an exponent, which the form holds none
+        /// of.
+        #[error(
+            "at {at}: a number with a fraction or an exponent, which canonical JSON as \
+             atomos writes it holds none of"
+        )]
+        Fraction {
+            /// Where the number begins.
+            at: Location,
+        },
+        /// An integer beyond [`EXACT`].
+        #[error("at {at}: an integer beyond those JSON carries exactly, +/-(2^53 - 1) (RFC 7493 2.2)")]
+        Inexact {
+            /// Where the integer begins.
+            at: Location,
+        },
+        /// An object that names a member twice (RFC 8785 §3.1, by I-JSON's
+        /// rule): said by its place, never by the name read (C-SECRET-1).
+        #[error("at {at}: a member's name is written twice in its object")]
+        Twice {
+            /// Where the second name begins, its quotation mark.
+            at: Location,
+        },
+        /// Arrays and objects nested deeper than [`DEPTH`].
+        #[error("at {at}: arrays and objects nested deeper than {DEPTH}")]
+        Deep {
+            /// Where the array or object that is one too deep begins.
+            at: Location,
+        },
+        /// White space, which the form has none of (RFC 8785 §3.2.1).
+        #[error("at {at}: white space, which canonical JSON has none of (RFC 8785 3.2.1)")]
+        Space {
+            /// Where it is.
+            at: Location,
+        },
+        /// JSON of the form's values, but not their canonical text: another
+        /// escape, members out of order, a zero with a sign.
+        #[error("the JSON is not in its canonical form (RFC 8785): it differs from it at {at}")]
+        NotCanonical {
+            /// The first character that differs.
+            at: Location,
+        },
+        /// Canonical JSON of a value of the type asked for, but not the text
+        /// that value is written as: a form the type's reader takes and its
+        /// writer never writes, such as a record as an array.
+        #[error(
+            "the JSON is canonical, but not the text the value read is written as: it differs from \
+             it at {at}"
+        )]
+        OtherForm {
+            /// The first character that differs.
+            at: Location,
+        },
+        /// Canonical JSON of a value of the type asked for, but a value that
+        /// has no canonical text written back: a type that reads an integer as
+        /// a float. Said without the number, which was read (C-SECRET-1).
+        #[error(
+            "the JSON is canonical, but the value read has no canonical text: the type asked for \
+             holds a number as one with a fraction"
+        )]
+        Unwritable,
+        /// A value to write that holds a number with no canonical text: a
+        /// fraction, or an integer beyond [`EXACT`].
+        #[error("{number} is no integer JSON carries exactly, so canonical JSON holds no text of it")]
+        Number {
+            /// The number.
+            number: Number,
+        },
+    }
 }
 
 /// The canonical text of `value` (RFC 8785).

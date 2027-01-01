@@ -2,28 +2,30 @@
 
 //! Why a sample, a probability or a comparison was refused.
 
-/// What an estimator refuses to be asked, said with its place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A sample of no value: no estimate of nothing.
-    #[error("a sample of no value has no estimate")]
-    Empty,
-    /// A value that is NaN or infinite, the `index`th given, from nought.
-    #[error("value {index} is not a finite number")]
-    NotFinite {
-        /// Its place among the values given.
-        index: usize,
-    },
-    /// A time that is not above nought, which has no logarithm.
-    #[error("time {index} is not above nought")]
-    NotPositive {
-        /// Its place among the values given.
-        index: usize,
-    },
-    /// A level that is not strictly between nought and one, or a budget
-    /// that is not finite.
-    #[error("a level is not strictly between nought and one, or a budget is not finite")]
-    OutOfRange,
+atomos_error::error! {
+    /// What an estimator refuses to be asked, said with its place.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refused {
+        /// A sample of no value: no estimate of nothing.
+        #[error("a sample of no value has no estimate")]
+        Empty,
+        /// A value that is NaN or infinite, the `index`th given, from nought.
+        #[error("value {index} is not a finite number")]
+        NotFinite {
+            /// Its place among the values given.
+            index: usize,
+        },
+        /// A time that is not above nought, which has no logarithm.
+        #[error("time {index} is not above nought")]
+        NotPositive {
+            /// Its place among the values given.
+            index: usize,
+        },
+        /// A level that is not strictly between nought and one, or a budget
+        /// that is not finite.
+        #[error("a level is not strictly between nought and one, or a budget is not finite")]
+        OutOfRange,
+    }
 }
 
 #[cfg(test)]

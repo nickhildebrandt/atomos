@@ -46,30 +46,34 @@ pub use write::{BLOCK_SIZE, Content, Error, Node, Tree, write};
 mod tables;
 mod write;
 
-/// A block the compressor could not compress.
-#[derive(Debug, thiserror::Error)]
-#[error("{why}")]
-pub struct Uncompressed {
-    /// What the compressor said.
-    pub why: std::io::Error,
+atomos_error::error! {
+    /// A block the compressor could not compress.
+    #[error("{why}")]
+    #[derive(Debug)]
+    pub struct Uncompressed {
+        /// What the compressor said.
+        pub why: std::io::Error,
+    }
 }
 
-/// A block that could not be decompressed within its limit.
-#[derive(Debug, thiserror::Error)]
-pub enum Undecompressed {
-    /// The decompressor refused the data: its refusal, and the library's
-    /// word beneath it.
-    #[error(transparent)]
-    Refused {
-        /// What the decompressor said.
-        why: atomos_archive_decoder::Error,
-    },
-    /// The data decompresses to more than it may.
-    #[error("decompresses to more than {limit} bytes")]
-    Overlong {
-        /// The most it may be.
-        limit: usize,
-    },
+atomos_error::error! {
+    /// A block that could not be decompressed within its limit.
+    #[derive(Debug)]
+    pub enum Undecompressed {
+        /// The decompressor refused the data: its refusal, and the library's
+        /// word beneath it.
+        #[error(transparent)]
+        Refused {
+            /// What the decompressor said.
+            why: atomos_archive_decoder::Error,
+        },
+        /// The data decompresses to more than it may.
+        #[error("decompresses to more than {limit} bytes")]
+        Overlong {
+            /// The most it may be.
+            limit: usize,
+        },
+    }
 }
 
 /// Something that compresses a block.

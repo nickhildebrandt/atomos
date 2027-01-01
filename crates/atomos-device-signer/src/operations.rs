@@ -51,41 +51,43 @@ pub struct Machine {
     boot: Option<String>,
 }
 
-/// Why an operation was not done, said as the refusal the caller is given.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// The TPM, the moment or the kept key refused.
-    #[error(transparent)]
-    Tpm(#[from] atomos_tpm::Error),
-    /// A file of the moment could not be read.
-    #[error("{path} could not be read: {why}")]
-    Unread {
-        /// The file.
-        path: String,
-        /// What the kernel said.
-        why: std::io::Error,
-    },
-    /// The start asked for is no message of the protocol's.
-    #[error(transparent)]
-    Unsigned(#[from] atomos_signer::protocol::Unread),
-    /// Which boot this is was not handed on.
-    #[error(
-        "which boot this is was not handed on in {variable}: a boot's start is signed in that boot alone"
-    )]
-    Unbooted {
-        /// Where it is handed on.
-        variable: &'static str,
-    },
-    /// The boot asked for is not this one.
-    #[error(
-        "the boot asked for is {asked}, and this boot is {running}: a boot's start is signed in that boot alone"
-    )]
-    AnotherBoot {
-        /// The boot asked for.
-        asked: String,
-        /// This one.
-        running: String,
-    },
+atomos_error::error! {
+    /// Why an operation was not done, said as the refusal the caller is given.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// The TPM, the moment or the kept key refused.
+        #[error(transparent)]
+        Tpm(#[from] atomos_tpm::Error),
+        /// A file of the moment could not be read.
+        #[error("{path} could not be read: {why}")]
+        Unread {
+            /// The file.
+            path: String,
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+        /// The start asked for is no message of the protocol's.
+        #[error(transparent)]
+        Unsigned(#[from] atomos_signer::protocol::Unread),
+        /// Which boot this is was not handed on.
+        #[error(
+            "which boot this is was not handed on in {variable}: a boot's start is signed in that boot alone"
+        )]
+        Unbooted {
+            /// Where it is handed on.
+            variable: &'static str,
+        },
+        /// The boot asked for is not this one.
+        #[error(
+            "the boot asked for is {asked}, and this boot is {running}: a boot's start is signed in that boot alone"
+        )]
+        AnotherBoot {
+            /// The boot asked for.
+            asked: String,
+            /// This one.
+            running: String,
+        },
+    }
 }
 
 impl Machine {

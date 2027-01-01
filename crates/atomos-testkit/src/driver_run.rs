@@ -38,16 +38,18 @@ pub fn directory() -> Option<PathBuf> {
     .unwrap_or_else(|untold| panic!("{}", atomos_error::said(&untold)))
 }
 
-/// A test the driver's runner started, told the file it names its case in,
-/// and told no run's directory.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the CI driver's runner started this test (it names {case}) and named it no run in \
-     {VARIABLE}: what the test keeps of its run would be kept nowhere, and its images \
-     held to none of its run's (decision 0318)",
-    case = crate::case::VARIABLE
-)]
-pub struct Untold;
+atomos_error::error! {
+    /// A test the driver's runner started, told the file it names its case in,
+    /// and told no run's directory.
+    #[error(
+        "the CI driver's runner started this test (it names {case}) and named it no run in \
+         {VARIABLE}: what the test keeps of its run would be kept nowhere, and its images \
+         held to none of its run's (decision 0318)",
+        case = crate::case::VARIABLE
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Untold;
+}
 
 /// [`directory`] as [`VARIABLE`] says it, `named`, in a process the
 /// driver's runner started where `case` names the file it tells its case

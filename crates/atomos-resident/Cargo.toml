@@ -43,7 +43,6 @@ atomos-resident-interface = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A program's run bounded by its category (§7, §5d rule 35), what it is

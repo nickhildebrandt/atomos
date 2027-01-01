@@ -2,17 +2,19 @@
 
 //! The work a select may do, counted as it is done.
 
-/// A select gave up: it would have done more than the work it was given.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the select would do more than {most} units of work, its bound (nodes visited and selected, \
-     selectors applied, expressions evaluated, values and bytes compared, characters counted, \
-     regexp instructions and steps, path steps and bytes)"
-)]
-pub struct Exceeded {
-    /// The bound the select was given, in units of work
-    /// ([`MOST_WORK`](crate::MOST_WORK) says what a unit is).
-    pub most: u64,
+atomos_error::error! {
+    /// A select gave up: it would have done more than the work it was given.
+    #[error(
+        "the select would do more than {most} units of work, its bound (nodes visited and selected, \
+         selectors applied, expressions evaluated, values and bytes compared, characters counted, \
+         regexp instructions and steps, path steps and bytes)"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Exceeded {
+        /// The bound the select was given, in units of work
+        /// ([`MOST_WORK`](crate::MOST_WORK) says what a unit is).
+        pub most: u64,
+    }
 }
 
 /// The work left to a select.

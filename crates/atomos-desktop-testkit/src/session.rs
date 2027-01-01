@@ -193,16 +193,18 @@ impl Asked {
     }
 }
 
-/// Why the fakes could not be served.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Error {
-    /// A connection, an interface or a name could not be had on the
-    /// display's buses.
-    #[error("the session's fakes could not be served on the display's buses")]
-    Unserved(#[source] glib::Error),
-    /// They did not say they serve in an answer's time.
-    #[error("the session's fakes did not say they serve in an answer's time")]
-    Silent(#[source] mpsc::RecvTimeoutError),
+atomos_error::error! {
+    /// Why the fakes could not be served.
+    #[derive(Debug, Clone)]
+    pub enum Error {
+        /// A connection, an interface or a name could not be had on the
+        /// display's buses.
+        #[error("the session's fakes could not be served on the display's buses")]
+        Unserved(#[source] glib::Error),
+        /// They did not say they serve in an answer's time.
+        #[error("the session's fakes did not say they serve in an answer's time")]
+        Silent(#[source] mpsc::RecvTimeoutError),
+    }
 }
 
 /// The fakes of a test's process.

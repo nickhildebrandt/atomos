@@ -18,16 +18,14 @@ kind = "own"
 # A statement's name, the SHA-512 of its canonical bytes: the standard's
 # digest for the names of signed records (§4, decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # A digest written as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The signature list, read and checked as every administrator's signature
 # is -- the update manifest's form (decisions 0060 and 0067).
 atomos-vault = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# What a test says of an error, whole (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

@@ -102,19 +102,21 @@ impl fmt::Display for Authentication {
     }
 }
 
-/// Why a word is no set of methods.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// MS-CHAPv2 (Q-547's answer).
-    #[error("`{0}` {NOT_ADMITTED}: {INSTEAD}")]
-    NotAdmitted(String),
-    /// MS-CHAPv1 or EAP (M4.29).
-    #[error("`{0}` {NEVER_ADMITTED}: {INSTEAD}")]
-    NeverAdmitted(String),
-    /// A word that names no method: not repeated, as it may be anything a
-    /// person typed (decision 0126).
-    #[error("the word names no method: {INSTEAD}")]
-    Unknown,
+atomos_error::error! {
+    /// Why a word is no set of methods.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// MS-CHAPv2 (Q-547's answer).
+        #[error("`{0}` {NOT_ADMITTED}: {INSTEAD}")]
+        NotAdmitted(String),
+        /// MS-CHAPv1 or EAP (M4.29).
+        #[error("`{0}` {NEVER_ADMITTED}: {INSTEAD}")]
+        NeverAdmitted(String),
+        /// A word that names no method: not repeated, as it may be anything a
+        /// person typed (decision 0126).
+        #[error("the word names no method: {INSTEAD}")]
+        Unknown,
+    }
 }
 
 impl Serialize for Authentication {

@@ -47,14 +47,16 @@ impl fmt::Display for Naming {
     }
 }
 
-/// A text refused as a name.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{text:?} is not {what}, which is a word of lower-case letters, digits and hyphens")]
-pub struct Unnamed {
-    /// What it was given as.
-    pub what: Naming,
-    /// The text.
-    pub text: String,
+atomos_error::error! {
+    /// A text refused as a name.
+    #[error("{text:?} is not {what}, which is a word of lower-case letters, digits and hyphens")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed {
+        /// What it was given as.
+        pub what: Naming,
+        /// The text.
+        pub text: String,
+    }
 }
 
 /// Whether `text` is a word of at most `longest` bytes: lower-case ASCII

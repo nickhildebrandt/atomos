@@ -35,27 +35,29 @@ pub struct Settings {
     pub restart: Option<crate::restart::Policy>,
 }
 
-/// Why the settings do not read.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A file that is no file of settings, or says a setting twice, leaves
-    /// one out, or says one an update has not.
-    #[error(transparent)]
-    Lines(#[from] atomos_setting_lines::Error),
-    /// A restart that is neither `session` nor `unattended`.
-    #[error("line {line} of the update's settings says no restart: `session` or `unattended`")]
-    Restart {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A name with white space in it.
-    #[error("line {line} of the update's settings names its {setting} with white space in it")]
-    Spaced {
-        /// Its number, from one.
-        line: usize,
-        /// Which setting.
-        setting: &'static str,
-    },
+atomos_error::error! {
+    /// Why the settings do not read.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// A file that is no file of settings, or says a setting twice, leaves
+        /// one out, or says one an update has not.
+        #[error(transparent)]
+        Lines(#[from] atomos_setting_lines::Error),
+        /// A restart that is neither `session` nor `unattended`.
+        #[error("line {line} of the update's settings says no restart: `session` or `unattended`")]
+        Restart {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A name with white space in it.
+        #[error("line {line} of the update's settings names its {setting} with white space in it")]
+        Spaced {
+            /// Its number, from one.
+            line: usize,
+            /// Which setting.
+            setting: &'static str,
+        },
+    }
 }
 
 /// The settings `input` says.
@@ -101,15 +103,17 @@ fn unspaced(
     Ok(said.value.to_owned())
 }
 
-/// What the writer refuses: settings [`read`] would refuse.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A value no line holds.
-    #[error(transparent)]
-    Line(#[from] atomos_setting_lines::Unwritable),
-    /// Settings the updater would refuse as it reads them.
-    #[error("the updater would refuse these settings")]
-    Refused(#[source] Error),
+atomos_error::error! {
+    /// What the writer refuses: settings [`read`] would refuse.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A value no line holds.
+        #[error(transparent)]
+        Line(#[from] atomos_setting_lines::Unwritable),
+        /// Settings the updater would refuse as it reads them.
+        #[error("the updater would refuse these settings")]
+        Refused(#[source] Error),
+    }
 }
 
 impl Settings {

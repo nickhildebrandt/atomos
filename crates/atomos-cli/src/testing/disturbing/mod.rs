@@ -21,7 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_output::{Concluded, Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::{ALONE_STATES, CARRIERS, LEASE, PLAIN, Speaker};
@@ -668,7 +668,7 @@ pub(crate) fn disturbed(
 fn lived(image: &mut dyn Asked, how_long: Duration) -> Result<Endurance, Error> {
     let begun = image.told("sample", JUDGED, &|line| line.contains("TESTD sampling"))?;
     if !begun.contains("TESTD sampling every ") {
-        anyhow::bail!("the machine's resources are not sampled: {begun}");
+        return Err(Error::message(format!("the machine's resources are not sampled: {begun}")));
     }
     image.clock().pause(how_long);
     let from = image.said()?.len();
@@ -678,7 +678,7 @@ fn lived(image: &mut dyn Asked, how_long: Duration) -> Result<Endurance, Error> 
         judged(said).is_some()
     })?;
     let (endured, summary) =
-        judged(&said).ok_or_else(|| anyhow::anyhow!("the daemon's judgements were not said"))?;
+        judged(&said).ok_or_else(|| Error::message("the daemon's judgements were not said"))?;
     image.tell("ask")?;
     Ok(Endurance::of(&endured, summary))
 }
@@ -688,7 +688,7 @@ fn lived(image: &mut dyn Asked, how_long: Duration) -> Result<Endurance, Error> 
 /// they were answered ([`once`]).
 fn member_stopped(member: Option<&Running>, image: &mut dyn Asked) -> Result<(), Error> {
     let member =
-        member.ok_or_else(|| anyhow::anyhow!("no member of its cluster is booted beside it"))?;
+        member.ok_or_else(|| Error::message("no member of its cluster is booted beside it"))?;
     member.paused(true)?;
     image.clock().pause(GONE);
     Ok(())
@@ -733,7 +733,7 @@ fn whole_again(image: &mut dyn Asked) -> Result<(), Error> {
     })?;
     match report::done(&answer, "quorum", "whole") {
         Some(Err(why)) => {
-            anyhow::bail!("its cluster's quorum was not whole again once the member went on: {why}")
+            return Err(Error::message(format!("its cluster's quorum was not whole again once the member went on: {why}")))
         }
         _ => Ok(()),
     }
@@ -950,7 +950,7 @@ fn alone_by<M: Pausing>(
 /// Every one of `members` stopped where it is: none where there is none.
 fn members_stopped<M: Pausing>(members: &[M]) -> Result<(), Error> {
     if members.is_empty() {
-        anyhow::bail!("no member of its cluster is booted beside it");
+        return Err(Error::message("no member of its cluster is booted beside it"));
     }
     members.iter().try_for_each(|member| member.paused(true))
 }
@@ -974,10 +974,8 @@ fn alone_and_joined<M: Pausing>(
         line.contains("TESTD rebooting") || line.contains("TESTD alone failed")
     })?;
     if let Some((_, why)) = told.split_once("TESTD alone failed") {
-        anyhow::bail!(
-            "its next start could not be marked as alone: {}",
-            why.trim()
-        );
+        return Err(Error::message(format!("its next start could not be marked as alone: {}",
+            why.trim())));
     }
     told_early(
         Disturbance::Alone,
@@ -995,7 +993,7 @@ fn alone_and_joined<M: Pausing>(
     // the start's round answered to its end.
     let (first, others) = members
         .split_first()
-        .ok_or_else(|| anyhow::anyhow!("no member of its cluster is booted beside it"))?;
+        .ok_or_else(|| Error::message("no member of its cluster is booted beside it"))?;
     first.paused(false)?;
     let back = now();
     let patience = FirstRound::after(Disturbance::Alone, FirstRound::Again).patience();
@@ -1026,12 +1024,12 @@ fn alone_and_joined<M: Pausing>(
         &|line| report::done(line, atomos_test_world::answer::READY, k3s).is_some(),
     )?;
     if let Some(Err(why)) = report::done(&answer, atomos_test_world::answer::READY, k3s) {
-        anyhow::bail!("{k3s} did not start once a member of its cluster was back: {why}");
+        return Err(Error::message(format!("{k3s} did not start once a member of its cluster was back: {why}")));
     }
     let joined = now().saturating_sub(back);
     let state = state(&mut *image, k3s)?;
     if state != "active" {
-        anyhow::bail!("{k3s} was {state} once it started, not active");
+        return Err(Error::message(format!("{k3s} was {state} once it started, not active")));
     }
     // Every member back: the quorum whole, and every claim asked again.
     others.iter().try_for_each(|member| member.paused(false))?;
@@ -1083,24 +1081,22 @@ fn said_alone(image: &mut dyn Asked, from: usize) -> Result<(), Error> {
     )?;
     let start = started.get(from..).unwrap_or_default().to_owned();
     if !report::started_alone(&start) {
-        anyhow::bail!(
-            "its start did not say it was alone: {}",
+        return Err(Error::message(format!("its start did not say it was alone: {}",
             alone_unread(&start).map_or_else(
                 || "the daemon said nothing of it".to_owned(),
                 |why| format!("its mark could not be read: {why}")
-            )
-        );
+            ))));
     }
     for (unit, expected) in ALONE_STATES {
         match stated_in(&start, unit) {
             Some(Ok(state)) if state == expected => {}
             Some(Ok(state)) => {
-                anyhow::bail!("at its start alone {unit} was {state}, not {expected}")
+                return Err(Error::message(format!("at its start alone {unit} was {state}, not {expected}")))
             }
             Some(Err(why)) => {
-                anyhow::bail!("at its start alone {unit}'s state was not read: {why}")
+                return Err(Error::message(format!("at its start alone {unit}'s state was not read: {why}")))
             }
-            None => anyhow::bail!("at its start alone its daemon said no state of {unit}"),
+            None => return Err(Error::message(format!("at its start alone its daemon said no state of {unit}"))),
         }
     }
     Ok(())
@@ -1167,8 +1163,8 @@ fn state(image: &mut dyn Asked, unit: &str) -> Result<String, Error> {
     )?;
     match report::state_of(&answer, unit) {
         Some(Ok(state)) => Ok(state.to_owned()),
-        Some(Err(why)) => anyhow::bail!("{unit}'s state was not read: {why}"),
-        None => anyhow::bail!("its daemon said no state of {unit}"),
+        Some(Err(why)) => return Err(Error::message(format!("{unit}'s state was not read: {why}"))),
+        None => return Err(Error::message(format!("its daemon said no state of {unit}"))),
     }
 }
 
@@ -1412,7 +1408,7 @@ fn none_of(said: &[&str], is: impl Fn(&str) -> bool, what: &str) -> Result<(), E
     if found.is_empty() {
         return Ok(());
     }
-    anyhow::bail!("{what}: {}", found.join("; ").replace('\t', ": "))
+    return Err(Error::message(format!("{what}: {}", found.join("; ").replace('\t', ": "))))
 }
 
 /// The places the daemon said in `since` it filled, and the pools whose
@@ -1476,10 +1472,8 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
         })
         .collect();
     if !unsaid.is_empty() {
-        anyhow::bail!(
-            "a pool it has was never filled, the daemon saying nothing of it: {}",
-            unsaid.join(", ")
-        );
+        return Err(Error::message(format!("a pool it has was never filled, the daemon saying nothing of it: {}",
+            unsaid.join(", "))));
     }
     let unwatched: Vec<&str> = pools
         .iter()
@@ -1492,10 +1486,8 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
         })
         .collect();
     if !unwatched.is_empty() {
-        anyhow::bail!(
-            "a pool's room watch was not run while it was full and again once it was emptied: {}",
-            unwatched.join(", ")
-        );
+        return Err(Error::message(format!("a pool's room watch was not run while it was full and again once it was emptied: {}",
+            unwatched.join(", "))));
     }
     let filled = format!("filled: {}", places.join(", "));
     Ok(if pools.is_empty() {
@@ -1538,7 +1530,7 @@ fn routed(
     (held, first): (&Held, FirstRound),
 ) -> Result<Disturbed, Error> {
     let prober =
-        prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
+        prober.ok_or_else(|| Error::message("no prober serves the world it would take away"))?;
     let asked = under_each_lease((&mut *image, &mut *prober), dialled, (held, first)).and_then(
         |(rounds, mut said)| {
             let aside = no_way_out::aside((&mut *image, &mut *prober), held)?;
@@ -1750,7 +1742,7 @@ fn told_done(image: &mut dyn Asked, (word, done): (&str, &str), id: &str) -> Res
         said(line).is_some()
     })?;
     if let Some(Err(why)) = said(&line) {
-        anyhow::bail!("the image's daemon could not {word} {id}: {why}");
+        return Err(Error::message(format!("the image's daemon could not {word} {id}: {why}")));
     }
     Ok(())
 }
@@ -1801,7 +1793,7 @@ fn routes_held(image: &mut dyn Asked) -> Result<Vec<Held5>, Error> {
     let said = line
         .split_once(&format!("{told}\t"))
         .map(|(_, said)| said)
-        .ok_or_else(|| anyhow::anyhow!("the image's daemon did not say its routes: {line}"))?;
+        .ok_or_else(|| Error::message(format!("the image's daemon did not say its routes: {line}")))?;
     Ok(routes_read(said))
 }
 
@@ -2002,7 +1994,7 @@ fn leased(prober: &mut dyn Asked, carrier: &str) -> Result<(), Error> {
         line.contains(&told)
     })?;
     if let Some((_, why)) = line.split_once('\t') {
-        anyhow::bail!("the prober could not do {LEASE} {carrier}: {why}");
+        return Err(Error::message(format!("the prober could not do {LEASE} {carrier}: {why}")));
     }
     Ok(())
 }
@@ -2015,7 +2007,7 @@ fn served_away(what: Disturbance, prober: Option<&mut dyn Asked>) -> Result<(), 
         _ => ("dns", UNANSWERED),
     };
     let prober =
-        prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
+        prober.ok_or_else(|| Error::message("no prober serves the world it would take away"))?;
     served(prober, "gone", service)?;
     prober.clock().pause(gone);
     served(prober, "back", service)
@@ -2029,7 +2021,7 @@ fn served(prober: &mut dyn Asked, word: &str, service: &str) -> Result<(), Error
         line.contains(&told)
     })?;
     if let Some((_, why)) = line.split_once('\t') {
-        anyhow::bail!("the prober could not do {word} {service}: {why}");
+        return Err(Error::message(format!("the prober could not do {word} {service}: {why}")));
     }
     Ok(())
 }
@@ -2053,7 +2045,7 @@ fn aired(image: &mut dyn Asked, on: bool) -> Result<(), Error> {
         .as_deref()
         .and_then(|after| after.strip_prefix('\t'))
     {
-        anyhow::bail!("its access points could not be put {word} the air: {why}");
+        return Err(Error::message(format!("its access points could not be put {word} the air: {why}")));
     }
     Ok(())
 }
@@ -2149,7 +2141,7 @@ fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Resu
             line.contains(&told)
         })?;
         if let Some((_, why)) = line.split_once('\t') {
-            anyhow::bail!("the prober could not follow the machine to {at} on {network}: {why}");
+            return Err(Error::message(format!("the prober could not follow the machine to {at} on {network}: {why}")));
         }
     }
     Ok(())

@@ -35,19 +35,21 @@ pub struct Notation {
     pub separator: char,
 }
 
-/// Why a converter's entry holds no value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Error {
-    /// The entry holds nothing but spaces and digit group separators: no
-    /// value yet, and nothing to say.
-    #[error("the entry is empty")]
-    Empty,
-    /// The text is longer than an expression an evaluation reads.
-    #[error("the value is longer than an expression may be")]
-    TooLong,
-    /// The text is no number of the entry's base.
-    #[error("the value is no number of its base")]
-    Malformed,
+atomos_error::error! {
+    /// Why a converter's entry holds no value.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Error {
+        /// The entry holds nothing but spaces and digit group separators: no
+        /// value yet, and nothing to say.
+        #[error("the entry is empty")]
+        Empty,
+        /// The text is longer than an expression an evaluation reads.
+        #[error("the value is longer than an expression may be")]
+        TooLong,
+        /// The text is no number of the entry's base.
+        #[error("the value is no number of its base")]
+        Malformed,
+    }
 }
 
 impl Error {

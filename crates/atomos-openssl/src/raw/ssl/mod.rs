@@ -1507,20 +1507,25 @@ impl SslRef {
     }
 }
 
-/// A session whose handshake did not finish, kept with the error that
-/// stopped it.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "the TLS handshake stopped in the state \"{}\"{}",
-    .stream.ssl().state_string_long(),
-    error::verdict(.stream.ssl())
-)]
-pub struct MidHandshakeSslStream<S> {
-    /// The session over its stream.
-    stream: SslStream<S>,
-    /// What stopped the handshake.
-    #[source]
-    error: Error,
+atomos_error::error! {
+    /// A session whose handshake did not finish, kept with the error that
+    /// stopped it.
+    #[derive(Debug)]
+    pub struct MidHandshakeSslStream<S> {
+        /// The session over its stream.
+        stream: SslStream<S>,
+        /// What stopped the handshake.
+        #[source]
+        error: Error,
+    }
+}
+
+impl<S> fmt::Display for MidHandshakeSslStream<S> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { stream, .. } = self;
+        write!(formatter, "the TLS handshake stopped in the state \"{}\"{}", stream.ssl().state_string_long(),
+    error::verdict(stream.ssl()))
+    }
 }
 
 impl<S> MidHandshakeSslStream<S> {

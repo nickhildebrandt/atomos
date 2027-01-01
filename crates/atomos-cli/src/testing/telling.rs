@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use anyhow::{Error, bail};
+use atomos_error::Error;
 use atomos_output::{Outcome, Output};
 use atomos_test_world::answer::Speaker;
 use atomos_test_world::steps::{STEPS, a_step};
@@ -302,7 +302,7 @@ pub(super) fn last_said(
         (done.borrow_mut())(said) || report::could_not(said, prefix).is_some()
     })?;
     match report::could_not(&said, prefix) {
-        Some(why) => bail!("{machine} could ask nothing: {why}"),
+        Some(why) => return Err(Error::message(format!("{machine} could ask nothing: {why}"))),
         None => Ok(said),
     }
 }

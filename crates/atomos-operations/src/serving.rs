@@ -50,134 +50,140 @@ const TURN: usize = 64;
 const DO_NOT_QUEUE: u32 = 4;
 const PRIMARY: u32 = 1;
 
-/// Why the service ended otherwise than asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus failed.
-    #[error(transparent)]
-    Bus(#[from] connection::Error),
-    /// Its name has another owner: another service keeps the person's
-    /// work.
-    #[error("{NAME} has another owner on the session bus")]
-    Taken,
-    /// The loop that waits on the bus, the stop signals and the runs could
-    /// not be made or turned.
-    #[error("the loop that waits on the bus and the stop signals failed")]
-    Loop(#[from] atomos_event_loop::Error),
-    /// The bus's descriptor could not be handed to the loop.
-    #[error("the session bus's descriptor could not be handed to the loop")]
-    Descriptor(#[from] io::Error),
+atomos_error::error! {
+    /// Why the service ended otherwise than asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus failed.
+        #[error(transparent)]
+        Bus(#[from] connection::Error),
+        /// Its name has another owner: another service keeps the person's
+        /// work.
+        #[error("{NAME} has another owner on the session bus")]
+        Taken,
+        /// The loop that waits on the bus, the stop signals and the runs could
+        /// not be made or turned.
+        #[error("the loop that waits on the bus and the stop signals failed")]
+        Loop(#[from] atomos_event_loop::Error),
+        /// The bus's descriptor could not be handed to the loop.
+        #[error("the session bus's descriptor could not be handed to the loop")]
+        Descriptor(#[from] io::Error),
+    }
 }
 
-/// Why a caller is not judged the person or one of the person's apps.
-#[derive(Debug, thiserror::Error)]
-enum Unjudged {
-    /// The bus did not say who the caller is.
-    #[error("the bus did not say who {sender} is")]
-    Unsaid {
-        /// The caller's name on the bus.
-        sender: String,
-        /// What the bus said.
-        #[source]
-        source: connection::Error,
-    },
-    /// The person's-user bound refuses the caller: it runs as another user
-    /// than the person the service serves ([`PersonService`]).
-    #[error("{sender} is refused")]
-    Unadmitted {
-        /// The caller's name on the bus.
-        sender: String,
-        /// What the bound said.
-        #[source]
-        source: Refusal,
-    },
-    /// Where the caller runs could not be read.
-    #[error("where {sender} runs could not be read")]
-    Unplaced {
-        /// The caller's name on the bus.
-        sender: String,
-        /// What the peer said.
-        #[source]
-        source: Refusal,
-    },
-    /// The caller runs in the apps' slice, and as no app.
-    #[error("{sender} runs as no app")]
-    NoApp {
-        /// The caller's name on the bus.
-        sender: String,
-        /// What the peer said.
-        #[source]
-        source: unit::Error,
-    },
-    /// The caller is an app the service does not serve.
-    #[error(
-        "{sender} is the app {app}, which the service does not serve: it serves an app whose \
-         program needs it, and none confined by a view of the files until that view is laid on \
-         the work's helper (roadmap M22.3, its part 3)"
-    )]
-    Unserved {
-        /// The caller's name on the bus.
-        sender: String,
-        /// The app's identifier.
-        app: String,
-    },
-    /// The caller claims an app's own unit by its name, and the person's
-    /// service manager does not prove the claim: the unit is not as the
-    /// image installed it, the manager runs it elsewhere than the caller's
-    /// group, or could not be asked.
-    #[error("{sender} claims an app's unit the service manager does not prove")]
-    Unproven {
-        /// The caller's name on the bus.
-        sender: String,
-        /// Why the claim is not proven.
-        #[source]
-        source: Unproven,
-    },
-    /// The caller's process ended while it was judged: what holds its
-    /// connection now was never placed.
-    #[error("{sender} ended while it was judged")]
-    Ended {
-        /// The caller's name on the bus.
-        sender: String,
-    },
-    /// The caller runs neither in a session's scope, nor as a terminal's
-    /// shell, nor as an app.
-    #[error("{sender} runs in {group}, which is neither a session, a terminal's shell nor an app")]
-    Elsewhere {
-        /// The caller's name on the bus.
-        sender: String,
-        /// Its control group.
-        group: String,
-    },
+atomos_error::error! {
+    /// Why a caller is not judged the person or one of the person's apps.
+    #[derive(Debug)]
+    enum Unjudged {
+        /// The bus did not say who the caller is.
+        #[error("the bus did not say who {sender} is")]
+        Unsaid {
+            /// The caller's name on the bus.
+            sender: String,
+            /// What the bus said.
+            #[source]
+            source: connection::Error,
+        },
+        /// The person's-user bound refuses the caller: it runs as another user
+        /// than the person the service serves ([`PersonService`]).
+        #[error("{sender} is refused")]
+        Unadmitted {
+            /// The caller's name on the bus.
+            sender: String,
+            /// What the bound said.
+            #[source]
+            source: Refusal,
+        },
+        /// Where the caller runs could not be read.
+        #[error("where {sender} runs could not be read")]
+        Unplaced {
+            /// The caller's name on the bus.
+            sender: String,
+            /// What the peer said.
+            #[source]
+            source: Refusal,
+        },
+        /// The caller runs in the apps' slice, and as no app.
+        #[error("{sender} runs as no app")]
+        NoApp {
+            /// The caller's name on the bus.
+            sender: String,
+            /// What the peer said.
+            #[source]
+            source: unit::Error,
+        },
+        /// The caller is an app the service does not serve.
+        #[error(
+            "{sender} is the app {app}, which the service does not serve: it serves an app whose \
+             program needs it, and none confined by a view of the files until that view is laid on \
+             the work's helper (roadmap M22.3, its part 3)"
+        )]
+        Unserved {
+            /// The caller's name on the bus.
+            sender: String,
+            /// The app's identifier.
+            app: String,
+        },
+        /// The caller claims an app's own unit by its name, and the person's
+        /// service manager does not prove the claim: the unit is not as the
+        /// image installed it, the manager runs it elsewhere than the caller's
+        /// group, or could not be asked.
+        #[error("{sender} claims an app's unit the service manager does not prove")]
+        Unproven {
+            /// The caller's name on the bus.
+            sender: String,
+            /// Why the claim is not proven.
+            #[source]
+            source: Unproven,
+        },
+        /// The caller's process ended while it was judged: what holds its
+        /// connection now was never placed.
+        #[error("{sender} ended while it was judged")]
+        Ended {
+            /// The caller's name on the bus.
+            sender: String,
+        },
+        /// The caller runs neither in a session's scope, nor as a terminal's
+        /// shell, nor as an app.
+        #[error("{sender} runs in {group}, which is neither a session, a terminal's shell nor an app")]
+        Elsewhere {
+            /// The caller's name on the bus.
+            sender: String,
+            /// Its control group.
+            group: String,
+        },
+    }
 }
 
-/// Why the person's service manager does not prove an app's claim to its
-/// own unit ([`proven`]).
-#[derive(Debug, thiserror::Error)]
-enum Unproven {
-    /// The system bus, where PID 1 names the person's manager, could not
-    /// be reached.
-    #[error("the system bus could not be reached")]
-    System(#[source] connection::Error),
-    /// The person's service manager was not anchored: nobody holds
-    /// systemd's name on the session bus, or a program PID 1 does not name
-    /// as hers (attack-r19-1).
-    #[error("the person's service manager was not anchored")]
-    Unanchored(#[from] anchor::Refusal),
-    /// The manager refused a question, or could not be asked.
-    #[error("the service manager could not be asked")]
-    Manager(#[from] atomos_systemd_client::Error),
-    /// The manager has no unit loaded of the name the caller's group has.
-    #[error("the service manager has no unit {0:?} loaded")]
-    Unloaded(String),
-    /// The manager runs the unit the caller's group is named as in another
-    /// group: the caller made a group of that name elsewhere in the
-    /// person's tree.
-    #[error("the service manager runs {0} elsewhere than the caller's group")]
-    Elsewhere(String),
-    /// The manager's description of the unit refuses the claim.
-    #[error(transparent)]
-    NotGranted(#[from] NotGranted),
+atomos_error::error! {
+    /// Why the person's service manager does not prove an app's claim to its
+    /// own unit ([`proven`]).
+    #[derive(Debug)]
+    enum Unproven {
+        /// The system bus, where PID 1 names the person's manager, could not
+        /// be reached.
+        #[error("the system bus could not be reached")]
+        System(#[source] connection::Error),
+        /// The person's service manager was not anchored: nobody holds
+        /// systemd's name on the session bus, or a program PID 1 does not name
+        /// as hers (attack-r19-1).
+        #[error("the person's service manager was not anchored")]
+        Unanchored(#[from] anchor::Refusal),
+        /// The manager refused a question, or could not be asked.
+        #[error("the service manager could not be asked")]
+        Manager(#[from] atomos_systemd_client::Error),
+        /// The manager has no unit loaded of the name the caller's group has.
+        #[error("the service manager has no unit {0:?} loaded")]
+        Unloaded(String),
+        /// The manager runs the unit the caller's group is named as in another
+        /// group: the caller made a group of that name elsewhere in the
+        /// person's tree.
+        #[error("the service manager runs {0} elsewhere than the caller's group")]
+        Elsewhere(String),
+        /// The manager's description of the unit refuses the claim.
+        #[error(transparent)]
+        NotGranted(#[from] NotGranted),
+    }
 }
 
 /// Where a caller runs, as its control group says.

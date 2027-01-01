@@ -40,7 +40,6 @@ atomos-tpm = { workspace = true }
 atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Every wait of a test bounded by its category, and a software TPM of the

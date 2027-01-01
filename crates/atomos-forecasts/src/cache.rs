@@ -159,41 +159,45 @@ pub fn read(input: &[u8]) -> Result<Kept, forecast::Error> {
     Ok(kept)
 }
 
-/// What of the cache an [`Error`] is of: its role, and never its name --
-/// which would name a person by the user's number and a place by its
-/// cell -- so that no line said of the cache names either.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Part {
-    /// The cache directory itself.
-    #[error("the cache directory")]
-    Directory,
-    /// A person's directory in it.
-    #[error("a person's directory")]
-    Person,
-    /// A person's file of a cell.
-    #[error("a person's forecast")]
-    Forecast,
-    /// A file being written, before it takes its name.
-    #[error("a file being written")]
-    Partial,
-    /// The service's own state.
-    #[error("the state")]
-    State,
+atomos_error::error! {
+    /// What of the cache an [`Error`] is of: its role, and never its name --
+    /// which would name a person by the user's number and a place by its
+    /// cell -- so that no line said of the cache names either.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Part {
+        /// The cache directory itself.
+        #[error("the cache directory")]
+        Directory,
+        /// A person's directory in it.
+        #[error("a person's directory")]
+        Person,
+        /// A person's file of a cell.
+        #[error("a person's forecast")]
+        Forecast,
+        /// A file being written, before it takes its name.
+        #[error("a file being written")]
+        Partial,
+        /// The service's own state.
+        #[error("the state")]
+        State,
+    }
 }
 
-/// Why a file holds nothing that reads, as it is said: what kind of fault
-/// it is, and no value of the file's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// It is longer than any file the service writes.
-    #[error("it is longer than any the service writes")]
-    TooLarge,
-    /// It is no JSON.
-    #[error("it is no JSON")]
-    Json,
-    /// A value is not as it must be: what is wrong with it.
-    #[error("a value {0}")]
-    Invalid(&'static str),
+atomos_error::error! {
+    /// Why a file holds nothing that reads, as it is said: what kind of fault
+    /// it is, and no value of the file's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unread {
+        /// It is longer than any file the service writes.
+        #[error("it is longer than any the service writes")]
+        TooLarge,
+        /// It is no JSON.
+        #[error("it is no JSON")]
+        Json,
+        /// A value is not as it must be: what is wrong with it.
+        #[error("a value {0}")]
+        Invalid(&'static str),
+    }
 }
 
 impl From<&forecast::Error> for Unread {
@@ -206,29 +210,31 @@ impl From<&forecast::Error> for Unread {
     }
 }
 
-/// Why the cache could not be read or written, as the journal is told it:
-/// the [`Part`] of the cache, and the kind of the fault. It has no field
-/// for a file's name, a user or a cell, so that nothing said of the cache
-/// can name a person or a place (decision 0206, as amended on 2026-12-22).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A file or directory could not be read, written or taken away.
-    #[error("{part} could not be read or written: {kind}")]
-    File {
-        /// What of the cache.
-        part: Part,
-        /// The kind of the system's error.
-        kind: std::io::ErrorKind,
-    },
-    /// A file holds no forecast of its cell, or no state: taken away, but
-    /// by [`Cache::held`] and the state by [`Cache::state`].
-    #[error("{part} holds nothing that reads: {why}")]
-    Unreadable {
-        /// What of the cache.
-        part: Part,
-        /// Why.
-        why: Unread,
-    },
+atomos_error::error! {
+    /// Why the cache could not be read or written, as the journal is told it:
+    /// the [`Part`] of the cache, and the kind of the fault. It has no field
+    /// for a file's name, a user or a cell, so that nothing said of the cache
+    /// can name a person or a place (decision 0206, as amended on 2026-12-22).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A file or directory could not be read, written or taken away.
+        #[error("{part} could not be read or written: {kind}")]
+        File {
+            /// What of the cache.
+            part: Part,
+            /// The kind of the system's error.
+            kind: std::io::ErrorKind,
+        },
+        /// A file holds no forecast of its cell, or no state: taken away, but
+        /// by [`Cache::held`] and the state by [`Cache::state`].
+        #[error("{part} holds nothing that reads: {why}")]
+        Unreadable {
+            /// What of the cache.
+            part: Part,
+            /// Why.
+            why: Unread,
+        },
+    }
 }
 
 /// Whether a person who last asked for a cell `asked` is still held to

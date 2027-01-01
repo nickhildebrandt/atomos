@@ -92,22 +92,24 @@ use crate::message::Call;
 /// The most replies one readiness hands on.
 pub const ROUND: usize = 16;
 
-/// Why a call was not answered.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Error {
-    /// Its first reply did not come within its deadline.
-    #[error("no reply came within {0:?}")]
-    TimedOut(Duration),
-    /// The connection failed or ended before its reply, or before it was
-    /// made: why, shared by every call it carried.
-    #[error("the connection failed")]
-    Failed(#[source] Arc<connection::Error>),
-    /// The connection's descriptor could not be duplicated for the loop.
-    #[error("the connection could not be waited for")]
-    Watched(#[source] Arc<std::io::Error>),
-    /// The loop refused the connection's source, or a call's deadline.
-    #[error("the loop refused the connection")]
-    Loop(#[source] Arc<atomos_event_loop::Error>),
+atomos_error::error! {
+    /// Why a call was not answered.
+    #[derive(Debug, Clone)]
+    pub enum Error {
+        /// Its first reply did not come within its deadline.
+        #[error("no reply came within {0:?}")]
+        TimedOut(Duration),
+        /// The connection failed or ended before its reply, or before it was
+        /// made: why, shared by every call it carried.
+        #[error("the connection failed")]
+        Failed(#[source] Arc<connection::Error>),
+        /// The connection's descriptor could not be duplicated for the loop.
+        #[error("the connection could not be waited for")]
+        Watched(#[source] Arc<std::io::Error>),
+        /// The loop refused the connection's source, or a call's deadline.
+        #[error("the loop refused the connection")]
+        Loop(#[source] Arc<atomos_event_loop::Error>),
+    }
 }
 
 /// The loop's refusal, as the dispatcher's.

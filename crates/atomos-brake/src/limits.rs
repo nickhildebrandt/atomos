@@ -302,34 +302,38 @@ fn counted(written: &str) -> Option<u64> {
     (count >= 1 && count.to_string() == written).then_some(count)
 }
 
-/// Why the limits do not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file that is no file of settings, or a class said twice, left out,
-    /// or none of the catalogue's.
-    #[error(transparent)]
-    Lines(#[from] atomos_setting_lines::Error),
-    /// A class's counts that are not its limits.
-    #[error(
-        "line {line} of the brake's limits is not `<class> <an actor's per hour> <per day> <the \
-         project's per hour> <per day>`, each a whole number of one at least and each hour's no \
-         more than its day's"
-    )]
-    Line {
-        /// Its number, from one.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why the limits do not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file that is no file of settings, or a class said twice, left out,
+        /// or none of the catalogue's.
+        #[error(transparent)]
+        Lines(#[from] atomos_setting_lines::Error),
+        /// A class's counts that are not its limits.
+        #[error(
+            "line {line} of the brake's limits is not `<class> <an actor's per hour> <per day> <the \
+             project's per hour> <per day>`, each a whole number of one at least and each hour's no \
+             more than its day's"
+        )]
+        Line {
+            /// Its number, from one.
+            line: usize,
+        },
+    }
 }
 
-/// What [`Limits::text`] refuses: limits [`Limits::read`] would refuse.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritable {
-    /// A line no file of settings holds.
-    #[error(transparent)]
-    Line(#[from] atomos_setting_lines::Unwritable),
-    /// Limits the brake would refuse as it reads them.
-    #[error("the brake would refuse these limits")]
-    Refused(#[source] Error),
+atomos_error::error! {
+    /// What [`Limits::text`] refuses: limits [`Limits::read`] would refuse.
+    #[derive(Debug)]
+    pub enum Unwritable {
+        /// A line no file of settings holds.
+        #[error(transparent)]
+        Line(#[from] atomos_setting_lines::Unwritable),
+        /// Limits the brake would refuse as it reads them.
+        #[error("the brake would refuse these limits")]
+        Refused(#[source] Error),
+    }
 }
 
 #[cfg(test)]

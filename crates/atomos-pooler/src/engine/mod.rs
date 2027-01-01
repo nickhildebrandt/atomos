@@ -978,18 +978,20 @@ impl Engine {
     }
 }
 
-/// Why a startup message's `options` is refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum Error {
-    /// `-c` ends the options, naming no setting.
-    #[error("the startup option -c names no setting")]
-    Unnamed,
-    /// A word that sets no setting: `-d 5`, `-B 128`.
-    #[error("the atomos pooler takes settings alone as startup options, and {0:?} is none")]
-    NoSetting(String),
-    /// A setting without `=` and its value.
-    #[error("the startup option {0:?} gives no value")]
-    NoValue(String),
+atomos_error::error! {
+    /// Why a startup message's `options` is refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Error {
+        /// `-c` ends the options, naming no setting.
+        #[error("the startup option -c names no setting")]
+        Unnamed,
+        /// A word that sets no setting: `-d 5`, `-B 128`.
+        #[error("the atomos pooler takes settings alone as startup options, and {0:?} is none")]
+        NoSetting(String),
+        /// A setting without `=` and its value.
+        #[error("the startup option {0:?} gives no value")]
+        NoValue(String),
+    }
 }
 
 /// An answer the pooler expects of its own message; the client's messages

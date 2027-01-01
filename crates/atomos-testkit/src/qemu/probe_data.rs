@@ -99,66 +99,68 @@ pub fn port(workspace: &Path) -> Port {
 /// How many bytes of a line that is no piece's [`Error::Line`] shows.
 pub const SHOWN: usize = 72;
 
-/// Why what a probe handed over is not taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file it was appended to could not be read.
-    #[error("the probe's data at {} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What begins at byte `at` is no line `<name> <length> <SHA-256>`.
-    #[error(
-        "the probe's data holds no line of a piece, `<name> <length> <SHA-256>`, at byte {at}: {begins}"
-    )]
-    Line {
-        /// Where it begins.
-        at: usize,
-        /// Its first bytes, at most [`SHOWN`] of them, escaped as Rust
-        /// escapes a string's characters.
-        begins: String,
-    },
-    /// The data ends before the piece does.
-    #[error("the probe's piece {name} is cut short: {carried} of the {length} bytes its line says")]
-    Short {
-        /// The piece's name.
-        name: String,
-        /// Its length, as its line says it.
-        length: usize,
-        /// The bytes that followed its line.
-        carried: usize,
-    },
-    /// The piece's bytes are not those its line's digest was taken of: a
-    /// byte added, lost or changed on the way.
-    #[error(
-        "the probe's piece {name} is not what was sent: its SHA-256 is {carried}, its line says {said}"
-    )]
-    Digest {
-        /// The piece's name.
-        name: String,
-        /// The digest its line says.
-        said: String,
-        /// The digest of the bytes that came.
-        carried: String,
-    },
-    /// Two pieces have one name.
-    #[error("the probe sent a piece {name} twice")]
-    Twice {
-        /// The name.
-        name: String,
-    },
-    /// No piece has the name asked for.
-    #[error("the probe sent no piece {name}; it sent {sent:?}")]
-    Unsent {
-        /// The name asked for.
-        name: String,
-        /// The names of the pieces it sent.
-        sent: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why what a probe handed over is not taken.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file it was appended to could not be read.
+        #[error("the probe's data at {} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What begins at byte `at` is no line `<name> <length> <SHA-256>`.
+        #[error(
+            "the probe's data holds no line of a piece, `<name> <length> <SHA-256>`, at byte {at}: {begins}"
+        )]
+        Line {
+            /// Where it begins.
+            at: usize,
+            /// Its first bytes, at most [`SHOWN`] of them, escaped as Rust
+            /// escapes a string's characters.
+            begins: String,
+        },
+        /// The data ends before the piece does.
+        #[error("the probe's piece {name} is cut short: {carried} of the {length} bytes its line says")]
+        Short {
+            /// The piece's name.
+            name: String,
+            /// Its length, as its line says it.
+            length: usize,
+            /// The bytes that followed its line.
+            carried: usize,
+        },
+        /// The piece's bytes are not those its line's digest was taken of: a
+        /// byte added, lost or changed on the way.
+        #[error(
+            "the probe's piece {name} is not what was sent: its SHA-256 is {carried}, its line says {said}"
+        )]
+        Digest {
+            /// The piece's name.
+            name: String,
+            /// The digest its line says.
+            said: String,
+            /// The digest of the bytes that came.
+            carried: String,
+        },
+        /// Two pieces have one name.
+        #[error("the probe sent a piece {name} twice")]
+        Twice {
+            /// The name.
+            name: String,
+        },
+        /// No piece has the name asked for.
+        #[error("the probe sent no piece {name}; it sent {sent:?}")]
+        Unsent {
+            /// The name asked for.
+            name: String,
+            /// The names of the pieces it sent.
+            sent: Vec<String>,
+        },
+    }
 }
 
 /// The pieces a probe handed over, each whole, by name.

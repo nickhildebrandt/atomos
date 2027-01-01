@@ -18,9 +18,9 @@ kind = "own"
 # The socket a caller reads its answer through, each read bounded and no
 # signal ending it (§5d rule 38).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # The kernel: a `SOCK_SEQPACKET` socket connected (decision 0125).
 atomos-syscall = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A socket's directory short enough for its address (§5d rule 31), and

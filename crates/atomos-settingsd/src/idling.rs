@@ -42,27 +42,29 @@ use crate::idle::{Delays, Phase};
 /// How long the compositor's first answer is waited for.
 pub const FIRST_ANSWER: Duration = Duration::from_secs(5);
 
-/// Why the compositor's count could not be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The connection handed could not be taken up.
-    #[error("the compositor's connection could not be taken up")]
-    Connect(#[from] wayland_client::ConnectError),
-    /// The connection failed.
-    #[error("the connection to the compositor failed")]
-    Wayland(#[from] wayland_client::backend::WaylandError),
-    /// What the compositor sent could not be dispatched.
-    #[error("what the compositor sent could not be dispatched")]
-    Dispatch(#[from] wayland_client::DispatchError),
-    /// The compositor did not answer in time.
-    #[error("the compositor did not answer within {0:?}")]
-    TimedOut(Duration),
-    /// The wait on its socket failed.
-    #[error("the wait on the compositor's socket failed")]
-    Wait(#[from] atomos_syscall_process::Errno),
-    /// The compositor offers no seat, or no idle notifier.
-    #[error("the compositor offers no {0}")]
-    Missing(&'static str),
+atomos_error::error! {
+    /// Why the compositor's count could not be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The connection handed could not be taken up.
+        #[error("the compositor's connection could not be taken up")]
+        Connect(#[from] wayland_client::ConnectError),
+        /// The connection failed.
+        #[error("the connection to the compositor failed")]
+        Wayland(#[from] wayland_client::backend::WaylandError),
+        /// What the compositor sent could not be dispatched.
+        #[error("what the compositor sent could not be dispatched")]
+        Dispatch(#[from] wayland_client::DispatchError),
+        /// The compositor did not answer in time.
+        #[error("the compositor did not answer within {0:?}")]
+        TimedOut(Duration),
+        /// The wait on its socket failed.
+        #[error("the wait on the compositor's socket failed")]
+        Wait(#[from] atomos_syscall_process::Errno),
+        /// The compositor offers no seat, or no idle notifier.
+        #[error("the compositor offers no {0}")]
+        Missing(&'static str),
+    }
 }
 
 /// What the compositor said.

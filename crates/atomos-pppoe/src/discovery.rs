@@ -129,41 +129,43 @@ impl<'a> Packet<'a> {
     }
 }
 
-/// A discovery packet that cannot be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The header could not be read.
-    #[error(transparent)]
-    Header(#[from] header::Error),
-    /// A code no discovery packet has.
-    #[error("a PPPoE discovery packet of code {found:#04x}, which none has")]
-    Code {
-        /// The byte found.
-        found: u8,
-    },
-    /// A tag that runs past the packet's end.
-    #[error("a PPPoE tag of kind {kind:#06x} says {said} bytes, and {left} are left")]
-    Tag {
-        /// Its kind.
-        kind: u16,
-        /// The length it says.
-        said: usize,
-        /// What was left of the packet.
-        left: usize,
-    },
-    /// Bytes after the last tag that are no whole tag's header.
-    #[error("a PPPoE discovery packet ends in {left} bytes that are no tag")]
-    Trailing {
-        /// How many.
-        left: usize,
-    },
-    /// Longer than Ethernet's payload, which every discovery packet
-    /// travels in ([`header::LONGEST`]).
-    #[error("a PPPoE discovery packet of {length} bytes, where an Ethernet frame carries 1500")]
-    Long {
-        /// How long its header says it is, the header included.
-        length: usize,
-    },
+atomos_error::error! {
+    /// A discovery packet that cannot be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The header could not be read.
+        #[error(transparent)]
+        Header(#[from] header::Error),
+        /// A code no discovery packet has.
+        #[error("a PPPoE discovery packet of code {found:#04x}, which none has")]
+        Code {
+            /// The byte found.
+            found: u8,
+        },
+        /// A tag that runs past the packet's end.
+        #[error("a PPPoE tag of kind {kind:#06x} says {said} bytes, and {left} are left")]
+        Tag {
+            /// Its kind.
+            kind: u16,
+            /// The length it says.
+            said: usize,
+            /// What was left of the packet.
+            left: usize,
+        },
+        /// Bytes after the last tag that are no whole tag's header.
+        #[error("a PPPoE discovery packet ends in {left} bytes that are no tag")]
+        Trailing {
+            /// How many.
+            left: usize,
+        },
+        /// Longer than Ethernet's payload, which every discovery packet
+        /// travels in ([`header::LONGEST`]).
+        #[error("a PPPoE discovery packet of {length} bytes, where an Ethernet frame carries 1500")]
+        Long {
+            /// How long its header says it is, the header included.
+            length: usize,
+        },
+    }
 }
 
 /// The discovery packet `payload` is: an Ethernet frame's of

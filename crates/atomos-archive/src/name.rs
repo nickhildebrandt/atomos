@@ -71,37 +71,39 @@ impl Default for Bounds {
     }
 }
 
-/// Why bytes are no member's name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Refusal {
-    /// Nothing is left of it: an empty name, or one of slashes and `.`
-    /// alone.
-    #[error("it names nothing: no component is left of it")]
-    Empty,
-    /// A component is `..`: the name climbs out of the archive's root.
-    #[error("a component is `..`, which climbs out of the archive's root")]
-    Parent,
-    /// It holds a zero byte, which no file name can.
-    #[error("it holds a zero byte, which no file name can")]
-    Nul,
-    /// It has more bytes than its bound.
-    #[error("it is longer than its bound")]
-    TooLong,
-    /// It has more components than its bound.
-    #[error("it lies under more folders than its bound")]
-    TooDeep,
-    /// A name given for one component holds a `/`.
-    #[error("a name given for one component holds a `/`")]
-    Separator,
-    /// Read canonical, it begins with `/`.
-    #[error("it begins with `/`, an absolute name, which a canonical name never is")]
-    Absolute,
-    /// Read canonical, a component is empty or `.`.
-    #[error("a component is empty or `.`, which a canonical name holds none of")]
-    NonCanonical,
-    /// It lies outside the archive's one top directory.
-    #[error("it lies outside the archive's one top directory, which its first member named")]
-    Outside,
+atomos_error::error! {
+    /// Why bytes are no member's name.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Refusal {
+        /// Nothing is left of it: an empty name, or one of slashes and `.`
+        /// alone.
+        #[error("it names nothing: no component is left of it")]
+        Empty,
+        /// A component is `..`: the name climbs out of the archive's root.
+        #[error("a component is `..`, which climbs out of the archive's root")]
+        Parent,
+        /// It holds a zero byte, which no file name can.
+        #[error("it holds a zero byte, which no file name can")]
+        Nul,
+        /// It has more bytes than its bound.
+        #[error("it is longer than its bound")]
+        TooLong,
+        /// It has more components than its bound.
+        #[error("it lies under more folders than its bound")]
+        TooDeep,
+        /// A name given for one component holds a `/`.
+        #[error("a name given for one component holds a `/`")]
+        Separator,
+        /// Read canonical, it begins with `/`.
+        #[error("it begins with `/`, an absolute name, which a canonical name never is")]
+        Absolute,
+        /// Read canonical, a component is empty or `.`.
+        #[error("a component is empty or `.`, which a canonical name holds none of")]
+        NonCanonical,
+        /// It lies outside the archive's one top directory.
+        #[error("it lies outside the archive's one top directory, which its first member named")]
+        Outside,
+    }
 }
 
 /// A member's name: components joined by `/`, none of them empty, `.` or

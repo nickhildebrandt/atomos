@@ -302,64 +302,66 @@ impl Screen {
     }
 }
 
-/// Why the claim says nothing of the machine.
-#[derive(Debug, thiserror::Error)]
-pub enum Fault {
-    /// The machine was not driven.
-    #[error(transparent)]
-    Driven(#[from] injection::Error),
-    /// No program listed the folder in time.
-    #[error("no program listed {} within {} s: {}", folder.display(), within.as_secs(), why)]
-    Unopened {
-        /// The folder.
-        folder: PathBuf,
-        /// How long it was given.
-        within: Duration,
-        /// Who was to open it.
-        why: &'static str,
-    },
-    /// A file of the folder could not be made, given or taken away.
-    #[error("{} could not be {what}", path.display())]
-    Folder {
-        /// The file.
-        path: PathBuf,
-        /// What.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The home is not the person's: the claim makes nothing in it.
-    #[error("{} is not the person's home: user {owner} owns it; nothing was made in it", home.display())]
-    Home {
-        /// The home the compositor's environment named.
-        home: PathBuf,
-        /// Its owner.
-        owner: u32,
-    },
-    /// The compositor said no monitor it shows.
-    #[error(
-        "the compositor said no monitor it shows in this boot's journal: no panel to time the steps by"
-    )]
-    Unshown,
-    /// The compositor shows several monitors, by their connectors.
-    #[error("the compositor showed {} monitors in this boot ({}), and the frame recorder judges one output", .0.len(), .0.join(", "))]
-    Panels(Vec<String>),
-    /// The folder was not laid out whole, and what was made of it stays.
-    #[error("{made}; and what was made of it stays: {left}")]
-    Left {
-        /// Why it was not laid out.
-        made: Box<Fault>,
-        /// Why what was made stays.
-        left: Box<Fault>,
-    },
-    /// The person's session is not in front and unlocked, or logind did
-    /// not say: no key is typed.
-    #[error("{0}")]
-    Session(Front),
-    /// The folder is there already: no run's to touch.
-    #[error("{} is there already: an earlier run's, or the person's own; nothing of it was touched; take it away and run the claim again", .0.display())]
-    There(PathBuf),
+atomos_error::error! {
+    /// Why the claim says nothing of the machine.
+    #[derive(Debug)]
+    pub enum Fault {
+        /// The machine was not driven.
+        #[error(transparent)]
+        Driven(#[from] injection::Error),
+        /// No program listed the folder in time.
+        #[error("no program listed {} within {} s: {}", folder.display(), within.as_secs(), why)]
+        Unopened {
+            /// The folder.
+            folder: PathBuf,
+            /// How long it was given.
+            within: Duration,
+            /// Who was to open it.
+            why: &'static str,
+        },
+        /// A file of the folder could not be made, given or taken away.
+        #[error("{} could not be {what}", path.display())]
+        Folder {
+            /// The file.
+            path: PathBuf,
+            /// What.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The home is not the person's: the claim makes nothing in it.
+        #[error("{} is not the person's home: user {owner} owns it; nothing was made in it", home.display())]
+        Home {
+            /// The home the compositor's environment named.
+            home: PathBuf,
+            /// Its owner.
+            owner: u32,
+        },
+        /// The compositor said no monitor it shows.
+        #[error(
+            "the compositor said no monitor it shows in this boot's journal: no panel to time the steps by"
+        )]
+        Unshown,
+        /// The compositor shows several monitors, by their connectors.
+        #[error("the compositor showed {} monitors in this boot ({}), and the frame recorder judges one output", .0.len(), .0.join(", "))]
+        Panels(Vec<String>),
+        /// The folder was not laid out whole, and what was made of it stays.
+        #[error("{made}; and what was made of it stays: {left}")]
+        Left {
+            /// Why it was not laid out.
+            made: Box<Fault>,
+            /// Why what was made stays.
+            left: Box<Fault>,
+        },
+        /// The person's session is not in front and unlocked, or logind did
+        /// not say: no key is typed.
+        #[error("{0}")]
+        Session(Front),
+        /// The folder is there already: no run's to touch.
+        #[error("{} is there already: an earlier run's, or the person's own; nothing of it was touched; take it away and run the claim again", .0.display())]
+        There(PathBuf),
+    }
 }
 
 impl Fault {

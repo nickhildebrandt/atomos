@@ -62,7 +62,6 @@ atomos-update = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # What a pool's member holds, named where it is defined, for the disks a

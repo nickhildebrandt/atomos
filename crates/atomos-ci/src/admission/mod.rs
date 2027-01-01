@@ -280,36 +280,38 @@ impl Run {
     }
 }
 
-/// What went wrong with a run.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The driver's own program, which bears a laid run's tests, could not
-    /// be found.
-    #[error("the driver's own program could not be found")]
-    Driverless(#[source] std::io::Error),
-    /// What the run's machines have room for could not be read.
-    #[error("what the run's machines have room for could not be read")]
-    Room(#[source] room::Error),
-    /// What a test is handed could not be said.
-    #[error("what a test is handed")]
-    Unplaced(#[source] Unplaced),
-    /// The broker's socket could not be made.
-    #[error("the broker of the run's memory could not listen")]
-    Broker {
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A test's end could not be waited for: the test, and why.
-    #[error("the end of {0} could not be waited for")]
-    Unwaited(String, #[source] std::io::Error),
-    /// How a test came out could not be written: the test, the file, and
-    /// why.
-    #[error("how {test} came out could not be written to {path}", test = .0, path = .1.display())]
-    Unwritten(String, PathBuf, #[source] std::io::Error),
-    /// The run was ended by a signal.
-    #[error("the run was ended by signal {0}, and its tests with it")]
-    Interrupted(i32),
+atomos_error::error! {
+    /// What went wrong with a run.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The driver's own program, which bears a laid run's tests, could not
+        /// be found.
+        #[error("the driver's own program could not be found")]
+        Driverless(#[source] std::io::Error),
+        /// What the run's machines have room for could not be read.
+        #[error("what the run's machines have room for could not be read")]
+        Room(#[source] room::Error),
+        /// What a test is handed could not be said.
+        #[error("what a test is handed")]
+        Unplaced(#[source] Unplaced),
+        /// The broker's socket could not be made.
+        #[error("the broker of the run's memory could not listen")]
+        Broker {
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A test's end could not be waited for: the test, and why.
+        #[error("the end of {0} could not be waited for")]
+        Unwaited(String, #[source] std::io::Error),
+        /// How a test came out could not be written: the test, the file, and
+        /// why.
+        #[error("how {test} came out could not be written to {path}", test = .0, path = .1.display())]
+        Unwritten(String, PathBuf, #[source] std::io::Error),
+        /// The run was ended by a signal.
+        #[error("the run was ended by signal {0}, and its tests with it")]
+        Interrupted(i32),
+    }
 }
 
 impl Error {
@@ -1405,58 +1407,60 @@ pub(crate) fn acceptance(asked: &Asked, output: &Output) -> ExitCode {
 /// finds it in.
 pub const CONFIGURATION: &str = ".cargo/config.toml";
 
-/// Why what a test is handed could not be said.
-#[derive(Debug, thiserror::Error)]
-pub enum Unplaced {
-    /// cargo's configuration could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// Its file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// cargo's configuration does not read.
-    #[error("{}", path.display())]
-    Configuration {
-        /// Its file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_cargo::configuration::Malformed,
-    },
-    /// A directory a build script named to the linker holds the separator
-    /// of the loader's path, `:`, and cannot be on it.
-    #[error(
-        "{} holds a `:`, which the loader's path {LIBRARY_PATH} separates directories by",
-        path.display()
-    )]
-    Unsearchable {
-        /// The directory.
-        path: PathBuf,
-    },
-    /// The compiler could not be asked where the toolchain's libraries
-    /// are.
-    #[error("rustc could not be asked where the toolchain's libraries are")]
-    Unasked(#[source] crate::process::Error),
-    /// The compiler did not say where the toolchain's libraries are.
-    #[error("rustc --print target-libdir ended with status {status}: {said}")]
-    Toolchain {
-        /// Its status.
-        status: i32,
-        /// What it said on its errors.
-        said: String,
-    },
-    /// cargo could not say the workspace's packages.
-    #[error("what cargo tells a program of its package")]
-    Packages(#[source] crate::deps::metadata::Error),
-    /// A test program's crate is no member of its workspace.
-    #[error("{} holds no member of the workspace cargo says", directory.display())]
-    Unpackaged {
-        /// The crate's directory.
-        directory: PathBuf,
-    },
+atomos_error::error! {
+    /// Why what a test is handed could not be said.
+    #[derive(Debug)]
+    pub enum Unplaced {
+        /// cargo's configuration could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// Its file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// cargo's configuration does not read.
+        #[error("{}", path.display())]
+        Configuration {
+            /// Its file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_cargo::configuration::Malformed,
+        },
+        /// A directory a build script named to the linker holds the separator
+        /// of the loader's path, `:`, and cannot be on it.
+        #[error(
+            "{} holds a `:`, which the loader's path {LIBRARY_PATH} separates directories by",
+            path.display()
+        )]
+        Unsearchable {
+            /// The directory.
+            path: PathBuf,
+        },
+        /// The compiler could not be asked where the toolchain's libraries
+        /// are.
+        #[error("rustc could not be asked where the toolchain's libraries are")]
+        Unasked(#[source] crate::process::Error),
+        /// The compiler did not say where the toolchain's libraries are.
+        #[error("rustc --print target-libdir ended with status {status}: {said}")]
+        Toolchain {
+            /// Its status.
+            status: i32,
+            /// What it said on its errors.
+            said: String,
+        },
+        /// cargo could not say the workspace's packages.
+        #[error("what cargo tells a program of its package")]
+        Packages(#[source] crate::deps::metadata::Error),
+        /// A test program's crate is no member of its workspace.
+        #[error("{} holds no member of the workspace cargo says", directory.display())]
+        Unpackaged {
+            /// The crate's directory.
+            directory: PathBuf,
+        },
+    }
 }
 
 /// Every variable [`placed`] may hand a test, by name: [`PLACED`], the

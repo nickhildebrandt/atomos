@@ -407,11 +407,13 @@ pub struct Identifiers {
     made: AtomicU64,
 }
 
-/// The kernel's randomness, which the identifiers' key is drawn from,
-/// could not be drawn.
-#[derive(Debug, thiserror::Error)]
-#[error("the kernel's randomness could not be drawn for the identifiers")]
-pub struct Error(#[source] atomos_syscall_process::Errno);
+atomos_error::error! {
+    /// The kernel's randomness, which the identifiers' key is drawn from,
+    /// could not be drawn.
+    #[error("the kernel's randomness could not be drawn for the identifiers")]
+    #[derive(Debug)]
+    pub struct Error(#[source] atomos_syscall_process::Errno);
+}
 
 impl Identifiers {
     /// Identifiers of a key drawn from the kernel's randomness.

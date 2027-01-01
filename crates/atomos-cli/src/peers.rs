@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error, anyhow};
+use atomos_error::{Context as _, Error};
 use atomos_config::schema::Config;
 use atomos_engine::material::{Material, named_for_a_peer};
 
@@ -69,7 +69,7 @@ pub(crate) fn write(
     let mut written = Vec::new();
     for device in handed {
         let name = named_for_a_peer(&device.network, &device.peer);
-        let missing = || anyhow!("the build made no file for {name}");
+        let missing = || Error::message(format!("the build made no file for {name}"));
         let access = config
             .wireguard
             .iter()

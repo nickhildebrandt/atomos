@@ -59,79 +59,81 @@ pub struct Verified {
     pub signing_time: Option<String>,
 }
 
-/// Why a list's signature is refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not one `ds:Signature` in the root element.
-    #[error("the list's root element holds {0} signatures, and must hold one")]
-    Signatures(usize),
-    /// Something the profile requires missing.
-    #[error("the signature has no {0}")]
-    Missing(&'static str),
-    /// Something the profile requires once given more often.
-    #[error("the signature has {1} {0}, and may have one")]
-    Repeated(&'static str, usize),
-    /// Qualifying properties of another signature than the one they stand
-    /// in.
-    #[error("the signature's qualifying properties name `{0}` as theirs, not the signature")]
-    Target(String),
-    /// An algorithm outside the profile.
-    #[error("the signature names `{0}`, an algorithm outside trusted lists' profile")]
-    Algorithm(String),
-    /// References other than the profile's two.
-    #[error("the signature's references are not the list itself and its signed properties")]
-    References,
-    /// A reference's transforms other than the profile's.
-    #[error("a reference is transformed by other than the profile's transforms")]
-    Transforms,
-    /// An `Id` that names no element, or more than one.
-    #[error("the signed properties' Id `{0}` names {1} elements, and must name one")]
-    Identifier(String, usize),
-    /// A part the signature names that has no canonical form: an apex no
-    /// element of the document.
-    #[error("{0} has no canonical form in the document")]
-    Canonical(&'static str),
-    /// An `InclusiveNamespaces` `PrefixList` of more prefixes than the
-    /// list's bounds hold declared in scope.
-    #[error("the signature's canonicalisation")]
-    Prefixes(#[from] Overlong),
-    /// Base64 that is none.
-    #[error("the signature's {0} is no base64")]
-    Base64(&'static str),
-    /// No certificate of `ds:KeyInfo` is the one the signed properties
-    /// name, or more than one.
-    #[error(
-        "the signed properties name {0} certificates of the key information, and must name one"
-    )]
-    Signer(usize),
-    /// A certificate of the key information that is none atomos reads.
-    #[error("a certificate of the signature's key information is none atomos reads")]
-    Unread(#[source] Refused),
-    /// A signer's certificate whose key cannot judge the signature: beneath
-    /// the floor, or of another kind than its algorithm.
-    #[error("the signer's certificate")]
-    Certificate(#[from] Unverifiable),
-    /// A signer the caller does not trust.
-    #[error(
-        "the list is signed by `{subject}`, whose certificate (SHA-256 {fingerprint}) is no signer it is accepted from"
-    )]
-    Untrusted {
-        /// The signer's subject.
-        subject: String,
-        /// The SHA-256 of its certificate, in hexadecimal.
-        fingerprint: String,
-    },
-    /// A reference whose digest is not the digest of what it names.
-    #[error(
-        "the digest of {0} is not the digest the signature holds: it was changed after signing"
-    )]
-    Digest(&'static str),
-    /// What OpenSSL refused.
-    #[error("OpenSSL refused a digest")]
-    Refused(#[from] Refused),
-    /// A signature value that is not the signer's.
-    #[error("the signature value is not the signer's over what it signed")]
-    Value,
+atomos_error::error! {
+    /// Why a list's signature is refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not one `ds:Signature` in the root element.
+        #[error("the list's root element holds {0} signatures, and must hold one")]
+        Signatures(usize),
+        /// Something the profile requires missing.
+        #[error("the signature has no {0}")]
+        Missing(&'static str),
+        /// Something the profile requires once given more often.
+        #[error("the signature has {1} {0}, and may have one")]
+        Repeated(&'static str, usize),
+        /// Qualifying properties of another signature than the one they stand
+        /// in.
+        #[error("the signature's qualifying properties name `{0}` as theirs, not the signature")]
+        Target(String),
+        /// An algorithm outside the profile.
+        #[error("the signature names `{0}`, an algorithm outside trusted lists' profile")]
+        Algorithm(String),
+        /// References other than the profile's two.
+        #[error("the signature's references are not the list itself and its signed properties")]
+        References,
+        /// A reference's transforms other than the profile's.
+        #[error("a reference is transformed by other than the profile's transforms")]
+        Transforms,
+        /// An `Id` that names no element, or more than one.
+        #[error("the signed properties' Id `{0}` names {1} elements, and must name one")]
+        Identifier(String, usize),
+        /// A part the signature names that has no canonical form: an apex no
+        /// element of the document.
+        #[error("{0} has no canonical form in the document")]
+        Canonical(&'static str),
+        /// An `InclusiveNamespaces` `PrefixList` of more prefixes than the
+        /// list's bounds hold declared in scope.
+        #[error("the signature's canonicalisation")]
+        Prefixes(#[from] Overlong),
+        /// Base64 that is none.
+        #[error("the signature's {0} is no base64")]
+        Base64(&'static str),
+        /// No certificate of `ds:KeyInfo` is the one the signed properties
+        /// name, or more than one.
+        #[error(
+            "the signed properties name {0} certificates of the key information, and must name one"
+        )]
+        Signer(usize),
+        /// A certificate of the key information that is none atomos reads.
+        #[error("a certificate of the signature's key information is none atomos reads")]
+        Unread(#[source] Refused),
+        /// A signer's certificate whose key cannot judge the signature: beneath
+        /// the floor, or of another kind than its algorithm.
+        #[error("the signer's certificate")]
+        Certificate(#[from] Unverifiable),
+        /// A signer the caller does not trust.
+        #[error(
+            "the list is signed by `{subject}`, whose certificate (SHA-256 {fingerprint}) is no signer it is accepted from"
+        )]
+        Untrusted {
+            /// The signer's subject.
+            subject: String,
+            /// The SHA-256 of its certificate, in hexadecimal.
+            fingerprint: String,
+        },
+        /// A reference whose digest is not the digest of what it names.
+        #[error(
+            "the digest of {0} is not the digest the signature holds: it was changed after signing"
+        )]
+        Digest(&'static str),
+        /// What OpenSSL refused.
+        #[error("OpenSSL refused a digest")]
+        Refused(#[from] Refused),
+        /// A signature value that is not the signer's.
+        #[error("the signature value is not the signer's over what it signed")]
+        Value,
+    }
 }
 
 /// The signature algorithm `uri` names (RFC 9231, sections 2.3.2 to 2.3.4, 2.3.6

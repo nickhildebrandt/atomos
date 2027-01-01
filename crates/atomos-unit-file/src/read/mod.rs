@@ -99,55 +99,61 @@ pub struct PassedOver {
     pub why: Passing,
 }
 
-/// Why systemd passes over a line, in its own warning's words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Passing {
-    /// A line before the first section's header.
-    #[error("an assignment outside of any section")]
-    Outside,
-    /// A line in a section with no `=`.
-    #[error("a line without `=`")]
-    Unassigned,
-    /// A line in a section that begins with its `=`.
-    #[error("no key before `=`")]
-    Keyless,
+atomos_error::error! {
+    /// Why systemd passes over a line, in its own warning's words.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Passing {
+        /// A line before the first section's header.
+        #[error("an assignment outside of any section")]
+        Outside,
+        /// A line in a section with no `=`.
+        #[error("a line without `=`")]
+        Unassigned,
+        /// A line in a section that begins with its `=`.
+        #[error("no key before `=`")]
+        Keyless,
+    }
 }
 
-/// Why a unit file is refused: what systemd refuses to load, and where.
-/// Said as a compiler says a fault, `3:1: ...`; a caller that knows the
-/// file names it before (C-REFUSALS-1).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}:{}: {why}", at.line(), at.column())]
-pub struct Refused {
-    /// Where: the header's `[`, the long line's first character.
-    pub at: Location,
-    /// What systemd refuses there.
-    pub why: Refusal,
+atomos_error::error! {
+    /// Why a unit file is refused: what systemd refuses to load, and where.
+    /// Said as a compiler says a fault, `3:1: ...`; a caller that knows the
+    /// file names it before (C-REFUSALS-1).
+    #[error("{}:{}: {why}", at.line(), at.column())]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refused {
+        /// Where: the header's `[`, the long line's first character.
+        pub at: Location,
+        /// What systemd refuses there.
+        pub why: Refusal,
+    }
 }
 
-/// What systemd refuses to load a unit file for.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A section's header that does not end its line in `]`.
-    #[error("the section header {header:?} does not end in `]`")]
-    Header {
-        /// The line, as stripped.
-        header: String,
-    },
-    /// A section's header whose name holds a control character, a quote or
-    /// a backslash (systemd's `string_is_safe`).
-    #[error("the section header {header:?} holds a control character, a quote or a backslash")]
-    Characters {
-        /// The line, as stripped.
-        header: String,
-    },
-    /// A line of [`LONGEST_LINE`] bytes or more, or a continued line that
-    /// grows past it.
-    #[error("a line of {bytes} bytes, past systemd's {LONGEST_LINE}")]
-    Long {
-        /// Its length, its continuations joined.
-        bytes: usize,
-    },
+atomos_error::error! {
+    /// What systemd refuses to load a unit file for.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A section's header that does not end its line in `]`.
+        #[error("the section header {header:?} does not end in `]`")]
+        Header {
+            /// The line, as stripped.
+            header: String,
+        },
+        /// A section's header whose name holds a control character, a quote or
+        /// a backslash (systemd's `string_is_safe`).
+        #[error("the section header {header:?} holds a control character, a quote or a backslash")]
+        Characters {
+            /// The line, as stripped.
+            header: String,
+        },
+        /// A line of [`LONGEST_LINE`] bytes or more, or a continued line that
+        /// grows past it.
+        #[error("a line of {bytes} bytes, past systemd's {LONGEST_LINE}")]
+        Long {
+            /// Its length, its continuations joined.
+            bytes: usize,
+        },
+    }
 }
 
 /// One whole line of a unit file, as systemd's parser takes it: a section's

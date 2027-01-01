@@ -57,15 +57,24 @@ impl<T> Clone for Sender<T> {
     }
 }
 
-/// Why a value was not sent: the value itself, handed back.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Refused<T> {
-    /// The channel holds as many values as its bound.
-    #[error("the channel is full")]
-    Full(T),
-    /// The channel's source is gone, and nothing reads the channel.
-    #[error("nothing reads the channel")]
-    Closed(T),
+atomos_error::error! {
+    /// Why a value was not sent: the value itself, handed back.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Refused<T> {
+        /// The channel holds as many values as its bound.
+        Full(T),
+        /// The channel's source is gone, and nothing reads the channel.
+        Closed(T),
+    }
+}
+
+impl<T> std::fmt::Display for Refused<T> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Full(..) => formatter.write_str("the channel is full"),
+            Self::Closed(..) => formatter.write_str("nothing reads the channel"),
+        }
+    }
 }
 
 impl<T> Sender<T> {

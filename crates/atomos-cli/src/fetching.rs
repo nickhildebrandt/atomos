@@ -30,7 +30,7 @@
 use std::ffi::OsString;
 use std::sync::OnceLock;
 
-use anyhow::{Error, anyhow};
+use atomos_error::Error;
 use atomos_gettext::Message;
 use atomos_https::Proxy;
 use atomos_oci::fetch::{Fetcher, Scheduler, Settings, Totals};
@@ -96,7 +96,7 @@ fn reaching_from(
         named.as_ref().map(|(_, text)| text.as_str()),
         zone.as_deref(),
     )
-    .map_err(|error| anyhow!("{}", atomos_error::said(&error)))
+    .map_err(|error| Error::message(format!("{}", atomos_error::said(&error))))
 }
 
 /// What a build fetches with, with the proxies the variables `variable`
@@ -108,13 +108,13 @@ fn settings_from(variable: impl Fn(&str) -> Option<OsString>) -> Result<Settings
             return Ok(None);
         };
         let proxy = Proxy::read(&text)
-            .map_err(|error| anyhow!("{name}: {}", atomos_error::said(&error)))?;
+            .map_err(|error| Error::message(format!("{name}: {}", atomos_error::said(&error))))?;
         let Some((exempting, list)) = &exempt else {
             return Ok(Some(proxy));
         };
         let proxy = proxy
             .sparing(list)
-            .map_err(|error| anyhow!("{exempting}: {}", atomos_error::said(&error)))?;
+            .map_err(|error| Error::message(format!("{exempting}: {}", atomos_error::said(&error))))?;
         Ok(Some(proxy))
     };
     Ok(Settings {

@@ -30,69 +30,71 @@ const COPIES: usize = 64;
 /// The bytes a small cache may copy beyond [`COPIES`] times its length.
 const COPIED_BEYOND: usize = 1024 * 1024;
 
-/// Why a cache could not be read: what was wrong, at the byte it was met.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// The file ends before its header does.
-    #[error("the MIME cache is {length} bytes long, shorter than its {HEADER}-byte header")]
-    Short {
-        /// Its length.
-        length: usize,
-    },
-    /// A version other than 1.2.
-    #[error("the MIME cache is of version {major}.{minor}, where 1.2 is read")]
-    Version {
-        /// The major version.
-        major: u16,
-        /// The minor version.
-        minor: u16,
-    },
-    /// An offset, or a list's entries, past the file's end.
-    #[error("the MIME cache's {what} at byte {at} reaches past its end")]
-    Outside {
-        /// What it is.
-        what: &'static str,
-        /// The byte it was read at.
-        at: usize,
-    },
-    /// A string with no terminating zero before the file's end.
-    #[error("the MIME cache's string at byte {at} is not ended")]
-    Unterminated {
-        /// Its first byte.
-        at: usize,
-    },
-    /// A string that is no UTF-8.
-    #[error("the MIME cache's string at byte {at} is no UTF-8")]
-    Unencoded {
-        /// Its first byte.
-        at: usize,
-    },
-    /// A character of the suffix tree that is no Unicode scalar value.
-    #[error("the MIME cache's suffix tree holds {value:#x} at byte {at}, which is no character")]
-    Character {
-        /// The byte the node is at.
-        at: usize,
-        /// What it holds.
-        value: u32,
-    },
-    /// A suffix tree or a matchlet's children nested deeper, or holding
-    /// more nodes, than its length allows: a cycle, or a file made to be
-    /// read without end.
-    #[error("the MIME cache's {what} at byte {at} nests deeper than any definition's")]
-    Nested {
-        /// What it is.
-        what: &'static str,
-        /// The byte the node is at.
-        at: usize,
-    },
-    /// Strings and values named so often that reading them would copy
-    /// more than 64 times the file and a mebibyte: a file made to exhaust its
-    /// reader's memory.
-    #[error("the MIME cache names the bytes at byte {at} more often than any database does")]
-    Copied {
-        /// The bytes named once too often.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a cache could not be read: what was wrong, at the byte it was met.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// The file ends before its header does.
+        #[error("the MIME cache is {length} bytes long, shorter than its {HEADER}-byte header")]
+        Short {
+            /// Its length.
+            length: usize,
+        },
+        /// A version other than 1.2.
+        #[error("the MIME cache is of version {major}.{minor}, where 1.2 is read")]
+        Version {
+            /// The major version.
+            major: u16,
+            /// The minor version.
+            minor: u16,
+        },
+        /// An offset, or a list's entries, past the file's end.
+        #[error("the MIME cache's {what} at byte {at} reaches past its end")]
+        Outside {
+            /// What it is.
+            what: &'static str,
+            /// The byte it was read at.
+            at: usize,
+        },
+        /// A string with no terminating zero before the file's end.
+        #[error("the MIME cache's string at byte {at} is not ended")]
+        Unterminated {
+            /// Its first byte.
+            at: usize,
+        },
+        /// A string that is no UTF-8.
+        #[error("the MIME cache's string at byte {at} is no UTF-8")]
+        Unencoded {
+            /// Its first byte.
+            at: usize,
+        },
+        /// A character of the suffix tree that is no Unicode scalar value.
+        #[error("the MIME cache's suffix tree holds {value:#x} at byte {at}, which is no character")]
+        Character {
+            /// The byte the node is at.
+            at: usize,
+            /// What it holds.
+            value: u32,
+        },
+        /// A suffix tree or a matchlet's children nested deeper, or holding
+        /// more nodes, than its length allows: a cycle, or a file made to be
+        /// read without end.
+        #[error("the MIME cache's {what} at byte {at} nests deeper than any definition's")]
+        Nested {
+            /// What it is.
+            what: &'static str,
+            /// The byte the node is at.
+            at: usize,
+        },
+        /// Strings and values named so often that reading them would copy
+        /// more than 64 times the file and a mebibyte: a file made to exhaust its
+        /// reader's memory.
+        #[error("the MIME cache names the bytes at byte {at} more often than any database does")]
+        Copied {
+            /// The bytes named once too often.
+            at: usize,
+        },
+    }
 }
 
 /// The database `bytes`, a `mime.cache`, holds.
@@ -409,11 +411,13 @@ impl Cache<'_> {
     }
 }
 
-/// Why a database could not be written: its cache would be larger than its
-/// four-byte offsets reach.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the MIME cache would be larger than the 4 GiB its offsets reach")]
-pub(crate) struct Unwritten;
+atomos_error::error! {
+    /// Why a database could not be written: its cache would be larger than its
+    /// four-byte offsets reach.
+    #[error("the MIME cache would be larger than the 4 GiB its offsets reach")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) struct Unwritten;
+}
 
 /// `database` as a `mime.cache` of version 1.2.
 ///

@@ -82,15 +82,17 @@ impl<'a> Version<'a> {
     }
 }
 
-/// A text that is no version.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{version:?} is no version: a version is a moment in small letters, 20261209t0130z \
-     (Q-325), so that no file named after it carries what systemd-boot reads as a count of tries"
-)]
-pub struct Unversioned {
-    /// The text.
-    pub version: String,
+atomos_error::error! {
+    /// A text that is no version.
+    #[error(
+        "{version:?} is no version: a version is a moment in small letters, 20261209t0130z \
+         (Q-325), so that no file named after it carries what systemd-boot reads as a count of tries"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unversioned {
+        /// The text.
+        pub version: String,
+    }
 }
 
 /// Which of a version's two entries.

@@ -17,7 +17,7 @@ kind = "own"
 [dependencies]
 # The errors, derived (CONTRIBUTING §5d rule 22): a foreign call's failure
 # and the refusals of a text.
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The testkit's one configuration of a property test, which keeps its

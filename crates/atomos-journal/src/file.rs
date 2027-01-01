@@ -155,15 +155,17 @@ impl Kind {
     }
 }
 
-/// Where in a file it is not as the format says, and why: the offset
-/// systemd says it at, and its words.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{at:06x}: {why}")]
-pub struct Broken {
-    /// The offset in the file.
-    pub at: u64,
-    /// What is wrong there.
-    pub why: String,
+atomos_error::error! {
+    /// Where in a file it is not as the format says, and why: the offset
+    /// systemd says it at, and its words.
+    #[error("{at:06x}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Broken {
+        /// The offset in the file.
+        pub at: u64,
+        /// What is wrong there.
+        pub why: String,
+    }
 }
 
 /// A refusal at `at`, saying `why`.
@@ -292,15 +294,17 @@ pub mod at {
     pub const TAIL_ENTRY_OFFSET: usize = 264;
 }
 
-/// Why a file is not one journalctl opens: the errno `journal_file_open`
-/// fails with, as its words, and the check.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{why} ({errno})")]
-pub struct Unreadable {
-    /// What is wrong with it.
-    pub why: &'static str,
-    /// The words of the error systemd fails with.
-    pub errno: &'static str,
+atomos_error::error! {
+    /// Why a file is not one journalctl opens: the errno `journal_file_open`
+    /// fails with, as its words, and the check.
+    #[error("{why} ({errno})")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unreadable {
+        /// What is wrong with it.
+        pub why: &'static str,
+        /// The words of the error systemd fails with.
+        pub errno: &'static str,
+    }
 }
 
 /// `EBADMSG`'s words: the file is not as the format says.

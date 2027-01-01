@@ -69,7 +69,6 @@ atomos-text-location = { workspace = true }
 # derived types, the one interface of serialisation the workspace shares
 # (decision 0007).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 # The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
 # dynamically (decision 0074, amended 2026-12-23): the binding, reached
 # from this crate alone, behind the feature `tpm`; a program that never

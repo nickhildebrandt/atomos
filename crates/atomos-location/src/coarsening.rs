@@ -84,14 +84,16 @@ pub struct Offset {
     hour: u64,
 }
 
-/// A kept offset that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the kept offset's line {line} is not {expected}")]
-pub struct Malformed {
-    /// The line, from 1.
-    pub line: usize,
-    /// What it should have been.
-    pub expected: &'static str,
+atomos_error::error! {
+    /// A kept offset that does not read.
+    #[error("the kept offset's line {line} is not {expected}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The line, from 1.
+        pub line: usize,
+        /// What it should have been.
+        pub expected: &'static str,
+    }
 }
 
 /// The largest offset a kept file may hold on an axis, in standard

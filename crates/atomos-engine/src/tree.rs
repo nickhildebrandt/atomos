@@ -13,25 +13,27 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// Why a directory could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// A directory or a file of it could not be read.
-    #[error("reading {}", path.display())]
-    Io {
-        /// What could not be read.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Something in it that is neither a file nor a directory, or a name
-    /// that is not UTF-8: the release step makes neither.
-    #[error("{} is no file a release lays out: it makes files and directories with UTF-8 names alone", path.display())]
-    Foreign {
-        /// What it is.
-        path: PathBuf,
-    },
+atomos_error::error! {
+    /// Why a directory could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// A directory or a file of it could not be read.
+        #[error("reading {}", path.display())]
+        Io {
+            /// What could not be read.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Something in it that is neither a file nor a directory, or a name
+        /// that is not UTF-8: the release step makes neither.
+        #[error("{} is no file a release lays out: it makes files and directories with UTF-8 names alone", path.display())]
+        Foreign {
+            /// What it is.
+            path: PathBuf,
+        },
+    }
 }
 
 /// Every file under `directory`, by its path relative to it, in path order.

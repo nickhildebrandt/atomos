@@ -65,57 +65,62 @@ impl<N: fmt::Display, E: fmt::Display> fmt::Display for Step<'_, N, E> {
     }
 }
 
-/// Why a graph cannot be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error<N> {
-    /// An edge names a node the graph was not given.
-    #[error("the edge \"{from} {relation} {to}\" names {missing}, which is no node of the graph")]
-    Unknown {
-        /// Where the edge starts.
-        from: N,
-        /// Its relation.
-        relation: Relation,
-        /// Where it ends.
-        to: N,
-        /// Which of the two the graph does not hold.
-        missing: N,
-    },
+atomos_error::error! {
+    /// Why a graph cannot be made.
+    #[derive(Debug)]
+    pub enum Error<N> {
+        /// An edge names a node the graph was not given.
+        Unknown {
+            /// Where the edge starts.
+            from: N,
+            /// Its relation.
+            relation: Relation,
+            /// Where it ends.
+            to: N,
+            /// Which of the two the graph does not hold.
+            missing: N,
+        },
 
-    /// A node that is no group is said to have a member.
-    #[error(
-        "{group} has the member {member}, but {group} is declared no group: a group needs a count"
-    )]
-    NoGroup {
-        /// The member.
-        member: N,
-        /// What it names as its group.
-        group: N,
-    },
+        /// A node that is no group is said to have a member.
+        NoGroup {
+            /// The member.
+            member: N,
+            /// What it names as its group.
+            group: N,
+        },
 
-    /// A group that can never work, or that nothing could ever fail.
-    #[error(
-        "the group {group} needs {needed} of its {members} member(s): a group needs at least one, \
-         and no more than it has"
-    )]
-    Threshold {
-        /// The group.
-        group: N,
-        /// How many of its members it needs.
-        needed: usize,
-        /// How many it has.
-        members: usize,
-    },
+        /// A group that can never work, or that nothing could ever fail.
+        Threshold {
+            /// The group.
+            group: N,
+            /// How many of its members it needs.
+            needed: usize,
+            /// How many it has.
+            members: usize,
+        },
 
-    /// One group declared twice, with two counts.
-    #[error("the group {group} is declared to need {smaller} of its members, and {larger}")]
-    Thresholds {
-        /// The group.
-        group: N,
-        /// The smaller of the two counts.
-        smaller: usize,
-        /// The larger.
-        larger: usize,
-    },
+        /// One group declared twice, with two counts.
+        Thresholds {
+            /// The group.
+            group: N,
+            /// The smaller of the two counts.
+            smaller: usize,
+            /// The larger.
+            larger: usize,
+        },
+    }
+}
+
+impl<N> fmt::Display for Error<N> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unknown { from, relation, to, missing } => write!(formatter, "the edge \"{from} {relation} {to}\" names {missing}, which is no node of the graph"),
+            Self::NoGroup { member, group } => write!(formatter, "{group} has the member {member}, but {group} is declared no group: a group needs a count"),
+            Self::Threshold { group, needed, members } => write!(formatter, "the group {group} needs {needed} of its {members} member(s): a group needs at least one, \
+         and no more than it has"),
+            Self::Thresholds { group, smaller, larger } => write!(formatter, "the group {group} is declared to need {smaller} of its members, and {larger}"),
+        }
+    }
 }
 
 /// An edge as the graph keeps it: by its nodes' ranks.

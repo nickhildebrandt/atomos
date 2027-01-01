@@ -16,7 +16,6 @@ use std::{
 };
 
 use atomos_cryptography::random;
-use thiserror::Error;
 
 use super::assembler::Assembler;
 use crate::{
@@ -294,31 +293,33 @@ impl IndexMut<SpaceId> for [PacketSpace; 3] {
     }
 }
 
-/// How the ECN counts of an acknowledgement fail validation (RFC 9000
-/// section 13.4.2.1): the path then gives ECN up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub(super) enum EcnInconsistent {
-    /// The ECT(0) count went down.
-    #[error("the peer's count of ECT(0) marks went down")]
-    Ect0Regression,
-    /// The ECT(1) count went down.
-    #[error("the peer's count of ECT(1) marks went down")]
-    Ect1Regression,
-    /// The CE count went down.
-    #[error("the peer's count of CE marks went down")]
-    CeRegression,
-    /// The counts grew by fewer than the packets acknowledged: the marks
-    /// were cleared on the way.
-    #[error(
-        "the peer counts fewer ECN marks than packets acknowledged: the marks were cleared on the way"
-    )]
-    Bleaching,
-    /// The counts name ECT(1), which this end never sends, or too few
-    /// ECT(0) and CE marks.
-    #[error(
-        "the peer's ECN counts name ECT(1), which this end never sends, or fewer marks than it sent"
-    )]
-    Corruption,
+atomos_error::error! {
+    /// How the ECN counts of an acknowledgement fail validation (RFC 9000
+    /// section 13.4.2.1): the path then gives ECN up.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(super) enum EcnInconsistent {
+        /// The ECT(0) count went down.
+        #[error("the peer's count of ECT(0) marks went down")]
+        Ect0Regression,
+        /// The ECT(1) count went down.
+        #[error("the peer's count of ECT(1) marks went down")]
+        Ect1Regression,
+        /// The CE count went down.
+        #[error("the peer's count of CE marks went down")]
+        CeRegression,
+        /// The counts grew by fewer than the packets acknowledged: the marks
+        /// were cleared on the way.
+        #[error(
+            "the peer counts fewer ECN marks than packets acknowledged: the marks were cleared on the way"
+        )]
+        Bleaching,
+        /// The counts name ECT(1), which this end never sends, or too few
+        /// ECT(0) and CE marks.
+        #[error(
+            "the peer's ECN counts name ECT(1), which this end never sends, or fewer marks than it sent"
+        )]
+        Corruption,
+    }
 }
 
 /// One packet or more that may need to be sent again.

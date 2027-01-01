@@ -179,18 +179,20 @@ pub struct NtpSourceSnapshot {
     pub looped: bool,
 }
 
-/// Why a server's source may not be selected.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unselectable {
-    /// It has not answered lately.
-    #[error("it has not answered any of its last eight requests")]
-    Unreachable,
-    /// Its stratum says it keeps no time.
-    #[error("its stratum says it keeps no time")]
-    Stratum,
-    /// It follows this machine.
-    #[error("it follows this machine (a timing loop)")]
-    Loop,
+atomos_error::error! {
+    /// Why a server's source may not be selected.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unselectable {
+        /// It has not answered lately.
+        #[error("it has not answered any of its last eight requests")]
+        Unreachable,
+        /// Its stratum says it keeps no time.
+        #[error("its stratum says it keeps no time")]
+        Stratum,
+        /// It follows this machine.
+        #[error("it follows this machine (a timing loop)")]
+        Loop,
+    }
 }
 
 impl NtpSourceSnapshot {
@@ -245,56 +247,60 @@ pub enum NtpSourceAction {
     Unmeasured(Unmeasured),
 }
 
-/// Why an answer of the server's, sealed under the session's key and
-/// answering the request out, was not taken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Untaken {
-    /// A time with a transmit timestamp of nought, which RFC 5905
-    /// appendix A.5.1's receive check takes for no time at all.
-    #[error("it answered with a transmit timestamp of nought, which is no time")]
-    Untimed,
+atomos_error::error! {
+    /// Why an answer of the server's, sealed under the session's key and
+    /// answering the request out, was not taken.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Untaken {
+        /// A time with a transmit timestamp of nought, which RFC 5905
+        /// appendix A.5.1's receive check takes for no time at all.
+        #[error("it answered with a transmit timestamp of nought, which is no time")]
+        Untimed,
+    }
 }
 
-/// Why what came from a server measured nothing (RFC 5905 section 8's
-/// checks, RFC 8915's seal): the source's own word, for its diagnostics.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unmeasured {
-    /// Its authenticator does not open under the session's key: nobody's
-    /// word.
-    #[error("its seal does not open under the session's key")]
-    Unopened,
-    /// It does not read as an NTP packet of version 4 at all, by the
-    /// reader's word: another version, cut short, or framed wrong.
-    #[error("it does not read as an answer: {0}")]
-    Unread(String),
-    /// No request was out: answered already, none sent, or let go at a
-    /// step of the clock.
-    #[error("no request of the source's was waiting for an answer")]
-    Unawaited,
-    /// It came after its request's window.
-    #[error("it came after the window of its request")]
-    Late,
-    /// It answers no request out: an old one's, a replay, or anybody's.
-    #[error("it answers no request the source has out")]
-    Foreign,
-    /// A first negative acknowledgement (RFC 8915 section 5.7), taken as an
-    /// answer lost; a second in a row starts a new key exchange.
-    #[error("the server could not open the cookie (NTSN), taken once as an answer lost")]
-    NegativeAcknowledgement,
-    /// The kiss `RATE`: asked too often, the poll interval raised.
-    #[error("the server asked to be asked less often (RATE): the poll interval raised")]
-    Rate,
-    /// Another kiss, or a server that keeps no time -- `INIT`, its alarm --
-    /// by its code.
-    #[error("the kiss {}", .0.as_slice().escape_ascii())]
-    Kiss([u8; 4]),
-    /// A stratum past sixteen, which no server keeping time has.
-    #[error("its stratum {0} is past sixteen")]
-    Stratum(u8),
-    /// Not a server's answer: of the mode of this number (RFC 5905
-    /// section 7.3; a server's is 4).
-    #[error("its mode is {0}, not a server's, 4")]
-    Mode(u8),
+atomos_error::error! {
+    /// Why what came from a server measured nothing (RFC 5905 section 8's
+    /// checks, RFC 8915's seal): the source's own word, for its diagnostics.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unmeasured {
+        /// Its authenticator does not open under the session's key: nobody's
+        /// word.
+        #[error("its seal does not open under the session's key")]
+        Unopened,
+        /// It does not read as an NTP packet of version 4 at all, by the
+        /// reader's word: another version, cut short, or framed wrong.
+        #[error("it does not read as an answer: {0}")]
+        Unread(String),
+        /// No request was out: answered already, none sent, or let go at a
+        /// step of the clock.
+        #[error("no request of the source's was waiting for an answer")]
+        Unawaited,
+        /// It came after its request's window.
+        #[error("it came after the window of its request")]
+        Late,
+        /// It answers no request out: an old one's, a replay, or anybody's.
+        #[error("it answers no request the source has out")]
+        Foreign,
+        /// A first negative acknowledgement (RFC 8915 section 5.7), taken as an
+        /// answer lost; a second in a row starts a new key exchange.
+        #[error("the server could not open the cookie (NTSN), taken once as an answer lost")]
+        NegativeAcknowledgement,
+        /// The kiss `RATE`: asked too often, the poll interval raised.
+        #[error("the server asked to be asked less often (RATE): the poll interval raised")]
+        Rate,
+        /// Another kiss, or a server that keeps no time -- `INIT`, its alarm --
+        /// by its code.
+        #[error("the kiss {}", .0.as_slice().escape_ascii())]
+        Kiss([u8; 4]),
+        /// A stratum past sixteen, which no server keeping time has.
+        #[error("its stratum {0} is past sixteen")]
+        Stratum(u8),
+        /// Not a server's answer: of the mode of this number (RFC 5905
+        /// section 7.3; a server's is 4).
+        #[error("its mode is {0}, not a server's, 4")]
+        Mode(u8),
+    }
 }
 
 /// What the status record says of a source.

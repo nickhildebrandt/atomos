@@ -191,66 +191,68 @@ pub struct Plan {
     pub said: Vec<String>,
 }
 
-/// Why an import could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The results could not be read.
-    #[error("the results could not be read")]
-    Results(#[from] results::Error),
-    /// A file of the repository that could not be read or written.
-    #[error("{} could not be read or written", path.display())]
-    File {
-        /// It.
-        path: PathBuf,
-        /// What the file system answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A table out of its form.
-    #[error("{path} is out of its form")]
-    Table {
-        /// The table.
-        path: &'static str,
-        /// What is wrong with it.
-        #[source]
-        source: tables::Misread,
-    },
-    /// A row of a table that no line of it may hold.
-    #[error("{path} could not be written: a row is no line of it")]
-    Unwritable {
-        /// The table.
-        path: &'static str,
-        /// The column no line may hold.
-        #[source]
-        source: atomos_tsv::Unwritable,
-    },
-    /// A file of the checkout that is a link, which an import reads no
-    /// file through.
-    #[error("{} is a link, which an import reads no file through", path.display())]
-    Link {
-        /// It.
-        path: PathBuf,
-    },
-    /// A checkout's Cargo configuration out of its form.
-    #[error("{} is out of its form", path.display())]
-    Configured {
-        /// It.
-        path: PathBuf,
-        /// What is wrong with it.
-        #[source]
-        source: atomos_cargo::configuration::Malformed,
-    },
-    /// A program that could not be run.
-    #[error("a program could not be run")]
-    Program(#[from] process::Error),
-    /// A program that failed.
-    #[error("{said} failed: {why}")]
-    Failed {
-        /// The program, as a person types it.
-        said: String,
-        /// The end of what it said.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why an import could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The results could not be read.
+        #[error("the results could not be read")]
+        Results(#[from] results::Error),
+        /// A file of the repository that could not be read or written.
+        #[error("{} could not be read or written", path.display())]
+        File {
+            /// It.
+            path: PathBuf,
+            /// What the file system answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A table out of its form.
+        #[error("{path} is out of its form")]
+        Table {
+            /// The table.
+            path: &'static str,
+            /// What is wrong with it.
+            #[source]
+            source: tables::Misread,
+        },
+        /// A row of a table that no line of it may hold.
+        #[error("{path} could not be written: a row is no line of it")]
+        Unwritable {
+            /// The table.
+            path: &'static str,
+            /// The column no line may hold.
+            #[source]
+            source: atomos_tsv::Unwritable,
+        },
+        /// A file of the checkout that is a link, which an import reads no
+        /// file through.
+        #[error("{} is a link, which an import reads no file through", path.display())]
+        Link {
+            /// It.
+            path: PathBuf,
+        },
+        /// A checkout's Cargo configuration out of its form.
+        #[error("{} is out of its form", path.display())]
+        Configured {
+            /// It.
+            path: PathBuf,
+            /// What is wrong with it.
+            #[source]
+            source: atomos_cargo::configuration::Malformed,
+        },
+        /// A program that could not be run.
+        #[error("a program could not be run")]
+        Program(#[from] process::Error),
+        /// A program that failed.
+        #[error("{said} failed: {why}")]
+        Failed {
+            /// The program, as a person types it.
+            said: String,
+            /// The end of what it said.
+            why: String,
+        },
+    }
 }
 
 /// Whether the repository can hold `bytes` as a file of a corpus: bytes a

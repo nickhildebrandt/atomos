@@ -313,17 +313,19 @@ fn runtime(machine: &Machine, counters: &mut Vec<Counter>) {
     }
 }
 
-/// Why how long reading the counters keeps a GPU awake is not known.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "{path} could not be read: how long reading the GPU's RC6 keeps it awake is not known, so the span may hold its wake"
-)]
-pub struct Unsettled {
-    /// The autosuspend delay's file.
-    pub path: String,
-    /// Why it was not read.
-    #[source]
-    pub source: crate::machine::Error,
+atomos_error::error! {
+    /// Why how long reading the counters keeps a GPU awake is not known.
+    #[error(
+        "{path} could not be read: how long reading the GPU's RC6 keeps it awake is not known, so the span may hold its wake"
+    )]
+    #[derive(Debug)]
+    pub struct Unsettled {
+        /// The autosuspend delay's file.
+        pub path: String,
+        /// Why it was not read.
+        #[source]
+        pub source: crate::machine::Error,
+    }
 }
 
 /// How long the counters' reading keeps `machine`'s GPUs awake: the

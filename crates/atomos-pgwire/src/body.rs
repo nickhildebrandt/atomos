@@ -10,47 +10,49 @@
 
 use std::fmt;
 
-/// Why a message's body was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The body ended before one of its fields.
-    #[error("{tag} ends before its {field}")]
-    Truncated {
-        /// The message's type.
-        tag: Tag,
-        /// The field it ended before.
-        field: &'static str,
-    },
-    /// A string ran to the end of the body without its zero byte.
-    #[error("{tag} has a {field} without the zero byte that ends it")]
-    Unterminated {
-        /// The message's type.
-        tag: Tag,
-        /// The string.
-        field: &'static str,
-    },
-    /// Bytes followed the last field.
-    #[error("{tag} has {bytes} bytes after its last field")]
-    Trailing {
-        /// The message's type.
-        tag: Tag,
-        /// How many bytes were left.
-        bytes: usize,
-    },
-    /// The type byte is none of those this side of the protocol sends.
-    #[error("{tag} is no message of this side of the protocol")]
-    Unknown {
-        /// The type byte.
-        tag: Tag,
-    },
-    /// A field holds a value outside what the protocol defines for it.
-    #[error("{tag} has a {field} outside what the protocol defines")]
-    Value {
-        /// The message's type.
-        tag: Tag,
-        /// The field.
-        field: &'static str,
-    },
+atomos_error::error! {
+    /// Why a message's body was refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The body ended before one of its fields.
+        #[error("{tag} ends before its {field}")]
+        Truncated {
+            /// The message's type.
+            tag: Tag,
+            /// The field it ended before.
+            field: &'static str,
+        },
+        /// A string ran to the end of the body without its zero byte.
+        #[error("{tag} has a {field} without the zero byte that ends it")]
+        Unterminated {
+            /// The message's type.
+            tag: Tag,
+            /// The string.
+            field: &'static str,
+        },
+        /// Bytes followed the last field.
+        #[error("{tag} has {bytes} bytes after its last field")]
+        Trailing {
+            /// The message's type.
+            tag: Tag,
+            /// How many bytes were left.
+            bytes: usize,
+        },
+        /// The type byte is none of those this side of the protocol sends.
+        #[error("{tag} is no message of this side of the protocol")]
+        Unknown {
+            /// The type byte.
+            tag: Tag,
+        },
+        /// A field holds a value outside what the protocol defines for it.
+        #[error("{tag} has a {field} outside what the protocol defines")]
+        Value {
+            /// The message's type.
+            tag: Tag,
+            /// The field.
+            field: &'static str,
+        },
+    }
 }
 
 /// A message's type byte, said as the protocol's documentation writes it.

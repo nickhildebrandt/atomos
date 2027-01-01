@@ -22,6 +22,7 @@ atomos-cbor = { workspace = true }
 # composite signature and the randomness: the one place atomos chooses
 # cryptography (decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # An identifier written as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The collection's log: its order, rollback and forks, its proofs and its
@@ -32,11 +33,8 @@ atomos-recovery = { workspace = true }
 # A collection's key and a record's content, held wiped and never printed
 # (decision 0156).
 atomos-secret = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# What a test says of an error, whole (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

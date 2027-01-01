@@ -28,7 +28,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_cryptography::identity::Public;
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::policy::keys::KeyKind;
@@ -78,12 +78,9 @@ fn hops(
             })
         })
         .collect();
-    anyhow::ensure!(
-        !hops.is_empty(),
-        "{display} records no machine's SSH host key, and the key is handed to an agent only \
+    if hops.is_empty() { return Err(Error::message(format!("{display} records no machine's SSH host key, and the key is handed to an agent only \
          restricted to the project's machines: `atomos ssh admit <machine> --key <key> \
-         --fingerprint <fingerprint>` records a machine's SSH host key first"
-    );
+         --fingerprint <fingerprint>` records a machine's SSH host key first"))); }
     Ok(hops)
 }
 
@@ -158,11 +155,9 @@ pub(crate) fn add(
                 lacking.join(" and ")
             ),
         };
-        anyhow::bail!(
-            "the SSH agent at {} refused the key with its constraints, and nothing was added: \
+        return Err(Error::message(format!("the SSH agent at {} refused the key with its constraints, and nothing was added: \
              {said}",
-            socket.display()
-        );
+            socket.display())));
     }
     let mut summary = Summary::new("SSH login key added to the agent");
     summary.row(["Agent", &socket.display().to_string()]);
@@ -218,12 +213,10 @@ fn named(
             return Ok(());
         }
     }
-    anyhow::bail!(
-        "{display} names the keys of this seed for nobody, and the key is handed to an agent \
+    return Err(Error::message(format!("{display} names the keys of this seed for nobody, and the key is handed to an agent \
          only for a project that knows it: the seed beside your key is not the one your entry \
          was listed with -- `ATOMOS_ADMIN_KEY` names another key -- or your entry was listed \
-         without them"
-    )
+         without them")))
 }
 
 /// What the agent at `socket` answers `message`.

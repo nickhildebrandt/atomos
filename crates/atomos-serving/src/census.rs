@@ -174,22 +174,24 @@ impl Source for ContextId {
     }
 }
 
-/// Which cap a connection would have passed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Full {
-    /// The service holds its most connections.
-    #[error("the service holds its most connections, {0}")]
-    Total(NonZeroU32),
-    /// The connection's source is counted at the most connections allowed
-    /// it: its own, or -- rarely, a count-min table's way -- another
-    /// source's counted with it in both rows.
-    #[error("the {source_name} is counted at the most connections allowed, {cap}")]
-    Source {
-        /// What the source is: [`Source::NAME`].
-        source_name: &'static str,
-        /// The per-source cap.
-        cap: NonZeroU32,
-    },
+atomos_error::error! {
+    /// Which cap a connection would have passed.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Full {
+        /// The service holds its most connections.
+        #[error("the service holds its most connections, {0}")]
+        Total(NonZeroU32),
+        /// The connection's source is counted at the most connections allowed
+        /// it: its own, or -- rarely, a count-min table's way -- another
+        /// source's counted with it in both rows.
+        #[error("the {source_name} is counted at the most connections allowed, {cap}")]
+        Source {
+            /// What the source is: [`Source::NAME`].
+            source_name: &'static str,
+            /// The per-source cap.
+            cap: NonZeroU32,
+        },
+    }
 }
 
 /// The connections a service holds, counted in all and per source of kind

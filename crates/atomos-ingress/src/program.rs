@@ -191,31 +191,33 @@ pub trait Kernel {
     fn unlink(&mut self, port: u32) -> Result<(), Self::Error>;
 }
 
-/// What is wrong with what the program was asked, beyond what its tree
-/// reads ([`command_line`]).
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Asked {
-    /// No run this function makes, or no attachment where one is taken:
-    /// an invocation its tree never gives.
-    #[error("atomos-ingress was asked no run of its units, which its tree never asks")]
-    Usage,
-    /// An attachment a card is given whose network does not arrive on the
-    /// card: the card is none of its sockets.
-    #[error("`{0}` does not arrive on the card `{1}`: it is none of its sockets")]
-    Elsewhere(String, String),
-    /// A card's name that names no card of the attachments it is given:
-    /// the first network that arrives on the card, a `-`, and the card's
-    /// number among that network's sockets.
-    #[error("`{0}` names no card of a bond the networks given arrive on")]
-    Unnamed(String),
-    /// One network in two attachments, or one interface named twice. The
-    /// networks are written by the build (`atomos_ingress_definition::units`),
-    /// never typed by a person: a network named twice is a fault of the
-    /// units, not of the usage -- the run fails, saying so (the
-    /// coordinator's ruling of 2026-12-27 on the review of M3.222, finding
-    /// 4).
-    #[error("the units of this build name `{0}` twice")]
-    Twice(String),
+atomos_error::error! {
+    /// What is wrong with what the program was asked, beyond what its tree
+    /// reads ([`command_line`]).
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Asked {
+        /// No run this function makes, or no attachment where one is taken:
+        /// an invocation its tree never gives.
+        #[error("atomos-ingress was asked no run of its units, which its tree never asks")]
+        Usage,
+        /// An attachment a card is given whose network does not arrive on the
+        /// card: the card is none of its sockets.
+        #[error("`{0}` does not arrive on the card `{1}`: it is none of its sockets")]
+        Elsewhere(String, String),
+        /// A card's name that names no card of the attachments it is given:
+        /// the first network that arrives on the card, a `-`, and the card's
+        /// number among that network's sockets.
+        #[error("`{0}` names no card of a bond the networks given arrive on")]
+        Unnamed(String),
+        /// One network in two attachments, or one interface named twice. The
+        /// networks are written by the build (`atomos_ingress_definition::units`),
+        /// never typed by a person: a network named twice is a fault of the
+        /// units, not of the usage -- the run fails, saying so (the
+        /// coordinator's ruling of 2026-12-27 on the review of M3.222, finding
+        /// 4).
+        #[error("the units of this build name `{0}` twice")]
+        Twice(String),
+    }
 }
 
 /// Says why `invocation` is not run to `journal` at error, and gives its
@@ -446,27 +448,37 @@ fn unload<K: Kernel>(
     }
 }
 
-/// Why a network is not protected.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Unprotected<E: std::error::Error + 'static> {
-    /// Its interface is not there.
-    #[error("its interface {0} is not there")]
-    Absent(String),
-    /// A VLAN's interface linked to no port.
-    #[error("its interface {0} is on no port")]
-    Portless(String),
-    /// No card is the socket a card's unit is for.
-    #[error("no card is the socket {0}")]
-    Cardless(String),
-    /// The lock of the pins' directory.
-    #[error("the pins at {0} cannot be locked")]
-    Locked(String, #[source] std::io::Error),
-    /// What the kernel refused.
-    #[error(transparent)]
-    Kernel(E),
-    /// The statement that it is protected.
-    #[error("the statement that it is protected is not written")]
-    Stated(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a network is not protected.
+    #[derive(Debug)]
+    pub(crate) enum Unprotected<E: std::error::Error + 'static> {
+        /// Its interface is not there.
+        Absent(String),
+        /// A VLAN's interface linked to no port.
+        Portless(String),
+        /// No card is the socket a card's unit is for.
+        Cardless(String),
+        /// The lock of the pins' directory.
+        Locked(String, #[source] std::io::Error),
+        /// What the kernel refused.
+        #[error(transparent)]
+        Kernel(E),
+        /// The statement that it is protected.
+        Stated(#[source] std::io::Error),
+    }
+}
+
+impl<E: std::error::Error + 'static> std::fmt::Display for Unprotected<E> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Absent(text) => write!(formatter, "its interface {text} is not there"),
+            Self::Portless(text) => write!(formatter, "its interface {text} is on no port"),
+            Self::Cardless(text) => write!(formatter, "no card is the socket {text}"),
+            Self::Locked(text, ..) => write!(formatter, "the pins at {text} cannot be locked"),
+            Self::Kernel(inner) => std::fmt::Display::fmt(inner, formatter),
+            Self::Stated(..) => formatter.write_str("the statement that it is protected is not written"),
+        }
+    }
 }
 
 /// Where the frames of the network of `attachment` arrive, as the kernel
@@ -984,9 +996,11 @@ mod tests {
         refusing: BTreeSet<&'static str>,
     }
 
-    #[derive(Debug, thiserror::Error)]
-    #[error("{0}")]
-    struct Refused(String);
+    atomos_error::error! {
+        #[error("{0}")]
+        #[derive(Debug)]
+        struct Refused(String);
+    }
 
     impl Stand {
         fn refuses(&self, what: &'static str) -> Result<(), Refused> {

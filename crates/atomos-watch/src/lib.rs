@@ -104,88 +104,90 @@ pub const READ: &str = "read.tsv";
 /// [`upstreams::ANSWERS`]).
 pub const REPOSITORIES: &str = "repositories";
 
-/// Why the watch could not run.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file of the checkout or of the state could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The checkout's manifests could not be read.
-    #[error("the checkout's crates could not be read")]
-    Manifests(#[source] atomos_ci::adopted::Error),
-    /// A manifest declares no origin that can be read.
-    #[error("the origin {manifest} declares could not be read")]
-    Undeclared {
-        /// The manifest.
-        manifest: String,
-        /// Why.
-        #[source]
-        error: origin::Error,
-    },
-    /// A record of `ci/adopted/` is out of its form.
-    #[error("{file} is out of its form: {why}")]
-    Record {
-        /// The record.
-        file: String,
-        /// Why, the reader's words.
-        why: String,
-    },
-    /// A lock could not be read.
-    #[error("{lock} could not be read")]
-    Lock {
-        /// The lock.
-        lock: &'static str,
-        /// Why.
-        #[source]
-        error: atomos_cargo::lock::Malformed,
-    },
-    /// A file the watch keeps is out of its form.
-    #[error("{} is out of its form", path.display())]
-    Kept {
-        /// The file.
-        path: PathBuf,
-        /// Its first line out of it.
-        #[source]
-        error: items::Malformed,
-    },
-    /// A file of the state could not be written.
-    #[error("{} could not be written", path.display())]
-    Written {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The network could not be prepared.
-    #[error(transparent)]
-    Unprepared(#[from] upstreams::Unread),
-    /// A person said an item read that the watch does not keep.
-    #[error(transparent)]
-    NoItem(#[from] items::NoItem),
-    /// A published table could not be written in its form.
-    #[error("{table} could not be written in its form")]
-    Unwritable {
-        /// The table.
-        table: &'static str,
-        /// The record it could not hold, and why.
-        #[source]
-        error: published::Unpublished,
-    },
-    /// The checkout's schedule code, which every machine's reading of its
-    /// jobs is held to, could not be read.
-    #[error("the checkout's schedule code could not be read")]
-    Code(#[source] atomos_ci::liveness::reading::Unasked),
-    /// The checkout's line, which a fuzzing campaign's programs are held
-    /// to, could not be read.
-    #[error("the checkout's line of develop could not be read")]
-    Line(#[source] atomos_ci::liveness::results::Unlined),
+atomos_error::error! {
+    /// Why the watch could not run.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file of the checkout or of the state could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The checkout's manifests could not be read.
+        #[error("the checkout's crates could not be read")]
+        Manifests(#[source] atomos_ci::adopted::Error),
+        /// A manifest declares no origin that can be read.
+        #[error("the origin {manifest} declares could not be read")]
+        Undeclared {
+            /// The manifest.
+            manifest: String,
+            /// Why.
+            #[source]
+            error: origin::Error,
+        },
+        /// A record of `ci/adopted/` is out of its form.
+        #[error("{file} is out of its form: {why}")]
+        Record {
+            /// The record.
+            file: String,
+            /// Why, the reader's words.
+            why: String,
+        },
+        /// A lock could not be read.
+        #[error("{lock} could not be read")]
+        Lock {
+            /// The lock.
+            lock: &'static str,
+            /// Why.
+            #[source]
+            error: atomos_cargo::lock::Malformed,
+        },
+        /// A file the watch keeps is out of its form.
+        #[error("{} is out of its form", path.display())]
+        Kept {
+            /// The file.
+            path: PathBuf,
+            /// Its first line out of it.
+            #[source]
+            error: items::Malformed,
+        },
+        /// A file of the state could not be written.
+        #[error("{} could not be written", path.display())]
+        Written {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The network could not be prepared.
+        #[error(transparent)]
+        Unprepared(#[from] upstreams::Unread),
+        /// A person said an item read that the watch does not keep.
+        #[error(transparent)]
+        NoItem(#[from] items::NoItem),
+        /// A published table could not be written in its form.
+        #[error("{table} could not be written in its form")]
+        Unwritable {
+            /// The table.
+            table: &'static str,
+            /// The record it could not hold, and why.
+            #[source]
+            error: published::Unpublished,
+        },
+        /// The checkout's schedule code, which every machine's reading of its
+        /// jobs is held to, could not be read.
+        #[error("the checkout's schedule code could not be read")]
+        Code(#[source] atomos_ci::liveness::reading::Unasked),
+        /// The checkout's line, which a fuzzing campaign's programs are held
+        /// to, could not be read.
+        #[error("the checkout's line of develop could not be read")]
+        Line(#[source] atomos_ci::liveness::results::Unlined),
+    }
 }
 
 /// What a run said: the changes of the items, a line each, and what it
@@ -823,26 +825,28 @@ pub fn run(
 /// The usage `main` says of a command line it cannot read.
 pub const USAGE: &str = "usage: atomos-watch <home> | read-item <home> <directory> <upstream> <release>: the person's home, beneath which the watch keeps its state; started by `cargo xtask schedule run upstream-watch` in the checkout it watches, and by `cargo xtask component confirm` to say the item of that crate's directory or lock, upstream and release read today";
 
-/// Why the program's run failed.
-#[derive(Debug, thiserror::Error)]
-enum Failed {
-    /// The command line was neither one home nor an item to say read.
-    #[error("{USAGE}")]
-    Misused,
-    /// The watch could not run.
-    #[error("the upstream watch could not run")]
-    Unwatched(#[source] Error),
-    /// An item could not be said read.
-    #[error("the upstream watch's item could not be said read")]
-    NotSaidRead(#[source] Error),
-    /// Sources of the watch could not be read.
-    #[error(
-        "{count} source(s) of the upstream watch could not be read, each said above with the day it was last read (decision 0147)"
-    )]
-    SourcesUnread {
-        /// How many.
-        count: usize,
-    },
+atomos_error::error! {
+    /// Why the program's run failed.
+    #[derive(Debug)]
+    enum Failed {
+        /// The command line was neither one home nor an item to say read.
+        #[error("{USAGE}")]
+        Misused,
+        /// The watch could not run.
+        #[error("the upstream watch could not run")]
+        Unwatched(#[source] Error),
+        /// An item could not be said read.
+        #[error("the upstream watch's item could not be said read")]
+        NotSaidRead(#[source] Error),
+        /// Sources of the watch could not be read.
+        #[error(
+            "{count} source(s) of the upstream watch could not be read, each said above with the day it was last read (decision 0147)"
+        )]
+        SourcesUnread {
+            /// How many.
+            count: usize,
+        },
+    }
 }
 
 /// The program `atomos-watch`, which `cargo xtask schedule run

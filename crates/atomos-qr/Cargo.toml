@@ -42,15 +42,13 @@ source = "crates.io"
 version = "1.8.0"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # A JPEG of the corpus of photographs decoded by atomos's one JPEG
 # decoder, as the Camera's pictures are (tests/photographs.rs), within a
 # budget of its own.
 atomos-budget = { workspace = true }
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 atomos-jpeg = { workspace = true }
 # The workspace's one seeded stream, which the tests' payloads, noise
 # and damage are drawn from (CONTRIBUTING.md §5d rule 28).

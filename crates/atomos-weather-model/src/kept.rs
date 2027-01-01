@@ -55,18 +55,20 @@ pub enum Row {
     Place(String),
 }
 
-/// Why a place could not be added.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The table holds no such place with a position.
-    #[error("{identifier:?} names no place of the table with a position")]
-    Unknown {
-        /// The identifier, its first 64 characters.
-        identifier: String,
-    },
-    /// As many places are kept as may be.
-    #[error("{LIMIT} places are kept already")]
-    Full,
+atomos_error::error! {
+    /// Why a place could not be added.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The table holds no such place with a position.
+        #[error("{identifier:?} names no place of the table with a position")]
+        Unknown {
+            /// The identifier, its first 64 characters.
+            identifier: String,
+        },
+        /// As many places are kept as may be.
+        #[error("{LIMIT} places are kept already")]
+        Full,
+    }
 }
 
 /// Whether `identifier` names a place of `table` with a position: a city,

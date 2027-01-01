@@ -35,64 +35,68 @@ use crate::packet::{self, Answer, ExtensionField, NtpAssociationMode, NtpPacket}
 /// 32 bytes.
 const UNIQUE_IDENTIFIER: usize = 32;
 
-/// Why a datagram is no request this server answers: each dropped, without
-/// an answer.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No NTP packet of a version the server reads.
-    #[error("no NTP packet of version 4 or 3")]
-    Packet(#[source] packet::Error),
-    /// Not of mode 3, a client's.
-    #[error("a packet of mode {mode:?}, where a request is of the client's")]
-    Mode {
-        /// Its mode.
-        mode: NtpAssociationMode,
-    },
-    /// NTS's fields with no cookie or more than one (RFC 8915 section 5.7).
-    #[error("NTS's fields with {count} cookie(s), where a request carries one")]
-    Cookies {
-        /// How many it carried.
-        count: usize,
-    },
-    /// NTS's fields without exactly one unique identifier, of 32 bytes or
-    /// more and outside the encrypted fields (RFC 8915 sections 5.3 and
-    /// 5.7): none, one shorter, more than one, or one inside the seal.
-    #[error("NTS's fields without exactly one unique identifier of 32 bytes or more in the clear")]
-    Identifier,
-    /// The cookie opened and the request did not read under its key as a
-    /// packet: an authenticator that holds an authenticator.
-    #[error("a request whose sealed fields are no fields")]
-    Sealed(#[source] packet::Error),
-    /// A session's key, or a new cookie, could not be made.
-    #[error("no key or cookie of the session could be made")]
-    Keys(#[source] nts::Error),
-    /// A new cookie could not be sealed.
-    #[error("no new cookie could be sealed")]
-    Cookie(#[source] cookie::Error),
-    /// The answer could not be written.
-    #[error("the answer could not be written")]
-    Unwritten(#[source] packet::Error),
-    /// The answer would be longer than the request (RFC 8915 section 5.7:
-    /// no amplification).
-    #[error("an answer of {answer} bytes to a request of {request}")]
-    Amplifying {
-        /// The answer's length.
-        answer: usize,
-        /// The request's.
-        request: usize,
-    },
+atomos_error::error! {
+    /// Why a datagram is no request this server answers: each dropped, without
+    /// an answer.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No NTP packet of a version the server reads.
+        #[error("no NTP packet of version 4 or 3")]
+        Packet(#[source] packet::Error),
+        /// Not of mode 3, a client's.
+        #[error("a packet of mode {mode:?}, where a request is of the client's")]
+        Mode {
+            /// Its mode.
+            mode: NtpAssociationMode,
+        },
+        /// NTS's fields with no cookie or more than one (RFC 8915 section 5.7).
+        #[error("NTS's fields with {count} cookie(s), where a request carries one")]
+        Cookies {
+            /// How many it carried.
+            count: usize,
+        },
+        /// NTS's fields without exactly one unique identifier, of 32 bytes or
+        /// more and outside the encrypted fields (RFC 8915 sections 5.3 and
+        /// 5.7): none, one shorter, more than one, or one inside the seal.
+        #[error("NTS's fields without exactly one unique identifier of 32 bytes or more in the clear")]
+        Identifier,
+        /// The cookie opened and the request did not read under its key as a
+        /// packet: an authenticator that holds an authenticator.
+        #[error("a request whose sealed fields are no fields")]
+        Sealed(#[source] packet::Error),
+        /// A session's key, or a new cookie, could not be made.
+        #[error("no key or cookie of the session could be made")]
+        Keys(#[source] nts::Error),
+        /// A new cookie could not be sealed.
+        #[error("no new cookie could be sealed")]
+        Cookie(#[source] cookie::Error),
+        /// The answer could not be written.
+        #[error("the answer could not be written")]
+        Unwritten(#[source] packet::Error),
+        /// The answer would be longer than the request (RFC 8915 section 5.7:
+        /// no amplification).
+        #[error("an answer of {answer} bytes to a request of {request}")]
+        Amplifying {
+            /// The answer's length.
+            answer: usize,
+            /// The request's.
+            request: usize,
+        },
+    }
 }
 
-/// Why a request over NTS was answered with the negative acknowledgement.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// Its cookie did not open.
-    #[error(transparent)]
-    Cookie(#[from] Unopened),
-    /// Its cookie opened, and its authenticator did not under the session's
-    /// key, or its unique identifier was not under it.
-    #[error("a request not authenticated under its cookie's key")]
-    Unauthenticated,
+atomos_error::error! {
+    /// Why a request over NTS was answered with the negative acknowledgement.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// Its cookie did not open.
+        #[error(transparent)]
+        Cookie(#[from] Unopened),
+        /// Its cookie opened, and its authenticator did not under the session's
+        /// key, or its unique identifier was not under it.
+        #[error("a request not authenticated under its cookie's key")]
+        Unauthenticated,
+    }
 }
 
 /// A request, as read.

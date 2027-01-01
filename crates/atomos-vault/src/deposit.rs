@@ -148,52 +148,54 @@ impl Place<'_> {
     }
 }
 
-/// Why a deposit was not opened.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// Its signature is made by a key that never was the machine's.
-    #[error(
-        "this deposit is signed by {signer}, which never was the key {machine} signs its backups \
-         with. Anyone can wrap a key of their own to the project's backup key, so nothing in \
-         this one is used"
-    )]
-    Unsigned {
-        /// The fingerprint of the key that signed it.
-        signer: String,
-        /// The machine it is listed for.
-        machine: String,
-    },
+atomos_error::error! {
+    /// Why a deposit was not opened.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// Its signature is made by a key that never was the machine's.
+        #[error(
+            "this deposit is signed by {signer}, which never was the key {machine} signs its backups \
+             with. Anyone can wrap a key of their own to the project's backup key, so nothing in \
+             this one is used"
+        )]
+        Unsigned {
+            /// The fingerprint of the key that signed it.
+            signer: String,
+            /// The machine it is listed for.
+            machine: String,
+        },
 
-    /// Its signature is the machine's key's, and not over this deposit for
-    /// this machine and what it opens: one moved from another line, or
-    /// changed.
-    #[error(
-        "this deposit is not the one {machine} signed for its {opens}: it was moved from another \
-         machine's or another pool's line, or changed, so nothing in it is used"
-    )]
-    Forged {
-        /// The machine it is listed for.
-        machine: String,
-        /// What it is listed as opening.
-        opens: String,
-        /// What the signature's check said.
-        #[source]
-        why: administrator::Error,
-    },
+        /// Its signature is the machine's key's, and not over this deposit for
+        /// this machine and what it opens: one moved from another line, or
+        /// changed.
+        #[error(
+            "this deposit is not the one {machine} signed for its {opens}: it was moved from another \
+             machine's or another pool's line, or changed, so nothing in it is used"
+        )]
+        Forged {
+            /// The machine it is listed for.
+            machine: String,
+            /// What it is listed as opening.
+            opens: String,
+            /// What the signature's check said.
+            #[source]
+            why: administrator::Error,
+        },
 
-    /// It is wrapped to a backup key the project's vault does not hold.
-    #[error(
-        "this deposit is wrapped to the backup key {recipient}, and the project's vault holds no \
-         such key, neither now nor from before a rotation: it is another project's"
-    )]
-    Foreign {
-        /// The fingerprint of the key it is wrapped to.
-        recipient: String,
-    },
+        /// It is wrapped to a backup key the project's vault does not hold.
+        #[error(
+            "this deposit is wrapped to the backup key {recipient}, and the project's vault holds no \
+             such key, neither now nor from before a rotation: it is another project's"
+        )]
+        Foreign {
+            /// The fingerprint of the key it is wrapped to.
+            recipient: String,
+        },
 
-    /// It is, and did not open.
-    #[error(transparent)]
-    Vault(#[from] Error),
+        /// It is, and did not open.
+        #[error(transparent)]
+        Vault(#[from] Error),
+    }
 }
 
 /// The project's backup key pair, open: every private half it had, the

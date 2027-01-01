@@ -15,6 +15,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A record read and written as a JSON object, a line each.
 atomos-json = { workspace = true }
 # The observation's name, atomos's own (decision 0319), and its socket.
@@ -22,7 +23,6 @@ atomos-namespace = { workspace = true }
 # A record is a JSON object, as Varlink carries it and the harness keeps it
 # a line each (decision 0225).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

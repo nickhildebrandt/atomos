@@ -26,62 +26,64 @@ pub const LONGEST: usize = 255;
 /// structs and dictionary entries.
 pub const DEEPEST: usize = 32;
 
-/// Why a text is no signature.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is longer than a signature may be.
-    #[error("a signature of {length} bytes is longer than the 255 one may have")]
-    TooLong {
-        /// How long it is.
-        length: usize,
-    },
-    /// A code no type has.
-    #[error("the signature {signature:?} holds {code:?}, which is no type's code")]
-    UnknownCode {
-        /// The signature.
-        signature: String,
-        /// The code.
-        code: char,
-    },
-    /// It ends inside a type.
-    #[error("the signature {signature:?} ends inside a type")]
-    Unfinished {
-        /// The signature.
-        signature: String,
-    },
-    /// A struct with no field.
-    #[error("the signature {signature:?} holds a struct with no field")]
-    EmptyStruct {
-        /// The signature.
-        signature: String,
-    },
-    /// A dictionary entry out of its place or of the wrong shape.
-    #[error("the signature {signature:?} holds a dictionary entry {why}")]
-    Entry {
-        /// The signature.
-        signature: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// A `)` or `}` that closes nothing open, or the other one.
-    #[error("the signature {signature:?} closes what it did not open")]
-    Unbalanced {
-        /// The signature.
-        signature: String,
-    },
-    /// Too many containers inside one another.
-    #[error("the signature {signature:?} nests more than 32 arrays, or 32 structs")]
-    TooDeep {
-        /// The signature.
-        signature: String,
-    },
-    /// Where exactly one complete type goes -- a variant's -- none or
-    /// several.
-    #[error("the signature {signature:?} is not one complete type")]
-    NotSingle {
-        /// The signature.
-        signature: String,
-    },
+atomos_error::error! {
+    /// Why a text is no signature.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is longer than a signature may be.
+        #[error("a signature of {length} bytes is longer than the 255 one may have")]
+        TooLong {
+            /// How long it is.
+            length: usize,
+        },
+        /// A code no type has.
+        #[error("the signature {signature:?} holds {code:?}, which is no type's code")]
+        UnknownCode {
+            /// The signature.
+            signature: String,
+            /// The code.
+            code: char,
+        },
+        /// It ends inside a type.
+        #[error("the signature {signature:?} ends inside a type")]
+        Unfinished {
+            /// The signature.
+            signature: String,
+        },
+        /// A struct with no field.
+        #[error("the signature {signature:?} holds a struct with no field")]
+        EmptyStruct {
+            /// The signature.
+            signature: String,
+        },
+        /// A dictionary entry out of its place or of the wrong shape.
+        #[error("the signature {signature:?} holds a dictionary entry {why}")]
+        Entry {
+            /// The signature.
+            signature: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// A `)` or `}` that closes nothing open, or the other one.
+        #[error("the signature {signature:?} closes what it did not open")]
+        Unbalanced {
+            /// The signature.
+            signature: String,
+        },
+        /// Too many containers inside one another.
+        #[error("the signature {signature:?} nests more than 32 arrays, or 32 structs")]
+        TooDeep {
+            /// The signature.
+            signature: String,
+        },
+        /// Where exactly one complete type goes -- a variant's -- none or
+        /// several.
+        #[error("the signature {signature:?} is not one complete type")]
+        NotSingle {
+            /// The signature.
+            signature: String,
+        },
+    }
 }
 
 /// A D-Bus type.

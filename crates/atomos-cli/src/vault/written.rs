@@ -56,7 +56,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::compartment::Compartment;
@@ -618,32 +618,25 @@ impl Standing {
             Self::InStep => Ok(()),
             Self::Older {
                 copy, there: false, ..
-            } => anyhow::bail!(
-                "{} is not there, and {} keeps the vault this computer wrote last: {restore} \
+            } => return Err(Error::message(format!("{} is not there, and {} keeps the vault this computer wrote last: {restore} \
                  puts it back (`--dry-run` says what comes back), or, where it was taken away \
                  to start anew, {accept} keeps that there is none, {older}",
                 vault.display(),
-                copy.display()
-            ),
-            Self::Older { copy, .. } => anyhow::bail!(
-                "{} is a vault this computer wrote before the last one, which {} keeps: it was \
+                copy.display()))),
+            Self::Older { copy, .. } => return Err(Error::message(format!("{} is a vault this computer wrote before the last one, which {} keeps: it was \
                  put back, and {restore} puts the last one back in its place (`--dry-run` says \
                  what comes back), or, where it was put back on purpose, {accept} keeps it as it \
                  is, {older}",
                 vault.display(),
-                copy.display()
-            ),
-            Self::Lacking { copy, apart } if apart.only_here.is_empty() => anyhow::bail!(
-                "{} lacks {}, which the vault this computer wrote last holds ({}): it was put \
+                copy.display()))),
+            Self::Lacking { copy, apart } if apart.only_here.is_empty() => return Err(Error::message(format!("{} lacks {}, which the vault this computer wrote last holds ({}): it was put \
                  back to one before, or what it lacks was deleted on another computer, and \
                  {restore} puts it back into it (`--dry-run` says what comes back), or, where it \
                  was deleted on purpose, {accept} keeps it as it is, {older}",
                 vault.display(),
                 listed(&apart.only_there),
-                copy.display()
-            ),
-            Self::Lacking { copy, apart } => anyhow::bail!(
-                "{} lacks {}, which the vault this computer wrote last holds ({}), and holds {}, \
+                copy.display()))),
+            Self::Lacking { copy, apart } => return Err(Error::message(format!("{} lacks {}, which the vault this computer wrote last holds ({}), and holds {}, \
                  which that one lacks: the two were written apart, and nothing is merged until \
                  {restore} puts back what it lacks and keeps what it holds (`--dry-run` says \
                  both), or, where what it lacks was deleted on purpose, {accept} keeps it as it \
@@ -651,8 +644,7 @@ impl Standing {
                 vault.display(),
                 listed(&apart.only_there),
                 copy.display(),
-                listed(&apart.only_here)
-            ),
+                listed(&apart.only_here)))),
             Self::Readmitted { keys, copy } => {
                 let given = format!(
                     "{} is sealed to {}, which a write on this computer took out of it ({} \
@@ -674,16 +666,12 @@ impl Standing {
                     if keys.len() == 1 { "it" } else { "them" }
                 );
                 match copy {
-                    Some((copy, _)) => anyhow::bail!(
-                        "{given} and {restore} puts the vault this computer wrote last, which {} \
+                    Some((copy, _)) => return Err(Error::message(format!("{given} and {restore} puts the vault this computer wrote last, which {} \
                          keeps, back in its place (`--dry-run` says what comes back), or, \
                          {give_back}, {older}",
-                        copy.display()
-                    ),
-                    None => anyhow::bail!(
-                        "{given} and this computer keeps no vault it wrote to put back in its \
-                         place: {give_back}"
-                    ),
+                        copy.display()))),
+                    None => return Err(Error::message(format!("{given} and this computer keeps no vault it wrote to put back in its \
+                         place: {give_back}"))),
                 }
             }
         }
@@ -1053,10 +1041,7 @@ pub(super) fn put_back(
             .then(|| guard.opened_with(key))
             .transpose()
     };
-    anyhow::ensure!(
-        of_its_register(&project, &copy, &theirs, ours)?,
-        foreign("the seed of another register than this project's")
-    );
+    if !(of_its_register(&project, &copy, &theirs, ours)?) { return Err(Error::from(foreign("the seed of another register than this project's"))); }
     if let Standing::Lacking { apart, .. } = standing {
         let mut ours = guard.opened_with(key)?;
         for name in &apart.only_there {
@@ -1224,7 +1209,7 @@ mod tests {
 
     /// Who holds the keys taken out, where a write takes none out: asked of
     /// nobody.
-    fn nobody() -> Result<BTreeMap<String, String>, anyhow::Error> {
+    fn nobody() -> Result<BTreeMap<String, String>, atomos_error::Error> {
         panic!("who held a key is read only where a write takes a key out")
     }
 

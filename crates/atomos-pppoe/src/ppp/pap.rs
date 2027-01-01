@@ -52,23 +52,25 @@ impl std::fmt::Debug for Request<'_> {
     }
 }
 
-/// A PAP packet's data that cannot be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A field that runs past the data.
-    #[error("a PAP packet's field says {said} bytes, and {left} are left")]
-    Length {
-        /// The length it says.
-        said: usize,
-        /// What was left.
-        left: usize,
-    },
-    /// Data that is not one request.
-    #[error("a PAP request ends in {left} bytes that are no field")]
-    Trailing {
-        /// How many.
-        left: usize,
-    },
+atomos_error::error! {
+    /// A PAP packet's data that cannot be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A field that runs past the data.
+        #[error("a PAP packet's field says {said} bytes, and {left} are left")]
+        Length {
+            /// The length it says.
+            said: usize,
+            /// What was left.
+            left: usize,
+        },
+        /// Data that is not one request.
+        #[error("a PAP request ends in {left} bytes that are no field")]
+        Trailing {
+            /// How many.
+            left: usize,
+        },
+    }
 }
 
 /// One field: its length byte and as many bytes, and what follows.

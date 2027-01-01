@@ -118,19 +118,21 @@ fn open_at(
     ));
 }
 
-/// Why a URI handed to [`open_uri`] names no file it opens.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The URI is of another scheme than `file:`, or of none.
-    #[error("it is not a file: URI")]
-    OtherScheme,
-    /// The URI names its file other than as written: a dot segment or an
-    /// empty one to resolve, or a host.
-    #[error("it names its file other than as written")]
-    OtherSpelling,
-    /// The file is the home folder itself, or not beneath it.
-    #[error("it names no file beneath the home folder")]
-    OutsideHome,
+atomos_error::error! {
+    /// Why a URI handed to [`open_uri`] names no file it opens.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The URI is of another scheme than `file:`, or of none.
+        #[error("it is not a file: URI")]
+        OtherScheme,
+        /// The URI names its file other than as written: a dot segment or an
+        /// empty one to resolve, or a host.
+        #[error("it names its file other than as written")]
+        OtherSpelling,
+        /// The file is the home folder itself, or not beneath it.
+        #[error("it names no file beneath the home folder")]
+        OutsideHome,
+    }
 }
 
 /// The path of the file `uri` names: a `file:` URI of no host, with

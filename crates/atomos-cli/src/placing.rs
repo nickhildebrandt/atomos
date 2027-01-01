@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_config::schema::Config;
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
@@ -221,30 +221,24 @@ impl Named {
         let text = self.stem.to_string_lossy();
         // `-o .efi` is an ending and nothing before it.
         if text.is_empty() {
-            anyhow::bail!(
-                "the output is an ending and no name: `--output {}` names the files after the \
+            return Err(Error::message(format!("the output is an ending and no name: `--output {}` names the files after the \
                  configuration, in this directory",
-                config.name.value
-            );
+                config.name.value)));
         }
         let last = text.rsplit('/').next().unwrap_or_default();
         if matches!(last, "" | "." | "..") {
-            anyhow::bail!(
-                "{text} names a directory and not the files: `--output {}/{}` puts them in it, \
+            return Err(Error::message(format!("{text} names a directory and not the files: `--output {}/{}` puts them in it, \
                  named after the configuration",
                 text.trim_end_matches('/'),
-                config.name.value
-            );
+                config.name.value)));
         }
         // `.container-` is where the files of the build's container images
         // begin, `<stem>.container-<image>.cdx.json`: a stem holding it would
         // name its own bill as another build's image's.
         if last.contains(".container-") {
-            anyhow::bail!(
-                "{text} names the files of a container image of another build's: `--output {}` \
+            return Err(Error::message(format!("{text} names the files of a container image of another build's: `--output {}` \
                  names these",
-                text.replace(".container-", "-container-")
-            );
+                text.replace(".container-", "-container-"))));
         }
         // The directory the files go in is there before step 1, not found
         // missing after the build's last step (QA, 2026-12-13).
@@ -255,16 +249,12 @@ impl Named {
             .unwrap_or_else(|| Path::new("."));
         match std::fs::metadata(directory) {
             Ok(found) if found.is_dir() => {}
-            Ok(_) => anyhow::bail!(
-                "{} is not a directory, and the files of `--output {text}` go in it",
-                directory.display()
-            ),
-            Err(error) => anyhow::bail!(
-                "the directory {} the files of `--output {text}` go in is not there ({}): \
+            Ok(_) => return Err(Error::message(format!("{} is not a directory, and the files of `--output {text}` go in it",
+                directory.display()))),
+            Err(error) => return Err(Error::message(format!("the directory {} the files of `--output {text}` go in is not there ({}): \
                  make it first",
                 directory.display(),
-                atomos_error::said(&error)
-            ),
+                atomos_error::said(&error)))),
         }
         for target in [
             self.uki(),
@@ -276,11 +266,9 @@ impl Named {
             self.settings(),
         ] {
             if std::fs::symlink_metadata(&target).is_ok_and(|found| found.is_dir()) {
-                anyhow::bail!(
-                    "{} is a directory, and what goes there is a file: name the files with \
+                return Err(Error::message(format!("{} is a directory, and what goes there is a file: name the files with \
                      `--output`, inside the directory if that is where they belong",
-                    target.display()
-                );
+                    target.display())));
             }
         }
         Ok(())

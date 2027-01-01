@@ -178,56 +178,57 @@ impl Control {
     }
 }
 
-/// Why a copy failed: said whole, it is what its journal records.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A call on the disk failed while the copy was `doing` something.
-    #[error("{doing}")]
-    Disk {
-        /// What the copy was doing.
-        doing: String,
-        /// What the kernel said.
-        #[source]
-        source: io::Error,
-    },
-    /// The destination is no folder.
-    #[error("{} is no folder", .0.display())]
-    NoFolder(PathBuf),
-    /// The destination handed is another folder than the copy began in.
-    #[error("{} is another folder than the copy began in", .0.display())]
-    AnotherFolder(PathBuf),
-    /// A source changed since the copy began.
-    #[error("{} changed since the copy began", .0.display())]
-    Changed(PathBuf),
-    /// A source's name is taken where it goes, and the person chose not to
-    /// replace.
-    #[error("{} exists already", .0.display())]
-    Exists(PathBuf),
-    /// The destination is inside a source, which is copied into it.
-    #[error("{} is inside {}, which is copied into it", .destination.display(), .copied.display())]
-    Inside {
-        /// The destination.
-        destination: PathBuf,
-        /// The folder of a source that holds it.
-        copied: PathBuf,
-    },
-    /// A device, a pipe or a socket, which is not copied.
-    #[error("{} is a device, a pipe or a socket, which is not copied", .0.display())]
-    Unlike(PathBuf),
-    /// A name taken by another while the copy was written, which the
-    /// person chose not to replace.
-    #[error("{} was taken while the copy was written", .0.display())]
-    Taken(PathBuf),
-    /// A file's name holding an empty file, which this copy may have made
-    /// itself before it was cut off between the making and its record:
-    /// kept, as nothing proves it the copy's own, and named, for the
-    /// person to remove.
-    #[error(
-        "{} holds an empty file this copy may have made before it was cut off; it is kept, as \
-         nothing proves it the copy's own: remove it and copy again",
-        .0.display()
-    )]
-    Unproven(PathBuf),
+atomos_error::error! {
+    /// Why a copy failed: said whole, it is what its journal records.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A call on the disk failed while the copy was `doing` something.
+        #[error("{doing}")]
+        Disk {
+            /// What the copy was doing.
+            doing: String,
+            /// What the kernel said.
+            #[source]
+            source: io::Error,
+        },
+        /// The destination is no folder.
+        #[error("{} is no folder", .0.display())]
+        NoFolder(PathBuf),
+        /// The destination handed is another folder than the copy began in.
+        #[error("{} is another folder than the copy began in", .0.display())]
+        AnotherFolder(PathBuf),
+        /// A source changed since the copy began.
+        #[error("{} changed since the copy began", .0.display())]
+        Changed(PathBuf),
+        /// A source's name is taken where it goes, and the person chose not to
+        /// replace.
+        #[error("{} exists already", .0.display())]
+        Exists(PathBuf),
+        /// The destination is inside a source, which is copied into it.
+        #[error("{} is inside {}, which is copied into it", destination.display(), copied.display())]
+        Inside {
+            /// The destination.
+            destination: PathBuf,
+            /// The folder of a source that holds it.
+            copied: PathBuf,
+        },
+        /// A device, a pipe or a socket, which is not copied.
+        #[error("{} is a device, a pipe or a socket, which is not copied", .0.display())]
+        Unlike(PathBuf),
+        /// A name taken by another while the copy was written, which the
+        /// person chose not to replace.
+        #[error("{} was taken while the copy was written", .0.display())]
+        Taken(PathBuf),
+        /// A file's name holding an empty file, which this copy may have made
+        /// itself before it was cut off between the making and its record:
+        /// kept, as nothing proves it the copy's own, and named, for the
+        /// person to remove.
+        #[error(
+            "{} holds an empty file this copy may have made before it was cut off; it is kept, as \
+             nothing proves it the copy's own: remove it and copy again", .0.display()
+        )]
+        Unproven(PathBuf),
+    }
 }
 
 /// How a run of a piece of work ended.

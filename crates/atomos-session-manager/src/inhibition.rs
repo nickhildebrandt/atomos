@@ -147,30 +147,32 @@ pub struct Inhibition {
     pub toplevel: u32,
 }
 
-/// Why an inhibition was not held.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The flags name nothing, or a bit nobody defines.
-    #[error("the flags {0:#x} name nothing an inhibition holds off")]
-    Flags(u32),
-    /// The identifier is longer than a bus name may be.
-    #[error("the application identifier is longer than {0} bytes")]
-    Identifier(usize),
-    /// The reason is too long.
-    #[error("the reason is longer than {0} bytes")]
-    Reason(usize),
-    /// The connection holds as many as it may.
-    #[error("the connection already holds {0} inhibitions")]
-    Holder(usize),
-    /// The session holds as many as it may.
-    #[error("the session already holds {0} inhibitions")]
-    Session(usize),
-    /// No inhibition has the cookie.
-    #[error("no inhibition has the cookie {0}")]
-    Unknown(u32),
-    /// The inhibition is another connection's.
-    #[error("the inhibition {0} is another connection's")]
-    NotTheHolder(u32),
+atomos_error::error! {
+    /// Why an inhibition was not held.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The flags name nothing, or a bit nobody defines.
+        #[error("the flags {0:#x} name nothing an inhibition holds off")]
+        Flags(u32),
+        /// The identifier is longer than a bus name may be.
+        #[error("the application identifier is longer than {0} bytes")]
+        Identifier(usize),
+        /// The reason is too long.
+        #[error("the reason is longer than {0} bytes")]
+        Reason(usize),
+        /// The connection holds as many as it may.
+        #[error("the connection already holds {0} inhibitions")]
+        Holder(usize),
+        /// The session holds as many as it may.
+        #[error("the session already holds {0} inhibitions")]
+        Session(usize),
+        /// No inhibition has the cookie.
+        #[error("no inhibition has the cookie {0}")]
+        Unknown(u32),
+        /// The inhibition is another connection's.
+        #[error("the inhibition {0} is another connection's")]
+        NotTheHolder(u32),
+    }
 }
 
 /// The inhibitions held, by their cookies.

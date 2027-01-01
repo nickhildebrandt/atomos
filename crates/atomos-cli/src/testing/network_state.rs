@@ -117,7 +117,7 @@ fn failed_across(said: &str) -> Vec<String> {
 mod tests {
     use std::time::Duration;
 
-    use anyhow::{Error, bail};
+    use atomos_error::Error;
     use atomos_monotonic::{Clock, Moved};
 
     use super::super::qemu::Asked;
@@ -150,7 +150,7 @@ mod tests {
             _: Duration,
             _: &dyn Fn(&str) -> bool,
         ) -> Result<String, Error> {
-            bail!("{waiting_for}: nothing is waited for beside a failure")
+            return Err(Error::message(format!("{waiting_for}: nothing is waited for beside a failure")))
         }
 
         fn told(
@@ -162,7 +162,7 @@ mod tests {
             assert_eq!(patience, SAYING, "{line}");
             self.told.push(line.to_owned());
             if !self.answers {
-                bail!("no answer within 30 s");
+                return Err(Error::message("no answer within 30 s"));
             }
             assert!(answered("[ 40.1] TESTD network done"));
             assert!(!answered("TESTD network tracked 3 131072"));

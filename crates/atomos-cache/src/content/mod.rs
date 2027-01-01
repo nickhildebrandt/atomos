@@ -130,34 +130,36 @@ impl std::fmt::Display for Digest {
     }
 }
 
-/// Why a tree could not be kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkept {
-    /// A file of it could not be read again.
-    #[error("{path}")]
-    Unread {
-        /// Where it was found.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of it changed between being read into the tree and kept.
-    #[error("{path} changed since it was read into the tree: it holds {now}, not {read}")]
-    Changed {
-        /// Where it was found.
-        path: PathBuf,
-        /// What the tree names.
-        read: Digest,
-        /// What it holds now.
-        now: Digest,
-    },
-    /// The tree names a content no file was given for.
-    #[error("the content {0} is named by the tree, and no file of it was given")]
-    Unlocated(Digest),
-    /// The store could not keep it.
-    #[error("the store")]
-    Store(#[from] Error),
+atomos_error::error! {
+    /// Why a tree could not be kept.
+    #[derive(Debug)]
+    pub enum Unkept {
+        /// A file of it could not be read again.
+        #[error("{path}", path = path.display())]
+        Unread {
+            /// Where it was found.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file of it changed between being read into the tree and kept.
+        #[error("{path} changed since it was read into the tree: it holds {now}, not {read}", path = path.display())]
+        Changed {
+            /// Where it was found.
+            path: PathBuf,
+            /// What the tree names.
+            read: Digest,
+            /// What it holds now.
+            now: Digest,
+        },
+        /// The tree names a content no file was given for.
+        #[error("the content {0} is named by the tree, and no file of it was given")]
+        Unlocated(Digest),
+        /// The store could not keep it.
+        #[error("the store")]
+        Store(#[from] Error),
+    }
 }
 
 /// The three places of a cache this store is, opened.

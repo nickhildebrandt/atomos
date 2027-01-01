@@ -164,14 +164,16 @@ pub fn recorded(anchor: Option<Reading>) -> Option<u64> {
     }
 }
 
-/// A log behind its anchor's counter, which an append does not anchor
-/// over: [`kept`]'s refusal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the log is behind its anchor's counter -- put back, cut, or the TPM cleared -- and is \
-     anchored again only by a pass that begins it anew"
-)]
-pub struct Behind;
+atomos_error::error! {
+    /// A log behind its anchor's counter, which an append does not anchor
+    /// over: [`kept`]'s refusal.
+    #[error(
+        "the log is behind its anchor's counter -- put back, cut, or the TPM cleared -- and is \
+         anchored again only by a pass that begins it anew"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Behind;
+}
 
 /// What a pass that adds to a log whose last anchor is `anchored` records,
 /// the counter read before it as `anchor` -- none where the TPM did not

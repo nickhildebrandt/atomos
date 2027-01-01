@@ -15,69 +15,71 @@ use crate::paragraph::{self, Paragraph};
 use crate::source::{self, Source};
 use crate::{name, version};
 
-/// Why a paragraph is not a package of an index.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The text is not a control file's paragraphs.
-    #[error("not a control file's paragraphs")]
-    Paragraph(#[source] paragraph::Error),
-    /// A field every package of an index has, missing or not one line.
-    #[error("the package at line {line} has no {field} of one line")]
-    Missing {
-        /// The line its paragraph starts on.
-        line: usize,
-        /// The field.
-        field: &'static str,
-    },
-    /// A name that is not a package's.
-    #[error("the package at line {line}: {name:?} is not a package's name")]
-    Name {
-        /// The line its paragraph starts on.
-        line: usize,
-        /// The name.
-        name: String,
-    },
-    /// A version that does not read.
-    #[error("{name}: its version does not read")]
-    Version {
-        /// The package.
-        name: String,
-        /// Why it does not, boxed so that the error stays a few words wide
-        /// wherever it is carried.
-        #[source]
-        why: Box<version::Error>,
-    },
-    /// A SHA-256 that is not 64 hexadecimal digits.
-    #[error("{name}: its SHA256 is not 64 hexadecimal digits")]
-    Checksum {
-        /// The package.
-        name: String,
-    },
-    /// A size that is not a number.
-    #[error("{name}: its {field} is not a number")]
-    Number {
-        /// The package.
-        name: String,
-        /// The field.
-        field: &'static str,
-    },
-    /// A `Source` that is not a source package's name and version, or not
-    /// one line.
-    #[error("{name}: its Source does not read")]
-    Source {
-        /// The package.
-        name: String,
-        /// Why it does not, boxed so that the error stays a few words wide
-        /// wherever it is carried.
-        #[source]
-        why: Box<source::Error>,
-    },
-    /// An `Essential` that is neither `yes` nor `no`.
-    #[error("{name}: its Essential is neither yes nor no")]
-    Essential {
-        /// The package.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a paragraph is not a package of an index.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The text is not a control file's paragraphs.
+        #[error("not a control file's paragraphs")]
+        Paragraph(#[source] paragraph::Error),
+        /// A field every package of an index has, missing or not one line.
+        #[error("the package at line {line} has no {field} of one line")]
+        Missing {
+            /// The line its paragraph starts on.
+            line: usize,
+            /// The field.
+            field: &'static str,
+        },
+        /// A name that is not a package's.
+        #[error("the package at line {line}: {name:?} is not a package's name")]
+        Name {
+            /// The line its paragraph starts on.
+            line: usize,
+            /// The name.
+            name: String,
+        },
+        /// A version that does not read.
+        #[error("{name}: its version does not read")]
+        Version {
+            /// The package.
+            name: String,
+            /// Why it does not, boxed so that the error stays a few words wide
+            /// wherever it is carried.
+            #[source]
+            why: Box<version::Error>,
+        },
+        /// A SHA-256 that is not 64 hexadecimal digits.
+        #[error("{name}: its SHA256 is not 64 hexadecimal digits")]
+        Checksum {
+            /// The package.
+            name: String,
+        },
+        /// A size that is not a number.
+        #[error("{name}: its {field} is not a number")]
+        Number {
+            /// The package.
+            name: String,
+            /// The field.
+            field: &'static str,
+        },
+        /// A `Source` that is not a source package's name and version, or not
+        /// one line.
+        #[error("{name}: its Source does not read")]
+        Source {
+            /// The package.
+            name: String,
+            /// Why it does not, boxed so that the error stays a few words wide
+            /// wherever it is carried.
+            #[source]
+            why: Box<source::Error>,
+        },
+        /// An `Essential` that is neither `yes` nor `no`.
+        #[error("{name}: its Essential is neither yes nor no")]
+        Essential {
+            /// The package.
+            name: String,
+        },
+    }
 }
 
 /// A package an index names.

@@ -65,43 +65,45 @@ pub const WRITES: usize = 16;
 /// The versions bound: each global's first, its only one.
 const VERSION: u32 = 1;
 
-/// Why the holder could not start or stopped. Each ends the program, whose
-/// unit starts it again; what it held goes with it, so nothing is kept
-/// that it could not account for.
-///
-/// A copy passes through the holder, so no error of the Wayland library's
-/// is held as a cause: one may say what it was handed, and the chain said
-/// would carry it to the journal (CONTRIBUTING.md §6, secret causes). Each
-/// says in its own words what failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The registry's globals could not be read.
-    #[error("the compositor's globals could not be read")]
-    Globals,
-    /// A global of the history's role is not shown: the compositor grants
-    /// it to the history's own unit alone.
-    #[error(
-        "the compositor shows no {0}: it grants the clipboard history's role to its own unit alone"
-    )]
-    Ungranted(&'static str),
-    /// The connection failed or the compositor ended it.
-    #[error("the compositor's connection ended")]
-    Dispatch,
-    /// The connection could not be read or written.
-    #[error("the compositor's connection failed")]
-    Connection,
-    /// The descriptors could not be waited on.
-    #[error("the connection and the pipes could not be waited on")]
-    Poll(#[source] atomos_syscall_process::Errno),
-    /// No pipe could be made to read a copy through.
-    #[error("no pipe could be made to read a copy through")]
-    Pipe(#[source] std::io::Error),
-    /// The pipe of a copy could not be read, which `poll(2)` said could be.
-    #[error("the pipe of a copy could not be read")]
-    Copy(#[source] std::io::Error),
-    /// The compositor's seat went: the data-control device is finished.
-    #[error("the seat the history reads is gone")]
-    Finished,
+atomos_error::error! {
+    /// Why the holder could not start or stopped. Each ends the program, whose
+    /// unit starts it again; what it held goes with it, so nothing is kept
+    /// that it could not account for.
+    ///
+    /// A copy passes through the holder, so no error of the Wayland library's
+    /// is held as a cause: one may say what it was handed, and the chain said
+    /// would carry it to the journal (CONTRIBUTING.md §6, secret causes). Each
+    /// says in its own words what failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The registry's globals could not be read.
+        #[error("the compositor's globals could not be read")]
+        Globals,
+        /// A global of the history's role is not shown: the compositor grants
+        /// it to the history's own unit alone.
+        #[error(
+            "the compositor shows no {0}: it grants the clipboard history's role to its own unit alone"
+        )]
+        Ungranted(&'static str),
+        /// The connection failed or the compositor ended it.
+        #[error("the compositor's connection ended")]
+        Dispatch,
+        /// The connection could not be read or written.
+        #[error("the compositor's connection failed")]
+        Connection,
+        /// The descriptors could not be waited on.
+        #[error("the connection and the pipes could not be waited on")]
+        Poll(#[source] atomos_syscall_process::Errno),
+        /// No pipe could be made to read a copy through.
+        #[error("no pipe could be made to read a copy through")]
+        Pipe(#[source] std::io::Error),
+        /// The pipe of a copy could not be read, which `poll(2)` said could be.
+        #[error("the pipe of a copy could not be read")]
+        Copy(#[source] std::io::Error),
+        /// The compositor's seat went: the data-control device is finished.
+        #[error("the seat the history reads is gone")]
+        Finished,
+    }
 }
 
 /// A paste being written: of which source, where to, what, and how far.

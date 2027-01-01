@@ -249,23 +249,25 @@ const KEPT: &str = "hardware-kept";
 /// The key of the line of what the rest holds above 4 GiB.
 const ABOVE: &str = "hardware-above";
 
-/// Why a record was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is longer than any a configuration asks.
-    #[error("the record is longer than {LARGEST} bytes, which no configuration asks")]
-    Longer,
-    /// A line is not as it is written.
-    #[error("line {line} is not {expected}, each in its one way of being written")]
-    Line {
-        /// The line, from one.
-        line: usize,
-        /// What it should be.
-        expected: &'static str,
-    },
-    /// The recommended level asks less than the minimum somewhere.
-    #[error("the recommended level asks less than the minimum")]
-    BelowMinimum,
+atomos_error::error! {
+    /// Why a record was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is longer than any a configuration asks.
+        #[error("the record is longer than {LARGEST} bytes, which no configuration asks")]
+        Longer,
+        /// A line is not as it is written.
+        #[error("line {line} is not {expected}, each in its one way of being written")]
+        Line {
+            /// The line, from one.
+            line: usize,
+            /// What it should be.
+            expected: &'static str,
+        },
+        /// The recommended level asks less than the minimum somewhere.
+        #[error("the recommended level asks less than the minimum")]
+        BelowMinimum,
+    }
 }
 
 /// The record `text`, its lines each ended by a line feed (see the module).

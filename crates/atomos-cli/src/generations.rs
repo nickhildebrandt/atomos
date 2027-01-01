@@ -36,7 +36,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_brake::class::Class;
 use atomos_brake::ledger::Record;
 use atomos_config::workload::projection::VaultEntry;
@@ -320,12 +320,10 @@ fn advanced(
         .iter()
         .find(|entry| read.names().any(|name| name == entry.as_str()) && !read.is_generated(entry))
     {
-        anyhow::bail!(
-            "{} holds {theirs:?} as a value a person put in, and a workload declares it \
+        return Err(Error::message(format!("{} holds {theirs:?} as a value a person put in, and a workload declares it \
              `generated`: what the build makes, nobody chose -- take the entry away with `atomos \
              vault delete {theirs}` for the build to make it, or take it out of `generated`",
-            path.display()
-        );
+            path.display())));
     }
     let called = due(&read);
     if called.iter().all(|(_, called)| called.is_err()) {
@@ -486,27 +484,19 @@ pub(crate) fn rotated(
     let read = crate::reading::resolution(project)?;
     let entries = generated(read.project());
     let display = read.display();
-    anyhow::ensure!(
-        !entries.is_empty(),
-        "{display} declares no entry generated for a workload: a workload's `generated` names \
-         what the build makes and rotates"
-    );
+    if entries.is_empty() { return Err(Error::message(format!("{display} declares no entry generated for a workload: a workload's `generated` names \
+         what the build makes and rotates"))); }
     let entry = match of {
         Some(of) => {
-            anyhow::ensure!(
-                entries.iter().any(|entry| entry == of),
-                "{display} generates no entry {of:?} for a workload: it generates {}",
-                entries.join(", ")
-            );
+            if !entries.iter().any(|entry| entry == of) { return Err(Error::message(format!("{display} generates no entry {of:?} for a workload: it generates {}",
+                entries.join(", ")))); }
             of.to_owned()
         }
         None => match entries.as_slice() {
             [one] => one.clone(),
-            _ => anyhow::bail!(
-                "{display} generates {} entries for its workloads -- {} -- so --of names which",
+            _ => return Err(Error::message(format!("{display} generates {} entries for its workloads -- {} -- so --of names which",
                 entries.len(),
-                entries.join(", ")
-            ),
+                entries.join(", ")))),
         },
     };
     let written =
@@ -515,7 +505,7 @@ pub(crate) fn rotated(
         .with_context(|| format!("reading {}", path.display()))?;
     let delivered = running(read.file(), &holders(read.project()))?.of(&entry);
     if let Some(Err(refusal)) = called_for(sealed.generations(&entry), (now(), &delivered, true)) {
-        anyhow::bail!("the entry {entry:?}: {refusal}");
+        return Err(Error::message(format!("the entry {entry:?}: {refusal}")));
     }
     let route = output.route(format!("Rotate {entry}"));
     let steps = advanced(

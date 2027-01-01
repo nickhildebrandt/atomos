@@ -28,6 +28,7 @@ atomos-append = { workspace = true }
 # Every file of the model is CBOR, read and written by the one codec
 # (decision 0322).
 atomos-cbor = { workspace = true }
+atomos-error = { workspace = true }
 # What a person types matched as every list and search of the desktop
 # matches it (decision 0205).
 atomos-matching = { workspace = true }
@@ -39,11 +40,8 @@ atomos-syscall-process = { workspace = true }
 # A Netscape bookmark file's text and values escaped, and their references
 # read, by XML's one escaper and reader of a reference (D-20261226-2249).
 atomos-xml = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# What a test's failure says of an error: all of it.
-atomos-error = { workspace = true }
 # The full disk's tmpfs, mounted in the test's own mount namespace.
 atomos-syscall = { workspace = true }
 # The tests the `harness = false` target lists and runs, with libtest's

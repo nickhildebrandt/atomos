@@ -85,40 +85,42 @@ pub fn open(path: &Path) -> Result<Box<dyn Channel>, std::io::Error> {
     }
 }
 
-/// Why the TPM was not asked, or what it answered does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The device could not be written or read.
-    #[error("the TPM could not be asked")]
-    Reached(#[source] std::io::Error),
-    /// The TPM answered with an error code.
-    #[error("the TPM refused {command} with code {code:#x}")]
-    Refused {
-        /// The command.
-        command: &'static str,
-        /// `TPM_RC`.
-        code: u32,
-    },
-    /// The TPM answered with a warning (TPM 2.0 Part 2, 6.6.3): it could
-    /// not do it now -- no room for an object or a session, a command it
-    /// yielded, a rate it keeps -- which says nothing of what it would
-    /// answer once it can.
-    #[error("the TPM could not do {command} now, its warning {code:#x}: ask again")]
-    Warned {
-        /// The command.
-        command: &'static str,
-        /// `TPM_RC`.
-        code: u32,
-    },
-    /// What was read is not what the format says.
-    #[error("the TPM's answer ends before its {0}")]
-    Short(&'static str),
-    /// The public area within is no `TPMT_PUBLIC`.
-    #[error("the TPM's public area does not read")]
-    Structure(#[from] atomos_attestation::Malformed),
-    /// A key of a kind no endorsement key is.
-    #[error("the key is of algorithm {0:#06x}, neither RSA nor ECC")]
-    Algorithm(u16),
+atomos_error::error! {
+    /// Why the TPM was not asked, or what it answered does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The device could not be written or read.
+        #[error("the TPM could not be asked")]
+        Reached(#[source] std::io::Error),
+        /// The TPM answered with an error code.
+        #[error("the TPM refused {command} with code {code:#x}")]
+        Refused {
+            /// The command.
+            command: &'static str,
+            /// `TPM_RC`.
+            code: u32,
+        },
+        /// The TPM answered with a warning (TPM 2.0 Part 2, 6.6.3): it could
+        /// not do it now -- no room for an object or a session, a command it
+        /// yielded, a rate it keeps -- which says nothing of what it would
+        /// answer once it can.
+        #[error("the TPM could not do {command} now, its warning {code:#x}: ask again")]
+        Warned {
+            /// The command.
+            command: &'static str,
+            /// `TPM_RC`.
+            code: u32,
+        },
+        /// What was read is not what the format says.
+        #[error("the TPM's answer ends before its {0}")]
+        Short(&'static str),
+        /// The public area within is no `TPMT_PUBLIC`.
+        #[error("the TPM's public area does not read")]
+        Structure(#[from] atomos_attestation::Malformed),
+        /// A key of a kind no endorsement key is.
+        #[error("the key is of algorithm {0:#06x}, neither RSA nor ECC")]
+        Algorithm(u16),
+    }
 }
 
 /// A response code of format 1 (TPM 2.0 Part 2, 6.6.3): an error about a

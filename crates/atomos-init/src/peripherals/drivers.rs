@@ -111,41 +111,45 @@ pub struct Families {
     families: BTreeMap<Name, Family>,
 }
 
-/// Why the kernel's tables in a directory are not read ([`Families::read`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A table the kernel has could not be read; only a table it does not
-    /// have (`ENOENT`) is read as empty.
-    #[error("the kernel's table {path} could not be read")]
-    Unread {
-        /// The table's file.
-        path: PathBuf,
-        /// What reading it failed with.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A table is of no form its reader knows.
-    #[error(transparent)]
-    Unformed(#[from] Unformed),
+atomos_error::error! {
+    /// Why the kernel's tables in a directory are not read ([`Families::read`]).
+    #[derive(Debug)]
+    pub enum Error {
+        /// A table the kernel has could not be read; only a table it does not
+        /// have (`ENOENT`) is read as empty.
+        #[error("the kernel's table {path} could not be read", path = path.display())]
+        Unread {
+            /// The table's file.
+            path: PathBuf,
+            /// What reading it failed with.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A table is of no form its reader knows.
+        #[error(transparent)]
+        Unformed(#[from] Unformed),
+    }
 }
 
-/// Why the kernel's tables are not read: one of them is of no form its
-/// reader knows.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unformed {
-    /// `modules.alias`.
-    #[error(transparent)]
-    Aliases(#[from] aliases::Error),
-    /// `modules.builtin.alias`, of `modules.alias`'s form, whose reader's
-    /// words name that file.
-    #[error("modules.builtin.alias is not of modules.alias's form")]
-    BuiltinAliases(#[source] aliases::Error),
-    /// `modules.dep`.
-    #[error(transparent)]
-    Dependencies(#[from] dependencies::Error),
-    /// `modules.builtin`.
-    #[error(transparent)]
-    Builtin(#[from] builtin::Error),
+atomos_error::error! {
+    /// Why the kernel's tables are not read: one of them is of no form its
+    /// reader knows.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unformed {
+        /// `modules.alias`.
+        #[error(transparent)]
+        Aliases(#[from] aliases::Error),
+        /// `modules.builtin.alias`, of `modules.alias`'s form, whose reader's
+        /// words name that file.
+        #[error("modules.builtin.alias is not of modules.alias's form")]
+        BuiltinAliases(#[source] aliases::Error),
+        /// `modules.dep`.
+        #[error(transparent)]
+        Dependencies(#[from] dependencies::Error),
+        /// `modules.builtin`.
+        #[error(transparent)]
+        Builtin(#[from] builtin::Error),
+    }
 }
 
 impl Families {

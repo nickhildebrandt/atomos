@@ -772,46 +772,48 @@ impl NistCurve {
     }
 }
 
-/// Why a signature cannot be judged by a certificate's key.
-#[derive(Debug, thiserror::Error)]
-pub enum Unverifiable {
-    /// An RSA key beneath the policy's floor.
-    #[error(
-        "its RSA key has {bits} bits, fewer than the {} a signature is verified with",
-        FOREIGN_SIGNATURES.rsa_floor
-    )]
-    Weak {
-        /// The key's bits.
-        bits: u32,
-    },
-    /// A scheme the purpose's list does not hold: for a token
-    /// ([`crate::policy::Purpose::SignedTokens`]) RSA, RSASSA-PSS, P-521
-    /// and a curve over another digest than its scheme's; for a purpose
-    /// that verifies no signature of another's, any.
-    #[error("the policy verifies no signature of this scheme for its purpose {0:?}")]
-    Scheme(crate::policy::Purpose),
-    /// An elliptic curve none of the policy's.
-    #[error("its key is on a curve other than NIST's P-256, P-384 and P-521")]
-    Curve,
-    /// A key of another kind than the algorithm's.
-    #[error("its key is no {0} key")]
-    Kind(&'static str),
-    /// An RSA key restricted to RSASSA-PSS (RFC 4055, `id-RSASSA-PSS`)
-    /// under PKCS #1 v1.5, which it never signs in.
-    #[error("its key is an RSA key restricted to RSASSA-PSS, and the signature names PKCS #1 v1.5")]
-    Restricted,
-    /// An ECDSA signature other than two integers as long as the curve's
-    /// order.
-    #[error("an ECDSA signature of {found} bytes, and the curve's two integers are {wanted} bytes")]
-    Halves {
-        /// The signature's bytes.
-        found: usize,
-        /// The bytes of the curve's two integers.
-        wanted: usize,
-    },
-    /// What OpenSSL refused.
-    #[error("OpenSSL refused")]
-    Refused(#[from] Refused),
+atomos_error::error! {
+    /// Why a signature cannot be judged by a certificate's key.
+    #[derive(Debug)]
+    pub enum Unverifiable {
+        /// An RSA key beneath the policy's floor.
+        #[error(
+            "its RSA key has {bits} bits, fewer than the {} a signature is verified with",
+            FOREIGN_SIGNATURES.rsa_floor
+        )]
+        Weak {
+            /// The key's bits.
+            bits: u32,
+        },
+        /// A scheme the purpose's list does not hold: for a token
+        /// ([`crate::policy::Purpose::SignedTokens`]) RSA, RSASSA-PSS, P-521
+        /// and a curve over another digest than its scheme's; for a purpose
+        /// that verifies no signature of another's, any.
+        #[error("the policy verifies no signature of this scheme for its purpose {0:?}")]
+        Scheme(crate::policy::Purpose),
+        /// An elliptic curve none of the policy's.
+        #[error("its key is on a curve other than NIST's P-256, P-384 and P-521")]
+        Curve,
+        /// A key of another kind than the algorithm's.
+        #[error("its key is no {0} key")]
+        Kind(&'static str),
+        /// An RSA key restricted to RSASSA-PSS (RFC 4055, `id-RSASSA-PSS`)
+        /// under PKCS #1 v1.5, which it never signs in.
+        #[error("its key is an RSA key restricted to RSASSA-PSS, and the signature names PKCS #1 v1.5")]
+        Restricted,
+        /// An ECDSA signature other than two integers as long as the curve's
+        /// order.
+        #[error("an ECDSA signature of {found} bytes, and the curve's two integers are {wanted} bytes")]
+        Halves {
+            /// The signature's bytes.
+            found: usize,
+            /// The bytes of the curve's two integers.
+            wanted: usize,
+        },
+        /// What OpenSSL refused.
+        #[error("OpenSSL refused")]
+        Refused(#[from] Refused),
+    }
 }
 
 /// A moment, in seconds since 1970, as certificates write it for a person
@@ -1154,10 +1156,12 @@ fn constraints(domain: &str) -> Vec<u8> {
     sequence(&[&permitted, &excluded])
 }
 
-/// Why a chain does not verify, in OpenSSL's words.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct Unverified(String);
+atomos_error::error! {
+    /// Why a chain does not verify, in OpenSSL's words.
+    #[error("{0}")]
+    #[derive(Debug)]
+    pub struct Unverified(String);
+}
 
 impl From<atomos_openssl::error::ErrorStack> for Unverified {
     fn from(stack: atomos_openssl::error::ErrorStack) -> Self {

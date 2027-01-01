@@ -167,18 +167,20 @@ struct Open {
     ended: Instant,
 }
 
-/// Why a connection is closed as it is accepted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-enum Crowded {
-    /// [`MOST_CONNECTIONS`] are answered already.
-    #[error("{MOST_CONNECTIONS} connections are answered already")]
-    Service,
-    /// The user's apps hold [`MOST_PER_USER`] already.
-    #[error("the user {0}'s apps hold {MOST_PER_USER} connections already")]
-    User(u32),
-    /// The kernel could not say who connected.
-    #[error("the kernel could not say who connected")]
-    Unknown,
+atomos_error::error! {
+    /// Why a connection is closed as it is accepted.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Crowded {
+        /// [`MOST_CONNECTIONS`] are answered already.
+        #[error("{MOST_CONNECTIONS} connections are answered already")]
+        Service,
+        /// The user's apps hold [`MOST_PER_USER`] already.
+        #[error("the user {0}'s apps hold {MOST_PER_USER} connections already")]
+        User(u32),
+        /// The kernel could not say who connected.
+        #[error("the kernel could not say who connected")]
+        Unknown,
+    }
 }
 
 /// A connection of `user`, as the kernel named it, admitted to `open`, or
@@ -416,15 +418,17 @@ impl Answering for Conversation {
     }
 }
 
-/// Why a connection ended otherwise than by the app's closing it.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// The connection failed: the app sent what is no Varlink.
-    #[error("the connection failed")]
-    Connection(#[from] atomos_varlink::connection::Error),
-    /// A reply could not be sent.
-    #[error("a reply could not be sent")]
-    Sending(#[from] std::io::Error),
+atomos_error::error! {
+    /// Why a connection ended otherwise than by the app's closing it.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// The connection failed: the app sent what is no Varlink.
+        #[error("the connection failed")]
+        Connection(#[from] atomos_varlink::connection::Error),
+        /// A reply could not be sent.
+        #[error("a reply could not be sent")]
+        Sending(#[from] std::io::Error),
+    }
 }
 
 /// The calls of the app at `stream`, each answered in turn for `user` --

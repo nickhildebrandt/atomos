@@ -280,62 +280,64 @@ impl Join {
     }
 }
 
-/// Why a drawing was refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No XML the reader takes.
-    #[error("the drawing is no XML the reader takes")]
-    Xml(#[from] atomos_xml::Error),
-    /// No `<svg>` root.
-    #[error("the drawing's root is no SVG `<svg>`")]
-    Root,
-    /// An element outside the subset.
-    #[error("the drawing holds `<{0}>`, which is no element of atomos's subset of SVG")]
-    Element(String),
-    /// An attribute outside the subset.
-    #[error(
-        "the drawing's `<{element}>` has `{attribute}`, which is no attribute of atomos's subset of it"
-    )]
-    Attribute {
-        /// The element.
-        element: String,
-        /// The attribute.
-        attribute: String,
-    },
-    /// An attribute the subset requires, missing.
-    #[error("the drawing's `<{element}>` lacks its `{attribute}`")]
-    Missing {
-        /// The element.
-        element: &'static str,
-        /// The attribute.
-        attribute: &'static str,
-    },
-    /// A value out of what it may be.
-    #[error("the drawing's `<{element}>` says {attribute}={value:?}, which {why}")]
-    Value {
-        /// The element.
-        element: &'static str,
-        /// The attribute.
-        attribute: &'static str,
-        /// What it says, cut to a hundred characters.
-        value: String,
-        /// What it may be.
-        why: &'static str,
-    },
-    /// Text where the subset has none.
-    #[error("the drawing's `<{0}>` holds text, which only a line of text may")]
-    Text(&'static str),
-    /// More figures, path segments and lines than the budget.
-    #[error(
-        "the drawing brings the figures, path segments and lines of text read past the {limit} they may be"
-    )]
-    Figures {
-        /// The bound.
-        limit: usize,
-    },
-    /// A line of text that holds a tab or a line break.
-    #[error("the drawing's `<tspan>` holds a tab or a line break, which a line of text does not")]
-    Line,
+atomos_error::error! {
+    /// Why a drawing was refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No XML the reader takes.
+        #[error("the drawing is no XML the reader takes")]
+        Xml(#[from] atomos_xml::Error),
+        /// No `<svg>` root.
+        #[error("the drawing's root is no SVG `<svg>`")]
+        Root,
+        /// An element outside the subset.
+        #[error("the drawing holds `<{0}>`, which is no element of atomos's subset of SVG")]
+        Element(String),
+        /// An attribute outside the subset.
+        #[error(
+            "the drawing's `<{element}>` has `{attribute}`, which is no attribute of atomos's subset of it"
+        )]
+        Attribute {
+            /// The element.
+            element: String,
+            /// The attribute.
+            attribute: String,
+        },
+        /// An attribute the subset requires, missing.
+        #[error("the drawing's `<{element}>` lacks its `{attribute}`")]
+        Missing {
+            /// The element.
+            element: &'static str,
+            /// The attribute.
+            attribute: &'static str,
+        },
+        /// A value out of what it may be.
+        #[error("the drawing's `<{element}>` says {attribute}={value:?}, which {why}")]
+        Value {
+            /// The element.
+            element: &'static str,
+            /// The attribute.
+            attribute: &'static str,
+            /// What it says, cut to a hundred characters.
+            value: String,
+            /// What it may be.
+            why: &'static str,
+        },
+        /// Text where the subset has none.
+        #[error("the drawing's `<{0}>` holds text, which only a line of text may")]
+        Text(&'static str),
+        /// More figures, path segments and lines than the budget.
+        #[error(
+            "the drawing brings the figures, path segments and lines of text read past the {limit} they may be"
+        )]
+        Figures {
+            /// The bound.
+            limit: usize,
+        },
+        /// A line of text that holds a tab or a line break.
+        #[error("the drawing's `<tspan>` holds a tab or a line break, which a line of text does not")]
+        Line,
+    }
 }
 
 /// The refusal of `value` of `attribute` on `element`, which `why`.

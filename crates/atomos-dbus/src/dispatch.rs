@@ -203,29 +203,31 @@ impl std::fmt::Debug for Dispatcher {
     }
 }
 
-/// Why a dispatcher could not be made, or a request of it not sent.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The connection could not be made a source of the loop.
-    #[error("the connection could not be made a source of the loop")]
-    Source(#[from] waiting::Error),
-    /// The loop refused the source.
-    #[error("the loop refused the connection's source")]
-    Loop(#[from] atomos_event_loop::Error),
-    /// The connection refused what was to be sent: a message that breaks
-    /// the protocol, descriptors it does not pass, or a connection that
-    /// ended.
-    #[error("the connection refused what was to be sent")]
-    Connection(#[from] Error),
-    /// A path served already.
-    #[error("an object is served at its path already")]
-    Served,
-    /// A path to serve at that breaks an object path's grammar.
-    #[error("the path to serve at is no object path")]
-    Path(#[source] crate::names::Error),
-    /// The connection ended before: nothing is sent on it any more.
-    #[error("the connection ended")]
-    Ended,
+atomos_error::error! {
+    /// Why a dispatcher could not be made, or a request of it not sent.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The connection could not be made a source of the loop.
+        #[error("the connection could not be made a source of the loop")]
+        Source(#[from] waiting::Error),
+        /// The loop refused the source.
+        #[error("the loop refused the connection's source")]
+        Loop(#[from] atomos_event_loop::Error),
+        /// The connection refused what was to be sent: a message that breaks
+        /// the protocol, descriptors it does not pass, or a connection that
+        /// ended.
+        #[error("the connection refused what was to be sent")]
+        Connection(#[from] Error),
+        /// A path served already.
+        #[error("an object is served at its path already")]
+        Served,
+        /// A path to serve at that breaks an object path's grammar.
+        #[error("the path to serve at is no object path")]
+        Path(#[source] crate::names::Error),
+        /// The connection ended before: nothing is sent on it any more.
+        #[error("the connection ended")]
+        Ended,
+    }
 }
 
 impl Dispatcher {

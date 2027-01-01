@@ -75,40 +75,42 @@ const DOES_NOT_EXIST: ReverseDomainName =
 /// been let go.
 const LOST: &str = "BlueZ's answer may have been let go while the bus flooded the connection";
 
-/// Why an ask failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus failed, or BlueZ or the bus refused the ask.
-    #[error("the system bus failed")]
-    Bus(#[from] atomos_dbus::connection::Error),
-    /// A message that could not be made or read.
-    #[error("a message to or from BlueZ could not be made or read")]
-    Message(#[from] atomos_dbus::message::Error),
-    /// A name that could not be made.
-    #[error("a name on the bus could not be made")]
-    Name(#[from] atomos_dbus::names::Error),
-    /// A value that could not be made.
-    #[error("a value for BlueZ could not be made")]
-    Value(#[from] atomos_dbus::value::Error),
-    /// A match rule that could not be made.
-    #[error("a match rule could not be made")]
-    Rule(#[from] atomos_dbus::matching::Error),
-    /// What BlueZ said is not of the shape its API gives it.
-    #[error("what BlueZ said could not be read")]
-    Model(#[from] crate::model::Error),
-    /// The agent could not answer.
-    #[error("the pairing agent could not answer")]
-    Agent(#[from] agent::Error),
-    /// A device or adapter BlueZ does not hold.
-    #[error("BlueZ holds no {0}")]
-    Unknown(String),
-    /// A pairing while another runs: one at a time, as a person pairs.
-    #[error("a pairing runs already")]
-    Pairing,
-    /// A time an adapter cannot be discoverable for: none, or longer
-    /// than [`LONGEST_VISIBLE`].
-    #[error("an adapter is discoverable for a second up to {LONGEST_VISIBLE:?}, not {0:?}")]
-    Visible(Duration),
+atomos_error::error! {
+    /// Why an ask failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus failed, or BlueZ or the bus refused the ask.
+        #[error("the system bus failed")]
+        Bus(#[from] atomos_dbus::connection::Error),
+        /// A message that could not be made or read.
+        #[error("a message to or from BlueZ could not be made or read")]
+        Message(#[from] atomos_dbus::message::Error),
+        /// A name that could not be made.
+        #[error("a name on the bus could not be made")]
+        Name(#[from] atomos_dbus::names::Error),
+        /// A value that could not be made.
+        #[error("a value for BlueZ could not be made")]
+        Value(#[from] atomos_dbus::value::Error),
+        /// A match rule that could not be made.
+        #[error("a match rule could not be made")]
+        Rule(#[from] atomos_dbus::matching::Error),
+        /// What BlueZ said is not of the shape its API gives it.
+        #[error("what BlueZ said could not be read")]
+        Model(#[from] crate::model::Error),
+        /// The agent could not answer.
+        #[error("the pairing agent could not answer")]
+        Agent(#[from] agent::Error),
+        /// A device or adapter BlueZ does not hold.
+        #[error("BlueZ holds no {0}")]
+        Unknown(String),
+        /// A pairing while another runs: one at a time, as a person pairs.
+        #[error("a pairing runs already")]
+        Pairing,
+        /// A time an adapter cannot be discoverable for: none, or longer
+        /// than [`LONGEST_VISIBLE`].
+        #[error("an adapter is discoverable for a second up to {LONGEST_VISIBLE:?}, not {0:?}")]
+        Visible(Duration),
+    }
 }
 
 /// What BlueZ answered, or why a pairing or connection did not happen,

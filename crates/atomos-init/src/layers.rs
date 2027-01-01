@@ -54,15 +54,17 @@ use atomos_init_interface::layers::{
 };
 use atomos_layer_memory::{Memory, Own, of};
 
-/// Why the memory of the layers could not be worked out.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unworked {
-    /// `/proc/meminfo` says no `MemTotal` in kB.
-    #[error("/proc/meminfo says no MemTotal in kB")]
-    Memory,
-    /// The memory is more than the arithmetic holds.
-    #[error("{0} kB of memory is more than a byte count holds")]
-    Overflow(u64),
+atomos_error::error! {
+    /// Why the memory of the layers could not be worked out.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unworked {
+        /// `/proc/meminfo` says no `MemTotal` in kB.
+        #[error("/proc/meminfo says no MemTotal in kB")]
+        Memory,
+        /// The memory is more than the arithmetic holds.
+        #[error("{0} kB of memory is more than a byte count holds")]
+        Overflow(u64),
+    }
 }
 
 /// The memory of the layers on a machine whose `/proc/meminfo` says
@@ -85,49 +87,51 @@ pub fn memory(meminfo: &str, kept: u8, own: &Own) -> Result<Memory, Unworked> {
     Ok(of(total, kept, own.within(total)))
 }
 
-/// Why the layers' memory could not be laid over the slices, each naming
-/// what it is about.
-#[derive(Debug, thiserror::Error)]
-pub enum Unlaid {
-    /// The kernel's account of the memory could not be read.
-    #[error("/proc/meminfo")]
-    Meminfo(#[source] std::io::Error),
-    /// It said no memory this works out.
-    #[error("the machine's memory")]
-    Unworked(#[source] Unworked),
-    /// What the image's other slices keep could not be read.
-    #[error("what the slices beside the base and the workload keep")]
-    Kept(#[source] Unkept),
-    /// What the machine holds of its own could not be read.
-    #[error(transparent)]
-    Own(Disowned),
-    /// A drop-in's text the image carries could not be read.
-    #[error("{path}")]
-    Unread {
-        /// Where.
-        path: String,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A drop-in's text says a directive no number is for.
-    #[error("{path}")]
-    Unfilled {
-        /// Where.
-        path: String,
-        /// Which.
-        #[source]
-        source: Unfilled,
-    },
-    /// A drop-in could not be written where systemd reads it.
-    #[error("{path}")]
-    Unwritten {
-        /// Where.
-        path: String,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the layers' memory could not be laid over the slices, each naming
+    /// what it is about.
+    #[derive(Debug)]
+    pub enum Unlaid {
+        /// The kernel's account of the memory could not be read.
+        #[error("/proc/meminfo")]
+        Meminfo(#[source] std::io::Error),
+        /// It said no memory this works out.
+        #[error("the machine's memory")]
+        Unworked(#[source] Unworked),
+        /// What the image's other slices keep could not be read.
+        #[error("what the slices beside the base and the workload keep")]
+        Kept(#[source] Unkept),
+        /// What the machine holds of its own could not be read.
+        #[error(transparent)]
+        Own(Disowned),
+        /// A drop-in's text the image carries could not be read.
+        #[error("{path}")]
+        Unread {
+            /// Where.
+            path: String,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A drop-in's text says a directive no number is for.
+        #[error("{path}")]
+        Unfilled {
+            /// Where.
+            path: String,
+            /// Which.
+            #[source]
+            source: Unfilled,
+        },
+        /// A drop-in could not be written where systemd reads it.
+        #[error("{path}")]
+        Unwritten {
+            /// Where.
+            path: String,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// Lay this machine's memory over the two slices of the image under `root`,

@@ -35,15 +35,17 @@ const LARGEST: u64 = 999;
 /// A day, in seconds.
 const DAY: u64 = 24 * 3600;
 
-/// An `Expires` line that does not read: its words, cut to 80 characters.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the list's `Expires` line, {line:?}, is no count of hours or days from 1 to 999 -- \
-     `Expires: 4 days`, `Expires: 8 hours`"
-)]
-pub struct Error {
-    /// The line, cut to 80 characters.
-    pub line: String,
+atomos_error::error! {
+    /// An `Expires` line that does not read: its words, cut to 80 characters.
+    #[error(
+        "the list's `Expires` line, {line:?}, is no count of hours or days from 1 to 999 -- \
+         `Expires: 4 days`, `Expires: 8 hours`"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, cut to 80 characters.
+        pub line: String,
+    }
 }
 
 /// How many seconds `text`, a list, says it stays current: none where its

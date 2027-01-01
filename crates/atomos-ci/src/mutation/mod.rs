@@ -384,102 +384,104 @@ pub fn available(said: &str) -> Option<u64> {
     said.lines().last()?.trim().parse().ok()
 }
 
-/// Why a run could not be set up.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A program it asks could not be run.
-    #[error("{program} could not be run")]
-    Run {
-        /// The program, as a person types it.
-        program: String,
-        /// Why.
-        #[source]
-        source: crate::process::Error,
-    },
-    /// `df` said no room that could be read.
-    #[error("df could not say the room under {}: {said}", path.display())]
-    Unsaid {
-        /// Where it was asked of.
-        path: PathBuf,
-        /// What it said.
-        said: String,
-    },
-    /// Not one copy fits on the disk.
-    #[error(
-        "the disk under {} holds {free} GiB free, and a copy of the checkout needs up to \
-         {DISK_PER_COPY} GiB: no copy fits, so no mutant is tested",
-        path.display()
-    )]
-    NoRoom {
-        /// Where.
-        path: PathBuf,
-        /// The room, in whole gibibytes.
-        free: u64,
-    },
-    /// The core's list could not be read.
-    #[error("{CORE} could not be read")]
-    Unlisted(#[source] std::io::Error),
-    /// The core's list is out of its form.
-    #[error("{CORE} is out of its form")]
-    Unformed(#[source] atomos_tsv::Refused),
-    /// The core's list names no file.
-    #[error("{CORE} names no file: a core of nothing (\u{a7}7)")]
-    NoCore,
-    /// The core's list names a path that is no file of the checkout.
-    #[error(
-        "{CORE} names {0}, which is no file of the checkout: a row of the core with nothing in it"
-    )]
-    Absent(String),
-    /// The run's own directory could not be made.
-    #[error("no directory of the run's own could be made under /var/tmp")]
-    NoWork(#[source] std::io::Error),
-    /// A copy of the checkout could not be made, or its directory made
-    /// anew.
-    #[error("no copy of the checkout could be made at {}", path.display())]
-    Uncopied {
-        /// Where.
-        path: PathBuf,
-        /// What the file system answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Git failed to make a copy of the checkout, or to turn one to a
-    /// unit's commit.
-    #[error("git failed in {}: {said}", path.display())]
-    CopyFailed {
-        /// The copy.
-        path: PathBuf,
-        /// What it said.
-        said: String,
-    },
-    /// Git could not say the units of the change, a unit's change or its
-    /// key, or the tree a run judges.
-    #[error("git could not say what the run judges")]
-    Units(#[from] units::Error),
-    /// Cargo could not say a unit's workspace.
-    #[error("the workspace of a unit could not be read")]
-    Graph(#[from] crate::deps::metadata::Error),
-    /// cargo-mutants could not list the mutants.
-    #[error("cargo-mutants could not list the mutants: {said}")]
-    Uncounted {
-        /// What it said.
-        said: String,
-    },
-    /// The gate's results could not be made anew.
-    #[error("{RESULTS} could not be made anew")]
-    NoResults(#[source] std::io::Error),
-    /// The change could not be written for cargo-mutants.
-    #[error("the change could not be written")]
-    Unwritten(#[source] std::io::Error),
-    /// The gate's record of verdicts could not be read or written.
-    #[error("the gate's record of verdicts, {path}, could not be read or written")]
-    Unrecorded {
-        /// The record.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a run could not be set up.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A program it asks could not be run.
+        #[error("{program} could not be run")]
+        Run {
+            /// The program, as a person types it.
+            program: String,
+            /// Why.
+            #[source]
+            source: crate::process::Error,
+        },
+        /// `df` said no room that could be read.
+        #[error("df could not say the room under {}: {said}", path.display())]
+        Unsaid {
+            /// Where it was asked of.
+            path: PathBuf,
+            /// What it said.
+            said: String,
+        },
+        /// Not one copy fits on the disk.
+        #[error(
+            "the disk under {} holds {free} GiB free, and a copy of the checkout needs up to \
+             {DISK_PER_COPY} GiB: no copy fits, so no mutant is tested",
+            path.display()
+        )]
+        NoRoom {
+            /// Where.
+            path: PathBuf,
+            /// The room, in whole gibibytes.
+            free: u64,
+        },
+        /// The core's list could not be read.
+        #[error("{CORE} could not be read")]
+        Unlisted(#[source] std::io::Error),
+        /// The core's list is out of its form.
+        #[error("{CORE} is out of its form")]
+        Unformed(#[source] atomos_tsv::Refused),
+        /// The core's list names no file.
+        #[error("{CORE} names no file: a core of nothing (\u{a7}7)")]
+        NoCore,
+        /// The core's list names a path that is no file of the checkout.
+        #[error(
+            "{CORE} names {0}, which is no file of the checkout: a row of the core with nothing in it"
+        )]
+        Absent(String),
+        /// The run's own directory could not be made.
+        #[error("no directory of the run's own could be made under /var/tmp")]
+        NoWork(#[source] std::io::Error),
+        /// A copy of the checkout could not be made, or its directory made
+        /// anew.
+        #[error("no copy of the checkout could be made at {}", path.display())]
+        Uncopied {
+            /// Where.
+            path: PathBuf,
+            /// What the file system answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Git failed to make a copy of the checkout, or to turn one to a
+        /// unit's commit.
+        #[error("git failed in {}: {said}", path.display())]
+        CopyFailed {
+            /// The copy.
+            path: PathBuf,
+            /// What it said.
+            said: String,
+        },
+        /// Git could not say the units of the change, a unit's change or its
+        /// key, or the tree a run judges.
+        #[error("git could not say what the run judges")]
+        Units(#[from] units::Error),
+        /// Cargo could not say a unit's workspace.
+        #[error("the workspace of a unit could not be read")]
+        Graph(#[from] crate::deps::metadata::Error),
+        /// cargo-mutants could not list the mutants.
+        #[error("cargo-mutants could not list the mutants: {said}")]
+        Uncounted {
+            /// What it said.
+            said: String,
+        },
+        /// The gate's results could not be made anew.
+        #[error("{RESULTS} could not be made anew")]
+        NoResults(#[source] std::io::Error),
+        /// The change could not be written for cargo-mutants.
+        #[error("the change could not be written")]
+        Unwritten(#[source] std::io::Error),
+        /// The gate's record of verdicts could not be read or written.
+        #[error("the gate's record of verdicts, {path}, could not be read or written", path = path.display())]
+        Unrecorded {
+            /// The record.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The copies a run on `cores` builds below `parent`: as many as the cores

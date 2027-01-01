@@ -346,34 +346,36 @@ impl<K: Copy + PartialEq> Schedule<K> {
     }
 }
 
-/// Why a space of faults cannot be explored.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unsound {
-    /// No members, or more than a set holds.
-    #[error("a simulation has from one to {MOST_MEMBERS} members, not {0}")]
-    Members(usize),
-    /// No kind of fault.
-    #[error("a space of faults has a kind of fault at least")]
-    NoKind,
-    /// A kind whose sizes are none, or one nought or above the members.
-    #[error("each kind of fault holds sets of one member to all of them, not {0:?}")]
-    Sizes(Vec<usize>),
-    /// A horizon with no tick for a fault to begin at and one to end at.
-    #[error(
-        "a fault begins at tick one and ends by the horizon, so the horizon is two or more, not {0}"
-    )]
-    Horizon(u32),
-    /// A tick every fault ends by outside the horizon, or with no tick to begin at.
-    #[error("every fault ends by tick {settled}, which is not from two to the horizon, {horizon}")]
-    Settled {
-        /// The tick every fault ends by.
-        settled: u32,
-        /// The horizon.
-        horizon: u32,
-    },
-    /// No faults to draw.
-    #[error("a schedule draws a fault at least")]
-    NoFault,
+atomos_error::error! {
+    /// Why a space of faults cannot be explored.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unsound {
+        /// No members, or more than a set holds.
+        #[error("a simulation has from one to {MOST_MEMBERS} members, not {0}")]
+        Members(usize),
+        /// No kind of fault.
+        #[error("a space of faults has a kind of fault at least")]
+        NoKind,
+        /// A kind whose sizes are none, or one nought or above the members.
+        #[error("each kind of fault holds sets of one member to all of them, not {0:?}")]
+        Sizes(Vec<usize>),
+        /// A horizon with no tick for a fault to begin at and one to end at.
+        #[error(
+            "a fault begins at tick one and ends by the horizon, so the horizon is two or more, not {0}"
+        )]
+        Horizon(u32),
+        /// A tick every fault ends by outside the horizon, or with no tick to begin at.
+        #[error("every fault ends by tick {settled}, which is not from two to the horizon, {horizon}")]
+        Settled {
+            /// The tick every fault ends by.
+            settled: u32,
+            /// The horizon.
+            horizon: u32,
+        },
+        /// No faults to draw.
+        #[error("a schedule draws a fault at least")]
+        NoFault,
+    }
 }
 
 /// The faults a model meets: the kinds, each with the sizes of the sets of
@@ -810,53 +812,61 @@ fn panicked(panic: &(dyn Any + Send)) -> String {
         .unwrap_or_else(|| "a panic that says nothing".to_owned())
 }
 
-/// The variable that names a seed names none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{SEED_VARIABLE} is {stated:?}, which names no seed: a seed is a decimal number below 2^64"
-)]
-pub struct Unread {
-    /// What it says.
-    pub stated: String,
+atomos_error::error! {
+    /// The variable that names a seed names none.
+    #[error(
+        "{SEED_VARIABLE} is {stated:?}, which names no seed: a seed is a decimal number below 2^64"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// What it says.
+        pub stated: String,
+    }
 }
 
-/// What a simulation found.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure<E: Error + 'static> {
-    /// A seed's run failed.
-    #[error(
-        "seed {seed} of {test} failed, at commit {commit}; {SEED_VARIABLE}={seed} runs it alone again, the test named exactly (`-- --exact {test}`)"
-    )]
-    Seed {
-        /// The seed.
-        seed: Seed,
-        /// The test that ran it, as the harness names it.
-        test: String,
-        /// The commit the test was built from, as the build states it, or
-        /// `unknown`.
-        commit: &'static str,
-        /// Why it failed.
-        #[source]
-        cause: E,
-    },
-    /// A seed's run panicked.
-    #[error(
-        "seed {seed} of {test} panicked, at commit {commit}: {said}; {SEED_VARIABLE}={seed} runs it alone again, the test named exactly (`-- --exact {test}`)"
-    )]
-    Panicked {
-        /// The seed.
-        seed: Seed,
-        /// The test that ran it, as the harness names it.
-        test: String,
-        /// The commit the test was built from, as the build states it, or
-        /// `unknown`.
-        commit: &'static str,
-        /// What the panic said.
-        said: String,
-    },
-    /// The variable that names a seed names none.
-    #[error(transparent)]
-    Unread(#[from] Unread),
+atomos_error::error! {
+    /// What a simulation found.
+    #[derive(Debug)]
+    pub enum Failure<E: Error + 'static> {
+        /// A seed's run failed.
+        Seed {
+            /// The seed.
+            seed: Seed,
+            /// The test that ran it, as the harness names it.
+            test: String,
+            /// The commit the test was built from, as the build states it, or
+            /// `unknown`.
+            commit: &'static str,
+            /// Why it failed.
+            #[source]
+            cause: E,
+        },
+        /// A seed's run panicked.
+        Panicked {
+            /// The seed.
+            seed: Seed,
+            /// The test that ran it, as the harness names it.
+            test: String,
+            /// The commit the test was built from, as the build states it, or
+            /// `unknown`.
+            commit: &'static str,
+            /// What the panic said.
+            said: String,
+        },
+        /// The variable that names a seed names none.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+    }
+}
+
+impl<E: Error + 'static> std::fmt::Display for Failure<E> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Seed { seed, test, commit, .. } => write!(formatter, "seed {seed} of {test} failed, at commit {commit}; {SEED_VARIABLE}={seed} runs it alone again, the test named exactly (`-- --exact {test}`)"),
+            Self::Panicked { seed, test, commit, said } => write!(formatter, "seed {seed} of {test} panicked, at commit {commit}: {said}; {SEED_VARIABLE}={seed} runs it alone again, the test named exactly (`-- --exact {test}`)"),
+            Self::Unread(inner) => std::fmt::Display::fmt(inner, formatter),
+        }
+    }
 }
 
 /// The commit the test was built from, as the build states it (decision

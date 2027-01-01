@@ -191,11 +191,13 @@ struct Table {
     links: BTreeMap<u32, u32>,
 }
 
-/// What the stand-in refuses: what neither a card's run nor a network's
-/// asks.
-#[derive(Debug, thiserror::Error)]
-#[error("a card's or a network's run asks no {0}")]
-struct Unasked(&'static str);
+atomos_error::error! {
+    /// What the stand-in refuses: what neither a card's run nor a network's
+    /// asks.
+    #[error("a card's or a network's run asks no {0}")]
+    #[derive(Debug)]
+    struct Unasked(&'static str);
+}
 
 impl Kernel for Table {
     type Error = Unasked;

@@ -34,28 +34,30 @@ use atomos_openssl::x509::{X509, X509Ref};
 use super::{GROUPS, Uninterrupted};
 use crate::Refused;
 
-/// Why there was no handshake.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// OpenSSL's client would not take what is offered.
-    #[error("OpenSSL's client: {why}")]
-    Unoffered {
-        /// What OpenSSL said.
-        why: Refused,
-    },
-    /// The handshake could not be begun: a name no hello can carry, among
-    /// what OpenSSL refuses.
-    #[error("no handshake: {why}")]
-    Unbegun {
-        /// What OpenSSL said.
-        why: Refused,
-    },
-    /// The server refused the handshake, or broke it off.
-    #[error("no handshake: {why}")]
-    Unmet {
-        /// What OpenSSL said.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why there was no handshake.
+    #[derive(Debug)]
+    pub enum Error {
+        /// OpenSSL's client would not take what is offered.
+        #[error("OpenSSL's client: {why}")]
+        Unoffered {
+            /// What OpenSSL said.
+            why: Refused,
+        },
+        /// The handshake could not be begun: a name no hello can carry, among
+        /// what OpenSSL refuses.
+        #[error("no handshake: {why}")]
+        Unbegun {
+            /// What OpenSSL said.
+            why: Refused,
+        },
+        /// The server refused the handshake, or broke it off.
+        #[error("no handshake: {why}")]
+        Unmet {
+            /// What OpenSSL said.
+            why: String,
+        },
+    }
 }
 
 /// A version of TLS a handshake may offer: the four the checker asks a
@@ -137,14 +139,16 @@ pub struct Met {
     stream: SslStream<Uninterrupted<TcpStream>>,
 }
 
-/// Why a chain a server showed did not verify to the roots given for the
-/// name: OpenSSL's verdict, in its words -- `hostname mismatch`, `unable to
-/// get local issuer certificate`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{verdict}")]
-pub struct Unverified {
-    /// OpenSSL's words for its verdict.
-    verdict: &'static str,
+atomos_error::error! {
+    /// Why a chain a server showed did not verify to the roots given for the
+    /// name: OpenSSL's verdict, in its words -- `hostname mismatch`, `unable to
+    /// get local issuer certificate`.
+    #[error("{verdict}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unverified {
+        /// OpenSSL's words for its verdict.
+        verdict: &'static str,
+    }
 }
 
 /// What a certificate a server showed says of itself, read by OpenSSL:

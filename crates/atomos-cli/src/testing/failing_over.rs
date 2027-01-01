@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_test_world::answer::Speaker;
 
 use super::plan::Failover;
@@ -98,7 +98,7 @@ pub(crate) fn failed_over(
     failover: Option<&Failover>,
     held: &BTreeMap<String, String>,
 ) -> Result<String, Error> {
-    let failover = failover.ok_or_else(|| anyhow::anyhow!("no ways out to fail one of"))?;
+    let failover = failover.ok_or_else(|| Error::message("no ways out to fail one of"))?;
     wire.cable(failover.card, false)?;
     let over = gone_by(wire, &failover.next, failover.world, FAILING_OVER)
         .and_then(|over| Ok((over, carried_again(wire, held)?)));
@@ -151,10 +151,8 @@ fn carried_again(
                 break;
             };
             if wire.clock().now() - started >= LINKED_AGAIN {
-                anyhow::bail!(
-                    "{id} did not hold again by the next way out within {}: {why}",
-                    atomos_output::duration(LINKED_AGAIN)
-                );
+                return Err(Error::message(format!("{id} did not hold again by the next way out within {}: {why}",
+                    atomos_output::duration(LINKED_AGAIN))));
             }
             // A second between two questions to a guest that says nothing
             // when its links change.
@@ -187,11 +185,9 @@ fn gone_by(
         // its way out changes.
         wire.clock().pause(ASKED_AGAIN);
     }
-    anyhow::bail!(
-        "the world was not reached by {expected} within {}: the machine said {:?} last",
+    return Err(Error::message(format!("the world was not reached by {expected} within {}: the machine said {:?} last",
         atomos_output::duration(bound),
-        last.replace('\t', ": ")
-    )
+        last.replace('\t', ": "))))
 }
 
 /// What the daemon's `line` says of the way to `world` (docs/boot/testd.md,

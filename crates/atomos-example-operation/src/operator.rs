@@ -76,64 +76,72 @@ pub const fn generating(entry: &str) -> [&str; 4] {
 /// project's directory, removed when it ends.
 pub const PROBE: &str = ".operator-probe";
 
-/// Why a project could not be operated.
-#[derive(Debug, thiserror::Error)]
-pub enum Unoperated<F: std::error::Error + 'static> {
-    /// `atomos` could not be asked.
-    #[error(transparent)]
-    Atomos(F),
-    /// A file of the project could not be read, written or removed.
-    #[error("{} could not be {what}", path.display())]
-    File {
-        /// It.
-        path: PathBuf,
-        /// What was done to it.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// `atomos` failed, and said no refusal.
-    #[error("{said} failed: {why}")]
-    Failed {
-        /// The command.
-        said: String,
-        /// What it said.
-        why: String,
-    },
-    /// `atomos` refused what no write of the data answers.
-    #[error("{said} refuses what the operator does not answer: {refusal}")]
-    Unlisted {
-        /// The command.
-        said: String,
-        /// The refusal.
-        refusal: String,
-    },
-    /// `atomos` refused again what a write answered already.
-    #[error("{said} refuses again what the operator answered: {refusal}")]
-    Again {
-        /// The command.
-        said: String,
-        /// The refusal.
-        refusal: String,
-    },
-    /// A write of the data that `atomos` never asked for.
-    #[error(
-        "the operator would write {what}, which atomos never asks for: the data has outlived its \
-         refusal"
-    )]
-    Unasked {
-        /// The write or the entry.
-        what: String,
-    },
-    /// The file a write replaces in does not say what it replaces, once.
-    #[error("{} does not say, once, what the operator replaces: {change:?}", path.display())]
-    Moved {
-        /// The file.
-        path: PathBuf,
-        /// The change, whose `from` the file was to say.
-        change: Change,
-    },
+atomos_error::error! {
+    /// Why a project could not be operated.
+    #[derive(Debug)]
+    pub enum Unoperated<F: std::error::Error + 'static> {
+        /// `atomos` could not be asked.
+        #[error(transparent)]
+        Atomos(F),
+        /// A file of the project could not be read, written or removed.
+        File {
+            /// It.
+            path: PathBuf,
+            /// What was done to it.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// `atomos` failed, and said no refusal.
+        Failed {
+            /// The command.
+            said: String,
+            /// What it said.
+            why: String,
+        },
+        /// `atomos` refused what no write of the data answers.
+        Unlisted {
+            /// The command.
+            said: String,
+            /// The refusal.
+            refusal: String,
+        },
+        /// `atomos` refused again what a write answered already.
+        Again {
+            /// The command.
+            said: String,
+            /// The refusal.
+            refusal: String,
+        },
+        /// A write of the data that `atomos` never asked for.
+        Unasked {
+            /// The write or the entry.
+            what: String,
+        },
+        /// The file a write replaces in does not say what it replaces, once.
+        Moved {
+            /// The file.
+            path: PathBuf,
+            /// The change, whose `from` the file was to say.
+            change: Change,
+        },
+    }
+}
+
+impl<F: std::error::Error + 'static> std::fmt::Display for Unoperated<F> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Atomos(inner) => std::fmt::Display::fmt(inner, formatter),
+            Self::File { what, .. } => write!(formatter, "{} could not be {what}", path.display()),
+            Self::Failed { said, why } => write!(formatter, "{said} failed: {why}"),
+            Self::Unlisted { said, refusal } => write!(formatter, "{said} refuses what the operator does not answer: {refusal}"),
+            Self::Again { said, refusal } => write!(formatter, "{said} refuses again what the operator answered: {refusal}"),
+            Self::Unasked { what } => write!(formatter, "the operator would write {what}, which atomos never asks for: the data has outlived its \
+         refusal"),
+            Self::Moved { change, .. } => write!(formatter, "{} does not say, once, what the operator replaces: {change:?}", path.display()),
+        }
+    }
 }
 
 /// The project at `project`, its first administrator admitted, operated as
@@ -434,10 +442,12 @@ mod tests {
         asked: Vec<String>,
     }
 
-    /// The stand-in's own fault: never made, as it starts nothing.
-    #[derive(Debug, thiserror::Error)]
-    #[error("unstarted")]
-    struct Unstarted;
+    atomos_error::error! {
+        /// The stand-in's own fault: never made, as it starts nothing.
+        #[error("unstarted")]
+        #[derive(Debug)]
+        struct Unstarted;
+    }
 
     impl Atomos for Planted {
         type Fault = Unstarted;

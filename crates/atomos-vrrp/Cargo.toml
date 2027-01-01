@@ -15,10 +15,10 @@ domain = "network"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The announcement's frame, by the one writer of a packet's headers
 # (decision 0440).
 atomos-packet = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

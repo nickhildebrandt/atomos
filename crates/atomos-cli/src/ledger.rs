@@ -79,7 +79,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_ledger::key::{Composite, Verifier};
 use atomos_ledger::log;
 use atomos_output::Output;
@@ -138,65 +138,71 @@ impl Gone {
     }
 }
 
-/// A project ledger the project's vault proves was begun -- it keeps
-/// [`SEED`] -- whose replica or log is not there: never read as none, never
-/// begun again (the coordinator's ruling of 2026-12-29 on decision 0349,
-/// as D-20261225-0413-3 rules the register's).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the project ledger of {project} is lost: {replica} {gone}, and the project's vault {vault} \
-     keeps {seed}, so a ledger was begun. Nothing of it is verified until it is put back: put \
-     {replica} back whole from the newest copy the project keeps -- its version control, or \
-     another copy of its directory; a copy older than the highest checkpoint the vault keeps is \
-     refused as put back. No command begins a new ledger in its place",
-    project = .project.display(),
-    replica = .replica.display(),
-    gone = .gone.said(),
-    vault = .vault.display(),
-    seed = SEED
-)]
-pub(crate) struct Lost {
-    /// The project's file.
-    pub(crate) project: PathBuf,
-    /// The replica's directory.
-    pub(crate) replica: PathBuf,
-    /// What of it is not there.
-    pub(crate) gone: Gone,
-    /// The project's vault, which keeps [`SEED`].
-    pub(crate) vault: PathBuf,
+atomos_error::error! {
+    /// A project ledger the project's vault proves was begun -- it keeps
+    /// [`SEED`] -- whose replica or log is not there: never read as none, never
+    /// begun again (the coordinator's ruling of 2026-12-29 on decision 0349,
+    /// as D-20261225-0413-3 rules the register's).
+    #[error(
+        "the project ledger of {project} is lost: {replica} {gone}, and the project's vault {vault} \
+         keeps {seed}, so a ledger was begun. Nothing of it is verified until it is put back: put \
+         {replica} back whole from the newest copy the project keeps -- its version control, or \
+         another copy of its directory; a copy older than the highest checkpoint the vault keeps is \
+         refused as put back. No command begins a new ledger in its place",
+        project = project.display(),
+        replica = replica.display(),
+        gone = gone.said(),
+        vault = vault.display(),
+        seed = SEED
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct Lost {
+        /// The project's file.
+        pub(crate) project: PathBuf,
+        /// The replica's directory.
+        pub(crate) replica: PathBuf,
+        /// What of it is not there.
+        pub(crate) gone: Gone,
+        /// The project's vault, which keeps [`SEED`].
+        pub(crate) vault: PathBuf,
+    }
 }
 
-/// A replica the project's vault keeps no [`SEED`] for: trusted by nothing.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{replica} holds a project ledger the project's vault {vault} keeps no {seed} for: it was \
-     begun with another vault, or written by someone else, and nothing of it is trusted until \
-     the vault that keeps its {seed} is put back. The replica is held to the vault's trust \
-     alone, never to its own directory's",
-    replica = .replica.display(),
-    vault = .vault.display(),
-    seed = SEED
-)]
-pub(crate) struct Unseeded {
-    /// The replica's directory.
-    pub(crate) replica: PathBuf,
-    /// The project's vault.
-    pub(crate) vault: PathBuf,
+atomos_error::error! {
+    /// A replica the project's vault keeps no [`SEED`] for: trusted by nothing.
+    #[error(
+        "{replica} holds a project ledger the project's vault {vault} keeps no {seed} for: it was \
+         begun with another vault, or written by someone else, and nothing of it is trusted until \
+         the vault that keeps its {seed} is put back. The replica is held to the vault's trust \
+         alone, never to its own directory's",
+        replica = replica.display(),
+        vault = vault.display(),
+        seed = SEED
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct Unseeded {
+        /// The replica's directory.
+        pub(crate) replica: PathBuf,
+        /// The project's vault.
+        pub(crate) vault: PathBuf,
+    }
 }
 
-/// A vault that keeps [`SEED`] and not all else the replica is held to.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{vault} keeps {seed} and no {missing}: what the ledger's replica is held to is incomplete, \
-     and no replica is taken without it, as one put back or rewritten would pass",
-    vault = .vault.display(),
-    seed = SEED
-)]
-pub(crate) struct Incomplete {
-    /// The project's vault.
-    pub(crate) vault: PathBuf,
-    /// The entry it lacks: [`ORIGIN`] or [`HELD`].
-    pub(crate) missing: &'static str,
+atomos_error::error! {
+    /// A vault that keeps [`SEED`] and not all else the replica is held to.
+    #[error(
+        "{vault} keeps {seed} and no {missing}: what the ledger's replica is held to is incomplete, \
+         and no replica is taken without it, as one put back or rewritten would pass",
+        vault = vault.display(),
+        seed = SEED
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct Incomplete {
+        /// The project's vault.
+        pub(crate) vault: PathBuf,
+        /// The entry it lacks: [`ORIGIN`] or [`HELD`].
+        pub(crate) missing: &'static str,
+    }
 }
 
 /// What can be told of a project's ledger without its vault's key.
@@ -252,14 +258,11 @@ pub(crate) fn command(what: &Ledgers, output: &Output) -> Result<ExitCode, Error
     let root = replica_of(&project);
     let seen = seen(&project)?;
     if !seen.seeded && !seen.replica {
-        anyhow::ensure!(
-            seen.vault,
-            "{} keeps no ledger: {} is not there, and the project keeps no vault. The project's \
+        if !seen.vault { return Err(Error::message(format!("{} keeps no ledger: {} is not there, and the project keeps no vault. The project's \
              publications and its vault's writes are entries of it once publishing for teams and \
              the project's store write them (roadmap M9.16, M9.43)",
             project.display(),
-            root.display()
-        );
+            root.display()))); }
         atomos_output::answer(&format!(
             "{}. `atomos journal verify` tells.\n",
             untold(&project)
@@ -751,7 +754,7 @@ mod tests {
 
     /// No vault opened: what `journal verify` is given where the key cannot
     /// be had without waiting.
-    const UNOPENED: Option<fn() -> Result<atomos_vault::project::Vault, anyhow::Error>> = None;
+    const UNOPENED: Option<fn() -> Result<atomos_vault::project::Vault, atomos_error::Error>> = None;
 
     /// A project in `directory` and the key of Anna, who administers it:
     /// its file, Anna's register beside it -- her key granted `full`, the
@@ -959,7 +962,7 @@ mod tests {
     }
 
     /// `atomos ledger list` of the project in `directory`.
-    fn list(directory: &Path) -> Result<ExitCode, anyhow::Error> {
+    fn list(directory: &Path) -> Result<ExitCode, atomos_error::Error> {
         command(
             &Ledgers::List {
                 project: Some(directory.to_owned()),

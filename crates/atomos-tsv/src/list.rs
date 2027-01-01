@@ -62,36 +62,38 @@ impl Row {
     }
 }
 
-/// What makes a line no row of its list, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misread {
-    /// Two tabs in a row, or one at an end.
-    #[error("has an empty column: separate its columns by one tab each")]
-    EmptyColumn,
-    /// Fewer columns than declared.
-    #[error("has no column `{0}`, which its list declares: write it, a tab before it")]
-    Missing(String),
-    /// A figure that is no whole number.
-    #[error("says `{0}` where its figure, a whole number, stands")]
-    NotAFigure(String),
-    /// A keyed column where a named one stands, or past the row's end.
-    #[error(
-        "has `{0}` out of place or misspelt: a key's column stands where `# columns:` declares it, \
-         written `key: value`"
-    )]
-    Misplaced(String),
-    /// A debt's or a grant's column misspelt or out of order.
-    #[error(
-        "has `{0}` out of place or misspelt: write until: <YYYY-MM-DD>, row: M<milestone>.<item> \
-         and granted: Q-<n>, each a column, in that order, before its why"
-    )]
-    DebtMisplaced(String),
-    /// More columns than declared.
-    #[error(
-        "has more columns than its list declares, from `{0}` on: declare the column in `# \
-         columns:`, or take it off"
-    )]
-    TooMany(String),
+atomos_error::error! {
+    /// What makes a line no row of its list, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misread {
+        /// Two tabs in a row, or one at an end.
+        #[error("has an empty column: separate its columns by one tab each")]
+        EmptyColumn,
+        /// Fewer columns than declared.
+        #[error("has no column `{0}`, which its list declares: write it, a tab before it")]
+        Missing(String),
+        /// A figure that is no whole number.
+        #[error("says `{0}` where its figure, a whole number, stands")]
+        NotAFigure(String),
+        /// A keyed column where a named one stands, or past the row's end.
+        #[error(
+            "has `{0}` out of place or misspelt: a key's column stands where `# columns:` declares it, \
+             written `key: value`"
+        )]
+        Misplaced(String),
+        /// A debt's or a grant's column misspelt or out of order.
+        #[error(
+            "has `{0}` out of place or misspelt: write until: <YYYY-MM-DD>, row: M<milestone>.<item> \
+             and granted: Q-<n>, each a column, in that order, before its why"
+        )]
+        DebtMisplaced(String),
+        /// More columns than declared.
+        #[error(
+            "has more columns than its list declares, from `{0}` on: declare the column in `# \
+             columns:`, or take it off"
+        )]
+        TooMany(String),
+    }
 }
 
 /// The key a column is written with, where it begins `<key>:` -- in lower

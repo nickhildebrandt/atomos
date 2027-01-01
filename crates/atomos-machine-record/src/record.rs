@@ -35,24 +35,28 @@ pub struct Vault {
     pub unlock: Option<Vec<u8>>,
 }
 
-/// Two entries a record holds once.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the record holds {what} twice")]
-pub struct Twice {
-    /// What it holds twice.
-    pub what: String,
+atomos_error::error! {
+    /// Two entries a record holds once.
+    #[error("the record holds {what} twice")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Twice {
+        /// What it holds twice.
+        pub what: String,
+    }
 }
 
-/// Why an entry is not put in a record.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unput {
-    /// It is past its kind's bound, or no entry of its kind.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
-    /// It would be one with an entry the record holds besides the one it
-    /// replaces: an intended file at a directory of another's.
-    #[error(transparent)]
-    Twice(#[from] Twice),
+atomos_error::error! {
+    /// Why an entry is not put in a record.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unput {
+        /// It is past its kind's bound, or no entry of its kind.
+        #[error(transparent)]
+        Malformed(#[from] Malformed),
+        /// It would be one with an entry the record holds besides the one it
+        /// replaces: an intended file at a directory of another's.
+        #[error(transparent)]
+        Twice(#[from] Twice),
+    }
 }
 
 /// What makes two entries one -- the same file, the same intended path in
@@ -287,28 +291,30 @@ impl Record {
     }
 }
 
-/// Why a copy's entries are not a record.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unrecorded {
-    /// An entry's head or value runs past the body's end.
-    #[error("an entry at byte {at} of the body runs past its end")]
-    Cut {
-        /// Where the entry begins in the body.
-        at: usize,
-    },
-    /// An entry is not one of its kind.
-    #[error("the entry at byte {at} of the body is malformed")]
-    Malformed {
-        /// Where the entry begins in the body.
-        at: usize,
-        /// Why.
-        #[source]
-        why: Malformed,
-    },
-    /// Two entries are one, or an intended file lies in a directory that
-    /// is another's path.
-    #[error(transparent)]
-    Twice(#[from] Twice),
+atomos_error::error! {
+    /// Why a copy's entries are not a record.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unrecorded {
+        /// An entry's head or value runs past the body's end.
+        #[error("an entry at byte {at} of the body runs past its end")]
+        Cut {
+            /// Where the entry begins in the body.
+            at: usize,
+        },
+        /// An entry is not one of its kind.
+        #[error("the entry at byte {at} of the body is malformed")]
+        Malformed {
+            /// Where the entry begins in the body.
+            at: usize,
+            /// Why.
+            #[source]
+            why: Malformed,
+        },
+        /// Two entries are one, or an intended file lies in a directory that
+        /// is another's path.
+        #[error(transparent)]
+        Twice(#[from] Twice),
+    }
 }
 
 impl Record {

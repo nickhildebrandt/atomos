@@ -30,23 +30,25 @@
 use crate::read::BLANKS;
 use crate::specifier::{self, UNKNOWN, Unit};
 
-/// Why a command line is not read as the words its programs receive: what
-/// systemd refuses, warns of, or reads otherwise than written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A program only the machine determines.
-    #[error("only the machine determines the program {word:?}")]
-    FilledIn {
-        /// The word, as the line writes it.
-        word: String,
-    },
-    /// A word systemd reads otherwise than written: a quote not closed, an
-    /// escape it does not decode.
-    #[error(transparent)]
-    Word(#[from] Unread),
-    /// A specifier systemd does not know.
-    #[error(transparent)]
-    Specifier(#[from] specifier::Unknown),
+atomos_error::error! {
+    /// Why a command line is not read as the words its programs receive: what
+    /// systemd refuses, warns of, or reads otherwise than written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A program only the machine determines.
+        #[error("only the machine determines the program {word:?}")]
+        FilledIn {
+            /// The word, as the line writes it.
+            word: String,
+        },
+        /// A word systemd reads otherwise than written: a quote not closed, an
+        /// escape it does not decode.
+        #[error(transparent)]
+        Word(#[from] Unread),
+        /// A specifier systemd does not know.
+        #[error(transparent)]
+        Specifier(#[from] specifier::Unknown),
+    }
 }
 
 /// One command of a unit's command line: its prefixes and the words the
@@ -61,22 +63,24 @@ pub struct Command {
     pub words: Vec<String>,
 }
 
-/// Why a word of a command line is not read as written: what systemd
-/// warns of and reads otherwise.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A quote never closed.
-    #[error("{what} is never closed")]
-    Unclosed {
-        /// What is open.
-        what: String,
-    },
-    /// An escape systemd does not decode.
-    #[error("{escape} is no escape systemd decodes")]
-    Escape {
-        /// The escape.
-        escape: String,
-    },
+atomos_error::error! {
+    /// Why a word of a command line is not read as written: what systemd
+    /// warns of and reads otherwise.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// A quote never closed.
+        #[error("{what} is never closed")]
+        Unclosed {
+            /// What is open.
+            what: String,
+        },
+        /// An escape systemd does not decode.
+        #[error("{escape} is no escape systemd decodes")]
+        Escape {
+            /// The escape.
+            escape: String,
+        },
+    }
 }
 
 /// The prefixes of a command's first word, as systemd takes them: `-`,

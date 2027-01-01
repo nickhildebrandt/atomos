@@ -123,43 +123,45 @@ impl Base {
     }
 }
 
-/// Why a directory is not known, or `user-dirs.dirs` could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The variable names no absolute path -- it is absent from the
-    /// environment, empty or relative: `HOME` or `XDG_RUNTIME_DIR`, which
-    /// have no default.
-    #[error("{} names no absolute path", .0.word())]
-    NotAbsolute(Variable),
-    /// Neither the base directory's variable nor `HOME` names an absolute
-    /// path.
-    #[error("neither {} nor HOME names an absolute path", .0.variable().word())]
-    Homeless(Base),
-    /// `user-dirs.dirs` is there and could not be read.
-    #[error("{path:?} could not be read")]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// `user-dirs.dirs` is there and is no regular file: a directory, a
-    /// socket, or a pipe, whose reading would wait for a writer.
-    #[error("{path:?} is no regular file")]
-    Irregular {
-        /// The file.
-        path: PathBuf,
-    },
-    /// `user-dirs.dirs` was refused whole.
-    #[error("{path:?} is no list of user directories")]
-    Refused {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: user::Error,
-    },
+atomos_error::error! {
+    /// Why a directory is not known, or `user-dirs.dirs` could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The variable names no absolute path -- it is absent from the
+        /// environment, empty or relative: `HOME` or `XDG_RUNTIME_DIR`, which
+        /// have no default.
+        #[error("{} names no absolute path", .0.word())]
+        NotAbsolute(Variable),
+        /// Neither the base directory's variable nor `HOME` names an absolute
+        /// path.
+        #[error("neither {} nor HOME names an absolute path", .0.variable().word())]
+        Homeless(Base),
+        /// `user-dirs.dirs` is there and could not be read.
+        #[error("{path:?} could not be read")]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// `user-dirs.dirs` is there and is no regular file: a directory, a
+        /// socket, or a pipe, whose reading would wait for a writer.
+        #[error("{path:?} is no regular file")]
+        Irregular {
+            /// The file.
+            path: PathBuf,
+        },
+        /// `user-dirs.dirs` was refused whole.
+        #[error("{path:?} is no list of user directories")]
+        Refused {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: user::Error,
+        },
+    }
 }
 
 /// A person's base directories, as the values of the environment variables

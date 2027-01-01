@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use anyhow::Error;
+use atomos_error::Error;
 
 /// What a run keeps across the boots of one image's test: the processors'
 /// time as the test began, and the images it made once.
@@ -151,7 +151,7 @@ mod tests {
         let once = super::MadeOnce::default();
         // A making that fails keeps nothing; the next boot makes it again.
         let failed = once
-            .taken(None, || Err(anyhow::anyhow!("the disk is full")))
+            .taken(None, || Err(Error::message("the disk is full")))
             .map_err(|error| atomos_error::said(error.as_ref()));
         assert_eq!(failed, Err("the disk is full".to_owned()));
         let first = once.taken(None, make).expect("made");

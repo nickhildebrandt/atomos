@@ -82,61 +82,63 @@ const BUS: &str = "org.freedesktop.DBus";
 /// The bus's own object.
 const BUS_PATH: &str = "/org/freedesktop/DBus";
 
-/// Why a shell was not opened, or its unit not inspected.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus, or the service, refused or failed.
-    #[error("the host's service did not answer")]
-    Call(#[from] glib::Error),
-    /// Its answer was not of the interface's form.
-    #[error("the host's service answered {0}, not of its interface's form")]
-    Answer(String),
-    /// The bus, or the service manager, answered about the name's owner in
-    /// a form not theirs.
-    #[error("the owner of the host's service's name could not be told: {0}")]
-    Owner(String),
-    /// The bus did not say who the name's owner is.
-    #[error("the bus did not say who owns the host's service's name")]
-    Untold(#[source] credentials::Error),
-    /// The name's owner runs as another user than the Console's: no
-    /// service of the person's own.
-    #[error("the owner of the host's service's name runs as user {0}, not as the Console's")]
-    Stranger(u32),
-    /// The name's owner is not the image's service.
-    #[error("the owner of the host's service's name is not the image's service")]
-    Impostor(#[source] unit::Refusal),
-    /// The owner's process ended while it was checked: whatever holds its
-    /// connection now was never placed in a unit.
-    #[error("the owner of the host's service's name ended while it was checked")]
-    OwnerEnded,
-    /// The person's service manager refused to place or describe the
-    /// owner's unit, or answered in a form not its method's.
-    #[error("the person's service manager did not say what the owner's unit is")]
-    Manager(#[from] atomos_systemd_client::Error),
-    /// A message to the manager could not be made, or its answer read.
-    #[error("a message to or from the person's service manager broke the protocol")]
-    Message(#[from] atomos_dbus::message::Error),
-    /// The owner's pidfd could not be copied for the manager.
-    #[error("the owner's pidfd could not be copied")]
-    Copied(#[source] std::io::Error),
-    /// The system bus, where PID 1 names the person's manager, could not
-    /// be reached.
-    #[error("the system bus could not be reached")]
-    System(#[source] glib::Error),
-    /// The person's service manager was not anchored: nobody holds
-    /// systemd's name, or a program PID 1 does not name as hers.
-    #[error("the person's service manager was not anchored")]
-    Unanchored(#[from] anchor::Refusal),
-    /// Another connection than the one asked sent what GDBus took for the
-    /// answer.
-    #[error("{answerer} answered what was asked of {asked}")]
-    Forged {
-        /// The connection that answered, by its unique name; empty where
-        /// the answer named none.
-        answerer: String,
-        /// The connection asked, by its unique name or the bus's.
-        asked: String,
-    },
+atomos_error::error! {
+    /// Why a shell was not opened, or its unit not inspected.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus, or the service, refused or failed.
+        #[error("the host's service did not answer")]
+        Call(#[from] glib::Error),
+        /// Its answer was not of the interface's form.
+        #[error("the host's service answered {0}, not of its interface's form")]
+        Answer(String),
+        /// The bus, or the service manager, answered about the name's owner in
+        /// a form not theirs.
+        #[error("the owner of the host's service's name could not be told: {0}")]
+        Owner(String),
+        /// The bus did not say who the name's owner is.
+        #[error("the bus did not say who owns the host's service's name")]
+        Untold(#[source] credentials::Error),
+        /// The name's owner runs as another user than the Console's: no
+        /// service of the person's own.
+        #[error("the owner of the host's service's name runs as user {0}, not as the Console's")]
+        Stranger(u32),
+        /// The name's owner is not the image's service.
+        #[error("the owner of the host's service's name is not the image's service")]
+        Impostor(#[source] unit::Refusal),
+        /// The owner's process ended while it was checked: whatever holds its
+        /// connection now was never placed in a unit.
+        #[error("the owner of the host's service's name ended while it was checked")]
+        OwnerEnded,
+        /// The person's service manager refused to place or describe the
+        /// owner's unit, or answered in a form not its method's.
+        #[error("the person's service manager did not say what the owner's unit is")]
+        Manager(#[from] atomos_systemd_client::Error),
+        /// A message to the manager could not be made, or its answer read.
+        #[error("a message to or from the person's service manager broke the protocol")]
+        Message(#[from] atomos_dbus::message::Error),
+        /// The owner's pidfd could not be copied for the manager.
+        #[error("the owner's pidfd could not be copied")]
+        Copied(#[source] std::io::Error),
+        /// The system bus, where PID 1 names the person's manager, could not
+        /// be reached.
+        #[error("the system bus could not be reached")]
+        System(#[source] glib::Error),
+        /// The person's service manager was not anchored: nobody holds
+        /// systemd's name, or a program PID 1 does not name as hers.
+        #[error("the person's service manager was not anchored")]
+        Unanchored(#[from] anchor::Refusal),
+        /// Another connection than the one asked sent what GDBus took for the
+        /// answer.
+        #[error("{answerer} answered what was asked of {asked}")]
+        Forged {
+            /// The connection that answered, by its unique name; empty where
+            /// the answer named none.
+            answerer: String,
+            /// The connection asked, by its unique name or the bus's.
+            asked: String,
+        },
+    }
 }
 
 impl Error {

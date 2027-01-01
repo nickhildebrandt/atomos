@@ -233,38 +233,40 @@ impl Sealer for Machine {
     }
 }
 
-/// Why a person's store key was not opened, made or handed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The TPM, or a derivation, refused -- in dictionary-attack lockout
-    /// among it.
-    #[error(transparent)]
-    Tpm(#[from] atomos_tpm::Error),
-    /// A record, the naming key's file or the directory could not be read,
-    /// written or moved.
-    #[error("{} could not be {what}", place.display())]
-    Kept {
-        /// The file or directory.
-        place: PathBuf,
-        /// What was not done to it.
-        what: &'static str,
-        /// What the file system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The naming key's file is gone, or does not open, while records lie
-    /// beside it: nothing is touched, and no new key made.
-    #[error(
-        "the machine's naming key {} {why}, while persons' records lie beside it: no record \
-         is touched and no new naming key made, as one would name none of them",
-        place.display()
-    )]
-    Unnamed {
-        /// The naming key's file.
-        place: PathBuf,
-        /// What is wrong with it.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a person's store key was not opened, made or handed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The TPM, or a derivation, refused -- in dictionary-attack lockout
+        /// among it.
+        #[error(transparent)]
+        Tpm(#[from] atomos_tpm::Error),
+        /// A record, the naming key's file or the directory could not be read,
+        /// written or moved.
+        #[error("{} could not be {what}", place.display())]
+        Kept {
+            /// The file or directory.
+            place: PathBuf,
+            /// What was not done to it.
+            what: &'static str,
+            /// What the file system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The naming key's file is gone, or does not open, while records lie
+        /// beside it: nothing is touched, and no new key made.
+        #[error(
+            "the machine's naming key {} {why}, while persons' records lie beside it: no record \
+             is touched and no new naming key made, as one would name none of them",
+            place.display()
+        )]
+        Unnamed {
+            /// The naming key's file.
+            place: PathBuf,
+            /// What is wrong with it.
+            why: String,
+        },
+    }
 }
 
 /// What a password did to a person's store key.
@@ -860,35 +862,37 @@ fn start_ended(
     }
 }
 
-/// Why a store key was not handed to the store.
-#[derive(Debug, thiserror::Error)]
-pub enum Unhanded {
-    /// systemd did not start the store, or was not asked.
-    #[error("{unit} was not started: {why}")]
-    Unstarted {
-        /// The store's unit.
-        unit: String,
-        /// Why.
-        why: String,
-    },
-    /// The store's socket could not be reached, written or read.
-    #[error("the store's socket {} could not be {what}", place.display())]
-    Unreached {
-        /// The socket.
-        place: PathBuf,
-        /// What was not done.
-        what: &'static str,
-        /// What the kernel said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The process at the other end is not judged to be the person's
-    /// store, or could not be judged: nothing is handed to it.
-    #[error("the process at the store's socket is not judged the person's store")]
-    NotTheStore(#[source] atomos_peer::Refusal),
-    /// The store did not say it took the key.
-    #[error("the store did not say it took the key")]
-    Untaken,
+atomos_error::error! {
+    /// Why a store key was not handed to the store.
+    #[derive(Debug)]
+    pub enum Unhanded {
+        /// systemd did not start the store, or was not asked.
+        #[error("{unit} was not started: {why}")]
+        Unstarted {
+            /// The store's unit.
+            unit: String,
+            /// Why.
+            why: String,
+        },
+        /// The store's socket could not be reached, written or read.
+        #[error("the store's socket {} could not be {what}", place.display())]
+        Unreached {
+            /// The socket.
+            place: PathBuf,
+            /// What was not done.
+            what: &'static str,
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The process at the other end is not judged to be the person's
+        /// store, or could not be judged: nothing is handed to it.
+        #[error("the process at the store's socket is not judged the person's store")]
+        NotTheStore(#[source] atomos_peer::Refusal),
+        /// The store did not say it took the key.
+        #[error("the store did not say it took the key")]
+        Untaken,
+    }
 }
 
 /// `key`, the person `uid`'s store key, handed to their store at its

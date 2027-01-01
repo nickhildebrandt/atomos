@@ -62,15 +62,17 @@ pub struct ContainerAllocation {
     pub devices: Vec<DeviceNode>,
 }
 
-/// Why a request was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A container asked for a device the plugin never advertised.
-    #[error("a container asked for a device this plugin does not advertise")]
-    Unadvertised(#[source] advertised::Error),
-    /// The kernel's device is not there.
-    #[error("no container is given /dev/kvm")]
-    Absent(#[source] Absence),
+atomos_error::error! {
+    /// Why a request was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A container asked for a device the plugin never advertised.
+        #[error("a container asked for a device this plugin does not advertise")]
+        Unadvertised(#[source] advertised::Error),
+        /// The kernel's device is not there.
+        #[error("no container is given /dev/kvm")]
+        Absent(#[source] Absence),
+    }
 }
 
 /// What each container of `containers`, each the identifiers it asked

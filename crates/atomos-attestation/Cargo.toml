@@ -19,20 +19,18 @@ kind = "own"
 # 0074); and the SHA-256 bank's identifier, `TPM_ALG_SHA256`, written once
 # (`tpm_policy::SHA256`).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # A PCR's value said as the kernel says it, in an error (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The one extend of a PCR (`pcr`), the firmware's signature databases a
 # prediction reads (`signature_list`) and the GUIDs they and the log hold
 # (`gpt::Guid`).
 atomos-image = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
 # dev-dependency's alone).
 atomos-cryptography = { features = ["probe"], workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

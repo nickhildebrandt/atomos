@@ -115,32 +115,34 @@ impl GitObject {
     }
 }
 
-/// Why a [`Wanted`] can be no download.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Flaw {
-    /// A name that is no word of lower-case letters, digits and hyphens.
-    #[error("a name that is not lower-case letters, digits and hyphens, beginning with either")]
-    Name,
-    /// An address that is not HTTPS, or holds white space.
-    #[error("an address that is not https://, or holds white space or a control character")]
-    Address,
-    /// A brace that is not the one placeholder, or the placeholder twice.
-    #[error("an address whose braces are not {{month}} once")]
-    Placeholder,
-    /// No byte may be read of it.
-    #[error("a file of at most no bytes")]
-    Nothing,
-    /// A SHA-256 of its module's that is not 64 lower-case hexadecimal
-    /// digits, or one beside an address that names the month.
-    #[error("a SHA-256 that is not 64 lower-case hexadecimal digits of one file at one address")]
-    Digest,
-    /// An object of a Git repository whose tag, commit, path or name cannot
-    /// be pinned, or whose module pins no SHA-256 of it.
-    #[error(
-        "an object of a Git repository whose tag, commit, path or name is none, or whose SHA-256 \
-         its module does not pin"
-    )]
-    Object,
+atomos_error::error! {
+    /// Why a [`Wanted`] can be no download.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Flaw {
+        /// A name that is no word of lower-case letters, digits and hyphens.
+        #[error("a name that is not lower-case letters, digits and hyphens, beginning with either")]
+        Name,
+        /// An address that is not HTTPS, or holds white space.
+        #[error("an address that is not https://, or holds white space or a control character")]
+        Address,
+        /// A brace that is not the one placeholder, or the placeholder twice.
+        #[error("an address whose braces are not {{month}} once")]
+        Placeholder,
+        /// No byte may be read of it.
+        #[error("a file of at most no bytes")]
+        Nothing,
+        /// A SHA-256 of its module's that is not 64 lower-case hexadecimal
+        /// digits, or one beside an address that names the month.
+        #[error("a SHA-256 that is not 64 lower-case hexadecimal digits of one file at one address")]
+        Digest,
+        /// An object of a Git repository whose tag, commit, path or name cannot
+        /// be pinned, or whose module pins no SHA-256 of it.
+        #[error(
+            "an object of a Git repository whose tag, commit, path or name is none, or whose SHA-256 \
+             its module does not pin"
+        )]
+        Object,
+    }
 }
 
 impl Wanted {

@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use anyhow::{Error, bail};
+use atomos_error::Error;
 use atomos_config::filtering::FLOOD_SHARE;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
 
@@ -48,7 +48,7 @@ pub(crate) fn flooded(claims: &str) -> Vec<String> {
 /// What the daemon's `tracked` line says after its word, or why it is none.
 fn tracked_words(line: &str) -> Result<&str, Error> {
     let Some(at) = line.find("TESTD tracked ") else {
-        bail!("the machine said {line:?}, not how full its table is");
+        return Err(Error::message(format!("the machine said {line:?}, not how full its table is")));
     };
     Ok(line[at + "TESTD tracked ".len()..].trim_end_matches('\r'))
 }
@@ -62,9 +62,9 @@ fn tracked(line: &str) -> Result<(u64, u64), Error> {
     match counts.split_whitespace().collect::<Vec<_>>()[..] {
         [count, most] => match (count.parse(), most.parse()) {
             (Ok(count), Ok(most)) => Ok((count, most)),
-            _ => bail!("the machine said {said:?}, which is no count of its table"),
+            _ => return Err(Error::message(format!("the machine said {said:?}, which is no count of its table"))),
         },
-        _ => bail!("the machine could not say how full its table is: {said}"),
+        _ => return Err(Error::message(format!("the machine could not say how full its table is: {said}"))),
     }
 }
 
@@ -212,7 +212,7 @@ fn overfilled((before, _): (u64, u64), (after, most): (u64, u64)) -> Option<Stri
 mod tests {
     use std::fmt::Write as _;
 
-    use anyhow::Error;
+    use atomos_error::Error;
 
     use super::{COUNTING, FLOODING, counted, counters, flooded, moved, overfilled, tracked};
     use crate::testing::tests::scripted::Scripted;

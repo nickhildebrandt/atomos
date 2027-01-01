@@ -61,16 +61,18 @@ use crate::timeout::Timeout;
 /// atomos's are; a hybrid one lists the former hierarchies' beside it.
 pub const AT_THE_ROOT: &str = "0::/";
 
-/// Why the process is not at the root of a control group namespace of its
-/// own: the step that failed, and what the kernel said.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no control group namespace of the process's own: {step}: {why}")]
-pub struct Unrooted {
-    /// What was asked: the namespaces, a map of `/proc/self`, the
-    /// capabilities given up.
-    pub step: String,
-    /// What the kernel answered.
-    pub why: String,
+atomos_error::error! {
+    /// Why the process is not at the root of a control group namespace of its
+    /// own: the step that failed, and what the kernel said.
+    #[error("no control group namespace of the process's own: {step}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unrooted {
+        /// What was asked: the namespaces, a map of `/proc/self`, the
+        /// capabilities given up.
+        pub step: String,
+        /// What the kernel answered.
+        pub why: String,
+    }
 }
 
 impl From<Failure> for Unrooted {

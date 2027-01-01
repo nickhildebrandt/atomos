@@ -95,12 +95,14 @@ impl Salt {
     }
 }
 
-/// A thing that did not open: its tag does not check under the key its
-/// long-lived key, label and salt derive, or it is shorter than a tag.
-/// Deliberately nothing more.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("a thing sealed under a one-time key did not open")]
-pub struct Unopened;
+atomos_error::error! {
+    /// A thing that did not open: its tag does not check under the key its
+    /// long-lived key, label and salt derive, or it is shorter than a tag.
+    /// Deliberately nothing more.
+    #[error("a thing sealed under a one-time key did not open")]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unopened;
+}
 
 /// A key derived for one seal, and the salt it was derived under: made
 /// only by [`Sealing::new`], which draws the salt, and spent by

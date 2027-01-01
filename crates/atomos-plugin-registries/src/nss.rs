@@ -113,52 +113,56 @@ impl Service {
     }
 }
 
-/// Why a text is no switch glibc reads as it is written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Error {
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong there.
-    pub why: Refusal,
+atomos_error::error! {
+    /// Why a text is no switch glibc reads as it is written.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, from 1.
+        pub line: usize,
+        /// What is wrong there.
+        pub why: Refusal,
+    }
 }
 
-/// What is wrong with a line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// Criteria glibc cannot read, which fail every lookup
-    /// (`nss_action_parse.c:71-165`), with what was expected.
-    #[error("criteria glibc cannot read, which fail every lookup: {0}")]
-    Criteria(&'static str),
-    /// A last line without its newline, which glibc never reads
-    /// (`nss_database.c:276-283`).
-    #[error("the last line has no newline, and glibc never reads it")]
-    Unended,
-    /// A database's second line, after which the first is lost
-    /// (`nss_database.c:225`).
-    #[error("{0} a second time, which glibc reads in place of the first")]
-    Twice(String),
-    /// A criterion where a service belongs: glibc stops reading the line
-    /// there (`nss_action_parse.c:50-55`).
-    #[error("criteria where a service belongs, from which glibc reads nothing")]
-    Stray,
-    /// A line with words and no database's name, which glibc passes by
-    /// (`nss_database.c:211-213`).
-    #[error("no database's name")]
-    NoDatabase,
-    /// A known database written in other case, which glibc passes by.
-    #[error("{0} is no database glibc knows; its name is in lower case")]
-    Case(String),
-    /// A known database with no service, which fails its every lookup.
-    #[error("{0} has no service")]
-    NoService(String),
-    /// A service whose name is no file name -- a `#` begins none, the
-    /// format has no comments --, which glibc still opens as a module.
-    #[error("the service {0:?} is no file name; the format has no comments")]
-    Service(String),
-    /// A NUL, after which glibc reads nothing of the line.
-    #[error("a NUL, after which glibc reads nothing of the line")]
-    Nul,
+atomos_error::error! {
+    /// What is wrong with a line.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// Criteria glibc cannot read, which fail every lookup
+        /// (`nss_action_parse.c:71-165`), with what was expected.
+        #[error("criteria glibc cannot read, which fail every lookup: {0}")]
+        Criteria(&'static str),
+        /// A last line without its newline, which glibc never reads
+        /// (`nss_database.c:276-283`).
+        #[error("the last line has no newline, and glibc never reads it")]
+        Unended,
+        /// A database's second line, after which the first is lost
+        /// (`nss_database.c:225`).
+        #[error("{0} a second time, which glibc reads in place of the first")]
+        Twice(String),
+        /// A criterion where a service belongs: glibc stops reading the line
+        /// there (`nss_action_parse.c:50-55`).
+        #[error("criteria where a service belongs, from which glibc reads nothing")]
+        Stray,
+        /// A line with words and no database's name, which glibc passes by
+        /// (`nss_database.c:211-213`).
+        #[error("no database's name")]
+        NoDatabase,
+        /// A known database written in other case, which glibc passes by.
+        #[error("{0} is no database glibc knows; its name is in lower case")]
+        Case(String),
+        /// A known database with no service, which fails its every lookup.
+        #[error("{0} has no service")]
+        NoService(String),
+        /// A service whose name is no file name -- a `#` begins none, the
+        /// format has no comments --, which glibc still opens as a module.
+        #[error("the service {0:?} is no file name; the format has no comments")]
+        Service(String),
+        /// A NUL, after which glibc reads nothing of the line.
+        #[error("a NUL, after which glibc reads nothing of the line")]
+        Nul,
+    }
 }
 
 /// A switch, `text`.

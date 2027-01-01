@@ -223,107 +223,109 @@ impl Homes {
     }
 }
 
-/// Why a build did not leave a release.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Git could not answer.
-    #[error(transparent)]
-    Git(#[from] repository::Error),
-    /// A program could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] process::Error),
-    /// A file or directory of the build could not be made or moved.
-    #[error("{} could not be made", path.display())]
-    Unmade {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Stage 3's checkout holds another commit than the one to package.
-    #[error(
-        "the checkout holds {head}, not {commit}: the release VM packages what stage 3 tested, the commit checked out"
-    )]
-    Elsewhere {
-        /// The commit asked for.
-        commit: String,
-        /// The one checked out.
-        head: String,
-    },
-    /// The commit's manifest does not read.
-    #[error("the commit's Cargo.toml does not read")]
-    Manifest(#[source] atomos_cargo_workspace::Error),
-    /// The commit holds no workspace version.
-    #[error("the commit's Cargo.toml names no version of [workspace.package]")]
-    Unversioned,
-    /// Git's answer about the commit's time is not one.
-    #[error("Git did not say the commit's time")]
-    Undated,
-    /// A program of the build -- the release's own, or the laying of its
-    /// sysroot -- could not be waited for.
-    #[error("a program of the build could not be waited for")]
-    Unwaited(#[source] std::io::Error),
-    /// A program of the build failed.
-    #[error("{program} failed with status {status}; its log is {}", log.display())]
-    Failed {
-        /// The program.
-        program: &'static str,
-        /// Its status.
-        status: i32,
-        /// Its log.
-        log: PathBuf,
-    },
-    /// It ran past its deadline, and was ended.
-    #[error("{program} ran past its {} s and was ended; its log is {}", within.as_secs(), log.display())]
-    Overran {
-        /// The program.
-        program: &'static str,
-        /// The deadline.
-        within: Duration,
-        /// Its log.
-        log: PathBuf,
-    },
-    /// The build was asked to end, and ended the program it ran.
-    #[error("the build was asked to end by signal {signal}, and ended {program}")]
-    Interrupted {
-        /// The program.
-        program: &'static str,
-        /// The signal.
-        signal: i32,
-    },
-    /// The job that builds the release was asked to end, and ended the
-    /// program it ran.
-    #[error("the job that builds the release was asked to end, and ended {program}; its log is {}", log.display())]
-    Stopped {
-        /// The program.
-        program: &'static str,
-        /// Its log.
-        log: PathBuf,
-    },
-    /// It left no file at all.
-    #[error("the build left no artefact")]
-    Empty,
-    /// It left a file no artefact may be named.
-    #[error("the build left {0}, which is no artefact's file name")]
-    Misnamed(String),
-    /// An artefact could not be read to be summed.
-    #[error("{} could not be read to be summed", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program said what it should not.
-    #[error("{program} failed: {said}")]
-    Refused {
-        /// It.
-        program: String,
-        /// What it said.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why a build did not leave a release.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Git could not answer.
+        #[error(transparent)]
+        Git(#[from] repository::Error),
+        /// A program could not be started or waited for.
+        #[error(transparent)]
+        Program(#[from] process::Error),
+        /// A file or directory of the build could not be made or moved.
+        #[error("{} could not be made", path.display())]
+        Unmade {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Stage 3's checkout holds another commit than the one to package.
+        #[error(
+            "the checkout holds {head}, not {commit}: the release VM packages what stage 3 tested, the commit checked out"
+        )]
+        Elsewhere {
+            /// The commit asked for.
+            commit: String,
+            /// The one checked out.
+            head: String,
+        },
+        /// The commit's manifest does not read.
+        #[error("the commit's Cargo.toml does not read")]
+        Manifest(#[source] atomos_cargo_workspace::Error),
+        /// The commit holds no workspace version.
+        #[error("the commit's Cargo.toml names no version of [workspace.package]")]
+        Unversioned,
+        /// Git's answer about the commit's time is not one.
+        #[error("Git did not say the commit's time")]
+        Undated,
+        /// A program of the build -- the release's own, or the laying of its
+        /// sysroot -- could not be waited for.
+        #[error("a program of the build could not be waited for")]
+        Unwaited(#[source] std::io::Error),
+        /// A program of the build failed.
+        #[error("{program} failed with status {status}; its log is {}", log.display())]
+        Failed {
+            /// The program.
+            program: &'static str,
+            /// Its status.
+            status: i32,
+            /// Its log.
+            log: PathBuf,
+        },
+        /// It ran past its deadline, and was ended.
+        #[error("{program} ran past its {} s and was ended; its log is {}", within.as_secs(), log.display())]
+        Overran {
+            /// The program.
+            program: &'static str,
+            /// The deadline.
+            within: Duration,
+            /// Its log.
+            log: PathBuf,
+        },
+        /// The build was asked to end, and ended the program it ran.
+        #[error("the build was asked to end by signal {signal}, and ended {program}")]
+        Interrupted {
+            /// The program.
+            program: &'static str,
+            /// The signal.
+            signal: i32,
+        },
+        /// The job that builds the release was asked to end, and ended the
+        /// program it ran.
+        #[error("the job that builds the release was asked to end, and ended {program}; its log is {}", log.display())]
+        Stopped {
+            /// The program.
+            program: &'static str,
+            /// Its log.
+            log: PathBuf,
+        },
+        /// It left no file at all.
+        #[error("the build left no artefact")]
+        Empty,
+        /// It left a file no artefact may be named.
+        #[error("the build left {0}, which is no artefact's file name")]
+        Misnamed(String),
+        /// An artefact could not be read to be summed.
+        #[error("{} could not be read to be summed", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program said what it should not.
+        #[error("{program} failed: {said}")]
+        Refused {
+            /// It.
+            program: String,
+            /// What it said.
+            said: String,
+        },
+    }
 }
 
 /// What a build left.

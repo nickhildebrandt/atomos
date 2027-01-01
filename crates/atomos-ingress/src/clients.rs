@@ -358,9 +358,11 @@ mod tests {
         refusing: BTreeSet<&'static str>,
     }
 
-    #[derive(Debug, thiserror::Error)]
-    #[error("{0}")]
-    struct Refused(&'static str);
+    atomos_error::error! {
+        #[error("{0}")]
+        #[derive(Debug)]
+        struct Refused(&'static str);
+    }
 
     impl Table for Stand {
         type Error = Refused;

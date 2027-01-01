@@ -48,32 +48,41 @@ pub struct Engine {
     shortcut: Option<String>,
 }
 
-/// Why an engine or a change to the engines was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A name, an address or a shortcut empty, too long, or holding a
-    /// control character.
-    #[error("the engine's {0} is empty, longer than 2048 bytes or holds a control character")]
-    Text(&'static str),
-    /// An address without `%s` once.
-    #[error("the engine's address holds %s {0} times, not once")]
-    Query(usize),
-    /// A shortcut with a space in it.
-    #[error("a shortcut holds no space")]
-    Shortcut,
-    /// A name or a shortcut another engine has.
-    #[error("another engine has the {0} already")]
-    Taken(&'static str),
-    /// No engine of that name, kept as a field its text does not say: a
-    /// name a person gave is their content (decision 0122).
-    #[error("there is no engine of that name")]
-    Absent(String),
-    /// The last engine taken away.
-    #[error("the last engine stays")]
-    Last,
-    /// More engines than are kept.
-    #[error("more than {MOST_ENGINES} engines")]
-    TooMany,
+atomos_error::error! {
+    /// Why an engine or a change to the engines was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A name, an address or a shortcut empty, too long, or holding a
+        /// control character.
+        Text(&'static str),
+        /// An address without `%s` once.
+        Query(usize),
+        /// A shortcut with a space in it.
+        Shortcut,
+        /// A name or a shortcut another engine has.
+        Taken(&'static str),
+        /// No engine of that name, kept as a field its text does not say: a
+        /// name a person gave is their content (decision 0122).
+        Absent(String),
+        /// The last engine taken away.
+        Last,
+        /// More engines than are kept.
+        TooMany,
+    }
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Text(text) => write!(formatter, "the engine's {text} is empty, longer than 2048 bytes or holds a control character"),
+            Self::Query(number) => write!(formatter, "the engine's address holds %s {number} times, not once"),
+            Self::Shortcut => formatter.write_str("a shortcut holds no space"),
+            Self::Taken(text) => write!(formatter, "another engine has the {text} already"),
+            Self::Absent(..) => formatter.write_str("there is no engine of that name"),
+            Self::Last => formatter.write_str("the last engine stays"),
+            Self::TooMany => write!(formatter, "more than {MOST_ENGINES} engines"),
+        }
+    }
 }
 
 /// `text`, the engine's `what`, held to a text's form.

@@ -412,46 +412,50 @@ struct Fetching<'a> {
     waited: Cell<Option<u64>>,
 }
 
-/// Why a file asked whole did not arrive.
-#[derive(Debug, thiserror::Error)]
-enum Unarrived {
-    /// A server asked earlier in the run to be left alone: nothing more is
-    /// asked in it.
-    #[error("{address} is not asked: its server asked to be left alone for {left} more")]
-    NotAsked {
-        /// The file's address.
-        address: String,
-        /// What is left of the wait, as a person reads it
-        /// ([`atomos_output::span`]).
-        left: String,
-    },
-    /// Its server asked to be left alone, as said.
-    #[error("{said}")]
-    Waiting {
-        /// The wish, as a person reads it.
-        said: String,
-    },
-    /// Its server has nothing there.
-    #[error("{address}: its server has nothing there (404)")]
-    Absent {
-        /// The file's address.
-        address: String,
-    },
-    /// It could not be fetched.
-    #[error(transparent)]
-    Fetched(fetch::Error),
+atomos_error::error! {
+    /// Why a file asked whole did not arrive.
+    #[derive(Debug)]
+    enum Unarrived {
+        /// A server asked earlier in the run to be left alone: nothing more is
+        /// asked in it.
+        #[error("{address} is not asked: its server asked to be left alone for {left} more")]
+        NotAsked {
+            /// The file's address.
+            address: String,
+            /// What is left of the wait, as a person reads it
+            /// ([`atomos_output::span`]).
+            left: String,
+        },
+        /// Its server asked to be left alone, as said.
+        #[error("{said}")]
+        Waiting {
+            /// The wish, as a person reads it.
+            said: String,
+        },
+        /// Its server has nothing there.
+        #[error("{address}: its server has nothing there (404)")]
+        Absent {
+            /// The file's address.
+            address: String,
+        },
+        /// It could not be fetched.
+        #[error(transparent)]
+        Fetched(fetch::Error),
+    }
 }
 
-/// Why a changeset sent is not taken.
-#[derive(Debug, thiserror::Error)]
-enum Why {
-    /// It does not read.
-    #[error(transparent)]
-    Unread(remote_settings::Unread),
-    /// It is not its publisher's, or older than the one held, or of a
-    /// moment to come.
-    #[error(transparent)]
-    Untaken(Untaken),
+atomos_error::error! {
+    /// Why a changeset sent is not taken.
+    #[derive(Debug)]
+    enum Why {
+        /// It does not read.
+        #[error(transparent)]
+        Unread(remote_settings::Unread),
+        /// It is not its publisher's, or older than the one held, or of a
+        /// moment to come.
+        #[error(transparent)]
+        Untaken(Untaken),
+    }
 }
 
 impl Fetching<'_> {

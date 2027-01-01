@@ -120,44 +120,46 @@ impl Own {
 /// The recipe whose tools compile the line's root.
 const GCC: &str = "gcc";
 
-/// How a file names the environment it was built in, or why that cannot
-/// be said of it: each a sentence about "it", for a message that names the
-/// file.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Contamination {
-    /// Its bytes name a directory of the environment.
-    #[error("it names {0}, of the build environment")]
-    Path(&'static str),
-    /// An ELF file the one reader of ELF cannot read, of which nothing can
-    /// be said.
-    #[error("it is an ELF file that cannot be read")]
-    Unreadable(#[source] atomos_elf::Error),
-    /// Another interpreter than the line's.
-    #[error("it asks for the interpreter {0}, and the line's is {INTERPRETER} or {LOADER}")]
-    Interpreter(String),
-    /// A library the line does not ship.
-    #[error("it needs {0}, which the line does not ship")]
-    Needed(String),
-    /// A directory it searches for libraries other than beside itself.
-    #[error(
-        "it searches {0} for libraries, and the line's files search only beside themselves ($ORIGIN)"
-    )]
-    SearchPath(String),
-    /// A compiler or a linker that is not the line's.
-    #[error("it says it was made by {0:?}, which is no compiler of the line")]
-    Comment(String),
-    /// A static library that cannot be read member by member, of which
-    /// nothing can be said.
-    #[error("it is an ar archive that cannot be read")]
-    Archive(#[source] ar::Error),
-    /// A member of a static library that names the environment.
-    #[error("its member {name}: {why}")]
-    Member {
-        /// The member's name, as the archive writes it.
-        name: String,
-        /// How it names the environment, said of the member.
-        why: Box<Contamination>,
-    },
+atomos_error::error! {
+    /// How a file names the environment it was built in, or why that cannot
+    /// be said of it: each a sentence about "it", for a message that names the
+    /// file.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Contamination {
+        /// Its bytes name a directory of the environment.
+        #[error("it names {0}, of the build environment")]
+        Path(&'static str),
+        /// An ELF file the one reader of ELF cannot read, of which nothing can
+        /// be said.
+        #[error("it is an ELF file that cannot be read")]
+        Unreadable(#[source] atomos_elf::Error),
+        /// Another interpreter than the line's.
+        #[error("it asks for the interpreter {0}, and the line's is {INTERPRETER} or {LOADER}")]
+        Interpreter(String),
+        /// A library the line does not ship.
+        #[error("it needs {0}, which the line does not ship")]
+        Needed(String),
+        /// A directory it searches for libraries other than beside itself.
+        #[error(
+            "it searches {0} for libraries, and the line's files search only beside themselves ($ORIGIN)"
+        )]
+        SearchPath(String),
+        /// A compiler or a linker that is not the line's.
+        #[error("it says it was made by {0:?}, which is no compiler of the line")]
+        Comment(String),
+        /// A static library that cannot be read member by member, of which
+        /// nothing can be said.
+        #[error("it is an ar archive that cannot be read")]
+        Archive(#[source] ar::Error),
+        /// A member of a static library that names the environment.
+        #[error("its member {name}: {why}")]
+        Member {
+            /// The member's name, as the archive writes it.
+            name: String,
+            /// How it names the environment, said of the member.
+            why: Box<Contamination>,
+        },
+    }
 }
 
 /// How `bytes`, a file the toolchain built, names its environment, in the

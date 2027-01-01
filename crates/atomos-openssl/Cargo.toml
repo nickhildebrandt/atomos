@@ -43,6 +43,9 @@ source = "crates.io"
 version = "0.1.1"
 
 [dependencies]
+# The error types, derived (CONTRIBUTING section 5d rule 22): OpenSSL's
+# error stack and a connection's errors.
+atomos-error = { workspace = true }
 # What every binding shares (decision 0422 section 5): the QUIC callbacks'
 # bodies contained, each panic kept and resumed once OpenSSL has returned.
 atomos-foreign = { workspace = true }
@@ -55,17 +58,11 @@ bitflags = { workspace = true }
 # The C types of OpenSSL's declarations (`c_int`, `c_long`, `size_t`, ...),
 # and the C library's `strlen` and `free` the safe layer reads strings with.
 libc = { workspace = true }
-# The error types, derived (CONTRIBUTING section 5d rule 22): OpenSSL's
-# error stack and a connection's errors.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The symbol versions the test program requires of libcrypto, read from its
 # own image by the one reader of ELF.
 atomos-elf = { workspace = true }
-# An error said whole, its causes with it, in a test's report (CONTRIBUTING
-# section 5d rule 39).
-atomos-error = { workspace = true }
 # The known answers of rust-openssl's own tests, written in hexadecimal.
 atomos-hexadecimal = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no

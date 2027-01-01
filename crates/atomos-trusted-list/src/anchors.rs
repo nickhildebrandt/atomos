@@ -444,114 +444,118 @@ pub enum Judgment<'a> {
     Unknown(Option<String>),
 }
 
-/// Why the file cannot be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// More bytes than [`MOST`].
-    #[error("the anchors are larger than the {MOST} bytes they may be")]
-    Large,
-    /// A line that is amiss.
-    #[error("line {line} of the anchors {problem}")]
-    Line {
-        /// The line, from 1.
-        line: usize,
-        /// What is amiss.
-        problem: Problem,
-    },
+atomos_error::error! {
+    /// Why the file cannot be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// More bytes than [`MOST`].
+        #[error("the anchors are larger than the {MOST} bytes they may be")]
+        Large,
+        /// A line that is amiss.
+        #[error("line {line} of the anchors {problem}")]
+        Line {
+            /// The line, from 1.
+            line: usize,
+            /// What is amiss.
+            problem: Problem,
+        },
+    }
 }
 
-/// What is amiss in a line of the anchors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Problem {
-    /// It is not the anchors' header.
-    #[error("is not the anchors' header")]
-    Header,
-    /// It is not the list of lists' issue.
-    #[error("is not the list of lists' issue")]
-    Lotl,
-    /// It is no issue of the list of lists.
-    #[error("is no issue of the list of lists")]
-    LotlIssue,
-    /// It has no value.
-    #[error("has no value")]
-    Value,
-    /// It stands after the organisation's certificates.
-    #[error("stands after the organisation's certificates")]
-    AfterOrganisation,
-    /// It is no territory.
-    #[error("is no territory")]
-    Territory,
-    /// It names no territory of two capital letters.
-    #[error("names no territory of two capital letters")]
-    Code,
-    /// It names a territory named before.
-    #[error("names a territory named before")]
-    Twice,
-    /// It is no issue of a territory's list.
-    #[error("is no issue of a territory's list")]
-    TerritoryIssue,
-    /// It names a provider outside a territory.
-    #[error("names a provider outside a territory")]
-    Provider,
-    /// It names a service outside a provider.
-    #[error("names a service outside a provider")]
-    Service,
-    /// It stands outside a service.
-    #[error("stands outside a service")]
-    OutsideService,
-    /// It is a period not after the one before it.
-    #[error("is a period not after the one before it")]
-    Order,
-    /// It begins with no word of the anchors.
-    #[error("begins with no word of the anchors")]
-    Word,
-    /// It names nothing, or with a character of control or a space at an end.
-    #[error("names nothing, or with a character of control or a space at an end")]
-    Name,
-    /// It holds no base64.
-    #[error("holds no base64")]
-    Base64,
-    /// It holds no certificate atomos reads.
-    #[error("holds no certificate atomos reads")]
-    Certificate,
-    /// It is a period from no instant.
-    #[error("is a period from no instant")]
-    Since,
-    /// It is a period of no status.
-    #[error("is a period of no status")]
-    Status,
-    /// It is a period of no kind.
-    #[error("is a period of no kind")]
-    Kind,
-    /// It is a period of a usage the anchors do not know.
-    #[error("is a period of a usage the anchors do not know")]
-    Usage,
-    /// It is a qualification outside a period.
-    #[error("is a qualification outside a period")]
-    Qualification,
-    /// It names a qualifier the anchors do not know.
-    #[error("names a qualifier the anchors do not know")]
-    Qualifier,
-    /// It stands outside a qualification's criteria.
-    #[error("stands outside a qualification's criteria")]
-    Criteria,
-    /// It names no assertion of criteria.
-    #[error("names no assertion of criteria")]
-    Assert,
-    /// It names a bit of a key usage the anchors do not know, or no value
-    /// of it.
-    #[error("names a bit of a key usage the anchors do not know, or no value of it")]
-    KeyUsage,
-    /// It names an identifier that is empty or holds a character of
-    /// control.
-    #[error("names an identifier that is empty or holds a character of control")]
-    Identifier,
-    /// It ends no criteria.
-    #[error("ends no criteria")]
-    End,
-    /// It stands where criteria are not ended, or ends the file there.
-    #[error("stands where criteria are not ended")]
-    Unended,
+atomos_error::error! {
+    /// What is amiss in a line of the anchors.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Problem {
+        /// It is not the anchors' header.
+        #[error("is not the anchors' header")]
+        Header,
+        /// It is not the list of lists' issue.
+        #[error("is not the list of lists' issue")]
+        Lotl,
+        /// It is no issue of the list of lists.
+        #[error("is no issue of the list of lists")]
+        LotlIssue,
+        /// It has no value.
+        #[error("has no value")]
+        Value,
+        /// It stands after the organisation's certificates.
+        #[error("stands after the organisation's certificates")]
+        AfterOrganisation,
+        /// It is no territory.
+        #[error("is no territory")]
+        Territory,
+        /// It names no territory of two capital letters.
+        #[error("names no territory of two capital letters")]
+        Code,
+        /// It names a territory named before.
+        #[error("names a territory named before")]
+        Twice,
+        /// It is no issue of a territory's list.
+        #[error("is no issue of a territory's list")]
+        TerritoryIssue,
+        /// It names a provider outside a territory.
+        #[error("names a provider outside a territory")]
+        Provider,
+        /// It names a service outside a provider.
+        #[error("names a service outside a provider")]
+        Service,
+        /// It stands outside a service.
+        #[error("stands outside a service")]
+        OutsideService,
+        /// It is a period not after the one before it.
+        #[error("is a period not after the one before it")]
+        Order,
+        /// It begins with no word of the anchors.
+        #[error("begins with no word of the anchors")]
+        Word,
+        /// It names nothing, or with a character of control or a space at an end.
+        #[error("names nothing, or with a character of control or a space at an end")]
+        Name,
+        /// It holds no base64.
+        #[error("holds no base64")]
+        Base64,
+        /// It holds no certificate atomos reads.
+        #[error("holds no certificate atomos reads")]
+        Certificate,
+        /// It is a period from no instant.
+        #[error("is a period from no instant")]
+        Since,
+        /// It is a period of no status.
+        #[error("is a period of no status")]
+        Status,
+        /// It is a period of no kind.
+        #[error("is a period of no kind")]
+        Kind,
+        /// It is a period of a usage the anchors do not know.
+        #[error("is a period of a usage the anchors do not know")]
+        Usage,
+        /// It is a qualification outside a period.
+        #[error("is a qualification outside a period")]
+        Qualification,
+        /// It names a qualifier the anchors do not know.
+        #[error("names a qualifier the anchors do not know")]
+        Qualifier,
+        /// It stands outside a qualification's criteria.
+        #[error("stands outside a qualification's criteria")]
+        Criteria,
+        /// It names no assertion of criteria.
+        #[error("names no assertion of criteria")]
+        Assert,
+        /// It names a bit of a key usage the anchors do not know, or no value
+        /// of it.
+        #[error("names a bit of a key usage the anchors do not know, or no value of it")]
+        KeyUsage,
+        /// It names an identifier that is empty or holds a character of
+        /// control.
+        #[error("names an identifier that is empty or holds a character of control")]
+        Identifier,
+        /// It ends no criteria.
+        #[error("ends no criteria")]
+        End,
+        /// It stands where criteria are not ended, or ends the file there.
+        #[error("stands where criteria are not ended")]
+        Unended,
+    }
 }
 
 impl Service {

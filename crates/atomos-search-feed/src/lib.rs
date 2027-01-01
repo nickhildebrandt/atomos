@@ -47,44 +47,46 @@ pub mod command_line;
 pub mod grant;
 pub mod service;
 
-/// Why a connection was not served.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A capability could not be made ineffective: before the peer was
-    /// read, or after the marks it was raised for.
-    #[error("the capabilities could not be lowered")]
-    Lowered(#[source] Errno),
-    /// The Varlink exchange failed: the socket, a message, or the peer gone
-    /// or silent.
-    #[error("the Varlink exchange failed")]
-    Varlink(#[source] atomos_varlink::connection::Error),
-    /// The kernel could not say who connected (`atomos-peer`).
-    #[error(transparent)]
-    Caller(atomos_peer::Refusal),
-    /// The home was refused a feed: what the service answered the peer.
-    #[error("the feed was refused")]
-    Refused(#[from] Refusal),
-    /// The peer called what the service does not answer.
-    #[error("the peer called {method}, which the service does not answer")]
-    Called {
-        /// The method it called.
-        method: String,
-    },
-    /// The mount table could not be read.
-    #[error("the mount table could not be read")]
-    Mounts(#[source] atomos_mounts::Error),
-    /// The capabilities could not be shed before the feed was relayed.
-    #[error("the capabilities could not be shed")]
-    Shed(#[source] Errno),
-    /// The kernel refused a step of the exchange or the relay.
-    #[error("the kernel refused a step of the exchange or the relay")]
-    Exchange(#[source] Errno),
-    /// A frame could not be sent.
-    #[error("the feed's frames could not be passed")]
-    Framing(#[source] std::io::Error),
-    /// What the group gave is no events as the kernel writes them.
-    #[error("the group gave what is no events")]
-    Malformed(#[source] atomos_syscall::malformed::Malformed),
+atomos_error::error! {
+    /// Why a connection was not served.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A capability could not be made ineffective: before the peer was
+        /// read, or after the marks it was raised for.
+        #[error("the capabilities could not be lowered")]
+        Lowered(#[source] Errno),
+        /// The Varlink exchange failed: the socket, a message, or the peer gone
+        /// or silent.
+        #[error("the Varlink exchange failed")]
+        Varlink(#[source] atomos_varlink::connection::Error),
+        /// The kernel could not say who connected (`atomos-peer`).
+        #[error(transparent)]
+        Caller(atomos_peer::Refusal),
+        /// The home was refused a feed: what the service answered the peer.
+        #[error("the feed was refused")]
+        Refused(#[from] Refusal),
+        /// The peer called what the service does not answer.
+        #[error("the peer called {method}, which the service does not answer")]
+        Called {
+            /// The method it called.
+            method: String,
+        },
+        /// The mount table could not be read.
+        #[error("the mount table could not be read")]
+        Mounts(#[source] atomos_mounts::Error),
+        /// The capabilities could not be shed before the feed was relayed.
+        #[error("the capabilities could not be shed")]
+        Shed(#[source] Errno),
+        /// The kernel refused a step of the exchange or the relay.
+        #[error("the kernel refused a step of the exchange or the relay")]
+        Exchange(#[source] Errno),
+        /// A frame could not be sent.
+        #[error("the feed's frames could not be passed")]
+        Framing(#[source] std::io::Error),
+        /// What the group gave is no events as the kernel writes them.
+        #[error("the group gave what is no events")]
+        Malformed(#[source] atomos_syscall::malformed::Malformed),
+    }
 }
 
 impl atomos_error::Sided for Error {

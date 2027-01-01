@@ -70,53 +70,55 @@ pub struct Caller {
     pub manager: UserInstance,
 }
 
-/// Why a caller is refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// The message names no sender.
-    #[error("the call names no sender")]
-    NoSender,
-    /// The bus did not say who the sender is: it refused, or handed no
-    /// descriptor of the caller's process.
-    #[error("the bus could not say who called")]
-    Bus(#[from] connection::Error),
-    /// The caller is not admitted: of another user than the person the
-    /// service serves.
-    #[error("the caller may not call")]
-    Unadmitted(#[source] atomos_peer::Refusal),
-    /// The caller's unit is not the Console's, as the image installed it.
-    #[error("the caller may not start a shell")]
-    Unit(#[from] unit::Refusal),
-    /// The caller's process could not be placed: its group does not read,
-    /// or it ended while it was read.
-    #[error("the caller's unit could not be told")]
-    Unplaced(#[from] atomos_peer::Refusal),
-    /// The caller's process runs in no unit of the person's manager.
-    #[error("the caller runs in no unit of the person's service manager")]
-    Outside,
-    /// The person's service manager was not anchored: nobody holds
-    /// systemd's name, or a program PID 1 does not name as hers.
-    #[error("the person's service manager was not anchored")]
-    Unanchored(#[from] anchor::Refusal),
-    /// The service manager could not say what the caller's unit is.
-    #[error("the service manager could not say what the caller's unit is")]
-    Manager(#[from] manager::Error),
-    /// The service manager has no unit loaded of the name the caller's
-    /// group has.
-    #[error("the service manager has no unit {0:?} loaded")]
-    Unloaded(String),
-    /// The manager runs the unit the caller's group is named as in another
-    /// group: the caller made a group of that name elsewhere in the
-    /// person's tree.
-    #[error("the service manager runs {unit} elsewhere than the caller's group")]
-    Elsewhere {
-        /// The unit's name.
-        unit: String,
-    },
-    /// The caller's process ended while it was identified: what holds its
-    /// connection now was never placed in a unit.
-    #[error("the caller ended while it was identified")]
-    Ended,
+atomos_error::error! {
+    /// Why a caller is refused.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// The message names no sender.
+        #[error("the call names no sender")]
+        NoSender,
+        /// The bus did not say who the sender is: it refused, or handed no
+        /// descriptor of the caller's process.
+        #[error("the bus could not say who called")]
+        Bus(#[from] connection::Error),
+        /// The caller is not admitted: of another user than the person the
+        /// service serves.
+        #[error("the caller may not call")]
+        Unadmitted(#[source] atomos_peer::Refusal),
+        /// The caller's unit is not the Console's, as the image installed it.
+        #[error("the caller may not start a shell")]
+        Unit(#[from] unit::Refusal),
+        /// The caller's process could not be placed: its group does not read,
+        /// or it ended while it was read.
+        #[error("the caller's unit could not be told")]
+        Unplaced(#[from] atomos_peer::Refusal),
+        /// The caller's process runs in no unit of the person's manager.
+        #[error("the caller runs in no unit of the person's service manager")]
+        Outside,
+        /// The person's service manager was not anchored: nobody holds
+        /// systemd's name, or a program PID 1 does not name as hers.
+        #[error("the person's service manager was not anchored")]
+        Unanchored(#[from] anchor::Refusal),
+        /// The service manager could not say what the caller's unit is.
+        #[error("the service manager could not say what the caller's unit is")]
+        Manager(#[from] manager::Error),
+        /// The service manager has no unit loaded of the name the caller's
+        /// group has.
+        #[error("the service manager has no unit {0:?} loaded")]
+        Unloaded(String),
+        /// The manager runs the unit the caller's group is named as in another
+        /// group: the caller made a group of that name elsewhere in the
+        /// person's tree.
+        #[error("the service manager runs {unit} elsewhere than the caller's group")]
+        Elsewhere {
+            /// The unit's name.
+            unit: String,
+        },
+        /// The caller's process ended while it was identified: what holds its
+        /// connection now was never placed in a unit.
+        #[error("the caller ended while it was identified")]
+        Ended,
+    }
 }
 
 impl Refusal {

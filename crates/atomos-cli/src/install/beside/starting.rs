@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_image::load_option::LoadOption;
 use atomos_installer::firmware::boot_entry::BootEntries;
 use atomos_installer::firmware::{Firmware, device_path};
@@ -93,28 +93,22 @@ pub(super) fn of(
             return Ok(unwritten("this machine was not started by UEFI".to_owned()));
         }
         (Firmware::Unread(why), false) => return Ok(unwritten(Firmware::unread(why))),
-        (Firmware::Unmounted(efivars_at), true) => anyhow::bail!(
-            "this machine's firmware variables are not mounted at {}, where atomos's boot entry \
+        (Firmware::Unmounted(efivars_at), true) => return Err(Error::message(format!("this machine's firmware variables are not mounted at {}, where atomos's boot entry \
              is written -- the fallback path of {}'s ESP is another system's: mount them, `mount \
              -t efivarfs efivarfs {}`, and install again, or give --for-another-machine where the \
              disk is for another machine; nothing has been written",
             efivars_at.display(),
             at.display(),
-            efivars_at.display()
-        ),
-        (Firmware::Absent, true) => anyhow::bail!(
-            "this machine was not started by UEFI, so it has no firmware to write atomos's boot \
+            efivars_at.display()))),
+        (Firmware::Absent, true) => return Err(Error::message(format!("this machine was not started by UEFI, so it has no firmware to write atomos's boot \
              entry into, and the fallback path of {}'s ESP is another system's: nothing here \
              would start atomos from it. Give --for-another-machine where the disk is for a \
              machine UEFI starts; nothing has been written",
-            at.display()
-        ),
-        (Firmware::Unread(why), true) => anyhow::bail!(
-            "{}, where atomos's boot entry is to be written -- the fallback path of {}'s ESP is \
+            at.display()))),
+        (Firmware::Unread(why), true) => return Err(Error::message(format!("{}, where atomos's boot entry is to be written -- the fallback path of {}'s ESP is \
              another system's; nothing has been written",
             Firmware::unread(why),
-            at.display()
-        ),
+            at.display()))),
     };
     let starts = firmware::starts_from(
         variables,
@@ -123,14 +117,12 @@ pub(super) fn of(
     )?;
     let Some(why) = starts else {
         if needed {
-            anyhow::bail!(
-                "{} is not a disk this machine starts from -- no boot entry of its firmware names \
+            return Err(Error::message(format!("{} is not a disk this machine starts from -- no boot entry of its firmware names \
                  its ESP, and its root is not on it -- so atomos's boot entry would go into the \
                  firmware of a machine that never starts the disk. Give --for-another-machine \
                  where the disk is for another machine, and the summary names the entry its \
                  firmware needs; nothing has been written",
-                at.display()
-            );
+                at.display())));
         }
         return Ok(unwritten(
             "this machine does not start from the disk: no boot entry of its firmware names its \
@@ -236,7 +228,7 @@ mod tests {
                 (at, &certificate),
             )
         };
-        let said = |refused: anyhow::Error| atomos_error::said(refused.as_ref());
+        let said = |refused: atomos_error::Error| atomos_error::said(refused.as_ref());
         let file = asked(&needed, false, &uefi(&efivars)).expect("a file");
         let Some(Entry::Elsewhere(option, why)) = &file.entry else {
             panic!("a file's entry written here: {file:?}");

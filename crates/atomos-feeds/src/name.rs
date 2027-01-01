@@ -41,14 +41,16 @@ impl fmt::Display for Name {
     }
 }
 
-/// Why a text is no name.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{text:?} is no name a feed lists: {why}")]
-pub struct Error {
-    /// The text, as it was.
-    pub text: String,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a text is no name.
+    #[error("{text:?} is no name a feed lists: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The text, as it was.
+        pub text: String,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 /// The longest name DNS carries, without its final dot.

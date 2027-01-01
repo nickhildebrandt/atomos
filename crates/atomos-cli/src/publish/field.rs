@@ -35,7 +35,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_update::manifest::Part;
 
 use super::store::{self, Store};
@@ -234,14 +234,11 @@ pub(crate) fn of(project: &str, machine: &str, keys: &Path) -> Result<Field, Err
     held_to_its_record(&report.version, (&uki, &image), &record)?;
     let kept_under = store.root().join(&report.version);
     for part in store.finished(&report.version) {
-        anyhow::ensure!(
-            part.is_file(),
-            "{} keeps no {}, which its finished build wrote: take {} away and publish a build of \
+        if !part.is_file() { return Err(Error::message(format!("{} keeps no {}, which its finished build wrote: take {} away and publish a build of \
              the version again",
             kept_under.display(),
             part.display(),
-            kept_under.display()
-        );
+            kept_under.display()))); }
     }
     let kept = atomos_update::release::root_hash(&image).with_context(|| {
         format!(
@@ -296,25 +293,19 @@ fn held_to_its_record(
         .with_context(|| format!("reading {}", record.display()))?;
     let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(image));
     let kept_under = uki.parent().unwrap_or(uki);
-    anyhow::ensure!(
-        finished
+    if !finished
             .sha256s(|format| format == "uki")
-            .contains(&digest.as_str()),
-        "{} is not the UKI {} names: the store keeps another file under the version than its \
+            .contains(&digest.as_str()) { return Err(Error::message(format!("{} is not the UKI {} names: the store keeps another file under the version than its \
          build wrote -- take {} away and publish a build of the version again",
         uki.display(),
         record.display(),
-        kept_under.display()
-    );
+        kept_under.display()))); }
     let named = atomos_engine::manifest::version(&text);
-    anyhow::ensure!(
-        named.as_deref() == Some(version),
-        "{} is the record of {}, kept under {version}: take {} away and publish a build of the \
+    if named.as_deref() != Some(version) { return Err(Error::message(format!("{} is the record of {}, kept under {version}: take {} away and publish a build of the \
          version again",
         record.display(),
         named.as_deref().unwrap_or("no version"),
-        kept_under.display()
-    );
+        kept_under.display()))); }
     Ok(())
 }
 
@@ -729,7 +720,7 @@ pub(crate) mod tests {
         let store = store(&keys);
         let at = keys.join("published/report");
         std::fs::create_dir_all(at.join("inside")).expect("made");
-        let said = |error: anyhow::Error| atomos_error::said(error.as_ref());
+        let said = |error: atomos_error::Error| atomos_error::said(error.as_ref());
         let report = Report {
             project: "office".to_owned(),
             machine: "gw".to_owned(),

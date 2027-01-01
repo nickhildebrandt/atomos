@@ -34,34 +34,36 @@ impl std::fmt::Debug for Key {
     }
 }
 
-/// A key that could not be held.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkeyed {
-    /// Its name is none a message carries.
-    #[error("the key's name is no DNS name")]
-    Name(#[from] atomos_dns::Error),
-    /// Its name is the root, which names no key.
-    #[error("the key's name is the root")]
-    Root,
-    /// Its secret is shorter than the MAC's floor
-    /// ([`mac::FLOOR`]): said by its length, never its value.
-    #[error(
-        "the TSIG secret is {length} bytes; at least {least} are needed (REQ-CRYPTO-166): ask \
-         the DNS provider for a secret of at least {least} bytes -- `tsig-keygen -a hmac-sha256` \
-         makes one that long -- put its base64 into the project's vault with `atomos vault set \
-         <entry>`, the entry dyndns.key names, and build the machine again",
-        least = mac::FLOOR
-    )]
-    Short {
-        /// How many bytes it is.
-        length: usize,
-    },
-    /// Its secret could not be held as a key.
-    #[error("the key: {why}")]
-    Secret {
-        /// Why.
-        why: mac::Refused,
-    },
+atomos_error::error! {
+    /// A key that could not be held.
+    #[derive(Debug)]
+    pub enum Unkeyed {
+        /// Its name is none a message carries.
+        #[error("the key's name is no DNS name")]
+        Name(#[from] atomos_dns::Error),
+        /// Its name is the root, which names no key.
+        #[error("the key's name is the root")]
+        Root,
+        /// Its secret is shorter than the MAC's floor
+        /// ([`mac::FLOOR`]): said by its length, never its value.
+        #[error(
+            "the TSIG secret is {length} bytes; at least {least} are needed (REQ-CRYPTO-166): ask \
+             the DNS provider for a secret of at least {least} bytes -- `tsig-keygen -a hmac-sha256` \
+             makes one that long -- put its base64 into the project's vault with `atomos vault set \
+             <entry>`, the entry dyndns.key names, and build the machine again",
+            least = mac::FLOOR
+        )]
+        Short {
+            /// How many bytes it is.
+            length: usize,
+        },
+        /// Its secret could not be held as a key.
+        #[error("the key: {why}")]
+        Secret {
+            /// Why.
+            why: mac::Refused,
+        },
+    }
 }
 
 impl Key {
@@ -94,52 +96,56 @@ impl Key {
     }
 }
 
-/// Why a message could not be signed.
-#[derive(Debug, thiserror::Error)]
-pub enum Unsigned {
-    /// It is no message a signature can be framed in.
-    #[error("the message could not be framed with its signature")]
-    Malformed(#[from] atomos_dns::Error),
-    /// The key refused to make its MAC. Its reason is not kept: a cause
-    /// that could say the secret's input stays out of an error (§6).
-    #[error("the message could not be signed with the key")]
-    Refused,
+atomos_error::error! {
+    /// Why a message could not be signed.
+    #[derive(Debug)]
+    pub enum Unsigned {
+        /// It is no message a signature can be framed in.
+        #[error("the message could not be framed with its signature")]
+        Malformed(#[from] atomos_dns::Error),
+        /// The key refused to make its MAC. Its reason is not kept: a cause
+        /// that could say the secret's input stays out of an error (§6).
+        #[error("the message could not be signed with the key")]
+        Refused,
+    }
 }
 
-/// Why an answer is not believed.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unbelieved {
-    /// It carries no signature.
-    #[error("the answer is not signed")]
-    Unsigned,
-    /// It is signed with another key or another algorithm.
-    #[error("the answer is signed with {0}, not with this key")]
-    Stranger(String),
-    /// Its signature is not the one this key makes over it.
-    #[error("the answer's signature is not this key's")]
-    Forged,
-    /// It was signed outside the fudge of now.
-    #[error("the answer was signed at {signed}, and it is {now} here")]
-    Late {
-        /// When it says it was signed.
-        signed: u64,
-        /// What the clock here says.
-        now: u64,
-    },
-    /// The server's own TSIG error: it did not believe the request, and will
-    /// not until somebody changes the key here or there.
-    #[error("the server did not believe the request: {0}")]
-    Refused(&'static str),
-    /// The server's BADTIME: the request was signed at a time too far from
-    /// its own, which a clock set right since mends by itself.
-    #[error("the server says the clocks are too far apart; it is {now} here")]
-    Clocks {
-        /// What the clock here says.
-        now: u64,
-    },
-    /// It is not a DNS message.
-    #[error("the answer is no DNS message")]
-    Malformed(#[from] atomos_dns::Error),
+atomos_error::error! {
+    /// Why an answer is not believed.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unbelieved {
+        /// It carries no signature.
+        #[error("the answer is not signed")]
+        Unsigned,
+        /// It is signed with another key or another algorithm.
+        #[error("the answer is signed with {0}, not with this key")]
+        Stranger(String),
+        /// Its signature is not the one this key makes over it.
+        #[error("the answer's signature is not this key's")]
+        Forged,
+        /// It was signed outside the fudge of now.
+        #[error("the answer was signed at {signed}, and it is {now} here")]
+        Late {
+            /// When it says it was signed.
+            signed: u64,
+            /// What the clock here says.
+            now: u64,
+        },
+        /// The server's own TSIG error: it did not believe the request, and will
+        /// not until somebody changes the key here or there.
+        #[error("the server did not believe the request: {0}")]
+        Refused(&'static str),
+        /// The server's BADTIME: the request was signed at a time too far from
+        /// its own, which a clock set right since mends by itself.
+        #[error("the server says the clocks are too far apart; it is {now} here")]
+        Clocks {
+            /// What the clock here says.
+            now: u64,
+        },
+        /// It is not a DNS message.
+        #[error("the answer is no DNS message")]
+        Malformed(#[from] atomos_dns::Error),
+    }
 }
 
 /// `message`, complete and unsigned, signed with `key` at `now`: the message

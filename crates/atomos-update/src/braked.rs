@@ -271,18 +271,20 @@ pub struct Blocked {
     pub kept: Kept,
 }
 
-/// Why the brake could not judge.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The ESP could not be locked for the pass.
-    #[error("the ESP, locked for the brake's pass")]
-    Locked(#[from] crate::esp::Error),
-    /// The ledger could not be read or kept.
-    #[error("the brake's ledger on the ESP")]
-    Ledger(#[from] crate::ledger::Error),
-    /// A decision the ledger cannot write as it reads: nothing is kept.
-    #[error("the brake's decision")]
-    Recorded(#[from] atomos_brake::ledger::Error),
+atomos_error::error! {
+    /// Why the brake could not judge.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The ESP could not be locked for the pass.
+        #[error("the ESP, locked for the brake's pass")]
+        Locked(#[from] crate::esp::Error),
+        /// The ledger could not be read or kept.
+        #[error("the brake's ledger on the ESP")]
+        Ledger(#[from] crate::ledger::Error),
+        /// A decision the ledger cannot write as it reads: nothing is kept.
+        #[error("the brake's decision")]
+        Recorded(#[from] atomos_brake::ledger::Error),
+    }
 }
 
 /// How `name`'s entry changed from `running` to `declared`.

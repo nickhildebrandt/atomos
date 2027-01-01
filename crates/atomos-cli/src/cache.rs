@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Error, bail};
+use atomos_error::{Context, Error};
 use atomos_cache::collection::{Amount, Bound, Collected, Policy, RootStanding, Survey};
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Identity, Project, Registration, Root, Roots};
@@ -81,12 +81,9 @@ pub(crate) fn command(what: &Kept, output: &Output) -> Result<(), Error> {
 fn suited(cache: Option<&PathBuf>, rehearsal: bool) -> Result<PathBuf, Error> {
     let root = crate::program::cache_root(cache)?;
     if rehearsal {
-        anyhow::ensure!(
-            root.is_dir(),
-            "{} is no cache: a rehearsal makes none, and a cache that is not there holds \
+        if !root.is_dir() { return Err(Error::message(format!("{} is no cache: a rehearsal makes none, and a cache that is not there holds \
              nothing to prune",
-            root.display()
-        );
+            root.display()))); }
     } else {
         std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
     }
@@ -105,12 +102,10 @@ fn kept(root: &Path, file: &Path) -> Result<Summary, Error> {
     } else {
         let bytes = std::fs::read(file).with_context(|| format!("reading {display}"))?;
         let Ok(pinned) = atomos_scan::report::read(&bytes) else {
-            bail!(
-                "no root of the cache at {} is of a file of the bytes of {display}, and it is \
+            return Err(Error::message(format!("no root of the cache at {} is of a file of the bytes of {display}, and it is \
                  no scan's report: what it was built from is not known here, and a build from \
                  it fetches again what it needs",
-                root.display()
-            );
+                root.display())));
         };
         let references = atomos_scan::fetch::references(&pinned);
         let reaches = references.len();
@@ -358,7 +353,7 @@ fn cap_from(said: Option<u64>, variable: Option<std::ffi::OsString>) -> Result<O
             let text = variable.to_string_lossy();
             a_cache_size(&text)
                 .map(Some)
-                .map_err(|why| anyhow::anyhow!("{VARIABLE}={text}: {why}"))
+                .map_err(|why| Error::message(format!("{VARIABLE}={text}: {why}")))
         }
         (None, None) => Ok(None),
     }
@@ -970,14 +965,14 @@ mod tests {
         let entry = an_old_step(&root, "445566");
         let file = [crate::reading::Place::File(root.join("gw.atomos.yaml"))];
         let output = atomos_output::Output::new(false);
-        let failed: anyhow::Result<()> =
+        let failed: Result<(), atomos_error::Error> =
             Commanding::holding(Some(&root), (&file, None), Some(&output), |command| {
                 drop(Caching::opened(
                     command,
                     false,
                     &root.join("gw.manifest.json"),
                 )?);
-                anyhow::bail!("the build's own error")
+                return Err(Error::message("the build's own error"))
             });
         assert_eq!(
             failed.map_err(|error| error.to_string()),

@@ -131,41 +131,43 @@ pub const GRANTED: &str = "granted";
 /// The word the broker's answer to a request it refused starts with.
 pub const REFUSED: &str = "refused";
 
-/// Why the memory of a machine could not be reserved.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A broker is named, and no account at it.
-    #[error("{BROKER} names a broker of the host's memory, and {ACCOUNT} no account at it")]
-    Unaccounted,
-    /// The broker could not be reached, or the request not written.
-    #[error("the broker of the host's memory at {} could not be asked", broker.display())]
-    Unreachable {
-        /// Its socket.
-        broker: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The broker ended the connection without an answer.
-    #[error("the broker of the host's memory at {} ended before it answered", broker.display())]
-    Unanswered {
-        /// Its socket.
-        broker: PathBuf,
-    },
-    /// The broker refused the reservation, or the declaration.
-    #[error("the broker of the host's memory refused {mebibytes} MiB: {why}")]
-    Refused {
-        /// What was asked.
-        mebibytes: u64,
-        /// What it said.
-        why: String,
-    },
-    /// The broker answered what no broker answers.
-    #[error("the broker of the host's memory answered {answer:?}")]
-    Unread {
-        /// What it answered.
-        answer: String,
-    },
+atomos_error::error! {
+    /// Why the memory of a machine could not be reserved.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A broker is named, and no account at it.
+        #[error("{BROKER} names a broker of the host's memory, and {ACCOUNT} no account at it")]
+        Unaccounted,
+        /// The broker could not be reached, or the request not written.
+        #[error("the broker of the host's memory at {} could not be asked", broker.display())]
+        Unreachable {
+            /// Its socket.
+            broker: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The broker ended the connection without an answer.
+        #[error("the broker of the host's memory at {} ended before it answered", broker.display())]
+        Unanswered {
+            /// Its socket.
+            broker: PathBuf,
+        },
+        /// The broker refused the reservation, or the declaration.
+        #[error("the broker of the host's memory refused {mebibytes} MiB: {why}")]
+        Refused {
+            /// What was asked.
+            mebibytes: u64,
+            /// What it said.
+            why: String,
+        },
+        /// The broker answered what no broker answers.
+        #[error("the broker of the host's memory answered {answer:?}")]
+        Unread {
+            /// What it answered.
+            answer: String,
+        },
+    }
 }
 
 /// What the environment's variable `name` names, read by `variable`: none

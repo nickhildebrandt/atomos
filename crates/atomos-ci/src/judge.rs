@@ -999,24 +999,26 @@ pub fn judge(
 const ANSWER_FORM: atomos_tsv::Form<4> =
     atomos_tsv::Form::new(["test", "verdict", "kept", "words"]);
 
-/// Why a run's results could not be judged, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unjudged {
-    /// A line of results that is not a test, its seconds and its result.
-    #[error("not a test, its seconds and its result: {line:?}")]
-    Malformed {
-        /// The line.
-        line: String,
-    },
-    /// A test's verdict that is no line of the answer.
-    #[error("the verdict of {test:?} could not be written as a line of the answer")]
-    Unwritten {
-        /// The test.
-        test: String,
-        /// Its column no line may hold.
-        #[source]
-        source: atomos_tsv::Unwritable,
-    },
+atomos_error::error! {
+    /// Why a run's results could not be judged, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unjudged {
+        /// A line of results that is not a test, its seconds and its result.
+        #[error("not a test, its seconds and its result: {line:?}")]
+        Malformed {
+            /// The line.
+            line: String,
+        },
+        /// A test's verdict that is no line of the answer.
+        #[error("the verdict of {test:?} could not be written as a line of the answer")]
+        Unwritten {
+            /// The test.
+            test: String,
+            /// Its column no line may hold.
+            #[source]
+            source: atomos_tsv::Unwritable,
+        },
+    }
 }
 
 /// Every run of `history` in `tier` judged as it would have been then, in

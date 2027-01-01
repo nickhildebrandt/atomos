@@ -117,18 +117,20 @@ impl Pcr {
     }
 }
 
-/// What is refused before anything is reckoned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A PCR no PC's TPM has was named.
-    #[error(
-        "PCR {index} is none of the {PCRS} a PC's TPM has; a selection or a policy of it would \
-         bind fewer PCRs than it was asked to"
-    )]
-    Pcr {
-        /// The number named.
-        index: u8,
-    },
+atomos_error::error! {
+    /// What is refused before anything is reckoned.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A PCR no PC's TPM has was named.
+        #[error(
+            "PCR {index} is none of the {PCRS} a PC's TPM has; a selection or a policy of it would \
+             bind fewer PCRs than it was asked to"
+        )]
+        Pcr {
+            /// The number named.
+            index: u8,
+        },
+    }
 }
 
 /// `TPML_PCR_SELECTION` of the SHA-256 bank selecting `pcrs`: one

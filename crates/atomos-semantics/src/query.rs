@@ -7,47 +7,49 @@ use atomos_terminal_text::Foreign;
 
 use crate::{Role, Source};
 
-/// Why a query found no element, or more than one.
-///
-/// Each element named is written as its path: the lines of the elements it
-/// lies within, from the top of the tree searched down to the element
-/// itself, joined by ` > `.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No element of the role has the name.
-    #[error(
-        "no {role} {} is there; {}; {}",
-        quoted(name),
-        of_the_role(*role, others),
-        of_the_name(name, elsewhere)
-    )]
-    Missing {
-        /// The role sought.
-        role: Role,
-        /// The name sought.
-        name: String,
-        /// The paths of the elements of the role, every one named
-        /// otherwise, in reading order.
-        others: Vec<String>,
-        /// The paths of the elements of the name, every one of another
-        /// role, in reading order.
-        elsewhere: Vec<String>,
-    },
-    /// More than one element of the role has the name.
-    #[error(
-        "{} elements are {role} {}, where one was sought: {}",
-        found.len(),
-        quoted(name),
-        found.join("; ")
-    )]
-    Ambiguous {
-        /// The role sought.
-        role: Role,
-        /// The name sought.
-        name: String,
-        /// The paths of the elements found, in reading order.
-        found: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why a query found no element, or more than one.
+    ///
+    /// Each element named is written as its path: the lines of the elements it
+    /// lies within, from the top of the tree searched down to the element
+    /// itself, joined by ` > `.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No element of the role has the name.
+        #[error(
+            "no {role} {} is there; {}; {}",
+            quoted(name),
+            of_the_role(*role, others),
+            of_the_name(name, elsewhere)
+        )]
+        Missing {
+            /// The role sought.
+            role: Role,
+            /// The name sought.
+            name: String,
+            /// The paths of the elements of the role, every one named
+            /// otherwise, in reading order.
+            others: Vec<String>,
+            /// The paths of the elements of the name, every one of another
+            /// role, in reading order.
+            elsewhere: Vec<String>,
+        },
+        /// More than one element of the role has the name.
+        #[error(
+            "{} elements are {role} {}, where one was sought: {}",
+            found.len(),
+            quoted(name),
+            found.join("; ")
+        )]
+        Ambiguous {
+            /// The role sought.
+            role: Role,
+            /// The name sought.
+            name: String,
+            /// The paths of the elements found, in reading order.
+            found: Vec<String>,
+        },
+    }
 }
 
 /// `name` in the one quoted form of another's text, as an element's line

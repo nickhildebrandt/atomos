@@ -26,6 +26,7 @@ version = "2.2.6"
 # The helper started with its map of descriptors, waited for and ended
 # (decision 0139).
 atomos-confinement = { workspace = true }
+atomos-error = { workspace = true }
 # The one metadata engine (decisions 0233 and 0315): the orientation it
 # reads in the helper, which the helper hands over and the client checks.
 atomos-metadata = { workspace = true }
@@ -35,7 +36,6 @@ atomos-programs = { workspace = true }
 # A frame's memory made, sent beside the request and sealed, its size
 # checked, the helper's messages received, and the wait on both.
 atomos-syscall = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The tests' error numbers and signals: a request the helper leaves

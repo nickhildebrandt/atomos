@@ -26,7 +26,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error, bail};
+use atomos_error::{Context as _, Error};
 use atomos_engine::material::{Given, Material, Want};
 use atomos_secret::SecretString;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, directory_synced, replace};
@@ -71,13 +71,11 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
         let Some(mut file) = unlinked(&path)? else {
             let public = directory.join(format!("{}.pub", want.name));
             if std::fs::symlink_metadata(&public).is_ok() {
-                bail!(
-                    "{} is there and {} is not: the public half of a key whose private half \
+                return Err(Error::message(format!("{} is there and {} is not: the public half of a key whose private half \
                      is gone. A new pair would be made, and its public half could not be \
                      written beside it. Put the private half back, or remove the public one",
                     public.display(),
-                    path.display()
-                );
+                    path.display())));
             }
             continue;
         };
@@ -85,10 +83,8 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
             .metadata()
             .with_context(|| format!("reading the key at {}", path.display()))?;
         if !metadata.is_file() {
-            bail!(
-                "{} is not a file: a private key is kept as a file of its own",
-                path.display()
-            );
+            return Err(Error::message(format!("{} is not a file: a private key is kept as a file of its own",
+                path.display())));
         }
         trusted(&path, &metadata, owner, 0o077, "read")?;
         found.insert(want.name.clone(), read_whole(&mut file, &metadata, &path)?);
@@ -114,14 +110,12 @@ const FORMER_MACHINE_VAULT: &str = "vault";
 pub(crate) fn no_machine_vault(directory: &Path) -> Result<(), Error> {
     let path = directory.join(FORMER_MACHINE_VAULT);
     if std::fs::symlink_metadata(&path).is_ok() {
-        bail!(
-            "{} is the machine's own vault as an atomos before kept it, beside its keys; its \
+        return Err(Error::message(format!("{} is the machine's own vault as an atomos before kept it, beside its keys; its \
              project's vault keeps it now, in the machine's compartment, and is the only one \
              (Q-489). No keys directory of an atomos before is read, nor its vault taken in \
              (decision 0082): move it away -- the next build makes the machine's vault anew, \
              and a machine installed with the old one is installed anew",
-            path.display()
-        );
+            path.display())));
     }
     Ok(())
 }
@@ -264,19 +258,15 @@ fn no_pair(directory: &Path, made_by: impl FnOnce() -> String) -> Error {
         Err(error) => return error,
     };
     if !left.is_empty() {
-        return anyhow::anyhow!(
-            "no Secure Boot db key in {}, the project's keys, and {}",
+        return Error::message(format!("no Secure Boot db key in {}, the project's keys, and {}",
             directory.display(),
-            moved_up(&left, directory)
-        );
+            moved_up(&left, directory)));
     }
-    anyhow::anyhow!(
-        "no Secure Boot db key in {}, the project's keys: every machine starts under Secure \
+    Error::message(format!("no Secure Boot db key in {}, the project's keys: every machine starts under Secure \
          Boot, and nothing is built unsigned (Q-405, decision 0063), so `{SECURE_BOOT_KEY}` \
          and `{SECURE_BOOT_CERTIFICATE}` belong there. {}",
         directory.display(),
-        made_by()
-    )
+        made_by()))
 }
 
 /// Half of the project's Secure Boot db key pair, `there` without
@@ -286,15 +276,13 @@ fn no_pair(directory: &Path, made_by: impl FnOnce() -> String) -> Error {
 /// not, so atomos neither makes the pair whole nor makes a new one over it,
 /// and removes nothing.
 fn half_a_pair(there: &Path, missing: &Path) -> Error {
-    anyhow::anyhow!(
-        "{there} is there and {missing} is not: half of a Secure Boot db key pair, which no \
+    Error::message(format!("{there} is there and {missing} is not: half of a Secure Boot db key pair, which no \
          build signs with, and which atomos neither makes whole nor makes a new pair over. If \
          nothing has been signed with it yet -- a first `atomos init` stopped before it ended \
          -- delete {there} and run the command again; otherwise restore {missing} from your \
          backup",
         there = there.display(),
-        missing = missing.display()
-    )
+        missing = missing.display()))
 }
 
 /// The lock file in the project's keys directory under which its Secure
@@ -380,13 +368,11 @@ fn secure_boot_laid(
         (SECURE_BOOT_CERTIFICATE, public.as_str(), 0o644),
     ] {
         if !keep_file(directory, file, contents, mode)? {
-            bail!(
-                "{} appeared while this command made the Secure Boot db key, under {}, which \
+            return Err(Error::message(format!("{} appeared while this command made the Secure Boot db key, under {}, which \
                  every atomos command that makes one holds: something else wrote it, and it is \
                  not written over. Look at what wrote it, then run the command again",
                 directory.join(file).display(),
-                directory.join(SECURE_BOOT_LOCK).display()
-            );
+                directory.join(SECURE_BOOT_LOCK).display())));
         }
     }
     Ok(true)
@@ -423,12 +409,10 @@ pub(crate) fn no_secure_boot_key(directory: &Path) -> Result<(), Error> {
         .map(|file| directory.join(file))
         .find(|path| std::fs::symlink_metadata(path).is_ok())
     {
-        bail!(
-            "{} is there: the project's Secure Boot db key, and a project has one. A db key \
+        return Err(Error::message(format!("{} is there: the project's Secure Boot db key, and a project has one. A db key \
              is never made over it: a machine whose firmware trusts its certificate starts \
              nothing signed with another (decision 0063). Build with it",
-            there.display()
-        );
+            there.display())));
     }
     no_machine_s_copy(directory)
 }
@@ -443,7 +427,7 @@ fn no_machine_s_copy(directory: &Path) -> Result<(), Error> {
     if left.is_empty() {
         return Ok(());
     }
-    bail!("no db key is made, as {}", moved_up(&left, directory))
+    return Err(Error::message(format!("no db key is made, as {}", moved_up(&left, directory))))
 }
 
 /// The Secure Boot db key files in a machine's directory of the project's
@@ -546,23 +530,19 @@ fn pcr_policy_key(
     let path = directory.join(file);
     let Some(contents) = private(&path)? else {
         if file == PCR_POLICY_KEY {
-            bail!(
-                "no PCR policy key `{file}` in {}: every image of the machine signs its PCR \
+            return Err(Error::message(format!("no PCR policy key `{file}` in {}: every image of the machine signs its PCR \
                  policy with it, and an installed machine opens its vault only under the key it \
                  sealed it to (decision 0065). Put the machine's key back. `atomos init` makes the \
                  first machine's; for a machine never installed, or one whose sealed secrets are \
                  to be opened by its recovery path once and sealed again, `atomos key create \
                  pcr-policy --machine <name>` makes the keys that are not there",
-                directory.display()
-            );
+                directory.display())));
         }
-        bail!(
-            "no PCR policy key `{file}` in {}: every image of the machine signs its `ready` \
+        return Err(Error::message(format!("no PCR policy key `{file}` in {}: every image of the machine signs its `ready` \
              phase's PCR policy with it, the key a person's data is to be sealed to (decision \
              0065). `atomos key create pcr-policy --machine <name>` makes it for a machine that \
              has none; one that was lost is put back, as nothing sealed to it opens under another",
-            directory.display()
-        );
+            directory.display())));
     };
     atomos_engine::pcr_policy::PolicyKey::new(contents.expose_secret())
         .with_context(|| format!("{} is no PCR policy key", path.display()))
@@ -608,13 +588,11 @@ pub(crate) fn missing_pcr_policy_keys(directory: &Path) -> Result<Vec<&'static s
         }
     }
     if missing.is_empty() {
-        bail!(
-            "{} and {} are there, and a machine's PCR policy keys are never replaced: an \
+        return Err(Error::message(format!("{} and {} are there, and a machine's PCR policy keys are never replaced: an \
              installed machine opens what it sealed only under the key it sealed it to \
              (decision 0065). Build with them",
             directory.join(PCR_POLICY_KEY).display(),
-            directory.join(PCR_POLICY_READY_KEY).display()
-        );
+            directory.join(PCR_POLICY_READY_KEY).display())));
     }
     Ok(missing)
 }
@@ -672,7 +650,7 @@ fn read_whole(
     let length = usize::try_from(metadata.len()).unwrap_or(usize::MAX);
     let read = atomos_secret::whole(file, length).with_context(reading)?;
     let text = std::str::from_utf8(read.expose_secret())
-        .map_err(|_| anyhow::anyhow!("{}: a private key is text, and this is not", reading()))?;
+        .map_err(|_| Error::message(format!("{}: a private key is text, and this is not", reading())))?;
     Ok(SecretString::from(text))
 }
 
@@ -688,11 +666,9 @@ fn unlinked(path: &Path) -> Result<Option<std::fs::File>, Error> {
     match atomos_syscall::fs::open(path, OFlags::RDONLY | OFlags::NOFOLLOW, Mode::empty()) {
         Ok(descriptor) => Ok(Some(std::fs::File::from(descriptor))),
         Err(atomos_syscall_process::Errno::NOENT) => Ok(None),
-        Err(atomos_syscall_process::Errno::LOOP) => bail!(
-            "{} is a link: a private key is kept as a file of its own, and a link would make \
+        Err(atomos_syscall_process::Errno::LOOP) => return Err(Error::message(format!("{} is a link: a private key is kept as a file of its own, and a link would make \
              this build trust whatever it points at",
-            path.display()
-        ),
+            path.display()))),
         Err(error) => Err(std::io::Error::from(error))
             .with_context(|| format!("reading the key at {}", path.display())),
     }
@@ -711,23 +687,19 @@ fn trusted(
     use std::os::unix::fs::MetadataExt as _;
 
     if metadata.uid() != owner.as_raw() {
-        bail!(
-            "{} belongs to user {}, not to the one building ({}): a key somebody else could \
+        return Err(Error::message(format!("{} belongs to user {}, not to the one building ({}): a key somebody else could \
              have put there is a key the image would let in",
             path.display(),
             metadata.uid(),
-            owner.as_raw()
-        );
+            owner.as_raw())));
     }
     let mode = metadata.mode() & 0o777;
     if mode & forbidden != 0 {
-        bail!(
-            "{} can be {may} by others (mode {mode:o}), so the key material in it cannot be \
+        return Err(Error::message(format!("{} can be {may} by others (mode {mode:o}), so the key material in it cannot be \
              trusted. `chmod {:o} {}` makes it the builder's alone",
             path.display(),
             mode & !forbidden,
-            path.display()
-        );
+            path.display())));
     }
     Ok(())
 }
@@ -769,13 +741,11 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
             if write(directory, &file, contents.as_bytes(), mode)? {
                 written.push(path);
             } else if made_now {
-                bail!(
-                    "{} appeared while this build was making the key it names. The image \
+                return Err(Error::message(format!("{} appeared while this build was making the key it names. The image \
                      trusts the key this build made, and nobody would have it, so the image \
                      is not put in place; another build at the same time is the likely \
                      cause",
-                    path.display()
-                );
+                    path.display())));
             }
         }
     }
@@ -803,14 +773,12 @@ pub(crate) fn servers_of_peers(
             .iter()
             .find_map(|path| std::fs::read_to_string(path).ok())
             .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "{}: the access to {network:?} hands its devices a file that names this \
+                Error::message(format!("{}: the access to {network:?} hands its devices a file that names this \
                      machine's public key, and {file} is neither in {} nor beside the \
                      configuration, though the vault holds the key: `atomos key rotate \
                      wireguard --of {network}` makes it anew and writes it there",
                     configuration.display(),
-                    directory.display()
-                )
+                    directory.display()))
             })?;
         out.insert(network.clone(), public.trim().to_owned());
     }
@@ -1017,13 +985,11 @@ fn waited(
     take: Take,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
     match take(file, std::time::Instant::now() + wait) {
-        Err(atomos_syscall_process::locked::Unwaited::Held(_)) => Err(anyhow::anyhow!(
-            "{} is held by another command {doing}, and was not let go within {} seconds: a \
+        Err(atomos_syscall_process::locked::Unwaited::Held(_)) => Err(Error::message(format!("{} is held by another command {doing}, and was not let go within {} seconds: a \
              lock is let go when its command ends, so one is still running -- let it finish, \
              or stop it, and run this again",
             lock.display(),
-            wait.as_secs()
-        )),
+            wait.as_secs()))),
         // Taken, or not waited for: a thread refused said as such, not as a
         // lock held.
         waited => waited.with_context(|| format!("locking {}", lock.display())),
@@ -2134,7 +2100,7 @@ pub(crate) mod tests {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let file = temporary.path().join("file");
         std::fs::write(&file, "").expect("written");
-        let said = |refused: anyhow::Error| atomos_error::said(refused.as_ref());
+        let said = |refused: atomos_error::Error| atomos_error::said(refused.as_ref());
         let unmade = said(super::make(&file.join("keys")).expect_err("under a file"));
         assert!(
             unmade.starts_with(&format!("making {}", file.join("keys").display())),
