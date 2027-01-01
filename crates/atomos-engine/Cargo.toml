@@ -132,6 +132,10 @@ atomos-error = { workspace = true }
 # A count with its noun in its plural, by the one message type (§5d rule
 # 54, the coordinator's R9-2).
 atomos-gettext = { workspace = true }
+# One object of a Git repository, the file a module downloads where its
+# project publishes it in its repository alone: Git's protocol's answers and
+# the pack of one object read (D-20261230-2239).
+atomos-git-object = { workspace = true }
 # The graph the edges a tree's files draw go into, by their relation and
 # strength (decision 0264); and the order of a build's steps: their edges a
 # graph of the one dependency model's, its urgency carried back and its list

@@ -556,6 +556,34 @@ pub(crate) mod built {
         assert_eq!((out.as_slice(), decoder.expanded()), (&b"ab"[..], 2));
     }
 
+    /// Verifies: REQ-SEC-12. Technique: boundary. Oracle: specification.
+    ///
+    /// A zlib stream framed among other bytes, as a Git pack's object is
+    /// before its trailer: the decoder reads ahead of the stream's end, and
+    /// says how much of its input the stream took -- the stream's own
+    /// length, whatever follows it; gzip, read to its input's end, says
+    /// none, and so does a stream once it is refused.
+    #[cfg(feature = "deflate")]
+    #[test]
+    fn a_stream_that_ends_by_itself_says_how_much_of_its_input_it_took() {
+        let stream = encoded(Encoding::Zlib, b"an object");
+        let mut framed = stream.clone();
+        framed.extend_from_slice(&[0x5a; 20]);
+        let mut framing = decoder(Encoding::Zlib, framed.as_slice(), bounded(9));
+        assert_eq!(framing.consumed(), Some(0));
+        let mut out = Vec::new();
+        framing.read_to_end(&mut out).expect("read");
+        assert_eq!(out, b"an object");
+        assert_eq!(framing.consumed(), Some(stream.len() as u64));
+        let gzip = encoded(Encoding::Gzip, b"an object");
+        let mut whole = decoder(Encoding::Gzip, gzip.as_slice(), bounded(9));
+        whole.read_to_end(&mut Vec::new()).expect("read");
+        assert_eq!(whole.consumed(), None);
+        let mut refused = decoder(Encoding::Zlib, stream.as_slice(), bounded(8));
+        assert!(refused.read_to_end(&mut Vec::new()).is_err());
+        assert_eq!(refused.consumed(), None);
+    }
+
     /// Verifies: REQ-SEC-14. Technique: partition. Oracle: specification.
     #[cfg(feature = "deflate")]
     #[test]

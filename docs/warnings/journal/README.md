@@ -16,6 +16,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`step-group-left-behind`](#step-group-left-behind) | `atomos` | A step's control group was left behind |
 | [`way-to-sleep-listed`](#way-to-sleep-listed) | `atomos` | The files the way to sleep reads were listed |
 | [`download-fetched-and-pinned`](#download-fetched-and-pinned) | `atomos` | A download was fetched and pinned |
+| [`git-object-walked`](#git-object-walked) | `atomos` | The way to one object of a Git repository was walked |
 | [`fetched-not-kept`](#fetched-not-kept) | `atomos` | What was fetched was not kept |
 | [`download-not-kept`](#download-not-kept) | `atomos` | A download fetched to be pinned was not kept |
 | [`supply-left-unfinished`](#supply-left-unfinished) | `atomos` | A supply not finished was left behind |
@@ -1257,6 +1258,18 @@ A download the configuration names, which the lock list did not pin yet, was fet
 ### What to do
 
 Nothing; the lock list's change is the configuration's to commit.
+
+## git-object-walked
+
+**The way to one object of a Git repository was walked.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=07693f55b9884afe8173c83410bf2ca8`
+
+### What it says
+
+A download that is one object of a Git repository was pinned: its tag was found to name the commit its module pins, and each tree on its path was fetched alone, its name recomputed from its bytes, to the object the module pins. The line says the tag, the commit, the trees and the object, by Git's names.
+
+### What to do
+
+Nothing.
 
 ## fetched-not-kept
 

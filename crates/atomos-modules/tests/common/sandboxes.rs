@@ -144,6 +144,8 @@ impl Downloads for Months {
         match name {
             atomos_feeds::floor::NAME => Ok(MONTH.to_vec()),
             atomos_modules::k3s::BINARY_NAME => Ok(K3S.to_vec()),
+            // The emoji's face, which is its download.
+            emoji if emoji == atomos_modules::fonts::EMOJI.download.name => Ok(face(emoji)),
             _ => Err(Refusal(format!("a test's build gives no download {name}"))),
         }
     }
@@ -167,7 +169,7 @@ impl Downloads for Months {
         }
         Shown::ScreenAndDocuments
             .faces()
-            .find(|face| face.download.name == name && face.entry == *entry)
+            .find(|face| face.download.name == name && face.entry == Some(*entry))
             .map(|_| face(name))
             .ok_or_else(|| {
                 Refusal(format!(

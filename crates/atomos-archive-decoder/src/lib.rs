@@ -467,6 +467,20 @@ impl<'a> Decoder<'a> {
     pub fn refused(&self) -> Option<&Error> {
         self.state.as_ref().err()
     }
+
+    /// How many bytes of its input a stream that ends by itself -- zlib,
+    /// raw deflate -- has taken, to its end once it was read to it: for a
+    /// reader of a format that frames the stream among other bytes, whose
+    /// decoder reads its input ahead of what the stream takes (a Git pack's
+    /// object, its trailer after it). None for a format read to its input's
+    /// end, and once the stream was refused.
+    #[must_use]
+    pub fn consumed(&self) -> Option<u64> {
+        self.state
+            .as_ref()
+            .ok()
+            .and_then(|library| library.consumed())
+    }
 }
 
 impl Decoder<'_> {
