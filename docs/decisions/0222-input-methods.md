@@ -150,7 +150,7 @@ go to the input method -- it serves an active field that is not sensitive,
 and grabs the keyboard; its releases go through always, where the client
 holds the key (below).
 
-### The threat model
+### Threat model
 
 The input method parses text no one checked -- a field's surrounding text,
 and with M22.89 the dictionaries and engines of three languages -- so the
