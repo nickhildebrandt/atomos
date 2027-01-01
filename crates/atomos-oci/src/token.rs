@@ -36,11 +36,12 @@ struct Answer {
 /// The token `body` carries: its `token`, or its `access_token` where it
 /// has none. Every other field is passed over.
 ///
-/// The answer is JSON, and so UTF-8 (RFC 8259 section 8.1), all of it:
-/// `atomos-json` passes over the bytes of a field it is not asked for
-/// without looking at them. And it is an object: `atomos-json` reads a
-/// struct from an array as well, by the order of its fields, which no token
-/// endpoint writes.
+/// The answer is JSON, and so UTF-8 (RFC 8259 section 8.1), all of it;
+/// `atomos-json` reads a field it is not asked for as it reads one it is,
+/// and refuses it where it would refuse that: bytes of no UTF-8, a lone
+/// surrogate, nesting too deep, a number beyond a float. And it is an
+/// object: `atomos-json` reads a struct from an array as well, by the order
+/// of its fields, which no token endpoint writes.
 ///
 /// # Errors
 ///
@@ -77,9 +78,6 @@ mod tests {
             (br#"{"access_token":"t0ken"}"#, "t0ken"),
             (br#"{"token":"first","access_token":"second"}"#, "first"),
             (br#"{"token":null,"access_token":"second"}"#, "second"),
-            // An escape of a lone surrogate, which JSON's grammar allows
-            // (RFC 8259 section 7), in a field that is passed over.
-            (br#"{"token":"t0ken","other":"\ud800"}"#, "t0ken"),
             (
                 br#"{"token":"t0ken","expires_in":300,"issued_at":"2026-12-24T00:00:00Z"}"#,
                 "t0ken",
@@ -107,6 +105,11 @@ mod tests {
             (br#"{"token":7}"#, Refusal::Unread),
             (br#"{"token":"a","token":"b"}"#, Refusal::Unread),
             (b"{\"token\":\"t0ken\",\"other\":\"\x80\"}", Refusal::Unread),
+            // An escape of a lone surrogate, which JSON's grammar allows
+            // (RFC 8259 section 7) and whose meaning it leaves open (section
+            // 8.2), in a field passed over: refused as the same text read
+            // would be, as I-JSON asks (RFC 7493 section 2.1).
+            (br#"{"token":"t0ken","other":"\ud800"}"#, Refusal::Unread),
             (b"{}", Refusal::Tokenless),
             (br#"{"expires_in":300}"#, Refusal::Tokenless),
             (br#"{"token":null}"#, Refusal::Tokenless),
