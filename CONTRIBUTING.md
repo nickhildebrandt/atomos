@@ -15496,59 +15496,66 @@ The lint's verdict names the base and every step it judged.
 **C-LISTS-2** (class B, stage 1) compares each step of the change with
 the tree before it.
 
-Rows are matched by subject, each base row to one row of the change --
-a row of `ci/dependencies.tsv`, one crate's judgement, by its crate alone,
-so that what a person judged of it changes and the crate stays. A
-breach whose subject the base's list has not -- one added, one swapped for
-another, one written twice -- fails, unless it takes the place of a base row
-gone with every other column the same: a file renamed keeps its day, its
-row, its grant, its reason and its keyed columns -- but in
+Rows are matched by subject, each base row to one row of the change -- a
+row of `ci/dependencies.tsv`, one crate's judgement, by its crate alone,
+so that what a person judged of it changes and the crate stays. A breach
+whose subject the base's list has not -- one added, one swapped for
+another, one written twice -- fails, unless it takes the place of a base
+row gone with every other column the same: a file renamed keeps its day,
+its row, its grant, its reason and its keyed columns -- but in
 `ci/doubles.tsv` and `ci/hardening-unprofiled.tsv`, whose rows are never
 paired as renamed (`UNRENAMED`), so that no double stands in for another
 under a gone one's debt, nor a unit without a profile of its own for
-another. A
-debt's last day moved later, dropped or written as no day, a debt tied
-to another roadmap row, a breach made data, a list of exceptions
-declared data, a keyed column that holds a ceiling -- `ci/doubles.tsv`'s
-`owners:` (`NARROWING`) -- naming one name more, and, in a `# whole:`
-list, a keyed column changed or dropped (a row without `lines:` excepts
-the whole file) fail; and so does a crate's figure of a unit risen,
-summed over every
-list that counts that unit -- the coverage gaps' and the machines' lines
+another. A debt's last day moved later, dropped or written as no day, a
+debt tied to another roadmap row, a breach made data, a list of
+exceptions declared data, a keyed column that holds a ceiling --
+`ci/doubles.tsv`'s `owners:` (`NARROWING`) -- naming one name more, and,
+in a `# whole:` list, a keyed column changed or dropped (a row without
+`lines:` excepts the whole file) fail; and so does a crate's figure of a
+unit risen, summed over every list that counts that unit -- the coverage
+gaps' and the machines' lines
 together, so that lines moved from one list to the other, or from file to
-file of one crate, are no rise; a file a `# whole:` list excepted whole and
-now counted line by line is narrowed, no rise. Each stands only by the
+file of one crate, are no rise; a file a `# whole:` list excepted whole
+and now counted line by line is narrowed, no rise. Each stands only by the
 owner's grant beside it: a question settled in the **base's**
 `docs/QUESTIONS.md` -- a question the change writes and settles itself
 grants nothing (§15) -- that names the list by its path, `ci/<name>.tsv`,
 and that the base's list cites on no row: a grant is given for what it
 comes with, and a figure rises by no more than the granted rows rose by.
-The owner's standing grants are the exception, each given for every row
-of its kind in one list, many changes long, while it is settled
-(decision 0279's amendment of 2026-12-28): the quarantine's, Q-643, for a
-row added; the doubles that stood when the one-technology rule came,
-Q-715, in `ci/dependencies.tsv` and `ci/owners.tsv`, for a row added or
-its day moved, none past 2027-03-26 (D-20261226-2249); the stopgaps, Q-712, in `ci/temporary-code.tsv`; the kept
-waits, Q-713, in `ci/pauses.tsv` and `ci/polls.tsv`; and the lines only a
-running machine reaches, Q-708, in `ci/coverage-machines.tsv`, each for a
-row added -- a debt, its day and its row written, but Q-708's, whose row
-adds its whole figure. A day moved keeps the row a debt: no standing grant
-drops a debt or makes it data, which only its paying ends, and none raises
-the figure of a row before. A grant of one row -- an exception of `unsafe`,
-of coverage or of an external command -- is never one of them, and a
-list's kind or declaration changes only by a grant the base's list cites on
-no row that is none of them. A list the tree before has not is new as a whole -- a new
-check lists its breaches as debts (decision 0279 §6) -- and only its grants
-are asked for. A debt whose columns go is paid, no breach made data, only
-where its list's own rule proves from the step's tree that the breach is
-over: for `ci/generated.tsv`, that every file of the row carries the mark
-as C-GENERATED-1 reads it -- a proof that is the rule's own function, never
-a word of the row; for `ci/dependencies.tsv`, C-DEPS-1's: the records the
-row cites are on the change's base and each names its crate, one of them
-in force there, the row before was decided by none of them -- a debt kept
-beside a record in force is the owner's to drop -- and neither judges a
-double to be replaced, whose debt only the crate's leaving pays. A list
-without one holds a debt made data as before.
+The owner's standing grants are the exception, each given for every row of
+its kind in one list, many changes long, while it is settled (decision
+0279's amendment of 2026-12-28): the quarantine's, Q-643, for a row added;
+the doubles that stood when the one-technology rule came, Q-715, in
+`ci/dependencies.tsv` and `ci/owners.tsv`, for a row added, its day moved
+or the roadmap row that ends it named anew, none past 2027-03-26
+(D-20261226-2249), and in `ci/technology-dependents.tsv` for the five
+cells of `glib-unix` alone, which the rule names -- the greeter's, the
+login client's, the polkit agent's, the shell's and the system clock's --
+each its day moved on its own roadmap row, to that last day at the
+latest -- once, as they stand on it now -- and none added, not even put
+back once paid: the coordinator read the grant onto them
+(D-20261231-2301), so its question need not name the list; the stopgaps,
+Q-712, in `ci/temporary-code.tsv`; the kept waits, Q-713, in
+`ci/pauses.tsv` and `ci/polls.tsv`; and the lines only a running machine
+reaches, Q-708, in `ci/coverage-machines.tsv`, each for a row added -- a
+debt, its day and its row written, but Q-708's, whose row adds its whole
+figure. A day moved keeps the row a debt: no standing grant drops a debt
+or makes it data, which only its paying ends, and none raises the figure
+of a row before. A grant of one row -- an exception of `unsafe`, of
+coverage or of an external command -- is never one of them, and a list's
+kind or declaration changes only by a grant the base's list cites on no
+row that is none of them. A list the tree before has not is new as a
+whole -- a new check lists its breaches as debts (decision 0279 §6) -- and
+only its grants are asked for. A debt whose columns go is paid, no breach
+made data, only where its list's own rule proves from the step's tree that
+the breach is over: for `ci/generated.tsv`, that every file of the row
+carries the mark as C-GENERATED-1 reads it -- a proof that is the rule's
+own function, never a word of the row; for `ci/dependencies.tsv`,
+C-DEPS-1's: the records the row cites are on the change's base and each
+names its crate, one of them in force there, the row before was decided by
+none of them -- a debt kept beside a record in force is the owner's to
+drop -- and neither judges a double to be replaced, whose debt only the
+crate's leaving pays. A list without one holds a debt made data as before.
 
 What a list may do is judged by the **base's** declaration, never by the
 change's alone: a list that declares no longer a figure, a keyed column or
