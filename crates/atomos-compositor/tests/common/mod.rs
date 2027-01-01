@@ -30,6 +30,7 @@ pub(crate) mod returns;
 pub(crate) mod screen;
 pub(crate) mod session_loop;
 pub(crate) mod shell;
+pub(crate) mod socket;
 pub(crate) mod transfer;
 pub(crate) mod world;
 

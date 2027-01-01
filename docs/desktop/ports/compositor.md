@@ -281,45 +281,49 @@ The desktop-quality research of 2026-12-18 (DQ-22; its strands stability §2.3, 
     Mutter has no counterpart of -- its frame clock's debug notes and
     sysprof's marks are for a developer at the machine, not for a machine
     that says the morning after why it stuttered: on synthetic clocks, a
-    monitor that keeps up missing nothing and saying its frames every ten
-    minutes -- also when nothing was drawn --, every cause found by the
-    decision table from what the slow second held (a GPU's failure, a mode
-    set anew, software, the hardware held back for heat or power (roadmap
-    M7.83: a GPU's reason held -- AMD's own firmware bits too, Intel's
-    status with no reason known named only --, a processor's count moved
-    since the hardware was last asked -- anew as the session comes back to
-    the front --, deciding only against a reading of a few seconds before
-    and named beside the cause against an older one, two monitors falling
-    in one second sharing the finding even across a period's start, and
-    throttled frames shown on time no drop), the GPU's or the processor's
-    drawing past a frame's first chance, frames begun late, frames late to
-    the screen, a window whose rate fell, named by its application's id), a
-    frame that never reaches the screen found by the record's own deadline,
-    a film at 24 frames a second, a blinking
-    cursor, a window that stops and one beside it that never drew fast being
-    no drop, a frame drawn before the session left the front not counted as
-    it comes back, a period's end moving no drop time, and content shown at
-    its first chance being none whatever its rate (property test); in the
-    session, a GPU slower than two refreshes making the rate fall, said
-    once with its cause -- the GPU's failure where its flips say so --,
-    where one within a refresh makes none, the GPU drawn on asked under the
-    screen's root as the rate falls and its reasons named, none where it is
-    held back by nothing or the screen has no hardware, and the loop
-    waiting for the record's deadline (`tests/fences.rs`); a game's window slowing from the
+    monitor that keeps up missing nothing and keeping its frames past each
+    ten minutes, to say them at the end, before a sleep or as it goes --
+    also when nothing was drawn -- (ten minutes that dropped a frame or
+    missed a refresh are said as they end; roadmap M19.78), every cause
+    found by the decision table from what the slow second held (a GPU's
+    failure, a mode set anew, software, the hardware held back for heat or
+    power (roadmap M7.83: a GPU's reason held -- AMD's own firmware bits
+    too, Intel's status with no reason known named only --, a processor's
+    count moved since the hardware was last asked -- anew as the session
+    comes back to the front --, deciding only against a reading of a few
+    seconds before and named beside the cause against an older one, two
+    monitors falling in one second sharing the finding even across a
+    period's start, and throttled frames shown on time no drop), the GPU's
+    or the processor's drawing past a frame's first chance, frames begun
+    late, frames late to the screen, a window whose rate fell, named by its
+    application's id), a frame that never reaches the screen found by the
+    record's own deadline, a film at 24 frames a second, a blinking cursor,
+    a window that stops and one beside it that never drew fast being no
+    drop, a frame drawn before the session left the front not counted as it
+    comes back, a period's end moving no drop time, and content shown at its
+    first chance being none whatever its rate (property test); in the
+    session, a GPU slower than two refreshes making the rate fall, said once
+    with its cause -- the GPU's failure where its flips say so --, where one
+    within a refresh makes none, the GPU drawn on asked under the screen's
+    root as the rate falls and its reasons named, none where it is held back
+    by nothing or the screen has no hardware, and the loop waiting for the
+    record's deadline (`tests/fences.rs`); a game's window slowing from the
     refresh to 20 frames a second named by its application's id
     (`tests/windows.rs`); the record judging nothing while the session is
-    away or its monitors are off (`tests/input.rs`, `tests/kiosk.rs`); the program's last lines its statistics and then
-    its output's record (`tests/program.rs`); on the desktop QEMU machine,
-    the record said as the session stops, counting the frames the session
-    drew (liveness alone: QEMU draws in software). Its counts are taken
-    from the one record of each frame, which, while detail is asked for
-    (the compositor's detail debug as it starts, decision 0352), also holds FL-15's fields and is said whole at debug
-    priority (roadmap M22.401): in the session each frame said as it was
-    aimed, drawn, committed and shown, the bound, no signal but a stop doing anything, a frame on
-    its way as its monitor goes, and the overview's passage over ten
-    windows (`tests/screen.rs`, `tests/heads.rs`, `tests/windows.rs`); on
-    the desktop QEMU machine, the records of the overview and the switcher
-    read back by the fluidity harness's own reader.
+    away or its monitors are off (`tests/input.rs`, `tests/kiosk.rs`); the
+    program's last lines its statistics and then its output's record
+    (`tests/program.rs`); on the desktop QEMU machine, the record said as
+    the session stops, counting the frames the session drew (liveness alone:
+    QEMU draws in software). Its counts are taken from the one record of
+    each frame, which, while detail is asked for (the compositor's detail
+    debug as it starts, decision 0352), also holds FL-15's fields and is
+    said whole at debug priority (roadmap M22.401): in the session each
+    frame said as it was aimed, drawn, committed and shown, the bound, no
+    signal but a stop doing anything, a frame on its way as its monitor
+    goes, and the overview's passage over ten windows (`tests/screen.rs`,
+    `tests/heads.rs`, `tests/windows.rs`); on the desktop QEMU machine, the
+    records of the overview and the switcher read back by the fluidity
+    harness's own reader.
   - The GPU's drawing (`tests/fences.rs`): a session on a screen whose
     slow GPU stand-in finishes each frame 1.69 to 12 ms after its commit
     and whose flips latch it at the first blank after, shown at every

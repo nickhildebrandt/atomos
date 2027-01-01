@@ -338,15 +338,29 @@ fn each_cause_has_a_word_of_its_own_in_the_table_s_order() {
     }
 }
 
+/// Verifies: REQ-COMPOSITOR-27. Technique: state-transition over two
+/// periods' ends and the end. Oracle: specification -- the record's text
+/// and fields.
+///
+/// Roadmap M7.75 as the coordinator ruled it on 2026-12-31: ten minutes
+/// that dropped no frame and missed no refresh say nothing; their counts go
+/// on and are said at the session's end.
 #[test]
-fn a_monitor_that_keeps_up_misses_nothing_and_says_its_frames_every_ten_minutes() {
+fn a_monitor_that_keeps_up_misses_nothing_and_says_its_frames_at_the_end_not_every_ten_minutes() {
     let mut record = record(Renderer::Gpu);
     assert_eq!(record.deadline(), Some(T0 + PERIOD_US));
     steady(&mut record, T0, 180, None);
     assert_eq!(said(&mut record), [], "no drop");
-    record.advance(T0 + PERIOD_US - 1);
-    assert_eq!(said(&mut record), [], "the period has not ended");
     record.advance(T0 + PERIOD_US);
+    assert_eq!(
+        said(&mut record),
+        [],
+        "ten minutes with no drop say nothing"
+    );
+    assert_eq!(record.deadline(), Some(T0 + 2 * PERIOD_US));
+    record.advance(T0 + 2 * PERIOD_US);
+    assert_eq!(said(&mut record), [], "nor twenty");
+    record.finish(T0 + 2 * PERIOD_US);
     let records = said(&mut record);
     assert_eq!(records.len(), 1);
     let period = &records[0];
@@ -363,7 +377,7 @@ fn a_monitor_that_keeps_up_misses_nothing_and_says_its_frames_every_ten_minutes(
         fields,
         [
             ("ATOMOS_OUTPUT", "eDP-1"),
-            ("ATOMOS_PERIOD_US", "600000000"),
+            ("ATOMOS_PERIOD_US", "1200000000"),
             ("ATOMOS_FRAMES_PRESENTED", "180"),
             ("ATOMOS_FRAMES_MISSED", "0"),
             ("ATOMOS_DRAW_P50_US", "3008"),
@@ -388,20 +402,80 @@ fn a_monitor_that_keeps_up_misses_nothing_and_says_its_frames_every_ten_minutes(
     );
     assert_eq!(
         period.text,
-        "eDP-1 in 600 s: 180 frames presented, 0 refreshes missed at 60.00 Hz, fixed; \
+        "eDP-1 in 1200 s: 180 frames presented, 0 refreshes missed at 60.00 Hz, fixed; \
          drawing p50 3.01 ms, p99 3.01 ms; from a change to the screen p50 15.88 ms, \
          p99 15.88 ms; drawn on the GPU; no drop"
     );
-    // The next period counts from its own start.
-    assert_eq!(record.deadline(), Some(T0 + 2 * PERIOD_US));
+    // The counts said are not said again.
+    record.finish(T0 + 2 * PERIOD_US + 1);
+    let again = said(&mut record);
+    assert_eq!(again[0].field("ATOMOS_FRAMES_PRESENTED"), Some("0"));
+}
+
+/// Verifies: REQ-COMPOSITOR-27. Technique: state-transition. Oracle:
+/// specification -- the records said at each period's end.
+///
+/// Roadmap M7.75 as the coordinator ruled it on 2026-12-31: ten minutes
+/// that dropped a frame are said once, as they end, and the quiet ten
+/// minutes after them say nothing.
+#[test]
+fn ten_minutes_that_dropped_a_frame_are_said_once_as_they_end_and_quiet_ones_after_them_not() {
+    let mut record = record(Renderer::Gpu);
+    let at = steady(&mut record, T0, 120, None);
+    let at = slow(&mut record, at, 3, GPU_SLOW);
+    steady(&mut record, at, 180, None);
+    assert_eq!(fell(&said(&mut record)), ["gpu-drawing"]);
+    record.advance(T0 + PERIOD_US);
+    let records = said(&mut record);
+    let period = periods(&records);
+    assert_eq!(period.len(), 1, "said as its ten minutes end");
+    assert_eq!(period[0].field("ATOMOS_DROPS_GPU_DRAWING"), Some("1"));
+    assert_eq!(period[0].field("ATOMOS_PERIOD_US"), Some("600000000"));
+    record.advance(T0 + 2 * PERIOD_US);
+    assert_eq!(said(&mut record), [], "the quiet ten minutes after it");
+    // A refresh missed is as worth saying as a drop.
+    let mut record = self::record(Renderer::Gpu);
+    record.outputs[0].period.missed = 1;
+    record.advance(T0 + PERIOD_US);
+    assert_eq!(periods(&said(&mut record)).len(), 1, "a missed refresh");
+}
+
+/// Verifies: REQ-COMPOSITOR-27. Technique: state-transition. Oracle:
+/// specification -- the records said.
+///
+/// Roadmap M7.75 as the coordinator ruled it on 2026-12-31: the counts
+/// kept are said before the machine sleeps and when an output goes.
+#[test]
+fn the_counts_kept_are_said_before_a_sleep_and_when_their_output_goes() {
+    let mut record = FrameRecord::new(
+        &[head("eDP-1", 1, 60_000), head("DP-1", 2, 60_000)],
+        Renderer::Gpu,
+        None,
+        T0,
+    );
+    steady(&mut record, T0, 60, None);
+    record.advance(T0 + PERIOD_US);
+    assert_eq!(said(&mut record), []);
+    record.set_outputs(&[head("eDP-1", 1, 60_000)], T0 + PERIOD_US + 1);
+    let gone = said(&mut record);
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].field("ATOMOS_OUTPUT"), Some("DP-1"));
+    // Before a sleep (session::Session's PrepareForSleep): the end's.
+    record.finish(T0 + PERIOD_US + 2);
+    let kept = said(&mut record);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].field("ATOMOS_OUTPUT"), Some("eDP-1"));
+    assert_eq!(kept[0].field("ATOMOS_FRAMES_PRESENTED"), Some("60"));
 }
 
 #[test]
 fn a_still_monitor_says_its_period_with_no_frame() {
     let mut record = record(Renderer::Software);
-    // A loop that slept past two periods says one, and the next ends
-    // after now.
+    // A loop that slept past two periods says nothing that held no drop,
+    // and the next ends after now; the end says it.
     record.advance(T0 + 2 * PERIOD_US + 5);
+    assert_eq!(said(&mut record), []);
+    record.finish(T0 + 2 * PERIOD_US + 5);
     let records = said(&mut record);
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].field("ATOMOS_FRAMES_PRESENTED"), Some("0"));

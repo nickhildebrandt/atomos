@@ -205,14 +205,19 @@ messages! {
     };
 
     /// An output's frames over a period (roadmap M7.75): what the compositor
-    /// showed on it, every ten minutes and at the session's end.
+    /// showed on it, every ten minutes that dropped a frame or missed a
+    /// refresh, and at the session's end, before a sleep and as it goes.
     FRAMES_PRESENTED = Message {
         id: 0xae19_5c98_1e61_459a_82d9_563f_aedf_62cb,
         name: "frames-presented",
         subject: "The frames a monitor showed over a period",
         explanation: "The compositor counts the frames of each monitor and says \
-                      them every ten minutes, at the session's end and when the \
-                      monitor goes. ATOMOS_OUTPUT names the monitor and \
+                      them at the end of ten minutes in which it dropped a frame \
+                      or missed a refresh; otherwise it keeps counting, and says \
+                      them at the session's end, before the machine sleeps and \
+                      when the monitor goes, so that a desktop at rest says \
+                      nothing. A compositor that crashes loses what it counted \
+                      since. ATOMOS_OUTPUT names the monitor and \
                       ATOMOS_PERIOD_US the length counted; ATOMOS_FRAMES_PRESENTED \
                       counts the new frames shown and ATOMOS_FRAMES_MISSED the \
                       refreshes at which something waited to be shown that a \

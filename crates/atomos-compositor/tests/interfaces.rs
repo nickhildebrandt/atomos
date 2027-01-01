@@ -16,7 +16,7 @@ mod common;
 
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd};
+use std::os::fd::{AsFd as _, AsRawFd as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -48,15 +48,13 @@ use atomos_journal::message::compositor::{
 };
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::{Roots, UserUnit, group_of};
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
-use atomos_syscall_process::Errno;
 use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::role::ShellRole;
 
 use common::logind::Bus;
+use common::socket::readable;
 use common::world::{HEIGHT, WIDTH, World, background, covers, cursor_drawn, near, pixel};
 
 /// The unit the tests allow.
@@ -372,23 +370,6 @@ fn answered(client: &mut Connection, serial: NonZeroU32) -> Option<Message> {
         }
     }
     None
-}
-
-/// Waits until one of `sockets` is readable -- the bus brought one of them
-/// something -- or `left` passed: the wait of a turn of the test's own,
-/// as the compositor's loop waits on its bus. Each socket's connection
-/// reads everything it holds at its turn, so that none waits unread.
-fn readable(sockets: &[BorrowedFd<'_>], left: Duration) {
-    let mut polled: Vec<PollFd<'_>> = sockets
-        .iter()
-        .map(|socket| PollFd::new(socket, PollFlags::IN))
-        .collect();
-    match atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(left))) {
-        // A signal ends the wait early: the turn after it waits again.
-        Ok(_) => {}
-        Err(error) if error == Errno::INTR => {}
-        Err(error) => panic!("polled: {}", atomos_error::said(&error)),
-    }
 }
 
 /// Waits until the bus has passed on everything `client` sent: it reads a
