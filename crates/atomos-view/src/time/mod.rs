@@ -120,9 +120,9 @@ use atomos_syscall_process::Errno;
 use atomos_watchdog::{Handler, Pacing, Watchdog};
 
 use crate::change::Change;
-use crate::element::Element;
 use crate::record::Flushed;
 use crate::runtime::Runtime;
+use crate::scope::Output;
 use crate::state::StateContext;
 use crate::write::WriteContext;
 use executor::{Computing, Executor, Update};
@@ -564,7 +564,7 @@ impl<S: 'static> MainLoop<S> {
     where
         P: PartialEq + 'static,
         F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
-        R: Into<Element> + 'static,
+        R: Output + 'static,
     {
         let flushed = self.runtime.mount(props, view).map_err(Error::from);
         let flushed = flushed.and_then(|flushed| {
@@ -1114,10 +1114,10 @@ mod tests {
     }
 
     /// A root that keys two children alike, which the runtime refuses.
-    fn twice(_: &mut crate::StateContext<'_, ()>) -> crate::Node {
-        crate::Node::new(Label).keyed([
-            ("notes.txt", crate::Node::new(Label)),
-            ("notes.txt", crate::Node::new(Label)),
+    fn twice(_: &mut crate::StateContext<'_, ()>) -> crate::NodeElement {
+        crate::NodeElement::new(Label).keyed([
+            ("notes.txt", crate::NodeElement::new(Label)),
+            ("notes.txt", crate::NodeElement::new(Label)),
         ])
     }
 

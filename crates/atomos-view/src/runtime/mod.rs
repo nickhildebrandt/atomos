@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The runtime (frameworks §7 rules 1 and 3): a value that owns a window's
-//! state, its models, its scopes and their last outputs, and that turns a
+//! state, its signals, its scopes and their last outputs, and that turns a
 //! turn's writes into the changes of the retained tree.
+//!
+//! **Tracking.** A read a computation -- a scope's view function, or a kept
+//! effect -- makes of the state, a signal or a collection's item records the
+//! computation as a reader of it; a computation's reads are taken anew each
+//! time it runs, so a signal it no longer reads no longer wakes it, and a
+//! removed scope's computations are dropped from everything they read. A
+//! write marks what it wrote and wakes exactly the computations that read
+//! it, each once a round.
 //!
 //! **The flush order.** A turn of the loop runs in one order, always:
 //!
 //! 1. **handlers** -- [`Runtime::handle`] and [`Runtime::dispatch`] -- change
-//!    the state and the models, which marks what they changed; nothing
+//!    the state and the signals, which marks what they changed; nothing
 //!    else runs yet, however many handlers run;
 //! 2. **derived values and views, scope by scope, parents first**:
 //!    [`Runtime::flush`] takes the scopes that read or selected from what
@@ -18,13 +26,24 @@
 //!    showed into changes of the retained tree. A child whose props changed
 //!    runs within its parent's run; one whose props are equal has its values
 //!    judged there and is skipped whole where none differs. A scope is
-//!    judged once a flush, after every scope above it, so that a parent that
+//!    judged once a round, after every scope above it, so that a parent that
 //!    removes a child is done before anything of the child is computed
 //!    (glitch-free, parents before children). So the derived values of all
 //!    scopes are not worked out before any view runs: a child's selection is
 //!    never computed for a child its parent has just taken away;
-//! 3. **effects** the handlers left run, in the order they were left, over
-//!    the state the views showed.
+//! 3. **effects**: the kept effects that what was marked woke, and those the
+//!    views just declared, in the order they were declared; then the
+//!    one-off effects the handlers left, in the order they were left; each
+//!    over the state the views showed.
+//!
+//! An effect that writes a signal something read marks it, and steps 2 and
+//! 3 run again for what it woke, round after round, until a round writes
+//! nothing; past [`ROUNDS`] rounds the flush is refused
+//! ([`Error::Cycle`]). That refusal falls between two whole rounds, so it
+//! leaves the runtime in use: the changes of the rounds run are held for
+//! the next flush, which gives them first, and what the last round wrote
+//! still wakes its readers there -- the cycle goes on until a handler
+//! breaks it, and is refused again at each flush until then.
 //!
 //! There is no global and no thread-local state: two runtimes in one thread
 //! know nothing of each other, and every test makes its own.
@@ -32,19 +51,24 @@
 mod nodes;
 mod tree;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
+use std::panic::Location;
+use std::rc::Rc;
 
-use crate::change::NodeId;
-use crate::element::{Element, Event, EventId, Key, KindId, PropertyId, Value};
+use crate::binding::{Binding, Lock, Readable, signal_of};
+use crate::change::ViewNodeId;
+use crate::collection::Collection;
+use crate::effect::{EffectContext, EffectSlot, Left, ROUNDS};
+use crate::element::{Element, Event, EventId, Key, KindId, PropertyId, PropertyValue};
 use crate::error::Error;
-use crate::model::{Model, Models, Source};
 use crate::record::{Cause, Flushed};
-use crate::scope::{Run, of_state};
+use crate::scope::{Output, Run, ScopePath, of_state};
+use crate::signal::{Signals, Source};
 use crate::state::{StateContext, Tracked};
 use crate::time::Schedule;
-use crate::view::Pass;
-use crate::write::{Effect, EffectContext, WriteContext, Written};
+use crate::view::{Pass, Stage};
+use crate::write::{WriteContext, Written};
 use nodes::Nodes;
 
 /// How the runtime runs a view function: twice, the debug check of
@@ -98,20 +122,38 @@ struct Instance<S: 'static> {
     /// What its last run showed.
     output: Option<Mounted>,
     /// The root node of its output.
-    node: NodeId,
+    node: ViewNodeId,
     /// The node its output's root is a child of; none at the root.
-    parent: Option<NodeId>,
+    parent: Option<ViewNodeId>,
     /// The scope whose output's root is this scope, if one is.
     above: Option<usize>,
     /// How many scopes are around it: parents are judged before children.
     depth: usize,
-    /// What its last run read.
+    /// Its path from the root, which its restorable values are kept by.
+    path: ScopePath,
+    /// What its last run read and made.
     tracked: Tracked<S>,
-    /// The flush it last ran in.
+    /// The kept effects it declared, by their entries.
+    effects: Vec<usize>,
+    /// The round it last ran in.
     ran: u64,
-    /// The flush its reads were last judged in: it ran, or what it read was
+    /// The round its reads were last judged in: it ran, or what it read was
     /// found unchanged.
     judged: u64,
+}
+
+/// A kept effect as the runtime keeps it.
+struct Entry<S: 'static> {
+    /// Its place in the view that declared it.
+    slot: Rc<EffectSlot<S>>,
+    /// Whether it is kept: a dropped effect's entry waits to be given
+    /// again.
+    live: bool,
+    /// What its last run read.
+    reads: Vec<Source>,
+    /// When it was declared, among all the runtime's effects: the order
+    /// effects run in.
+    declared: u64,
 }
 
 /// An element as it is shown: what the runtime compares the next output
@@ -137,38 +179,53 @@ enum MountedBody {
 
 /// A shown node.
 struct MountedNode {
-    node: NodeId,
+    node: ViewNodeId,
     kind: KindId,
-    properties: Vec<(PropertyId, Value)>,
+    properties: Vec<(PropertyId, PropertyValue)>,
     children: Vec<Mounted>,
 }
 
-/// Which scopes read or selected from each source.
-#[derive(Default)]
-struct Subscribers {
-    state: BTreeSet<usize>,
-    models: Vec<BTreeSet<usize>>,
+/// A computation: a scope's view function, or a kept effect, by its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Computation {
+    /// The scope of this place.
+    Scope(usize),
+    /// The kept effect of this entry.
+    Effect(usize),
 }
 
-impl Subscribers {
-    /// The scopes of `source`.
-    fn of(&mut self, source: Source) -> &mut BTreeSet<usize> {
-        match source {
-            Source::State => &mut self.state,
-            Source::Model(index) => {
-                if self.models.len() <= index {
-                    self.models.resize_with(index + 1, BTreeSet::new);
-                }
-                &mut self.models[index]
+/// Which computations read each source: a source's readers are recorded
+/// when the first reads it, and dropped when the last stops -- an item of a
+/// collection has readers only while one reads it.
+#[derive(Default)]
+struct Readers(BTreeMap<Source, BTreeSet<Computation>>);
+
+impl Readers {
+    /// Records `computation` a reader of `source`.
+    fn add(&mut self, source: Source, computation: Computation) {
+        self.0.entry(source).or_default().insert(computation);
+    }
+
+    /// Takes `computation` off the readers of `source`.
+    fn remove(&mut self, source: Source, computation: Computation) {
+        if let Some(readers) = self.0.get_mut(&source) {
+            readers.remove(&computation);
+            if readers.is_empty() {
+                self.0.remove(&source);
             }
         }
+    }
+
+    /// The readers of `source`.
+    fn of(&self, source: Source) -> impl Iterator<Item = Computation> + '_ {
+        self.0.get(&source).into_iter().flatten().copied()
     }
 }
 
 /// A window's view runtime over its state `S`.
 ///
 /// ```
-/// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, StateContext};
+/// use atomos_view::{Change, Kind, NodeElement, Phase, Property, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
@@ -188,7 +245,7 @@ impl Subscribers {
 /// let mut runtime = Runtime::new(|_| Calculator { expression: String::new() });
 /// let shown = runtime.mount((), |view: &mut StateContext<'_, Calculator>| {
 ///     let expression = view.select(|calculator: &Calculator| calculator.expression.clone());
-///     Node::new(Label).set(Text, expression)
+///     NodeElement::new(Label).set(Text, expression)
 /// })?;
 /// assert_eq!(shown.counts.structure, 2);
 ///
@@ -200,18 +257,31 @@ impl Subscribers {
 /// ```
 pub struct Runtime<S: 'static> {
     state: S,
-    models: Models,
+    signals: Signals,
     scopes: Vec<Instance<S>>,
     vacant: Vec<usize>,
     nodes: Nodes<S>,
     root: Option<Mounted>,
-    subscribers: Subscribers,
+    readers: Readers,
     written: Written,
-    /// What the handlers before the flush running changed.
+    /// What the handlers, or the effects of the round before, changed.
     sources: Vec<Source>,
-    /// How many flushes have begun.
+    /// How many rounds have begun.
     turn: u64,
-    effects: Vec<Effect<S>>,
+    /// The one-off effects the handlers left.
+    effects: Vec<Left<S>>,
+    /// The kept effects.
+    entries: Vec<Entry<S>>,
+    /// The entries of dropped effects, to be given again.
+    dropped: Vec<usize>,
+    /// How many effects were ever declared.
+    declared: u64,
+    /// The kept effects declared since the last effects ran, which run
+    /// next.
+    pending: BTreeSet<usize>,
+    /// The record of a flush refused as a cycle, and its first round:
+    /// what the next flush gives first.
+    held: Option<(Flushed, u64)>,
     /// What the handlers asked of time, until the window's loop takes it.
     schedule: Schedule<S>,
     checking: Checking,
@@ -219,35 +289,41 @@ pub struct Runtime<S: 'static> {
 }
 
 impl<S: 'static> Runtime<S> {
-    /// A runtime over the state `build` makes, given the runtime's models
+    /// A runtime over the state `build` makes, given the runtime's signals
     /// to add the state's own to.
     ///
     /// ```
-    /// use atomos_view::{Model, Runtime};
+    /// use atomos_view::{Runtime, Signal};
     ///
     /// struct Files {
-    ///     listing: Model<Vec<String>>,
+    ///     listing: Signal<Vec<String>>,
     /// }
     ///
-    /// let runtime = Runtime::new(|models| Files { listing: models.add(Vec::new()) });
-    /// assert!(runtime.read(&runtime.state().listing).is_empty());
+    /// let runtime = Runtime::new(|signals| Files { listing: signals.add(Vec::new()) });
+    /// assert!(runtime.read(runtime.state().listing)?.is_empty());
+    /// # Ok::<(), atomos_view::Error>(())
     /// ```
-    pub fn new(build: impl FnOnce(&mut Models) -> S) -> Self {
-        let mut models = Models::new();
-        let state = build(&mut models);
-        let nodes = Nodes::new(models.identity().clone());
+    pub fn new(build: impl FnOnce(&mut Signals) -> S) -> Self {
+        let mut signals = Signals::new();
+        let state = build(&mut signals);
+        let nodes = Nodes::new(signals.identity().clone());
         Self {
             state,
-            models,
+            signals,
             scopes: Vec::new(),
             vacant: Vec::new(),
             nodes,
             root: None,
-            subscribers: Subscribers::default(),
+            readers: Readers::default(),
             written: Written::default(),
             sources: Vec::new(),
             turn: 0,
             effects: Vec::new(),
+            entries: Vec::new(),
+            dropped: Vec::new(),
+            declared: 0,
+            pending: BTreeSet::new(),
+            held: None,
             schedule: Schedule::default(),
             checking: Checking::default(),
             refused: None,
@@ -296,36 +372,95 @@ impl<S: 'static> Runtime<S> {
         &self.state
     }
 
-    /// The model `model` names, unrecorded, as [`Runtime::state`].
+    /// The value of a signal, or of the signal a binding holds, unrecorded,
+    /// as [`Runtime::state`].
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// Where `model` is a handle another runtime made.
+    /// [`Error::Freed`] where the signal was freed, [`Error::ForeignSignal`]
+    /// where another runtime made it.
     ///
     /// ```
-    /// use atomos_view::{Model, Runtime};
+    /// use atomos_view::{Runtime, Signal};
     ///
-    /// let runtime = Runtime::new(|models| models.add(String::from("seven")));
-    /// let name: &Model<String> = runtime.state();
-    /// assert_eq!(runtime.read(name), "seven");
+    /// let runtime = Runtime::new(|signals| signals.add(String::from("seven")));
+    /// let name: Signal<String> = *runtime.state();
+    /// assert_eq!(runtime.read(name)?, "seven");
+    /// # Ok::<(), atomos_view::Error>(())
     /// ```
-    #[must_use]
-    pub fn read<T: 'static>(&self, model: &Model<T>) -> &T {
-        self.models.get(model)
+    pub fn read<T: 'static>(&self, readable: impl Readable<T>) -> Result<&T, Error> {
+        self.signals.get(signal_of(readable))
+    }
+
+    /// Whether `binding` may be written, unrecorded.
+    ///
+    /// # Errors
+    ///
+    /// A refusal of the read of the binding's value or of its lock, as
+    /// [`Runtime::read`].
+    ///
+    /// ```
+    /// use atomos_view::{Binding, Lock, Runtime};
+    ///
+    /// let runtime = Runtime::new(|signals| Binding::new(signals.add(0_u8)));
+    /// assert_eq!(runtime.lock(*runtime.state())?, Lock::Writable);
+    /// # Ok::<(), atomos_view::Error>(())
+    /// ```
+    pub fn lock<T: 'static>(&self, binding: Binding<T>) -> Result<Lock, Error> {
+        self.signals.get(binding.value())?;
+        binding
+            .lock()
+            .map_or(Ok(Lock::Writable), |lock| self.signals.get(lock).cloned())
+    }
+
+    /// The keys of `collection`'s items, in their order, unrecorded.
+    ///
+    /// # Errors
+    ///
+    /// A refusal of the read of the collection's signal, as
+    /// [`Runtime::read`].
+    ///
+    /// ```
+    /// use atomos_view::{Key, Runtime};
+    ///
+    /// let runtime = Runtime::new(|signals| signals.collection([(Key::from("a"), 1_u8)]));
+    /// assert_eq!(runtime.order(runtime.state().clone()?)?, [Key::from("a")]);
+    /// # Ok::<(), atomos_view::Error>(())
+    /// ```
+    pub fn order<T: 'static>(&self, collection: Collection<T>) -> Result<&[Key], Error> {
+        Ok(self.signals.get(collection.store())?.order())
+    }
+
+    /// The item of `key` in `collection`, unrecorded.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Absent`] where no item has `key`; a refusal of the read of
+    /// the collection's signal, as [`Runtime::read`].
+    ///
+    /// ```
+    /// use atomos_view::{Key, Runtime};
+    ///
+    /// let runtime = Runtime::new(|signals| signals.collection([(Key::from("a"), 1_u8)]));
+    /// assert_eq!(*runtime.item(runtime.state().clone()?, &Key::from("a"))?, 1);
+    /// # Ok::<(), atomos_view::Error>(())
+    /// ```
+    pub fn item<T: 'static>(&self, collection: Collection<T>, key: &Key) -> Result<&T, Error> {
+        Ok(self.signals.get(collection.store())?.item(key)?.1)
     }
 
     /// How many retained nodes the runtime has named and not removed.
     ///
     /// ```
-    /// use atomos_view::{Kind, Node, Runtime, StateContext};
+    /// use atomos_view::{Kind, NodeElement, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn nested(_: &mut StateContext<'_, ()>) -> Node {
-    ///     Node::new(Label).child(Node::new(Label))
+    /// fn nested(_: &mut StateContext<'_, ()>) -> NodeElement {
+    ///     NodeElement::new(Label).child(NodeElement::new(Label))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
@@ -336,6 +471,19 @@ impl<S: 'static> Runtime<S> {
     #[must_use]
     pub fn nodes(&self) -> usize {
         self.nodes.live()
+    }
+
+    /// How many signals live: the app's, and those the shown scopes keep.
+    ///
+    /// ```
+    /// use atomos_view::Runtime;
+    ///
+    /// let runtime = Runtime::new(|signals| (signals.add(1_u8), signals.add(2_u8)));
+    /// assert_eq!(runtime.signals(), 2);
+    /// ```
+    #[must_use]
+    pub fn signals(&self) -> usize {
+        self.signals.live()
     }
 
     /// Runs `handler`, which changes state from outside any element: work
@@ -364,14 +512,14 @@ impl<S: 'static> Runtime<S> {
         self.refusal()?;
         let Self {
             state,
-            models,
+            signals,
             written,
             effects,
             schedule,
             ..
         } = self;
         Ok(handler(&mut WriteContext::new(
-            state, models, written, effects, schedule,
+            state, signals, written, effects, schedule,
         )))
     }
 
@@ -387,7 +535,7 @@ impl<S: 'static> Runtime<S> {
     /// The runtime's refusal, where an earlier flush refused.
     ///
     /// ```
-    /// use atomos_view::{Change, Event, Kind, Node, Runtime, StateContext};
+    /// use atomos_view::{Change, Event, Kind, NodeElement, Runtime, StateContext};
     ///
     /// struct Entry;
     /// impl Kind for Entry {
@@ -399,8 +547,8 @@ impl<S: 'static> Runtime<S> {
     ///     const WORD: &'static str = "typed";
     /// }
     ///
-    /// fn entry(view: &mut StateContext<'_, String>) -> Node {
-    ///     Node::new(Entry).on(Typed, view.handler(|text, typed: &String| text.push_str(typed)))
+    /// fn entry(view: &mut StateContext<'_, String>) -> NodeElement {
+    ///     NodeElement::new(Entry).on(Typed, view.handler(|text, typed: &String| text.push_str(typed)))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| String::new());
@@ -414,14 +562,14 @@ impl<S: 'static> Runtime<S> {
     /// ```
     pub fn dispatch<E: Event>(
         &mut self,
-        node: &NodeId,
+        node: &ViewNodeId,
         _event: E,
         payload: &E::Payload,
     ) -> Result<bool, Error> {
         self.refusal()?;
         let Self {
             state,
-            models,
+            signals,
             written,
             effects,
             schedule,
@@ -432,7 +580,7 @@ impl<S: 'static> Runtime<S> {
             .handler(node, EventId::of::<E>())
             .is_some_and(|handler| {
                 handler.call(
-                    &mut WriteContext::new(state, models, written, effects, schedule),
+                    &mut WriteContext::new(state, signals, written, effects, schedule),
                     payload,
                 )
             }))
@@ -448,15 +596,15 @@ impl<S: 'static> Runtime<S> {
     /// A refusal, as [`Runtime::flush`].
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
+    /// use atomos_view::{Change, Kind, NodeElement, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn label(_: &mut StateContext<'_, ()>) -> Node {
-    ///     Node::new(Label)
+    /// fn label(_: &mut StateContext<'_, ()>) -> NodeElement {
+    ///     NodeElement::new(Label)
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
@@ -471,15 +619,15 @@ impl<S: 'static> Runtime<S> {
     /// compiled (E0631, a function of other arguments than asked):
     ///
     /// ```compile_fail
-    /// use atomos_view::{Kind, Node, Runtime, StateContext};
+    /// use atomos_view::{Kind, NodeElement, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn title(view: &mut StateContext<'_, String>) -> Node {
-    ///     Node::new(Label).key(view.select(|title: &String| title.clone()))
+    /// fn title(view: &mut StateContext<'_, String>) -> NodeElement {
+    ///     NodeElement::new(Label).key(view.select(|title: &String| title.clone()))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| 7_u64);
@@ -490,15 +638,15 @@ impl<S: 'static> Runtime<S> {
     /// accepted, so the refusal above is the state's and nothing else's:
     ///
     /// ```
-    /// use atomos_view::{Kind, Node, Runtime, StateContext};
+    /// use atomos_view::{Kind, NodeElement, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn title(view: &mut StateContext<'_, String>) -> Node {
-    ///     Node::new(Label).key(view.select(|title: &String| title.clone()))
+    /// fn title(view: &mut StateContext<'_, String>) -> NodeElement {
+    ///     NodeElement::new(Label).key(view.select(|title: &String| title.clone()))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| String::from("notes.txt"));
@@ -508,22 +656,28 @@ impl<S: 'static> Runtime<S> {
     where
         P: PartialEq + 'static,
         F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
-        R: Into<Element> + 'static,
+        R: Output + 'static,
     {
         self.turn(Some(of_state(props, view)))
     }
 
     /// Ends the turn: works out the derived values, runs the scopes whose
-    /// reads changed and the effects left, and gives the changes of the
-    /// retained tree with the record of the work.
+    /// reads changed and the effects woken or left, round after round while
+    /// an effect wakes more, and gives the changes of the retained tree with
+    /// the record of the work.
     ///
     /// # Errors
     ///
-    /// [`Error::Duplicated`] where a node's children share a key, and
-    /// under [`Checking::Twice`] [`Error::Unequal`], [`Error::Written`],
-    /// [`Error::Irreflexive`] and [`Error::Untracked`] where a view function
-    /// is no function of its props and its reads. A runtime that refused
-    /// gives the same refusal from then on.
+    /// [`Error::Duplicated`] where a node's children share a key; a view's
+    /// or an effect's refusal of a read or a write ([`Error::Freed`],
+    /// [`Error::Absent`], ...); [`Error::Cycle`] where effects still woke
+    /// computations after [`ROUNDS`] rounds; and under [`Checking::Twice`]
+    /// [`Error::Unequal`], [`Error::Written`], [`Error::Irreflexive`],
+    /// [`Error::Unkept`] and [`Error::Untracked`] where a view function is
+    /// no function of its props and its reads. A runtime that refused gives
+    /// the same refusal from then on -- but after [`Error::Cycle`], which
+    /// leaves it in use and gives the changes of the rounds it ran with
+    /// the next flush.
     ///
     /// ```
     /// use atomos_view::Runtime;
@@ -538,10 +692,11 @@ impl<S: 'static> Runtime<S> {
         self.turn(None)
     }
 
-    /// Whether a handler changed what a flush has yet to show, or left an
-    /// effect for it: the next turn of the window's loop flushes.
+    /// Whether a handler changed what a flush has yet to show, left an
+    /// effect for it, or a flush refused as a cycle holds its changes: the
+    /// next turn of the window's loop flushes.
     pub(crate) fn is_pending(&self) -> bool {
-        self.written.state || !self.written.models.is_empty() || !self.effects.is_empty()
+        self.held.is_some() || !self.written.is_empty() || !self.effects.is_empty()
     }
 
     /// What the handlers asked of time, for the window's loop to take in.
@@ -557,51 +712,185 @@ impl<S: 'static> Runtime<S> {
     /// One flush, with a new root where one is given.
     fn turn(&mut self, root: Option<Element>) -> Result<Flushed, Error> {
         self.refusal()?;
-        let mut flushed = Flushed::default();
-        if let Err(error) = self.views(root, &mut flushed) {
-            self.refused = Some(error.clone());
-            return Err(error);
+        let (mut flushed, first) = self
+            .held
+            .take()
+            .unwrap_or_else(|| (Flushed::default(), self.turn + 1));
+        match self.rounds(root, &mut flushed, first) {
+            Ok(None) => Ok(flushed),
+            Ok(Some(cycle)) => {
+                self.held = Some((flushed, first));
+                Err(cycle)
+            }
+            Err(error) => {
+                self.refused = Some(error.clone());
+                Err(error)
+            }
         }
-        let context = EffectContext::new(&self.state, &self.models);
-        for effect in mem::take(&mut self.effects) {
-            effect(&context);
-        }
-        Ok(flushed)
     }
 
-    /// The derived values and the views, then the debug check.
-    fn views(&mut self, root: Option<Element>, flushed: &mut Flushed) -> Result<(), Error> {
-        self.turn += 1;
-        self.sources = mem::take(&mut self.written).sources();
-        let mut candidates = BTreeSet::new();
-        for source in &self.sources {
-            candidates.extend(self.subscribers.of(*source).iter().copied());
-        }
-        let mut candidates: Vec<usize> = candidates.into_iter().collect();
-        candidates.sort_by_key(|index| self.scopes[*index].depth);
-        if let Some(root) = root {
-            let shown = self.root.take();
-            let mounted = self.replace(shown, root, &tree::Place::root(), flushed)?;
-            self.root = Some(mounted);
-        }
-        for index in candidates {
-            if let Some(cause) = self.judge(index, flushed) {
-                self.rerun(index, cause, flushed)?;
+    /// The rounds of a flush whose first round was `first`, then the debug
+    /// check; gives the cycle's refusal where effects still woke
+    /// computations after [`ROUNDS`] rounds, which leaves the runtime in
+    /// use, apart from every other refusal.
+    fn rounds(
+        &mut self,
+        mut root: Option<Element>,
+        flushed: &mut Flushed,
+        first: u64,
+    ) -> Result<Option<Error>, Error> {
+        let mut writer = Location::caller();
+        for round in 0..=ROUNDS {
+            if round == ROUNDS {
+                return Ok(Some(Error::Cycle {
+                    at: writer,
+                    rounds: ROUNDS,
+                }));
+            }
+            self.turn += 1;
+            self.sources = mem::take(&mut self.written).sources().to_vec();
+            let mut woken = BTreeSet::new();
+            for source in &self.sources {
+                woken.extend(self.readers.of(*source));
+            }
+            // A woken effect runs after this round's views, where they keep
+            // it; a woken scope is judged, parents first.
+            let mut scopes = Vec::new();
+            for computation in woken {
+                match computation {
+                    Computation::Scope(index) => scopes.push(index),
+                    Computation::Effect(entry) => {
+                        self.pending.insert(entry);
+                    }
+                }
+            }
+            scopes.sort_by_key(|index| self.scopes[*index].depth);
+            if let Some(root) = root.take() {
+                let shown = self.root.take();
+                let mounted = self.replace(shown, root, &tree::Place::root(), flushed)?;
+                self.root = Some(mounted);
+            }
+            for index in scopes {
+                if let Some(cause) = self.judge(index, flushed) {
+                    self.rerun(index, cause, flushed)?;
+                }
+            }
+            if let Some(at) = self.effects_run(flushed)? {
+                writer = at;
+            }
+            if self.written.is_empty() {
+                break;
             }
         }
         if self.checking == Checking::Twice {
-            self.check()?;
+            self.check(first)?;
         }
-        Ok(())
+        Ok(None)
     }
 
-    /// Judges the scope `index` once a flush, if it is still shown: why it
+    /// Runs the kept effects pending, in the order they were declared, then
+    /// the one-off effects left; gives where the last that wrote anything
+    /// was made.
+    fn effects_run(
+        &mut self,
+        flushed: &mut Flushed,
+    ) -> Result<Option<&'static Location<'static>>, Error> {
+        let mut pending: Vec<usize> = mem::take(&mut self.pending).into_iter().collect();
+        pending.sort_by_key(|entry| self.entries[*entry].declared);
+        let mut writer = None;
+        for entry in pending {
+            let before = self.written.marks();
+            for source in mem::take(&mut self.entries[entry].reads) {
+                self.readers.remove(source, Computation::Effect(entry));
+            }
+            let slot = Rc::clone(&self.entries[entry].slot);
+            let mut reads = Vec::new();
+            let ran = (slot.closure())(&mut EffectContext::new(
+                &self.state,
+                &mut self.signals,
+                &mut self.written,
+                Some(&mut reads),
+            ));
+            for source in &reads {
+                self.readers.add(*source, Computation::Effect(entry));
+            }
+            self.entries[entry].reads = reads;
+            flushed.counts.effects += 1;
+            ran?;
+            if self.written.marks() > before {
+                writer = Some(slot.at);
+            }
+        }
+        for Left { closure, at } in mem::take(&mut self.effects) {
+            let before = self.written.marks();
+            closure(&mut EffectContext::new(
+                &self.state,
+                &mut self.signals,
+                &mut self.written,
+                None,
+            ))?;
+            flushed.counts.effects += 1;
+            if self.written.marks() > before {
+                writer = Some(at);
+            }
+        }
+        Ok(writer)
+    }
+
+    /// Takes in the kept effects the scope `index`'s last run declared, to
+    /// run after this round's views, and drops those it no longer declares.
+    fn keep_effects(&mut self, index: usize) {
+        let mut kept = Vec::with_capacity(self.scopes[index].tracked.effects.len());
+        for slot in &self.scopes[index].tracked.effects {
+            if let Some(entry) = slot.entry.get() {
+                kept.push(entry);
+                continue;
+            }
+            let entry = Entry {
+                slot: Rc::clone(slot),
+                live: true,
+                reads: Vec::new(),
+                declared: self.declared,
+            };
+            self.declared += 1;
+            let made = if let Some(made) = self.dropped.pop() {
+                self.entries[made] = entry;
+                made
+            } else {
+                self.entries.push(entry);
+                self.entries.len() - 1
+            };
+            slot.entry.set(Some(made));
+            self.pending.insert(made);
+            kept.push(made);
+        }
+        let before = mem::replace(&mut self.scopes[index].effects, kept);
+        for entry in before {
+            if !self.scopes[index].effects.contains(&entry) {
+                self.drop_effect(entry);
+            }
+        }
+    }
+
+    /// Drops the kept effect of `entry`: it reads nothing and runs no more.
+    fn drop_effect(&mut self, entry: usize) {
+        let dropped = &mut self.entries[entry];
+        dropped.live = false;
+        dropped.slot.entry.set(None);
+        for source in mem::take(&mut dropped.reads) {
+            self.readers.remove(source, Computation::Effect(entry));
+        }
+        self.pending.remove(&entry);
+        self.dropped.push(entry);
+    }
+
+    /// Judges the scope `index` once a round, if it is still shown: why it
     /// is to run again -- a source it read whole was written, or a value it
     /// selected from a written source differs -- or nothing.
     fn judge(&mut self, index: usize, flushed: &mut Flushed) -> Option<Cause> {
         let Self {
             state,
-            models,
+            signals,
             scopes,
             sources,
             turn,
@@ -621,7 +910,7 @@ impl<S: 'static> Runtime<S> {
                 .find(|read| read.source == *source)
             {
                 return Some(Cause::Read {
-                    origin: models.origin(*source),
+                    origin: signals.origin(*source),
                     at: read.at,
                 });
             }
@@ -640,12 +929,12 @@ impl<S: 'static> Runtime<S> {
                     .filter(|selection| selection.source() == *source)
                     .find_map(|selection| {
                         flushed.counts.evaluated += 1;
-                        selection.changed(models).then_some(selection.at())
+                        selection.changed(signals).then_some(selection.at())
                     })
             };
             if let Some(at) = found {
                 return Some(Cause::Selected {
-                    origin: models.origin(*source),
+                    origin: signals.origin(*source),
                     at,
                 });
             }
@@ -653,11 +942,12 @@ impl<S: 'static> Runtime<S> {
         None
     }
 
-    /// The debug check at the end of a flush: every value a shown scope
-    /// selected is still the one kept -- else a view or a selection changed
-    /// state, or a selection reads something besides it -- and every shown
-    /// scope that did not run gives the output it shows.
-    fn check(&self) -> Result<(), Error> {
+    /// The debug check at the end of a flush whose first round was `first`:
+    /// every value a shown scope selected is still the one kept -- else a
+    /// view or a selection changed state, or a selection reads something
+    /// besides it -- and every shown scope that did not run gives the
+    /// output it shows.
+    fn check(&self, first: u64) -> Result<(), Error> {
         let shown = || self.scopes.iter().filter(|instance| instance.live);
         for instance in shown() {
             let tracked = &instance.tracked;
@@ -670,19 +960,30 @@ impl<S: 'static> Runtime<S> {
                         .record
                         .selections
                         .iter()
-                        .find_map(|selection| selection.finding(&self.models))
+                        .find_map(|selection| selection.finding(&self.signals))
                 })
             {
                 return Err(finding.refusal(instance.view.view()));
             }
         }
-        for instance in shown().filter(|instance| instance.ran != self.turn) {
+        for (index, instance) in self
+            .scopes
+            .iter()
+            .enumerate()
+            .filter(|(_, instance)| instance.live && instance.ran < first)
+        {
             // Its values all found unchanged above, the run finds nothing:
             // it compares, and gives the handlers the scope keeps.
+            let stage = Stage {
+                signals: &self.signals,
+                owner: index,
+                path: &instance.path,
+            };
             let (again, _) =
                 instance
                     .view
-                    .run(&self.state, &self.models, Pass::Checking(&instance.tracked));
+                    .run(&self.state, stage, Pass::Checking(&instance.tracked));
+            let again = again?;
             if !instance
                 .output
                 .as_ref()
@@ -701,7 +1002,7 @@ impl<S: 'static> std::fmt::Debug for Runtime<S> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Runtime")
-            .field("models", &self.models)
+            .field("signals", &self.signals)
             .field("scopes", &(self.scopes.len() - self.vacant.len()))
             .field("nodes", &self.nodes.live())
             .field("checking", &self.checking)
@@ -712,21 +1013,33 @@ impl<S: 'static> std::fmt::Debug for Runtime<S> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Checking, Runtime, Subscribers};
-    use crate::model::Source;
+    use super::{Checking, Computation, Readers, Runtime};
+    use crate::signal::Source;
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
-    fn each_source_has_its_own_subscribers_made_as_it_is_first_named() {
-        let mut subscribers = Subscribers::default();
-        subscribers.of(Source::Model(2)).insert(7);
-        subscribers.of(Source::State).insert(1);
+    fn each_source_has_its_own_readers_recorded_while_one_reads_it() {
+        let mut readers = Readers::default();
+        let signal = Source::Signal {
+            index: 2,
+            generation: 0,
+        };
+        readers.add(signal, Computation::Scope(7));
+        readers.add(Source::State, Computation::Effect(1));
         assert_eq!(
-            subscribers.of(Source::Model(2)).iter().collect::<Vec<_>>(),
-            [&7]
+            readers.of(signal).collect::<Vec<_>>(),
+            [Computation::Scope(7)]
         );
-        assert_eq!(subscribers.of(Source::Model(0)).len(), 0);
-        assert_eq!(subscribers.state.iter().collect::<Vec<_>>(), [&1]);
+        readers.remove(signal, Computation::Scope(7));
+        readers.remove(signal, Computation::Scope(7));
+        assert!(!readers.0.contains_key(&signal));
+        assert_eq!(readers.of(signal).count(), 0);
+        readers.add(Source::State, Computation::Scope(1));
+        readers.remove(Source::State, Computation::Scope(1));
+        assert_eq!(
+            readers.of(Source::State).collect::<Vec<_>>(),
+            [Computation::Effect(1)]
+        );
     }
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -753,13 +1066,18 @@ mod tests {
     fn a_runtime_is_told_how_to_check_and_starts_with_nothing_shown() {
         let runtime = Runtime::new(|_| 0_u8).checking(Checking::Once);
         assert_eq!(
-            (runtime.checks(), runtime.nodes(), *runtime.state()),
-            (Checking::Once, 0, 0)
+            (
+                runtime.checks(),
+                runtime.nodes(),
+                runtime.signals(),
+                *runtime.state()
+            ),
+            (Checking::Once, 0, 0, 0)
         );
         assert!(runtime.root.is_none());
         assert_eq!(
             format!("{runtime:?}"),
-            "Runtime { models: [], scopes: 0, nodes: 0, checking: Once, refused: None, .. }"
+            "Runtime { signals: [], scopes: 0, nodes: 0, checking: Once, refused: None, .. }"
         );
     }
 }

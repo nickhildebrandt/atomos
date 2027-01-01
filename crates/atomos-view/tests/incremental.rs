@@ -6,7 +6,7 @@
 
 mod common;
 
-use atomos_view::{Element, Node, Runtime, StateContext};
+use atomos_view::{Element, NodeElement, Runtime, StateContext};
 use proptest::prelude::{Strategy, any, prop, prop_oneof, proptest};
 
 use common::kinds::{Button, Column, Emphasis, Label, Text};
@@ -32,19 +32,19 @@ struct Board {
 
 /// The board: its title, its rows each in a scope of its own, keyed, and a
 /// few unkeyed labels whose number follows the rows'.
-fn board(view: &mut StateContext<'_, Board>) -> Node {
+fn board(view: &mut StateContext<'_, Board>) -> NodeElement {
     let title = view.select(|board: &Board| board.title.clone());
     let wide = view.select(|board: &Board| board.wide);
     let rows = view.select(|board: &Board| board.rows.clone());
     let notes = rows.len() % 3;
-    let column = Node::new(Column)
-        .child(Node::new(Label).set(Text, title).set(Emphasis, wide))
+    let column = NodeElement::new(Column)
+        .child(NodeElement::new(Label).set(Text, title).set(Emphasis, wide))
         .keyed(
             rows.into_iter()
                 .map(|row| (row.key, view.scope((row, wide), board_row))),
         );
     (0..notes).fold(column, |column, note| {
-        column.child(Node::new(Label).set(Text, format!("note {note}")))
+        column.child(NodeElement::new(Label).set(Text, format!("note {note}")))
     })
 }
 
@@ -54,9 +54,9 @@ fn board_row(view: &mut StateContext<'_, Board, (Row, bool)>) -> Element {
     if row.nested {
         view.scope(row.text.clone(), nested)
     } else if row.button {
-        Node::new(Button).set(Text, row.text.clone()).into()
+        NodeElement::new(Button).set(Text, row.text.clone()).into()
     } else {
-        Node::new(Label)
+        NodeElement::new(Label)
             .set(Text, row.text.clone())
             .set(Emphasis, *wide)
             .into()
@@ -65,13 +65,13 @@ fn board_row(view: &mut StateContext<'_, Board, (Row, bool)>) -> Element {
 
 /// A nested row: its text, emphasised while the board is wide, which it
 /// selects itself.
-fn nested(view: &mut StateContext<'_, Board, String>) -> Node {
+fn nested(view: &mut StateContext<'_, Board, String>) -> NodeElement {
     let text = view.props();
     let wide = view.select(|board: &Board| board.wide);
     if wide {
-        Node::new(Button).set(Text, text.clone())
+        NodeElement::new(Button).set(Text, text.clone())
     } else {
-        Node::new(Label).set(Text, text.clone())
+        NodeElement::new(Label).set(Text, text.clone())
     }
 }
 

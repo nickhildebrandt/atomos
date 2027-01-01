@@ -6,8 +6,8 @@
 
 use std::fmt;
 
-use crate::element::{KindId, PropertyId, Value};
-use crate::model::Identity;
+use crate::element::{KindId, PropertyId, PropertyValue};
+use crate::signal::Identity;
 
 /// What a change invalidates in the node it reaches: the retained tree's
 /// three dirty bits (drawing §4). A changed colour is drawn again, a changed
@@ -47,7 +47,9 @@ impl Phase {
     }
 }
 
-/// A retained node, as the runtime names it for as long as the node exists.
+/// A retained node of the view, as the runtime names it in its changes for
+/// as long as the node exists: the node's identity, which another crate's
+/// node -- a layout's, a scene's -- is not.
 ///
 /// Its index is dense, so that the retained tree keeps its nodes in a
 /// vector; the index of a removed node is given again later, with another
@@ -56,15 +58,15 @@ impl Phase {
 /// none of this runtime's nodes.
 ///
 /// ```
-/// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
+/// use atomos_view::{Change, Kind, NodeElement, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn label(_: &mut StateContext<'_, ()>) -> Node {
-///     Node::new(Label)
+/// fn label(_: &mut StateContext<'_, ()>) -> NodeElement {
+///     NodeElement::new(Label)
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| ());
@@ -77,16 +79,16 @@ impl Phase {
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
 ///
-/// It holds its runtime's identity, as a model's handle does, so it is
+/// It holds its runtime's identity, as a handler does, so it is
 /// cloned, not copied.
 #[derive(Clone, PartialEq, Eq, Hash)]
-pub struct NodeId {
+pub struct ViewNodeId {
     store: Identity,
     index: usize,
     generation: u32,
 }
 
-impl NodeId {
+impl ViewNodeId {
     /// The node of `index` in its `generation`, among the nodes of the
     /// runtime whose identity is `store`.
     pub(crate) fn new(store: Identity, index: usize, generation: u32) -> Self {
@@ -106,15 +108,15 @@ impl NodeId {
     /// removed before it.
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
+    /// use atomos_view::{Change, Kind, NodeElement, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn nested(_: &mut StateContext<'_, ()>) -> Node {
-    ///     Node::new(Label).child(Node::new(Label))
+    /// fn nested(_: &mut StateContext<'_, ()>) -> NodeElement {
+    ///     NodeElement::new(Label).child(NodeElement::new(Label))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
@@ -138,7 +140,7 @@ impl NodeId {
     /// How many nodes held the index before this one.
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
+    /// use atomos_view::{Change, Kind, NodeElement, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
@@ -149,12 +151,12 @@ impl NodeId {
     ///     const WORD: &'static str = "button";
     /// }
     ///
-    /// fn label(_: &mut StateContext<'_, ()>) -> Node {
-    ///     Node::new(Label)
+    /// fn label(_: &mut StateContext<'_, ()>) -> NodeElement {
+    ///     NodeElement::new(Label)
     /// }
     ///
-    /// fn button(_: &mut StateContext<'_, ()>) -> Node {
-    ///     Node::new(Button)
+    /// fn button(_: &mut StateContext<'_, ()>) -> NodeElement {
+    ///     NodeElement::new(Button)
     /// }
     ///
     /// /// The index and generation of the node a flush made.
@@ -169,8 +171,8 @@ impl NodeId {
     /// runtime.mount((), label)?;
     /// // Another view at the root: the label's node goes, and its index is
     /// // named again in a new generation.
-    /// assert_eq!(made(&runtime.mount((), button)?.changes), Some((1, 0)));
-    /// assert_eq!(made(&runtime.mount((), label)?.changes), Some((0, 1)));
+    /// assert_eq!(made(&runtime.mount((), button)?.changes), Some((0, 1)));
+    /// assert_eq!(made(&runtime.mount((), label)?.changes), Some((0, 2)));
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
@@ -179,17 +181,17 @@ impl NodeId {
     }
 }
 
-impl fmt::Debug for NodeId {
+impl fmt::Debug for ViewNodeId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
-            .debug_struct("NodeId")
+            .debug_struct("ViewNodeId")
             .field("index", &self.index)
             .field("generation", &self.generation)
             .finish_non_exhaustive()
     }
 }
 
-impl fmt::Display for NodeId {
+impl fmt::Display for ViewNodeId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "node {}.{}", self.index, self.generation)
     }
@@ -200,7 +202,7 @@ impl fmt::Display for NodeId {
 /// into the one that shows the new.
 ///
 /// ```
-/// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, StateContext};
+/// use atomos_view::{Change, Kind, NodeElement, Phase, Property, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
@@ -213,8 +215,8 @@ impl fmt::Display for NodeId {
 ///     const PHASE: Phase = Phase::Layout;
 /// }
 ///
-/// fn seven(_: &mut StateContext<'_, ()>) -> Node {
-///     Node::new(Label).set(Text, "Seven")
+/// fn seven(_: &mut StateContext<'_, ()>) -> NodeElement {
+///     NodeElement::new(Label).set(Text, "Seven")
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| ());
@@ -231,23 +233,23 @@ pub enum Change {
     /// its properties and children follow, and then its place.
     Create {
         /// The new node.
-        node: NodeId,
+        node: ViewNodeId,
         /// What the node is.
         kind: KindId,
     },
     /// A property of a node takes a value.
     Set {
         /// The node.
-        node: NodeId,
+        node: ViewNodeId,
         /// The property, which names the phase it invalidates.
         property: PropertyId,
         /// Its new value.
-        value: Value,
+        value: PropertyValue,
     },
     /// A property of a node is set no longer, and takes its kind's default.
     Unset {
         /// The node.
-        node: NodeId,
+        node: ViewNodeId,
         /// The property.
         property: PropertyId,
     },
@@ -255,32 +257,32 @@ pub enum Change {
     /// `before`, or last where there is none.
     Insert {
         /// The node whose child it becomes.
-        parent: NodeId,
+        parent: ViewNodeId,
         /// The node just made.
-        node: NodeId,
+        node: ViewNodeId,
         /// The child it is put in front of.
-        before: Option<NodeId>,
+        before: Option<ViewNodeId>,
     },
     /// A child of `parent` is moved, kept whole with its subtree, in front
     /// of the child `before`, or last where there is none.
     Move {
         /// The node whose child it is.
-        parent: NodeId,
+        parent: ViewNodeId,
         /// The child moved.
-        node: NodeId,
+        node: ViewNodeId,
         /// The child it is put in front of.
-        before: Option<NodeId>,
+        before: Option<ViewNodeId>,
     },
     /// A node leaves the tree with every node below it; none of their names
     /// is used again in this generation.
     Remove {
         /// The node removed, the top of what goes.
-        node: NodeId,
+        node: ViewNodeId,
     },
     /// The tree's root is `node` from now on.
     Root {
         /// The new root.
-        node: NodeId,
+        node: ViewNodeId,
     },
 }
 
@@ -289,7 +291,7 @@ impl Change {
     /// set or unset, the structure for everything else.
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, StateContext};
+    /// use atomos_view::{Change, Kind, NodeElement, Phase, Property, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
@@ -302,8 +304,8 @@ impl Change {
     ///     const PHASE: Phase = Phase::Layout;
     /// }
     ///
-    /// fn seven(_: &mut StateContext<'_, ()>) -> Node {
-    ///     Node::new(Label).set(Text, "Seven")
+    /// fn seven(_: &mut StateContext<'_, ()>) -> NodeElement {
+    ///     NodeElement::new(Label).set(Text, "Seven")
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
@@ -327,9 +329,9 @@ impl Change {
 
 #[cfg(test)]
 mod tests {
-    use super::{Change, NodeId, Phase};
-    use crate::element::{Kind, KindId, Property, PropertyId, Value};
-    use crate::model::Identity;
+    use super::{Change, Phase, ViewNodeId};
+    use crate::element::{Kind, KindId, Property, PropertyId, PropertyValue};
+    use crate::signal::Identity;
 
     struct Swatch;
 
@@ -348,12 +350,12 @@ mod tests {
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn a_value_set_or_unset_invalidates_its_property_s_phase_and_the_rest_the_structure() {
-        let node = NodeId::new(Identity::new(), 3, 1);
+        let node = ViewNodeId::new(Identity::new(), 3, 1);
         let colour = PropertyId::of::<Colour>();
         let set = Change::Set {
             node: node.clone(),
             property: colour,
-            value: Value::Integer(1),
+            value: PropertyValue::Integer(1),
         };
         let unset = Change::Unset {
             node: node.clone(),
@@ -389,7 +391,7 @@ mod tests {
     #[test]
     fn a_node_is_said_by_its_index_and_generation() {
         let identity = Identity::new();
-        let node = NodeId::new(identity.clone(), 7, 2);
+        let node = ViewNodeId::new(identity.clone(), 7, 2);
         assert_eq!(
             (node.store(), node.index(), node.generation()),
             (&identity, 7, 2)
@@ -397,7 +399,7 @@ mod tests {
         assert_eq!(node.to_string(), "node 7.2");
         assert_eq!(
             format!("{node:?}"),
-            "NodeId { index: 7, generation: 2, .. }"
+            "ViewNodeId { index: 7, generation: 2, .. }"
         );
         let words = [Phase::Paint, Phase::Layout, Phase::Structure].map(Phase::word);
         assert_eq!(words, ["paint", "layout", "structure"]);
