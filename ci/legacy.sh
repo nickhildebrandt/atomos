@@ -5416,7 +5416,7 @@ acceptance_tests() {
     rm -rf "$results"
     local most="$MOST_AT_ONCE"
     # Outside the driver no tree is named, and no run is the same tree's.
-    if [ ${#again[@]} -gt 0 ] && [ "${ATOMOS_CI_TREE:--}" != - ] && ! acceptance_again "$what" "$REPO_ROOT/crates/$crate" \
+    if [ ${#again[@]} -gt 0 ] && [ "${ATOMOS_CI_TREE:--}" != - ] && ! acceptance_again "$what" "$REPO_ROOT/$directory" \
         "$binary" "$memory" "$history" first "${again[@]}"; then
         failed=$((failed + 1))
     fi

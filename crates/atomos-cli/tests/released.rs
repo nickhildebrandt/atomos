@@ -757,16 +757,19 @@ fn release_set_reads_the_set_s_programs_in_its_order_and_refuses_a_set_it_cannot
 
 /// Every program of a package whose `[package.metadata.atomos]` declares
 /// `host = "release-tool"`, with its package: its `[[bin]]`s, or the
-/// package's own name where it names none -- each manifest of the crates
-/// read by the workspace's one reader of Cargo's files.
+/// package's own name where it names none -- each manifest of the crates,
+/// flat or in their places after the move
+/// (`atomos_testkit::workspace::crate_directories`), read by the
+/// workspace's one reader of Cargo's files.
 fn release_tools_declared() -> BTreeSet<(String, String)> {
     let tool = atomos_cargo_workspace::manifest::Fact::Text("release-tool".to_owned());
     let mut tools = BTreeSet::new();
-    for entry in std::fs::read_dir(CRATES).expect("the crates") {
-        let path = entry.expect("an entry").path().join("Cargo.toml");
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
-        };
+    for directory in
+        atomos_testkit::workspace::crate_directories(Path::new(CRATES)).expect("the crates")
+    {
+        let path = directory.join("Cargo.toml");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
         let manifest = atomos_cargo_workspace::manifest::read(&text)
             .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
         if manifest.program.get("host") != Some(&tool) {
