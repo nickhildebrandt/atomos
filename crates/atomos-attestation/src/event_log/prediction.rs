@@ -2,9 +2,11 @@
 
 //! PCR 7 predicted: the value it will hold at the next start after a change
 //! of PK, KEK, db or dbx, worked out from this start's log; the drivers and
-//! applications the log shows a firmware verified; and the events of PCR 7
+//! applications the log shows a firmware verified; the events of PCR 7
 //! believed for what their types say, the one gate every reader of PCR 7's
-//! policy passes ([`Verified::believed`]).
+//! policy passes ([`Verified::believed`]); and PCR 7's extra events, the
+//! one reader of what a firmware measured there beyond the policy
+//! ([`Verified::extra_events`]).
 //!
 //! ## What PCR 7 measures (PFP section 3.3.4.8)
 //!
@@ -25,9 +27,12 @@
 //! `EV_EFI_SPDM_DEVICE_AUTHORITY`, each a `UEFI_VARIABLE_DATA` of `devdb`
 //! and its digest of its data (PFP section 3.3.4.8, items 4 and 5, and
 //! table 27). And where it lets its debugger be used, the action
-//! `UEFI Debug Mode` ([`Verified::debug_mode`]); where it could not measure
-//! at all, the separator's error form, its digest that of the value 1 in
-//! place of the policy's (PFP section 3.3.2.2).
+//! `UEFI Debug Mode` ([`Verified::debug_mode`]); where a protection is
+//! switched off in its setup, an action of the firmware's own words, as
+//! `DMA Protection Disabled` of Microsoft's Kernel DMA Protection
+//! requirements for OEMs, which Dell's firmware ends in a nought; where it
+//! could not measure at all, the separator's error form, its digest that
+//! of the value 1 in place of the policy's (PFP section 3.3.2.2).
 //!
 //! ## PCR 7 believed
 //!
@@ -50,6 +55,27 @@
 //! separator of 0 or all ones, or an action of text, and refuses the
 //! separator's error form as what it says: the firmware could not measure,
 //! and PCR 7 holds no policy ([`Verified::believed`]).
+//!
+//! ## PCR 7's extra events
+//!
+//! An extra event of PCR 7 is every event a firmware extended into it
+//! beyond Secure Boot's policy: not a variable of the policy, an authority
+//! of an entry of db as the log measured it, an SPDM device's policy or
+//! authority of `devdb`, or a separator of 0 or all ones -- each judged by
+//! what its data are, so that an event relabelled one of them is still
+//! extra -- and never an `EV_NO_ACTION`, which extends nothing. Such an
+//! event says a setting of the firmware's, as debug mode or a protection
+//! switched off, and it changes PCR 7 as surely as the policy does. Each is
+//! known by its type and its digest of the SHA-256 bank ([`Identity`]); an
+//! action carries its text as bytes, the noughts that end it removed, which
+//! a caller escapes before it shows them. [`Verified::extra_events`] reads
+//! them, from a log held to the TPM's PCR 7 alone. This crate judges none
+//! of them: its callers hold them to the machine's enrolment record, as
+//! they hold PK, KEK and db to it (the coordinator's ruling attack-r21 D2,
+//! 2026-12-30; attack-r50 D1, asked of the coordinator), by the one
+//! comparison [`unrecorded`] -- a log passes where its extra events lie
+//! within the record's, and one the record holds and the log lacks, a
+//! protection switched on again, refuses nothing.
 //!
 //! ## The prediction
 //!
@@ -141,7 +167,7 @@ use atomos_image::signature_list::{
     self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, X509,
 };
 
-use super::replay::Verified;
+use super::replay::{Extension, Verified};
 use super::variable::{self, Variable};
 use super::{DEBUG_MODE, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Event, Kind, Log};
 
@@ -159,21 +185,146 @@ const APPLICATION_PCR: u32 = 4;
 
 /// Whether `event` is a separator of 0 or all ones, or an action of text:
 /// of the types a firmware measures into PCRs 2, 4 and 7, those whose
-/// digest, which [`Log::verify`] held to their data, binds what they are.
-/// A separator's data are four bytes of one value (PFP section 3.3.2), an
-/// action's an ASCII string (PFP table 27); an image's Authenticode digest
-/// is of bytes that are no text, and a variable's `UEFI_VARIABLE_DATA` is
-/// no text either, so neither can stand behind them. Every other type's
-/// digest is of what the data describe -- an image, a blob --, so nothing
-/// but the log's word says what it is; and the error separator's, of the
-/// value 1, says the firmware measured nothing, which no event of PCRs 2,
-/// 4 and 7 is taken to be.
+/// digest, which [`Log::verify`] held to their data, binds what they are. A
+/// separator's data are four bytes of one value (PFP section 3.3.2), an
+/// action's an ASCII string (PFP table 27) -- printable, and where a
+/// firmware ends it in noughts, as Dell's `DMA Protection Disabled` ends in
+/// one, printable before them; an image's Authenticode digest is of bytes
+/// that are no text, and a variable's `UEFI_VARIABLE_DATA` is no text
+/// either: it is printable up to noughts that end it only where its name is
+/// empty or noughts alone and it holds no data, which no variable of the
+/// policy and no authority does. So neither can stand behind them. Noughts
+/// alone are no text. Every other type's digest is of what the data
+/// describe -- an image, a blob --, so nothing but the log's word says what
+/// it is; and the error separator's, of the value 1, says the firmware
+/// measured nothing, which no event of PCRs 2, 4 and 7 is taken to be.
 fn inert(event: &Event) -> bool {
     match event.kind {
         Kind::Separator => !event.is_measurement_error(),
-        Kind::EfiAction => event.data.iter().all(|byte| (0x20..=0x7e).contains(byte)),
+        Kind::EfiAction => {
+            let text = without_noughts(&event.data);
+            (text.len() == event.data.len() || !text.is_empty())
+                && text.iter().all(|byte| (0x20..=0x7e).contains(byte))
+        }
         _ => false,
     }
+}
+
+/// `data` without the noughts that end it: an action's text, where a
+/// firmware ended it as a C string.
+fn without_noughts(data: &[u8]) -> &[u8] {
+    let mut text = data;
+    while let [before @ .., 0] = text {
+        text = before;
+    }
+    text
+}
+
+/// The variables of Secure Boot's policy a firmware measures into PCR 7 as
+/// `EV_EFI_VARIABLE_DRIVER_CONFIG` events (PFP section 3.3.4.8), each its
+/// vendor and its name, in the PFP's order: `SecureBoot`, PK, KEK, db and
+/// dbx, then dbt and dbr where they are present, then `AuditMode` and
+/// `DeployedMode` where the platform is not deployed (UEFI 2.11, sections
+/// 3.3 and 32.6.1).
+const POLICY: [(Guid, &str); 9] = [
+    (GLOBAL_VARIABLE, "SecureBoot"),
+    (GLOBAL_VARIABLE, "PK"),
+    (GLOBAL_VARIABLE, "KEK"),
+    (IMAGE_SECURITY_DATABASE, "db"),
+    (IMAGE_SECURITY_DATABASE, "dbx"),
+    (IMAGE_SECURITY_DATABASE, "dbt"),
+    (IMAGE_SECURITY_DATABASE, "dbr"),
+    (GLOBAL_VARIABLE, "AuditMode"),
+    (GLOBAL_VARIABLE, "DeployedMode"),
+];
+
+/// Whether `event`'s data are a variable of `devdb`: what an SPDM
+/// device's policy and authority measure (PFP section 3.3.4.8, items 4
+/// and 5).
+fn of_device_database(event: &Event) -> bool {
+    variable::read(&event.data).is_ok_and(|held| held.is(DEVICE_SECURITY_DATABASE, DEVICE_DATABASE))
+}
+
+/// Whether `event`, of PCR 7, is of Secure Boot's policy as the PFP lays
+/// it out (section 3.3.4.8), each by what its data are, not by its type
+/// alone: a variable of [`POLICY`]; an authority whose data are a variable
+/// of db whose entry is one of `allowed`, db as the log measured it, in
+/// either form of its digest -- of its data, or in PFP 1.05's form of the
+/// entry alone --; an SPDM device's policy or authority of `devdb`; a
+/// separator of 0 or all ones. No digest covers the type, and an
+/// authority's digest holds of its data as a variable's does: so another
+/// event relabelled an authority -- an action, its text no variable or
+/// wrapped as an entry; a variable of no policy's name, its data kept --
+/// names no entry db holds, and stays an extra event. An authority of
+/// another verifier than db's, shim's, is one too: atomos starts what db
+/// verifies, and the record holds what else a machine measured.
+fn of_the_policy(event: &Event, allowed: &BTreeSet<Vec<u8>>) -> bool {
+    match event.kind {
+        Kind::VariableDriverConfiguration => variable::read(&event.data)
+            .is_ok_and(|held| POLICY.iter().any(|(vendor, name)| held.is(*vendor, name))),
+        Kind::VariableAuthority => variable::read(&event.data).is_ok_and(|entry| {
+            entry.is(IMAGE_SECURITY_DATABASE, Database::Allowed.word())
+                && allowed.contains(&entry.data)
+        }),
+        Kind::SpdmDevicePolicy | Kind::SpdmDeviceAuthority => of_device_database(event),
+        Kind::Separator => !event.is_measurement_error(),
+        _ => false,
+    }
+}
+
+/// What an extra event of PCR 7 is known by (the module's documentation):
+/// its type and its digest of the SHA-256 bank. Two events of one identity
+/// measured the same thing the same way; a machine's enrolment record
+/// holds the identities of the extra events it was enrolled with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Identity {
+    /// Its type, as the log says it.
+    pub kind: Kind,
+    /// Its digest of the SHA-256 bank, which the TPM's PCR 7 was held to.
+    pub digest: [u8; 32],
+}
+
+impl Identity {
+    /// The identity of the action `text` as a firmware measures it into
+    /// PCR 7, every byte of it, a nought that ends it included: an
+    /// `EV_EFI_ACTION` whose digest is of its data (PFP table 27).
+    #[must_use]
+    pub fn action(text: &[u8]) -> Self {
+        Self {
+            kind: Kind::EfiAction,
+            digest: standard(Standard::TcgPcClientEvent, text),
+        }
+    }
+}
+
+/// An event a firmware extended into PCR 7 beyond Secure Boot's policy
+/// (the module's documentation): such as a setting of the firmware's, a
+/// protection switched off, or the separator's error form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtraEvent<'a> {
+    /// The event's index among the log's events.
+    pub event: usize,
+    /// What it is known by.
+    pub identity: Identity,
+    /// For an `EV_EFI_ACTION`, its text as the log holds it, without the
+    /// noughts that end it: bytes the firmware wrote, never to be shown
+    /// unescaped.
+    pub text: Option<&'a [u8]>,
+}
+
+/// The events of `events` whose identity `record`, a machine's enrolment
+/// record, does not hold, in the log's order: none where a log's extra
+/// events lie within the record's. One the record holds and the log lacks
+/// -- a protection switched on again -- is none of them. The one
+/// comparison of a log's extra events with a machine's record.
+#[must_use]
+pub fn unrecorded<'a>(events: &[ExtraEvent<'a>], record: &[Identity]) -> Vec<ExtraEvent<'a>> {
+    let record: BTreeSet<&Identity> = record.iter().collect();
+    events
+        .iter()
+        .filter(|extra| !record.contains(&extra.identity))
+        .copied()
+        .collect()
 }
 
 /// One of the variables of Secure Boot's policy a change replaces.
@@ -614,7 +765,7 @@ fn index_of(database: Database) -> usize {
     }
 }
 
-impl Verified<'_> {
+impl<'a> Verified<'a> {
     /// The drivers and applications the firmware loaded from outside
     /// itself and measured: every `EV_EFI_BOOT_SERVICES_DRIVER` and
     /// `EV_EFI_RUNTIME_SERVICES_DRIVER` of PCR 2, and every
@@ -665,10 +816,7 @@ impl Verified<'_> {
                 Kind::NoAction | Kind::VariableDriverConfiguration | Kind::VariableAuthority => {
                     true
                 }
-                Kind::SpdmDevicePolicy | Kind::SpdmDeviceAuthority => {
-                    variable::read(&measured.data)
-                        .is_ok_and(|held| held.is(DEVICE_SECURITY_DATABASE, DEVICE_DATABASE))
-                }
+                Kind::SpdmDevicePolicy | Kind::SpdmDeviceAuthority => of_device_database(measured),
                 _ => inert(measured),
             };
             if !believed {
@@ -685,18 +833,62 @@ impl Verified<'_> {
     /// which whatever is sealed to this PCR 7 is sealed to. An action's
     /// digest is of its text, which [`Log::verify`] held: the event is what
     /// it says. A state to warn of, never to refuse by itself
-    /// (D-20261223-0423-2).
+    /// (D-20261223-0423-2). The first of [`Self::extra_events`] whose
+    /// digest is that of the PFP's text to its last byte
+    /// ([`Identity::action`]), whatever type the log gives it: that digest
+    /// is only ever of those bytes, and the action relabelled -- an
+    /// authority of them, whose digest holds as well -- is still the
+    /// firmware's debug mode.
     ///
     /// # Errors
     ///
     /// [`Error::Unverified`] where PCR 7 was not held to the TPM's value.
     pub fn debug_mode(&self) -> Result<Option<usize>, Error> {
-        self.held_all(&[SECURE_BOOT_PCR.into()])?;
+        let debug_mode = Identity::action(DEBUG_MODE).digest;
         Ok(self
-            .log
-            .secure_boot_events()
-            .find(|(_, event)| event.kind == Kind::EfiAction && event.data == DEBUG_MODE)
-            .map(|(index, _)| index))
+            .extra_events()?
+            .into_iter()
+            .find(|extra| extra.identity.digest == debug_mode)
+            .map(|extra| extra.event))
+    }
+
+    /// PCR 7's extra events (the module's documentation): every event the
+    /// firmware extended into PCR 7 that is not of Secure Boot's policy --
+    /// no variable of it, authority of an entry of db as the log measured
+    /// it, SPDM device's policy or authority of `devdb`, or separator of 0
+    /// or all ones --, in the log's order, each with its identity and, for
+    /// an action, its text. An `EV_NO_ACTION` extends nothing and is none.
+    /// Whether an event of PCR 7 is believed for what its type says is
+    /// [`Self::believed`]'s to judge: an event it refuses is an extra event
+    /// here all the same.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unverified`] where PCR 7 was not held to the TPM's value:
+    /// the log's events of it are its word alone.
+    pub fn extra_events(&self) -> Result<Vec<ExtraEvent<'a>>, Error> {
+        self.held_all(&[SECURE_BOOT_PCR.into()])?;
+        let log: &'a Log = self.log;
+        let allowed = log.allowed();
+        Ok(log
+            .events
+            .iter()
+            .zip(self.extensions.iter().copied())
+            .enumerate()
+            .filter_map(|(index, (event, extension))| {
+                let Extension { pcr, digest } = extension?;
+                (pcr == usize::from(SECURE_BOOT_PCR) && !of_the_policy(event, &allowed)).then(
+                    || ExtraEvent {
+                        event: index,
+                        identity: Identity {
+                            kind: event.kind,
+                            digest,
+                        },
+                        text: (event.kind == Kind::EfiAction).then(|| without_noughts(&event.data)),
+                    },
+                )
+            })
+            .collect())
     }
 
     /// [`Self::loaded`], held or not.
@@ -814,6 +1006,19 @@ impl Log {
     fn secure_boot_events_of(&self, kind: Kind) -> impl Iterator<Item = (usize, &Event)> {
         self.secure_boot_events()
             .filter(move |(_, event)| event.kind == kind)
+    }
+
+    /// Every entry of db as the log measured it in PCR 7, each its owner's
+    /// bytes followed by its data, as an authority's event measures an
+    /// entry: of every measurement of db that is a run of signature lists.
+    fn allowed(&self) -> BTreeSet<Vec<u8>> {
+        self.secure_boot_events_of(Kind::VariableDriverConfiguration)
+            .filter_map(|(_, event)| variable::read(&event.data).ok())
+            .filter(|held| held.is(IMAGE_SECURITY_DATABASE, Database::Allowed.word()))
+            .filter_map(|held| signature_list::read(&held.data).ok())
+            .flat_map(|lists| entries(&lists))
+            .map(|(_, entry)| entry)
+            .collect()
     }
 
     /// The measurements of PK, KEK, db and dbx in PCR 7, by
