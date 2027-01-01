@@ -167,6 +167,12 @@ impl Desktop {
         self.run("root", script)
     }
 
+    /// The journal's cursor now, once journald has stored every entry sent
+    /// before ([`super::desktop_rest::synced_cursor`]).
+    pub(crate) fn synced_cursor(&self) -> String {
+        super::desktop_rest::synced_cursor(self.port, &self.root)
+    }
+
     /// The boot's journal lines `selected` selects, with the wall clock's
     /// seconds before each (`short-unix`).
     pub(crate) fn journal(&self, selected: &str) -> String {
