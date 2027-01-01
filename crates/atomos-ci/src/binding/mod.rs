@@ -310,6 +310,24 @@ pub const BINDINGS: &[Binding] = &[
         macros: Macros::Unsigned,
         precondition: "TS-1",
     },
+    // libpq, PostgreSQL's client library, which atomos-libpq alone depends
+    // on (decision 0422), from the project's sysroot, Debian's packages of
+    // it: the crate's build script links it.
+    Binding {
+        path: bindings::LIBPQ.path,
+        library: "libpq",
+        licence: "under the PostgreSQL Licence",
+        source: Source::Sysroot {
+            component: "libpq",
+            include: &["usr/include/postgresql"],
+        },
+        defines: &[],
+        opaque: &[],
+        renamed: &[],
+        enumerators: Enumerators::Unprefixed,
+        macros: Macros::Signed,
+        precondition: "PQ-1",
+    },
     // The C library's functions the `libc` crate does not declare, in the
     // crate that binds glibc's (decision 0422 §1.3): `vsnprintf`, which the
     // binding crates' log handlers format a library's line with (§5.5).
