@@ -28,27 +28,27 @@ use atomos_testkit::timeout::Timeout;
 /// The stages, each one of `ci/legacy.sh`'s: told to keep a case, any
 /// adds one to a file of a property test's kept cases, as a failing
 /// property does, and fails -- in the checkout, or, told so, in the run's
-/// directory the driver names (`ATOMOS_PROPTEST_KEPT`); told to leave nothing readable, any puts a
-/// file where the crates were, and passes; told to hang for some seconds,
-/// any starts a child deaf to SIGTERM that sleeps twice as long, says its
-/// group and that child through the named pipe its environment names,
-/// holds until the test answers a line on the one beside it with `.go`,
-/// then becomes a sleep of those seconds and passes;
-/// `contract` fails where asked, once `outstanding` has started, leaving
-/// the mark its environment names;
-/// `outstanding` waits for that mark, and then passes or, told to linger
-/// some seconds, runs until it is ended or they are out -- so that which
-/// ends first is never a race of the machine's load -- or, told to wait,
-/// says its process's ID through the named pipe its environment names,
-/// with `.started`, and waits for the file its environment names;
-/// `coverage`, told a test program, says that program's test `closes`
-/// failed, as cargo and libtest write it, and fails -- lines the run
-/// relays through its display, which every test here keeps ([`held`]), so
-/// that they never stand in this test program's own job's log as its red;
-/// `effect` says the directory its programs time themselves in and writes
-/// a timeline there, as a test's `atomos` does; every other passes. A hang and a linger end by themselves once the test
-/// that asked for them has failed: a driver that ends neither fails its
-/// test at the test's own bound and leaves nothing running.
+/// directory the driver names (`ATOMOS_PROPTEST_KEPT`); told to leave
+/// nothing readable, any puts a file where the crates were, and passes;
+/// told to hang for some seconds, any starts a child deaf to SIGTERM that
+/// sleeps twice as long, says its group and that child through the named
+/// pipe its environment names, holds until the test answers a line on the
+/// one beside it with `.go`, then becomes a sleep of those seconds and
+/// passes; `contract` fails where asked, once `deps` has started, leaving
+/// the mark its environment names; `deps` waits for that mark, and then
+/// passes or, told to linger some seconds, runs until it is ended or they
+/// are out -- so that which ends first is never a race of the machine's
+/// load -- or, told to wait, says its process's ID through the named pipe
+/// its environment names, with `.started`, and waits for the file its
+/// environment names; `coverage`, told a test program, says that program's
+/// test `closes` failed, as cargo and libtest write it, and fails -- lines
+/// the run relays through its display, which every test here keeps
+/// ([`held`]), so that they never stand in this test program's own job's
+/// log as its red; `effect` says the directory its programs time themselves
+/// in and writes a timeline there, as a test's `atomos` does; every other
+/// passes. A hang and a linger end by themselves once the test that asked
+/// for them has failed: a driver that ends neither fails its test at the
+/// test's own bound and leaves nothing running.
 const LEGACY: &str = r#"#!/bin/bash
 stage=$1
 echo "== $stage"
@@ -96,7 +96,7 @@ case "$stage" in
             touch "$ATOMOS_FIXTURE_MARK"
             exit 1
         fi ;;
-    outstanding)
+    deps)
         if [ -n "$ATOMOS_FIXTURE_WAIT" ]; then
             echo "$$" > "$ATOMOS_FIXTURE_WAIT.started"
             while [ ! -e "$ATOMOS_FIXTURE_WAIT" ]; do sleep 0.02; done
@@ -170,7 +170,8 @@ fn held(
             ..Asked::default()
         },
         // 16 GiB: the ledger keeps half of a smaller machine in reserve,
-        // and the fixtures run contract (4 GiB) beside outstanding.
+        // and the fixtures run contract (4 GiB) beside deps (1 GiB), which
+        // builds nothing, so that the two never wait for one directory.
         &Machine {
             cores: 2,
             memory: 16 * GIB,
@@ -214,8 +215,8 @@ fn outcomes(done: &[Done]) -> Vec<&'static str> {
     done.iter().map(|done| done.outcome.word()).collect()
 }
 
-/// What makes `contract` fail once `outstanding` has started, its mark in
-/// `directory`, and `outstanding` linger, where asked, until it is ended --
+/// What makes `contract` fail once `deps` has started, its mark in
+/// `directory`, and `deps` linger, where asked, until it is ended --
 /// for as long as a test waits for an answer at the most.
 fn failing(directory: &Path, linger: bool) -> Vec<(String, String)> {
     let mut told = vec![
@@ -240,7 +241,7 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     let done = ran(
         &root,
         &run,
-        &[Stage::Contract, Stage::Outstanding],
+        &[Stage::Contract, Stage::Deps],
         &failing(directory.path(), true),
         false,
     )
@@ -251,7 +252,7 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     let done = ran(
         &root,
         &run,
-        &[Stage::Contract, Stage::Outstanding],
+        &[Stage::Contract, Stage::Deps],
         &failing(directory.path(), false),
         true,
     )
@@ -276,7 +277,7 @@ fn the_route_shows_each_job_as_it_ended() {
     let done = held(
         &root,
         &run,
-        &[Stage::Contract, Stage::Outstanding],
+        &[Stage::Contract, Stage::Deps],
         &failing(directory.path(), false),
         true,
         &|job| deadline::of_job(job.stage, "commit", &[], &deadline::Work::default()),
@@ -294,7 +295,7 @@ fn the_route_shows_each_job_as_it_ended() {
             .unwrap_or_else(|| panic!("no step {name}: {route}"))
             .to_owned()
     };
-    let passed = step("outstanding/legacy");
+    let passed = step("deps/legacy");
     assert!(passed.starts_with(" \u{2713} ["), "{passed}");
     let failed = step("contract/legacy");
     assert!(failed.starts_with("   ["), "{failed}");
@@ -489,7 +490,7 @@ fn read_twice(log: &Path) {
     );
 }
 
-/// The run of the `outstanding` stage, waiting, with `meanwhile` done to its log
+/// The run of the `deps` stage, waiting, with `meanwhile` done to its log
 /// once it runs: the run's answer, and whether the stage's shell still ran
 /// once the run had answered. The stage is let go where `released`; where
 /// not, only after that look, so that a stage the run left is not left by
@@ -504,14 +505,13 @@ fn with_its_log(
     let started = PathBuf::from(format!("{}.started", wait.display()));
     atomos_testkit::told::pipe(&started);
     std::thread::scope(|scope| {
-        let running = scope.spawn(|| {
-            ran(&root, &run, &[Stage::Outstanding], &environment, false).map(|ran| ran.done)
-        });
+        let running = scope
+            .spawn(|| ran(&root, &run, &[Stage::Deps], &environment, false).map(|ran| ran.done));
         let stage = atomos_testkit::told::told("the stage's ID", &started, Timeout::Start);
         // What the stage said is relayed by now: a look of the run's that
         // began after it said its ID -- its log read whole twice from here
         // -- read it. Then its log is changed under it.
-        let log = run.join("outstanding-legacy.log");
+        let log = run.join("deps-legacy.log");
         read_twice(&log);
         meanwhile(&log);
         if released {
@@ -607,7 +607,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         tree: "6fa85eb5".to_owned(),
         seconds: 0.1,
         result: "ok".to_owned(),
-        name: "outstanding".to_owned(),
+        name: "deps".to_owned(),
         processor: None,
         work: None,
         load: None,
@@ -626,7 +626,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         let done = held(
             &root,
             &run,
-            &[Stage::Outstanding],
+            &[Stage::Deps],
             &environment,
             false,
             &rule,
@@ -655,14 +655,14 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         }
     );
     assert!(overrun.ran >= floor, "{:?}", overrun.ran);
-    assert_eq!(overrun.log, run.join("outstanding-legacy.log"));
+    assert_eq!(overrun.log, run.join("deps-legacy.log"));
     let said = done[0].outcome.failure().expect("a failure");
     let named = format!(
         "it ran past its deadline of {} (the least it is given) and was ended after ",
         atomos_output::duration(floor)
     );
     assert!(said.starts_with(&named), "{said}");
-    assert!(said.contains("outstanding-legacy.log"), "{said}");
+    assert!(said.contains("deps-legacy.log"), "{said}");
     // Nothing of its group is left: the child deaf to SIGTERM, which sleeps
     // past this look, ended with it -- each member's end on its pidfd,
     // never a look at the machine's processes.
@@ -984,7 +984,7 @@ fn a_run_that_keeps_going_ends_with_every_failure_it_met() {
     let done = ran(
         &root,
         &run,
-        &[Stage::Contract, Stage::Outstanding, Stage::Coverage],
+        &[Stage::Contract, Stage::Deps, Stage::Coverage],
         &told,
         true,
     )

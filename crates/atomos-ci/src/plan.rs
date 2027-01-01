@@ -212,6 +212,10 @@ pub enum Work {
         /// alone, as the affected stage does, rather than every crate.
         affected: bool,
     },
+    /// Stage 3's requirements from their one table, each not built yet
+    /// named as a skip with its row and consent, and what the continuous
+    /// jobs left open named as a finding ([`crate::outstanding`]).
+    Outstanding,
     /// The flakes stage's rounds over its scope's test programs, by the
     /// driver's own program ([`crate::flakes`]), started in a delegated
     /// scope of the user's service manager, whose processor controller
@@ -450,6 +454,11 @@ const AFFECTED_DONE: &str = "the test programs of the crates the change reaches 
 const TESTS_DONE: &str =
     "every test program built once and run side by side, its steps by what each program lists";
 
+/// What the outstanding job does ([`Work::Outstanding`]).
+const OUTSTANDING_DONE: &str = "stage 3's requirements from their one table, and the \
+                                continuous jobs' crashes, survivors and last good runs \
+                                from the index";
+
 impl Job {
     /// The job's name in the run: its stage and its own, `lint/rules`.
     #[must_use]
@@ -557,6 +566,7 @@ impl Job {
             Work::Obsolete => "the rows of ci/obsolete.tsv against the index, its base and the \
                                list's history"
                 .to_owned(),
+            Work::Outstanding => OUTSTANDING_DONE.to_owned(),
             Work::Budgets => format!(
                 "every absolute budget of {}, one program at a time, the machine quiet and \
                  reserved for it",
@@ -1163,6 +1173,9 @@ fn jobs_of(
         // The driver's alone (decision 0200): the mutants of the core's
         // lines the block changed in stage 2, of the whole core in stage 3.
         Stage::Mutation => vec![job("mutants", Work::Mutation, needed)],
+        // The driver's alone since CI-7: stage 3's requirements from their
+        // one table and the continuous jobs' tables, read from the index.
+        Stage::Outstanding => vec![job("requirements", Work::Outstanding, OWN)],
         _ => vec![legacy(arguments)],
     }
 }
@@ -2105,6 +2118,7 @@ mod tests {
                     | Work::Suites
                     | Work::Obsolete
                     | Work::Docbuild(crate::docbuild::Job::Revision)
+                    | Work::Outstanding
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }
