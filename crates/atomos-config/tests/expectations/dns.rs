@@ -440,9 +440,11 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
 ///
 /// A machine that asks its resolvers over TLS claims that, with them out
 /// of reach, nothing it asks leaves for port 53 -- every zone its resolver
-/// holds asked, and a name of the world's, each answered -- broken by a
-/// zone of a policy's told it without the zone forwarded at its name that
-/// keeps Unbound from the root's servers. Partitioned by resolvers over
+/// holds asked, and a name of the world's, each answered -- broken by the
+/// world's name forwarded in the clear to port 53 of the first address its
+/// resolver forwards to, or the name's own where it forwards to none, so
+/// that a question leaves on every machine given the claim, one that
+/// forwards every name over TLS among them. Partitioned by resolvers over
 /// TLS, and in the clear, where port 53 is where they are asked. The
 /// command's parts are held here; what Unbound does under the same cut,
 /// `unbound_asks_nothing_in_the_clear_while_its_resolvers_over_tls_are_out_of_reach`
@@ -476,8 +478,11 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
         "trap 'trap \"\" TERM; nft delete table inet atomos_claimed; systemctl reload \
          unbound.service; /usr/lib/atomos/atomos-testd flush-infra all' EXIT; \
          trap 'exit 1' TERM; nft add table inet atomos_claimed",
-        "nft add rule inet atomos_claimed out oifname != lo meta l4proto '{ tcp, udp }' th dport \
-         53 counter name clear drop",
+        // Refused at once, by protocol, so that a question that left is
+        // answered and fails the claim by its count alone.
+        "nft add rule inet atomos_claimed out oifname != lo udp dport 53 counter name clear \
+         reject && nft add rule inet atomos_claimed out oifname != lo tcp dport 53 counter name \
+         clear reject with tcp reset",
         "nft add rule inet atomos_claimed out oifname != lo tcp dport 853 reject with tcp reset",
         // Across the resolver's start: started again, its time said.
         "began=$(date +%s%N) && systemctl restart unbound.service && started=$(( ($(date \
@@ -487,17 +492,20 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
         "for zone in $zones a.root-servers.net.; do dig +time=5 +tries=1 \
          \"unheld-by-any-zone.$zone\" > /dev/null || asked=some; done",
         "[ \"$asked\" = all ] && printf '%s\\n' \"$said\" | grep -q 'packets 0 bytes'",
-        "printf 'started again in %s ms; %s\\n' \"$started\" \"$said\" >&2",
+        // Which of the two failed it, said apart.
+        "printf 'started again in %s ms; %s of the names answered; %s\\n' \"$started\" \
+         \"$asked\" \"$said\" >&2",
     ] {
         assert!(command.contains(part), "{part}\nin {command}");
     }
     assert_eq!(
         claim.breaker,
         Breaker::Commands {
-            breaks: "printf '%s\\n' 'server:' '    module-config: \"respip validator \
-                     iterator\"' 'rpz:' '    name: \"uncovered.atomos.ts13.de.\"' '    \
-                     zonefile: \"/run/atomos-broken.rpz\"' > \
-                     /etc/unbound/atomos.d/zz-atomos-broken.conf && chmod 0644 \
+            breaks: "address=$(sed -n \
+                     's/^[[:space:]]*forward-addr:[[:space:]]*\\([0-9A-Fa-f.:]*\\).*/\\1/p' \
+                     /etc/unbound/unbound.conf | head -n 1) && printf '%s\\n' 'forward-zone:' '    \
+                     name: \"a.root-servers.net.\"' \"    forward-addr: ${address:-198.41.0.4}@53\" \
+                     > /etc/unbound/atomos.d/zz-atomos-broken.conf && chmod 0644 \
                      /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload \
                      unbound.service"
                 .to_owned(),

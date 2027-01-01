@@ -117,9 +117,15 @@ fn modules_run(written: &str, fragment: &str) -> String {
 ///
 /// Every breaker that tells the resolver such a zone tells it the module
 /// too, on the machine's own configuration, so that the resolver answers as
-/// it is told rather than ending; and every breaker of the resolver's
-/// mends by starting it anew, so that its mend never ends it and one failed
-/// breaker never silences every name of the rest of a round.
+/// it is told rather than ending; every breaker of the resolver's mends by
+/// starting it anew, so that its mend never ends it and one failed breaker
+/// never silences every name of the rest of a round; and the breaker of
+/// `dns:nothing_in_the_clear` finds, in the machine's own configuration, an
+/// address its resolver forwards to, whose port 53 it forwards a name to
+/// (the protection matrix's desk, 9913ac08ec, where a zone of a policy's
+/// went over TLS with every other name) -- of IPv4's on every machine, as a
+/// resolver of IPv6's is none a configuration reads (IPv6 is off as a
+/// stack).
 #[test]
 fn every_breaker_of_the_resolver_leaves_it_running_on_every_machine_given_one() {
     use atomos_config::expectations::{Breaker, derive};
@@ -131,6 +137,7 @@ fn every_breaker_of_the_resolver_leaves_it_running_on_every_machine_given_one() 
         ("protected", common::on(&project, &shape)),
     ];
     let mut told = Vec::new();
+    let mut forwarded = Vec::new();
     for (kind, config) in machines {
         let image = common::built_assembled(config.clone()).image;
         let written = text(&image, RESOLVER);
@@ -138,6 +145,21 @@ fn every_breaker_of_the_resolver_leaves_it_running_on_every_machine_given_one() 
             let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
                 continue;
             };
+            if claim.id == "dns:nothing_in_the_clear" {
+                assert!(
+                    breaks.contains("'forward-zone:' '    name: \"a.root-servers.net.\"'")
+                        && breaks.contains("forward-addr: ${address:-198.41.0.4}@53"),
+                    "{kind}: {breaks}"
+                );
+                let address = first_forwarded(&written);
+                assert!(
+                    address
+                        .is_some_and(|address| written
+                            .contains(&format!("\n    forward-addr: {address}@853"))),
+                    "{kind}: {address:?}, no address forwarded to over TLS in:\n{written}"
+                );
+                forwarded.push(kind);
+            }
             if !breaks.contains("zz-atomos-broken.conf") || !breaks.contains("reload unbound") {
                 continue;
             }
@@ -170,10 +192,134 @@ fn every_breaker_of_the_resolver_leaves_it_running_on_every_machine_given_one() 
         }
     }
     // The desk of g8-applied among them, and the protected gateway.
-    for asked in [
-        "joining dns:nothing_in_the_clear",
-        "protected dns:nothing_in_the_clear",
-    ] {
-        assert!(told.iter().any(|said| said == asked), "{asked} in {told:?}");
+    for kind in ["joining", "protected"] {
+        assert!(forwarded.contains(&kind), "{kind} in {forwarded:?}");
     }
+    assert!(
+        told.iter().all(|said| said.ends_with(" dns:threats/off")),
+        "{told:?}"
+    );
+}
+
+/// The first address `written` forwards to, of either family, as the
+/// breaker of `dns:nothing_in_the_clear` reads it (`sed`): what follows
+/// `forward-addr:` of hexadecimal digits, dots and colons.
+fn first_forwarded(written: &str) -> Option<&str> {
+    written.lines().find_map(|line| {
+        let rest = line
+            .trim_start()
+            .strip_prefix("forward-addr:")?
+            .trim_start();
+        let end = rest
+            .find(|character: char| !(character.is_ascii_hexdigit() || ".:".contains(character)))
+            .unwrap_or(rest.len());
+        rest.get(..end)
+    })
+}
+
+/// Verifies: REQ-UNBOUND-6. Technique: scenario, partition -- the desk
+/// that joins a project, forwarding every name over TLS, asked honest under
+/// the cut's two verdicts for port 53, and broken: by the claim's breaker
+/// as the daemon runs it (its reload the start here), and by the same
+/// forward to an address of IPv6's, and over TCP, of either family -- the
+/// resolver told to speak IPv6, which the desk's does not (IPv6 is off as a
+/// stack), so that the cut's count is shown of both families.
+/// Oracle: the kernel's own count of what leaves for port 53, and `dig`'s
+/// answer. Unbound as this build writes the desk's, under the cut the claim
+/// `dns:nothing_in_the_clear` makes -- port 853 refused by a reset, port 53
+/// counted -- sends nothing to port 53 and answers the same whether port 53
+/// drops or refuses: the refusal changes nothing else the claim sees. A
+/// question the breaker sends to port 53 is counted and, refused at once,
+/// answered all the same, of either family and over either protocol: the
+/// claim fails by its count, never by a resolver gone silent (the
+/// protection matrix's desk, 9913ac08ec: a zone of a policy's went over
+/// TLS with every other name, and the claim held while broken).
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, nft, ip and dig, and unshare, and the mechanism stage runs it"]
+fn the_breaker_of_nothing_in_the_clear_sends_a_question_to_port_53_from_a_desk_that_forwards_all() {
+    use atomos_config::expectations::{Breaker, derive};
+
+    let config = common::the_desk_testing("");
+    let Some(Breaker::Commands { breaks, .. }) = derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "dns:nothing_in_the_clear")
+        .map(|claim| claim.breaker)
+    else {
+        panic!("the desk claims nothing in the clear by a breaker of commands");
+    };
+    let image = common::built_assembled(config).image;
+    let temporary = common::oracle::scratch("atomos-clear-");
+    let at = temporary.path();
+    common::oracle::laid_out(&image, &["etc/unbound/"], at);
+    // The directory of fragments, which the desk's image holds empty.
+    std::fs::create_dir_all(at.join("etc/unbound/atomos.d")).expect("a directory");
+    std::fs::write(
+        at.join("etc/unbound/atomos.d/99-contained.conf"),
+        "server:\n    use-syslog: no\n",
+    )
+    .expect("written");
+    let script = format!(
+        "mount --bind {at}/etc/unbound /etc/unbound\n\
+         ip link set lo up && ip link add uplink type dummy && ip link set uplink up\n\
+         ip address add 198.18.0.10/24 dev uplink && ip route add default via 198.18.0.1\n\
+         ip -6 address add 2001:db8:18::10/64 dev uplink nodad && ip -6 route add default via \
+         2001:db8:18::1\n\
+         nft add table inet counted && nft add counter inet counted clear\n\
+         nft add chain inet counted out '{{ type filter hook output priority -1; }}'\n\
+         cut() {{ nft flush chain inet counted out && nft add rule inet counted out oifname != lo \
+         udp dport 53 counter name clear $1 && nft add rule inet counted out oifname != lo tcp \
+         dport 53 counter name clear $2 && nft add rule inet counted out oifname != lo tcp dport \
+         853 reject with tcp reset; }}\n\
+         mount -t tmpfs tmpfs /run && mkdir -p /run/unbound\n\
+         systemctl() {{ :; }}\n\
+         asked() {{ unbound -d >/run/unbound.log 2>&1 & unbound=$!; i=0; until unbound-control \
+         status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || {{ cat /run/unbound.log; \
+         exit 1; }}; sleep 0.1; done; echo \"$1-answer=$(dig +time=5 +tries=1 @127.0.0.1 A \
+         unheld-by-any-zone.a.root-servers.net | sed -n 's/.*status: \\([A-Z]*\\).*/\\1/p')\"; \
+         echo \"$1-left=$(nft list counter inet counted clear | sed -n \
+         's/.*packets \\([0-9]*\\).*/\\1/p' | sed 's/^[1-9][0-9]*$/some/')\"; \
+         unbound-control stop >/dev/null; wait $unbound || :; \
+         nft reset counter inet counted clear >/dev/null; }}\n\
+         told() {{ printf '%s\\n' 'server:' '    do-ip6: yes' 'forward-zone:' '    name: \
+         \"a.root-servers.net.\"' \"    forward-addr: $1@53\" \"    forward-tcp-upstream: $2\" \
+         > {told}; }}\n\
+         cut drop drop && asked honest-dropped\n\
+         cut reject 'reject with tcp reset' && asked honest-refused\n\
+         {breaks}\n\
+         echo broken-told=$?\n\
+         asked broken\n\
+         told 2001:db8:18::53 no && asked broken-ipv6\n\
+         told 198.18.0.53 yes && asked broken-tcp\n\
+         told 2001:db8:18::53 yes && asked broken-tcp-ipv6\n",
+        at = at.display(),
+        told = "/etc/unbound/atomos.d/zz-atomos-broken.conf",
+    );
+    let (ran, said) = common::oracle::contained(&[], &script);
+    assert!(ran, "{said}");
+    let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
+    assert_eq!(
+        answers,
+        [
+            // Honest: asked over TLS alone, refused there, and answered --
+            // the same whether port 53 drops or refuses.
+            "honest-dropped-answer=SERVFAIL",
+            "honest-dropped-left=0",
+            "honest-refused-answer=SERVFAIL",
+            "honest-refused-left=0",
+            // Broken: the breaker found the address the desk forwards to,
+            // and the name went to its port 53 -- counted, and answered at
+            // once.
+            "broken-told=0",
+            "broken-answer=SERVFAIL",
+            "broken-left=some",
+            // Of IPv6's, and over TCP of either family, the same.
+            "broken-ipv6-answer=SERVFAIL",
+            "broken-ipv6-left=some",
+            "broken-tcp-answer=SERVFAIL",
+            "broken-tcp-left=some",
+            "broken-tcp-ipv6-answer=SERVFAIL",
+            "broken-tcp-ipv6-left=some",
+        ],
+        "{said}"
+    );
 }
