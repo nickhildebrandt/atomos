@@ -3,29 +3,36 @@
 //! A bus of the test's own with a service manager and the service on it,
 //! and a client: the test itself, whose process the kernel's files the
 //! world writes place in the unit the test chooses -- the Console's, as
-//! the image installs it, where it chooses none other.
+//! the image installs it, where it chooses none other. Beside it a system
+//! bus of the test's own with the system's manager on it
+//! (atomos-testkit's [`SystemManager`]), which names the test's process --
+//! the service manager's, on a thread of the test -- the person's manager.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_console_host::inspect::Kernel;
 use atomos_console_host::service::{self, Settings};
+use atomos_console_host::shell;
 use atomos_console_model::interface;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified;
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::message::Message as Catalogued;
 use atomos_journal::{Recorded, Recording, Sending};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 
-use super::systemd::{State, Systemd, Unit, owner_until};
+use super::systemd::{SYSTEMD, State, Systemd, Unit, owner_until, serving};
 
 /// How long an answer is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
@@ -82,6 +89,23 @@ impl Said {
             .map(|entry| entry.text.clone())
             .collect()
     }
+
+    /// The value of the field `field` of each entry of `message` said so
+    /// far, in order: none for an entry without it.
+    pub(crate) fn field_of(&self, message: &Catalogued, field: &str) -> Vec<Option<String>> {
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.heard.try_iter());
+        kept.of(message)
+            .into_iter()
+            .map(|entry| {
+                entry
+                    .fields
+                    .iter()
+                    .find(|(name, _)| name == field)
+                    .map(|(_, value)| value.clone())
+            })
+            .collect()
+    }
 }
 
 /// A world: the bus, the manager, the service and the client.
@@ -96,6 +120,8 @@ pub(crate) struct World {
     pub(crate) kernel: tempfile::TempDir,
     /// What the service said.
     pub(crate) said: Said,
+    /// The system's manager, on its system bus.
+    pub(crate) system: SystemManager,
     /// The bus, last to go.
     pub(crate) bus: Bus,
 }
@@ -142,7 +168,10 @@ impl World {
             None => format!("/user.slice/user-{}.slice/session-2.scope", uid()),
         };
         atomos_testkit::peers::placed(&kernel.path().join("proc"), std::process::id(), &group);
+        let (listing, listed) = mpsc::channel();
+        making.state.listing = Some(listing);
         let systemd = Systemd::start(bus.address(), making.state);
+        let system = SystemManager::played(name);
         let settings = Settings {
             shell: PathBuf::from("/bin/sh"),
             kernel: Kernel {
@@ -151,24 +180,31 @@ impl World {
             },
             idle: making.idle,
         };
-        let address = bus.address().to_owned();
+        let addresses = (bus.address().to_owned(), system.address().to_owned());
         let mut client = Connection::open(bus.address(), PATIENCE).expect("the client");
         let (mut journal, said) = Said::journal();
         let service = std::thread::spawn(move || {
-            let mut connection = Connection::open(&address, PATIENCE)?;
-            service::run(&mut connection, &settings, &mut journal)
+            service::served((&addresses.0, &addresses.1), &settings, &mut journal)
         });
-        // Served once the name has an owner, as the bus says.
+        // Served once the name has an owner, as the bus says, and the
+        // manager listed its shells to the service, the last call of its
+        // start: the manager anchored and subscribed to by then. A `Ping`
+        // is no sign of it, as the connection answers Peer's calls itself,
+        // at once, whatever the service is doing.
         assert!(
             owner_until(&mut client, interface::NAME.word(), true, PATIENCE),
             "the service did not take its name"
         );
+        listed
+            .recv_timeout(PATIENCE)
+            .expect("the service asked the manager for its shells");
         Self {
             systemd,
             service: Some(service),
             client,
             kernel,
             said,
+            system,
             bus,
         }
     }
@@ -243,6 +279,55 @@ impl World {
     /// as it ends: the bus says so.
     pub(crate) fn let_go(&mut self, within: Duration) -> bool {
         owner_until(&mut self.client, interface::NAME.word(), false, within)
+    }
+
+    /// The manager re-executed, as `systemctl --user daemon-reexec` has
+    /// it: its connection closed, and a new one -- of a new unique name --
+    /// holding systemd's name, with what it held and was asked; the client
+    /// hears the bus say the name was let go before it is taken again.
+    pub(crate) fn reexecuted(&mut self) {
+        // Ordering: Relaxed -- a stop flag that publishes no data: the thread that polls it only
+        // ends, and `join` below synchronises with it.
+        self.systemd.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.systemd.thread.take() {
+            thread.join().expect("the manager's thread");
+        }
+        assert!(
+            owner_until(&mut self.client, SYSTEMD, false, PATIENCE),
+            "the manager let go of its name"
+        );
+        let (stop, thread) = serving(self.bus.address(), &self.systemd.state);
+        self.systemd.stop = stop;
+        self.systemd.thread = Some(thread);
+    }
+
+    /// Once the service's loop took all that came before this: a call only
+    /// the loop answers, in order -- an `Inspect` of no shell of its,
+    /// answered or refused; not a `Ping`, which the connection answers
+    /// itself, at once, whatever the service is doing.
+    pub(crate) fn served_so_far(&mut self) {
+        match self.call(interface::INSPECT, vec![shell::unit_name([0; 16]).into()]) {
+            Ok(_) => {}
+            Err(connection::Error::Refused { name, .. })
+                if name != specified::NO_REPLY.word()
+                    && name != specified::SERVICE_UNKNOWN.word() => {}
+            Err(error) => panic!("the service does not serve: {}", atomos_error::said(&error)),
+        }
+    }
+
+    /// The manager gone from the bus, nobody holding systemd's name after
+    /// it: its connection closed, and the client hearing the bus say so.
+    pub(crate) fn unheld(&mut self) {
+        // Ordering: Relaxed -- a stop flag that publishes no data: the thread that polls it only
+        // ends, and `join` below synchronises with it.
+        self.systemd.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.systemd.thread.take() {
+            thread.join().expect("the manager's thread");
+        }
+        assert!(
+            owner_until(&mut self.client, SYSTEMD, false, PATIENCE),
+            "the manager let go of its name"
+        );
     }
 
     /// Ends the bus and waits for the service, which ends with it.

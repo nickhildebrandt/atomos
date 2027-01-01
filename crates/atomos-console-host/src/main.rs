@@ -15,11 +15,9 @@ use std::process::ExitCode;
 
 use atomos_console_host::command_line::COMMAND_LINE;
 use atomos_console_host::inspect::Kernel;
-use atomos_console_host::manager;
 use atomos_console_host::service::{self, Settings};
 use atomos_console_host::shell;
-use atomos_dbus::address::{self, Bus};
-use atomos_dbus::connection::Connection;
+use atomos_dbus::address::{self, Bus, SYSTEM_BUS};
 use atomos_journal::Priority;
 use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
 
@@ -44,11 +42,13 @@ fn main() -> ExitCode {
         kernel: Kernel::default(),
         idle: service::IDLE,
     };
-    let served = Connection::open(&address, manager::PATIENCE)
-        .map_err(service::Error::from)
-        .and_then(|mut connection| {
-            service::run(&mut connection, &settings, &mut atomos_journal::Process)
-        });
+    // The system bus, where PID 1 names the person's manager: at its fixed
+    // place, never where a variable of the environment says.
+    let served = service::served(
+        (&address, SYSTEM_BUS),
+        &settings,
+        &mut atomos_journal::Process,
+    );
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

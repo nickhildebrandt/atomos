@@ -20,7 +20,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
-use atomos_systemd_client::manager::{self, JobRemoved, Mode, Placed};
+use atomos_systemd_client::manager::{self, Instance, JobRemoved, Mode, Placed};
 use atomos_systemd_client::service::MainEnded;
 use atomos_systemd_client::unit::{
     self, Activation, ActiveState, Listed, LoadState, Unit, UnitPath,
@@ -181,7 +181,7 @@ fn a_unit_asked_for_or_queued_a_job_is_sd_bus_s_call_and_its_refusal_is_read() {
     held(
         &recorded,
         "get_unit",
-        manager::unit("init.scope").expect("a call"),
+        manager::unit(Instance::System, "init.scope").expect("a call"),
         |answer| {
             let path = answer.expect("the unit's object");
             assert_eq!(path.as_ref(), "/org/freedesktop/systemd1/unit/init_2escope");
@@ -191,49 +191,49 @@ fn a_unit_asked_for_or_queued_a_job_is_sd_bus_s_call_and_its_refusal_is_read() {
     held(
         &recorded,
         "get_unit_absent",
-        manager::unit(ABSENT).expect("a call"),
+        manager::unit(Instance::System, ABSENT).expect("a call"),
         no_such_unit("not loaded"),
     );
     held(
         &recorded,
         "start_unit_absent",
-        manager::start_unit(ABSENT, Mode::Replace).expect("a call"),
+        manager::start_unit(Instance::System, ABSENT, Mode::Replace).expect("a call"),
         no_such_unit("not found"),
     );
     held(
         &recorded,
         "start_unit_irreversibly_absent",
-        manager::start_unit(ABSENT, Mode::ReplaceIrreversibly).expect("a call"),
+        manager::start_unit(Instance::System, ABSENT, Mode::ReplaceIrreversibly).expect("a call"),
         no_such_unit("not found"),
     );
     held(
         &recorded,
         "stop_unit_absent",
-        manager::stop_unit(ABSENT, Mode::Replace).expect("a call"),
+        manager::stop_unit(Instance::System, ABSENT, Mode::Replace).expect("a call"),
         no_such_unit("not loaded"),
     );
     held(
         &recorded,
         "restart_unit_absent",
-        manager::restart_unit(ABSENT, Mode::Replace).expect("a call"),
+        manager::restart_unit(Instance::System, ABSENT, Mode::Replace).expect("a call"),
         no_such_unit("not found"),
     );
     held(
         &recorded,
         "try_restart_unit_absent",
-        manager::try_restart_unit(ABSENT, Mode::Fail).expect("a call"),
+        manager::try_restart_unit(Instance::System, ABSENT, Mode::Fail).expect("a call"),
         no_such_unit("not found"),
     );
     held(
         &recorded,
         "freeze_unit_absent",
-        manager::freeze_unit(ABSENT).expect("a call"),
+        manager::freeze_unit(Instance::System, ABSENT).expect("a call"),
         no_such_unit("not loaded"),
     );
     held(
         &recorded,
         "thaw_unit_absent",
-        manager::thaw_unit(ABSENT).expect("a call"),
+        manager::thaw_unit(Instance::System, ABSENT).expect("a call"),
         no_such_unit("not loaded"),
     );
 }
@@ -244,7 +244,7 @@ fn a_list_a_subscription_and_properties_are_sd_bus_s_calls_and_read() {
     held(
         &recorded,
         "list_units_by_patterns",
-        manager::units_by_patterns(&[], &["init.scope"]).expect("a call"),
+        manager::units_by_patterns(Instance::System, &[], &["init.scope"]).expect("a call"),
         |answer| {
             assert_eq!(
                 answer.expect("the units"),
@@ -264,7 +264,7 @@ fn a_list_a_subscription_and_properties_are_sd_bus_s_calls_and_read() {
     held(
         &recorded,
         "subscribe",
-        manager::subscribe().expect("a call"),
+        manager::subscribe(Instance::System).expect("a call"),
         |answer| {
             answer.expect("subscribed");
         },
@@ -273,14 +273,14 @@ fn a_list_a_subscription_and_properties_are_sd_bus_s_calls_and_read() {
         &recorded,
         "unit_active_state",
         unit::ACTIVE_STATE
-            .of(&UnitPath::of("init.scope"))
+            .of(Instance::System, &UnitPath::of("init.scope"))
             .expect("a call"),
         |answer| assert_eq!(answer.expect("its state"), ActiveState::Active),
     );
     held(
         &recorded,
         "unit_properties",
-        unit::described(&UnitPath::of("init.scope")).expect("a call"),
+        unit::described(Instance::System, &UnitPath::of("init.scope")).expect("a call"),
         |answer| {
             assert_eq!(
                 answer.expect("the unit"),
@@ -300,7 +300,7 @@ fn a_list_a_subscription_and_properties_are_sd_bus_s_calls_and_read() {
     held(
         &recorded,
         "virtualisation",
-        manager::virtualisation().expect("a call"),
+        manager::virtualisation(Instance::System).expect("a call"),
         |answer| assert_eq!(answer.expect("its virtualisation"), ""),
     );
 }
@@ -319,7 +319,7 @@ fn a_process_s_unit_and_the_name_s_owner_are_sd_bus_s_calls_and_read() {
     held(
         &recorded,
         "unit_by_pidfd",
-        manager::unit_of_process(own_pidfd()).expect("a call"),
+        manager::unit_of_process(Instance::System, own_pidfd()).expect("a call"),
         |answer| {
             let Placed {
                 path,
@@ -344,6 +344,7 @@ fn a_transient_unit_s_start_its_job_s_end_and_its_main_process_s_end_are_read() 
         &recorded,
         "start_transient_unit",
         manager::start_transient_unit(
+            Instance::System,
             "atomos-golden-ended.service",
             Mode::Fail,
             vec![
@@ -426,46 +427,39 @@ fn a_unit_s_course_of_runs_is_sd_bus_s_call_and_its_changes_are_read() {
     // interface -- after its run, whose unit nothing held, so that systemd
     // collected it and loaded it again: inactive, no job, no run yet.
     let recorded = calls_of(ACTIVATION);
-    held(
-        &recorded,
-        "load_unit",
-        manager::load_unit(GOLDEN_RUN).expect("a call"),
-        |answer| assert_eq!(answer.expect("its object"), UnitPath::of(GOLDEN_RUN)),
-    );
-    held(
-        &recorded,
-        "unit_activation",
-        unit::activation(&UnitPath::of(GOLDEN_RUN)).expect("a call"),
-        |answer| {
-            assert_eq!(
-                answer.expect("its course"),
-                Activation {
-                    active_state: ActiveState::Inactive,
-                    sub_state: "dead".to_owned(),
-                    job: None,
-                    invocation: Vec::new(),
-                }
-            );
-        },
-    );
+    let path = UnitPath::of(GOLDEN_RUN);
+    let loading = || manager::load_unit(Instance::System, GOLDEN_RUN).expect("a call");
+    let reading = || unit::activation(Instance::System, &path).expect("a call");
+    held(&recorded, "load_unit", loading(), |answer| {
+        assert_eq!(answer.expect("its object"), UnitPath::of(GOLDEN_RUN));
+    });
+    held(&recorded, "unit_activation", reading(), |answer| {
+        assert_eq!(
+            answer.expect("its course"),
+            Activation {
+                active_state: ActiveState::Inactive,
+                sub_state: "dead".to_owned(),
+                job: None,
+                invocation: Vec::new(),
+            }
+        );
+    });
     // An answer of another method -- LoadUnit's, an object, and
     // Subscribe's, which holds nothing -- is not read as a course.
     let subscribed = &self::recorded()["subscribe"].1;
     for other in [&recorded["load_unit"].1, subscribed] {
-        let (_, reading) = unit::activation(&UnitPath::of(GOLDEN_RUN))
-            .expect("a call")
-            .into_parts();
+        let (_, read) = reading().into_parts();
         assert!(matches!(
-            reading.read(other),
+            read.read(other),
             Err(Error::Unexpected { method: "GetAll" })
         ));
     }
     // And GetAll's answer, a course, or Subscribe's is no object of a unit
     // loaded.
     for other in [&recorded["unit_activation"].1, subscribed] {
-        let (_, reading) = manager::load_unit(GOLDEN_RUN).expect("a call").into_parts();
+        let (_, read) = loading().into_parts();
         assert!(matches!(
-            reading.read(other),
+            read.read(other),
             Err(Error::Unexpected { method: "LoadUnit" })
         ));
     }
@@ -475,7 +469,6 @@ fn a_unit_s_course_of_runs_is_sd_bus_s_call_and_its_changes_are_read() {
     // them.
     let run: Vec<u8> =
         atomos_hexadecimal::decode("bc830e739fc44716940f8a4f75b55470").expect("hexadecimal");
-    let path = UnitPath::of(GOLDEN_RUN);
     let course: Vec<Activation> = messages_of(ACTIVATION, "signal")
         .iter()
         .filter_map(|(_, signal)| Activation::changed(signal, ACTIVATION_MANAGER, &path))
@@ -530,8 +523,9 @@ fn a_unit_s_course_of_runs_is_sd_bus_s_call_and_its_changes_are_read() {
     assert_eq!(Activation::changed(&short, ACTIVATION_MANAGER, &path), None);
     // The rule that asks the bus for them names the unit's object and its
     // unit interface alone.
+    let rule = unit::changes(Instance::System, &path).expect("a rule");
     assert_eq!(
-        unit::changes(&path).expect("a rule").to_string(),
+        rule.to_string(),
         format!(
             "type='signal',sender='org.freedesktop.systemd1',\
              interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',\
@@ -612,7 +606,9 @@ fn every_method_recorded_is_one_the_client_makes() {
     // one's.
     let recorded = recorded();
     let (_, listed) = &recorded["list_units_by_patterns"];
-    let (_, reading) = manager::unit("init.scope").expect("a call").into_parts();
+    let (_, reading) = manager::unit(Instance::System, "init.scope")
+        .expect("a call")
+        .into_parts();
     assert!(matches!(
         reading.read(listed),
         Err(Error::Unexpected { method: "GetUnit" })
@@ -635,12 +631,12 @@ fn a_unit_held_for_the_caller_is_sd_bus_s_call_and_its_empty_answer_is_read() {
         held(
             &recorded,
             name,
-            unit::referenced(&UnitPath::of(unit)).expect("a call"),
+            unit::referenced(Instance::System, &UnitPath::of(unit)).expect("a call"),
             |answer| answer.expect("held"),
         );
     }
     // An answer that holds something -- LoadUnit's object -- is no hold.
-    let (_, reading) = unit::referenced(&UnitPath::of(GOLDEN_RUN))
+    let (_, reading) = unit::referenced(Instance::System, &UnitPath::of(GOLDEN_RUN))
         .expect("a call")
         .into_parts();
     assert!(matches!(

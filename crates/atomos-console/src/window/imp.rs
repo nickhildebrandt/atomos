@@ -42,6 +42,9 @@ pub struct Window {
     /// The settings.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,
+    /// The system bus the person's manager is anchored on, which its
+    /// tabs' service is checked by ([`crate::host::owner`]).
+    pub(super) system_bus: RefCell<String>,
     /// The page the tab menu was opened for.
     pub(super) menu_page: RefCell<Option<adw::TabPage>>,
     /// Whether closing was confirmed, or needs no confirmation.

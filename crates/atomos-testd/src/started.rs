@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::Connection;
 use atomos_error::said;
-use atomos_systemd_client::manager;
+use atomos_systemd_client::manager::{self, Instance};
 use atomos_systemd_client::unit::{self, Activation, ActiveState};
 use atomos_test_world::patience::ONCE_STARTED;
 
@@ -56,10 +56,10 @@ pub(crate) fn over(address: &str, name: &str, within: Duration) -> Result<(), Fa
         .checked_add(within)
         .ok_or(Failed::Uncounted(within))?;
     let mut bus = Connection::open(address, left(deadline)).map_err(Failed::Bus)?;
-    let path = manager::load_unit(name)?.on(&mut bus, left(deadline))?;
-    bus.add_match(&unit::changes(&path)?, left(deadline))
+    let path = manager::load_unit(Instance::System, name)?.on(&mut bus, left(deadline))?;
+    bus.add_match(&unit::changes(Instance::System, &path)?, left(deadline))
         .map_err(Failed::Bus)?;
-    manager::subscribe()?.on(&mut bus, left(deadline))?;
+    manager::subscribe(Instance::System)?.on(&mut bus, left(deadline))?;
     let owner = manager::owner()?.on(&mut bus, left(deadline))?.to_string();
     let mut now = state(&mut bus, &path, deadline)?;
     while !started(&now) {
