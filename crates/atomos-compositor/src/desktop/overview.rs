@@ -1743,6 +1743,42 @@ impl Desktop {
             .find(|window| window.part == Some(ShellSurface::Overview) && window.location.is_some())
             .map(|window| window.toplevel.wl_surface().clone())
     }
+
+    /// Whether the overview is asked for and its passage has not moved yet:
+    /// until its first frame, which waits for the component's picture
+    /// (`ready`), and in it, the windows are drawn where they lie on the
+    /// desktop. The overview is the person's from Super on, the keyboard at
+    /// once and the pointer so too; what is given meanwhile is judged by
+    /// the overview at rest, as a press held for the component is.
+    pub(super) fn is_overview_before_its_passage(&self) -> bool {
+        self.management.overview.shown && self.overview_progress() <= 0.0
+    }
+
+    /// Whether `root` lies beneath the overview before its passage
+    /// ([`Self::is_overview_before_its_passage`]), and so takes no pointer
+    /// where the desktop still places it: an application's window or a
+    /// popup of one -- beneath the component and its dock as the overview
+    /// draws them, the dock wholly out below at the passage's start (the
+    /// brief dockclickearly: a click on the dock's place then went to the
+    /// window beneath). Once the passage moves, the windows are drawn into
+    /// their slots, where they take no input. The close dialog is shown
+    /// with none while the overview is (`Desktop::close_dialog_window`).
+    pub(super) fn is_beneath_the_overview(&self, root: &WlSurface) -> bool {
+        if !self.is_overview_before_its_passage() {
+            return false;
+        }
+        let window = match self
+            .popups
+            .iter()
+            .find(|popup| popup.popup.wl_surface() == root)
+        {
+            Some(popup) => self.window_under(&popup.popup),
+            None => Some(root.clone()),
+        };
+        self.windows
+            .iter()
+            .any(|held| Some(held.toplevel.wl_surface()) == window.as_ref() && held.part.is_none())
+    }
 }
 
 /// The overview drawn.

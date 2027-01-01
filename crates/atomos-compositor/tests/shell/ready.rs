@@ -14,6 +14,7 @@ use atomos_compositor::input::Event;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE};
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
@@ -872,6 +873,290 @@ fn a_press_right_after_super_goes_to_the_overview_opened_under_a_resting_pointer
         beneath.iter().all(|line| !line.starts_with("button ")),
         "{beneath:?}"
     );
+}
+
+/// The component's areas told the compositor as the shell tells them
+/// (`atomos_desktop_shell_v1.set_overview_areas`): its dock's rectangle,
+/// [`DOCK_BAND`], and the windows' area above it. The compositor moves the
+/// band from the dock's top edge down with the overview's passage (the
+/// dockmotion block): at the passage's start it is wholly out below,
+/// drawn nowhere and taking no pointer. A component that tells no dock is
+/// drawn whole, and nothing of it moves.
+fn told_its_dock(world: &mut World, guest: &mut Guest) {
+    world.as_guest(guest, |world| {
+        let shell: AtomosDesktopShellV1 = world.bind("atomos_desktop_shell_v1", 1);
+        let (x, y, width, height) = DOCK_BAND;
+        shell.set_overview_areas(0, 0, width, y, 0, 0, 0, 0, x, y, width, height);
+        world.pump();
+    });
+    world.pump();
+}
+
+/// What the desktop draws beneath the overview's component as Super is
+/// pressed, under the dock's place at 100, 220; at 150, 115, where the
+/// component takes no input, the application's window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Beneath {
+    /// The application's window, the output's size.
+    Window,
+    /// A popup of the application's window that takes no grab, as a
+    /// tooltip is.
+    Popup,
+}
+
+/// A popup of `application`'s window that takes no grab, 60 x 30 at 80,
+/// 205, over the dock's place, shown: made by the world's own client, the
+/// application's. Its surface.
+fn tooltip_over_the_dock(world: &mut World, application: &Window) -> wl_surface::WlSurface {
+    let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let positioner = wm_base.create_positioner(&handle, ());
+    positioner.set_size(60, 30);
+    positioner.set_anchor_rect(80, 205, 1, 1);
+    positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
+    positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
+    let surface = world.bare();
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let _popup = xdg_surface.get_popup(Some(&application.xdg_surface), &positioner, &handle, ());
+    world.told.configure = None;
+    surface.commit();
+    world.until(|told| told.configure.is_some(), "the popup's configure");
+    let configure = world.told.configure.take().expect("a serial");
+    xdg_surface.ack_configure(configure);
+    world.show(&surface, 60, 30, 0xff00_ff00);
+    surface
+}
+
+/// Super, a click on the dock's place at 100, 220, and one at 150, 115,
+/// handed to the session of `world` one after another: no frame comes
+/// between.
+fn super_and_two_clicks(world: &mut World) {
+    let now = world.now_us();
+    let click = |pressed| Event::Button {
+        time_us: now,
+        button: BTN_LEFT,
+        pressed,
+    };
+    for event in [
+        Event::Key {
+            time_us: now,
+            code: KEY_LEFTMETA,
+            pressed: true,
+        },
+        Event::Key {
+            time_us: now,
+            code: KEY_LEFTMETA,
+            pressed: false,
+        },
+        click(true),
+        click(false),
+        Event::Position {
+            time_us: now,
+            x: 150.0,
+            y: 115.0,
+        },
+        click(true),
+        click(false),
+    ] {
+        world.session.input(event, now);
+    }
+}
+
+/// Verifies: R21.7, M22.751, M22.830. Technique: decision-table (what lies
+/// beneath the dock's place: the application's window, or a popup of it).
+/// Oracle: specification (the input each client heard, and the entries
+/// said). Escape: ESC-108.
+///
+/// A click on the dock's place right after Super, before the passage's
+/// first frame, goes to the dock where it comes to rest, never to the
+/// window or the popup the desktop still draws there (the brief
+/// dockclickearly, the clarity round 69's SP69-11: on cut 4 a click on the
+/// dock 120 and 300 ms after Super opened nothing, and the window beneath
+/// came to the top); and a click where the component takes no input then
+/// reaches no one -- neither the window beneath nor the overview's own
+/// press, which would leave an overview not yet seen --, as a click held
+/// for the component there does. The component's picture
+/// was read unseen as it came, so that the opening holds nothing and the
+/// presses are live; the component tells its dock, which is wholly out
+/// below at the passage's start.
+#[test]
+fn a_live_press_on_the_dock_s_place_before_the_passage_goes_to_the_dock_never_beneath() {
+    for beneath in [Beneath::Window, Beneath::Popup] {
+        pressed_live_before_the_passage(beneath);
+    }
+}
+
+/// The case of
+/// [`a_live_press_on_the_dock_s_place_before_the_passage_goes_to_the_dock_never_beneath`]
+/// with `beneath` under the pointer.
+fn pressed_live_before_the_passage(beneath: Beneath) {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let application = world.shown(320, 240, 0xffff_0000);
+    let tooltip = (beneath == Beneath::Popup).then(|| tooltip_over_the_dock(world, &application));
+    world.session.set_attributing(true);
+    let (mut guest, overview) = component_with_a_dock(world, true);
+    told_its_dock(world, &mut guest);
+    // Its picture read unseen as it came.
+    world.as_guest(&mut guest, World::pump);
+    world.pump();
+    world.point(100.0, 220.0);
+    world.pump();
+    // What lies under the dock's place has the pointer.
+    let heard = world.told.take_heard();
+    let under = match &tooltip {
+        Some(popup) => format!("pointer enter {} 20 15", popup.id().protocol_id()),
+        None => format!(
+            "pointer enter {} 100 220",
+            application.surface.id().protocol_id()
+        ),
+    };
+    assert!(
+        heard
+            .iter()
+            .any(|line| *line == under || (tooltip.is_none() && line == "motion 100 220")),
+        "{beneath:?}: {heard:?}"
+    );
+    world.session.take_said();
+    overview_said(world);
+    super_and_two_clicks(world);
+    assert!(world.session.desktop().is_overview_shown());
+    assert!(
+        world.session.desktop().overview_progress() <= 0.0,
+        "{beneath:?}: pressed before the passage's first frame"
+    );
+    let said = overview_said(world);
+    assert!(
+        said.contains(&OverviewSaid::Opened(Found::Ready)),
+        "{beneath:?}: {said:?}"
+    );
+    assert!(
+        !said
+            .iter()
+            .any(|said| matches!(said, OverviewSaid::HandedOn(_))),
+        "{beneath:?}: {said:?}"
+    );
+    let overview_id = overview.surface.id().protocol_id();
+    let heard = world.as_guest(&mut guest, |world| {
+        world.until(
+            |told| told.heard.iter().any(|line| line == "button 272 released"),
+            "the click on the dock",
+        );
+        world.pump();
+        world.told.take_heard()
+    });
+    let pointed: Vec<&str> = heard
+        .iter()
+        .filter(|line| line.starts_with("pointer enter ") || line.starts_with("button "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        pointed,
+        [
+            format!("pointer enter {overview_id} 100 220").as_str(),
+            "button 272 pressed",
+            "button 272 released",
+        ],
+        "{beneath:?}: {heard:?}"
+    );
+    assert!(world.session.desktop().is_overview_shown());
+    world.pump();
+    // Super was the application's, whose window had the keyboard as it was
+    // pressed; of the pointer it heard only that it left.
+    let heard_beneath = world.told.take_heard();
+    assert!(
+        heard_beneath
+            .iter()
+            .all(|line| !line.starts_with("button ") && !line.starts_with("pointer enter ")),
+        "{beneath:?}: {heard_beneath:?}"
+    );
+    let said = common::named(world.session.take_said());
+    assert!(
+        said.iter()
+            .all(|(_, name, _)| *name != COMPOSITOR_OVERVIEW_HELD.name),
+        "{beneath:?}: {said:?}"
+    );
+    let said = overview_said(world);
+    assert!(
+        !said
+            .iter()
+            .any(|said| matches!(said, OverviewSaid::HandedOn(_))),
+        "{beneath:?}: {said:?}"
+    );
+}
+
+/// Verifies: R21.7, M22.751, M22.830. Technique: state-transition (pressed
+/// while the opening awaits its component, handed on in the frame that
+/// reads its picture). Oracle: specification (the input each client heard,
+/// and the entries said). Escape: ESC-108.
+///
+/// A click on the dock's place while the opening awaits its component is
+/// held, and handed on, in the frame that reads the component's picture,
+/// to the dock where it comes to rest -- though the dock's band is below
+/// its place in that frame, at the passage's start wholly out -- and
+/// never to the window beneath (the brief dockclickearly: a held press was
+/// handed on to what that frame drew under it, which since the dock moves
+/// is no dock; the firstoverviewclick block's rule, "a press is judged
+/// where the thing comes to rest").
+#[test]
+fn a_held_press_on_the_dock_s_place_is_handed_on_to_where_the_dock_comes_to_rest() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    let (mut guest, overview) = component_with_a_dock(world, false);
+    told_its_dock(world, &mut guest);
+    world.tap(KEY_LEFTMETA);
+    assert!(world.session.desktop().is_overview_shown());
+    world.told.take_heard();
+    world.session.take_said();
+    overview_said(world);
+    world.point(100.0, 220.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    world.as_guest(&mut guest, |world| {
+        world.show(&overview.surface, 320, 240, 0x0000_0000);
+    });
+    world.until_session(
+        |session| session.desktop().overview_progress() > 0.0,
+        "the passage under way",
+    );
+    let said = overview_said(world);
+    assert!(
+        said.contains(&OverviewSaid::HandedOn(Handed {
+            presses: true,
+            ..Handed::default()
+        })),
+        "{said:?}"
+    );
+    let overview_id = overview.surface.id().protocol_id();
+    let heard = world.as_guest(&mut guest, |world| {
+        world.until(
+            |told| told.heard.iter().any(|line| line == "button 272 released"),
+            "the click handed on",
+        );
+        world.told.take_heard()
+    });
+    let pointed: Vec<&str> = heard
+        .iter()
+        .filter(|line| line.starts_with("pointer enter ") || line.starts_with("button "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        pointed,
+        [
+            format!("pointer enter {overview_id} 100 220").as_str(),
+            "button 272 pressed",
+            "button 272 released",
+        ],
+        "{heard:?}"
+    );
+    assert!(world.session.desktop().is_overview_shown());
+    world.pump();
+    let beneath = world.told.take_heard();
+    assert!(!heard_input(&beneath), "{beneath:?}");
 }
 
 /// The component connected, its window made and configured but not drawn
