@@ -118,13 +118,22 @@ pub(super) trait World {
     fn act(&mut self, acting: Doing<'_>) -> Result<Done, Error>;
 
     /// Every derived claim that held asked again, until each holds again or
-    /// [`disturbing::SETTLING`] is over: those that did not, each with where
-    /// it was written; none where the machine settled.
+    /// [`disturbing::SETTLING`] is over.
     ///
     /// # Errors
     ///
     /// Where the machines do not answer a round in time.
-    fn settle(&mut self) -> Result<Vec<(String, String)>, Error>;
+    fn settle(&mut self) -> Result<Settled, Error>;
+}
+
+/// What came of a settling ([`World::settle`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Settled {
+    /// Its first round, and so how long that was waited for.
+    pub(super) first: disturbing::FirstRound,
+    /// Each derived claim that did not hold again, with where it was
+    /// written: none where the machine settled.
+    pub(super) lost: Vec<(String, String)>,
 }
 
 /// What came of one test of steps -- or of every one, taken together.
@@ -139,14 +148,21 @@ pub(super) struct Ran {
     /// The test's last check, and who answered it, where every step held:
     /// what a breaking run breaks.
     pub(super) last: Option<(String, Speaker)>,
+    /// Each step of the test the machine was settled after, by its id,
+    /// with the settling's first round: what the run notes in the test's
+    /// world of how long that was waited for -- none of every test taken
+    /// together, whose notes were each world's.
+    pub(super) settled: BTreeMap<String, disturbing::FirstRound>,
 }
 
 /// One step taken: its answer, the line that answered it where a check's
-/// did, and whether its answer is the run's own.
+/// did, whether its answer is the run's own, and the first round of the
+/// settling after it, where the machine was settled after it.
 struct Taken {
     answer: Answer,
     line: Option<String>,
     here: bool,
+    settled: Option<disturbing::FirstRound>,
 }
 
 /// The steps of `test` taken in `world`, one after the other, until one does
@@ -174,6 +190,7 @@ pub(super) fn run(test: &Steps, world: &mut dyn World) -> Ran {
             )),
             line: None,
             here: true,
+            settled: None,
         });
         if let Some(line) = &taken.line {
             ran.said.push_str(line);
@@ -182,6 +199,9 @@ pub(super) fn run(test: &Steps, world: &mut dyn World) -> Ran {
         }
         if taken.here {
             ran.here.insert(id.to_owned(), taken.answer.clone());
+        }
+        if let Some(first) = taken.settled {
+            ran.settled.insert(id.to_owned(), first);
         }
         let first = |why: &str| format!("step {number}, {id}: {why}");
         ended = match &taken.answer {
@@ -213,24 +233,25 @@ fn taken(step: &Step, world: &mut dyn World) -> Result<Taken, Error> {
                 answer: answer_of(&line),
                 line: Some(line),
                 here: false,
+                settled: None,
             }
         }
         Step::CheckedAct(id) => {
             world.mark()?;
             let line = world.ask(id)?;
             let answer = answer_of(&line);
-            let (answer, here) = if answer == Answer::Held {
-                match world.settle()? {
-                    lost if lost.is_empty() => (Answer::Held, false),
-                    lost => (Answer::Failed(unsettled(&lost)), true),
-                }
+            let (answer, here, settled) = if answer == Answer::Held {
+                let settled = world.settle()?;
+                let here = !settled.lost.is_empty();
+                (held_unless_lost(&settled), here, Some(settled.first))
             } else {
-                (answer, false)
+                (answer, false, None)
             };
             Taken {
                 answer,
                 line: Some(line),
                 here,
+                settled,
             }
         }
         Step::Act(_, act) => {
@@ -242,25 +263,37 @@ fn taken(step: &Step, world: &mut dyn World) -> Result<Taken, Error> {
                         answer: Answer::Unbuilt(why.clone()),
                         line: None,
                         here: true,
+                        settled: None,
                     });
                 }
             };
             world.mark()?;
-            let answer = match world.act(acting)? {
-                Done::Acted { settled: true } => Answer::Held,
-                Done::Acted { settled: false } => match world.settle()? {
-                    lost if lost.is_empty() => Answer::Held,
-                    lost => Answer::Failed(unsettled(&lost)),
-                },
-                Done::Refused(why) => Answer::Failed(why),
+            let (answer, settled) = match world.act(acting)? {
+                Done::Acted { settled: true } => (Answer::Held, None),
+                Done::Acted { settled: false } => {
+                    let settled = world.settle()?;
+                    (held_unless_lost(&settled), Some(settled.first))
+                }
+                Done::Refused(why) => (Answer::Failed(why), None),
             };
             Taken {
                 answer,
                 line: None,
                 here: true,
+                settled,
             }
         }
     })
+}
+
+/// The answer of a step the machine was `settled` after: held where it
+/// settled, else failed, naming each claim that did not hold again.
+fn held_unless_lost(settled: &Settled) -> Answer {
+    if settled.lost.is_empty() {
+        Answer::Held
+    } else {
+        Answer::Failed(unsettled(&settled.lost))
+    }
 }
 
 /// The answer a daemon's `line` gives its claim.
@@ -445,13 +478,20 @@ pub(super) trait Pair {
     /// Both, as they are asked.
     fn lines(&mut self) -> Lines<'_>;
 
-    /// `what` done once, and its round: whether every claim of `held` held
-    /// again in it.
+    /// `what` done once, and its round -- the first of it waited for as
+    /// what the machines' next round was, `next`, and `what` make it
+    /// ([`disturbing::FirstRound::after`]): whether every claim of `held`
+    /// held again in it.
     ///
     /// # Errors
     ///
     /// Where the machines cannot be disturbed, or do not answer in time.
-    fn disturbed(&mut self, what: Disturbance, held: &Held) -> Result<bool, Error>;
+    fn disturbed(
+        &mut self,
+        what: Disturbance,
+        held: &Held,
+        next: disturbing::FirstRound,
+    ) -> Result<bool, Error>;
 }
 
 /// A test's world as its machines run: what held of the claims derived from
@@ -459,19 +499,44 @@ pub(super) trait Pair {
 /// machines are the main world's, else once both had answered them in the
 /// world itself -- and what of the world the image depends on.
 pub(super) struct Booted<'p> {
-    pub(super) machines: &'p mut dyn Pair,
-    pub(super) held: Held,
-    pub(super) world: plan::World,
-    /// Whether its machines have asked no round of their own yet -- held
-    /// to the main world's record, they asked none as they started --: its
-    /// next settling is then their first round of the boot.
-    pub(super) unasked: bool,
+    machines: &'p mut dyn Pair,
+    held: Held,
+    world: plan::World,
+    /// Whether it is held to the main world's record: its machines' daemons
+    /// are handed the credential to ask no round of their own as they
+    /// start, which every start of theirs reads, a restart's too.
+    by_the_record: bool,
+    /// Whether its machines have asked no round of their own since they
+    /// last started: its next settling is then their first round of the
+    /// boot.
+    unasked: bool,
 }
 
-/// The first round of the settling after an act: the machines' first round
-/// of the boot where they asked none yet -- `unasked`, which it then
-/// clears -- else a round after a disturbance ([`disturbing::FirstRound`]).
-fn settling(unasked: &mut bool) -> disturbing::FirstRound {
+impl<'p> Booted<'p> {
+    /// The world of `machines`, held to `held`, its image depending on
+    /// `world`, and held to the main world's record or not, `by_the_record`
+    /// -- its machines then asked no round as they started.
+    pub(super) fn new(
+        machines: &'p mut dyn Pair,
+        held: Held,
+        world: plan::World,
+        by_the_record: bool,
+    ) -> Self {
+        Self {
+            machines,
+            held,
+            world,
+            by_the_record,
+            unasked: by_the_record,
+        }
+    }
+}
+
+/// The machines' next round, about to be asked -- a settling's first, or
+/// a disturbance's own: their first round of the boot where they asked
+/// none since they last started -- `unasked`, which it then clears -- else
+/// a round after a disturbance ([`disturbing::FirstRound`]).
+fn next_round(unasked: &mut bool) -> disturbing::FirstRound {
     if std::mem::take(unasked) {
         disturbing::FirstRound::OfTheBoot
     } else {
@@ -751,11 +816,15 @@ fn in_its_world(
 
 /// What came of each step of `test` and of the test, told on `output` as
 /// every claim of a boot is, counted -- each with where `claims` says it
-/// was written.
+/// was written -- and how each settling's first round was waited for, a
+/// note each ([`settlings`]).
 fn told(output: &Output, test: &Steps, ran: &Ran, claims: &str) {
     let counting = Counting::said(output, test.steps.len() + 1);
     for (outcome, what, why) in tellings(test, ran, claims) {
         output.outcome(outcome, &counting.next(&what), &why);
+    }
+    for settling in settlings(test, ran) {
+        output.note(&settling);
     }
 }
 
@@ -771,6 +840,21 @@ fn tellings(test: &Steps, ran: &Ran, claims: &str) -> Vec<(Outcome, String, Stri
                 format!("{id} [{}]", origin_of(claims, id)),
                 why.to_owned(),
             )
+        })
+        .collect()
+}
+
+/// What [`told`] notes of each step of `test` the machine was settled
+/// after, in their order: how the settling's first round was waited for.
+fn settlings(test: &Steps, ran: &Ran) -> Vec<String> {
+    test.steps
+        .iter()
+        .filter_map(|step| {
+            let first = ran.settled.get(step.id())?;
+            Some(format!(
+                "{}: the settling after it began with {first}",
+                step.id()
+            ))
         })
         .collect()
 }
@@ -826,19 +910,31 @@ impl World for Booted<'_> {
         match acting {
             Doing::Restart(unit) => restarted_by(self.machines.lines().image, unit),
             Doing::Disturb(word) => disturbed_by(word, self.world, |what| {
-                self.machines.disturbed(what, &self.held)
+                // Every disturbance asks a round of its own; one that starts
+                // the machines again leaves them as every start of theirs
+                // does: unasked where the world is held to the main world's
+                // record, else asked by their daemons as they started, in
+                // the round the disturbance waited for itself.
+                let next = next_round(&mut self.unasked);
+                let settled = self.machines.disturbed(what, &self.held, next)?;
+                if what.restarts() {
+                    self.unasked = self.by_the_record;
+                }
+                Ok(settled)
             }),
         }
     }
 
-    fn settle(&mut self) -> Result<Vec<(String, String)>, Error> {
+    fn settle(&mut self) -> Result<Settled, Error> {
         let Lines {
             image,
             prober,
             dialled,
         } = self.machines.lines();
-        let timing = (settling(&mut self.unasked), disturbing::SETTLING);
-        disturbing::settled((image, prober), dialled, &self.held, timing)
+        let first = next_round(&mut self.unasked);
+        let timing = (first, disturbing::SETTLING);
+        let lost = disturbing::settled((image, prober), dialled, &self.held, timing)?;
+        Ok(Settled { first, lost })
     }
 }
 
@@ -1018,12 +1114,16 @@ mod tests {
                 .unwrap_or(Done::Acted { settled: false }))
         }
 
-        fn settle(&mut self) -> Result<Vec<(String, String)>, Error> {
+        fn settle(&mut self) -> Result<super::Settled, Error> {
             self.told.push("settle".to_owned());
-            Ok(if self.rounds.len() > 1 {
+            let lost = if self.rounds.len() > 1 {
                 self.rounds.remove(0)
             } else {
                 self.rounds.first().cloned().unwrap_or_default()
+            };
+            Ok(super::Settled {
+                first: crate::testing::disturbing::FirstRound::Again,
+                lost,
             })
         }
     }
@@ -1089,6 +1189,14 @@ mod tests {
         );
         assert_eq!(ran.here.get("tests:t/1"), Some(&Answer::Held));
         assert_eq!(ran.here.get("tests:t"), Some(&Answer::Held));
+        // The run notes how the settling's first round was waited for.
+        assert_eq!(
+            ran.settled,
+            BTreeMap::from([(
+                "tests:t/1".to_owned(),
+                crate::testing::disturbing::FirstRound::Again
+            )])
+        );
     }
 
     /// Requirement decision 0277 §3 and F2 (b): state transition, a disturbance whose own round
@@ -1104,6 +1212,7 @@ mod tests {
         let ran = super::run(&test, &mut machine);
         assert_eq!(machine.told, ["mark", "disturb dhcp", "ask tests:t/2"]);
         assert_eq!(ran.here.get("tests:t"), Some(&Answer::Held));
+        assert!(ran.settled.is_empty(), "{:?}", ran.settled);
     }
 
     /// Requirement decision 0277 §3 and F2 (b): boundary of the settling, five minutes passed.
@@ -1174,6 +1283,10 @@ mod tests {
             Some(Answer::Failed(why)) if why.contains("dns:resolves/x [dns.upstream:3]")
         ));
         assert!(ran.said.contains("TESTD ok tests:t/2"));
+        assert_eq!(
+            ran.settled.keys().collect::<Vec<_>>(),
+            ["tests:t/1", "tests:t/2"]
+        );
     }
 
     /// Requirement decision 0277 §3 and M3.149 (the test's outcome its
@@ -1191,6 +1304,7 @@ mod tests {
             ran.here.get("tests:t"),
             Some(&Answer::Failed("step 1, tests:t/1: why failed".to_owned()))
         );
+        assert!(ran.settled.is_empty(), "{:?}", ran.settled);
         let test = steps(vec![check(1), check(2)]);
         let mut machine =
             Machine::answering(&[("tests:t/1", "elsewhere-unasked"), ("tests:t/2", "ok")]);
@@ -1359,7 +1473,7 @@ mod tests {
             ran: Ran {
                 said: "TESTD probed failed tests:t/1 [o]\tclosed\n".to_owned(),
                 here: BTreeMap::from([("tests:t".to_owned(), Answer::Failed("step 1".to_owned()))]),
-                last: None,
+                ..Ran::default()
             },
             broken: Vec::new(),
         };
@@ -1435,7 +1549,7 @@ mod tests {
         let ran = Ran {
             said: "TESTD ok tests:t/1 [o]\nTESTD failed tests:t/2 [o]\tno\n".to_owned(),
             here: BTreeMap::from([("tests:t/2".to_owned(), Answer::Held)]),
-            last: None,
+            ..Ran::default()
         };
         assert_eq!(super::answered(&ran, "tests:t/1"), Some(Answer::Held));
         assert_eq!(super::answered(&ran, "tests:t/2"), Some(Answer::Held));
@@ -1470,6 +1584,35 @@ mod tests {
                     "not asked".to_owned()
                 ),
                 (Outcome::NotBuilt, "tests:t [-]".to_owned(), "no".to_owned()),
+            ]
+        );
+    }
+
+    /// Requirement decision 0277 §3 with the coordinator's ruling of
+    /// 2026-12-26, for every boot (rebootsettles): the run notes how each
+    /// settling's first round was waited for -- a step the machine was not
+    /// settled after noted not at all -- in the order of the steps.
+    /// Technique: partition of the settlings' first rounds. Oracle: the
+    /// bounds' values, fifteen minutes for a first round of the boot, five
+    /// after a disturbance.
+    #[test]
+    fn the_run_notes_how_each_settling_s_first_round_was_waited_for() {
+        use crate::testing::disturbing::FirstRound;
+        let test = steps(vec![check(1), check(2), check(3)]);
+        let ran = Ran {
+            settled: BTreeMap::from([
+                ("tests:t/3".to_owned(), FirstRound::Again),
+                ("tests:t/2".to_owned(), FirstRound::OfTheBoot),
+            ]),
+            ..Ran::default()
+        };
+        assert_eq!(
+            super::settlings(&test, &ran),
+            [
+                "tests:t/2: the settling after it began with the machines' first round of the \
+                 boot, waited for up to 15 min 00 s",
+                "tests:t/3: the settling after it began with a round after a disturbance, waited \
+                 for up to 5 min 00 s",
             ]
         );
     }
@@ -1710,6 +1853,8 @@ mod tests {
         broken: bool,
         /// Its time: the disk answers at once, so nothing moves it.
         clock: Moved,
+        /// Each disturbance done to it, with what its next round was then.
+        disturbed: Vec<(Disturbance, crate::testing::disturbing::FirstRound)>,
     }
 
     impl Disk {
@@ -1810,7 +1955,13 @@ mod tests {
             }
         }
 
-        fn disturbed(&mut self, _: Disturbance, _: &Held) -> Result<bool, Error> {
+        fn disturbed(
+            &mut self,
+            what: Disturbance,
+            _: &Held,
+            next: crate::testing::disturbing::FirstRound,
+        ) -> Result<bool, Error> {
+            self.disturbed.push((what, next));
             Ok(true)
         }
     }
@@ -1901,13 +2052,14 @@ mod tests {
                 said: String::new(),
                 broken: false,
                 clock: Moved::new(),
+                disturbed: Vec::new(),
             };
-            taken(&mut Booted {
-                machines: &mut disk,
-                held: Held::derived("", "", ""),
-                world: Depends::default(),
-                unasked: false,
-            })
+            taken(&mut Booted::new(
+                &mut disk,
+                Held::derived("", "", ""),
+                Depends::default(),
+                false,
+            ))
         }
     }
 
@@ -1973,22 +2125,101 @@ mod tests {
     }
 
     /// Requirement decision 0277 §3 with the coordinator's rulings of
-    /// 2026-12-26: a world held to the main world's record asked no round
-    /// as it started, so the first round of its first settling is its
-    /// machines' first round of the boot; every later one, and every one of
-    /// a world that asked its own round, is a round after a disturbance.
-    /// Technique: scenario (a held world settling twice; a world that
-    /// asked). Oracle: the QEMU runs of 2026-12-26 -- five held worlds'
-    /// probers did not end that round in five minutes, their voice floods
-    /// answered one by one after the rest.
+    /// 2026-12-26, for every boot (rebootsettles): a world held to the
+    /// main world's record asked no round as it started, so the machines'
+    /// next round -- its first settling's first, or the first act's own --
+    /// is their first round of the boot; so is the next after an act that
+    /// starts them again -- `reboot`, `reset` -- whose start asks none
+    /// either; every other one, and every one of a world that asked its
+    /// own round -- after a restart, in the act's own round --, is a round
+    /// after a disturbance. Technique: scenario through a world's acts and
+    /// settlings: a held world settling first, one whose first act is
+    /// `dns`, and one that asked. Oracle: the QEMU runs of 2026-12-26 --
+    /// five held worlds' probers did not end that round in five minutes,
+    /// their voice floods answered one by one after the rest -- and
+    /// realuse-r11 story 7's: a held world's start after `disturb: reboot`
+    /// said `TESTD summary 0 answered` at once, and its first round on the
+    /// line waited for `time-sync.target` as its first boot's had.
     #[test]
-    fn a_held_world_s_first_settling_begins_with_the_first_round_of_the_boot() {
-        use crate::testing::disturbing::FirstRound;
-        let mut unasked = true;
-        assert_eq!(super::settling(&mut unasked), FirstRound::OfTheBoot);
-        assert_eq!(super::settling(&mut unasked), FirstRound::Again);
-        let mut asked = false;
-        assert_eq!(super::settling(&mut asked), FirstRound::Again);
+    fn a_held_world_settles_from_its_machines_first_round_of_each_boot() {
+        use crate::testing::disturbing::FirstRound::{self, Again, OfTheBoot};
+        /// Each of `acts` done in a world on `disk` -- a disturbance by
+        /// its word, or a settling where there is none -- held to the
+        /// record where `by_the_record`: each settling's first round, and
+        /// each disturbance with the machines' next round as it was done.
+        fn acted(
+            disk: &mut Disk,
+            by_the_record: bool,
+            acts: &[Option<&str>],
+        ) -> (Vec<FirstRound>, Vec<(Disturbance, FirstRound)>) {
+            let depends = Depends {
+                resolves: true,
+                ..Depends::default()
+            };
+            let held = Held::derived("", "", "");
+            let mut booted = Booted::new(&mut *disk, held, depends, by_the_record);
+            let mut firsts = Vec::new();
+            for act in acts {
+                match act {
+                    Some(word) => assert_eq!(
+                        booted.act(Doing::Disturb(word)).expect(word),
+                        Done::Acted { settled: true }
+                    ),
+                    None => firsts.push(booted.settle().expect("settled").first),
+                }
+            }
+            (firsts, std::mem::take(&mut disk.disturbed))
+        }
+        let at = tempfile::tempdir().expect("a disk");
+        let mut disk = Disk {
+            at: at.path().to_owned(),
+            said: String::new(),
+            broken: false,
+            clock: Moved::new(),
+            disturbed: Vec::new(),
+        };
+        let (cables, reboot, reset, dns) = (
+            Disturbance::Cables,
+            Disturbance::Reboot,
+            Disturbance::Reset,
+            Disturbance::Dns,
+        );
+        // Held, its first settling before any act.
+        let acts = [
+            None,
+            Some("cables"),
+            None,
+            Some("reboot"),
+            None,
+            None,
+            Some("reset"),
+            None,
+        ];
+        assert_eq!(
+            acted(&mut disk, true, &acts),
+            (
+                vec![OfTheBoot, Again, OfTheBoot, Again, OfTheBoot],
+                vec![(cables, Again), (reboot, Again), (reset, Again)]
+            )
+        );
+        // Held, `dns` its first act: the act's own round is the first of
+        // the boot, and the settling after it a round after a disturbance;
+        // after a reboot, the next act's round is the first of the boot.
+        let acts = [Some("dns"), None, Some("reboot"), Some("dns"), None];
+        assert_eq!(
+            acted(&mut disk, true, &acts),
+            (
+                vec![Again, Again],
+                vec![(dns, OfTheBoot), (reboot, Again), (dns, OfTheBoot)]
+            )
+        );
+        // A world that asked its own round as it started, and its round of
+        // the boot after a restart in the act's own wait.
+        let acts = [Some("dns"), None, Some("reboot"), None];
+        assert_eq!(
+            acted(&mut disk, false, &acts),
+            (vec![Again, Again], vec![(dns, Again), (reboot, Again)])
+        );
     }
 
     /// Requirement decision 0277 §3 with the coordinator's ruling of
