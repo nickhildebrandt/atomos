@@ -42,7 +42,7 @@
 //! so the reading thread's processor time is the decompression's and the
 //! file system's, not the hashing's.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 use std::os::unix::fs::{FileExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
@@ -447,7 +447,7 @@ impl Machine {
 
     /// Every file a process of the machine has mapped, by the path its
     /// `maps` names: their pages stay when the cache is dropped.
-    fn mapped(&self) -> HashSet<PathBuf> {
+    fn mapped(&self) -> BTreeSet<PathBuf> {
         std::fs::read_dir(&self.proc)
             .into_iter()
             .flatten()
@@ -1023,7 +1023,7 @@ fn drawn(files: &[(PathBuf, u64)], reads: usize, seed: u64) -> Result<Vec<(usize
         ends.push(total);
     }
     let mut stream = Seeded::new(seed);
-    let mut spans = HashSet::new();
+    let mut spans = BTreeSet::new();
     let mut drawn = Vec::with_capacity(reads);
     for _ in 0..reads.saturating_mul(DRAWS_PER_READ) {
         if drawn.len() == reads || total == 0 {
@@ -1416,7 +1416,7 @@ mod tests {
             match drawn(&files, reads, seed) {
                 Ok(picked) => {
                     prop_assert_eq!(picked.len(), reads);
-                    let mut spans = std::collections::HashSet::new();
+                    let mut spans = std::collections::BTreeSet::new();
                     for (index, page) in &picked {
                         prop_assert!(*page < pages(files[*index].1));
                         prop_assert!(spans.insert((*index, page * PAGE / SPAN)));

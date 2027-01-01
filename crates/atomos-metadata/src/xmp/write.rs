@@ -5,7 +5,7 @@
 //! a stack of the writer's own, never by recursion, so that a packet of
 //! any depth is written.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_xml::escaped;
 
@@ -72,7 +72,7 @@ impl Prefixes {
     /// XML name and free, else its well-known one where free, else the
     /// first of `ns1`, `ns2` and on that is.
     pub(super) fn of(packet: &Packet) -> Self {
-        let mut taken: HashSet<String> = TAKEN.iter().map(|&prefix| prefix.to_owned()).collect();
+        let mut taken: BTreeSet<String> = TAKEN.iter().map(|&prefix| prefix.to_owned()).collect();
         let mut by_namespace = BTreeMap::new();
         let mut counter = 0_usize;
         for namespace in namespaces(&packet.properties) {

@@ -2888,6 +2888,7 @@ can test.
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
 | `atomos-web-model` | The browser's model, without an engine or a window: windows and tabs with their entries and page states, restored lazily and reopened, the policy that freezes and discards, the history as an append-only CBOR log with its index, bookmarks and their tags, downloads, each site's permissions and exceptions, the search engines, the address field's ranking and most visited, and the import of a Netscape bookmark file and a GNOME Web profile |
 | `atomos-collection` | A person's end-to-end collection, generic over its content and without input or output: device-signed batches as the leaves of a log of atomos-ledger, records sealed under keys used once, the collection's key per generation wrapped to the roster's devices and the recovery key with its commitment, the reseal and its pruning statement, and local collections in the same form |
+| `atomos-lookup` | A table looked up by its keys and a set asked for its members, the standard library's hash table under its keyed SipHash, walked only in the order of their keys or by a reduction no order changes, so that no output of atomos is ordered by a hash -- a leaf on the standard library alone, which every crate reaches |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -9193,6 +9194,48 @@ by review and the runtime's debug check: a type of another crate that
 holds a cell behind a name of its own, a name a glob imports, a global
 reached through a function of a crate outside these, and a `static` a
 foreign macro writes into its expansion.
+
+58. **No output is ordered by a hash table's walk** (C-OWNERS-1; roadmap
+    M0.784; assurance-r15). The standard library keys each `HashMap` and
+    `HashSet` at random in every process, so a walk of one comes in an
+    order that differs from run to run, and so does every output made from
+    it -- a frame on the wire, a file, a list a person reads, the order in
+    which notifications are withdrawn, an error's text, a `Debug` print. A
+    table is a `BTreeMap` or a `BTreeSet`, walked in the order of its keys;
+    where keys a peer or a file chooses are looked up on a hot path -- a
+    protocol's streams, a flow table, a document's objects -- it is
+    `atomos_lookup::Lookup` or `Members`: std's table under its keyed
+    SipHash, against keys chosen to collide
+    ([decision 0382](docs/decisions/0382-quinn-proto-adopted-as-atomos-quic.md),
+    [measurement 0217](docs/measurements/0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater.md)),
+    which offers no walk but in the order of its keys (`sorted`,
+    `sorted_mut`), reductions no order changes (`count`, `any`, `all`,
+    `sum`) and changes of each entry alone (`change_each`, `retain`), each
+    taking a closure that cannot change what it captures. Such a closure
+    makes no effect beyond its answer or its own entry: one it makes
+    through a shared reference all the same -- a cell, a lock, a channel's
+    sender, an atomic, a write to a file or the journal -- happens in the
+    table's order, and review holds it. A key ordered by an address --
+    a GObject, a pointer -- gives no stable order even in a `BTreeMap`:
+    such a table is looked up, never walked into an output. As with rule
+    41's listing, the order of a walk is the code's choice, never the
+    machine's.
+
+**Enforcement of rule 58:** the owner table's rows of
+`std::collections::HashMap` and `HashSet` (§7a rule 17), granted to
+`atomos-lookup` alone and refused by their resolved path wherever they are
+named, a renamed import included; the workspace's `[workspace.lints.clippy]`
+denies `disallowed_types`, and the fuzz workspace's `[lints.clippy]` as
+well, so that a plain `cargo clippy` of either refuses them as the clippy
+stage does. `atomos-lookup`'s integration test is the rows'
+breaker: Clippy's refusal of `std::collections::HashMap::new()` and of a
+`HashSet` renamed by its import, each under an `expect` that only a firing
+refusal fulfils. Beyond the rows, and held by review: a table a foreign
+library hands over, which the reader takes in its keys' order before
+anything is made of it, and a hash table whose type the compiler infers
+and no code writes. `clippy::iter_over_hash_type` is not the rule: it
+refuses a `for` loop over a table and misses every iterator adapter's walk,
+where the rows refuse the table.
 
 ### Another's code
 

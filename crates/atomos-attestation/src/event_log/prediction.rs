@@ -132,7 +132,7 @@
 //! same order, from the same firmware: what the change alters is the one
 //! difference.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_cryptography::digest::{Standard, standard};
 use atomos_image::gpt::Guid;
@@ -533,7 +533,7 @@ fn entries(lists: &[List]) -> Vec<(Guid, Vec<u8>)> {
 /// follows where that place is below `at`, as an entry is in the set of
 /// those tried before `at` exactly where it is first held below `at`.
 fn certificates_before(old: &[(Guid, Vec<u8>)], new: &[(Guid, Vec<u8>)]) -> Vec<Option<usize>> {
-    let mut first: HashMap<&[u8], usize> = HashMap::new();
+    let mut first: BTreeMap<&[u8], usize> = BTreeMap::new();
     for (at, held) in old.iter().enumerate() {
         first.entry(&held.1[..]).or_insert(at);
     }
@@ -556,10 +556,13 @@ fn added<'a>(
     entries: &'a [(Guid, Vec<u8>)],
     others: &[(Guid, Vec<u8>)],
 ) -> Vec<&'a (Guid, Vec<u8>)> {
-    let others: HashSet<&(Guid, Vec<u8>)> = others.iter().collect();
+    let others: BTreeSet<([u8; 16], &[u8])> = others
+        .iter()
+        .map(|(kind, entry)| (kind.bytes(), &entry[..]))
+        .collect();
     entries
         .iter()
-        .filter(|entry| !others.contains(entry))
+        .filter(|(kind, entry)| !others.contains(&(kind.bytes(), &entry[..])))
         .collect()
 }
 
@@ -571,12 +574,12 @@ fn certificates(entries: &[(Guid, Vec<u8>)]) -> impl Iterator<Item = &[u8]> {
         .map(|held| &held.1[..])
 }
 
-/// What `entries` of dbx revoke: each entry's list type and data, whoever
-/// owns it.
-fn revoked(entries: &[(Guid, Vec<u8>)]) -> HashSet<(Guid, &[u8])> {
+/// What `entries` of dbx revoke: each entry's list type, by its bytes, and
+/// data, whoever owns it.
+fn revoked(entries: &[(Guid, Vec<u8>)]) -> BTreeSet<([u8; 16], &[u8])> {
     entries
         .iter()
-        .map(|(kind, entry)| (*kind, &entry[OWNER.min(entry.len())..]))
+        .map(|(kind, entry)| (kind.bytes(), &entry[OWNER.min(entry.len())..]))
         .collect()
 }
 
@@ -922,24 +925,24 @@ impl Log {
         let Databases { old, new, .. } = databases;
         let forbidden = revoked(&databases.forbidden);
         let same_certificates = certificates(old).eq(certificates(new));
-        let mut first_old: HashMap<&[u8], usize> = HashMap::new();
+        let mut first_old: BTreeMap<&[u8], usize> = BTreeMap::new();
         for (at, held) in old.iter().enumerate() {
             first_old.entry(&held.1[..]).or_insert(at);
         }
-        let mut first_new: HashMap<(Guid, &[u8]), usize> = HashMap::new();
+        let mut first_new: BTreeMap<([u8; 16], &[u8]), usize> = BTreeMap::new();
         for (at, held) in new.iter().enumerate() {
-            first_new.entry((held.0, &held.1[..])).or_insert(at);
+            first_new.entry((held.0.bytes(), &held.1[..])).or_insert(at);
         }
         let certificates_before = certificates_before(old, new);
         // edk2's IsSignatureFoundInDatabase stops at the first entry of a
         // list type whose data, after its owner, are the digest sought.
-        let mut first_digest: HashMap<(Guid, &[u8]), usize> = HashMap::new();
+        let mut first_digest: BTreeMap<([u8; 16], &[u8]), usize> = BTreeMap::new();
         for (at, held) in new.iter().enumerate() {
             first_digest
-                .entry((held.0, &held.1[OWNER.min(held.1.len())..]))
+                .entry((held.0.bytes(), &held.1[OWNER.min(held.1.len())..]))
                 .or_insert(at);
         }
-        let mut authorities = HashSet::new();
+        let mut authorities = BTreeSet::new();
         for (index, event) in self.secure_boot_events_of(Kind::VariableAuthority) {
             let authority =
                 variable::read(&event.data).map_err(|_| Error::Unrecomputable { event: index })?;
@@ -954,19 +957,24 @@ impl Log {
                 .ok_or(Error::AuthorityUnknown { event: index })?;
             let kind = old[was].0;
             let is = *first_new
-                .get(&(kind, &authority.data[..]))
+                .get(&(kind.bytes(), &authority.data[..]))
                 .ok_or(Error::AuthorityLeaves { event: index })?;
             let preceded = if kind == X509 {
                 certificates_before[is].is_some_and(|furthest| furthest >= was)
             } else {
                 !same_certificates
-                    || first_digest.get(&(kind, &authority.data[OWNER.min(authority.data.len())..]))
-                        != Some(&is)
+                    || first_digest.get(&(
+                        kind.bytes(),
+                        &authority.data[OWNER.min(authority.data.len())..],
+                    )) != Some(&is)
             };
             if preceded {
                 return Err(Error::AuthorityPreceded { event: index });
             }
-            if forbidden.contains(&(kind, &authority.data[OWNER.min(authority.data.len())..])) {
+            if forbidden.contains(&(
+                kind.bytes(),
+                &authority.data[OWNER.min(authority.data.len())..],
+            )) {
                 return Err(Error::Revoked { event: index });
             }
         }
@@ -990,7 +998,7 @@ impl Log {
         } = databases;
         let revoking = revoked(forbidden);
         for component in loaded {
-            if revoking.contains(&(SHA256, &component.authenticode[..])) {
+            if revoking.contains(&(SHA256.bytes(), &component.authenticode[..])) {
                 return Err(Error::Revoked {
                     event: component.event,
                 });
@@ -1019,8 +1027,8 @@ impl Log {
                 database: Database::Allowed,
             });
         }
-        let digests: HashSet<(Guid, &[u8])> = revoked(old);
-        let mut loaded_digests: HashMap<&[u8], usize> = HashMap::new();
+        let digests: BTreeSet<([u8; 16], &[u8])> = revoked(old);
+        let mut loaded_digests: BTreeMap<&[u8], usize> = BTreeMap::new();
         for component in loaded {
             loaded_digests
                 .entry(&component.authenticode[..])
@@ -1029,7 +1037,7 @@ impl Log {
         for (kind, entry) in &gained {
             let digest = &entry[OWNER.min(entry.len())..];
             if *kind == SHA256
-                && !digests.contains(&(SHA256, digest))
+                && !digests.contains(&(SHA256.bytes(), digest))
                 && let Some(event) = loaded_digests.get(digest)
             {
                 return Err(Error::AuthorityAdded { event: *event });

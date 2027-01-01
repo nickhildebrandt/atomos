@@ -33,7 +33,7 @@
 //! machines have (ci/tools.tsv). HTTPS addresses are not asked of it: they
 //! go to their hosts, through the machine's own proxy where it names one.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -104,7 +104,7 @@ struct Served {
     fetcher: &'static str,
     /// A lock an address, so that two asking for one file at once fetch it
     /// once.
-    fetching: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+    fetching: Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>>,
     /// What it answered.
     counted: Arc<Counted>,
 }
@@ -139,7 +139,7 @@ impl Archive {
             store: store.to_owned(),
             origin: Box::new(origin),
             fetcher: "curl",
-            fetching: Mutex::new(HashMap::new()),
+            fetching: Mutex::new(BTreeMap::new()),
             counted: Arc::clone(&counted),
         });
         let stop = Arc::clone(&stopping);
@@ -482,7 +482,7 @@ mod tests {
     //! request: what it answers, keeps and hands on, held to RFC 9112's
     //! absolute form and RFC 9110's ranges.
 
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::net::{TcpListener, TcpStream};
     use std::path::PathBuf;
@@ -501,10 +501,10 @@ mod tests {
         clippy::disallowed_methods,
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
-    fn archive() -> (String, Arc<Mutex<HashMap<String, usize>>>) {
+    fn archive() -> (String, Arc<Mutex<BTreeMap<String, usize>>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
         let address = listener.local_addr().expect("its address").to_string();
-        let asked: Arc<Mutex<HashMap<String, usize>>> = Arc::default();
+        let asked: Arc<Mutex<BTreeMap<String, usize>>> = Arc::default();
         let counting = Arc::clone(&asked);
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
@@ -541,7 +541,7 @@ mod tests {
     /// An answer: its status line, its headers in lower case, its body.
     struct Answered {
         status: String,
-        headers: HashMap<String, String>,
+        headers: BTreeMap<String, String>,
         body: Vec<u8>,
     }
 
@@ -554,7 +554,7 @@ mod tests {
             .expect("asked");
         let mut status = String::new();
         stream.read_line(&mut status).expect("a status line");
-        let mut headers = HashMap::new();
+        let mut headers = BTreeMap::new();
         loop {
             let mut line = String::new();
             stream.read_line(&mut line).expect("a header");

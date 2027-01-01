@@ -15,7 +15,7 @@
 //! section 5.1) as atomos-http's [`Fields`] look them up. The reflector
 //! forwards the header as it came, [`Message::header`], never a body.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
@@ -548,10 +548,10 @@ pub struct Reflector {
     port: u16,
     /// The unique names each pair passed an announcement of, by the pair's
     /// place in the table: until when, and from which sender.
-    announced: Vec<HashMap<String, (Instant, Ipv4Addr)>>,
+    announced: Vec<BTreeMap<String, (Instant, Ipv4Addr)>>,
     searches: VecDeque<Search>,
     /// The devices heard on each network, by their UUID in lower case.
-    devices: HashMap<String, HashMap<String, Device>>,
+    devices: BTreeMap<String, BTreeMap<String, Device>>,
 }
 
 impl Reflector {
@@ -559,13 +559,13 @@ impl Reflector {
     /// machine -- remembering nothing.
     #[must_use]
     pub fn new(table: Table, port: u16) -> Self {
-        let announced = table.pairs.iter().map(|_| HashMap::new()).collect();
+        let announced = table.pairs.iter().map(|_| BTreeMap::new()).collect();
         Self {
             table,
             port,
             announced,
             searches: VecDeque::new(),
-            devices: HashMap::new(),
+            devices: BTreeMap::new(),
         }
     }
 
@@ -719,7 +719,7 @@ impl Reflector {
         // Read held an announcement to its USN.
         let unique = message.unique_name().unwrap_or_default().to_owned();
         let lasting = message.field("CACHE-CONTROL").map_or(REMEMBERED, max_age);
-        let mut held: usize = self.announced.iter().map(HashMap::len).sum();
+        let mut held: usize = self.announced.iter().map(BTreeMap::len).sum();
         for (index, pair) in self.table.pairs.iter().enumerate() {
             if pair.announcer != heard_on.name {
                 continue;
@@ -809,7 +809,7 @@ impl Reflector {
 /// one host, whichever of its ports it goes to. A datagram past it is not
 /// sent, and counted.
 fn bounded(mut outcome: Outcome, heard: usize) -> Outcome {
-    let mut places: HashMap<Result<&str, Ipv4Addr>, (usize, usize)> = HashMap::new();
+    let mut places: BTreeMap<Result<&str, Ipv4Addr>, (usize, usize)> = BTreeMap::new();
     let mut kept = Vec::with_capacity(outcome.sent.len());
     let mut amplified = 0;
     for sent in &outcome.sent {

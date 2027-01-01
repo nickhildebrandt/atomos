@@ -50,7 +50,7 @@
 //! [`Value::from_string`] and its kin, so that no file holds a line that
 //! would read back otherwise.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
@@ -502,7 +502,7 @@ impl KeyFile {
     /// Every group's name, once, in the order the file first names it.
     #[must_use]
     pub fn groups(&self) -> Vec<&str> {
-        let mut named = HashSet::new();
+        let mut named = BTreeSet::new();
         self.groups_named()
             .filter(|name| named.insert(*name))
             .collect()

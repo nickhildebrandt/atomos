@@ -22,7 +22,9 @@
 //! part always holds a screenful and one row more, as VTE's does, so that
 //! every function of the screen works on writable rows.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
+
+use atomos_lookup::Lookup;
 
 use crate::row::Row;
 
@@ -63,7 +65,7 @@ pub struct Ring {
     /// hyperlink, and an empty text a free index.
     hyperlinks: Vec<String>,
     /// The index of each hyperlink of the pool.
-    hyperlink_indices: HashMap<String, u32>,
+    hyperlink_indices: Lookup<String, u32>,
     /// The highest index in use; 0 when none is.
     hyperlink_highest_used: u32,
     /// The index new cells are written with, never collected.
@@ -95,7 +97,7 @@ impl Ring {
             rows: VecDeque::new(),
             visible_rows: 0,
             hyperlinks: vec![String::new()],
-            hyperlink_indices: HashMap::new(),
+            hyperlink_indices: Lookup::new(),
             hyperlink_highest_used: 0,
             hyperlink_current: 0,
             hyperlink_hover: 0,

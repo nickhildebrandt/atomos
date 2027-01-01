@@ -5,7 +5,7 @@
 
 use std::any::{Any, TypeId};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -191,7 +191,7 @@ fn lex(bytes: &[u8]) -> Result<TokenStream, Unreadable> {
 /// What one run of the rules over a tree has read on one thread
 /// ([`memoised`]): each file by its path, with the bytes it was read from
 /// and what reading them gave.
-type Read<T> = RefCell<Option<HashMap<String, Kept<T>>>>;
+type Read<T> = RefCell<Option<BTreeMap<String, Kept<T>>>>;
 
 /// A file a run has read: its bytes, compared whole with those a rule
 /// hands in, and what reading them gave.
@@ -333,7 +333,7 @@ pub(crate) struct Run {
     /// can stand at its address while the run lasts.
     whole: usize,
     /// The files its rules may lex, by path.
-    files: HashMap<String, Slot>,
+    files: BTreeMap<String, Slot>,
     /// Whether the first thread still runs the rules that parse: while it
     /// does, no other thread reads a file they may parse.
     parsing: Mutex<bool>,
@@ -341,9 +341,9 @@ pub(crate) struct Run {
     /// run those rules.
     read: std::sync::Condvar,
     /// What was derived from a file's tokens, by the kind and the path.
-    from_tokens: Mutex<HashMap<(TypeId, String), Making>>,
+    from_tokens: Mutex<BTreeMap<(TypeId, String), Making>>,
     /// What was derived from the tree read whole, by its kind.
-    derived: Mutex<HashMap<TypeId, Making>>,
+    derived: Mutex<BTreeMap<TypeId, Making>>,
     /// Woken when a derivation is made, or its maker let it go unmade.
     made: std::sync::Condvar,
 }
@@ -381,7 +381,7 @@ impl Run {
         whole: &Tree,
         lexed: impl IntoIterator<Item = (&'t str, &'t [u8], bool)>,
     ) -> Self {
-        let mut files = HashMap::new();
+        let mut files = BTreeMap::new();
         for (path, bytes, parsed) in lexed {
             files.entry(path.to_owned()).or_insert_with(|| Slot {
                 bytes: bytes.into(),
@@ -394,8 +394,8 @@ impl Run {
             files,
             parsing: Mutex::new(true),
             read: std::sync::Condvar::new(),
-            from_tokens: Mutex::new(HashMap::new()),
-            derived: Mutex::new(HashMap::new()),
+            from_tokens: Mutex::new(BTreeMap::new()),
+            derived: Mutex::new(BTreeMap::new()),
             made: std::sync::Condvar::new(),
         }
     }
@@ -485,8 +485,8 @@ pub(crate) fn memoised<T>(
             }
         }
     }
-    LEXED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
-    PARSED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
+    LEXED.with(|read| *read.borrow_mut() = Some(BTreeMap::new()));
+    PARSED.with(|read| *read.borrow_mut() = Some(BTreeMap::new()));
     RUN.with(|run| *run.borrow_mut() = Some(Arc::clone(reading)));
     PARSES.with(|first| first.set(parses));
     let _forget = Forget(ending);
@@ -537,25 +537,25 @@ pub(crate) fn derived<T: Send + Sync + 'static>(
 /// the derivation go unmade, and the next to ask makes it. One kind a
 /// key: a value kept under it of another kind is made anew.
 fn made_once<K, V>(
-    kept: &Mutex<HashMap<K, Making>>,
+    kept: &Mutex<BTreeMap<K, Making>>,
     woken: &std::sync::Condvar,
     key: K,
     make: impl FnOnce() -> V,
 ) -> V
 where
-    K: Eq + std::hash::Hash + Clone,
+    K: Ord + Clone,
     V: Clone + Send + Sync + 'static,
 {
     /// A derivation being made, let go unmade where its maker unwinds.
-    struct Unmade<'k, K: Eq + std::hash::Hash> {
+    struct Unmade<'k, K: Ord> {
         /// The run's derivations.
-        kept: &'k Mutex<HashMap<K, Making>>,
+        kept: &'k Mutex<BTreeMap<K, Making>>,
         /// Woken as a derivation is made or let go.
         made: &'k std::sync::Condvar,
         /// The derivation's key, until it is made.
         key: Option<K>,
     }
-    impl<K: Eq + std::hash::Hash> Drop for Unmade<'_, K> {
+    impl<K: Ord> Drop for Unmade<'_, K> {
         fn drop(&mut self) {
             if let Some(key) = self.key.take() {
                 self.kept
@@ -1237,7 +1237,7 @@ mod tests {
     /// maker unwound is made by the next to ask.
     #[test]
     fn the_first_thread_never_waits_for_a_derivation_another_is_making() {
-        let kept = std::sync::Mutex::new(std::collections::HashMap::new());
+        let kept = std::sync::Mutex::new(std::collections::BTreeMap::new());
         let made = std::sync::Condvar::new();
         kept.lock().expect("held").insert(1, Making::Being);
         PARSES.with(|parses| parses.set(true));

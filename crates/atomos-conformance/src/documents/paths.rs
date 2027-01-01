@@ -54,7 +54,7 @@
 //! until a roadmap row, names what was or what is to be: its row is not
 //! read.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 use super::links::existing;
 use super::read;
@@ -397,7 +397,7 @@ fn not_in_force(line: &str) -> bool {
 /// What the rule knows of the tree it holds a page to.
 struct Known<'a> {
     /// Every path of it: its files, its links and their directories.
-    existing: HashSet<&'a str>,
+    existing: BTreeSet<&'a str>,
     /// The first parts of the paths of its root's directories.
     roots: BTreeSet<&'a str>,
     /// What a build writes.

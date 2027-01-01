@@ -23,7 +23,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_display_scale::Scale;
 use atomos_monitor::arrangement::{Rectangle, arrange};
@@ -116,7 +116,7 @@ struct Desk {
     /// How many sets were applied.
     applications: usize,
     /// Each set as it was last left.
-    left: HashMap<Set, Left>,
+    left: BTreeMap<Set, Left>,
     /// The change by hand on trial: what was shown before it.
     trial: Option<Trial<Shown>>,
     /// What was shown on trial, and the person's and the machine's files
@@ -577,7 +577,7 @@ fn played(steps: &[Step]) {
         next_window: 0,
         changes: 0,
         applications: 0,
-        left: HashMap::new(),
+        left: BTreeMap::new(),
         trial: None,
         trying: None,
     };

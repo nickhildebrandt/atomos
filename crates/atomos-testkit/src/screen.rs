@@ -257,10 +257,11 @@ impl Picture {
     }
 
     /// The colour most of it is, and how much of it that is: for a message
-    /// that says what was on the screen instead.
+    /// that says what was on the screen instead. Of colours as common, the
+    /// greatest by its bytes.
     #[must_use]
     pub fn commonest(&self) -> ([u8; 3], f64) {
-        let mut seen = std::collections::HashMap::<[u8; 3], usize>::new();
+        let mut seen = std::collections::BTreeMap::<[u8; 3], usize>::new();
         for &pixel in &self.pixels {
             *seen.entry(pixel).or_default() += 1;
         }

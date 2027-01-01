@@ -5,7 +5,7 @@
 //! is asked of it beside a guess -- a type's own name, whether it is
 //! another, its parents and its icons' names.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 /// The type of a stream nothing more is known of, and the ancestor of
@@ -86,9 +86,9 @@ impl Eq for Arranged {}
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Lookup {
     /// The literal names, each by its text.
-    pub(crate) literal: HashMap<String, Vec<usize>>,
+    pub(crate) literal: BTreeMap<String, Vec<usize>>,
     /// The suffixes, each by its text after the `*`.
-    pub(crate) suffix: HashMap<String, Vec<usize>>,
+    pub(crate) suffix: BTreeMap<String, Vec<usize>>,
     /// Every other pattern, in characters.
     pub(crate) full: Vec<(Vec<char>, usize)>,
 }

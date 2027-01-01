@@ -5,8 +5,9 @@
 //! a node made twice, put in two places, or named after its removal -- so
 //! that a test holds the change list to what it must do and to its form.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
+use atomos_lookup::Lookup;
 use atomos_view::{Change, NodeId, Value};
 
 /// A node of the tree.
@@ -30,10 +31,11 @@ pub(crate) struct Picture {
     pub(crate) children: Vec<Picture>,
 }
 
-/// The retained tree.
-#[derive(Debug, Default)]
+/// The retained tree: its nodes looked up by their names, which hold
+/// their runtime by its address and so have no order to be walked in.
+#[derive(Default)]
 pub(crate) struct Mirror {
-    nodes: HashMap<NodeId, Held>,
+    nodes: Lookup<NodeId, Held>,
     root: Option<NodeId>,
 }
 
@@ -150,6 +152,13 @@ impl Mirror {
         }
     }
 
+    /// The node `node`, to read.
+    fn node(&self, node: &NodeId) -> &Held {
+        self.nodes
+            .get(node)
+            .unwrap_or_else(|| panic!("{node} is in the tree"))
+    }
+
     /// The node `node`.
     fn held(&mut self, node: &NodeId) -> &mut Held {
         self.nodes
@@ -164,7 +173,7 @@ impl Mirror {
 
     /// What the tree shows from `node`.
     pub(crate) fn picture_of(&self, node: &NodeId) -> Picture {
-        let held = &self.nodes[node];
+        let held = self.node(node);
         Picture {
             kind: held.kind,
             properties: held
@@ -187,7 +196,7 @@ impl Mirror {
 
     /// The children of `node`, in order.
     pub(crate) fn children(&self, node: &NodeId) -> Vec<NodeId> {
-        self.nodes[node].children.clone()
+        self.node(node).children.clone()
     }
 
     /// How many nodes the tree holds, every one below the root.
@@ -200,7 +209,8 @@ impl Mirror {
 
     /// How many nodes are at `node` and below it.
     fn reached(&self, node: &NodeId) -> usize {
-        1 + self.nodes[node]
+        1 + self
+            .node(node)
             .children
             .iter()
             .map(|child| self.reached(child))

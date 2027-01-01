@@ -29,7 +29,7 @@ fn exercise(data: &[u8]) {
         Some(&event.subsystem_hash().to_be_bytes()[..])
     );
     let mut written = Vec::new();
-    let mut keys = std::collections::HashSet::new();
+    let mut keys = std::collections::BTreeSet::new();
     for &(key, value) in event.fields() {
         assert!(keys.insert(key), "{key:?} twice");
         assert!(!key.is_empty(), "an empty key");

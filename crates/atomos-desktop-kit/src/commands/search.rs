@@ -29,7 +29,7 @@
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -64,8 +64,10 @@ struct Opened {
     /// The row of each command, by its index.
     rows: Vec<adw::ActionRow>,
     /// Each row's command's index: what the list's filter and sort ask of
-    /// every row at every key, at once.
-    indices: HashMap<gtk::ListBoxRow, usize>,
+    /// every row at every key, at once. A row is ordered by its address
+    /// alone, which differs from run to run, so the table is looked up and
+    /// never walked.
+    indices: BTreeMap<gtk::ListBoxRow, usize>,
     /// Each command's place among those found, by its index; none where
     /// it is not found.
     places: RefCell<Vec<Option<usize>>>,
@@ -456,7 +458,7 @@ fn chosen_again(opened: &Opened) {
 /// chosen, or that none is shown, is announced.
 fn shown(opened: &Opened, typed: &str, told: bool) {
     let found = commands::found(typed, &opened.commands);
-    let by_index: HashMap<usize, (usize, &commands::Found)> = found
+    let by_index: BTreeMap<usize, (usize, &commands::Found)> = found
         .iter()
         .enumerate()
         .map(|(at, found)| (found.index, (at, found)))

@@ -83,7 +83,7 @@
 //! that protocol has no suspended state to tell them: they are shown as
 //! they were when lit again.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::mem;
 
 use atomos_graphics::Rect;
@@ -145,11 +145,11 @@ impl ShownAgain {
 #[derive(Debug, Default)]
 pub(super) struct Occlusion {
     exposure: Exposure,
-    exposed: HashSet<ObjectId>,
+    exposed: BTreeSet<ObjectId>,
     /// Whether every output is dark: blanked, or the session away.
     dark: bool,
     /// What was seen as the outputs went dark, seen again once lit.
-    lit: HashSet<ObjectId>,
+    lit: BTreeSet<ObjectId>,
     /// The callbacks answered at the next frame whether seen or not: those
     /// of windows told they are suspended, and those past
     /// [`super::HELD_CALLBACKS`].
@@ -375,7 +375,7 @@ impl Desktop {
         }
         let toplevel = &self.windows[index].toplevel;
         if suspended {
-            let tree: HashSet<ObjectId> = surface_tree(toplevel.wl_surface())
+            let tree: BTreeSet<ObjectId> = surface_tree(toplevel.wl_surface())
                 .iter()
                 .map(|(surface, _)| surface.id())
                 .collect();

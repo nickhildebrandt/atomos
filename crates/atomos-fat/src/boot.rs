@@ -284,7 +284,7 @@ impl Sector {
 }
 
 /// Where a directory's entries are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Directory {
     /// A FAT12 or FAT16 root: a region of its own between the tables and
     /// the clusters, of a fixed number of entries.
@@ -645,7 +645,7 @@ pub fn walk(
     mut next: impl FnMut(u32) -> Result<u32, std::io::Error>,
 ) -> Result<Walked, Broken> {
     let mut walked = Vec::new();
-    let mut seen = Passed::Few(std::collections::HashSet::new());
+    let mut seen = Passed::Few(std::collections::BTreeSet::new());
     let mut cluster = first;
     while (FIRST_CLUSTER..=kind.last_cluster()).contains(&cluster) {
         if walked.len() == most {
@@ -678,7 +678,7 @@ const FEW: usize = 4_096;
 /// cluster, however long a hostile chain runs, beside the list of them the
 /// walk answers with.
 enum Passed {
-    Few(std::collections::HashSet<u32>),
+    Few(std::collections::BTreeSet<u32>),
     Many(Vec<u64>),
 }
 
