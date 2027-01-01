@@ -403,6 +403,73 @@ fn a_connection_cut_short_is_asked_again_from_its_last_byte() {
     assert_eq!(held(cache.path()).len(), 1);
 }
 
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-BUILD-482, REQ-BUILD-479. Technique: property. Oracle: specification.
+    ///
+    /// A file's first answer closed after any byte -- none, a few, past a
+    /// read's chunk -- is gone on with from all that came; one reset there
+    /// from no later byte than it was reset at, or from the first: a reset
+    /// throws away what the host had not yet sent, and the host cannot say
+    /// how much that was, so for a reset the property bounds where the
+    /// transfer goes on and does not prove that it goes on. Either way the
+    /// file is had by that second request alone, and counted as resumed
+    /// where it went on from a byte: what a transfer writes is the file's
+    /// own beginning, never a stretch twice -- which a check of the file
+    /// alone would not see, since a resumed file that comes out other than
+    /// named is fetched anew from its first byte. The file is a count of
+    /// four bytes a position, so that no stretch of it stands twice. The
+    /// oracle is the file and the requests the host heard.
+    #[test]
+    fn a_file_cut_at_any_byte_is_gone_on_with_from_its_partial_file_alone(
+        length in prop_oneof![1_usize..64, 1_usize..700_000],
+        at in any::<proptest::sample::Index>(),
+        reset in any::<bool>(),
+    ) {
+        let cut = at.index(length);
+        let host = Hosted::start();
+        let cache = directory();
+        let content: Vec<u8> = (0_u32..).flat_map(u32::to_be_bytes).take(length).collect();
+        let one = hosted(
+            &host,
+            cache.path(),
+            "/pool/cut-anywhere.deb",
+            &content,
+            Fault {
+                cut_after: Some(cut),
+                reset,
+                times: 1,
+                ..Fault::default()
+            },
+        );
+        let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
+        prop_assert_eq!(had(&fetcher, &one), content);
+        let ranges: Vec<Option<String>> = host
+            .heard()
+            .into_iter()
+            .map(|request| request.range)
+            .collect();
+        let last = length - 1;
+        let gone_on = match &ranges[..] {
+            [None, None] => 0,
+            [None, Some(range)] => range
+                .strip_prefix("bytes=")
+                .and_then(|range| range.strip_suffix(&format!("-{last}")))
+                .and_then(|from| from.parse::<usize>().ok())
+                .unwrap_or(usize::MAX),
+            _ => usize::MAX,
+        };
+        if reset {
+            prop_assert!(gone_on <= cut, "{ranges:?}, cut after {cut}");
+        } else {
+            prop_assert_eq!(gone_on, cut, "{:?}", ranges);
+        }
+        prop_assert_eq!(fetcher.totals().resumed, usize::from(gone_on > 0));
+        prop_assert_eq!(held(cache.path()).len(), 1);
+    }
+}
+
 /// A host that ends every answer early -- as deb.debian.org did on a line
 /// shaped to 2 Mbit/s, 0.1 to 4.5 MB into a range (measurement 0452) -- is
 /// asked again from the last byte for as long as each answer brings its
@@ -525,6 +592,72 @@ fn a_byte_changed_on_the_way_keeps_nothing_and_says_where() {
     .fetcher();
     assert!(matches!(fetcher.have(&one), Err(Error::NotNamed { .. })));
     assert_eq!(held(cache.path()), Vec::new());
+}
+
+/// Verifies: REQ-BUILD-479. Technique: fault-injection. Oracle: specification.
+///
+/// gmplib.org's answer of GMP 6.3.0 over HTTP/1.1, replayed in its shape
+/// (fetchsplice; the evidence's `came.bin`): as long as the file named, the
+/// first TLS record's 16,158 bytes of it -- 16,384 less the 226 bytes of the
+/// answer's head -- right, then the 16,172 bytes after them twice, and the
+/// file's last 16,172 missing. Its bytes are refused by the file's digest,
+/// whole or gone on with from a cut: nothing is kept, no partial file is
+/// left, and a transfer gone on with is fetched once more from its first
+/// byte, never taken. The file is a count of four bytes a position in
+/// place of GMP's own, whose bytes are LGPL-3.0-or-later or GPL-2.0-or-later
+/// and stay out of this Apache-2.0 crate (decision 0103): the answer is made
+/// from it as `came.bin` is made from GMP's archive -- that construction,
+/// applied to the archive a3c2b802..., gives `came.bin`, cddfc271..., byte
+/// for byte (checked against the evidence, 2027-01-01).
+#[test]
+fn an_answer_of_the_file_s_length_with_a_stretch_twice_is_refused_and_nothing_kept() {
+    const LENGTH: usize = 2_094_196;
+    const FIRST_RECORD: usize = 16_158;
+    const TWICE: usize = 16_172;
+    let file: Vec<u8> = (0_u32..).flat_map(u32::to_be_bytes).take(LENGTH).collect();
+    let mut came = file[..FIRST_RECORD + TWICE].to_vec();
+    came.extend_from_slice(&file[FIRST_RECORD..LENGTH - TWICE]);
+    assert_eq!(came.len(), LENGTH, "the length the file is named with");
+    let host = Hosted::start();
+    for (path, cut, asked) in [
+        ("/download/gmp/whole.tar.xz", None, vec![None]),
+        (
+            "/download/gmp/resumed.tar.xz",
+            Some(100_000),
+            vec![None, Some(format!("bytes=100000-{}", LENGTH - 1)), None],
+        ),
+    ] {
+        let cache = directory();
+        let fault = Fault {
+            cut_after: cut,
+            times: 1,
+            ..Fault::default()
+        };
+        host.host(path, came.clone(), fault);
+        let one = wanted(&[host.url(path)], cache.path(), &file);
+        let error = Scheduler::new(quick(), unchecked())
+            .fetcher()
+            .have(&one)
+            .expect_err("refused");
+        let said = atomos_error::said(&error);
+        assert!(matches!(&error, Error::NotNamed { .. }), "{path}: {said}");
+        assert!(
+            said.ends_with(&format!(
+                "is not the file asked for: its SHA-256 is {}, not {}",
+                sha256(&came),
+                one.sha256
+            )),
+            "{path}: {said}"
+        );
+        assert_eq!(held(cache.path()), Vec::new(), "{path}: nothing kept");
+        let ranges: Vec<Option<String>> = host
+            .heard()
+            .into_iter()
+            .filter(|request| request.path == path)
+            .map(|request| request.range)
+            .collect();
+        assert_eq!(ranges, asked, "{path}");
+    }
 }
 
 #[test]
