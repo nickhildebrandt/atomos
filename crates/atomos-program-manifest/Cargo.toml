@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls and a system service's AppArmor profile -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine"
+description = "One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls and a system service's AppArmor profile -- with the table of apps, each app's index and short name, by which a person's app runs under a number of its own (decision 0396) -- a leaf but for that table, the one vocabulary of an address's prefix (decision 0364), the rule of the apps' numbers and the names of apps' units, nothing of it on the machine"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,6 +15,14 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The rule that numbers a person's apps (decision 0396): an app's index, its
+# short name and the names of its user and group, which the table of apps
+# and an app's identity hold -- a leaf on `thiserror`.
+atomos-accounts = { workspace = true }
+# An app's unit by its application ID, escaped as systemd escapes a part of
+# a unit's name (decision 0239): the table of apps names each row's
+# template by it -- a leaf, which links nothing.
+atomos-app-id = { workspace = true }
 # The local networks a program's reach is held to, each the one
 # vocabulary's prefix (decision 0364): a leaf, which links nothing.
 atomos-ip-address = { workspace = true }

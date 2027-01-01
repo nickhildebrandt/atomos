@@ -1,0 +1,55 @@
+# Written by atomos: the app-de.ts13.atomos.Calculator service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=A test app under its own number
+BindsTo=user-runtime-dir@%i.service
+After=user-runtime-dir@%i.service
+AssertPathIsMountPoint=/var/lib/atomos-apps/%i
+
+[Service]
+Type=simple
+Slice=user-%i-app.slice
+ExecStart=/usr/bin/atomos-calculator
+Restart=on-failure
+User=calculator-%i
+Group=calculator-%i
+SupplementaryGroups=apps-%i render
+Environment=XDG_RUNTIME_DIR=/run/atomos-apps/%i/calculator
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+StateDirectory=atomos-apps/%i/calculator
+StateDirectoryMode=0700
+RuntimeDirectory=atomos-apps/%i/calculator
+RuntimeDirectoryMode=0700
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/dri/renderD128 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+# ProtectHome=tmpfs: an app under its own number (decision 0396) sees every home, /root and /run/user as an empty file system, read-only; what the person hands it comes to it by the document store, never by a path of the person's.
+ProtectHome=tmpfs
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.8

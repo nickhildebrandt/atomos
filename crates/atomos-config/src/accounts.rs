@@ -856,6 +856,38 @@ mod tests {
         assert!(!PEOPLE.contains(&65_534));
     }
 
+    /// Verifies: R18.1. Technique: boundary. Oracle: specification
+    /// (decision 0396 point 1: no other atomos consumer gives ids in the
+    /// rule's range).
+    ///
+    /// The numbers a person's apps run under (decision 0396) are given to
+    /// every person this crate gives an id, and to nobody else, and meet no
+    /// range of an id given here: the people's, the services', the users of
+    /// the moment's, and `nobody`'s.
+    #[test]
+    fn the_apps_numbers_are_the_people_s_and_meet_no_range_of_ours() {
+        use atomos_accounts::app::{IDS, PERSONS};
+        assert_eq!(
+            (*PERSONS.start(), *PERSONS.end() + 1),
+            (PEOPLE.start, PEOPLE.end)
+        );
+        for (first, last, range) in [
+            (PEOPLE.start, PEOPLE.end - 1, "the people's"),
+            (SERVICES.start, SERVICES.end - 1, "the services'"),
+            (
+                *super::OF_THE_MOMENT.start(),
+                *super::OF_THE_MOMENT.end(),
+                "the users of the moment's",
+            ),
+            (65_534, 65_534, "nobody's"),
+        ] {
+            assert!(
+                *IDS.end() < first || last < *IDS.start(),
+                "the apps' numbers meet {range} range"
+            );
+        }
+    }
+
     #[test]
     fn a_name_leads_to_the_same_id_on_every_machine_and_in_every_release() {
         // Pinned: the digest is part of what a pool's owners mean, and a

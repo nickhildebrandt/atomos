@@ -16,6 +16,13 @@ use crate::{
 /// kernel holds to the loopback's interface ([`Network::Loopback`]).
 const LOOPBACK: &str = "127.0.0.0/8";
 
+/// Why an app under its own number has the baseline's `ProtectHome=yes`
+/// as `tmpfs`, said in its unit (decision 0396).
+const APP_HOMES: &str = "ProtectHome=tmpfs: an app under its own number (decision 0396) sees \
+                         every home, /root and /run/user as an empty file system, read-only; \
+                         what the person hands it comes to it by the document store, never by \
+                         a path of the person's.";
+
 /// A program's walls, as its unit says them: compiled from its manifest
 /// alone ([`ProgramManifest::walls`]), the one way to them.
 #[derive(Debug, Clone, Copy)]
@@ -328,6 +335,12 @@ impl Walls<'_> {
                 )));
                 continue;
             }
+            if *directive == "ProtectHome" && matches!(self.program.user, User::App(_)) {
+                // Narrowed by what it is, and said why ([`APP_HOMES`]).
+                lines.push(Line::Comment(APP_HOMES.to_owned()));
+                lines.push(Line::directive("ProtectHome", "tmpfs"));
+                continue;
+            }
             let value = self
                 .program
                 .exception
@@ -550,7 +563,7 @@ impl Walls<'_> {
         match &self.program.user {
             User::Root(case) => case.shares_processes().is_some(),
             User::Fixed(_) => matches!(self.program.pids, Pids::Callers(_)),
-            User::Dynamic => false,
+            User::Dynamic | User::App(_) | User::Person(_) => false,
         }
     }
 
