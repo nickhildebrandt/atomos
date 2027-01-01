@@ -21,7 +21,9 @@
 # are development outputs, which util-linux's configure links), the
 # debugging malloc, NIS's libnsl and the compat, db and hesiod name
 # services, and ldd, a shell script.
-# Its libraries in /usr/lib, one directory, not x86-64's /lib64.
+# Its libraries in /usr/lib, one directory, not x86-64's /lib64. Of its
+# locales, C.UTF-8 alone, which its install lays not: the toolchain's pass
+# into the destination compiles it by this build's localedef (M24.94).
 #
 # Its record is read: its one configure records in config.log the output
 # variable or the definition each switch sets (`output`, `define` below).
@@ -166,6 +168,10 @@ outputs:
     - file: /usr/lib/libthread_db.so.1
       mode: "0644"
     - directory: /usr/lib/gconv
+    # C.UTF-8, laid by the toolchain's pass into the destination
+    # (data/toolchain.yaml): the C library's locale directory, by the name
+    # localedef gives it.
+    - directory: /usr/lib/locale/C.utf8
     - file: /usr/sbin/ldconfig
       mode: "0755"
   development:
