@@ -14,14 +14,15 @@
 //! call of a request's or a session's own methods at its path finds no
 //! object.
 //!
-//! **What it answers.** `org.freedesktop.portal.Settings` ([`settings`]) and
-//! `org.freedesktop.portal.Trash` ([`trash`]), each with its `version`
-//! property; `org.freedesktop.DBus.Properties` and
+//! **What it answers.** `org.freedesktop.portal.Settings`
+//! ([`crate::settings`]) and `org.freedesktop.portal.Trash`
+//! ([`crate::trash`]), each with its `version` property;
+//! `org.freedesktop.DBus.Properties` and
 //! `org.freedesktop.DBus.Introspectable`, whose description names exactly
 //! those -- GTK uses a portal whose `version` answers, and must not be told
 //! of one the portal does not serve. Everything else is refused with the
-//! error the D-Bus specification names for it ([`crate::call`]). Where
-//! the schemas cannot be read, the Settings portal is not served at all: a
+//! error the D-Bus specification names for it ([`crate::call`]). Where the
+//! schemas cannot be read, the Settings portal is not served at all: a
 //! toolkit takes a key the portal's answer leaves out as its own default,
 //! not the person's, so it is better told of no Settings portal and reads
 //! the person's settings itself.
@@ -60,19 +61,19 @@ use atomos_journal::message::portal::{
     PORTAL_SETTINGS_DATABASE_UNREAD, PORTAL_SETTINGS_DEFAULTS, PORTAL_SETTINGS_NOT_SERVED,
     PORTAL_TRASH_CALLER_UNKNOWN,
 };
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
 use atomos_portal_interface::Direction;
+use atomos_portal_interface::desktop::PATH;
+use atomos_portal_interface::trash::Trashed;
+use atomos_portal_interface::{settings, trash};
 use atomos_trash::Trash;
 
-use crate::call::{self, Call, Method, PATH};
+use crate::call::{self, Call, Method};
+use crate::caller;
 use crate::dconf::{self, Databases};
 use crate::schemas::{self, Schema};
-use crate::settings::{self, Snapshot};
-use crate::{caller, trash};
-
-/// The portal's name on the bus.
-pub const NAME: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Desktop");
+use crate::settings::{SCHEMAS, Snapshot};
+use crate::trash::trashed;
 
 /// What introspection answers: the interfaces served.
 pub const INTROSPECTION: &str = concat!(
@@ -170,9 +171,7 @@ impl Portal {
                     said(&error)
                 )
             })
-            .and_then(|bytes| {
-                schemas::read(&bytes, &settings::SCHEMAS).map_err(|error| said(&error))
-            });
+            .and_then(|bytes| schemas::read(&bytes, &SCHEMAS).map_err(|error| said(&error)));
         let schemas = match read {
             Ok(schemas) => Some(schemas),
             Err(why) => {
@@ -238,7 +237,7 @@ impl Portal {
         let newer = taken(&self.places, schemas, &mut self.unread, journal);
         for (namespace, key, value) in snapshot.changes(&newer) {
             let body = vec![namespace.into(), key.into(), variant(value)];
-            let signal = Message::signal(PATH, settings::INTERFACE, "SettingChanged")
+            let signal = Message::signal(PATH, settings::INTERFACE, settings::CHANGED)
                 .and_then(|signal| signal.with_body(body))?;
             connection.send(&signal, PATIENCE)?;
         }
@@ -388,7 +387,7 @@ impl Portal {
         // The person's trash, the other file systems' read from the mount
         // table.
         let person = Trash::new(&self.places.data, self.places.uid, &self.places.mount_table);
-        let result = match trash::trashed(file, &app, &person) {
+        let result = match trashed(file, &app, &person) {
             // The app and the act, never the file's name: no document's
             // name enters the journal (D-20261230-0006-2).
             Ok(_) => {
@@ -397,7 +396,7 @@ impl Portal {
                     &PORTAL_FILE_TRASHED,
                     format_args!("{app} trashed a file"),
                 );
-                1_u32
+                Trashed::Moved
             }
             // The cause by its kind, never the path the error names: no
             // document's name enters the journal (D-20261230-0006-2).
@@ -410,10 +409,10 @@ impl Portal {
                         error.cause()
                     ),
                 );
-                0
+                Trashed::Kept
             }
         };
-        Answer::Return(vec![result.into()])
+        Answer::Return(vec![result.code().into()])
     }
 }
 

@@ -65,9 +65,11 @@ atomos-output = { workspace = true }
 atomos-palette = { workspace = true }
 # Who asks: the unit a caller's pidfd runs in (decisions 0216, 0227).
 atomos-peer = { workspace = true }
-# The window's controls every app is told, and the way the session's
-# language is written, by the one definition the apps' tests hold
-# (D-20261223-0742, §5d rule 4).
+# The portal's protocol, written once for the portal and its one client --
+# its name and object, a handle's path and token, a request's Response and a
+# session's Closed and signals, the Settings' and the Trash's answers --,
+# and the window's controls every app is told, by the one definition the
+# apps' tests hold (D-20261223-0742, §5d rule 4).
 atomos-portal-interface = { workspace = true }
 # The kernel: a descriptor's flags and status, and the directory of a
 # file handed over opened through no link (decision 0125).
@@ -85,6 +87,11 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The loop the one portal client is driven on, which the tests of the
+# portal and its client turn (decision 0393), on a clock a test moves past a
+# request's deadline (§5d rule 28).
+atomos-event-loop = { workspace = true }
+atomos-monotonic = { workspace = true }
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers of GVariant, GVDB and a dconf profile, and the names a file is

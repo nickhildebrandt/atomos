@@ -1,25 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the portal front end (`atomos-portal`, decision 0227) tells every
-//! app of a window, and what the apps' tests hold it to: the window's
-//! controls, the desktop's alone (D-20261223-0742, "the close button always
-//! top right"; roadmap M22.317), and the way the session's language is
-//! written, which decides the side GTK lays a header bar's start at.
+//! What the portal front end (`atomos-portal`, decision 0227) and every
+//! program that calls it share: the desktop portal's protocol, its one
+//! client, and what the front end tells every app of a window.
 //!
-//! A pure leaf (§5d rule 4): the portal says the controls through its
-//! Settings portal, `button-layout` and the `button-placement` derived from
-//! it, and a test of the desktop's harness draws a header bar by the same
-//! controls, so that both hold the one definition and neither links the
-//! other.
+//! **The protocol** (the XDG Desktop Portal specification), each side of
+//! it written once for both (the coordinator's ruling C3 of 2026-12-26,
+//! D-20261226-2153; §5d rule 4: what another needs of a program moves into
+//! its interface crate): the portal's name, its object and its errors
+//! ([`desktop`]); the path of a caller's request or session, made from its
+//! unique name and the token it names, and read back ([`handle`]); a
+//! request's `Response` and its codes, which code a refusal answers
+//! ([`request`]); a session's `Closed`, the signals of its interface for
+//! its holder alone, and its lifetime ([`session`]); the results and
+//! details a portal answers in ([`results`]); and the typed answers of the
+//! interfaces the front end serves, the Settings ([`settings`]) and the
+//! Trash ([`trash`]).
+//!
+//! **The one client** ([`client`]), on atomos-dbus's connection driven by
+//! atomos's event loop (decisions 0150 and 0393): a request followed
+//! before its call is sent, so that no answer is lost, taken back by its
+//! `Close` as its handle is dropped, and bounded by a deadline; a session
+//! with its `Closed` and its interface's signals; each heard from the
+//! portal alone, and ended when the portal leaves the bus. Every library
+//! program calls the portal through it, and none writes a client of its
+//! own.
+//!
+//! **The window's controls**, the desktop's alone (D-20261223-0742, "the
+//! close button always top right"; roadmap M22.317), and the way the
+//! session's language is written, which decides the side GTK lays a header
+//! bar's start at: the portal says the controls through its Settings
+//! portal, `button-layout` and the `button-placement` derived from it, and
+//! a test of the desktop's harness draws a header bar by the same controls,
+//! so that both hold the one definition and neither links the other.
+//!
+//! A caller's request lives at the path its unique name and its token
+//! make, which the caller knows before it asks:
 //!
 //! ```
+//! use atomos_portal_interface::handle::{self, HandleToken, Kind};
 //! use atomos_portal_interface::{Direction, controls};
+//!
+//! let token = HandleToken::read("gtk1")?;
+//! let path = handle::path(Kind::Request, ":1.42", &token)?;
+//! assert_eq!(&*path, "/org/freedesktop/portal/desktop/request/1_42/gtk1");
+//! assert_eq!(handle::read(Kind::Request, &path)?, (":1.42".to_owned(), token));
 //!
 //! assert_eq!(controls(Direction::of_locale("de_DE.UTF-8")).layout(), ":close");
 //! assert_eq!(controls(Direction::of_locale("ar_EG.UTF-8")).layout(), "close:");
+//! # Ok::<(), atomos_portal_interface::handle::Error>(())
 //! ```
 
 #![forbid(unsafe_code)]
+
+pub mod client;
+pub mod desktop;
+pub mod handle;
+pub mod request;
+pub mod results;
+pub mod session;
+pub mod settings;
+pub mod trash;
 
 /// The buttons of a window's title bar: those at its start, and those at
 /// its end.

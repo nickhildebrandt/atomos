@@ -11,10 +11,10 @@ use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
 use atomos_journal::Recording;
 use atomos_namespace::ReverseDomainName;
-use atomos_portal::call::PATH;
 use atomos_portal::dconf;
-use atomos_portal::service::{NAME, Places, Portal};
+use atomos_portal::service::{Places, Portal};
 use atomos_portal_interface::Direction;
+use atomos_portal_interface::desktop::{NAME, PATH};
 
 use super::bus::{Bus, PATIENCE};
 
