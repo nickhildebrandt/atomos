@@ -1757,6 +1757,10 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
 /// What `source` hears within `within`, read once it is readable: the
 /// error where reading fails, and `TIMEDOUT` where nothing came -- the one
 /// wait of a probe for one message from a descriptor it reads.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn heard_within(
     source: impl std::os::fd::AsFd,
     within: Duration,
@@ -1772,6 +1776,48 @@ pub(crate) fn heard_within(
     let length = atomos_syscall::io::read(&source, &mut buffer)?;
     buffer.truncate(length);
     Ok(buffer)
+}
+
+/// Each packet `socket` is handed, given to `each` until it says it was the
+/// last wanted -- or until `until`, once nothing more has come, or until the
+/// socket is shut for reading and what was queued is read: whether one was.
+/// Every wait is `poll`'s, with what is left until `until`. A packet is
+/// never empty: a read of nothing is the socket's end (shutdown(2)), which
+/// `poll` says ready at every ask after, so the wait ends there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
+pub(super) fn handed_until(
+    socket: impl std::os::fd::AsFd,
+    until: std::time::Instant,
+    mut each: impl FnMut(&[u8]) -> bool,
+) -> Result<bool, std::io::Error> {
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    use atomos_syscall::net::RecvFlags;
+    use atomos_syscall::time::Timespec;
+
+    let mut packet = vec![0_u8; usize::from(u16::MAX)];
+    loop {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        let timeout = Timespec::from(left);
+        let mut ready = [PollFd::new(&socket, PollFlags::IN)];
+        let woke = poll(&mut ready, Some(&timeout))?;
+        if woke > 0 {
+            let (_, length) =
+                atomos_syscall::net::recv(&socket, &mut packet[..], RecvFlags::empty())?;
+            if length == 0 {
+                return Ok(false);
+            }
+            if each(&packet[..length]) {
+                return Ok(true);
+            }
+        }
+        // Nothing more came, and no time is left: what had come is read.
+        if woke == 0 && left.is_zero() {
+            return Ok(false);
+        }
+    }
 }
 
 #[cfg(test)]

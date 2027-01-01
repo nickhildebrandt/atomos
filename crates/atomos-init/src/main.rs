@@ -508,6 +508,10 @@ impl<'a> Made<'a> {
 
     /// Until the node is there, each making in its directory read, or
     /// `patience` has passed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the coverage build's wait of its own for a device node over poll(2), standing when the row came, granted until 03-watchkinds' path not there yet takes it onto atomos-event-loop's FileWatch, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn waited(self, patience: std::time::Duration) -> Result<(), Unshared> {
         use atomos_syscall::event::{PollFd, PollFlags};
         use atomos_syscall::fs::inotify;

@@ -1268,6 +1268,10 @@ impl Probe {
 }
 
 /// The next message on `channel`, within `within`: `None` where it closed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn received(channel: &OwnedFd, within: Duration) -> Option<Vec<u8>> {
     use atomos_syscall::event::{PollFd, PollFlags, poll};
     use atomos_syscall::time::Timespec;

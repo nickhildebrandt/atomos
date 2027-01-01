@@ -382,6 +382,10 @@ impl Helper {
     /// # Errors
     ///
     /// [`Error::Wait`], with what the kernel answered.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     pub fn wait_within(&mut self, within: Duration) -> Result<Option<ChildStatus>, Error> {
         if let Some(ended) = self.ended {
             return Ok(Some(ended));
@@ -590,11 +594,10 @@ mod tests {
         // One that ended by itself is waited for, its own status kept.
         let mut done = Helper::start(&program("/bin/true", &[])).expect("started");
         let pidfd = done.pidfd();
-        let mut ready = [atomos_syscall::event::PollFd::new(
-            &pidfd,
-            atomos_syscall::event::PollFlags::IN,
-        )];
-        atomos_syscall::event::poll(&mut ready, None).expect("it ended");
+        assert!(
+            atomos_testkit::peers::readable(&pidfd, Timeout::Answer),
+            "it ended"
+        );
         // A wait that reaches past the clock's end is a wait without one.
         assert_eq!(
             done.wait_within(Duration::MAX).expect("waited"),

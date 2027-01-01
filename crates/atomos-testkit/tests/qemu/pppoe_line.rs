@@ -602,6 +602,10 @@ impl Hosted {
     /// their next deadline, never on a time of the guest's own -- until
     /// `done` holds of what the line did, or until `deadline`: whether
     /// `done` held.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn steered_until(
         &mut self,
         deadline: Instant,

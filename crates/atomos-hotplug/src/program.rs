@@ -535,6 +535,10 @@ fn connected(address: &str, seat: &str, journal: &mut dyn Journal) -> Option<Log
 /// (`spacing`): what comes meanwhile is one round at its end, and logind is
 /// heard throughout; a wait for logind that the spacing's end cut short
 /// begins again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn wait(
     announcements: &impl Announcements,
     logind: Option<&Logind>,

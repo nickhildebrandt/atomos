@@ -601,6 +601,10 @@ fn request() -> Request {
 
 /// The next report a helper sends on `channel`: waited for as long as an
 /// answer is.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn report(channel: &Channel) -> Report {
     let mut ready = [PollFd::new(channel, PollFlags::IN)];
     let polled = poll(&mut ready, Some(&Timespec::from(PATIENCE)));

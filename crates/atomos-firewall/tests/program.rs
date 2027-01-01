@@ -180,6 +180,10 @@ impl Places {
     /// What the program told systemd since the last look, each datagram's
     /// text with the descriptors beside it, waiting until `state` was told
     /// or the start's time is out.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn told_until(&self, state: &str) -> Vec<(String, Vec<OwnedFd>)> {
         let deadline = Instant::now() + Timeout::Start.duration();
         let mut told = Vec::new();
@@ -315,6 +319,10 @@ const GET_INFO: &[u8] = b"{\"method\":\"org.varlink.service.GetInfo\"}\0";
 /// queues, and it stops reading -- and what came back read until `answers`
 /// answers came or the owner ended the connection; each wait bounded by
 /// the answer's time.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn exchanged(places: &Places, calls: &[u8], answers: usize) -> Vec<u8> {
     let mut stream = UnixStream::connect(places.varlink()).expect("connected");
     stream.set_nonblocking(true).expect("not waiting");

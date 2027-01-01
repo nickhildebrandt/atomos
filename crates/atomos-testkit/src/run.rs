@@ -138,9 +138,6 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::process::PidfdFlags;
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::accounting;
 use atomos_syscall_process::proc_pid;
 use atomos_syscall_process::process::{Pid, Signal};
@@ -1076,21 +1073,18 @@ pub(crate) fn ended_within(
 
 /// Whether `child` ended within `bound` of its own time from now: waited
 /// for on a descriptor of its process, readable once it ended, for as long
-/// as the bound may still be met.
+/// as the bound may still be met -- the kit's one wait for a process's end
+/// ([`crate::processes::Followed`]), asked with what the bound has left.
 fn waited_for(child: &Child, bound: Duration) -> Result<Result<(), Overrun>, std::io::Error> {
-    let pid = Pid::from_child(child.id()).ok_or_else(|| std::io::Error::other("no process"))?;
-    let process = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty())?;
+    let process = crate::processes::Followed::of(child.id())?;
     let mut bound = Bound::of(child.id(), bound);
     loop {
         let rest = match bound.rest() {
-            Ok(rest) => Timespec::from(rest),
+            Ok(rest) => rest,
             Err(overrun) => return Ok(Err(overrun)),
         };
-        // Readable once it ended; nothing yet where the rest has passed. No
-        // signal ends the wait early (`atomos_syscall::event`).
-        if atomos_syscall::event::poll(&mut [PollFd::new(&process, PollFlags::IN)], Some(&rest))?
-            > 0
-        {
+        // Ended; nothing yet where the rest has passed.
+        if process.ended_within(rest)? {
             return Ok(Ok(()));
         }
     }
@@ -1120,30 +1114,25 @@ fn killed(child: &Child) {
 /// group held to a quota").
 ///
 /// [`Run`] and [`ended`] wait by it; so does a test that waits for a
-/// process of its own by other means -- an answer on a socket, or the
-/// process's end on its pidfd, whichever comes first -- each poll given
-/// [`Bound::rest`] and the bound asked again when it passed:
+/// process of its own by other means -- its end by the kit's one wait for
+/// it, [`crate::processes::Followed`], or an answer on a socket -- each
+/// wait given [`Bound::rest`] and the bound asked again when it passed:
 ///
 /// ```
-/// use atomos_syscall::event::{PollFd, PollFlags, poll};
-/// use atomos_syscall::process::{PidfdFlags, pidfd_open};
-/// use atomos_syscall::time::Timespec;
-/// use atomos_syscall_process::process::Pid;
+/// use atomos_testkit::processes::Followed;
 /// use atomos_testkit::run::{Bound, command};
 /// use atomos_testkit::timeout::Timeout;
 ///
 /// let mut child = command("/bin/true").spawn().expect("started");
-/// let pid = Pid::from_child(child.id()).expect("its process");
-/// let process = pidfd_open(pid, PidfdFlags::empty()).expect("its pidfd");
+/// let process = Followed::of(child.id()).expect("its pidfd");
 /// let mut bound = Bound::new(child.id(), Timeout::Answer);
-/// // Its end -- in a test, an answer beside it -- each poll given the rest,
-/// // and the bound asked again where the rest passed with nothing come.
+/// // Its end, each wait given the rest, and the bound asked again where the
+/// // rest passed with nothing come.
 /// loop {
 ///     let rest = bound
 ///         .rest()
 ///         .unwrap_or_else(|overrun| panic!("it hangs: {overrun}"));
-///     let mut waited = [PollFd::new(&process, PollFlags::IN)];
-///     if poll(&mut waited, Some(&Timespec::from(rest))).expect("polled") > 0 {
+///     if process.ended_within(rest).expect("waited for") {
 ///         break;
 ///     }
 /// }

@@ -386,6 +386,10 @@ fn breakers_place() -> (TempDir, Handed) {
 
 /// The next message on `channel`, waited for within the strictest
 /// timeout: `None` where the channel ended first, or failed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn message_on(channel: &Channel, helper: &mut Helper) -> Option<Vec<u8>> {
     let mut buffer = vec![0; Reports::LONGEST];
     let mut ready = [PollFd::new(channel, PollFlags::IN)];

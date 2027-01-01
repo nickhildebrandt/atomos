@@ -136,6 +136,10 @@ impl Openings {
     ///
     /// Where the kernel refuses the wait or the read: what a test cannot go
     /// on from.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 03-watchkinds takes it onto atomos-event-loop's FileWatch, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     pub fn reached(&mut self, count: usize, within: Duration) -> bool {
         let deadline = Instant::now() + within;
         loop {

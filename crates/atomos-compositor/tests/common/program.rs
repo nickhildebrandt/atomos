@@ -145,6 +145,10 @@ pub(crate) fn next_line<R: Read + AsFd>(
 
 /// Whether a line, or the pipe's end, waits on `lines` by `deadline`: at
 /// once where a whole line is in the reader's buffer already.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn line_waits<R: Read + AsFd>(lines: &BufReader<R>, deadline: Instant) -> bool {
     if lines.buffer().contains(&b'\n') {
         return true;

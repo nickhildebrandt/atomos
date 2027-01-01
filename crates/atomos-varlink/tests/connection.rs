@@ -31,6 +31,10 @@ fn pair(taken: Descriptors, limit: usize) -> (Connection, UnixStream) {
 }
 
 /// Waits until `connection` has something to read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn readable(connection: &Connection) {
     let left = Timeout::Answer.duration();
     let timeout = Timespec {

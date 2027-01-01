@@ -379,6 +379,10 @@ impl Exchange<'_> {
     /// Whether the channel has something to read, or was closed, before
     /// the deadline: a wait a stop and a continue interrupt (`EINTR`) is
     /// made again, no failure.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn readable(&self) -> Result<bool, io::Error> {
         let left = self
             .deadline

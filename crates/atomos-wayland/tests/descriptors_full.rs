@@ -211,6 +211,10 @@ fn assert_hard_limit_admits(limit: usize) {
 }
 
 /// Whether `descriptor` is readable within `within`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn ready_within(descriptor: BorrowedFd<'_>, within: Timeout) -> bool {
     let mut asked = [PollFd::new(&descriptor, PollFlags::IN)];
     let wait = Timespec::from(within.duration());

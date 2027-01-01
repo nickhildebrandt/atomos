@@ -313,6 +313,10 @@ pub fn serve<T: Table>(
 /// ([`Directory`]): what it writes, renames and removes there, and its
 /// making until the first Kea makes it and hands it to Kea's account.
 impl Watch for Directory {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(&mut self, longest: Option<Duration>) -> Result<bool, std::io::Error> {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
         use atomos_syscall::time::Timespec;

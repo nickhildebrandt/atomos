@@ -124,7 +124,7 @@ use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use self::error::{At as _, OrUnavailable, unavailable};
-use self::handoff::{Beside, Handed, Ids, Shape, decoded, encoded, handed, handed_on};
+use self::handoff::{Beside, Handed, Ids, Shape, decoded, encoded, handed, handed_on, said_ready};
 use self::lines::{
     ENVIRONMENT, GRANT, PATHS, PROCESS, PROGRAM, PROGRAM_LEFT_RUNNING, REFUSED, ROOM_BOUND,
     ROOM_FILLED, ROOM_HELD, SANDBOX_ASKED, SANDBOX_COMMAND, SANDBOX_ENDED, SANDBOX_ENVIRONMENT,
@@ -1692,38 +1692,6 @@ fn map_the_ids(
         }
     }
     Ok(Mapping::Mapped)
-}
-
-/// Whether the sandbox said it has a namespace of its own -- a byte through
-/// `ready` -- before it ended.
-///
-/// Whichever comes first, the kernel says so: the pipe has something to
-/// read, or the descriptor of the process is readable once it has ended. So
-/// nothing here waits against a clock, which on a loaded machine would fail
-/// a sandbox that was merely slow to start. Through a named pipe rather than
-/// the sandbox's standard output, because that is what its programs say, and
-/// a channel that shares a pipe with a program that prints is a channel that
-/// deadlocks when the program prints enough.
-fn said_ready(ready: &std::fs::File, child: &std::process::Child) -> Result<bool, Error> {
-    use atomos_syscall::event::{PollFd, PollFlags};
-
-    let process = atomos_syscall_process::process::Pid::from_child(child.id())
-        .ok_or(atomos_syscall_process::Errno::SRCH)
-        .and_then(|pid| {
-            atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
-        })
-        .or_unavailable("the sandbox's process could not be watched")?;
-    let mut asked = [
-        PollFd::new(ready, PollFlags::IN),
-        PollFd::new(&process, PollFlags::IN),
-    ];
-    atomos_syscall::event::poll(&mut asked, None)
-        .or_unavailable("the sandbox could not be waited for")?;
-    // Readable, or written to and closed: what it wrote is what it said. A
-    // sandbox that ended before it said anything has nothing to read.
-    let mut said = [0u8; 1];
-    Ok(!asked[0].revents().is_empty()
-        && matches!(std::io::Read::read(&mut &*ready, &mut said), Ok(1)))
 }
 
 /// The inside of the sandbox: everything between `unshare` and the result.

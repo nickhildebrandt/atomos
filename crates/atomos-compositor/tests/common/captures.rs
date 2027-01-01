@@ -62,6 +62,10 @@ pub(crate) fn taken_picture<S: Screen>(world: &mut World<S>, asked: Asked, at_us
 /// back: the session's read backs' descriptor waited for, as the loop
 /// waits for it, each step taken on, at most as long as a thread's answer
 /// is waited for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn delivered<S: Screen>(
     world: &mut World<S>,
     pictures: &mpsc::Receiver<Taken>,

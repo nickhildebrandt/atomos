@@ -209,6 +209,10 @@ pub fn hand_out(retrieved: Retrieved, outcome: &mut Outcome) -> Vec<Value> {
 
 /// `secret` written whole into `descriptor` within [`PATIENCE`], and the
 /// descriptor closed: the app reads it from its end.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn hand(descriptor: OwnedFd, secret: &[u8]) -> Result<(), std::io::Error> {
     atomos_syscall::fs::fcntl_setfl(&descriptor, OFlags::NONBLOCK)?;
     let deadline = Instant::now() + PATIENCE;

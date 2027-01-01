@@ -378,6 +378,10 @@ fn answered(client: &mut Connection, serial: NonZeroU32) -> Option<Message> {
 /// something -- or `left` passed: the wait of a turn of the test's own,
 /// as the compositor's loop waits on its bus. Each socket's connection
 /// reads everything it holds at its turn, so that none waits unread.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn readable(sockets: &[BorrowedFd<'_>], left: Duration) {
     let mut polled: Vec<PollFd<'_>> = sockets
         .iter()
@@ -1739,6 +1743,10 @@ fn a_caller_that_left_its_unit_while_the_manager_was_asked_is_refused() {
 /// messages one read takes, so that the read that sends the question reads
 /// nothing after it, whenever the bus answers; the answer is then waited
 /// for on the socket.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn the_bus_s_answer_unread() -> (Place, i64) {
     let mut place = Place::in_unit(&ASKING);
     let at_us = place.world.now_us();

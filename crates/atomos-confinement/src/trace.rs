@@ -253,6 +253,10 @@ fn start(shared: &Shared, owned: Owned) -> Result<Helper, Error> {
 /// run, and those of the helper's noted with the thread that made them,
 /// until no thread is under the filter any more, or the deadline passed or
 /// the listener refused and the starting thread is gone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn listen(shared: &Shared) -> Calls {
     let mut calls = Vec::with_capacity(ROOM);
     // The starting thread cannot say when its listener is there: once its

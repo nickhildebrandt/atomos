@@ -1517,6 +1517,10 @@ impl Drop for Principal {
 
 /// Waits until `file` is readable, or its other end hung up, before
 /// `deadline`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn readable(file: &impl AsFd, deadline: Instant, what: &str) {
     loop {
         let left = deadline.saturating_duration_since(Instant::now());

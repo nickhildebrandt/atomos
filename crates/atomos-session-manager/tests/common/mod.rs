@@ -346,6 +346,10 @@ pub(crate) type Inhibitors = Arc<Mutex<Vec<OwnedFd>>>;
 
 /// Whether the inhibitor whose kept end is `held` is let go: every copy of
 /// the end handed out closed -- now, without waiting.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn let_go(held: &OwnedFd) -> bool {
     let mut watched = [PollFd::new(held, PollFlags::IN)];
     let none = Timespec {
@@ -364,6 +368,10 @@ pub(crate) fn let_go(held: &OwnedFd) -> bool {
 ///
 /// Where one is held still by then, saying `what` was waited for.
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn awaited_let_go(inhibitors: &Inhibitors, which: &[usize], what: &str) {
     // Copies of the kept ends, waited on without the lock, which logind's
     // thread takes to hand out the next.
