@@ -64,7 +64,11 @@ fn no_comment_gives_none_and_no_type_s_document_is_refused() {
     ));
     let unread = comment(b"<mime-type", &[]).expect_err("refused");
     assert!(matches!(unread, Undescribed::Unread(_)));
-    assert_eq!(unread.to_string(), "the type's document could not be read");
+    assert_eq!(
+        atomos_error::said(&unread),
+        "in the type's document: line 1, column 1: a start tag is not closed before the document \
+         ends"
+    );
 }
 
 /// Verifies: a type's document is below the database's directory at its

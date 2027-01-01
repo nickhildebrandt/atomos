@@ -5,11 +5,11 @@
 //!
 //! A scanner on the network is anybody on the network, so a document is
 //! a megabyte at most, its elements 32 deep at most and 10,000 at most, an
-//! element's text 4 KiB at most, its attributes 64 at most and its
-//! namespace declarations in scope 32 at most: a scanner's documents
-//! declare two or three, and write few attributes. What a reader does not
-//! know is kept and passed over: devices add elements of their own
-//! everywhere.
+//! element's text 4 KiB at most, its attributes 64 at most, its namespace
+//! declarations in scope 32 at most and the distinct namespaces it
+//! declares 32 at most: a scanner's documents declare two or three, and
+//! write few attributes. What a reader does not know is kept and passed
+//! over: devices add elements of their own everywhere.
 
 use atomos_xml::{Bounds, Spaces};
 
@@ -29,6 +29,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 64,
     declarations: 32,
     text: 4 * 1024,
+    namespaces: 32,
+    definitions: 0,
 };
 
 /// The namespace an element is in, of those a reader asks about.
@@ -95,7 +97,7 @@ mod tests {
         assert!(matches!(
             read(&oversized),
             Err(Malformed::Document(atomos_xml::Error {
-                why: atomos_xml::Invalid::Large { limit: 1_048_576 },
+                why: atomos_xml::Refused::Unread(atomos_xml::Unread::Bytes { limit: 1_048_576 }),
                 ..
             }))
         ));
@@ -103,7 +105,7 @@ mod tests {
         assert!(matches!(
             read(deep.as_bytes()),
             Err(Malformed::Document(atomos_xml::Error {
-                why: atomos_xml::Invalid::Deep { limit: 32 },
+                why: atomos_xml::Refused::Unread(atomos_xml::Unread::Depth { limit: 32 }),
                 ..
             }))
         ));
@@ -111,7 +113,7 @@ mod tests {
         assert!(matches!(
             read(long.as_bytes()),
             Err(Malformed::Document(atomos_xml::Error {
-                why: atomos_xml::Invalid::Long { limit: 4096 },
+                why: atomos_xml::Refused::Unread(atomos_xml::Unread::Text { limit: 4096 }),
                 ..
             }))
         ));

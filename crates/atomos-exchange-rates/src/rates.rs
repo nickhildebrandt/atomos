@@ -49,6 +49,8 @@ pub const BOUNDS: Bounds = Bounds {
     attributes: 8,
     declarations: 8,
     text: 1024,
+    namespaces: 8,
+    definitions: 0,
 };
 
 /// The namespace of the envelope, GESMES/TS's.
@@ -210,13 +212,14 @@ impl From<atomos_xml::Error> for Malformed {
     }
 }
 
-/// What the reader refused: no XML document it takes, or a document of
+/// What the reader refused: what the XML reader refuses, or a document of
 /// another form than the ECB's.
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {
-    /// It is no XML document atomos's reader takes, within [`BOUNDS`].
-    #[error("it is no XML document the reader takes")]
-    Document(#[source] atomos_xml::Invalid),
+    /// What atomos's XML reader refuses, within [`BOUNDS`]: no well-formed
+    /// XML, or well-formed XML it does not read.
+    #[error(transparent)]
+    Document(atomos_xml::Refused),
     /// Its root is no envelope of GESMES's.
     #[error("its root is no GESMES envelope")]
     Envelope,
@@ -572,15 +575,16 @@ mod tests {
         assert!(matches!(
             read(padded(LARGEST + 1).as_bytes()),
             Err(Malformed {
-                why: Refusal::Document(atomos_xml::Invalid::Large { limit: LARGEST }),
+                why: Refusal::Document(atomos_xml::Refused::Unread(atomos_xml::Unread::Bytes {
+                    limit: LARGEST
+                })),
                 ..
             })
         ));
-        let said = atomos_error::said(&read(b"<a").expect_err("refused"));
-        assert!(
-            said.starts_with("the reference rates' document, at line 1, column ")
-                && said.contains(": it is no XML document the reader takes: "),
-            "{said}"
+        assert_eq!(
+            atomos_error::said(&read(b"<a").expect_err("refused")),
+            "the reference rates' document, at line 1, column 1: a start tag is not closed \
+             before the document ends"
         );
     }
 

@@ -283,8 +283,10 @@ impl Join {
 /// Why a drawing was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// No XML the reader takes.
-    #[error("the drawing is no XML the reader takes")]
+    /// No well-formed XML, or none the reader takes within the limits:
+    /// said as the reader says it, the place and then the reason, the
+    /// project saying once which drawing it is.
+    #[error(transparent)]
     Xml(#[from] atomos_xml::Error),
     /// No `<svg>` root.
     #[error("the drawing's root is no SVG `<svg>`")]
@@ -402,6 +404,8 @@ pub(crate) fn within(input: &[u8], limits: &Limits, budget: &mut Budget) -> Resu
             declarations: DECLARATIONS,
             // A line of text is as long as the document lets it be.
             text: limits.document_bytes,
+            namespaces: DECLARATIONS,
+            definitions: 0,
         },
     )?;
     if !root.is(Space::Svg, "svg") {
@@ -1459,7 +1463,10 @@ mod tests {
             refusal(&drawing_of("text")),
             "the drawing's `<svg>` holds text, which only a line of text may"
         );
-        assert!(refusal("<svg").starts_with("the drawing is no XML the reader takes: "));
+        assert_eq!(
+            refusal("<svg"),
+            "line 1, column 1: a start tag is not closed before the document ends"
+        );
         let few = Limits {
             figures: 3,
             ..Limits::default()
@@ -1485,8 +1492,7 @@ mod tests {
         assert_eq!(
             refusal(&crowded),
             format!(
-                "the drawing is no XML the reader takes: the XML document, at line 1, column \
-                 {column}: the document holds more than the 65536 elements it may"
+                "line 1, column {column}: the document holds more than the 65536 elements it may"
             )
         );
     }
