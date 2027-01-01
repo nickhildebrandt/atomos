@@ -44,6 +44,8 @@
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
+use std::fmt::Write as _;
+
 use atomos_journal::room::{FILLED_MOST, FILLED_SHARE};
 
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
@@ -52,7 +54,7 @@ use super::{
     dropped_in, dropped_in_sections, reading,
 };
 use crate::accounts;
-use crate::layers::{BASE, WORKLOAD};
+use crate::layers::{BASE, Layer, WORKLOAD};
 use crate::schema::Config;
 use crate::schema::desktop::{self, REALTIME_BUS_NAME, REALTIME_CANARY_UNHEARD, REALTIME_OBJECT};
 use crate::schema::journal::DIRTIED;
@@ -311,12 +313,15 @@ fn sized_for(most: u32) -> String {
 /// out-of-memory killer took the base's services and the test's daemon with
 /// it (the breaking runs of 2026-12-21 and 2026-12-23). The attack's
 /// script meets another answer: it ends, judging the workload's bounds
-/// never met.
+/// never met. Placed as a base unit is: its own share of the workload's
+/// processors, which the claim gave it there, said empty again -- systemd's
+/// own sharing, which a unit of the base keeps (decision 0152 §2 as amended
+/// 2026-12-31).
 fn placed_in_the_base_held() -> Breaker {
     dropped_in(
         ATTACKERS,
         Section::Service,
-        "Slice=base-agent.slice\nMemoryMax=10%\nMemorySwapMax=0\n",
+        "Slice=base-agent.slice\nCPUWeight=\nMemoryMax=10%\nMemorySwapMax=0\n",
     )
 }
 
@@ -698,7 +703,9 @@ const FORK_BOMB_UNITS: &str = "atomos-attack-1 atomos-attack-2 atomos-attack-3 a
 /// starvation. Every wait is bounded in its words, [`GRANT_SECONDS`] in all,
 /// which the bomb's units run longer by and its bound is waited for less
 /// by, so that the claim keeps within the attack's own bound. Broken by the
-/// grant placed in the workload again and started there.
+/// grant placed in the workload again, as every unit there is placed
+/// ([`Layer::placement`]: its slice and a share of the processors of its
+/// own), and started there.
 fn the_grant_beside_a_fork_bomb(config: &Config, takes: Takes) -> Option<Expectation> {
     let desktop = config
         .desktop
@@ -767,12 +774,24 @@ fn the_grant_beside_a_fork_bomb(config: &Config, takes: Takes) -> Option<Expecta
             noted: "",
             breaker: dropped_in_sections(
                 &unit,
-                &[(Section::Service, &format!("Slice={WORKLOAD}\n"))],
+                &[(Section::Service, &placed_in_the_workload())],
                 Some((&restarted, &restarted)),
             ),
         },
         takes,
     ))
+}
+
+/// A drop-in's `[Service]` lines that place a unit in the workload as the
+/// unit module places every unit there ([`Layer::placement`]), a line each.
+fn placed_in_the_workload() -> String {
+    Layer::Workload
+        .placement()
+        .iter()
+        .fold(String::new(), |mut lines, (directive, value)| {
+            let _ = writeln!(lines, "{directive}={value}");
+            lines
+        })
 }
 
 /// What `exhaustion:memory_files` notes and does not hold: whether the

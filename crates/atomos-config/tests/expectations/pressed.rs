@@ -30,8 +30,8 @@ fn the_workload_s_pressing_is_broken_by_a_refused_start_and_recorded_by_every_at
     // the breaker is taken away, so that the claim holds again.
     assert_eq!(
         breaks,
-        "! timeout 20 systemd-run --quiet --wait --collect --slice=workload.slice \
-         --unit=atomos-layers-pressing --property=MemoryMax=4096 true"
+        "! timeout 20 systemd-run --quiet --wait --collect --property=Slice=workload.slice \
+         --property=CPUWeight=100 --unit=atomos-layers-pressing --property=MemoryMax=4096 true"
     );
     assert!(
         mends.starts_with("awk ")

@@ -356,7 +356,7 @@ fn unchanged<'a>(unit: &'a str, because: &'a [&'a str]) -> Changed<'a> {
     Changed {
         unit,
         name: DROP_IN,
-        slice: None,
+        layer: None,
         because,
         description: None,
         requires: &[],

@@ -42,6 +42,7 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
         "layers:floor",
         "layers:workload_bounded",
         "layers:manager_share",
+        "layers:workload_units_weighed",
         "layers:tasks_from_the_start",
         "layers:workload_unpressed",
         "layers:killed_in_order",
@@ -607,7 +608,8 @@ fn the_kill_claim_s_network_is_read_of_a_kernel_as_the_base_names_it() {
 
 #[test]
 fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
-    for claim in layered(POOLED) {
+    let claims = layered(POOLED);
+    for claim in scripted(&claims) {
         let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &claim.check else {
             panic!("{} asks a command: {:?}", claim.id, claim.check);
         };
@@ -912,7 +914,10 @@ fn every_claim_cleans_up_however_it_ends() {
             .expect("bash runs");
         let asked = std::fs::read_to_string(&log).unwrap_or_default();
         let started = asked
-            .find("systemd-run --quiet --collect --slice=workload.slice --unit=atomos-layers-upper")
+            .find(
+                "systemd-run --quiet --collect --property=Slice=workload.slice \
+                 --property=CPUWeight=100 --unit=atomos-layers-upper",
+            )
             .unwrap_or_else(|| panic!("{ending}: the stand-in started: {asked}"));
         assert!(
             asked[started..].contains(
@@ -931,7 +936,7 @@ fn every_claim_cleans_up_however_it_ends() {
             .contains("trap 'trap \"\" TERM; cleanup' EXIT; trap 'start_unended; exit 124' TERM; "),
         "{prelude}"
     );
-    for claim in &claims {
+    for claim in scripted(&claims) {
         let script = script_in(&claims, &claim.id);
         let own = script.strip_prefix(&prelude).unwrap_or_else(|| {
             panic!("{} begins with the prelude", claim.id);
@@ -1568,6 +1573,17 @@ fn kept_by_the_claim(cursor: &str, held: &str) -> String {
     String::from_utf8_lossy(&ran.stdout).into_owned()
 }
 
+/// The claims of `claims` that run a script, the prelude and their own
+/// words: every one but those the daemon asks itself, of a typed kind
+/// (`layers:workload_units_weighed`, `slice-units-hold`), which hold no
+/// shell's words to read.
+pub(super) fn scripted(claims: &[Expectation]) -> Vec<&Expectation> {
+    claims
+        .iter()
+        .filter(|claim| !matches!(claim.check, Check::SliceUnitsHold(..)))
+        .collect()
+}
+
 /// The script of the claim `id` of `claims`.
 pub(super) fn script_in<'a>(claims: &'a [Expectation], id: &str) -> &'a str {
     let claim = claims
@@ -1962,8 +1978,11 @@ fn the_memory_attacks_broken_in_the_base_are_held_to_their_own_share() {
         ]
         .contains(&claim.id.as_str());
         if memory {
+            // Placed as a base unit is: no share of its own, which the
+            // claim gave it in the workload (decision 0152 §2 as amended
+            // 2026-12-31).
             assert!(
-                breaks.contains("Slice=base-agent.slice\n"),
+                breaks.contains("Slice=base-agent.slice\nCPUWeight=\n"),
                 "{}: {breaks}",
                 claim.id
             );
@@ -2738,3 +2757,7 @@ fn floor_prelude() -> String {
 /// The base's start judged by the time its machine ran (REQ-BOOT-244).
 #[path = "layers_started.rs"]
 mod started;
+
+/// Each workload unit weighed in a group of its own (REQ-BOOT-271).
+#[path = "layers_weighed.rs"]
+mod weighed;

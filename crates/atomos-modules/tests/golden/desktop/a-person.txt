@@ -896,6 +896,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=workload.slice
+CPUWeight=100
 OOMScoreAdjust=500
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
@@ -1027,6 +1028,7 @@ After=atomos-desktop-console.service
 [Service]
 Type=notify
 Slice=workload.slice
+CPUWeight=100
 ExecStart=/usr/lib/atomos/atomos-compositor --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target --state /run/atomos-desktop/state/atomos-compositor
 Restart=always
 RestartMode=direct
@@ -1114,6 +1116,7 @@ Before=atomos-desktop.service
 [Service]
 Type=notify
 Slice=workload.slice
+CPUWeight=100
 OOMScoreAdjust=500
 ExecStart=/usr/lib/atomos/atomos-compositor --drawing /run/atomos-drawing/drawing.env
 Restart=no
@@ -1243,6 +1246,7 @@ After=atomos-greeter-session-console.service
 [Service]
 Type=notify
 Slice=workload.slice
+CPUWeight=100
 ExecStart=/usr/lib/atomos/atomos-compositor --greeter
 Restart=on-failure
 RestartMode=direct
@@ -1449,6 +1453,7 @@ Description=Feed a person's search service the changes of their home
 [Service]
 Type=simple
 Slice=workload.slice
+CPUWeight=100
 OOMScoreAdjust=500
 StandardInput=socket
 StandardOutput=journal
@@ -1882,6 +1887,7 @@ After=atomos-wake.socket
 [Service]
 Type=simple
 Slice=workload.slice
+CPUWeight=100
 OOMScoreAdjust=500
 StandardInput=socket
 StandardOutput=journal

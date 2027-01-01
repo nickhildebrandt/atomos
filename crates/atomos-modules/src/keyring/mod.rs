@@ -1148,7 +1148,7 @@ fn wanted_at_boot(build: &mut Build<'_>) -> Result<(), Error> {
         &systemd::Changed {
             unit: Stage::MultiUser.target(),
             name: WANTED_AT_BOOT,
-            slice: None,
+            layer: None,
             because: &[
                 "the point the early unit's keys are held to, wanted where the keyring is: its",
                 "failure, the keyring's start ended without a running keyring, ends the early unit.",

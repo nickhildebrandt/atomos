@@ -56,7 +56,7 @@ use crate::acceptance::machine_id_lost::never_makes_anew_an_id_it_lost;
 use crate::acceptance::mirrored::{self, a_mirror_absent_a_member_and_back};
 use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_dataset;
 use crate::acceptance::pooled::asked_again::{
-    AT_THE_FLAGSHIP_S_SHAPE, ATTACKED, attacks_asked_again_measured,
+    AT_THE_FLAGSHIP_S_SHAPE, ATTACKED, attacks_asked_again_measured, console_holder_forced_measured,
 };
 use crate::acceptance::pooled::{
     LOADED, ORDINARY, a_move_s_place_taken_between_is_refused_on_openzfs,
@@ -763,6 +763,18 @@ fn the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_bo
     // on one processor and 16 GiB.
     let _machines = qemu::declared(pooled(1, ATTACKED.memory));
     attacks_asked_again_measured(&workspace(), &["fork_bomb"], 20, ATTACKED);
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the workload units' processor shares, the console or the fork bomb's claim change (measurement 0590)"]
+fn the_console_s_holder_beside_a_fork_bomb_is_forced_with_and_without_each_workload_unit_s_share() {
+    // Roadmap M4.271: a bounded unit of the workload opens and closes the
+    // console without end beside the fork bomb's four units, on one
+    // processor and 16 GiB, while the base starts a unit every two seconds,
+    // thirty starts in each of four arms -- every service's share said
+    // empty, then as the image places it, twice -- and a slow start reads
+    // who holds the console.
+    console_holder_forced_measured(&workspace(), 30);
 }
 
 #[test]

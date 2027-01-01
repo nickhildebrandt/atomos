@@ -910,7 +910,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         image,
         &Changed {
             unit: KEYGEN,
-            slice: None,
+            layer: None,
             name: "20-atomos-ed25519",
             because: &[
                 "Ed25519 alone (Q-128): whatever a machine makes is as strong as it can",
@@ -1104,7 +1104,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         image,
         &Changed {
             unit: UNIT,
-            slice: None,
+            layer: None,
             name: "20-atomos-host-key",
             because: &[
                 "sshd signs with the host key through the agent that holds it, and never",

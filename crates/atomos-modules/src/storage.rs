@@ -2271,7 +2271,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
         image,
         &Changed {
             unit: ZED,
-            slice: None,
+            layer: None,
             name: "20-atomos",
             because: &[
                 "zed reads the pools' events from the module this image loads: it starts",

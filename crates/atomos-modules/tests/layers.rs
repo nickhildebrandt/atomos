@@ -372,14 +372,17 @@ fn placed_in(unit: &str, layer: Layer, golden: &str) -> String {
     }
 }
 
-/// Requirement: decision 0152 §2 -- every service atomos writes, and every
-/// package's daemon it confines or runs as shipped, says `Slice=` the slice
-/// of the layer the decision assigns it, once -- a template whose instances
-/// are held together a slice of their own below it ([`placed_in`]); one
-/// nobody placed is in the workload. Technique: exhaustive over every golden
-/// case's services, each read back as systemd reads a unit and its
-/// drop-ins. Oracle: [`ASSIGNED`], the decision's table, and
-/// systemd.resource-control(5) -- `Slice=` under `[Service]` places it.
+/// Requirement: decision 0152 §2 as amended 2026-12-31 -- every service
+/// atomos writes, and every package's daemon it confines or runs as
+/// shipped, says `Slice=` the slice of the layer the decision assigns it,
+/// once -- a template whose instances are held together a slice of their
+/// own below it ([`placed_in`]) -- and in the workload a share of the
+/// processors of its own, `CPUWeight=100`, once, and a unit a shutdown
+/// waits for in `system.slice` with none; one nobody placed is in the
+/// workload. Technique: exhaustive over every golden case's services,
+/// each read back as systemd reads a unit and its drop-ins. Oracle:
+/// [`ASSIGNED`], the decision's table, and systemd.resource-control(5) --
+/// `Slice=` under `[Service]` places it, `CPUWeight=` weighs it.
 #[test]
 fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
     let mut placed = std::collections::BTreeMap::<String, Layer>::new();
@@ -420,6 +423,13 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
             }
             if awaited(&unit) {
                 assert_eq!(said, ["system.slice"], "{case}: {unit}:\n{body}");
+                // Below no layer, in systemd's own slice at its default
+                // sharing: no share of the processors of its own (§2 as
+                // amended 2026-12-28 and 2026-12-31).
+                assert!(
+                    body.lines().all(|line| !line.starts_with("CPUWeight=")),
+                    "{case}: {unit}:\n{body}"
+                );
                 placed.insert(unit.clone(), assigned(&unit));
                 continue;
             }
@@ -429,6 +439,14 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
                 [placed_in(&unit, layer, &text).as_str()],
                 "{case}: {unit}:\n{body}"
             );
+            // In the workload with a share of the processors of its own,
+            // in the base with none (§2 as amended 2026-12-31).
+            let weighed: Vec<&str> = body
+                .lines()
+                .filter_map(|line| line.strip_prefix("CPUWeight="))
+                .collect();
+            let share: &[&str] = if layer.is_base() { &[] } else { &["100"] };
+            assert_eq!(weighed, share, "{case}: {unit}:\n{body}");
             placed.insert(unit, layer);
         }
     }

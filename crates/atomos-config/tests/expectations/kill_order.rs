@@ -231,7 +231,8 @@ fn the_kernel_kills_the_workload_s_first_and_the_base_s_last() {
     // where the claim ends before it.
     assert!(
         script.contains(
-            "pressing=1; timeout --foreground 20 systemd-run --quiet --collect --slice=workload.slice \
+            "pressing=1; timeout --foreground 20 systemd-run --quiet --collect \
+             --property=Slice=workload.slice --property=CPUWeight=100 \
              --unit=atomos-layers-weighed --property=Type=exec --property=OOMScoreAdjust=1000 \
              --property=KillSignal=SIGKILL sleep infinity"
         ),

@@ -106,7 +106,7 @@ pub(super) fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Res
             image,
             &systemd::Changed {
                 unit,
-                slice: None,
+                layer: None,
                 name: CONSOLES_DROP_IN,
                 because: &[
                     "The consoles on the screen first (decision 0269): every word said",
