@@ -86,6 +86,7 @@ pub(crate) mod pointer_lock;
 pub(crate) mod pooled;
 pub(crate) mod pooled_journal;
 pub(crate) mod pooled_lost;
+pub(crate) mod pooled_rest;
 pub(crate) mod pooled_states;
 pub(crate) mod portal;
 pub(crate) mod power_cuts;
