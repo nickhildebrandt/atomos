@@ -34,8 +34,9 @@
 //! the constraints that hold a content update in its surface's queue until
 //! a refresh or a time, [`tearing_control`] whether a surface may be shown
 //! torn, [`toplevel_tag`] which of its application's windows a window is,
-//! [`session_management`] a client's session of windows whose layouts the
-//! compositor keeps, [`single_pixel_buffer`] a buffer of one colour,
+//! [`dialog`] a window marked as a modal dialog of the window it belongs
+//! to, [`session_management`] a client's session of windows whose layouts
+//! the compositor keeps, [`single_pixel_buffer`] a buffer of one colour,
 //! [`alpha_modifier`] the factor a surface is drawn at, [`motion`] the
 //! desktop's motions an app's layers run in the compositor
 //! (`atomos_motion_v1`, atomos's own), [`protected_surface`] a surface
@@ -81,6 +82,7 @@ pub mod compositor;
 pub mod data_control;
 pub mod data_device;
 pub mod descriptors;
+pub mod dialog;
 pub mod fifo;
 pub mod fractional_scale;
 pub mod geometry;

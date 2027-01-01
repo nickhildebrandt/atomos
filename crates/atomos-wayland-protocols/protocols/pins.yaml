@@ -159,3 +159,8 @@ protocols:
     upstream: wayland-protocols
     path: stable/tablet/tablet-v2.xml
     sha256: ac1128b26c779cf90b9ed71182ba5e34a7262826789adae206d825a4d45908b4
+  - module: xdg_dialog
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/xdg-dialog/xdg-dialog-v1.xml
+    sha256: 2822956bdf13d51848ff4b5e29c509028c1204c6e06262ee926b001f43a42dbb

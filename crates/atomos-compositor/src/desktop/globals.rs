@@ -13,6 +13,7 @@ use atomos_wayland::commit_timing::CommitTimingState;
 use atomos_wayland::compositor::CompositorState;
 use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::DataDeviceState;
+use atomos_wayland::dialog::DialogState;
 use atomos_wayland::fifo::FifoState;
 use atomos_wayland::fractional_scale::FractionalScaleState;
 use atomos_wayland::motion::MotionState;
@@ -98,7 +99,13 @@ impl Desktop {
         // told to the client under a tool and to the keyboard's for a pad
         // (`tablet`, roadmap M22.155). After every global before it, which
         // keep their places.
-        TabletState::new::<Self>(display, serials)
+        let tablets = TabletState::new::<Self>(display, serials);
+        // A window marked as a modal dialog of the window it belongs to:
+        // public, as it says something of its client's own windows alone,
+        // by which the dialog is attached to its parent (`dialog`). After
+        // every global before it, which keep their places.
+        let _dialog = DialogState::new::<Self>(display).global();
+        tablets
     }
     /// The global of typing beside `seat`, made on `display`: keys
     /// resolved and composed once, for every client that reads them so

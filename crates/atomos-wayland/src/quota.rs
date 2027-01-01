@@ -518,7 +518,7 @@ mod tests {
         ext_session_lock, fifo, fractional_scale, linux_dmabuf, pointer_constraints,
         pointer_gestures, presentation_time, primary_selection, relative_pointer, security_context,
         single_pixel_buffer, tablet, tearing_control, text_input, viewporter, wayland,
-        xdg_activation, xdg_session_management, xdg_shell, xdg_toplevel_tag,
+        xdg_activation, xdg_dialog, xdg_session_management, xdg_shell, xdg_toplevel_tag,
     };
     use atomos_wayland_server::protocol::{ArgumentType, Interface};
 
@@ -531,7 +531,7 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 95] = [
+    const INTERFACES: [&Interface; 97] = [
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_V1_INTERFACE,
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_SURFACE_V1_INTERFACE,
         &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
@@ -618,6 +618,8 @@ mod tests {
         &wayland::interfaces::WL_FIXES_INTERFACE,
         &xdg_activation::interfaces::XDG_ACTIVATION_V1_INTERFACE,
         &xdg_activation::interfaces::XDG_ACTIVATION_TOKEN_V1_INTERFACE,
+        &xdg_dialog::interfaces::XDG_WM_DIALOG_V1_INTERFACE,
+        &xdg_dialog::interfaces::XDG_DIALOG_V1_INTERFACE,
         &xdg_session_management::interfaces::XDG_SESSION_MANAGER_V1_INTERFACE,
         &xdg_session_management::interfaces::XDG_SESSION_V1_INTERFACE,
         &xdg_session_management::interfaces::XDG_TOPLEVEL_SESSION_V1_INTERFACE,

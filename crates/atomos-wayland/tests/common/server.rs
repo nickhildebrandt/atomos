@@ -14,6 +14,7 @@ use atomos_wayland::commit_timing::CommitTimingState;
 use atomos_wayland::compositor::{self, CompositorHandler, CompositorState, Pace, Unready};
 use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
+use atomos_wayland::dialog::DialogState;
 use atomos_wayland::fifo::FifoState;
 use atomos_wayland::fractional_scale::FractionalScaleState;
 use atomos_wayland::geometry::{Buffer, Point, Size, Transform};
@@ -344,6 +345,12 @@ pub(crate) struct Server {
     /// `removed <session>`, `window removed <session> <name>`, `renamed
     /// <session> <from> <to>`.
     pub(crate) sessions_told: Vec<String>,
+    /// Each window told modal or no longer so (`modal_changed`), in order,
+    /// with what it then said.
+    pub(crate) modal_told: Vec<(WlSurface, bool)>,
+    /// Each window told it was given another parent (`parent_changed`), in
+    /// order.
+    pub(crate) parents_told: Vec<WlSurface>,
 }
 
 /// The globals of the protocols the compositor is told nothing by, made on
@@ -444,8 +451,11 @@ impl Served for Server {
             sessions_told: Vec::new(),
             tablets: None,
             tool_cursors: Vec::new(),
+            modal_told: Vec::new(),
+            parents_told: Vec::new(),
         }
         .with_data_control(handle)
+        .with_dialog(handle)
     }
 }
 
@@ -463,6 +473,13 @@ impl Server {
     /// tablet-v2's state.
     pub(crate) fn tablets(&self) -> &TabletState {
         self.tablets.as_ref().expect("made with the server")
+    }
+
+    /// xdg-dialog's global made last of all, so that the names of those
+    /// before it stay where they were.
+    fn with_dialog(self, handle: &DisplayHandle) -> Self {
+        let _ = DialogState::new::<Self>(handle);
+        self
     }
 }
 
@@ -539,6 +556,15 @@ impl XdgShellHandler for Server {
 
     fn popup_grab(&mut self, popup: PopupSurface, serial: Serial) {
         self.grabs.push((popup, serial));
+    }
+
+    fn parent_changed(&mut self, toplevel: ToplevelSurface) {
+        self.parents_told.push(toplevel.wl_surface().clone());
+    }
+
+    fn modal_changed(&mut self, toplevel: ToplevelSurface) {
+        self.modal_told
+            .push((toplevel.wl_surface().clone(), toplevel.is_modal()));
     }
 }
 
@@ -668,6 +694,7 @@ pub(crate) struct Quiet {
     pub(crate) seat: SeatState,
     pub(crate) committed: usize,
     pub(crate) session_lock: SessionLockState,
+    pub(crate) toplevels: Vec<ToplevelSurface>,
 }
 
 impl Served for Quiet {
@@ -676,7 +703,7 @@ impl Served for Quiet {
         let serials = Arc::new(SerialCounter::new());
         // fifo-v1 served, its pacing left to the handlers' defaults.
         let _ = FifoState::new::<Self>(handle);
-        Self {
+        let quiet = Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
             descriptors: handle.descriptors(),
@@ -687,7 +714,11 @@ impl Served for Quiet {
             seat: seat::<Self>(handle, serials.clone()),
             committed: 0,
             session_lock: SessionLockState::new::<Self>(handle, serials),
-        }
+            toplevels: Vec::new(),
+        };
+        // xdg-dialog served last, its hints left to the handlers' defaults.
+        let _ = DialogState::new::<Self>(handle);
+        quiet
     }
 }
 
@@ -750,7 +781,9 @@ impl XdgShellHandler for Quiet {
         &mut self.xdg
     }
 
-    fn new_toplevel(&mut self, _toplevel: ToplevelSurface) {}
+    fn new_toplevel(&mut self, toplevel: ToplevelSurface) {
+        self.toplevels.push(toplevel);
+    }
 
     fn new_popup(&mut self, _popup: PopupSurface) {}
 
@@ -782,11 +815,13 @@ served!(Server);
 served!(Quiet);
 atomos_wayland::delegate_fifo!(Server);
 atomos_wayland::delegate_fifo!(Quiet);
+atomos_wayland::delegate_dialog!(Quiet);
 atomos_wayland::delegate_commit_timing!(Server);
 atomos_wayland::delegate_tearing_control!(Server);
 atomos_wayland::delegate_data_control!(Server);
 atomos_wayland::delegate_clipboard_history!(Server);
 atomos_wayland::delegate_toplevel_tag!(Server);
+atomos_wayland::delegate_dialog!(Server);
 atomos_wayland::delegate_session_management!(Server);
 atomos_wayland::delegate_tablet!(Server);
 

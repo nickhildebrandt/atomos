@@ -35,7 +35,7 @@ pub struct ToplevelData {
 
 impl ToplevelData {
     /// The compositor's handle of the window, made as `shell` makes it.
-    fn handle(&self, shell: &XdgShellState) -> ToplevelSurface {
+    pub(crate) fn handle(&self, shell: &XdgShellState) -> ToplevelSurface {
         ToplevelSurface {
             surface: self.surface.clone(),
             role: self.role.clone(),
@@ -86,6 +86,8 @@ where
                     return;
                 }
                 data.with_state(|state| state.parent = parent);
+                let window = data.handle(state.xdg_shell_state());
+                state.parent_changed(window);
                 return;
             }
             xdg_toplevel::Request::SetTitle { title } => {
@@ -138,14 +140,15 @@ where
         locked(&data.role.inner).mapped = false;
         let handle = data.handle(state.xdg_shell_state());
         state.toplevel_destroyed(handle);
-        // Its title and application id are let go of with it -- the
-        // compositor told of its end first --, though a handle of the window
-        // may outlive it, as a surface's stores are: what its client had the
-        // compositor keep is given back as the client goes.
+        // Its title, application id and dialog hint are let go of with it --
+        // the compositor told of its end first --, though a handle of the
+        // window may outlive it, as a surface's stores are: what its client
+        // had the compositor keep is given back as the client goes.
         data.with_state(|held| {
             held.title = None;
             held.app_id = None;
             held.retained = None;
+            held.dialog = None;
         });
     }
 }

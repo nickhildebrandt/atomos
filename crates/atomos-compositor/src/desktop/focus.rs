@@ -23,18 +23,20 @@
 //! typed elsewhere would otherwise take the rest of what was typed, a
 //! password among it.
 //!
-//! A window focused is told it is activated, and the one before it that
-//! it no longer is; a window of another client than the one whose popup
-//! holds a grab ends the grab. A window focused on another workspace
-//! shows that workspace, and a minimised one is shown again. A window that
-//! goes, is minimised or is moved to another workspace hands the focus to
-//! its parent where that is shown, and to the window used most recently
-//! before it on the workspace shown otherwise; a workspace shown focuses the
-//! window used most recently on it. The shell's own windows are never
-//! focused this way and are in no list of the recent. The keyboard follows:
-//! to the topmost popup holding a grab, or, while the overview shows, to
-//! the overview's component, or the active window, or nowhere while the
-//! compositor holds it or the session is away from the front of its seat.
+//! A window focused is told it is activated, and the one before it that it
+//! no longer is; a window of another client than the one whose popup holds a
+//! grab ends the grab. A window a modal dialog is attached to hands the
+//! focus to the dialog, and is told it is activated while the dialog has it
+//! (`dialog`). A window focused on another workspace shows that workspace,
+//! and a minimised one is shown again. A window that goes, is minimised or
+//! is moved to another workspace hands the focus to its parent where that is
+//! shown, and to the window used most recently before it on the workspace
+//! shown otherwise; a workspace shown focuses the window used most recently
+//! on it. The shell's own windows are never focused this way and are in no
+//! list of the recent. The keyboard follows: to the topmost popup holding a
+//! grab, or, while the overview shows, to the overview's component, or the
+//! active window, or nowhere while the compositor holds it or the session is
+//! away from the front of its seat.
 
 use atomos_app_id::AppId;
 use atomos_wayland::access;
@@ -200,11 +202,15 @@ impl Desktop {
     /// focused or worked in before: the next after the focused one went
     /// ([`Ground::Succession`]) and the window last focused, given back at
     /// a start's end ([`Ground::Restored`]); a window on any other ground
-    /// wants the person's attention instead.
+    /// wants the person's attention instead. A window a modal dialog is
+    /// attached to hands the focus to its dialog (the desktop's `dialog`
+    /// module).
     pub fn focus(&mut self, window: &ObjectId, ground: Ground) {
-        let Some(index) = self.index_of(window) else {
+        let Some(index) = self.index_of(window).map(|index| self.modal_of(index)) else {
             return;
         };
+        let modal = self.windows[index].toplevel.wl_surface().id();
+        let window = &modal;
         if self.lock.is_engaged() && !matches!(ground, Ground::Succession | Ground::Restored) {
             self.want_attention(window);
             return;
@@ -216,8 +222,10 @@ impl Desktop {
         if std::mem::take(&mut self.windows[index].attention) {
             self.tell_window(index);
         }
-        if self.windows[index].minimised {
-            self.windows[index].minimised = false;
+        // A dialog is shown with the window it is attached to.
+        let root = self.attached_root(index);
+        if self.windows[root].minimised {
+            self.windows[root].minimised = false;
             self.changed = Changed::Places;
             self.pointer.stale = true;
         }
@@ -261,10 +269,8 @@ impl Desktop {
         self.recent.retain(|id| id != window);
         self.recent.insert(0, window.clone());
         if self.active.as_ref() != Some(window) {
-            if let Some(old) = self.active.replace(window.clone()) {
-                self.tell_activated(&old, false);
-            }
-            self.tell_activated(window, true);
+            self.active = Some(window.clone());
+            self.tell_activation();
         }
         self.focus_keyboard();
         self.tell_focus();
@@ -274,8 +280,8 @@ impl Desktop {
     /// no longer activated.
     pub(super) fn unfocus(&mut self) {
         self.focused_by = None;
-        if let Some(old) = self.active.take() {
-            self.tell_activated(&old, false);
+        if self.active.take().is_some() {
+            self.tell_activation();
         }
         self.focus_keyboard();
         self.tell_focus();
@@ -354,12 +360,23 @@ impl Desktop {
     }
 
     /// Whether the window at `index` is a dialog of the window with the
-    /// focus, of the same client: its parent is that window, which names a
-    /// toplevel of its own client alone (`xdg_toplevel.set_parent`).
+    /// focus, of the same client: its parent is that window, or one that
+    /// window is attached to as its modal dialog and is shown focused with
+    /// it ([`super::dialog`]); a parent names a toplevel of its own client
+    /// alone (`xdg_toplevel.set_parent`).
     fn is_dialog_of_focused(&self, index: usize) -> bool {
         let toplevel = &self.windows[index].toplevel;
+        let focused: Vec<ObjectId> = self
+            .active
+            .as_ref()
+            .and_then(|active| self.index_of(active))
+            .map_or_else(Vec::new, |active| {
+                super::dialog::chain(&self.attached_parents(), active)
+                    .map(|at| self.windows[at].toplevel.wl_surface().id())
+                    .collect()
+            });
         toplevel.parent().is_some_and(|parent| {
-            self.active.as_ref() == Some(&parent.id())
+            focused.contains(&parent.id())
                 && parent.client().map(|client| client.id())
                     == toplevel.wl_surface().client().map(|client| client.id())
         })
@@ -663,28 +680,40 @@ impl Desktop {
 
     /// The index in the stack of the window of the surface `window`.
     pub(super) fn index_of(&self, window: &ObjectId) -> Option<usize> {
-        self.windows
+        let found = self
+            .windows
             .iter()
-            .position(|held| held.toplevel.wl_surface().id() == *window)
+            .position(|held| held.toplevel.wl_surface().id() == *window);
+        self.looked(found.map_or(self.windows.len(), |at| at + 1));
+        found
     }
 
-    /// Puts the window at `index` above every other.
+    /// Puts the window at `index` above every other, as Mutter raises a
+    /// window: the window its chain of modal dialogs is attached to, with
+    /// the dialogs above it ([`super::dialog`]).
     fn raise(&mut self, index: usize) {
-        if index + 1 < self.windows.len() {
-            let window = self.windows.remove(index);
+        let root = self.attached_root(index);
+        if root + 1 < self.windows.len() {
+            let window = self.windows.remove(root);
             self.windows.push(window);
             self.changed = Changed::Places;
             self.pointer.stale = true;
         }
+        self.attach_dialogs();
     }
 
     /// Tells the window of the surface `window` whether it is activated:
     /// asked only where that changed. A window not yet configured is told
     /// by its first configure.
-    fn tell_activated(&self, window: &ObjectId, activated: bool) {
-        let Some(index) = self.index_of(window) else {
-            return;
-        };
+    pub(super) fn tell_activated(&self, window: &ObjectId, activated: bool) {
+        if let Some(index) = self.index_of(window) {
+            self.tell_activated_at(index, activated);
+        }
+    }
+
+    /// Tells the window at `index` whether it is activated, as
+    /// [`Self::tell_activated`] does.
+    pub(super) fn tell_activated_at(&self, index: usize, activated: bool) {
         let toplevel = &self.windows[index].toplevel;
         toplevel.with_pending(|pending| {
             pending

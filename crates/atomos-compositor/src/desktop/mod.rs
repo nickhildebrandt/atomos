@@ -20,16 +20,17 @@
 //! the size of the output the pointer is on as its bounds, is placed when
 //! it maps on that output -- over its parent, or centred and cascaded
 //! (`place`) -- on the workspace shown, stacked above the others, given the
-//! focus and told it is activated; one that covers most of the work area
-//! is maximised. A window is maximised, tiled to a half and made full
-//! screen on the output it is on, minimised and moved between GNOME's
-//! dynamic workspaces (`window`, `workspace`) by its client, by GNOME's
-//! keys and by a drag to an edge; the shell's parts and the activities
-//! overview, which lays the windows out side by side (`overview`,
-//! `expose`), are on the primary output, and the shell's components are
-//! told the windows, the focus and the workspaces (`shell`). The window
-//! clicked is focused and raised, and a window that goes hands the focus
-//! to its parent or to the window used before it on its workspace
+//! focus and told it is activated; one that covers most of the work area is
+//! maximised; a modal dialog is attached to its parent, moved, raised and
+//! minimised with it (`dialog`). A window is maximised, tiled to a half and
+//! made full screen on the output it is on, minimised and moved between
+//! GNOME's dynamic workspaces (`window`, `workspace`) by its client, by
+//! GNOME's keys and by a drag to an edge; the shell's parts and the
+//! activities overview, which lays the windows out side by side
+//! (`overview`, `expose`), are on the primary output, and the shell's
+//! components are told the windows, the focus and the workspaces (`shell`).
+//! The window clicked is focused and raised, and a window that goes hands
+//! the focus to its parent or to the window used before it on its workspace
 //! (`focus`). The pointer's focus is the surface under it, held by the
 //! surface a button was pressed on until the last button is let go, and a
 //! window moves with the pointer while its client asks or Super is held
@@ -59,6 +60,7 @@ mod attributed;
 mod bar;
 mod chrome;
 mod copies;
+mod dialog;
 pub(crate) mod direct;
 mod dock;
 mod drawn;
@@ -138,8 +140,8 @@ use atomos_wayland::xdg::{
 use atomos_wayland::{
     delegate_activation, delegate_alpha_modifier, delegate_clipboard_history,
     delegate_commit_timing, delegate_compositor, delegate_data_control, delegate_data_device,
-    delegate_fifo, delegate_fractional_scale, delegate_linux_dmabuf, delegate_motion,
-    delegate_output, delegate_pointer_constraints, delegate_pointer_gestures,
+    delegate_dialog, delegate_fifo, delegate_fractional_scale, delegate_linux_dmabuf,
+    delegate_motion, delegate_output, delegate_pointer_constraints, delegate_pointer_gestures,
     delegate_presentation, delegate_primary_selection, delegate_relative_pointer, delegate_seat,
     delegate_security_context, delegate_session_lock, delegate_session_management, delegate_shm,
     delegate_single_pixel_buffer, delegate_tearing_control, delegate_text_input,
@@ -552,6 +554,9 @@ pub struct Desktop {
     /// What its frames' reads keep between frames: the allowance, whose
     /// turn it is, and the clock reads are timed by ([`reads::Reading`]).
     reading: reads::Reading,
+    /// How many windows the searches of the stack have looked at, from the
+    /// start ([`Desktop::windows_looked_at`]).
+    looked_at: std::cell::Cell<u64>,
     said: Vec<Said>,
     /// The windows by their surfaces, most recently focused first: Mutter's
     /// MRU list.
@@ -833,6 +838,7 @@ impl Desktop {
             rows: Vec::new(),
             reads_waiting: BTreeSet::new(),
             reading: reads::Reading::default(),
+            looked_at: std::cell::Cell::new(0),
             said,
             recent: Vec::new(),
             active: None,
@@ -1024,6 +1030,7 @@ impl Desktop {
         } else if mapped {
             self.window_committed(index, drew);
         }
+        self.attach_dialogs();
     }
 
     /// Counts a commit of new pixels on `surface`, a window's frame: on a
@@ -1680,6 +1687,8 @@ impl Desktop {
             self.place_with_popups(window, 1.0, placed);
             if self.is_unanswered(window) {
                 self.place_unanswered(window, placed);
+            } else {
+                self.place_blocked(window, placed);
             }
         }
     }
@@ -1984,9 +1993,12 @@ impl Desktop {
     }
 
     fn window_of(&self, surface: &WlSurface) -> Option<usize> {
-        self.windows
+        let found = self
+            .windows
             .iter()
-            .position(|window| window.toplevel.wl_surface() == surface)
+            .position(|window| window.toplevel.wl_surface() == surface);
+        self.looked(found.map_or(self.windows.len(), |at| at + 1));
+        found
     }
 }
 
@@ -2672,7 +2684,18 @@ impl XdgShellHandler for Desktop {
             }
             self.window_gone(&gone, toplevel.parent().as_ref());
         }
+        self.attach_dialogs();
         self.forget_gone_clients(self.dispatched_us);
+    }
+
+    fn parent_changed(&mut self, _toplevel: ToplevelSurface) {
+        self.attach_dialogs();
+        self.tell_activation();
+    }
+
+    fn modal_changed(&mut self, _toplevel: ToplevelSurface) {
+        self.attach_dialogs();
+        self.tell_activation();
     }
 }
 
@@ -2823,6 +2846,7 @@ delegate_commit_timing!(Desktop);
 delegate_tearing_control!(Desktop);
 delegate_fractional_scale!(Desktop);
 delegate_toplevel_tag!(Desktop);
+delegate_dialog!(Desktop);
 delegate_session_management!(Desktop);
 delegate_single_pixel_buffer!(Desktop);
 delegate_alpha_modifier!(Desktop);
