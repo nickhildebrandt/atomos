@@ -9,7 +9,7 @@ metadata.cargo-machete.ignored = ["atomos-epoch"]
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV, FIRST's EPSS and Google's listing of Chromium's releases -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports, and how far an image's browser is behind its maker's newest release"
+description = "The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV, FIRST's EPSS and Google's listing of Chromium's releases -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports, and how far an image's browser is behind its maker's newest release; every feed read in a confined child of the scan's own, which answers typed values the scan reads by a total reader of its own"
 
 [package.metadata.atomos]
 domain = "build"
@@ -20,6 +20,35 @@ testing-only = ["network"]
 
 [package.metadata.atomos.origin]
 kind = "own"
+
+# The keeper's tests and the reader's: each test binary is the feeds' reader
+# where its keeper starts it as one (`atomos_scan::confined::entered`, first
+# in its `main`), which a libtest harness, starting its threads first, could
+# not be.
+[[test]]
+harness = false
+name = "browser"
+
+# The feeds' reader's list of system calls, what each layer of its
+# confinement refuses, and the scan's side of it -- a reader that ends,
+# breaks its protocol or is ended by its filter in the middle of a feed --
+# with this binary as the reader and as the readers that misbehave.
+[[test]]
+harness = false
+name = "confined"
+
+[[test]]
+harness = false
+name = "fetch"
+
+[[test]]
+harness = false
+name = "network"
+required-features = ["network"]
+
+[[test]]
+harness = false
+name = "scan"
 
 [dependencies]
 # NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
@@ -42,9 +71,17 @@ atomos-archive-read = { workspace = true }
 atomos-cache = { workspace = true }
 # The one severity a finding is weighed by (decision 0154).
 atomos-catalogue = { workspace = true }
+# The feeds' reader's answers and the scan's requests to it, in atomos's
+# own binary form, CBOR, read by its one total reader (decision 0322).
+atomos-cbor = { workspace = true }
 # The warnings catalogue: what a scan says beside its report, each by its
 # identifier (decision 0042).
 atomos-config = { workspace = true }
+# The feeds' reader, a confined child of the scan's own: its one start and
+# channel (decision 0350), the layers it lays before it reads a byte and
+# the sealed memory file its request comes in (decision 0139 as amended
+# 2027-01-01).
+atomos-confinement = { workspace = true }
 # Every feed is held to its SHA-256: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 # What a supplier's bill says of a component's type and its hashes'
@@ -54,7 +91,8 @@ atomos-cyclonedx-form = { workspace = true }
 # `dpkg --compare-versions`), the one reader of Debian's formats (decision
 # 0273).
 atomos-debian = { workspace = true }
-# A moment as a record writes it (`moment`).
+# A moment as a record writes it (`moment`), and the store's seal form,
+# which the scan's own records are kept in.
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
@@ -86,6 +124,9 @@ atomos-security-documents = { workspace = true }
 # The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
 # roadmap M3.403): a kept listing of Chrome's releases read to its bound.
 atomos-syscall-process = { workspace = true }
+# What the feeds' reader takes as its request: a file of the kind a sealed
+# memory file is, open for reading and writing (`io::Kind`).
+atomos-syscall = { workspace = true }
 # A crate's registry address read by the one reader of URI references (RFC
 # 3986), crates.io's known by every spelling of it.
 atomos-uri = { workspace = true }
@@ -102,6 +143,9 @@ atomos-archive = { workspace = true }
 # The machine's revocation source the test of the real publishers judges
 # their chains by, as the scan's program does (decision 0415).
 atomos-revocation = { workspace = true }
+# The tests the `harness = false` targets list and run, with libtest's
+# options read by the one reader of command lines (decision 0104).
+atomos-test-harness = { workspace = true }
 # The publisher of the feeds the tests fetch from, on the loopback over TLS
 # 1.3: the harness's (§7).
 atomos-testkit = { workspace = true }

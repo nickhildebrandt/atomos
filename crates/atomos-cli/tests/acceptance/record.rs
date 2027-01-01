@@ -275,6 +275,7 @@ pub(crate) fn feeds_kept(
             epss: published.url("/epss/current.csv.gz"),
             chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
         },
+        atomos_scan::confined::Reader::at(crate::common::released::alone()),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let one = std::slice::from_ref(scanned);

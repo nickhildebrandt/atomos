@@ -876,6 +876,50 @@ impl Writing<'_> {
         self.length
     }
 
+    /// What is written of the payload so far, as a reader of its own, open
+    /// for reading alone: an entry to be held to a digest that only a
+    /// reader in another process can take before the store keeps it under
+    /// that digest -- a feed its publisher sent gzip-packed, named by what
+    /// it unpacks to (the scan's confined reader, decision 0139 as amended
+    /// 2027-01-01). The file is opened again through the descriptor it is
+    /// written by, never by a name: it may have none until it is kept
+    /// ([`Staged`]), and whatever the staging folder holds is not read.
+    ///
+    /// # Errors
+    ///
+    /// What the system said where what is written could not be flushed, or
+    /// its file could not be opened again -- refused where the file opened
+    /// is not the very file this store is writing.
+    pub fn payload(&mut self) -> Result<Payload, std::io::Error> {
+        use std::os::fd::AsRawFd as _;
+        self.file.flush()?;
+        let through = PathBuf::from(format!("/proc/self/fd/{}", self.file.get_ref().as_raw_fd()));
+        let mut file = atomos_syscall::fs::open(
+            through.as_path(),
+            atomos_syscall::fs::OFlags::RDONLY,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .map(std::fs::File::from)?;
+        let opened = file.metadata()?;
+        let written = self.file.get_ref().metadata()?;
+        let same = |one: &std::fs::Metadata, other: &std::fs::Metadata| {
+            use std::os::unix::fs::MetadataExt as _;
+            (one.dev(), one.ino()) == (other.dev(), other.ino())
+        };
+        if !opened.is_file() || !same(&opened, &written) {
+            return Err(std::io::Error::other(format!(
+                "{} is not the file this store is writing",
+                through.display()
+            )));
+        }
+        file.seek(std::io::SeekFrom::Start(HEADER as u64))?;
+        Ok(Payload {
+            file,
+            length: self.length,
+            at: 0,
+        })
+    }
+
     /// The entry, whole, kept under `key`: its length written in its
     /// header and the file linked into place, so that nobody reads it
     /// while it is being written -- not synced, as [`Store::put`] says.
@@ -994,6 +1038,17 @@ impl Payload {
     #[must_use]
     pub fn length(&self) -> u64 {
         self.length
+    }
+
+    /// The file the payload lies in, open for reading alone, and where in
+    /// it the payload begins: what a reader in another process is handed,
+    /// to read the payload's [`Payload::length`] bytes from there and
+    /// nothing before or after them -- the scan's confined reader of its
+    /// feeds (decision 0139 as amended 2027-01-01), which is handed the
+    /// descriptor and never a path.
+    #[must_use]
+    pub fn file(&self) -> (std::os::fd::BorrowedFd<'_>, u64) {
+        (std::os::fd::AsFd::as_fd(&self.file), HEADER as u64)
     }
 }
 

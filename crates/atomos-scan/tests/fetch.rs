@@ -19,8 +19,8 @@ use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
 use atomos_testkit::published::{Document, Heard, Published, YEARS};
 
 use common::{
-    addresses, client, crates, fixture, gzipped, keeper, modules, packages, published, sha256,
-    tagged, unchecked, usage,
+    addresses, client, crates, fixture, gzipped, keeper, modules, packages, published, reader,
+    sha256, tagged, unchecked, usage,
 };
 
 /// The feeds `keeper` takes as `taking` says, for the fixtures' packages,
@@ -91,7 +91,6 @@ fn kept(feeds: &Feeds) -> Vec<Kept> {
     feeds.taken.iter().map(|taken| taken.kept.clone()).collect()
 }
 
-#[test]
 fn every_feed_is_fetched_kept_and_then_asked_only_whether_it_changed() {
     // Before the publisher starts, and a second before that: its moments
     // are the second it starts, truncated.
@@ -259,7 +258,6 @@ fn as_published(feeds: &Feeds, published: &Published) {
     );
 }
 
-#[test]
 fn osv_s_records_of_the_crates_wanted_alone_are_read_and_none_of_none() {
     // Requirement: the scan reads of OSV's archive of crates.io the
     // records of the crates its bills hold (M4.117). Technique: the
@@ -291,7 +289,6 @@ fn osv_s_records_of_the_crates_wanted_alone_are_read_and_none_of_none() {
     assert_eq!(read(&BTreeSet::new()), Vec::<String>::new());
 }
 
-#[test]
 fn osv_s_records_of_the_go_modules_wanted_alone_are_read_and_none_of_none() {
     // Requirement: the scan reads of OSV's archive of Go the records of the
     // modules its bills hold, by their paths -- Go's standard library among
@@ -329,7 +326,6 @@ fn osv_s_records_of_the_go_modules_wanted_alone_are_read_and_none_of_none() {
     assert_eq!(read(&BTreeSet::new()), Vec::<String>::new());
 }
 
-#[test]
 fn fewer_packages_wanted_are_less_read() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -347,7 +343,6 @@ fn fewer_packages_wanted_are_less_read() {
     assert_eq!(one.records.len(), 1);
 }
 
-#[test]
 fn a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_tags() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -390,6 +385,7 @@ fn a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_ta
             kev: published.url("/moved.json"),
             ..addresses(&published)
         },
+        reader(),
     )
     .expect("a keeper")
     .take(&Feed::Kev, &Taking::Live)
@@ -402,7 +398,6 @@ fn a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_ta
     );
 }
 
-#[test]
 fn a_feed_found_unchanged_and_not_as_it_was_kept_is_fetched_again_whole() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -422,7 +417,6 @@ fn a_feed_found_unchanged_and_not_as_it_was_kept_is_fetched_again_whole() {
     );
 }
 
-#[test]
 fn an_archive_not_as_it_was_kept_is_not_read() {
     // OSV's archive is read where it is kept, after it is held to its
     // digest.
@@ -441,7 +435,6 @@ fn an_archive_not_as_it_was_kept_is_not_read() {
     );
 }
 
-#[test]
 fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -534,7 +527,6 @@ fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
     assert_eq!((taken.confirmed, taken.dated), (None, None));
 }
 
-#[test]
 fn each_release_of_one_archive_is_known_of_its_own_moment() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -571,7 +563,6 @@ fn each_release_of_one_archive_is_known_of_its_own_moment() {
     }
 }
 
-#[test]
 fn a_feed_that_says_it_is_of_a_moment_yet_to_come_dates_nothing() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -599,7 +590,6 @@ fn a_feed_that_says_it_is_of_a_moment_yet_to_come_dates_nothing() {
     assert_eq!((kev.dated, kev.kept.dated.as_deref()), (None, None));
 }
 
-#[test]
 fn nvd_feeds_are_held_to_their_meta_and_what_they_assess_is_kept_reduced() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -655,6 +645,34 @@ fn nvd_feeds_are_held_to_their_meta_and_what_they_assess_is_kept_reduced() {
         1,
         "a scan taken again asks nothing"
     );
+    // A reduction kept under its seal whose bytes changed in the store --
+    // a score altered, the JSON as good a reduction as before -- is no
+    // reduction: it is made again from the feed and kept under its seal
+    // anew (forgottenjoin J0413 B2-F05).
+    let key = reduced(&taken[2].kept.sha256);
+    let sealed = store.get(&key).expect("read").expect("kept");
+    // The seal's 32 bytes in front, then the record's JSON.
+    let (seal, record) = sealed.split_at(32);
+    let text = std::str::from_utf8(record).expect("the record's JSON");
+    assert!(text.contains("\"score\":98"), "{text}");
+    let altered = [
+        seal,
+        text.replacen("\"score\":98", "\"score\":18", 1).as_bytes(),
+    ]
+    .concat();
+    store.put(&key, &altered).expect("altered");
+    let pinned: Vec<Kept> = taken.iter().map(|taken| taken.kept.clone()).collect();
+    let (remade, _) = keeper
+        .assessments(&wanted(), &years(), &Taking::Pinned(pinned))
+        .expect("the assessments, made again");
+    assert_eq!(remade, assessed);
+    assert_eq!(remade["CVE-2026-2"][0].score, 98);
+    assert_eq!(
+        store.get(&key).expect("read").expect("kept again"),
+        sealed,
+        "kept under its seal anew"
+    );
+
     // A scan of no year asks NVD nothing.
     let (none, nothing) = keeper
         .assessments(&wanted(), &BTreeSet::new(), &Taking::Live)
@@ -683,7 +701,6 @@ fn nvd_feeds_are_held_to_their_meta_and_what_they_assess_is_kept_reduced() {
     );
 }
 
-#[test]
 fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -774,7 +791,6 @@ fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
     );
 }
 
-#[test]
 fn an_nvd_meta_that_does_not_read_is_a_failed_fetch() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -802,7 +818,6 @@ fn an_nvd_meta_that_does_not_read_is_a_failed_fetch() {
 /// the bound and under the `.meta`'s address. Each length asked by a keeper
 /// of its own, so that nothing kept answers for the year. The oracle is the
 /// bound (`atomos_testkit::bound::holds`).
-#[test]
 fn an_nvd_meta_as_long_as_its_bound_is_read_and_a_byte_more_refused() {
     let published = published();
     let year = BTreeSet::from([2026]);
@@ -828,7 +843,6 @@ fn an_nvd_meta_as_long_as_its_bound_is_read_and_a_byte_more_refused() {
     );
 }
 
-#[test]
 fn nvd_that_cannot_say_when_it_last_published_is_not_taken() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -871,7 +885,6 @@ fn nvd_that_cannot_say_when_it_last_published_is_not_taken() {
     );
 }
 
-#[test]
 fn a_feed_that_does_not_read_is_said_to_by_its_name() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -968,7 +981,6 @@ fn a_feed_that_does_not_read_is_said_to_by_its_name() {
     );
 }
 
-#[test]
 fn a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -1068,14 +1080,67 @@ fn a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address()
     );
 }
 
-#[test]
+/// Verifies: §5d rule 39 and M4.341, as the coordinator ruled on decision
+/// 2 of the review (2027-01-01 15:40): a publisher slower than the scan's
+/// deadline, the store empty. Technique: fault injection (a publisher that
+/// sends its catalogue a byte a second, longer than the register's
+/// deadline of the scan's policy, a quarter of an hour, by the scan's own
+/// client, whose bound of a body's time ends it). Oracle: specification
+/// (the fetch fails by the scan's own error, said by the feed and its
+/// address, no sooner than the deadline, and nothing of the feed is kept).
+/// A measurement, run by hand: it waits out the whole deadline.
+fn a_publisher_slower_than_the_deadline_is_said_by_its_feed_and_address() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    // A minute's bytes more than the deadline's seconds, at a byte a
+    // second.
+    let deadline = atomos_http_agent::policy::SCAN.deadline().as_secs() + 60;
+    let padding = vec![b' '; usize::try_from(deadline).expect("a length")];
+    published.publish(
+        "/kev.json",
+        Document {
+            pace: Some(1),
+            ..tagged([fixture("kev.json"), padding].concat(), "kev-1")
+        },
+    );
+    let began = std::time::Instant::now();
+    let refused = keeper
+        .take(&Feed::Kev, &Taking::Live)
+        .expect_err("past the deadline");
+    // The scan's deadline ended it, no sooner: not the publisher closing
+    // its connection, nor anything else that ends a fetch early.
+    let took = began.elapsed();
+    assert!(
+        took >= atomos_http_agent::policy::SCAN.deadline(),
+        "ended after {took:?}, before the scan's deadline: {}",
+        atomos_error::said(&refused)
+    );
+    let url = published.url("/kev.json");
+    assert!(
+        matches!(&refused, Error::Fetch { feed, url: asked, .. } if feed == "cisa-kev" && *asked == url),
+        "{refused:?}"
+    );
+    assert!(
+        refused
+            .to_string()
+            .starts_with(&format!("cisa-kev could not be fetched from {url}: ")),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert!(
+        keeper.latest(&Feed::Kev).is_none(),
+        "nothing of a feed past its deadline is kept"
+    );
+}
+
 fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
     let gone = common::addresses(&published);
     let trusting = client(&published);
     drop(published);
-    let unreachable = Keeper::open(directory.path(), &usage(), trusting, gone)
+    let unreachable = Keeper::open(directory.path(), &usage(), trusting, gone, reader())
         .expect("a keeper")
         .take(&Feed::Kev, &Taking::Live)
         .expect_err("nobody there");
@@ -1098,6 +1163,7 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
             kev: plain.to_owned(),
             ..Addresses::default()
         },
+        reader(),
     )
     .expect("a keeper")
     .take(&Feed::Kev, &Taking::Live)
@@ -1118,6 +1184,7 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
             kev: "https://localhost:1/kev.json".to_owned(),
             ..Addresses::default()
         },
+        reader(),
     )
     .expect("a keeper")
     .take(&Feed::Kev, &Taking::Live)
@@ -1130,7 +1197,6 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     );
 }
 
-#[test]
 fn a_directory_that_cannot_be_a_store_is_said_to() {
     let directory = tempfile::tempdir().expect("a directory");
     let file = directory.path().join("a-file");
@@ -1140,8 +1206,100 @@ fn a_directory_that_cannot_be_a_store_is_said_to() {
         &usage(),
         atomos_https::Client::new(atomos_http_agent::policy::SCAN, unchecked()),
         Addresses::default(),
+        reader(),
     )
     .expect_err("no store");
     assert!(matches!(refused, Error::Store(_)), "{refused:?}");
     assert_eq!(refused.to_string(), "the store of the feeds");
+}
+
+fn main() -> std::process::ExitCode {
+    common::main(|| {
+        vec![
+            common::trial(
+                "every_feed_is_fetched_kept_and_then_asked_only_whether_it_changed",
+                every_feed_is_fetched_kept_and_then_asked_only_whether_it_changed,
+            ),
+            common::trial(
+                "osv_s_records_of_the_crates_wanted_alone_are_read_and_none_of_none",
+                osv_s_records_of_the_crates_wanted_alone_are_read_and_none_of_none,
+            ),
+            common::trial(
+                "osv_s_records_of_the_go_modules_wanted_alone_are_read_and_none_of_none",
+                osv_s_records_of_the_go_modules_wanted_alone_are_read_and_none_of_none,
+            ),
+            common::trial(
+                "fewer_packages_wanted_are_less_read",
+                fewer_packages_wanted_are_less_read,
+            ),
+            common::trial(
+                "a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_tags",
+                a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_tags,
+            ),
+            common::trial(
+                "a_feed_found_unchanged_and_not_as_it_was_kept_is_fetched_again_whole",
+                a_feed_found_unchanged_and_not_as_it_was_kept_is_fetched_again_whole,
+            ),
+            common::trial(
+                "an_archive_not_as_it_was_kept_is_not_read",
+                an_archive_not_as_it_was_kept_is_not_read,
+            ),
+            common::trial(
+                "a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is",
+                a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is,
+            ),
+            common::trial(
+                "each_release_of_one_archive_is_known_of_its_own_moment",
+                each_release_of_one_archive_is_known_of_its_own_moment,
+            ),
+            common::trial(
+                "a_feed_that_says_it_is_of_a_moment_yet_to_come_dates_nothing",
+                a_feed_that_says_it_is_of_a_moment_yet_to_come_dates_nothing,
+            ),
+            common::trial(
+                "nvd_feeds_are_held_to_their_meta_and_what_they_assess_is_kept_reduced",
+                nvd_feeds_are_held_to_their_meta_and_what_they_assess_is_kept_reduced,
+            ),
+            common::trial(
+                "an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken",
+                an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken,
+            ),
+            common::trial(
+                "an_nvd_meta_that_does_not_read_is_a_failed_fetch",
+                an_nvd_meta_that_does_not_read_is_a_failed_fetch,
+            ),
+            common::trial(
+                "an_nvd_meta_as_long_as_its_bound_is_read_and_a_byte_more_refused",
+                an_nvd_meta_as_long_as_its_bound_is_read_and_a_byte_more_refused,
+            ),
+            common::trial(
+                "nvd_that_cannot_say_when_it_last_published_is_not_taken",
+                nvd_that_cannot_say_when_it_last_published_is_not_taken,
+            ),
+            common::trial(
+                "a_feed_that_does_not_read_is_said_to_by_its_name",
+                a_feed_that_does_not_read_is_said_to_by_its_name,
+            ),
+            common::trial(
+                "a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address",
+                a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address,
+            ),
+            // A measurement, run by hand: "a measurement: run it with
+            // --ignored when the scan's fetch or its policy's deadline
+            // changes".
+            common::trial(
+                "a_publisher_slower_than_the_deadline_is_said_by_its_feed_and_address",
+                a_publisher_slower_than_the_deadline_is_said_by_its_feed_and_address,
+            )
+            .with_ignored_flag(true),
+            common::trial(
+                "a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from",
+                a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from,
+            ),
+            common::trial(
+                "a_directory_that_cannot_be_a_store_is_said_to",
+                a_directory_that_cannot_be_a_store_is_said_to,
+            ),
+        ]
+    })
 }

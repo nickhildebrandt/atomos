@@ -39,7 +39,10 @@ make nothing runnable, REQ-PERM-293; the image's two claims lay the
 helpers' own layers and ask what they refuse; the asked kind of the one
 mapping); amended 2026-12-31
 [below](#amended-2026-12-31-the-thumbnailer-speaks-through-a-crate-of-its-own)
-(Files's thumbnailer links nothing of Files's model)
+(Files's thumbnailer links nothing of Files's model); amended 2027-01-01
+[below](#amendment-2027-01-01-block-foreignbytesconfined-roadmap-m4341-services-parse-foreign-bytes-as-apps-do)
+(a service, and `atomos scan`'s reading of its feeds, parses foreign bytes
+in a confined helper as an app does; the table of exempt parses)
 
 ## Context
 
@@ -907,3 +910,66 @@ by the helper Files now asks: it links nothing of Files's model, whose
 side keeps which files get a thumbnail and at what size, and the helper
 is started, waited for and ended through `atomos-confinement`'s one
 start (decision 0350).
+
+## Amendment (2027-01-01, block foreignbytesconfined, roadmap M4.341): services parse foreign bytes as apps do
+
+A program of atomos's own that runs as a service, and `atomos scan`'s
+reading of its feeds, parses bytes a third party wrote and atomos has not
+verified in a helper by this decision's mechanism, as an app does: started
+through the one start and channel ([decision
+0350](0350-where-a-function-several-programs-need-lives.md)), confined by
+the five layers before it reads a byte, handed the bytes as a descriptor,
+answering typed values its parent judges (the coordinator, ruling S1 of
+2026-12-27 20:03). Two shapes are allowed: atomos-archive-reader's
+protocol where the work is an archive's members, and the program's own
+confined child where the work is records; the Network Manager's engines
+([amendment of 2026-12-24](#amendment-2026-12-24-block-netengines-roadmap-m216-a-call-restricted-by-its-arguments-and-the-network-managers-engines))
+were the first such child. There is no third form: no unit walls alone
+around an in-process parser, no second launcher, no parse kept in the
+parent because it is fuzzed or bounded. A program's own unit walls (M1)
+and its own layers ([decision
+0411](0411-rights-and-separation-of-every-program-as-one.md) §3, M2) stay;
+they wall the program, and this wall is the parser's. Input the kernel
+parsed is exempt by nature. Bytes signed and verified by atomos's own keys
+before any parse, or from a peer atomos's keys authenticate, are exempt
+only with that proof named in this amendment's table of exempt parses
+(program, parse site, the proof as file:line) (the coordinator, ruling Q2
+of 2026-12-27 20:20). (Proposed by block foreignbytesconfined, for the
+coordinator's confirmation in his intake: a digest pinned by atomos's own
+keys and checked before the parse counts as signed; a peer authenticated
+by the one authority the project's settings name counts as proven.) A
+confined program never reads a device itself; where a service parses a
+device's structures, its parent reads them and hands the child the bytes
+(D-20261223-0640-5, read so by the coordinator in coretech-r30 batch 3,
+R2, 20:31: "the parent reads the sectors, the child judges the bytes";
+the decision keeps every device out of confined programs, not handed
+bytes). Other steps of the command-line tool are not reached until the
+coordinator extends it.
+
+**The scan's child.** The scan
+runs from no image and as no unit, in the one binary of atomos's command
+line, so its reader is that binary started again at its own absolute path
+with a first argument of its own (`atomos_scan::confined::ENTRY`), which
+`main` reads before anything else but its refusal under the sandbox's
+profile, which comes first (REQ-SEC-11); every feed -- OSV's archives and their
+records, Debian's tracker, NVD's feeds and their `.meta`, CISA's
+catalogue, FIRST's scores, Google's listing of Chromium's releases -- is
+read in it, one reader per document, and the gzip the fetch once unpacked
+on arrival is unpacked there. The scan keeps the fetch, the store, the
+digest of each feed as it came and the matcher, and calls no feed's
+reader: it reads the reader's answer, CBOR in the deterministic form, by a
+total reader of its own, and takes a document's value only where the
+reader held it to the digest the store keeps it under. That the command
+line ships as one binary is why the dependency direction cannot keep the
+readers from the scan's process; a test keeps them out of its path
+(`crates/atomos-scan/tests/confined.rs`).
+
+**The table of exempt parses.** Each row is read on the tree the
+amendment was laid on; a row whose proof moves is read again where it
+moves, and a parse whose proof no longer holds leaves the table and moves
+into a helper.
+
+| Program | Parse | Exempt by |
+|---|---|---|
+| atomos-init, atomos-hotplug, atomos-connection-table, atomos-power, atomos-ingress | sysfs attributes, netlink and conntrack messages: what the kernel formats | its nature: the kernel wrote the bytes (ruling Q2). Not the ESP's FAT or a stick's USB attributes, which atomos-init reads and which move (block 05-initparsers) |
+| atomos-update: `atomos-update receive` and the writer | the update manifest (`crates/atomos-update/src/written.rs:656`, its lines read only after its signatures hold, :615-617) and an administrator's approval (`crates/atomos-update/src/braked.rs:716`) | a peer atomos's keys authenticate: mutual TLS at `crates/atomos-update/src/receive.rs:269` (`receiver.accept`), admitting the administrators' keys the image declares alone (:126, :265) for the machine's `update:` and `report:` principals alone (:266); the writer reads only what that receiver relays (`crates/atomos-update/src/push.rs:384`) |

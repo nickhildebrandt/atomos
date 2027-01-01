@@ -836,6 +836,75 @@ fn an_entry_written_as_it_comes_is_kept_under_the_key_named_at_its_end() {
     );
 }
 
+/// Verifies: decision 0139 as amended 2027-01-01 (a reader in another
+/// process is handed a descriptor, never a path). Technique: scenario (a
+/// payload written, read before it is kept, kept, then read by its
+/// descriptor at its offset). Oracle: the bytes written, and the file
+/// handed open for reading alone.
+#[test]
+fn a_payload_is_read_before_it_is_kept_and_handed_by_its_file_and_offset() {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::fs::FileExt as _;
+    let workspace = Workspace::new("handed");
+    let store = workspace.store();
+    let mut writing = store.writing().expect("a file to write");
+    writing.write_all(b"a feed, as it came").expect("written");
+    let mut before = writing.payload().expect("read before it is kept");
+    assert_eq!(before.length(), 18);
+    let mut read = Vec::new();
+    before.read_to_end(&mut read).expect("read");
+    assert_eq!(read, b"a feed, as it came");
+    writing.keep(KEY).expect("kept");
+
+    let payload = store.reader(KEY).expect("asked").expect("there");
+    let (file, offset) = payload.file();
+    let handed = std::fs::File::from(file.try_clone_to_owned().expect("a copy"));
+    let mut bytes = vec![0; 18];
+    handed
+        .read_exact_at(&mut bytes, offset)
+        .expect("read where it begins");
+    assert_eq!(bytes, b"a feed, as it came");
+    let refused = std::fs::File::from(file.try_clone_to_owned().expect("a copy"))
+        .write_all(b"x")
+        .expect_err("open for reading alone");
+    assert_eq!(
+        refused.raw_os_error(),
+        Some(9),
+        "EBADF: {}",
+        atomos_error::said(&refused)
+    );
+
+    // The payload is opened again through the descriptor it is written by,
+    // never by a name: whatever is laid in the staging folder -- a folder, a
+    // link or another file, under a name the file may have there or any
+    // other -- what is read is what was written.
+    let mut written = store.writing().expect("a file to write");
+    written.write_all(b"the feed").expect("written");
+    let staging = workspace.path().join("staging");
+    let mut laid = fs::read_dir(&staging)
+        .expect("there")
+        .map(|entry| entry.expect("an entry").path())
+        .collect::<Vec<_>>();
+    for path in &laid {
+        fs::remove_file(path).expect("taken away");
+    }
+    laid.extend(["a-folder", "a-link", "another"].map(|name| staging.join(name)));
+    for (index, path) in laid.iter().enumerate() {
+        match index % 3 {
+            0 => fs::create_dir(path).expect("a folder in its place"),
+            1 => std::os::unix::fs::symlink("/etc/hostname", path).expect("a link in its place"),
+            _ => fs::write(path, b"another").expect("another file in its place"),
+        }
+    }
+    let mut again = Vec::new();
+    written
+        .payload()
+        .expect("opened again by its descriptor")
+        .read_to_end(&mut again)
+        .expect("read");
+    assert_eq!(again, b"the feed");
+}
+
 #[test]
 fn a_payload_is_read_and_sought_within_itself_alone() {
     use std::io::{Read as _, Seek as _, SeekFrom};

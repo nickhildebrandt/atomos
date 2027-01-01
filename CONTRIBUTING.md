@@ -1255,7 +1255,14 @@ copy's helper, which runs one job and reports as it goes, by
 launcher's `Helper::start` is a row of the owners table: the parent's side
 calls it, the bus's launcher -- whose broker is its supervised child, no
 helper -- is its one other caller in a product, and a test that starts a
-probe by it says why. Which crates may start a
+probe by it says why. `atomos scan`'s reader of its feeds is a helper of
+the one binary of atomos's command line, which runs from no image: that
+binary started again by the parent's side at its own absolute path
+(`std::env::current_exe`) with the entry `atomos_scan::confined::ENTRY`,
+which its `main` reads before anything else but the refusal under the
+sandbox's profile (REQ-SEC-11) ([decision
+0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md) as
+amended 2027-01-01). Which crates may start a
 helper at all is the direction table's (§5): a crate reaches the launcher
 only by a row that names `atomos-confinement`, and each such row is reviewed as
 the start of programs it allows. A helper confines itself before its work, and
@@ -3003,7 +3010,7 @@ can test.
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
 | `atomos-scanner-interface` | The Document Scanner's client of the scan service: de.ts13.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over |
 | `atomos-document-scanner` | The Document Scanner of the atomos Desktop: GNOME Document Scanner ported to Rust on GTK 4 and libadwaita, scanning through the scan service alone |
-| `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV, FIRST's EPSS and Google's listing of Chromium's releases -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports, and how far an image's browser is behind its maker's newest release |
+| `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV, FIRST's EPSS and Google's listing of Chromium's releases -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports, and how far an image's browser is behind its maker's newest release; every feed read in a confined child of the scan's own, which answers typed values the scan reads by a total reader of its own |
 | `atomos-compositor-interface` | What the atomos Desktop's compositor and the programs that read it share: its frame records (decision 0225), their fields, their reader and their writer, one JSON object a line; and its observation's Varlink interface (decision 0136), each event written and read with every length bounded |
 | `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
 | `atomos-synthetic` | The synthetic heavy user project (decision 0279 section 4): a project of any scale, a pure function of it, the steps its plan holds counted, and the exponent of a quantity's growth fitted; never shipped |
@@ -5463,7 +5470,8 @@ inherited from the workspace, each by the crate it is:
   helper ([decision
   0350](docs/decisions/0350-where-a-function-several-programs-need-lives.md)):
   `atomos-picture`, the Archive Manager's and the Calculator's models,
-  the operations service -- starts its helper by the parent's side,
+  the operations service, `atomos-scan`'s reader of its feeds -- starts
+  its helper by the parent's side,
   `parent::Started`, never by the launcher.
   `atomos-testd` depends on it for the Landlock ABI a helper needs, which the
   claim that the kernel speaks it holds the kernel to, and starts no helper.
