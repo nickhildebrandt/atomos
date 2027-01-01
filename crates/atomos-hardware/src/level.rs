@@ -252,7 +252,7 @@ mod tests {
         );
         assert!(
             config.contains(&format!(
-                "CFLAGS_x86_64_unknown_linux_gnu = \"-march={word}\""
+                "CFLAGS_x86_64_unknown_linux_gnu = \"-march={word} "
             )),
             "{config}"
         );
