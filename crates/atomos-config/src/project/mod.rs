@@ -32,6 +32,7 @@ mod host_keys;
 mod introduce;
 mod links;
 mod metadata;
+pub mod model;
 mod network_plan;
 mod pair;
 pub mod placement;
