@@ -682,6 +682,7 @@ const ROWS: &[Row] = &[
             "a_marker_that_cannot_be_written_holds_back_its_dataset_alone_and_fails_the_run_once_done",
             "a_slow_dataset_is_read_beside_the_others_says_how_far_it_is_and_a_check_stopped_reading_it_leaves_no_key_that_stops_the_next",
             "a_check_reads_only_what_is_allocated_and_refuses_one_dataset_alone_beside_two_whole_ones",
+            "a_tree_deeper_than_a_dataset_s_read_takes_is_refused_alone_and_the_pool_s_other_datasets_are_restored_across_the_order_s_restart",
             "a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that_fill_the_pool_every_snapshot",
             "a_volume_or_a_descendant_received_below_the_staging_reaches_no_device_and_the_next_fetch_is_whole",
             "a_hub_receives_a_volume_as_no_device_and_its_thinning_takes_away_what_a_pull_refused",

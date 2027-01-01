@@ -1114,9 +1114,10 @@ fn fetching(name: &str, description: String, argv: &[&str]) -> Service {
 
 /// A check of what a fetch received (Q-454, `atomos-backup check`): as
 /// root -- it loads the pool's key, which the keyring gives it, and mounts
-/// what it reads, in a mount namespace of its own -- with no network. The
-/// program alone: what runs after what is its unit's, said where it is
-/// declared.
+/// what it reads, in a mount namespace of its own -- with no network, and
+/// nothing of its memory, which holds the pool's key, swapped or dumped,
+/// as every holder of a key keeps it. The program alone: what runs after
+/// what is its unit's, said where it is declared.
 fn checking(name: &str, description: String, arguments: &[&str]) -> ProgramManifest {
     let mut program =
         ProgramManifest::new(name, description).program(&atomos_programs::BACKUP, arguments);
@@ -1130,6 +1131,12 @@ fn checking(name: &str, description: String, arguments: &[&str]) -> ProgramManif
     // The snapshot at a directory `mktemp -d` makes in its own /tmp.
     program.mounting = Mounting::OwnNamespace { beneath: "/tmp" };
     program.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    // No memory bound: each dataset's read holds at most its bound
+    // (`atomos-backup`'s `read`), and the datasets read at once are the
+    // pool's, as the image lists them; what libzfs holds beside is not
+    // measured, and a bound below the true peak would end every dataset's
+    // check at once.
+    program.limits.unswapped = true;
     program
 }
 

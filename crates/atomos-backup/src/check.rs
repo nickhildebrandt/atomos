@@ -24,7 +24,9 @@
 //! **Each dataset judged alone.** One that fails holds back nothing but
 //! itself: it is said, and the others are judged on. Each is read on a
 //! thread of its own, so that one slow to read holds back no other's
-//! verdict; how far each read is, it says every minute while it waits
+//! verdict, and each read holds at most a dataset's bound however deep or
+//! wide its tree is ([`crate::read`]), so that a tree past it is refused
+//! unread alone; how far each read is, it says every minute while it waits
 //! ([`PROGRESS`]), and it has no time limit, which would only turn a slow
 //! restore into a refused one. For the pool's restore order, the datasets
 //! found whole -- every one but those refused -- are marked for it on the
@@ -68,7 +70,7 @@ use atomos_zfs_model::names::{Dataset, Snapshot};
 use crate::act::Asked;
 use crate::judged::{self, Known, Refusal};
 use crate::listed::{self, Carried};
-use crate::read::{self, Count};
+use crate::read::{self, Count, Ended};
 
 /// How often the check says how far each read it waits for is.
 const PROGRESS: Duration = Duration::from_secs(60);
@@ -380,8 +382,9 @@ fn let_go_first(
 }
 
 /// The descriptors the program may have open raised to the most it may: a
-/// read holds two for each directory between the root and the file it
-/// reads, and a tree is as deep as its writer made it.
+/// read holds two at a time, the directory it reads and the file, and the
+/// check reads every dataset of the pool at once, as many as the pool's
+/// configuration names.
 fn raise_open_files() {
     use atomos_syscall_process::limit::{Resource, getrlimit, setrlimit};
     if let Ok(mut limit) = getrlimit(Resource::Nofile) {
@@ -478,9 +481,88 @@ fn judged_each(
         roots.push(one.root);
         held.push(Some((name, one.guid, one.known, one.of, one.opened)));
     }
+    read_each(roots, &counts, PROGRESS, &mut |heard| match heard {
+        Heard::Read(index, outcome) => {
+            let Some((name, guid, known, of, mut opened)) = held[index].take() else {
+                return;
+            };
+            for why in opened.let_go() {
+                journal.say(Priority::Warning, &RESTORE_NOT_LET_GO, why);
+            }
+            let live = format!("{}/{name}", asking.pool);
+            let count = &counts[index];
+            let verdict = match outcome {
+                Ok(()) => {
+                    let read = judged::read_line(
+                        (&name, asking.pool, asking.moment),
+                        (count.files(), count.bytes()),
+                        &known,
+                    );
+                    journal.say(Priority::Info, &RESTORE_DATASET_READ, read);
+                    Verdict::Whole(guid)
+                }
+                Err(ended) => {
+                    if let Some(refusal) = judged::unread(live, asking.moment, &ended) {
+                        dataset_refused(journal, &refusal);
+                        Verdict::Refused(refusal)
+                    } else {
+                        let far = judged::how_far(
+                            &format!("{name} of {}", asking.pool),
+                            count.bytes(),
+                            of,
+                        );
+                        journal.say(Priority::Notice, &RESTORE_DATASET_LATER, far);
+                        Verdict::Later
+                    }
+                }
+            };
+            verdicts.insert(name, verdict);
+        }
+        Heard::Waited => {
+            for (index, waiting) in held.iter().enumerate() {
+                if let Some((name, _, _, of, _)) = waiting {
+                    let far = judged::how_far(
+                        &format!("{name} of {}", asking.pool),
+                        counts[index].bytes(),
+                        *of,
+                    );
+                    journal.say(Priority::Info, &RESTORE_READING, far);
+                }
+            }
+            // A minute in which no read ended, one whole already: what
+            // still reads follows at a later start.
+            let any_whole = verdicts
+                .values()
+                .any(|verdict| matches!(verdict, Verdict::Whole(_)));
+            if early && any_whole {
+                for (index, waiting) in held.iter().enumerate() {
+                    if waiting.is_some() {
+                        counts[index].stop();
+                    }
+                }
+            }
+        }
+    });
+    verdicts
+}
+
+/// What the check hears of the reads it waits for ([`read_each`]).
+#[derive(Debug)]
+enum Heard {
+    /// The read of the dataset of this index ended so.
+    Read(usize, Result<(), Ended>),
+    /// A while passed in which no read ended.
+    Waited,
+}
+
+/// Each of `roots` read whole on a thread of its own, counted in the
+/// count of its index in `counts`: `heard` told each read's end as it
+/// comes, by its index -- a read that ends, however, ends its own alone --,
+/// and, after each `every` in which none ends, that it waited.
+fn read_each(roots: Vec<OwnedFd>, counts: &[Count], every: Duration, heard: &mut dyn FnMut(Heard)) {
     std::thread::scope(|scope| {
         let (sender, receiver) = mpsc::channel();
-        for (index, (root, count)) in roots.into_iter().zip(&counts).enumerate() {
+        for (index, (root, count)) in roots.into_iter().zip(counts).enumerate() {
             let sender = sender.clone();
             scope.spawn(move || {
                 let outcome = read::tree(root, count);
@@ -491,76 +573,13 @@ fn judged_each(
         }
         drop(sender);
         loop {
-            match receiver.recv_timeout(PROGRESS) {
-                Ok((index, outcome)) => {
-                    let Some((name, guid, known, of, mut opened)) = held[index].take() else {
-                        continue;
-                    };
-                    for why in opened.let_go() {
-                        journal.say(Priority::Warning, &RESTORE_NOT_LET_GO, why);
-                    }
-                    let live = format!("{}/{name}", asking.pool);
-                    let count = &counts[index];
-                    let verdict = match outcome {
-                        Ok(()) => {
-                            let read = judged::read_line(
-                                (&name, asking.pool, asking.moment),
-                                (count.files(), count.bytes()),
-                                &known,
-                            );
-                            journal.say(Priority::Info, &RESTORE_DATASET_READ, read);
-                            Verdict::Whole(guid)
-                        }
-                        Err(_) if count.is_stopped() => {
-                            let far = judged::how_far(
-                                &format!("{name} of {}", asking.pool),
-                                count.bytes(),
-                                of,
-                            );
-                            journal.say(Priority::Notice, &RESTORE_DATASET_LATER, far);
-                            Verdict::Later
-                        }
-                        Err(unread) => {
-                            let refusal = Refusal::Unread {
-                                live,
-                                moment: asking.moment.to_owned(),
-                                why: said(&unread),
-                            };
-                            dataset_refused(journal, &refusal);
-                            Verdict::Refused(refusal)
-                        }
-                    };
-                    verdicts.insert(name, verdict);
-                }
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    for (index, waiting) in held.iter().enumerate() {
-                        if let Some((name, _, _, of, _)) = waiting {
-                            let far = judged::how_far(
-                                &format!("{name} of {}", asking.pool),
-                                counts[index].bytes(),
-                                *of,
-                            );
-                            journal.say(Priority::Info, &RESTORE_READING, far);
-                        }
-                    }
-                    // A minute in which no read ended, one whole already:
-                    // what still reads follows at a later start.
-                    let any_whole = verdicts
-                        .values()
-                        .any(|verdict| matches!(verdict, Verdict::Whole(_)));
-                    if early && any_whole {
-                        for (index, waiting) in held.iter().enumerate() {
-                            if waiting.is_some() {
-                                counts[index].stop();
-                            }
-                        }
-                    }
-                }
+            match receiver.recv_timeout(every) {
+                Ok((index, outcome)) => heard(Heard::Read(index, outcome)),
+                Err(mpsc::RecvTimeoutError::Timeout) => heard(Heard::Waited),
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
     });
-    verdicts
 }
 
 /// The dataset `name` of the pool judged up to its read, and made ready
@@ -811,4 +830,60 @@ fn nothing_to_check(journal: &mut dyn Journal, why: impl std::fmt::Display) {
 #[track_caller]
 fn dataset_refused(journal: &mut dyn Journal, refusal: impl std::fmt::Display) {
     journal.say(Priority::Error, &RESTORE_DATASET_REFUSED, refusal);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::OwnedFd;
+
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Heard, read_each};
+    use crate::read::tests::made::{chain, unchained, written};
+    use crate::read::{Count, Ended, Passed};
+
+    fn opened(path: &std::path::Path) -> OwnedFd {
+        OwnedFd::from(std::fs::File::open(path).expect("opened"))
+    }
+
+    /// Decision 0058, each dataset judged alone, and the bound of a
+    /// dataset's read (restorewalkbound). Scenario: two trees read side by
+    /// side as the check reads a pool's datasets, the first a person's
+    /// chain of 255-byte names one level deeper than a dataset's read
+    /// takes, the second a file. Oracle: each read's end heard by its own
+    /// index -- the first refused at its depth, the second whole and its
+    /// file read: the tree past its bound held back nothing but its own
+    /// read. Escape: ESC-110.
+    #[test]
+    fn a_tree_past_its_bound_ends_its_own_read_alone_beside_one_read_whole() {
+        let deep = tempfile::tempdir().expect("a directory");
+        let whole = tempfile::tempdir().expect("another");
+        let name = "d".repeat(255);
+        let (bottom, _) = chain(opened(deep.path()), &name, 3_856, None);
+        written(&opened(whole.path()), "file", b"whole");
+        let counts = [Count::default(), Count::default()];
+        let mut heard = Vec::new();
+        read_each(
+            vec![opened(deep.path()), opened(whole.path())],
+            &counts,
+            Timeout::Answer.duration(),
+            &mut |ended| heard.push(ended),
+        );
+        // A while that passed with no read ended, under a loaded machine,
+        // is no end of a read.
+        let mut read: Vec<(usize, Result<(), Ended>)> = heard
+            .into_iter()
+            .filter_map(|heard| match heard {
+                Heard::Read(index, outcome) => Some((index, outcome)),
+                Heard::Waited => None,
+            })
+            .collect();
+        read.sort_by_key(|(index, _)| *index);
+        let [(0, Err(Ended::Beyond(beyond))), (1, Ok(()))] = read.as_slice() else {
+            panic!("{read:?}");
+        };
+        assert_eq!((beyond.passed, beyond.at.depth), (Passed::Deeper, 3_856));
+        assert_eq!((counts[1].files(), counts[1].bytes()), (1, 5));
+        unchained(bottom, &name, 3_856, None);
+    }
 }

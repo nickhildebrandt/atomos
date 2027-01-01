@@ -17,7 +17,7 @@ use std::path::Path;
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{
-    MARKED, MOMENT, MOMENT_MARKER, ORDERED, ORDERS, READ_WHOLE, REFUSED, RESTORED, STAGING,
+    MARKED, MOMENT, MOMENT_MARKER, ORDERED, ORDERS, PLACED, READ_WHOLE, REFUSED, RESTORED, STAGING,
 };
 use atomos_config::expectations::{quoted, reading};
 use atomos_config::schema::backup::{
@@ -1474,6 +1474,265 @@ fn a_check_reads_only_what_is_allocated_and_refuses_one_dataset_alone_beside_two
     a_block_altered_in_the_stream_is_refused(&site, &moment, Altered::Data);
     a_block_altered_in_the_stream_is_refused(&site, &moment, Altered::Spill);
     site.root(&format!("systemctl start {}", release_unit(POOL)));
+}
+
+/// How many directories of 255-byte names the account of `notes`' service
+/// makes below one named `chain` in the test that follows: one more than
+/// the read of a dataset takes there -- `chain` costs 6 bytes of path and a
+/// directory above, each level below it 256 bytes of path and 16 of the
+/// directory above, within a mebibyte (`atomos-backup`'s
+/// `read::Bound::DATASET`): 3 854 are read whole, the 3 855th is refused.
+const PAST_THE_BOUND: usize = 3_855;
+
+/// How many files [`WIDE`] makes beside each other in one directory of
+/// `srv`, and how many of them, one in each `EVERY`, are directories that
+/// hold a file: a directory ZFS keeps in a fat ZAP -- more than a micro
+/// ZAP's 2 048 entries, each name longer than its 50 bytes -- read in many
+/// `getdents64` batches, its reading taken up anew after each directory in
+/// it at the position the entry before gave.
+const WIDE: (usize, usize) = (3_000, 100);
+
+#[test]
+fn a_tree_deeper_than_a_dataset_s_read_takes_is_refused_alone_and_the_pool_s_other_datasets_are_restored_across_the_order_s_restart()
+ {
+    // Verifies: REQ-ZFS-21. Technique: fault-injection, scenario. Oracle:
+    // observation. Escape: ESC-110. The restore's check
+    // (docs/modules/backup.md, decision 0058 as amended 2026-12-29): each
+    // dataset judged alone -- what one dataset's read holds is bounded
+    // however deep its tree, so that one account's tree ends its own
+    // dataset's check alone (restorewalkbound, archreview-r169 R169-2), and
+    // every other dataset of the pool is put in place at the order's
+    // restart, the order pending for the one refused (the coordinator's
+    // ruling 3 of 2026-12-30). And the walk, which takes a directory's
+    // reading up anew at the position its entry gave each time it comes back
+    // up into it, reads every file of a wide directory ZFS serves from a fat
+    // ZAP (restorewalkbound's review, findings 1 and 2). Injected on real
+    // ZFS by the account of no power `notes`' service runs as: a chain of
+    // directories of 255-byte names one level deeper than the read takes,
+    // made by renames alone -- each path the kernel is given is short --;
+    // beside it, in `srv`, a wide directory of [`WIDE`]; snapshotted,
+    // pulled, the witness changed since, and the next image ordered to
+    // restore that moment and published. The breaker is the bound itself:
+    // the same chain one level shorter, read whole, is `read.rs`'s unit
+    // test, and on cut 6's walk, which held a path a level, this chain took
+    // the whole check's memory (archreview-r169: 1.6 GB at 4 000 levels of
+    // 200 bytes). Decided by the check's own lines and the pool's record in
+    // the start before -- `notes` refused unread by its place and depth,
+    // `srv` read whole with every regular file its snapshot holds, as `find`
+    // counts them through one reading of each directory --, and in the start
+    // after, the restore's: `srv` and `ledger` in place, `notes` as it was
+    // and said waiting with the check's reason, the order pending for it;
+    // the check of this start refusing it again and marking nothing, so the
+    // machine does not start again for it.
+    let at = workspace();
+    let (mut site, _) = Site::backed_up(&at);
+    owned_by_their_services(&site);
+    made_deep_and_wide(&site);
+    let backed_up = site.snapshotted();
+    site.pulled();
+    let counted = regular_files(&site, &backed_up);
+    site.changed();
+    assert_eq!(site.witness().as_deref(), Some(CHANGED_WITNESS));
+    let before = live(&site);
+
+    // The next image, ordered to restore that moment, and published: its
+    // first start fetches and checks, its second puts in place what the
+    // check found whole, and starts no third.
+    let ordered = site.ordered(&site.first(), "ordered", &["--at", &backed_up]);
+    let said = site.published(&ordered, 2);
+    assert_eq!(
+        said.matches(&starting(&ordered.version)).count(),
+        2,
+        "started more often than the order's one restart:\n{said}"
+    );
+    let order = site.root(&format!(
+        "read -r _ order _ < {ORDERS}/{POOL} && echo \"$order\""
+    ));
+    let order = order.trim();
+
+    // The start before, as the check said it and recorded the refusal.
+    let journal = site.order_journal(-1);
+    let checked = own_lines(&journal, &order_check_unit(POOL)).join("\n");
+    site.kept("the order's check in the start before", &checked);
+    assert!(
+        checked.lines().any(|line| {
+            line.contains(&format!("{POOL}/notes as of "))
+                && line.contains(" is refused unread: reading \"")
+                && beyond(line)
+        }),
+        "{POOL}/notes was not refused as deeper than the check reads:\n{checked}"
+    );
+    assert!(read_whole(&checked, "notes").is_none(), "{checked}");
+    assert!(read_whole(&checked, "ledger").is_some(), "{checked}");
+    assert_eq!(files_read(&checked, "srv"), counted, "{checked}");
+
+    in_place_but_for_notes(&site, (order, &backed_up), &before);
+    refused_again(&site, order);
+}
+
+/// The breaker of the bound, and what the walk's taking up again is read
+/// by: the chain of [`PAST_THE_BOUND`] directories below `chain` in
+/// `notes`, made by its service's account by renames alone -- each path
+/// the kernel is given is short --, and the wide directory of [`WIDE`] in
+/// `srv`, by `srv`'s.
+fn made_deep_and_wide(site: &Site) {
+    let (files, every) = WIDE;
+    let made = site.root(&format!(
+        "{AS_SERVICE} sh -c 'cd /var/lib/notes && mkdir chain && echo bottom > chain/bottom && \
+         name=$(head -c 255 /dev/zero | tr \"\\0\" d) && made=0 && \
+         while [ \"$made\" -lt {PAST_THE_BOUND} ]; do mkdir up && mv chain \"up/$name\" && \
+         mv up chain || exit 1; made=$((made + 1)); done && echo \"made=$made\"' && \
+         {AS_SERVICE} sh -c 'mkdir /srv/wide && cd /srv/wide && \
+         padding=$(head -c 64 /dev/zero | tr \"\\0\" w) && made=0 && \
+         while [ \"$made\" -lt {files} ]; do \
+         if [ $((made % {every})) -eq 0 ]; then mkdir \"$made-$padding\" && \
+         echo \"$made\" > \"$made-$padding/inner\" || exit 1; \
+         else echo \"$made\" > \"$made-$padding\" || exit 1; fi; \
+         made=$((made + 1)); done && echo \"wide=$(ls -f | wc -l)\"' && sync"
+    ));
+    site.kept("a chain past the bound, and a wide directory", &made);
+    assert_eq!(
+        value_of(&made, "made"),
+        PAST_THE_BOUND.to_string(),
+        "{made}"
+    );
+    // Each name made, and `.` and `..`.
+    assert_eq!(value_of(&made, "wide"), (files + 2).to_string(), "{made}");
+}
+
+/// The regular files the snapshot of `srv` as of `moment` holds, as `find`
+/// counts them, each once by its inode, through one reading of each
+/// directory: at least those of the wide directory of [`WIDE`]. Begun at
+/// the snapshot's `.`, which ZFS mounts before `find` looks at it: begun at
+/// its name, `find -xdev` takes the device of the place it is mounted on,
+/// and goes into no directory of the snapshot (seen 2027-01-01, one file).
+fn regular_files(site: &Site, moment: &str) -> u64 {
+    let counted = site.root(&format!(
+        "find /srv/.zfs/snapshot/{SNAPSHOT_PREFIX}{moment}/. -xdev -type f -printf '%i\\n' | \
+         sort -u | wc -l"
+    ));
+    site.kept("the regular files of srv's snapshot", &counted);
+    let counted: u64 = counted
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the regular files of srv's snapshot: {counted}"));
+    assert!(
+        counted > u64::try_from(WIDE.0).unwrap_or(u64::MAX),
+        "srv's snapshot holds {counted} regular files, fewer than the wide directory's"
+    );
+    counted
+}
+
+/// Whether `line` says the chain of [`PAST_THE_BOUND`] directories below
+/// `chain` refused as deeper than the check reads, by its depth.
+fn beyond(line: &str) -> bool {
+    line.contains(&format!(
+        "(the last 3 of {} names below the root)",
+        PAST_THE_BOUND + 1
+    )) && line.contains("deeper than the check reads")
+}
+
+/// The start after the check, as the restore said it and the pool records
+/// it, `before` the GUIDs of the live datasets ([`live`]) before it: `srv`
+/// and `ledger` put in place for the restore `order` as of `backed_up` --
+/// the witness as the backup took it, each live dataset another than
+/// before, the one before kept aside --, `notes` as it was, said waiting
+/// with the check's reason, the order in place but for it.
+fn in_place_but_for_notes(site: &Site, (order, backed_up): (&str, &str), before: &[String]) {
+    assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+    let after = live(site);
+    let aside = site.kept_aside();
+    for ((name, _), (before, after)) in DATASETS.iter().zip(before.iter().zip(&after)) {
+        let kept = aside
+            .iter()
+            .any(|line| line.ends_with(&format!("\t{before}")));
+        if *name == "notes" {
+            assert_eq!(before, after, "{name}: {}", site.held());
+            assert!(!kept, "{name} is kept aside: {aside:?}");
+        } else {
+            assert_ne!(before, after, "{name}: {}", site.held());
+            assert!(kept, "{name} is not kept aside: {aside:?}");
+        }
+    }
+    let placed = site.own_property(POOL, PLACED).unwrap_or_default();
+    assert!(
+        placed.starts_with(&format!("{order} {SNAPSHOT_PREFIX}{backed_up} ")),
+        "{placed:?}"
+    );
+    assert!(
+        placed.contains(" srv") && placed.contains(" ledger") && !placed.contains(" notes"),
+        "{placed:?}"
+    );
+    assert_eq!(site.own_property(POOL, RESTORED), None, "{}", site.held());
+    let restored = site.said(&restore_unit(POOL), "warning");
+    let waits = format!("{POOL}/notes stays as it is, and the restore {order} waits for it: ");
+    assert!(
+        restored
+            .lines()
+            .any(|line| line.starts_with(&waits) && beyond(line)),
+        "{} did not say {waits:?} with the check's reason in this start:\n{restored}",
+        restore_unit(POOL)
+    );
+    let left = format!(
+        "the restore {order} of {POOL} is in place but for notes, which a later start puts in \
+         place; what it replaced is kept in {POOL}/{REPLACED} until it is confirmed"
+    );
+    assert!(
+        restored.lines().any(|line| line == left),
+        "{} did not say {left:?} in this start:\n{restored}",
+        restore_unit(POOL)
+    );
+}
+
+/// The order's check in the start after, of `notes` alone, once it ended:
+/// the fetch ended well, the check refused `notes` again for the restore
+/// `order`, marked nothing, and the restart was never asked.
+fn refused_again(site: &Site, order: &str) {
+    let unit = order_check_unit(POOL);
+    let limit = Timeout::Scenario.duration().as_secs();
+    let ended = site.root(&format!(
+        "waited=0 && until [ \"$(systemctl show -P ExecMainExitTimestampMonotonic {unit})\" != 0 ] \
+         || [ \"$waited\" -ge {limit} ]; do sleep 1; waited=$((waited + 1)); done && \
+         echo \"fetched=$(systemctl show -P Result {fetch})\" && \
+         echo \"result=$(systemctl show -P Result {unit})\" && \
+         echo \"refused=$(zfs get -H -o value -s local {REFUSED} {POOL})\"",
+        fetch = order_fetch_unit(POOL),
+    ));
+    site.kept("the order's check in this start", &ended);
+    assert_eq!(value_of(&ended, "fetched"), "success", "{ended}");
+    assert_eq!(value_of(&ended, "result"), "exit-code", "{ended}");
+    let refused = value_of(&ended, "refused");
+    assert!(
+        refused.starts_with(&format!("{order} | notes: ")) && beyond(refused),
+        "{ended}"
+    );
+    assert!(
+        beyond(&site.refused(&unit)),
+        "{unit} did not refuse notes again: {}",
+        site.refused(&unit)
+    );
+    assert_eq!(site.restart_condition(), NOTHING_MARKED);
+    assert_eq!(site.own_property(POOL, ORDERED), None, "{}", site.held());
+}
+
+/// The GUID of each live dataset of [`DATASETS`], in its order.
+fn live(site: &Site) -> Vec<String> {
+    DATASETS
+        .iter()
+        .map(|(name, _)| {
+            site.guid(&format!("{POOL}/{name}"))
+                .unwrap_or_else(|| panic!("{POOL}/{name}: {}", site.held()))
+        })
+        .collect()
+}
+
+/// The files the check said it read of the dataset `name`.
+fn files_read(said: &str, name: &str) -> u64 {
+    let line = read_whole(said, name).unwrap_or_else(|| panic!("{name} read whole: {said}"));
+    line.split_once(&format!(" {READ_WHOLE}, "))
+        .and_then(|(before, _)| before.rsplit_once(' '))
+        .and_then(|(_, files)| files.parse().ok())
+        .unwrap_or_else(|| panic!("the files read of {name}: {line}"))
 }
 
 /// The breaker of the keyed read: what the hub holds of `srv` as of

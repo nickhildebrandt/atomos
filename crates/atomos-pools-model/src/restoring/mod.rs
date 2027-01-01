@@ -32,7 +32,18 @@
 //! carries a restore order, the pool marks it begun -- [`REPLACED`]'s
 //! [`ORDERED`] names it --, has moved one of the key's datasets aside below
 //! `REPLACED` ([`moved_aside`]), the proof of a rename, and does not record
-//! it carried out. While a restore is due the key loads and makes nothing
+//! it carried out -- but one left pending. A restore that put in place every
+//! dataset its check found whole and left one the check refused or did not
+//! finish -- the order pending for it (the coordinator's ruling 3 of
+//! 2026-12-30) -- records each it put in place as it puts it there
+//! ([`PLACED`]) and, its pass ended, takes the check's mark away from the
+//! pool's root: where the root's mark names the order no more and every
+//! dataset moved aside is recorded put in place, nothing is due, and the
+//! key loads, the datasets in place the backup's moment and the one left as
+//! it was, so that their services start (restorewalkbound's review, finding
+//! 1). A restore stopped before it took the mark away -- right before its
+//! record of the order carried out among them -- is due, whatever it
+//! recorded. While a restore is due the key loads and makes nothing
 //! and says why, at the error level, failing its unit; the next start runs
 //! the restore again from where it was left, and the key then loads. A
 //! restore that moved nothing -- one that waits for its check, one cut
@@ -66,6 +77,7 @@
 //! the backup's programs.
 //!
 //! [`ORDERED`]: atomos_backup_moment::keeping::ORDERED
+//! [`PLACED`]: atomos_backup_moment::keeping::PLACED
 //! [`RESTORED`]: atomos_backup_moment::keeping::RESTORED
 
 use std::io;
@@ -175,22 +187,29 @@ pub fn moved_aside(pool: &str, datasets: &[String]) -> Vec<String> {
 }
 
 /// The restore due on the pool `pool`, where one is: its image carrying
-/// `carried`, the text of its order's file, its root the value of
-/// [`RESTORED`] it has, `restored`, its [`REPLACED`] the value of
-/// [`ORDERED`], `begun` -- none where it has none, or there is no
-/// `REPLACED` --, and whether one of the key's datasets is `moved` aside
-/// below it ([`moved_aside`]).
+/// `carried`, the text of its order's file; its root the values of
+/// [`RESTORED`], `restored`, of [`ORDERED`], `marked`, and of
+/// [`PLACED`], `placed`; its [`REPLACED`] the value of `ORDERED`, `begun`
+/// -- none where it has none, or there is no `REPLACED` --; and the places
+/// aside below it of the key's datasets ([`moved_aside`]) that hold one,
+/// `moved`. A dataset moved aside whose name the record of what the order
+/// put in place names is in place; any other -- a place aside not of the
+/// pool's `REPLACED` among them -- is not. An order left pending -- the
+/// root's mark naming it no more, each dataset moved aside in place -- is
+/// not due.
 ///
 /// # Errors
 ///
 /// [`Unordered`] for an order's file that says no order.
 ///
 /// [`ORDERED`]: atomos_backup_moment::keeping::ORDERED
+/// [`PLACED`]: atomos_backup_moment::keeping::PLACED
 /// [`RESTORED`]: atomos_backup_moment::keeping::RESTORED
 pub fn due(
     pool: &str,
     carried: Option<&str>,
-    (restored, begun, moved): (Option<&str>, Option<&str>, bool),
+    (restored, marked, begun, placed): (Option<&str>, Option<&str>, Option<&str>, Option<&str>),
+    moved: &[String],
 ) -> Result<Option<Due>, Unordered> {
     let Some(text) = carried else {
         return Ok(None);
@@ -198,12 +217,30 @@ pub fn due(
     let Carried::Restore(order) = Carried::read(pool, text)? else {
         return Ok(None);
     };
-    let begun = begun.and_then(|marked| marked.split(' ').next()) == Some(order.as_str());
+    let names =
+        |mark: Option<&str>| mark.and_then(|mark| mark.split(' ').next()) == Some(order.as_str());
+    let begun = names(begun);
+    let spent = !names(marked);
     let done = restored == Some(order.as_str());
-    Ok((begun && moved && !done).then(|| Due {
-        pool: pool.to_owned(),
-        order,
-    }))
+    // The record: `<order> <moment> <name>...`, of this order alone.
+    let words: Vec<&str> = placed.map_or_else(Vec::new, |record| record.split(' ').collect());
+    let in_place: &[&str] = match words.split_first() {
+        Some((first, rest)) if *first == order => rest.get(1..).unwrap_or_default(),
+        _ => &[],
+    };
+    let aside = format!("{pool}/{REPLACED}/");
+    let unrecorded = moved.iter().any(|place| {
+        place
+            .strip_prefix(&aside)
+            .is_none_or(|name| !in_place.contains(&name))
+    });
+    let pending = spent && !unrecorded;
+    Ok(
+        (begun && !moved.is_empty() && !pending && !done).then(|| Due {
+            pool: pool.to_owned(),
+            order,
+        }),
+    )
 }
 
 #[cfg(test)]

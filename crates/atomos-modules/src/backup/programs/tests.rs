@@ -1117,11 +1117,8 @@ mod pulls {
         assert!(hub.holds(&format!(
             "{PARENT}/atomos-20261215T020000Z@atomos-20261216T020000Z"
         )));
-        assert!(
-            told(&thinned).ends_with("every other was thinned\n"),
-            "{}",
-            told(&thinned)
-        );
+        let heard = told(&thinned);
+        assert!(heard.ends_with("every other was thinned\n"), "{heard}");
     }
 
     /// The breaker: the earlier generation's destroy unguarded, as THIN
@@ -1397,11 +1394,8 @@ mod pulls {
             hub.write("far/10.9.0.20.listed", listed);
             let pull = hub.run("pull-a-backup", &["files"], None);
             assert_eq!(pull.status.code(), Some(1), "{listed}: {}", told(&pull));
-            assert!(
-                told(&pull).starts_with("<3>files listed "),
-                "{}",
-                told(&pull)
-            );
+            let heard = told(&pull);
+            assert!(heard.starts_with("<3>files listed "), "{heard}");
         }
         hub.write(
             "far/10.9.0.20.listed",
@@ -1932,11 +1926,8 @@ mod restores {
             "{}",
             told(&fetch)
         );
-        assert!(
-            told(&fetch).contains("as of 20261215T020000Z"),
-            "{}",
-            told(&fetch)
-        );
+        let heard = told(&fetch);
+        assert!(heard.contains("as of 20261215T020000Z"), "{heard}");
         // Asked by its name, the stream is held to the listing.
         let fetch = machine.run("fetch-a-restore", &["data", "20261216T020000Z"], None);
         assert_eq!(fetch.status.code(), Some(1));
@@ -1981,11 +1972,8 @@ mod restores {
             ]);
             let restore = machine.run("restore-a-pool", &["data"], None);
             assert_eq!(restore.status.code(), Some(1), "{property}");
-            assert!(
-                told(&restore).contains("nothing is put in place"),
-                "{}",
-                told(&restore)
-            );
+            let heard = told(&restore);
+            assert!(heard.contains("nothing is put in place"), "{heard}");
             assert!(machine.holds("data/srv"), "the live dataset stays");
         }
     }
@@ -2084,11 +2072,8 @@ mod restores {
         std::fs::remove_file(machine.at().join("far/10.9.0.2")).expect("the hub unreached");
         let fetch = machine.run("fetch-a-restore", &["data", "ordered"], None);
         assert!(!fetch.status.success(), "{}", told(&fetch));
-        assert!(
-            told(&fetch).contains("No route to host"),
-            "{}",
-            told(&fetch)
-        );
+        let heard = told(&fetch);
+        assert!(heard.contains("No route to host"), "{heard}");
         let restore = machine.run("restore-a-pool", &["data"], None);
         assert!(
             told(&restore).contains("<5>the restore 20261216T100000Z of data waits"),
@@ -2125,11 +2110,8 @@ mod restores {
         // Marked: not fetched again, and kept by the release.
         assert!(fetched(&machine, "ordered").contains("already"));
         let release = machine.run("release-a-restore", &["data"], None);
-        assert!(
-            told(&release).contains("stays until it is put in place"),
-            "{}",
-            told(&release)
-        );
+        let heard = told(&release);
+        assert!(heard.contains("stays until it is put in place"), "{heard}");
         // As the machine starts: in place, what it replaces kept aside.
         let live_guid = machine.property("data/srv", "guid");
         let restore = machine.run("restore-a-pool", &["data"], None);
@@ -2194,11 +2176,8 @@ mod restores {
             &carried("confirm data 20261216T100000Z"),
         );
         let confirmed = machine.run("restore-a-pool", &["data"], None);
-        assert!(
-            told(&confirmed).contains("is destroyed, as confirmed"),
-            "{}",
-            told(&confirmed)
-        );
+        let heard = told(&confirmed);
+        assert!(heard.contains("is destroyed, as confirmed"), "{heard}");
         assert!(!machine.holds("data/atomos-replaced"));
         assert_eq!(
             machine.property("data", "atomos:restore-confirmed"),
@@ -2493,11 +2472,8 @@ mod restores {
         for _ in 0..2 {
             let refused = machine.run("restore-a-pool", &["data"], None);
             assert_eq!(refused.status.code(), Some(1), "{}", told(&refused));
-            assert!(
-                told(&refused).contains("dataset already exists"),
-                "{}",
-                told(&refused)
-            );
+            let heard = told(&refused);
+            assert!(heard.contains("dataset already exists"), "{heard}");
         }
         assert_eq!(machine.property("data", "atomos:restored"), "-");
     }
@@ -2689,11 +2665,8 @@ mod restores {
             "{}",
             told(&restore)
         );
-        assert!(
-            !told(&restore).contains("dataset srv"),
-            "{}",
-            told(&restore)
-        );
+        let heard = told(&restore);
+        assert!(!heard.contains("dataset srv"), "{heard}");
         assert_eq!(machine.property("data/srv", "guid"), srv);
         assert_eq!(
             machine.property("data/atomos-replaced/srv", "guid"),
@@ -2796,6 +2769,90 @@ mod restores {
             staged
         );
         notes_put_in_place(&machine);
+    }
+
+    /// Whether the pool's key holds back, by its own rule (`restoring::due`).
+    fn key_held_back(machine: &Machine) -> bool {
+        use atomos_pools_model::restoring;
+        let own = |name, property| Some(machine.property(name, property)).filter(|v| v != "-");
+        let (restored, marked) = (own("data", RESTORED), own("data", ORDERED));
+        let (begun, placed) = (own("data/atomos-replaced", ORDERED), own("data", PLACED));
+        let datasets = ["data/srv", "data/notes"].map(str::to_owned);
+        let mut moved = restoring::moved_aside("data", &datasets);
+        moved.retain(|aside| machine.holds(aside));
+        let marks = (
+            restored.as_deref(),
+            marked.as_deref(),
+            begun.as_deref(),
+            placed.as_deref(),
+        );
+        let order = carried("restore data 20261216T100000Z newest");
+        restoring::due("data", Some(&order), marks, &moved).is_ok_and(|due| due.is_some())
+    }
+
+    /// Verifies: REQ-ZFS-21. Technique: fault-injection. Oracle: specification.
+    /// A later pass that refuses, or fails before it moves `notes` aside,
+    /// spends the mark and leaves the pool as it was; one failing with
+    /// `notes` aside or unrecorded keeps it, as the records and the key's own
+    /// rule say (restorewalkbound).
+    #[test]
+    fn a_later_pass_spends_the_mark_where_it_refused_and_keeps_it_where_it_moved_a_dataset() {
+        type Broken<'a> = [(&'a str, bool, &'a dyn Fn(&Machine)); 6];
+        let (machine, _hub, live, _staged) = notes_left();
+        let why = "its blocks are not whole: Input/output error";
+        refused_as_atomos_backup_records(&machine, "20261216T100000Z", &[("notes", why)]);
+        srv_put_in_place(&machine, why);
+        let (placed, order) = (machine.property("data", PLACED), "20261216T100000Z");
+        let marked = |machine: &Machine| checked_as_atomos_backup_marks(machine, order, &["notes"]);
+        let mended = |machine: &Machine| std::fs::remove_dir_all(machine.at().join("fails"));
+        // Each row takes up what the one before it left, as a start would.
+        let broken: Broken<'_> = [
+            ("<3>nothing of data/notes was fetched", false, &|machine| {
+                marked(machine);
+                machine.zfs(&["destroy", "-r", "data/atomos-restore/notes"]);
+            }),
+            ("size is less than current used", false, &|machine| {
+                machine.run("release-a-restore", &["data"], None);
+                fetched(machine, "ordered");
+                marked(machine);
+                machine.zfs(&["set", "quota=1048576", "data/notes"]);
+                let quota = "set quota=1048576 data/atomos-restore/notes";
+                machine.fails(quota, "size is less than current used or reserved space");
+            }),
+            ("dataset is busy", true, &|machine| {
+                mended(machine).expect("mended");
+                marked(machine);
+                let into_place = "rename data/atomos-restore/notes data/notes";
+                machine.fails(into_place, "dataset is busy");
+            }),
+            ("dataset is busy", true, &|_| {}),
+            ("out of space", true, &|machine| {
+                mended(machine).expect("mended");
+                machine.fails(&format!("set {PLACED}={placed} notes data"), "out of space");
+            }),
+            ("out of space", true, &|_| {}),
+        ];
+        let replaced = "data/atomos-replaced/notes";
+        for (refused, kept, broke) in broken {
+            broke(&machine);
+            let mark = machine.property("data", ORDERED);
+            assert!(key_held_back(&machine), "{refused}: the mark stands");
+            let restore = machine.run("restore-a-pool", &["data"], None);
+            let said = told(&restore);
+            assert_eq!(restore.status.code(), Some(1), "{said}");
+            assert!(said.contains(refused), "{said}");
+            let left = if kept { mark } else { "-".to_owned() };
+            assert_eq!(machine.property("data", ORDERED), left, "{said}");
+            assert_eq!(machine.property("data", PLACED), placed, "{refused}");
+            let notes = ["data/notes", replaced][usize::from(kept)];
+            assert_eq!(machine.property(notes, "guid"), live, "{refused}");
+            assert_eq!(machine.holds(replaced), kept, "{refused}");
+            assert_eq!(key_held_back(&machine), kept, "{refused}");
+        }
+        mended(&machine).expect("mended");
+        let said = told(&machine.run("restore-a-pool", &["data"], None));
+        let done = format!("restore {order} of data is in place;");
+        assert!(said.contains(&done), "{said}");
     }
 
     /// Requirement: the release takes away what a fetch left of every
