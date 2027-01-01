@@ -169,6 +169,11 @@ fonts-cantarell
 fonts-dejavu-core
 fontconfig
 gsettings-desktop-schemas
+# The schemas of GNOME's settings daemon, whose power plugin's keys the
+# desktop's idle settings match: their defaults, beside
+# gsettings-desktop-schemas', the initial values of the desktop's settings
+# are held to (atomos-programs' settings::desktop, roadmap M22.617).
+gnome-settings-daemon-common
 # The second decoders the PDF engine's picture codecs are held to, each an
 # implementation independent of the codec's origin (decision 0254, and
 # ci/technologies.tsv: the origin is no independent implementation): OpenJPEG's

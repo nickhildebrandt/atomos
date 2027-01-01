@@ -22,6 +22,9 @@ domain = "desktop/session/shell"
 identifier = "de.ts13.atomos.DesktopShell"
 renamed = "atomos-desktop-shell"
 role = "service"
+# It runs in every person's session, as the person: the desktop's settings
+# are declared beside it (crates/atomos-programs, settings::desktop).
+session = "persons"
 # The services the quick settings ask, which no image carries yet, each
 # with the roadmap row that lays it.
 waits = { atomos-notifications = "M22.12", atomos-settingsd = "M22.72" }

@@ -42,7 +42,8 @@
 //! ```
 //! use atomos_gettext::Message;
 //! use atomos_preferences_model::{
-//!     Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Source, Travels, Value,
+//!     Admission, Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Serves,
+//!     Source, Travels, Value, Way,
 //!     image_file::{Entry, Holder, Image, Layer},
 //!     resolve,
 //! };
@@ -55,6 +56,8 @@
 //!         initial: Constant::Boolean(false),
 //!         source: Evidence::gnome("50"),
 //!         travels: Travels::Yes,
+//!         serves: Serves::Way(Way::Work),
+//!         admitted_by: Admission::Record("0410"),
 //!         private: false,
 //!         executes: false,
 //!         command_only: None,
@@ -87,8 +90,8 @@ mod value;
 
 pub use checked::{Refused, Values};
 pub use definition::{
-    Applies, Bound, Constant, DecidedBy, Definition, Field, Kind, LIST_BOUND, Machine, Person,
-    Product, Project, Stays, TEXT_BOUND, Travels, Type, Unsound, is_word,
+    Admission, Applies, Bound, Constant, DecidedBy, Definition, Field, Kind, LIST_BOUND, Machine,
+    Person, Product, Project, Serves, Stays, TEXT_BOUND, Travels, Type, Unsound, Way, is_word,
 };
 pub use evidence::Evidence;
 pub use resolution::{Resolved, Source, Unread, Unresolved, resolve};
@@ -104,8 +107,8 @@ mod tests {
     use atomos_gettext::Message;
 
     use crate::{
-        Applies, Bound, Constant, DecidedBy, Definition, Evidence, Field, Kind, Machine, Person,
-        Product, Project, Stays, Travels,
+        Admission, Applies, Bound, Constant, DecidedBy, Definition, Evidence, Field, Kind, Machine,
+        Person, Product, Project, Serves, Stays, Travels, Way,
     };
 
     /// A person's setting that travels, of `kind`, starting at `initial`.
@@ -123,6 +126,8 @@ mod tests {
                 initial,
                 source: Evidence::gnome("50"),
                 travels: Travels::Yes,
+                serves: Serves::Way(Way::Work),
+                admitted_by: Admission::Record("0410"),
                 private: false,
                 executes: false,
                 command_only: None,
@@ -224,6 +229,8 @@ mod tests {
                 initial: Constant::Boolean(false),
                 source: Evidence::norm("GDPR", "Article 25(2)", "2016/679"),
                 travels: Travels::No(Stays::Private),
+                serves: Serves::Way(Way::Work),
+                admitted_by: Admission::Record("0410"),
                 private: true,
                 executes: false,
                 command_only: None,
@@ -239,6 +246,8 @@ mod tests {
                 initial: Constant::Text(""),
                 source: Evidence::upstream("GNOME Session", "50"),
                 travels: Travels::No(Stays::Executed),
+                serves: Serves::Way(Way::Work),
+                admitted_by: Admission::Record("0410"),
                 private: false,
                 executes: true,
                 command_only: Some("A command is no choice a page offers."),

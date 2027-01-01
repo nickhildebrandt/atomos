@@ -29,7 +29,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_notifications::caller::Caller;
-use atomos_notifications::service::{self, FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH};
+use atomos_notifications::service::{self, Chosen, FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH};
 use atomos_notifications::store::Store;
 use atomos_wayland::access::{Access, ClientAccess};
 use atomos_wayland::harness::Harness;
@@ -374,6 +374,7 @@ impl Served {
             &call,
             Some(SHELL),
             || Ok(Caller::Host),
+            |_| Chosen::InForce,
             1_000,
             "0",
         )

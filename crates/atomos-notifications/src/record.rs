@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The store kept on disk, so that a log-out, a restart or a crash of the
-//! daemon loses none of it (desktop-quality ST-4): Do Not Disturb, the next
-//! number and every notification, in `$XDG_STATE_HOME/atomos/notifications`.
+//! daemon loses none of it (desktop-quality ST-4): the next number and
+//! every notification, in `$XDG_STATE_HOME/atomos/notifications`. Do Not
+//! Disturb is none of it: a person's setting of the desktop's, it is kept
+//! where the person's settings are ([`crate::desktop`]), and a `dnd` line
+//! is no line of the format.
 //!
 //! The file is lines of tab-separated fields, the first line naming the
 //! format; a field's backslash, tab, carriage return and newline are
@@ -90,11 +93,7 @@ pub fn path(state: &Path) -> PathBuf {
 /// `store` as the file holds it.
 #[must_use]
 pub fn written(store: &Store) -> String {
-    let mut out = format!(
-        "{HEADER}\ndnd\t{}\nnext\t{}\n",
-        u8::from(store.do_not_disturb()),
-        store.next()
-    );
+    let mut out = format!("{HEADER}\nnext\t{}\n", store.next());
     for kept in store.notifications().iter().filter(|kept| !kept.transient) {
         let (kind, name) = match &kept.origin {
             Origin::Freedesktop { .. } => ("f", ""),
@@ -147,15 +146,11 @@ pub fn read(text: &str) -> Result<Store, Malformed> {
     if lines.next().map(|(_, line)| line) != Some(HEADER) {
         return Err(malformed(1, &format!("the first line is not {HEADER:?}")));
     }
-    let mut do_not_disturb = false;
     let mut next = 1;
     let mut notifications = Vec::new();
     for (number, line) in lines {
         let fields: Vec<&str> = line.split('\t').collect();
         match fields.as_slice() {
-            ["dnd", value] => {
-                do_not_disturb = flag(value).ok_or_else(|| malformed(number, "dnd is 0 or 1"))?;
-            }
             ["next", value] => {
                 next = value
                     .parse()
@@ -175,7 +170,7 @@ pub fn read(text: &str) -> Result<Store, Malformed> {
             _ => return Err(malformed(number, "no line of the format")),
         }
     }
-    Ok(Store::of(notifications, next, do_not_disturb))
+    Ok(Store::of(notifications, next))
 }
 
 /// A notification's line read, its fields split.
@@ -375,15 +370,14 @@ mod tests {
                 },
             ],
             9,
-            true,
         )
     }
 
     #[test]
     fn a_store_written_is_read_back_the_same() {
         let text = written(&store());
-        assert!(text.starts_with("atomos-notifications\ndnd\t1\nnext\t9\nn\t4\t1\t2\t1\t"));
-        assert_eq!(text.lines().count(), 5);
+        assert!(text.starts_with("atomos-notifications\nnext\t9\nn\t4\t1\t2\t1\t"));
+        assert_eq!(text.lines().count(), 4);
         assert_eq!(read(&text).expect("read"), store());
         assert_eq!(
             read(&written(&Store::default())).expect("read"),
@@ -405,11 +399,15 @@ mod tests {
         // The first line exactly: a carriage return after the name is
         // another line than the format's.
         assert_eq!(
-            refused("atomos-notifications\r\ndnd\t0\n"),
+            refused("atomos-notifications\r\nnext\t1\n"),
             "line 1: the first line is not \"atomos-notifications\""
         );
         let head = format!("{HEADER}\n");
-        assert_eq!(refused(&format!("{head}dnd\t2\n")), "line 2: dnd is 0 or 1");
+        // Do Not Disturb is no part of the record: the person's setting.
+        assert_eq!(
+            refused(&format!("{head}dnd\t1\n")),
+            "line 2: no line of the format"
+        );
         assert_eq!(
             refused(&format!("{head}next\tx\n")),
             "line 2: next is a number"
@@ -419,13 +417,13 @@ mod tests {
             "line 2: no line of the format"
         );
         let first = written(&store());
-        let twice = first.lines().nth(3).expect("a notification's line");
+        let twice = first.lines().nth(2).expect("a notification's line");
         assert_eq!(
             refused(&format!("{first}{twice}\n")),
-            "line 6: a number held twice"
+            "line 5: a number held twice"
         );
         let good = written(&store());
-        let line = good.lines().nth(3).expect("a notification's line");
+        let line = good.lines().nth(2).expect("a notification's line");
         for broken in [
             line.replacen("\t4\t", "\t0\t", 1),
             line.replacen("\tf\t", "\tz\t", 1),
@@ -556,7 +554,7 @@ mod tests {
         };
         let mut held = store().notifications().to_vec();
         held.push(transient);
-        let text = written(&Store::of(held, 9, true));
+        let text = written(&Store::of(held, 9));
         assert_eq!(text, written(&store()));
         assert_eq!(read(&text).expect("read"), store());
     }
@@ -571,7 +569,7 @@ mod tests {
             sender: Some(":1.10".to_owned()),
             id: "alarm\r1".to_owned(),
         };
-        let text = written(&Store::of(sent, 9, true));
+        let text = written(&Store::of(sent, 9));
         assert!(!text.contains(":1."), "{text}");
         // Read back, each belongs to no sender.
         assert_eq!(read(&text).expect("read"), store());
@@ -600,7 +598,7 @@ mod tests {
                 ..kept(0, Origin::Freedesktop { sender: None })
             })
             .collect();
-        let full = Store::of(notifications, u32::MAX, true);
+        let full = Store::of(notifications, u32::MAX);
         assert_eq!(full.notifications().len(), KEPT);
         let text = written(&full);
         assert!(
@@ -678,10 +676,8 @@ mod tests {
         #[test]
         fn a_store_written_and_read_back_is_unchanged(
             steps in proptest::collection::vec(step(), 0..16),
-            do_not_disturb in any::<bool>(),
         ) {
             let mut store = Store::default();
-            let _ = store.set_do_not_disturb(do_not_disturb);
             for (app, sender, gtk, body, summary, transient, resident, urgency, actions, replaces, read_all) in steps {
                 let sender = format!(":1.{sender}");
                 let origin = if gtk {
@@ -721,7 +717,6 @@ mod tests {
             let back = read(&written(&store)).expect("read");
             prop_assert_eq!(back.notifications(), kept.as_slice());
             prop_assert_eq!(back.next(), store.next());
-            prop_assert_eq!(back.do_not_disturb(), store.do_not_disturb());
             // Written again, it is the same text.
             prop_assert_eq!(written(&back), written(&store));
         }

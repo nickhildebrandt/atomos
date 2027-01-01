@@ -1,10 +1,14 @@
 # GNOME's settings keys, pinned: every key of each GNOME schema that
-# docs/desktop/settings.tsv names a key of, as the GNOME release or commit
-# its port follows has them (the port's document names it), read from
-# upstream's schema file -- GTK's file chooser at 4.18.6, the desktop's
-# GTK (the rulebook, section 2). The conformance rule R1.8 holds each GNOME
-# setting the table names to a row here. A port that moves to a newer
-# upstream reads that release's schema again and writes its rows here.
+# docs/desktop/settings.tsv names a key of, or a declared person's setting
+# matches (its `Admission::Gnome`), as the GNOME release or commit its port
+# follows, or the image carries, has them (the port's document names it;
+# the desktop's settings: gsettings-desktop-schemas 48.0 and
+# gnome-settings-daemon 48.1, both as ci/oracles/packages.lock pins them),
+# read from upstream's schema file -- GTK's file chooser at 4.18.6, the
+# desktop's GTK (the rulebook, section 2). The conformance rule R1.8 holds
+# each GNOME setting the table names to a row here. A port that moves to a
+# newer upstream reads that release's schema again and writes its rows
+# here.
 #
 # Each row: the schema's id, a tab, the key, a tab, the project and the
 # release or commit it was read at. The files, under
@@ -22,7 +26,10 @@
 # src/org.gnome.gnome-system-monitor.gschema.xml.in; gnome-text-editor
 # data/org.gnome.TextEditor.gschema.xml; gnome-weather
 # data/org.gnome.Weather.gschema.xml; gtk
-# gtk/org.gtk.gtk4.Settings.FileChooser.gschema.xml.
+# gtk/org.gtk.gtk4.Settings.FileChooser.gschema.xml; gsettings-desktop-schemas
+# schemas/org.gnome.desktop.{interface,background,session,notifications}
+# .gschema.xml.in; gnome-settings-daemon
+# plugins/power/org.gnome.settings-daemon.plugins.power.gschema.xml.in.
 app.drey.Vocalis	audio-channel	vocalis 902c7ee
 app.drey.Vocalis	audio-profile	vocalis 902c7ee
 app.drey.Vocalis	window-position	vocalis 902c7ee
@@ -156,6 +163,71 @@ org.gnome.clocks	world-clocks	gnome-clocks 51.0
 org.gnome.clocks.state.window	maximized	gnome-clocks 51.0
 org.gnome.clocks.state.window	panel-id	gnome-clocks 51.0
 org.gnome.clocks.state.window	size	gnome-clocks 51.0
+org.gnome.desktop.background	color-shading-type	gsettings-desktop-schemas 48.0
+org.gnome.desktop.background	picture-opacity	gsettings-desktop-schemas 48.0
+org.gnome.desktop.background	picture-options	gsettings-desktop-schemas 48.0
+org.gnome.desktop.background	picture-uri	gsettings-desktop-schemas 48.0
+org.gnome.desktop.background	picture-uri-dark	gsettings-desktop-schemas 48.0
+org.gnome.desktop.background	primary-color	gsettings-desktop-schemas 48.0
+org.gnome.desktop.background	secondary-color	gsettings-desktop-schemas 48.0
+org.gnome.desktop.background	show-desktop-icons	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	accent-color	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	avatar-directories	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	can-change-accels	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	clock-format	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	clock-show-date	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	clock-show-seconds	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	clock-show-weekday	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	color-scheme	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	cursor-blink	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	cursor-blink-time	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	cursor-blink-timeout	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	cursor-size	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	cursor-theme	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	document-font-name	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	enable-animations	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	enable-hot-corners	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	font-antialiasing	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	font-hinting	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	font-name	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	font-rendering	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	font-rgba-order	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-color-palette	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-color-scheme	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-enable-primary-paste	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-im-module	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-im-preedit-style	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-im-status-style	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-key-theme	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-theme	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-timeout-initial	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	gtk-timeout-repeat	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	icon-theme	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	locate-pointer	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	menubar-accel	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	menubar-detachable	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	menus-have-tearoff	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	monospace-font-name	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	overlay-scrolling	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	scaling-factor	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	show-battery-percentage	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	text-scaling-factor	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	toolbar-detachable	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	toolbar-icons-size	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	toolbar-style	gsettings-desktop-schemas 48.0
+org.gnome.desktop.interface	toolkit-accessibility	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications	application-children	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications	show-banners	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications	show-in-lock-screen	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications.application	application-id	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications.application	details-in-lock-screen	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications.application	enable	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications.application	enable-sound-alerts	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications.application	force-expanded	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications.application	show-banners	gsettings-desktop-schemas 48.0
+org.gnome.desktop.notifications.application	show-in-lock-screen	gsettings-desktop-schemas 48.0
+org.gnome.desktop.session	idle-delay	gsettings-desktop-schemas 48.0
+org.gnome.desktop.session	session-name	gsettings-desktop-schemas 48.0
 org.gnome.gnome-system-monitor	cpu-colors	gnome-system-monitor d464bed8
 org.gnome.gnome-system-monitor	cpu-smooth-graph	gnome-system-monitor d464bed8
 org.gnome.gnome-system-monitor	cpu-stacked-area-chart	gnome-system-monitor d464bed8
@@ -283,6 +355,15 @@ org.gnome.nautilus.preferences	thumbnail-limit	nautilus a471b1be
 org.gnome.nautilus.window-state	initial-size	nautilus a471b1be
 org.gnome.nautilus.window-state	initial-size-file-chooser	nautilus a471b1be
 org.gnome.nautilus.window-state	maximized	nautilus a471b1be
+org.gnome.settings-daemon.plugins.power	ambient-enabled	gnome-settings-daemon 48.1
+org.gnome.settings-daemon.plugins.power	idle-brightness	gnome-settings-daemon 48.1
+org.gnome.settings-daemon.plugins.power	idle-dim	gnome-settings-daemon 48.1
+org.gnome.settings-daemon.plugins.power	power-button-action	gnome-settings-daemon 48.1
+org.gnome.settings-daemon.plugins.power	power-saver-profile-on-low-battery	gnome-settings-daemon 48.1
+org.gnome.settings-daemon.plugins.power	sleep-inactive-ac-timeout	gnome-settings-daemon 48.1
+org.gnome.settings-daemon.plugins.power	sleep-inactive-ac-type	gnome-settings-daemon 48.1
+org.gnome.settings-daemon.plugins.power	sleep-inactive-battery-timeout	gnome-settings-daemon 48.1
+org.gnome.settings-daemon.plugins.power	sleep-inactive-battery-type	gnome-settings-daemon 48.1
 org.gnome.shell	allow-extension-installation	gnome-shell 9f080c59
 org.gnome.shell	always-show-log-out	gnome-shell 9f080c59
 org.gnome.shell	app-picker-layout	gnome-shell 9f080c59

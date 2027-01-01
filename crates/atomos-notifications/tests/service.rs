@@ -16,8 +16,8 @@ use atomos_namespace::ReverseDomainName;
 use atomos_notifications::caller::{Caller, Error};
 use atomos_notifications::record;
 use atomos_notifications::service::{
-    self, Answer, CAPABILITIES, FREEDESKTOP, FREEDESKTOP_PATH, GTK, GTK_PATH, INTERFACE, PATH,
-    SHELL,
+    self, Answer, CAPABILITIES, Chosen, FREEDESKTOP, FREEDESKTOP_PATH, GTK, GTK_PATH, INTERFACE,
+    PATH, SHELL,
 };
 use atomos_notifications::store::{Store, Urgency};
 
@@ -56,6 +56,7 @@ fn answered_as(store: &mut Store, message: &Message, caller: Result<Caller, Erro
         message,
         Some(SHELL_OWNER),
         || caller,
+        |_| Chosen::InForce,
         1_000,
         "0.1.0 (test)",
     )
@@ -322,6 +323,46 @@ fn the_shell_lists_and_hears_the_count_of_the_unread() {
         lines(&read)[1],
         "signal StateChanged >:1.9 [Boolean(true), Uint32(0)]"
     );
+}
+
+/// Verifies: REQ-PREFERENCES-21. Technique: partition. Oracle: specification (decision 0410 point 3: a lock says who holds it, and nothing changes).
+///
+/// Do Not Disturb the project locks: the shell's ask is refused, naming the
+/// lock's holder, and nothing changes.
+#[test]
+fn do_not_disturb_the_project_locks_is_refused_and_changes_nothing() {
+    let mut store = Store::default();
+    let call = incoming(
+        PATH,
+        INTERFACE,
+        "SetDoNotDisturb",
+        SHELL_OWNER,
+        vec![true.into()],
+    );
+    let mut asked = None;
+    let answer = service::answer(
+        &mut store,
+        &call,
+        Some(SHELL_OWNER),
+        || Ok(Caller::Host),
+        |on| {
+            asked = Some(on);
+            Chosen::Locked("Example Office".to_owned())
+        },
+        1_000,
+        "0.1.0 (test)",
+    );
+    assert_eq!(asked, Some(true));
+    assert!(!answer.changed);
+    assert_eq!(
+        lines(&answer),
+        [format!(
+            "error org.freedesktop.DBus.Error.AccessDenied >{SHELL_OWNER} \
+             [String(\"{INTERFACE}.SetDoNotDisturb changes nothing: Do Not Disturb is locked: \
+             Set by Example Office\")]"
+        )]
+    );
+    assert!(!store.do_not_disturb());
 }
 
 #[test]
@@ -857,6 +898,7 @@ fn the_shell_s_interface_refuses_every_other_connection_and_changes_nothing() {
                 &call,
                 shell,
                 || Ok(Caller::Host),
+                |_| Chosen::InForce,
                 1_000,
                 "0.1.0 (test)",
             );
@@ -894,6 +936,7 @@ fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
         &notify_call(":1.5", 0, &[], Vec::new()),
         None,
         || Ok(Caller::Host),
+        |_| Chosen::InForce,
         1_000,
         "0.1.0 (test)",
     );
@@ -910,6 +953,7 @@ fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
         ),
         None,
         || Ok(Caller::Host),
+        |_| Chosen::InForce,
         1_000,
         "0.1.0 (test)",
     );
