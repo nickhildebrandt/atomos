@@ -83,7 +83,7 @@
 //!   tests' deadlines, so that it ends.
 //!
 //! A request that waits within its test's declaration for the test's other
-//! reservations to end ([`Ledger::held_back`]) waits only where they may
+//! reservations to end (`Ledger::held_back`) waits only where they may
 //! end before it is up. Where those it would have to outlast were asked
 //! beside it ([`Beside::Held`]), they stand until it is up, and nothing
 //! ever moves: it is refused at once ([`Refusal::Within`]), saying what its
@@ -178,7 +178,7 @@ pub enum Refusal {
         reserved: u64,
     },
     /// A machine's request waits within its test's declaration for the
-    /// test's other reservations to end ([`Ledger::held_back`]), and those
+    /// test's other reservations to end (`Ledger::held_back`), and those
     /// it would have to outlast were asked beside it ([`Beside::Held`]):
     /// they end only once it is up, and it never fits. Or, `ending`, enough
     /// of them were asked apart ([`Beside::Apart`]) for it to fit once they
@@ -548,7 +548,7 @@ impl Ledger {
     }
 
     /// The requests waiting within their test's declaration
-    /// ([`Ledger::held_back`]), the oldest first, each with its test's
+    /// (`Ledger::held_back`), the oldest first, each with its test's
     /// account, what it asks for, in mebibytes, and what it is refused for
     /// ([`Refusal::Within`]):
     /// the run refuses one that never fits at once, and one whose wait may
@@ -589,7 +589,7 @@ impl Ledger {
     /// every later one, but where every running test waits, when the oldest
     /// that fits is granted -- and one that waits within its test's
     /// declaration for the test's other reservations to end
-    /// ([`Ledger::held_back`]) holds none: their end is the test's own. Each granted is counted as untouched in `free`
+    /// (`Ledger::held_back`) holds none: their end is the test's own. Each granted is counted as untouched in `free`
     /// until a later reading says its machines hold it: what they held as
     /// `free` was read stands only for what they had reserved then.
     pub fn granted(&mut self, free: &Free) -> Vec<Ticket> {

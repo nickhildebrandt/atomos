@@ -22,7 +22,7 @@
 //! ESP's machine record, read off every ESP before the vault opens and
 //! handed on to the unit that opens it ([`record`], decision 0304 §3), and
 //! the partition behind a mounted ESP, which the record's writer reaches
-//! its rooms by ([`partition`]).
+//! its rooms by ([`partition`](atomos_init_interface::partition)).
 
 pub mod boot_count;
 pub mod record;

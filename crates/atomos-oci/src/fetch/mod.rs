@@ -525,8 +525,8 @@ const SOURCE_FAILED: &str = "a source failed";
 const FILE_NOT_HAD: &str = "a file not had";
 
 /// What the fetcher says at debug of a transfer that failed in a way that
-/// may pass, asked again: its address ([`URL`]) and why it failed
-/// ([`REASON`]).
+/// may pass, asked again: its address (`URL`) and why it failed
+/// (`REASON`).
 pub const TRANSFER_ASKED_AGAIN: &str = "a transfer asked again";
 
 /// What the fetcher says at debug of a host asked over another number of
