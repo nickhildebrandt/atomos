@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::lookup::{dug, reversed};
+use super::starvation::UNANSWERED;
 use super::world::resolver;
 use super::{ARRIVING, Prober, RUN, Stand, itself, run};
 use crate::answer::{Answer, Ran, output_within, value};
@@ -617,18 +618,19 @@ pub(super) fn defended_on_the_wire(
 }
 
 /// The lease `lease` -- an address and its server -- of `client`, whose
-/// card's hardware address is `hardware`, given back from the client's own
-/// address by unicast and asked for again by a discovery alone (`give-back`,
-/// this daemon again, in the client's namespace), and the client taken
-/// away: whether the server offered the address again. busybox's release
-/// on exit (`-R`) never reached the wire in the release tier's protection
-/// run of 2027-01-01, whose voice pool was full by its ninth round.
+/// card's hardware address is `hardware`, taken again, given back and asked
+/// for again by a discovery alone (`give-back`, this daemon again, in the
+/// client's namespace), and the client taken away: whether the server
+/// offered the address again, and how many asks for it nothing answered
+/// before. busybox's release on exit (`-R`) never
+/// reached the wire in the release tier's protection run of 2027-01-01,
+/// whose voice pool was full by its ninth round.
 pub(super) fn given_back(
     namespace: &str,
     (client, hardware): (&Client, &str),
     (address, server): (Ipv4Addr, Ipv4Addr),
     runner: Runner<'_>,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     let (address, server) = (address.to_string(), server.to_string());
     let gave = itself().and_then(|program| {
         runner(&[
@@ -645,15 +647,34 @@ pub(super) fn given_back(
     });
     left_nothing(namespace, client, runner);
     let said = gave.map_err(|why| format!("{hardware} could not give {address} back: {why}"))?;
-    match said.split_whitespace().collect::<Vec<_>>()[..] {
-        ["offered", .., last] if last == address => Ok(()),
-        ["offered", ref offered @ ..] if !offered.is_empty() => Err(format!(
+    let words: Vec<&str> = said.split_whitespace().collect();
+    let unanswered = words.iter().filter(|word| **word == UNANSWERED).count();
+    match words[..] {
+        ["offered", .., last] if last == address => Ok(unanswered),
+        ["offered", ref offered @ ..] if unanswered < offered.len() => Err(format!(
             "{hardware} gave {address} back to {server}, which offered {} in its place",
-            offered.join(", ")
+            offered
+                .iter()
+                .map(|word| if *word == UNANSWERED { "nothing" } else { word })
+                .collect::<Vec<_>>()
+                .join(", ")
         )),
         _ => Err(format!(
             "{hardware} gave {address} back to {server}, which offered nothing for it"
         )),
+    }
+}
+
+/// What a claim says beside its answer of `unanswered` asks for an address
+/// given back that nothing answered and that were asked again ([`given_back`]):
+/// nothing where there were none.
+pub(super) fn asked_again(unanswered: usize) -> String {
+    match unanswered {
+        0 => String::new(),
+        1 => "; an ask for an address given back went unanswered and was asked again".to_owned(),
+        _ => format!(
+            "; {unanswered} asks for an address given back went unanswered and were asked again"
+        ),
     }
 }
 
@@ -1452,7 +1473,7 @@ pub(super) mod tests {
                  in its place",
             ),
             (
-                Some("unoffered\n"),
+                Some("offered unanswered\n"),
                 None,
                 "02:00:00:00:4e:02 gave 192.0.2.151 back to 192.0.2.1, which offered nothing for \
                  it",
@@ -1488,7 +1509,7 @@ pub(super) mod tests {
         }
         // A claim that failed already says its own failure.
         let mut world = World::new(vec![vec!["192.0.2.80", "192.0.2.151"]]);
-        world.giving_back = Some("unoffered\n");
+        world.giving_back = Some("offered unanswered\n");
         let (answer, _) = asked_of(&world, "wpad.lan.example.org", &[SECOND]);
         assert!(
             matches!(&answer, Answer::Failed(why) if why.starts_with("wpad.lan.example.org is given")),

@@ -182,28 +182,17 @@ pub(crate) fn release(
     xid: u32,
     (leased, server): (Ipv4Addr, Ipv4Addr),
 ) -> Vec<u8> {
-    datagram(
-        (server_hardware, hardware),
-        (leased, server),
-        (CLIENT_PORT, SERVER_PORT),
-        &release_message(hardware, xid, (leased, server)),
-    )
-}
-
-/// The DHCP message of a release from `hardware` of `leased`, to the server
-/// `server` ([`release`]): what a client sends in its datagram.
-#[must_use]
-pub(crate) fn release_message(
-    hardware: Address,
-    xid: u32,
-    (leased, server): (Ipv4Addr, Ipv4Addr),
-) -> Vec<u8> {
     let mut message = Message::new(Kind::Release, xid, HardwareAddress(hardware));
     message.client_address = leased;
     message
         .options
         .insert(option::SERVER_IDENTIFIER, server.octets().to_vec());
-    message.bytes()
+    datagram(
+        (server_hardware, hardware),
+        (leased, server),
+        (CLIENT_PORT, SERVER_PORT),
+        &message.bytes(),
+    )
 }
 
 /// A DHCP client's discovery from `hardware`, with the transaction `xid`,

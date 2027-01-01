@@ -1085,9 +1085,9 @@ pub static ASK_FROM_VLAN: Command = reading_itself(
 pub static GIVE_BACK: Command = reading_itself(
     "give-back",
     "Give a DHCP lease back and ask for it again",
-    "Gives a client's lease back to its server from the client's own address, as a client \
-     that leaves sends the release, then asks with a discovery alone whether the server offers \
-     the address again, and says what it offered.",
+    "Takes a client's lease again, gives it back to its server from the client's own address, \
+     as a client that leaves sends the release, then, a second after, asks with a discovery \
+     alone whether the server offers the address again, and says what it offered.",
 );
 
 /// `card-returned WORD...`.

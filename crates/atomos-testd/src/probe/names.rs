@@ -10,7 +10,8 @@
 use std::net::Ipv4Addr;
 
 use super::dhcp::{
-    Runner, Waiter, client, given_back, given_within, lease_of, leased, left_nothing, name_refused,
+    Runner, Waiter, asked_again, client, given_back, given_within, lease_of, leased, left_nothing,
+    name_refused,
 };
 use super::hardware::Card;
 use super::{Prober, Stand};
@@ -39,8 +40,9 @@ fn freed(namespace: &str, runner: Runner<'_>) -> Answer {
         }
     };
     match given_back(namespace, (&client, &hardware), (address, server), runner) {
-        Ok(()) => Answer::Ok(value(format!(
-            "{address}, given back to {server}, is offered again"
+        Ok(unanswered) => Answer::Ok(value(format!(
+            "{address}, given back to {server}, is offered again{}",
+            asked_again(unanswered)
         ))),
         Err(why) => Answer::Failed(why),
     }
@@ -217,6 +219,34 @@ mod tests {
         assert!(waited.is_empty(), "{waited:?}");
     }
 
+    /// Verifies: `dhcp-given-back` held after asks nothing answered says
+    /// how many went unanswered and were asked again. Technique: one and
+    /// two such asks before the address. Oracle: docs/boot/testd.md, the
+    /// kind's line.
+    #[test]
+    fn an_address_given_back_offered_after_unanswered_asks_says_them() {
+        let asked = |world: &World| super::freed("probe1", &|argv: &[&str]| world.run(argv));
+        for (said, again) in [
+            (
+                "offered unanswered 192.0.2.151\n",
+                "an ask for an address given back went unanswered and was asked again",
+            ),
+            (
+                "offered unanswered unanswered 192.0.2.151\n",
+                "2 asks for an address given back went unanswered and were asked again",
+            ),
+        ] {
+            let mut world = World::new(Vec::new());
+            world.giving_back = Some(said);
+            assert_eq!(
+                asked(&world),
+                Answer::Ok(value(format!(
+                    "192.0.2.151, given back to 192.0.2.1, is offered again; {again}"
+                )))
+            );
+        }
+    }
+
     /// Verifies: `dhcp-given-back` -- a client is leased an address, gives it
     /// back to the server that handed it, and the server offers it again to
     /// a discovery asking for it; the client taken away whatever came of it.
@@ -278,9 +308,14 @@ mod tests {
                  192.0.2.160, 192.0.2.161, 192.0.2.162 in its place",
             ),
             (
-                "unoffered\n",
+                "offered unanswered unanswered unanswered\n",
                 "02:00:00:00:a9:02 gave 192.0.2.151 back to 192.0.2.1, which offered nothing \
                  for it",
+            ),
+            (
+                "offered unanswered 192.0.2.160\n",
+                "02:00:00:00:a9:02 gave 192.0.2.151 back to 192.0.2.1, which offered nothing, \
+                 192.0.2.160 in its place",
             ),
         ] {
             let mut world = World::new(Vec::new());
