@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A service's own interface: the properties atomos reads of it, and the
-//! change of them that says its main process ended.
+//! A service's own interface: the properties atomos reads of it -- a
+//! property of its resource control by the name its caller gives
+//! ([`resource`]) among them -- and the change of them that says its main
+//! process ended.
 
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
 
-use crate::call::{Error, Property};
+use crate::call::{Call, Error, Property, get};
 use crate::interface::SERVICE;
 use crate::manager::Instance;
 use crate::timer::microseconds;
@@ -21,8 +23,13 @@ pub const RUNTIME_MAX: Property<u64> = Property::new(SERVICE, "RuntimeMaxUSec", 
 /// The process ID of its main process (`MainPID`): 0 where none runs.
 pub const MAIN_PID: Property<u32> = Property::new(SERVICE, "MainPID", Value::uint32);
 
-/// Its control group, below the root of the hierarchy (`ControlGroup`).
+/// Its control group, below the root of the hierarchy (`ControlGroup`):
+/// empty where it has none, as while it waits for its restart.
 pub const CONTROL_GROUP: Property<String> = Property::new(SERVICE, "ControlGroup", text);
+
+/// The slice its control group is placed in (`Slice`): `system.slice`
+/// where its file names none.
+pub const SLICE: Property<String> = Property::new(SERVICE, "Slice", text);
 
 /// How its last run ended (`Result`): `success`, or what failed --
 /// `exit-code`, `signal`, `timeout`, `start-limit-hit`, ...
@@ -47,6 +54,23 @@ pub const N_RESTARTS: Property<u32> = Property::new(SERVICE, "NRestarts", Value:
 /// where none has started in this boot.
 pub const EXEC_MAIN_START_MONOTONIC: Property<u64> =
     Property::new(SERVICE, "ExecMainStartTimestampMonotonic", microseconds);
+
+/// The call that asks the service at `unit` of the manager `to` for the
+/// property `name` of its resource control that systemd says as an
+/// unsigned number of 64 bits (`t`, `systemd.resource-control(5)`): a
+/// weight, a bound, a count -- `CPUWeight`, `MemoryMax`, `TasksMax` --
+/// named by its caller, so that a claim states the property it holds a
+/// unit to as data. systemd says `u64::MAX` where the unit sets none, or
+/// sets it `infinity`; a property of another type is an answer of another
+/// shape ([`Error::Unexpected`]).
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn resource(to: Instance<'_>, unit: &UnitPath, name: &str) -> Result<Call<u64>, Error> {
+    // A `t` is read as the microseconds are: the one reader of the type.
+    get(to, unit.as_ref(), SERVICE, name, microseconds)
+}
 
 /// The rule of the changes to the service interface of the unit at `unit`,
 /// sent by the manager `from`: those of one service alone, so that no
@@ -118,5 +142,53 @@ impl MainEnded {
         let code = value("ExecMainCode").and_then(Value::int32)?;
         let status = value("ExecMainStatus").and_then(Value::int32)?;
         (main == 0 && code != 0).then_some(Self { unit, code, status })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_dbus::value::Value;
+
+    use super::{SLICE, resource};
+    use crate::manager::Instance;
+    use crate::unit::UnitPath;
+
+    /// Technique: example. Oracle: specification,
+    /// `org.freedesktop.systemd1(5)` -- a service's resource control and its
+    /// slice are properties of the service's own interface, asked by
+    /// `org.freedesktop.DBus.Properties.Get` at the unit's object.
+    #[test]
+    fn a_resource_named_by_its_caller_is_asked_as_a_constant_property_is() {
+        let unit = UnitPath::of("web.service");
+        let named = resource(Instance::System, &unit, "CPUWeight").expect("a call");
+        let constant = SLICE.of(Instance::System, &unit).expect("a call");
+        for (message, property) in [
+            (named.message(), "CPUWeight"),
+            (constant.message(), "Slice"),
+        ] {
+            assert_eq!(
+                message.path().map(ToString::to_string).as_deref(),
+                Some("/org/freedesktop/systemd1/unit/web_2eservice")
+            );
+            assert_eq!(
+                message.interface().map(ToString::to_string).as_deref(),
+                Some("org.freedesktop.DBus.Properties")
+            );
+            assert_eq!(
+                message.member().map(ToString::to_string).as_deref(),
+                Some("Get")
+            );
+            assert_eq!(
+                message.destination().map(ToString::to_string).as_deref(),
+                Some("org.freedesktop.systemd1")
+            );
+            assert_eq!(
+                message.body().expect("its body"),
+                [
+                    Value::from("org.freedesktop.systemd1.Service"),
+                    Value::from(property)
+                ]
+            );
+        }
     }
 }

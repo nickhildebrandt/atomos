@@ -206,6 +206,7 @@ fn of_the_machine(check: &Check) -> &'static [Outcome] {
         | Check::HardwareSeen { .. }
         | Check::MemoryPeak { .. }
         | Check::PodsTasks { .. }
+        | Check::SliceUnitsHold(..)
         | Check::ArtefactExists { .. }
         | Check::TimeZoneIs { .. }
         | Check::ConsoleKeymapIs { .. }
