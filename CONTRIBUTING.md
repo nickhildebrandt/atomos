@@ -17610,7 +17610,18 @@ page both writable and executable, which is also what every just-in-time
 compiler does — so what cannot live without one, a web browser, is a **named
 exception under [§15.6](#15-exceptions)**. The exception is the case, not a
 field: a caller cannot ask for the directive to be dropped, it can only be a
-case this project has looked at.
+case this project has looked at. On a kernel where systemd lays it as
+`prctl(PR_SET_MDWE)`, which judges each mapping alone, the directive does not
+hold write-xor-execute by itself: what holds it is refused calls and places
+mapped executable nowhere -- System V's shared memory refused, nothing
+executable but `/usr`, and every place the unit writes named unexecutable
+(`WRITE_XOR_EXECUTE`, beside the baseline, which follows the directive and
+goes with it) -- and an act that writes code and maps it executable, refused,
+is its proof (archreview-r163 R163-3). A memory file mapped executable stays
+open until the mandatory access control refuses it (decision 0451), and a
+process's write into its own text through `/proc/self/mem`, which the kernel
+forces past every mapping, until the kernel's command line says
+`proc_mem.force_override=never`.
 
 `PrivateDevices=yes` **is not in the baseline.** Taking every device away and
 handing some back is the shape this paragraph argues against: a blanket the

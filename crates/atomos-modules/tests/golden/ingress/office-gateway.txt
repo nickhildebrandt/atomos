@@ -348,7 +348,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -367,6 +367,9 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=bpf
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 
@@ -416,7 +419,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -435,6 +438,9 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=bpf
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 
@@ -478,7 +484,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -497,8 +503,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=bpf
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=/run/atomos-ingress/bpf
 
 # Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
 X-AtomosExposure=1.0
@@ -558,7 +568,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -577,8 +587,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=bpf
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-ingress/protected/admin /run/atomos-ingress/bpf
 
 # Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
 X-AtomosExposure=1.5
@@ -629,7 +643,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -648,8 +662,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=bpf
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-ingress/protected/private /run/atomos-ingress/bpf
 
 # Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
 X-AtomosExposure=1.5

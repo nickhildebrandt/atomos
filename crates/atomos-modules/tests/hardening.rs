@@ -407,6 +407,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest == "manager_out_of_reach"
                 || rest.starts_with("confinement/")
                 || rest.starts_with("confined_helpers/")
+                || rest.starts_with("write_xor_execute/") // its ways' own units
                 // The kernel's answer to io_uring_setup, the switch's
                 // effect: its value is `hardening:io_uring`'s, held here
                 // as every setting's is.
@@ -2024,7 +2025,7 @@ fn scored(image: &Rootfs, units: &[String]) -> BTreeMap<String, Scored> {
             continue;
         };
         // Each program it runs, there to be found.
-        for line in text.lines().filter(|line| line.starts_with("Exec")) {
+        for line in text.lines().filter(|line| common::units::is_command(line)) {
             let Some(program) = line
                 .split_once('=')
                 .and_then(|(_, command)| command.split_whitespace().next())

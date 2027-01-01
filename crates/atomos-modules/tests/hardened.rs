@@ -91,7 +91,9 @@ fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
         ("NoNewPrivileges", "yes"),
         ("ProtectSystem", "strict"),
         ("MemoryDenyWriteExecute", "yes"),
-        ("SystemCallFilter", "@system-service memfd_secret"),
+        // The last of its filters: what holds write-xor-execute, after the
+        // calls it is allowed (below).
+        ("SystemCallFilter", "~shmat shmget"),
         ("PrivateDevices", "yes"),
         ("RestrictAddressFamilies", "AF_UNIX AF_INET AF_NETLINK"),
         ("CapabilityBoundingSet", "CAP_NET_BIND_SERVICE"),
@@ -115,11 +117,15 @@ fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
             "{directive} in:\n{written}"
         );
     }
+    assert!(
+        written.contains("\nSystemCallFilter=@system-service memfd_secret\n"),
+        "{written}"
+    );
     // Its commands, exactly: the resolver in the foreground with no file of
     // its process's, and a reload by atomos's own program (decision 0313).
     let commands: Vec<&str> = written
         .lines()
-        .filter(|line| line.starts_with("Exec"))
+        .filter(|line| line.starts_with("Exec") && !line.starts_with("ExecPaths="))
         .collect();
     assert_eq!(
         commands,
@@ -579,6 +585,33 @@ fn a_daemon_is_hardened_as_it_is_described() {
     }
     assert!(!written.contains("ProtectClock=yes"), "{written}");
     assert!(!written.contains("PrivateDevices"), "{written}");
+    assert!(
+        written.contains(
+            "SystemCallFilter=@clock\nSystemCallFilter=~shmat shmget\n\
+             NoExecPaths=/ /dev /tmp /var/tmp\nExecPaths=/usr\n"
+        ),
+        "{written}"
+    );
+    assert!(
+        written.contains("\nNoExecPaths=%t/quiet %S/quiet\n"),
+        "{written}"
+    );
+
+    // What holds write-xor-execute goes with the directive where a daemon
+    // has it lifted (REQ-SEC-37).
+    let mut image = common::image();
+    harden(
+        &mut image,
+        &Daemon {
+            lifted: &[("MemoryDenyWriteExecute", "it compiles while it runs")],
+            ..QUIET
+        },
+    )
+    .expect("hardened");
+    let written = quiet_drop_in(&image);
+    for closure in ["~shmat shmget", "ExecPaths=", "MemoryDenyWriteExecute="] {
+        assert!(!written.contains(closure), "{closure} in:\n{written}");
+    }
 }
 
 /// Verifies: REQ-BOOT-215. Technique: decision-table. Oracle: specification.
@@ -1237,4 +1270,93 @@ fn systemd_verifies_and_scores_the_resolver_s_service_of_dns_over_tls() {
         out.status.success() && said.trim().is_empty(),
         "systemd-analyze verify:\n{said}"
     );
+}
+
+/// Verifies: REQ-SEC-37. Technique: example, the claim's own program.
+/// Oracle: the unit writer -- the places the write-xor-execute claim's
+/// unit makes unexecutable are those the writer names for a program
+/// granted the same directories, `%S` and `%t` as the system's manager
+/// reads them, which a transient unit takes resolved.
+#[test]
+fn the_places_the_write_xor_execute_claim_closes_are_those_the_unit_writer_names() {
+    use atomos_config::expectations::{self, Check};
+    use atomos_modules::systemd::Service;
+    use atomos_program_manifest::{Directories, Network, ProgramManifest};
+
+    let name = "atomos-write-execute";
+    let program = ProgramManifest {
+        network: Network::Unix,
+        directories: Directories {
+            state: vec![name.to_owned()],
+            runtime: vec![name.to_owned()],
+            ..Directories::default()
+        },
+        ..ProgramManifest::new(name, "Writes code where it may").running(&["/usr/bin/true"])
+    };
+    let unit = common::units::unit_of(&Service::declared(program));
+    let places = common::units::values_of(&unit, "NoExecPaths");
+    let written = places
+        .last()
+        .expect("the places the unit writes")
+        .replace("%S", "/var/lib")
+        .replace("%t", "/run");
+    // A machine of a network, as every image claims the rows.
+    let claims = expectations::derive(&common::on(
+        "networks:\n  - name: office\n    internet: none\n",
+        "networks:\n  - network: office\n",
+    ));
+    for way in ["state", "runtime"] {
+        let id = format!("hardening:write_xor_execute/{way}");
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .expect("the claim is derived");
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{id} runs the act");
+        };
+        assert!(
+            argv.contains(&format!("--property=NoExecPaths={written}")),
+            "{id}: {argv:?} against {written}"
+        );
+    }
+}
+
+// Requirement: REQ-SEC-37 (amended): every place a unit is granted to
+// write is mapped executable nowhere, and a program it runs outside `/usr`
+// is executable as itself alone. Technique: one service with each grant
+// systemd makes a mount of -- a state and a runtime directory, a writable
+// path -- and a program at an operator's path, against one with none.
+// Oracle: systemd.exec(5), `NoExecPaths=` and `ExecPaths=` nested, and the
+// measurement on atomos-build10, 2026-12-31 (each place named stayed
+// writable and refused a mapping executable).
+#[test]
+fn every_place_a_unit_writes_is_unexecutable_and_a_program_outside_usr_runs_as_itself() {
+    use atomos_modules::systemd::Service;
+    use atomos_program_manifest::{ProgramManifest, User};
+
+    use common::units::{plain, plain_service, unit_of};
+
+    let mut granted = ProgramManifest {
+        writable: vec!["/srv/data".to_owned()],
+        start: vec!["/srv/tools/serve".to_owned(), "--now".to_owned()],
+        // Through Debian's link, inside `/usr`.
+        reload: vec!["/bin/kill".to_owned()],
+        // Said once, however often it runs.
+        start_before: vec![vec!["/srv/tools/serve".to_owned(), "--check".to_owned()]],
+        start_after: vec![vec!["/opt/check".to_owned()]],
+        user: User::Fixed("keeper".to_owned()),
+        ..plain()
+    };
+    granted.directories.state = vec!["keeper".to_owned()];
+    granted.directories.runtime = vec!["keeper".to_owned()];
+    let text = unit_of(&Service::declared(granted));
+    assert!(
+        text.contains(
+            "\nExecPaths=/srv/tools/serve /opt/check\nNoExecPaths=%S/keeper %t/keeper /srv/data\n"
+        ),
+        "{text}"
+    );
+    let plain = unit_of(&plain_service());
+    assert_eq!(plain.matches("NoExecPaths=").count(), 1, "{plain}");
+    assert_eq!(plain.matches("ExecPaths=/usr\n").count(), 1, "{plain}");
 }

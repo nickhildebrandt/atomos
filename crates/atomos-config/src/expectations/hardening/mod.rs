@@ -34,6 +34,7 @@ mod helpers;
 mod io_uring;
 mod media;
 mod unbound_control;
+mod write_xor_execute;
 
 use atomos_ingress_definition::attachment::Protection;
 use atomos_ingress_definition::units;
@@ -56,6 +57,10 @@ use enforced::enforced_profiles;
 use helpers::{confined_helpers, helper_layers};
 use io_uring::io_uring_refused;
 use unbound_control::unbound_control_not_shipped;
+use write_xor_execute::{
+    write_xor_execute_held, write_xor_execute_held_by_the_host_spawn,
+    write_xor_execute_in_every_unit,
+};
 
 pub use consoles::{
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
@@ -70,6 +75,7 @@ pub use media::{
     udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
 pub use unbound_control::RESOLVER_CONTROL_NOT_UNPACKED;
+pub use write_xor_execute::A_PERSON_S_HOST_SPAWN;
 
 /// What the kernel's command line hardens on every image, word by word: the
 /// three that decide which modules load (§12) -- only a signed one, and of
@@ -2520,8 +2526,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     // The kernel's: which modules load, what its command line made of it,
     // and the layers a helper confines itself with -- under a unit's walls
-    // that let it, as well -- and io_uring, refused to every process by its
-    // switch.
+    // that let it, as well -- io_uring, refused to every process by its
+    // switch, and write-xor-execute held by a unit's walls, as the kernel
+    // answers each way past it.
     out.extend(
         [
             modules(),
@@ -2529,10 +2536,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             helper_layers(),
             confined_helpers(),
             io_uring_refused(),
+            write_xor_execute_held(),
         ]
         .concat(),
     );
 
+    out.extend(write_xor_execute_held_by_the_host_spawn(config));
+    out.push(write_xor_execute_in_every_unit(
+        &confined(config),
+        POWER_UNIT,
+    ));
     out.extend(udisks_udf_read_only(config));
     out.extend(confinement(config));
     out.extend(resolver_s_own_unit(config));

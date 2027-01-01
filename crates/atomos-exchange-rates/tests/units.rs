@@ -17,16 +17,19 @@ fn has(unit: &str, line: &str) -> bool {
     unit.lines().any(|written| written == line)
 }
 
-/// The baseline every atomos unit has (§12), and a device of its own of
-/// none.
-const BASELINE: [&str; 28] = [
+/// The baseline every atomos unit has (§12), with what holds its
+/// `MemoryDenyWriteExecute=yes` (archreview-r163 R163-3): System V's shared
+/// memory refused after the calls allowed, and nothing it may write
+/// executable -- the shared memory, the temporary directories, the cache
+/// both units share; and a device of its own of none.
+const BASELINE: [&str; 32] = [
     "CapabilityBoundingSet=",
     "PrivateDevices=yes",
     "NoNewPrivileges=yes",
     "ProtectSystem=strict",
     "ProtectHome=yes",
     "PrivateTmp=disconnected",
-    "TemporaryFileSystem=/dev/shm:mode=1777",
+    "TemporaryFileSystem=/dev/shm:mode=1777,noexec",
     "ProtectProc=invisible",
     "ProcSubset=pid",
     "ProtectKernelTunables=yes",
@@ -44,6 +47,10 @@ const BASELINE: [&str; 28] = [
     "SystemCallFilter=@system-service memfd_secret",
     "SystemCallErrorNumber=EPERM",
     "MemoryDenyWriteExecute=yes",
+    "SystemCallFilter=~shmat shmget",
+    "NoExecPaths=/ /dev /tmp /var/tmp",
+    "ExecPaths=/usr",
+    "NoExecPaths=%C/atomos-exchange-rates",
     "UMask=0077",
     "DevicePolicy=closed",
     "DynamicUser=yes",
