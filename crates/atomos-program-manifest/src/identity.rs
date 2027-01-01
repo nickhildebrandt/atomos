@@ -121,6 +121,12 @@ pub enum Root {
     /// It reaches the TPM through it and no other way, opens nothing and
     /// runs to its end.
     Barrier,
+    /// What has journald write the journal to the pool again once the
+    /// journal's mount is back, and leave it before the mount goes
+    /// (ESC-57): journald's Varlink service (`crate::JOURNAL_CONTROL`)
+    /// answers root alone, over a socket that is root's alone. It opens
+    /// nothing else and runs to its end.
+    JournalBack,
     /// The keyring, which opens the vault at boot and holds it (Q-115,
     /// decision 0031): the vault's keys are root's, and NetworkManager,
     /// which asks it for two of them, is root (Q-120). It keeps running, and
@@ -313,6 +319,7 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Barrier
+            | Self::JournalBack
             | Self::Update
             | Self::Consoles
             | Self::Sizing
@@ -370,7 +377,8 @@ impl Root {
             | Self::DeviceVault
             | Self::DeviceVaultRecord
             | Self::HostKeyMaking
-            | Self::Barrier => true,
+            | Self::Barrier
+            | Self::JournalBack => true,
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
@@ -398,6 +406,18 @@ impl Root {
     #[must_use]
     pub fn asks_for_a_measurement(self) -> bool {
         self == Self::Barrier
+    }
+
+    /// Whether it asks journald over its Varlink service
+    /// ([`crate::JOURNAL_CONTROL`]) to flush the journal to the pool, to
+    /// synchronise, and to leave the pool: what has the journal written
+    /// there again once its mount is back (ESC-57), argued above. That
+    /// service moves where journald writes and nothing else -- it starts
+    /// nothing and reads no entry out -- so the case asks for no more than
+    /// where the journal is.
+    #[must_use]
+    pub fn asks_journald(self) -> bool {
+        self == Self::JournalBack
     }
 
     /// Why it runs in the machine's user namespace though it may open a
@@ -469,6 +489,7 @@ impl Root {
             | Self::DeviceVault
             | Self::DeviceVaultRecord
             | Self::Barrier
+            | Self::JournalBack
             | Self::Policy => None,
         }
     }
@@ -499,6 +520,7 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Barrier
+            | Self::JournalBack
             | Self::Update
             | Self::Consoles
             | Self::ConsoleHolder
@@ -573,6 +595,11 @@ impl Root {
                 "removes the journal's files once the security evidence's period has passed, from journald's \
                  directories, which are root's: never a user's of the moment, whose uid the next \
                  service is given"
+            }
+            Self::JournalBack => {
+                "asks journald over its Varlink socket, which answers root alone and is root's \
+                 alone, to write the journal to the pool again, and to leave it before its mount \
+                 goes"
             }
             Self::Barrier => {
                 "asks systemd's measuring service to measure a phase word into PCR 11, which \
