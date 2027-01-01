@@ -50,9 +50,15 @@ atomos-arguments = { workspace = true }
 # `atomos status` judges it by too (decision 0302).
 atomos-catalogue = { workspace = true }
 # The certificate the machine shows the receiver, issued by the internal CA
-# (§12f), and its key, held as secrets are (decision 0074).
-atomos-cryptography = { workspace = true }
+# (§12f), and its key, held as secrets are (decision 0074); the TPM, which
+# the sites' agreement member's anchor is counted in, through its module
+# `tpm`, the one place atomos's code talks to one.
+atomos-cryptography = { features = ["tpm"], workspace = true }
 atomos-error = { workspace = true }
+# The one reader of etcd's answers and the one proposer of a voter-set
+# change, for the sites' agreement member's start, its joining and a seat
+# taken (decision 0081 as amended 2026-12-31).
+atomos-etcd = { workspace = true }
 # The pods' groups and the kubelet's logs watched by the one watch of a
 # directory's names, the event loop's `FileWatch`, and waited for on its
 # loop (coretech-r103).
@@ -82,9 +88,15 @@ atomos-journal = { workspace = true }
 # Decision 0152's arithmetic of the workload's bounds, the one rule
 # atomos-init lays them by: the kubelet reserves what is not the workload's.
 atomos-layer-memory = { workspace = true }
+# The one anti-rollback protocol (decision 0307, coretech-r3), by which the
+# sites' agreement member's state is held to its TPM counter at a start.
+atomos-ledger = { workspace = true }
 # Every provider's metrics read by io.systemd.Metrics at its socket, by the
 # one reader of its replies (roadmap M7.2).
 atomos-metrics = { workspace = true }
+# The one monotonic clock (§5d rule 28): a round trip to another member of
+# the sites' agreement group, measured.
+atomos-monotonic = { workspace = true }
 # The node's own interface, built from atomos's one namespace (decision
 # 0319).
 atomos-namespace = { workspace = true }
@@ -121,6 +133,9 @@ atomos-setting-lines = { workspace = true }
 # (decision 0125), as atomos-ingress watches Kea's.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The one holder of every anchor in the TPM (coretech-r82): the sites'
+# agreement member's counter, read, begun and raised.
+atomos-tpm = { workspace = true }
 # The connection's failures told apart: a provider that did not answer from
 # one that answered what is no reading.
 atomos-varlink = { workspace = true }

@@ -648,11 +648,20 @@ pub(crate) fn build_into(
 /// `auxiliary` with every face's stand-in and the licence's pinned
 /// ([`sandboxes::faces_pinned`]), as the engine would pin the releases the
 /// fonts library holds them to: what a test's build of a machine with a
-/// screen needs before it keys the step that lays the faces.
+/// screen needs before it keys the step that lays the faces -- and etcd's
+/// release ([`sandboxes::etcd_pinned`]).
 pub(crate) fn faces_pinned_in(auxiliary: &mut atomos_engine::plan::Auxiliary) {
     for (name, pin) in sandboxes::faces_pinned() {
         auxiliary.pin(name, pin);
     }
+    // And etcd's release, which a seat of the sites' agreement group lays
+    // (`atomos_modules::sitesgroup`): only a seat's machine of a project
+    // with a plane -- its site's member or learner -- lays it, once seats
+    // are laid.
+    auxiliary.pin(
+        atomos_modules::sitesgroup::ARCHIVE.name,
+        sandboxes::etcd_pinned(),
+    );
 }
 
 /// [`build_into`], answering what the build refused with, said whole.
@@ -744,17 +753,33 @@ pub(crate) fn the_router_testing(tests: &str) -> atomos_config::schema::Config {
 /// hands it, and dials Hamburg's router at its fixed address, `lan-ham`
 /// behind it.
 pub(crate) fn linked_router() -> atomos_config::schema::Config {
+    linked_router_planed("")
+}
+
+/// [`linked_router`], its project's file ending in `plane`: where it names
+/// the machine of the project's management plane, each router holds its
+/// site's seat of the sites' agreement group.
+pub(crate) fn linked_router_planed(plane: &str) -> atomos_config::schema::Config {
     let source = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
                   timezone: Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    \
                   internet: exposed\n  - name: lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - \
                   name: lan-ham\n    range: 192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: \
                   gw-berlin\n    instances: one\n  - name: gw-hamburg\n    instances: one\nlinks:\n  \
                   - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
+    let source = format!("{source}{plane}");
+    // A seat of the sites' agreement group keeps its state on its
+    // machine's own pool: where the project has a plane, each router has
+    // one.
+    let pool = if plane.is_empty() {
+        ""
+    } else {
+        "pools:\n  - name: data\n    disks: 1\n"
+    };
     let router = |lan: &str, uplink: &str, address: &str| {
         format!(
             "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \
              consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
-             149.112.112.112]\nvault:\n  unlock: passphrase\n"
+             149.112.112.112]\nvault:\n  unlock: passphrase\n{pool}"
         )
     };
     let files = [
@@ -765,7 +790,7 @@ pub(crate) fn linked_router() -> atomos_config::schema::Config {
             "198.51.100.20/24\n    gateway: 198.51.100.1",
         ),
     ];
-    let mut berlin = projects::every(source, &[&files[0], &files[1]])
+    let mut berlin = projects::every(&source, &[&files[0], &files[1]])
         .expect("assembled")
         .swap_remove(0);
     // As the build reads it, from where the build that made the key wrote it.

@@ -26,7 +26,7 @@ use atomos_journal::message::test_setup::{
 };
 use atomos_journal::{Priority, Recording};
 use atomos_secret::{Buffer, SecretBox};
-use atomos_test_setup::{Failure, run};
+use atomos_test_setup::{Failure, run, run_seated};
 use atomos_testkit::tpm::{
     Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_NV_WRITE,
 };
@@ -1042,6 +1042,49 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
         atomos_tpm::nv::held(&mut opened, &parent, NvIndex::Minimum, &[]).expect("read"),
         Held::Absent
     );
+}
+
+/// Verifies: REQ-CLUSTER-322, REQ-TPM-22. Requirement: simpler-r55 E1 --
+/// the sites' agreement member's two indices laid beside atomos's on a
+/// machine whose image holds a seat alone, unwritten, never by the lay
+/// every machine's installation asks. Technique: equivalence partitioning
+/// (an image with a seat). Oracle: the TPM's own answers, and the line
+/// said.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_seat_s_image_has_the_member_s_two_indices_laid_beside_atomos_s() {
+    let directory = atomos_testkit::shallow::directory("test-setup-seat").expect("a directory");
+    let tpm = machine(directory.path());
+    let seat = directory.path().join("settings");
+    std::fs::write(&seat, "name gw\n").expect("the image's seat");
+    let mut said = Recording::default();
+    run_seated(
+        Device::Emulator { port: tpm.port() },
+        &["nv".to_owned(), "3".to_owned()],
+        &seat,
+        &mut said,
+    )
+    .expect("laid");
+    assert_eq!(
+        entries(&said),
+        vec![(
+            Priority::Info,
+            TEST_SETUP_INDICES_DEFINED.name,
+            "atomos's NV indices are defined as Setup defines them: the minimum counted to 3, \
+             the record of the last version marked good at 3, and the sites' agreement member's \
+             two for the image's seat"
+                .to_owned()
+        )]
+    );
+    let mut opened = Tpm::open(Device::Emulator { port: tpm.port() }).expect("the TPM");
+    let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
+    for index in NvIndex::SEAT {
+        assert_eq!(
+            atomos_tpm::nv::held(&mut opened, &parent, index, &[]).expect("read"),
+            Held::Unwritten,
+            "{index}"
+        );
+    }
 }
 
 /// Verifies: REQ-TPM-22, REQ-TPM-23. Technique: state transition -- every

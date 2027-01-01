@@ -16,7 +16,8 @@
 //! the project-wide check (`check`), and a machine's assembly (`assemble`);
 //! what spans the project -- its backups, its host keys, how its machines
 //! are introduced to each other, its links, its network plan, a pair, the
-//! plane, who administers it -- each in a module of its own.
+//! plane, the sites' agreement group, who administers it -- each in a
+//! module of its own.
 
 pub mod administration;
 mod allowances;
@@ -34,6 +35,7 @@ mod network_plan;
 mod pair;
 pub mod placement;
 pub mod plane;
+pub mod sitesgroup;
 pub mod told;
 mod types;
 

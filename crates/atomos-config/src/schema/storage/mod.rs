@@ -2851,6 +2851,44 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CLUSTER-322. Technique: state transition -- a
+    /// machine without a seat, and with its seat laid. Oracle: the
+    /// coordinator's ruling 1 on the review of sitesgroup, decision 2 (a):
+    /// the member's state, whose counter counts its machine's starts and
+    /// not its content, is kept out of every restore path -- a place of the
+    /// machine's own state, never sent to the hub its restore takes copies
+    /// from.
+    #[test]
+    fn the_sites_member_s_state_is_kept_on_its_pool_and_never_sent_to_be_restored() {
+        use crate::project::sitesgroup::{Seat, Seated, SitesGroup};
+        let member = |config: &crate::schema::Config| {
+            config
+                .kept()
+                .into_iter()
+                .any(|kept| kept == super::Kept::Place(&crate::state::SITES_MEMBER))
+        };
+        let sent = |config: &crate::schema::Config| {
+            config.backed_up("data").iter().any(|(name, path)| {
+                name.contains("atomos-sites-member") || path.contains("atomos-sites-member")
+            })
+        };
+        let mut seated = config(true);
+        assert!(!member(&seated) && !sent(&seated), "no seat, no place");
+        seated.sites_group = Some(SitesGroup {
+            machine: "gw".to_owned(),
+            seat: Seat::Member,
+            seats: vec![Seated {
+                machine: "gw".to_owned(),
+                site: "berlin".to_owned(),
+                seat: Seat::Member,
+                addresses: vec![std::net::IpAddr::from([10, 0, 0, 1])],
+            }],
+            laid: true,
+        });
+        assert!(member(&seated), "the seat's place kept on its pool");
+        assert!(!sent(&seated), "and never sent to be restored");
+    }
+
     #[test]
     fn a_machine_seals_its_host_key_with_ssh_on_and_no_device_vault_on_a_pool() {
         // Decision 0065: the key sealed to the TPM on the ESP where no pool
