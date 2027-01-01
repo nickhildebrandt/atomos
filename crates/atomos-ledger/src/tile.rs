@@ -29,6 +29,10 @@ pub const HEIGHT: u32 = 8;
 /// The highest level a tile may have (tlog-tiles: 0 to 63).
 pub const LEVELS: u8 = 63;
 
+/// The most groups of an index's path before its last three digits, each
+/// behind an `x`: an index of 64 bits has twenty digits, seven groups.
+pub const GROUPS: usize = 6;
+
 /// What a tile holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Level {
@@ -46,6 +50,15 @@ impl Level {
         match self {
             Self::Hashes(level) => u32::from(level) * HEIGHT,
             Self::Entries => 0,
+        }
+    }
+
+    /// The directory its tiles lie below: `tile/<L>` or `tile/entries`.
+    #[must_use]
+    pub fn directory(self) -> String {
+        match self {
+            Self::Hashes(level) => format!("tile/{level}"),
+            Self::Entries => "tile/entries".to_owned(),
         }
     }
 
@@ -92,10 +105,8 @@ impl Tile {
     /// Its path, as tlog-tiles names it below a log's prefix.
     #[must_use]
     pub fn path(self) -> String {
-        let mut path = match self.level {
-            Level::Hashes(level) => format!("tile/{level}/"),
-            Level::Entries => "tile/entries/".to_owned(),
-        };
+        let mut path = self.level.directory();
+        path.push('/');
         path.push_str(&index_path(self.index));
         if !self.full() {
             path.push_str(".p/");
