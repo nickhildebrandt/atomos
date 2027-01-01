@@ -603,8 +603,10 @@ profile "atomos-keyring" {
   /efi/EFI/ATOMOS/vault/master r,
   /efi/EFI/ATOMOS/vault/unlock r,
   /etc/atomos/credentials.d/ r,
+  /etc/atomos/credentials.d/atomos-resolver-tls r,
   /etc/atomos/credentials.d/atomos-time-serve r,
   /etc/atomos/credentials.d/ssh r,
+  /etc/atomos/credentials.d/telemetry r,
   /etc/atomos/credentials.d/updates r,
   /etc/ssl/openssl.cnf r,
   /usr/lib/atomos/vault r,
@@ -1008,6 +1010,10 @@ profile "atomos-pool-reserve-data" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-pools mr,
+  # ReadWritePaths=/var/log/journal
+  /var/log/journal rwkl,
+  /var/log/journal/ rwkl,
+  /var/log/journal/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,

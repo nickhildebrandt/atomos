@@ -45,7 +45,7 @@ C9 berlin-office: tcp/853 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-office/tcp/853`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/berlin-office/tcp/853`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 berlin-office: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -170,7 +170,7 @@ C9 vienna-office: tcp/853 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/vienna-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/vienna-office/tcp/853`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/vienna-office/tcp/853`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 vienna-office: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -281,7 +281,7 @@ C9 zurich-office: tcp/853 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/zurich-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/zurich-office/tcp/853`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/zurich-office/tcp/853`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 zurich-office: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
