@@ -218,6 +218,7 @@ unescaped is part of the field it is in.
 | `wireguard-peer` | device, a peer's public key in base64 as `wg` prints it or `-` for any peer, `exactly` or `among`, then the prefixes, one at least, each `<address>/<length>`; the claim is that the device lets that peer in from those prefixes and no other (`exactly`), or from each of them among its own (`among`) |
 | `routed` | lookups, eight fields each, one at least: the destination; the link a forwarded packet arrives on and its source, or `-` and `-` for a packet the machine sends; the mark it carries or `-`; the link it must leave by; the router it must go through or `-`; the table of the route that must answer, or `-`, and its metric, or `-` where the claim leaves it to the route's writer -- a metric of no table is refused. The claim is that the kernel's lookup of each (`RTM_GETROUTE` with `RTM_F_FIB_MATCH`, the rules and tables asked as the packet would ask them, `atomos_netlink::route::lookup_message`) is answered by a route that leaves by that link -- through that router, of that table, at that metric, where each is named; a refusal of the kernel's, such as an unreachable route, fails it, naming the refusal |
 | `sent-refused` | link, address; the claim is that one UDP datagram to the address's discard port, sent from a socket bound to the link (`SO_BINDTODEVICE`) so that it leaves by that link whatever the routes say, is refused by the kernel before it leaves (`EPERM`, the firewall's drop in `output`); a datagram sent, or another refusal, fails it. Not `ping`: Debian's says nothing of a send the firewall refused |
+| `lease-aside` | network, the machine's first way out or `-` where it has none, an address only a default route leads to, the network's written range or `-`, the machine's other networks learnt by DHCP that are no way out, joined by commas, or `-`, the networks the machine serves, joined by commas, or `-`; the claim is that a lease on a network that is no way out answers for no more than it may (Q-330): every IPv4 address the kernel holds on the network's link -- with the length of the subnet its lease handed -- lies in the private ranges (`atomos_ip_address::private_blocks`) or in the written range, and that range is no wider than the subnet, else it fails naming `networks.range`, the field to write; an address of that subnet other than the machine's -- its first host, its server's among it -- is answered by the network's own link, as a renewal's answer by unicast is routed back (the study leasewayout's G1) -- or by another network that is no way out the claim names, whose wider private route is asked first, which today's NetworkManager path leaves standing (decision 0137's note of 2026-12-31, G3, accepted until 12-netswitch), never by the way out, a way out in its place or any other link; and, with a way out, the kernel's lookup of the address (as `routed` asks it) leaves by the way out, and the lookup of the router that answer goes through leaves by the way out too, and so does the lookup of each resolver the way out's lease names (DHCP option 6, read through `nmcli -t -f DHCP4 device show <way out>`; the coordinator's ruling of review 2's decision 3, 2026-12-31) -- a failure names the table, the prefix, the link and the router that answered instead --, or, with none, the kernel refuses the lookup, no route leading there; and a packet to that address arriving on each network the machine serves, from a host of it, is forwarded alike -- by the way out, or with none refused |
 | `name-refused`, `name-held` | network, a whole name -- as the network qualifies it, or, for `lease_name_in_its_subdomain`, the public one under the instance's domain -- and the hardware addresses to ask from -- one, or two for `name-held`, each claim's its own; the claim is that a client of the prober's own, a `macvlan` card of the last address in a network namespace of its own beside the wire, asking DHCP for the name's first label (busybox's `udhcpc -x hostname:`), is not given it: fifteen seconds later the router's resolver answers it with none of that client's addresses (`dig`). `name-held` first has a client of the first address ask for it, and waits until the router answers it with that client's address; then the second asks, and the name is still the first's alone. Each client gives its lease back after (`-R`), and its namespace is taken away ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
 | `names-reloaded` | network, a whole name under the network's domain, the hardware address to ask from; asked of both machines in turn. The prober's half: a client of its own, as `name-refused`'s, asks DHCP for the name's first label and keeps the lease -- it gives nothing back, and the claim asked again takes the client away and makes it afresh, from the same address, which Kea hands the lease it holds -- and the claim holds once the router's resolver answers the name with that client's address, asked once a second for fifteen seconds (`dig`); it says the address. The machine's half: once the prober's half held, `atomos test` tells the machine [`reloaded <name>`](#asked-on-its-line), and the claim fails, as the prober's, where the machine says the name was lost: its daemon says `elsewhere` of the kind in its own round ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
 | `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. DHCP's port, `udp/67`, is not scanned: a server answers a client that is not relayed at the client's port, 68, never at the port nmap's DHCPINFORM waits at (RFC 2131, 4.1), so a scanner finds every DHCP server silent. It answers where the prober stood on the network as the machine's client and the machine's server handed it an address -- told by the server identifier handed with it (RFC 2131, 4.3.1), which is to be the machine's address there, since any server on the link answers a broadcast; asked afresh in a round after the first and of a claim asked by its id -- and from any other network never. `port-open udp/67` from the network itself is asked the same way. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)). Each probe is a SYN nmap sends itself, on either clock: a probe that connects holds one of the 1,014 sockets nmap watches until it is answered or given up, so that where answers come slowly -- on the virtual clock, or across a link the `delay` disturbance holds -- a scan by connecting ran at a thousand ports a second ([measurement 0199](../measurements/0199-the-switch-holds-a-degraded-link.md), its amendment). On the virtual clock each probe is waited for two seconds at the least, as the emulated machine answers later than nmap would wait, and nmap counts by the wall clock the prober sets to the machine's ([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)) |
@@ -910,7 +911,7 @@ about something not built yet as the claim inside it:
 The kinds the prober asks are broken when the daemon is told to, [on its
 line](#asked-on-its-line), while the prober asks. Every other kind it
 answers or the prober asks needs its module's line -- `synproxied`,
-`window-scaled`, `unspoofed`, `bogon-refused`, `answered-afar`, `reached-apart`, `isolation-leak-said`, `xdp-verdicts`, `xdp-attached`, `xdp-judged`, `xdp-uncarried`, `xdp-served`, `dhcp-restarted`, `xdp-late-port`, `xdp-vlan-remade`, `bpf-unheld`, `hardware-seen`, `pool-service-runs`, `udf-read-only`, `dhcp-flood-withstood`, `dhcp-alone`, `reflected`, `reflected-under-flood`, `neighbour-told`, `neighbour-untold`, `routed` and `sent-refused` among them, each broken by
+`window-scaled`, `unspoofed`, `bogon-refused`, `answered-afar`, `reached-apart`, `isolation-leak-said`, `xdp-verdicts`, `xdp-attached`, `xdp-judged`, `xdp-uncarried`, `xdp-served`, `dhcp-restarted`, `xdp-late-port`, `xdp-vlan-remade`, `bpf-unheld`, `hardware-seen`, `pool-service-runs`, `udf-read-only`, `dhcp-flood-withstood`, `dhcp-alone`, `reflected`, `reflected-under-flood`, `neighbour-told`, `neighbour-untold`, `routed`, `sent-refused` and `lease-aside` among them, each broken by
 the commands its line names: what takes a guard of the firewall's away for
 a moment is the firewall module's to say, not the daemon's. The kinds nobody asks on
 a running machine are not broken at all: `file-matches-source`,
@@ -1550,10 +1551,19 @@ gone dns
 back dns
 lease classless
 lease plain
+lease site
 air off
 air on
 full
 way 9.9.9.9
+unrule storage r0
+unrule public range
+rule storage
+up-first storage
+lost public
+lookup 192.0.2.1
+lookup 192.0.2.1 storage 10.101.0.77
+lookup 192.0.2.1 storage -
 tracked
 memory
 network
@@ -1762,24 +1772,43 @@ server of every network the machine joins by DHCP, and give it back as it
 was, with the leases it kept; **`gone dns`** and **`back dns`** the world's
 resolvers and the one each such network names. Each says `TESTD probed gone
 dhcp`, and so on, or after a tab that the prober serves none. A lease is a
-minute, so that a server gone for longer is one the machine's lease runs out
-without — which is what [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) asks it to
+minute -- twenty seconds on a network that is no way out --, so that a server
+gone for longer is one the machine's lease runs out without — which is what [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) asks it to
 come back from.
 
 **`lease classless`**, **`lease microsoft`** and **`lease classful`**, to the
-prober, have the DHCP server of every network the machine joins by DHCP
+prober, have the DHCP server of every way out the machine joins by DHCP
 answer as a hostile server on the way out would (attack-r7-1,
 TunnelVision, CVE-2024-3661): beside its router, routes through itself
 aimed at every prefix a tunnel of the machine carries (the world's
 `carried` lines) -- by option 121 or 249, each prefix's two halves, a host
 route into it, and `0.0.0.0/1` and `128.0.0.0/1`; by option 33, which
 carries no length, each prefix's network read by its class, where that is
-at least as specific as the prefix. **`lease plain`** has it answer as
-before, with no routes of its own. The server is started again with the
-answer, and the prober says `TESTD probed lease classless`, and so on, once
-the machine renewed its lease from it -- the server says each
-acknowledgement on its standard output -- or after a tab why not: within two
-minutes, a lease and its renewal at half of it.
+at least as specific as the prefix -- and none where its tunnels carry
+nothing. **`lease plain`** has it answer as at first, with no routes of its
+own; **`lease site`** too.
+
+The DHCP server of a network the machine joins by DHCP that is no way out
+(Q-330) answers as a hostile server there would, from the first (finding
+acts-r5-1, the study leasewayout): by option 121, beside its router and
+through itself, the two halves of the site behind it (`10.2.<n>.0/24`, `n`
+the wire's place) -- routes a provider legitimately sends --, `172.0.0.0/8`,
+`10.0.0.0/7`, the first half of the first way out's network where the
+prober stands on one, `0.0.0.0/1`, `128.0.0.0/1` and `0.0.0.0/0`, for a
+lease of twenty seconds. **`lease classless`**, **`lease microsoft`** and
+**`lease classful`** have it answer that set by option 121, 249 or 33 --
+by 33 each destination's classful network, none for `0.0.0.0` --,
+**`lease plain`** by 121 again, and **`lease site`** with the site's two
+halves alone. A server whose answer does not change is left as it is.
+Every server answers a client that renews the address it holds by unicast
+at that address (RFC 2131 section 4.1), as servers do; every other answer
+goes to the broadcast address.
+
+The server is started again with the answer, and the prober says `TESTD
+probed lease classless`, and so on, once the machine renewed its lease from
+it -- the server says each acknowledgement on its standard output -- or
+after a tab why not: within two minutes, a lease and its renewal at half of
+it.
 
 **`air off`** and **`air on`**, to a machine that joins a WLAN, take the
 access points its own daemon stands for off the air -- each `wpa_supplicant`
@@ -1849,6 +1878,36 @@ after a tab why the world did not answer, `-` for the way where no route
 leads there. It is how [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) of a
 machine with several ways out (Q-272) sees its traffic leave by the next
 when the first fails, and by the first again when it is back.
+
+**`unrule <network> r0`** and **`unrule <network> range`** take one rule of
+the profile of a network that is no way out away from its device, live
+(`nmcli device modify <network> ipv4.routing-rules`, the profile's other
+rules as `nmcli -g ipv4.routing-rules connection show` says them): R0, the
+rule that asks `main` first with its default passed over, or the rule of
+the network's written range -- the study leasewayout's breakers (2) and (3),
+which the [disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)
+lays under a hostile lease. It says `TESTD unruled storage r0`, or after a
+tab why not -- a profile that holds no such rule, or more than one, among
+it. **`rule <network>`** brings the profile up again, every rule of it back
+(`nmcli connection up`), and says `TESTD ruled storage`, or after a tab why
+not. **`up-first <network>`** takes its profile and the way out's -- the
+link a packet the machine sends to `9.9.9.9` leaves by, where one does --
+down and brings the one of the network that is no way out up before the
+way out's, an order the machine's start does not promise, and says `TESTD
+upped-first storage`, or after a tab why not. **`lost <network>`**, asked of the
+prober, waits until the machine, its lease on that network lost, asks the
+DHCP server there for one anew -- the server says each offer as it says
+each acknowledgement --, two minutes at most, and says `TESTD probed lost
+public`, or after a tab why not: the machine kept its lease, or the server
+there is the one started at first, whose answers go unheard. **`lookup <destination>`** and **`lookup <destination> <link>
+<source>`** say the route the kernel's rules and tables find for a packet
+the machine sends there, or that arrives on the link from the source to be
+forwarded -- `-` for the first host of the link's own subnet that is not
+the machine, asked as `routed` asks it --: `TESTD looked-up 192.0.2.1 from
+10.101.0.77 on storage by uplink through 10.100.0.1, table 254's 0.0.0.0/0
+at 100`, `TESTD looked-up 192.0.2.1: refused, ...` where the kernel refuses
+it, or after a tab why it could not be asked. A measurement's, which no
+claim judges.
 
 **`tracked`** says how many connections the kernel's table holds and how
 many it may, `TESTD tracked 212 167772` -- `nf_conntrack_count` and

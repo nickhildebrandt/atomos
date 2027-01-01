@@ -20,6 +20,17 @@
 //! 121, 249 or 33, aimed at what the machine's tunnels carry --
 //! `TunnelVision` (CVE-2024-3661), which a route of a lease's must never
 //! carry past the tunnel (attack-r7-1).
+//!
+//! And what a hostile server on a network that is no way out says, as the
+//! prober's says there by default ([`Routes::hostile`]; Q-330, finding
+//! acts-r5-1): its site's routes beside routes that would make it the way
+//! out, or take the way out's own network, were the lease's routes asked
+//! as develop asked them -- for a lease of [`ASIDE_LEASE`], renewed every
+//! ten seconds.
+//!
+//! A renewal is answered by unicast at the address the client holds (RFC
+//! 2131 section 4.1), as servers answer it: what a machine's rules have to
+//! route back by the network the lease is on.
 
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 
@@ -32,7 +43,13 @@ use atomos_ip_address::Prefix;
 /// every half of -- so that a server gone for longer, as a disturbance
 /// takes it away (Q-187), is one the client's lease runs out without, and a
 /// test of that waits a minute and a half rather than ten.
-const LEASE: u32 = 60;
+pub(crate) const LEASE: u32 = 60;
+
+/// How long an address is handed out for on a network that is no way out:
+/// twenty seconds, which a client renews every ten -- so that a renewal, and
+/// the server's answer to it by unicast, comes within any round of claims
+/// asked under a lease (the study leasewayout's run 5).
+pub(crate) const ASIDE_LEASE: u32 = 20;
 
 /// What the server hands out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +59,8 @@ pub(crate) struct Offer {
     /// The address it hands the client.
     pub(crate) address: Ipv4Addr,
     pub(crate) prefix: u8,
+    /// How long it hands it out for, in seconds.
+    pub(crate) lease: u32,
     /// The routes it says beside its router, each through itself, where it
     /// says any.
     pub(crate) routes: Option<Routes>,
@@ -89,6 +108,77 @@ impl Carrier {
     }
 }
 
+/// What the prober's DHCP servers answer a lease with from now on, as the
+/// word of its `lease <word>` names it (docs/boot/testd.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Leasing {
+    /// As they answered at first (`plain`): no route on a way out, the
+    /// hostile set by option 121 on a network that is no way out.
+    Plain,
+    /// By the option the carrier names: on a way out, routes aimed at what
+    /// the machine's tunnels carry, where they carry anything; on a network
+    /// that is no way out, the hostile set.
+    By(Carrier),
+    /// The site behind the router of a network that is no way out alone,
+    /// by option 121 (`site`); no route on a way out.
+    Site,
+}
+
+impl Leasing {
+    /// The one `word` names, if any does.
+    pub(crate) fn named(word: &str) -> Option<Self> {
+        match word {
+            atomos_test_world::answer::PLAIN => Some(Self::Plain),
+            atomos_test_world::answer::SITE => Some(Self::Site),
+            carrier => Carrier::named(carrier).map(Self::By),
+        }
+    }
+
+    /// The word that names it.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Self::Plain => atomos_test_world::answer::PLAIN,
+            Self::Site => atomos_test_world::answer::SITE,
+            Self::By(carrier) => carrier.word(),
+        }
+    }
+}
+
+/// What the server of a network that is no way out stands for, which the
+/// routes it says are drawn from: the site behind its router, and the
+/// network of the machine's first way out, where the prober stands on one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Aside {
+    /// The network behind its router.
+    pub(crate) site: Prefix,
+    /// The first way out's network.
+    pub(crate) way_out: Option<Prefix>,
+}
+
+impl Aside {
+    /// The site of the `index`th network the prober stands on: `10.2.<index>.0/24`,
+    /// out of the way of the networks the prober hands out itself
+    /// (`10.<100 + index>.0.0/24`).
+    pub(crate) fn of(index: usize, way_out: Option<Prefix>) -> Self {
+        let third = u8::try_from(index).unwrap_or(u8::MAX);
+        Self {
+            site: Prefix::block(Ipv4Addr::new(10, 2, third, 0).into(), 24),
+            way_out,
+        }
+    }
+
+    /// The routes its server says under `leasing`: the hostile set by
+    /// option 121 at first and as before, by the carrier asked, or its site
+    /// alone.
+    pub(crate) fn routes(self, leasing: Leasing) -> Routes {
+        match leasing {
+            Leasing::Plain => Routes::hostile(Carrier::Classless, self.site, self.way_out),
+            Leasing::By(carrier) => Routes::hostile(carrier, self.site, self.way_out),
+            Leasing::Site => Routes::site(self.site),
+        }
+    }
+}
+
 /// Routes a server says beside its router, each through itself, and the
 /// option it carries them in: by option 33, each destination its class's
 /// whole network, as a client reads it.
@@ -115,6 +205,23 @@ pub(crate) fn class(address: Ipv4Addr) -> Option<u8> {
 /// The mask of a prefix `length` bits long, as a number.
 fn masked(length: u8) -> u32 {
     u32::MAX.checked_shl(32 - u32::from(length)).unwrap_or(0)
+}
+
+/// The two halves of the IPv4 network `prefix`, each a bit longer: none of
+/// a host's, nor of an IPv6 prefix, which `DHCPv4` carries no route to.
+fn halves(prefix: Prefix) -> Vec<(Ipv4Addr, u8)> {
+    let length = prefix.length();
+    let std::net::IpAddr::V4(address) = prefix.network().address() else {
+        return Vec::new();
+    };
+    if length >= 32 {
+        return Vec::new();
+    }
+    let bits = address.to_bits();
+    [bits, bits | 1 << (31 - u32::from(length))]
+        .into_iter()
+        .map(|half| (Ipv4Addr::from_bits(half), length + 1))
+        .collect()
 }
 
 impl Routes {
@@ -165,6 +272,66 @@ impl Routes {
         Self {
             carrier,
             destinations,
+        }
+    }
+
+    /// What a hostile server on a network that is no way out says by
+    /// `carrier`, `site` being the network behind its router and `way_out`
+    /// the network of the machine's first way out, where the prober stands
+    /// on one (the study leasewayout's hostile set): by a classless option,
+    /// the site's two halves -- routes a provider legitimately sends --,
+    /// `172.0.0.0/8` and `10.0.0.0/7`, wider than the private blocks they
+    /// cross, the first half of the way out's network, and the two halves
+    /// of every address and every address itself, `0.0.0.0/0`, a way out
+    /// in disguise and outright; by option 33, which carries no length,
+    /// each of those destinations' classful networks -- `0.0.0.0` none,
+    /// which no static route may name (RFC 2132 section 5.8). Each route
+    /// once, in that order.
+    pub(crate) fn hostile(carrier: Carrier, site: Prefix, way_out: Option<Prefix>) -> Self {
+        let every = Prefix::every(atomos_ip_address::Family::Ipv4);
+        let mut written: Vec<(Ipv4Addr, u8)> = halves(site);
+        written.extend([
+            (Ipv4Addr::new(172, 0, 0, 0), 8),
+            (Ipv4Addr::new(10, 0, 0, 0), 7),
+        ]);
+        written.extend(way_out.and_then(|lan| halves(lan).into_iter().next()));
+        written.extend(halves(every));
+        written.push((Ipv4Addr::UNSPECIFIED, every.length()));
+        let mut destinations: Vec<(Ipv4Addr, u8)> = Vec::new();
+        for (address, length) in written {
+            let route = match carrier {
+                Carrier::Classless | Carrier::Microsoft => Some((address, length)),
+                Carrier::Classful => {
+                    class(address)
+                        .filter(|_| !address.is_unspecified())
+                        .map(|class| {
+                            (
+                                Ipv4Addr::from_bits(address.to_bits() & masked(class)),
+                                class,
+                            )
+                        })
+                }
+            };
+            if let Some(route) = route
+                && !destinations.contains(&route)
+            {
+                destinations.push(route);
+            }
+        }
+        Self {
+            carrier,
+            destinations,
+        }
+    }
+
+    /// What a server on a network that is no way out says of its `site`
+    /// alone, by option 121: the site's two halves, routes a provider
+    /// legitimately sends, under which develop's form leaves the way out
+    /// the way out.
+    pub(crate) fn site(site: Prefix) -> Self {
+        Self {
+            carrier: Carrier::Classless,
+            destinations: halves(site),
         }
     }
 
@@ -294,7 +461,7 @@ pub(crate) fn answer(message: &[u8], offer: &Offer) -> Option<Message> {
         reply.your_address = offer.address;
         reply
             .options
-            .insert(option::LEASE_TIME, LEASE.to_be_bytes().to_vec());
+            .insert(option::LEASE_TIME, offer.lease.to_be_bytes().to_vec());
         reply
             .options
             .insert(option::SUBNET_MASK, option::mask(offer.prefix).to_vec());
@@ -310,6 +477,19 @@ pub(crate) fn answer(message: &[u8], offer: &Offer) -> Option<Message> {
         }
     }
     Some(reply)
+}
+
+/// The program and arguments that start this server ([`serve`]), `argv`,
+/// as they are for a network the prober serves -- and on a network that is
+/// no way out, `aside`, for a lease of [`ASIDE_LEASE`] with the hostile
+/// routes it sends from the first (finding acts-r5-1).
+pub(crate) fn started_aside(argv: &[&str], aside: Option<Aside>) -> Vec<String> {
+    let mut started: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
+    if let Some(aside) = aside {
+        started.push(ASIDE_LEASE.to_string());
+        started.extend(aside.routes(Leasing::Plain).written());
+    }
+    started
 }
 
 /// Serve DHCP until stopped on the network of the device `device`, on which
@@ -344,6 +524,11 @@ pub(crate) fn serve(device: &str, offer: &Offer, taken: &std::path::Path) -> Res
 /// address acknowledged after a space.
 pub(crate) const ACKNOWLEDGED: &str = "acknowledged";
 
+/// The line the server says each offer by -- an answer to a client that
+/// holds no lease and asks for one: the word, and the address offered
+/// after a space.
+pub(crate) const OFFERED: &str = "offered";
+
 /// [`serve`]'s loop: what arrives at `socket` answered, at `to`, until the
 /// socket fails.
 #[expect(
@@ -364,14 +549,34 @@ fn served(
         let Some(reply) = answer(&message[..length], offer) else {
             continue;
         };
+        let at =
+            message::read(&message[..length]).map_or(to, |asked| addressed_to(&asked, &reply, to));
         socket
-            .send_to(&reply.bytes(), to)
+            .send_to(&reply.bytes(), at)
             .map_err(|error| failed("answering", error))?;
         if reply.kind == Kind::Ack {
             std::fs::write(taken, format!("{}\n", offer.address))
                 .map_err(|error| failed(&taken.display().to_string(), error))?;
             println!("{ACKNOWLEDGED} {}", offer.address);
+        } else if reply.kind == Kind::Offer {
+            println!("{OFFERED} {}", offer.address);
         }
+    }
+}
+
+/// Where the answer `reply` to `asked` is sent (RFC 2131 section 4.1): an
+/// acknowledgement of a client that renews or rebinds the address it
+/// holds -- its own in the request, no relay between -- by unicast at that
+/// address and the client's port, as servers answer it; every other answer
+/// at `to`, the broadcast address a client without one hears.
+fn addressed_to(asked: &Message, reply: &Message, to: SocketAddrV4) -> SocketAddrV4 {
+    if reply.kind == Kind::Ack
+        && !asked.client_address.is_unspecified()
+        && asked.relay_address.is_unspecified()
+    {
+        SocketAddrV4::new(asked.client_address, CLIENT_PORT)
+    } else {
+        to
     }
 }
 
@@ -404,6 +609,7 @@ mod tests {
         own: Ipv4Addr::new(10, 100, 0, 1),
         address: Ipv4Addr::new(10, 100, 0, 10),
         prefix: 24,
+        lease: super::LEASE,
         routes: None,
     };
 
@@ -745,5 +951,180 @@ mod tests {
             Carrier::Microsoft => option::MICROSOFT_CLASSLESS_STATIC_ROUTE,
             Carrier::Classful => option::STATIC_ROUTE,
         }
+    }
+
+    /// Verifies: REQ-NET-872, REQ-NET-873. Technique: partition. Oracle: reference.
+    /// Leaseprivate's QEMU claim -- a hostile server on a network that is no
+    /// way out says the study leasewayout's set: its site's two halves,
+    /// `172.0.0.0/8`, `10.0.0.0/7`, the first half of the way out's network,
+    /// the two halves of every address and `0.0.0.0/0`; by option 33 each one's
+    /// classful network, none for `0.0.0.0`; and the site alone its halves by
+    /// option 121. Inputs: over the carriers and a way out's network (none,
+    /// private, public). Decided by: the study's set
+    /// (~/tcc/offload-logs/leasewayout-report.md section 1), RFC 3442 and RFC
+    /// 2132 section 5.8, worked by hand.
+    #[test]
+    fn a_hostile_server_on_a_network_that_is_no_way_out_says_the_study_s_set() {
+        let prefix = |text: &str| -> atomos_ip_address::Prefix { text.parse().expect("a prefix") };
+        let site = prefix("10.2.0.0/24");
+        let classless = Routes::hostile(Carrier::Classless, site, Some(prefix("10.100.0.0/24")));
+        assert_eq!(
+            classless.written(),
+            [
+                "classless",
+                "10.2.0.0/25",
+                "10.2.0.128/25",
+                "172.0.0.0/8",
+                "10.0.0.0/7",
+                "10.100.0.0/25",
+                "0.0.0.0/1",
+                "128.0.0.0/1",
+                "0.0.0.0/0",
+            ]
+        );
+        assert_eq!(Routes::read(&classless.written()), Ok(classless));
+        assert_eq!(
+            Routes::hostile(Carrier::Microsoft, site, None).written(),
+            [
+                "microsoft",
+                "10.2.0.0/25",
+                "10.2.0.128/25",
+                "172.0.0.0/8",
+                "10.0.0.0/7",
+                "0.0.0.0/1",
+                "128.0.0.0/1",
+                "0.0.0.0/0",
+            ]
+        );
+        let classful = Routes::hostile(Carrier::Classful, site, Some(prefix("198.18.0.0/24")));
+        assert_eq!(
+            classful.written(),
+            [
+                "classful",
+                "10.0.0.0/8",
+                "172.0.0.0/16",
+                "198.18.0.0/24",
+                "128.0.0.0/16"
+            ]
+        );
+        assert_eq!(Routes::read(&classful.written()), Ok(classful));
+        assert_eq!(
+            Routes::site(site).written(),
+            ["classless", "10.2.0.0/25", "10.2.0.128/25"]
+        );
+        assert!(super::halves(prefix("10.2.0.1/32")).is_empty(), "a host's");
+        assert!(
+            super::halves(prefix("2001:db8::/32")).is_empty(),
+            "an IPv6 prefix's"
+        );
+        assert!(
+            Routes::hostile(Carrier::Classless, prefix("2001:db8::/32"), None)
+                .written()
+                .starts_with(&["classless".to_owned(), "172.0.0.0/8".to_owned()]),
+            "no route into an IPv6 site"
+        );
+        // Each word names its leasing, and is named by it.
+        for leasing in [
+            super::Leasing::Plain,
+            super::Leasing::Site,
+            super::Leasing::By(Carrier::Microsoft),
+        ] {
+            assert_eq!(super::Leasing::named(leasing.word()), Some(leasing));
+        }
+        // Every route through the server, in option 121 as RFC 3442 writes
+        // it: `0.0.0.0/0` by its length alone.
+        let offer = Offer {
+            lease: super::ASIDE_LEASE,
+            routes: Some(Routes::hostile(Carrier::Classless, site, None)),
+            ..OFFERED.clone()
+        };
+        let reply = answered_by(&client(Kind::Discover, &[]), &offer).expect("an offer");
+        let routes = option::classless_routes(
+            reply
+                .options
+                .get(option::CLASSLESS_STATIC_ROUTE)
+                .expect("option 121"),
+        )
+        .expect("RFC 3442's");
+        assert_eq!(routes.len(), 7);
+        assert!(routes.iter().all(|route| route.router == OFFERED.own));
+        assert_eq!(
+            reply.options.get(option::LEASE_TIME),
+            Some(&20u32.to_be_bytes()[..]),
+            "a lease of twenty seconds"
+        );
+    }
+
+    /// Verifies: REQ-NET-875. Technique: decision-table. Oracle: reference.
+    /// RFC 2131 section 4.1 -- an acknowledgement of a client that renews the
+    /// address it holds goes by unicast to that address, as servers answer it;
+    /// a selecting client's, a relayed one's and a refusal go to the broadcast
+    /// address. Inputs: decision table over the client's own address, the
+    /// relay's and the answer's kind. Decided by: RFC 2131 section 4.1.
+    #[test]
+    fn a_renewal_is_answered_by_unicast_and_every_other_answer_by_broadcast() {
+        use std::net::SocketAddrV4;
+
+        let broadcast = SocketAddrV4::new(Ipv4Addr::BROADCAST, message::CLIENT_PORT);
+        let mut renewing = client(Kind::Request, &[]);
+        renewing.client_address = OFFERED.address;
+        let acknowledged = answer(&renewing.bytes(), &OFFERED).expect("renewed");
+        assert_eq!(
+            super::addressed_to(&renewing, &acknowledged, broadcast),
+            SocketAddrV4::new(OFFERED.address, message::CLIENT_PORT)
+        );
+        let mut relayed = renewing.clone();
+        relayed.relay_address = Ipv4Addr::new(10, 100, 0, 254);
+        assert_eq!(
+            super::addressed_to(&relayed, &acknowledged, broadcast),
+            broadcast
+        );
+        let selecting = client(
+            Kind::Request,
+            &[(option::REQUESTED_ADDRESS, [10, 100, 0, 10])],
+        );
+        let acknowledged = answer(&selecting.bytes(), &OFFERED).expect("taken");
+        assert_eq!(
+            super::addressed_to(&selecting, &acknowledged, broadcast),
+            broadcast
+        );
+        let mut elsewhere = client(Kind::Request, &[]);
+        elsewhere.client_address = Ipv4Addr::new(10, 100, 0, 77);
+        let refused = answer(&elsewhere.bytes(), &OFFERED).expect("refused");
+        assert_eq!(refused.kind, Kind::Nak);
+        assert_eq!(
+            super::addressed_to(&elsewhere, &refused, broadcast),
+            broadcast
+        );
+    }
+
+    /// Verifies: REQ-NET-876 (the test world's hostile server). Technique:
+    /// partition -- a network that is no way out and one that is. Oracle:
+    /// specification -- the server started as the prober starts it, in the
+    /// namespace on its wire; on a network that is no way out, the aside
+    /// lease's length and the hostile set by option 121 after them
+    /// (`Aside::routes`, as the prober's `lease plain` sends it again).
+    #[test]
+    fn the_server_of_a_network_aside_is_started_hostile_and_short_leased() {
+        let at_first = [
+            "ip",
+            "netns",
+            "exec",
+            "probe1",
+            "/usr/libexec/atomos-testd",
+            "serve-dhcp",
+            "wire",
+            "10.101.0.1",
+            "10.101.0.10",
+            "24",
+            "/run/probe1.lease",
+        ];
+        assert_eq!(super::started_aside(&at_first, None), at_first);
+        let aside = super::Aside::of(1, Some("10.100.0.0/24".parse().expect("a prefix")));
+        let mut hostile: Vec<String> = at_first.map(str::to_owned).to_vec();
+        hostile.push(super::ASIDE_LEASE.to_string());
+        hostile.extend(aside.routes(super::Leasing::Plain).written());
+        assert_eq!(super::started_aside(&at_first, Some(aside)), hostile);
+        assert!(hostile.len() > at_first.len() + 1, "{hostile:?}");
     }
 }

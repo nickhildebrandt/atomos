@@ -41,6 +41,7 @@ fn plain(name: &str, address: Address) -> Declared {
         resolvers: Vec::new(),
         wlan: None,
         joined: None,
+        range: None,
     }
 }
 
