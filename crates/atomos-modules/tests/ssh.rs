@@ -1612,7 +1612,7 @@ fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_sock
 }
 
 /// Requirement: the host key agent starts with its socket named and its
-/// zone UTC in POSIX's form (`atomos_modules::ssh::AGENT_ZONE`), so that
+/// zone UTC in POSIX's form (`atomos_modules::systemd::UTC`), so that
 /// glibc's `syslog` reads no zone file, the machine's or another, which its
 /// profile does not name, and with nothing else in its environment.
 /// Technique: example-based. Oracle: the unit as written. Escape: ESC-103.

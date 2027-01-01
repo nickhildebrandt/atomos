@@ -300,7 +300,6 @@ atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user-%U-session.sli
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user-%U-session.slice/pipewire@%U.service/cgroup.procs
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire-pulse.service/cgroup.procs
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire.service/cgroup.procs
-atomos-resolver-tls	read	/usr/share/zoneinfo/Etc/UTC
 atomos-scrub-data	read	/sys/module/zfs/features.pool/
 atomos-scrub-data	read	/sys/module/zfs/properties.dataset/
 atomos-scrub-data	read	/sys/module/zfs/properties.pool/

@@ -462,6 +462,34 @@ const SHUTDOWN: &str = "shutdown.target";
 /// come of every unit in it (decision 0152 point 2, amended 2026-12-28).
 const AWAITED_SLICE: &str = "system.slice";
 
+/// The variable that names the zone of the C library's clock.
+const ZONE: atomos_program_manifest::Variable = match atomos_program_manifest::Variable::new("TZ") {
+    Ok(variable) => variable,
+    Err(_) => panic!("TZ is a variable a unit sets"),
+};
+
+/// The zone of every unit that is given one ([`in_utc`]): UTC in POSIX's
+/// form, offset zero, read from no file. A program that says no local
+/// time reads a zone all the same the first time glibc converts a time --
+/// a `syslog` stamp, `gmtime_r`, OpenSSL's time of a certificate -- from
+/// `/etc/localtime` where no `TZ` says otherwise: the machine's zone, any
+/// file of `/usr/share/zoneinfo`, which no `AppArmor` profile names. Given
+/// `UTC0`, glibc looks for a zone file of that name, which Debian's tzdata
+/// has none of, so the kernel refuses the name before `AppArmor` is asked,
+/// and glibc reads the words themselves; `UTC` would read
+/// `/usr/share/zoneinfo/UTC`, a file. Measured on Debian's glibc
+/// 2.41-12+deb13u6 under strace (the host key agent's stop, 2027-01-01):
+/// with `TZ=UTC0` its open of `/usr/share/zoneinfo/UTC0` failed with
+/// `ENOENT`, no other zone file was opened, and its stamp was in UTC.
+pub const UTC: &str = "UTC0";
+
+/// `TZ` set to [`UTC`], as a unit's environment holds it: what every unit
+/// that is given a zone is given.
+#[must_use]
+pub fn in_utc() -> (atomos_program_manifest::Variable, String) {
+    (ZONE, UTC.to_owned())
+}
+
 /// Render a service as a unit file, once [`unsayable`] has found nothing in
 /// it: its typed form ([`Unit`]), which [`text_or_refusal`] says as text.
 ///

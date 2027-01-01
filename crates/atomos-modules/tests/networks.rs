@@ -875,12 +875,12 @@ fn no_question_goes_upstream_in_the_clear_unless_the_file_says_so() {
 }
 
 /// Requirement: the front of DNS over TLS starts with glibc's arenas
-/// bounded (`atomos_modules::unbound::FRONT_ARENAS`) and its zone UTC
-/// (`FRONT_ZONE`), so that glibc never counts the processors, nor reads the
-/// machine's zone, by a file its profile refuses. Technique: example-based.
-/// Oracle: the unit as written.
+/// bounded (`atomos_modules::unbound::FRONT_ARENAS`) and its zone UTC in
+/// POSIX's form (`atomos_modules::systemd::UTC`), so that glibc never counts
+/// the processors, nor reads a zone file, by a file its profile refuses.
+/// Technique: example-based. Oracle: the unit as written.
 #[test]
-fn the_front_starts_with_glibc_s_arenas_bounded_and_its_zone_utc() {
+fn the_front_starts_with_glibc_s_arenas_bounded_and_its_zone_utc0() {
     let image = gateway(PROJECT, GATEWAY);
     let unit = text(
         &image,
@@ -900,7 +900,7 @@ fn the_front_starts_with_glibc_s_arenas_bounded_and_its_zone_utc() {
                 "Environment=GLIBC_TUNABLES={}",
                 atomos_modules::unbound::FRONT_ARENAS
             ),
-            format!("Environment=TZ={}", atomos_modules::unbound::FRONT_ZONE),
+            "Environment=TZ=UTC0".to_owned(),
         ],
         "{unit}"
     );

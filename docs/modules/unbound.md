@@ -450,11 +450,13 @@ have devices other than the project's machines (D-20261231-0725-3).
   thread of its own, and past eight arenas glibc 2.41 counts the
   processors by reading `/sys/devices/system/cpu/online`, which the profile
   refuses. With the bound, glibc reads nothing, and the ninth thread on
-  shares an arena. And it starts with `TZ=UTC`: it says no local time, but
-  glibc reads a zone as it first converts a time, even to UTC, and OpenSSL
-  converts its certificate's; given UTC, glibc reads
-  `/usr/share/zoneinfo/UTC` (Debian's link to `Etc/UTC`) on every machine,
-  never the machine's own zone, which the profile does not name.
+  shares an arena. And it starts with `TZ=UTC0`, the one zone every unit
+  that is given one is given: it says no local time, but glibc reads a
+  zone as it first converts a time, even to UTC, and OpenSSL converts its
+  certificate's. `UTC0` is UTC in POSIX's form, which glibc reads from the
+  words themselves once it finds no zone file of that name, so the front
+  reads no zone file at all, never the machine's own, which the profile
+  does not name.
 - **The handshake** is atomos-cryptography's `ResolverServer`: TLS 1.3
   alone under the server profile -- its hybrid groups, X25519MLKEM768 first
   ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)), and its
