@@ -57,6 +57,64 @@ profile "atomos-ssh-host-key-agent" {
 # keeps, which the unit that makes it may hand over, once (Q-128).
 give	atomos-ssh-host-key-agent.service	ssh_host_ed25519_key	ssh_host_ed25519_key
 keep	sshd-keygen.service	ssh_host_ed25519_key
+== /etc/pam.d/sshd  file, 0644, 0:0
+# Written by atomos: Debian's, its sessions speaking the command line's locale (decision 0413 point 6), written whole.
+# Changes here are replaced on the next build; change the configuration instead.
+# PAM configuration for the Secure Shell service
+
+# Standard Un*x authentication.
+@include common-auth
+
+# Disallow non-root logins when /etc/nologin exists.
+account    required     pam_nologin.so
+
+# Uncomment and edit /etc/security/access.conf if you need to set complex
+# access limits that are hard to express in sshd_config.
+# account  required     pam_access.so
+
+# Standard Un*x authorization.
+@include common-account
+
+# SELinux needs to be the first session rule.  This ensures that any
+# lingering context has been cleared.  Without this it is possible that a
+# module could execute code in the wrong domain.
+session [success=ok ignore=ignore module_unknown=ignore default=bad]        pam_selinux.so close
+
+# Set the loginuid process attribute.
+session    required     pam_loginuid.so
+
+# Create a new session keyring.
+session    optional     pam_keyinit.so force revoke
+
+# Standard Un*x session setup and teardown.
+@include common-session
+
+# Print the message of the day upon successful login.
+# This includes a dynamically generated part from /run/motd.dynamic
+# and a static (admin-editable) part from /etc/motd.
+session    optional     pam_motd.so  motd=/run/motd.dynamic
+session    optional     pam_motd.so noupdate
+
+# Print the status of the user's mailbox upon successful login.
+session    optional     pam_mail.so standard noenv # [1]
+
+# Set up user limits from /etc/security/limits.conf.
+session    required     pam_limits.so
+
+# Read environment variables from /etc/environment and
+# /etc/security/pam_env.conf.
+session    required     pam_env.so # [1]
+# The command line's locale (decision 0413 point 6), the last writer of the
+# session's environment.
+session	required	pam_env.so readenv=0 user_readenv=0 conffile=/etc/security/command-line-locale.conf
+
+# SELinux needs to intervene at login time to ensure that the process starts
+# in the proper default security context.  Only sessions which are intended
+# to run in the user's context should be run after this.
+session [success=ok ignore=ignore module_unknown=ignore default=bad]        pam_selinux.so open
+
+# Standard Un*x password updating.
+@include common-password
 == /etc/ssh/sshd_config  file, 0644, 0:0
 # Written by atomos: ssh.users, and the configuration from master prompt section 20, written whole.
 # Changes here are replaced on the next build; change the configuration instead.

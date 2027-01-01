@@ -77,7 +77,7 @@ use secret_floor::SecretField;
 pub use delivery::{SETUP_TARGET, Target};
 pub use files::{FileCopy, SET_ID, TMPFILES_DIRECTORIES, USER_TMPFILES_DIRECTORIES, parse_mode};
 pub use ssh::{GENERATE, KEYGEN, SSH_UNIT, Ssh, SshUser};
-pub use system::Sleep;
+pub use system::{COMMAND_LINE_LOCALE, Sleep, command_line_locale, command_line_session};
 pub(crate) use users::SECURITY_KEY;
 pub use users::{Circles, HOME_MODE, HOMES, NOLOGIN, User, home_of, in_order};
 pub use vault_ref::VaultRef;

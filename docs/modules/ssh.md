@@ -95,6 +95,23 @@ LC_* COLORTERM NO_COLOR` is not taken over -- the environment a client
 brings is the client's (`PermitUserEnvironment no` says it of the rest),
 and a machine's language is its configuration's (`locale`).
 
+`/etc/pam.d/sshd`, sshd's PAM stack, written whole as well: Debian's, its
+lines in their order, but for its read of the machine's
+`/etc/default/locale` (`pam_env.so envfile=/etc/default/locale`). An SSH
+login speaks English whatever the machine's or a person's language, its
+messages and its formats ([decision 0413](../decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md) point 6): the last line
+that writes the session's environment, after pam_systemd and Debian's
+pam_env, reads the command line's locale, `LANG=C.UTF-8` and no other
+locale variable, which the [locale](locale.md) module writes. sshd adds
+none after it: no `SetEnv`, none of the client's, no file of the
+account's. The machine's file read before it would set only what that
+line takes back, so it is left out: the line is the last writer of every
+locale variable, and nothing writes one after it. The module makes its
+stack from Debian's text of openssh-server 1:10.0p1-7+deb13u4, which it
+keeps, and refuses the build where the package left another at
+`/etc/pam.d/sshd` or put one at `/usr/lib/pam.d/sshd`. Written whole over a
+stack a Debian update changed, it would drop the update's lines unseen.
+
 Its first line still includes `/etc/ssh/sshd_config.d/*.conf`, OpenSSH's own
 place, which nothing atomos ships writes, `files:` may not, and the
 finished image's audit holds empty -- a package's file there refuses the
@@ -1118,7 +1135,8 @@ costs:
 
 ## Tests
 
-**Mechanism (L1).** `crates/atomos-modules/tests/ssh.rs` runs the planner and the
+**Mechanism (L1).** `crates/atomos-modules/tests/ssh.rs`, with what `sshd`
+and its login are told in `tests/ssh/says.rs`, runs the planner and the
 modules against an in-memory image, with a stand-in sandbox that leaves behind
 what `openssh-server` leaves: host keys made in the sandbox, the SFTP program
 and Debian's `sshd_config`. A sandbox that installed nothing would prove nothing
@@ -1147,6 +1165,8 @@ about either.
 | A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/run/atomos-ssh-host-key` (§13) |
 | A certificate and the authority bound: `HostCertificate /etc/atomos/ssh-host-certificate.pub` after `HostKeyAgent`, the certificate there as bound, `0644`, root's; `/etc/ssh/ssh_known_hosts` `@cert-authority` for the project's names; the revocation list both revoked keys, byte for byte as `atomos_vault::ssh` writes it, and `RevokedHostKeys` naming it. A key not certified yet: no `HostCertificate`, the trust and an empty list all the same. No authority, or no SSH: none of it. A certificate issued again, or a key revoked: another plan | A machine shows what the project certified, trusts the others, and refuses what it revoked (decision 0268) |
 | `sshd_config` written whole: atomos's header, OpenSSH's own directory included first, `Subsystem sftp internal-sftp -p none` in the main part, and last `Match User nick` with `Subsystem sftp internal-sftp`; `/usr/lib/openssh/sftp-server` still there; `sshd -T` itself: the person `subsystem sftp internal-sftp`, any other account `subsystem sftp internal-sftp -p none` | SFTP never through the account's shell, for the accounts named alone (Q-057 as amended); a file a package installed is not this project's to delete |
+| `/etc/pam.d/sshd` is Debian's stack, every line and comment in its place, but for its read of `/etc/default/locale` and the two lines that say why, whose place takes the command line's locale (`pam_env.so readenv=0 user_readenv=0 conffile=/etc/security/command-line-locale.conf`) with its two: after `pam_systemd`'s `common-session` and Debian's `pam_env`, the last line that writes the session's environment | An SSH login speaks English whatever the machine's language: the last writer decides (decision 0413 point 6, REQ-CLI-297) |
+| A package whose stack is not Debian's (a line added at `/etc/pam.d/sshd`, or the stack moved to `/usr/lib/pam.d/sshd`): the build refused, naming the file | atomos's stack, written whole, would drop the package's new lines unseen (the review of commandlinelocale, finding 3) |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
 | A generated public key is the line in `/etc/atomos/ssh/nick`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
 | A build with no key for a `generate` account fails, naming `nick` and `ssh-nick`; validating plans without one | A machine locked against its own operator is a defect, not a configuration |
