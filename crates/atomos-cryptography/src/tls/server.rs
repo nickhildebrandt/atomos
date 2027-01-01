@@ -285,14 +285,39 @@ pub(super) fn acceptor(
     key: &PKeyRef<Private>,
     peer: Peer,
 ) -> Result<SslAcceptorBuilder, atomos_openssl::error::ErrorStack> {
+    let mut acceptor = speaking(certificate, peer)?;
+    acceptor.set_private_key(key)?;
+    acceptor.check_private_key()?;
+    Ok(acceptor)
+}
+
+/// A server's settings as [`acceptor`] makes them, its certificate's key
+/// `key`, which signs through its holder: a step of a handshake waits for
+/// the holder in OpenSSL's asynchronous job, never blocking its thread.
+pub(super) fn forwarding_acceptor(
+    certificate: &X509Ref,
+    key: &super::forwarding::ForwardingKey,
+    peer: Peer,
+) -> Result<SslAcceptorBuilder, atomos_openssl::error::ErrorStack> {
+    let mut acceptor = speaking(certificate, peer)?;
+    acceptor.set_forwarded_key(key.forwarded())?;
+    acceptor.check_private_key()?;
+    acceptor.set_asynchronous()?;
+    Ok(acceptor)
+}
+
+/// A server's settings as atomos's servers speak to `peer`, showing
+/// `certificate`, its key not yet set.
+fn speaking(
+    certificate: &X509Ref,
+    peer: Peer,
+) -> Result<SslAcceptorBuilder, atomos_openssl::error::ErrorStack> {
     let mut acceptor = SslAcceptor::mozilla_modern_v5(SslMethod::tls_server())?;
     spoken(&mut acceptor, peer.tls())?;
     acceptor.set_options(SslOptions::CIPHER_SERVER_PREFERENCE | SslOptions::NO_TICKET);
     acceptor.set_session_cache_mode(SslSessionCacheMode::OFF);
     acceptor.set_num_tickets(0)?;
     acceptor.set_certificate(certificate)?;
-    acceptor.set_private_key(key)?;
-    acceptor.check_private_key()?;
     Ok(acceptor)
 }
 
