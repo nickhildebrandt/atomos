@@ -476,19 +476,19 @@ pub fn rows(adoptions: &[Adoption]) -> Vec<Row> {
         .iter()
         .filter_map(|adoption| {
             let upstream = &adoption.upstream;
-            let checksum = upstream.checksum()?.to_owned();
-            let follows = upstream.follows()?.to_owned();
-            let (follows, commit) = match upstream.published() {
-                Some(published) => (published.to_owned(), Some(follows)),
-                None => (follows, None),
-            };
+            let (release, checksum) = upstream.released()?;
             Some(Row {
                 directory: adoption.directory.clone(),
                 upstream: upstream.name().to_owned(),
                 version: upstream.version().to_owned(),
-                follows,
-                checksum,
-                commit,
+                follows: release.to_owned(),
+                checksum: checksum.to_owned(),
+                // The commit followed, where the release is the one
+                // published below it.
+                commit: upstream
+                    .published()
+                    .and(upstream.follows())
+                    .map(str::to_owned),
             })
         })
         .collect()

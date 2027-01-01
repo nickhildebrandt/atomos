@@ -19,14 +19,16 @@
 //!   ([`setup`]);
 //! - **the page**, `docs/host-tools.md`, written from it ([`page`]).
 //!
-//! A row is six fields, tab-separated: its kind, its name, its version or
-//! `-`, the stages that need it -- stage names, `all`, `compile` for every
-//! stage that compiles, `workspace` for those that compile every crate,
-//! the atomos Desktop's among them, `tests` for the stages that run the
-//! tests of crates, and `by-hand` for none: a tool of a measurement done by
-//! hand, which `ci/host-setup.sh` installs with every row and no preflight
-//! asks for -- comma-separated, the file that starts or uses it, which the
-//! lists' rule C-LISTS-3 holds to the tree and nothing here reads, and why.
+//! A row is six fields, tab-separated, read by the list's one reader,
+//! which lies beneath the driver so that a rule of the stages reads it too
+//! ([`atomos_conformance::tools`]): its kind, its name, its version or `-`,
+//! the stages that need it, the file that starts or uses it, and why. The
+//! stages are the pipeline's, read here ([`read`]): stage names, `all`,
+//! `compile` for every stage that compiles, `workspace` for those that
+//! compile every crate, the atomos Desktop's among them, `tests` for the
+//! stages that run the tests of crates, and `by-hand` for none: a tool of a
+//! measurement done by hand, which `ci/host-setup.sh` installs with every
+//! row and no preflight asks for -- comma-separated.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -35,6 +37,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_accounts::subid;
+use atomos_conformance::tools::{FORM, HOST_SETUP, Kind, LIST, Malformed};
 use atomos_debian::status;
 use atomos_directories::{Base, Directories};
 use atomos_output::Output;
@@ -43,81 +46,8 @@ use atomos_syscall_process::process::Signal;
 use crate::model::Stage;
 use crate::process::Program;
 
-/// The list, from the repository's root.
-pub const LIST: &str = "ci/tools.tsv";
-
-/// The script that installs what needs root.
-pub const HOST_SETUP: &str = "ci/host-setup.sh";
-
 /// The page written from the list, from the repository's root.
 pub const PAGE: &str = "docs/host-tools.md";
-
-/// What a row is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Kind {
-    /// A Debian package, installed by `ci/host-setup.sh`.
-    Package,
-    /// A program cargo installs, at the version pinned.
-    Cargo,
-    /// A program a script of the repository installs, at the version
-    /// pinned: Vale.
-    Program,
-    /// A device the person must be able to read and write.
-    Device,
-    /// A target of the pinned toolchain, its standard library added by
-    /// rustup as the person (`rustup target add`).
-    Target,
-    /// A setting of the machine `ci/host-setup.sh` makes.
-    Setting,
-    /// Memory the machine must have, which no setup can give it: the room
-    /// for the biggest single guest beside what the host keeps
-    /// ([`GUESTS`]).
-    Memory,
-    /// The release of Rust the checkout pins (`rust-toolchain.toml`), which
-    /// rustup installs, as the person, from that file itself.
-    Toolchain,
-}
-
-impl Kind {
-    /// Every kind, in the order the page lists them.
-    pub const ALL: [Self; 8] = [
-        Self::Toolchain,
-        Self::Package,
-        Self::Cargo,
-        Self::Program,
-        Self::Device,
-        Self::Setting,
-        Self::Target,
-        Self::Memory,
-    ];
-
-    /// The word the kind is written with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Package => "package",
-            Self::Cargo => "cargo",
-            Self::Program => "program",
-            Self::Device => "device",
-            Self::Setting => "setting",
-            Self::Target => "target",
-            Self::Memory => "memory",
-            Self::Toolchain => "toolchain",
-        }
-    }
-
-    /// Whether only root installs it: `ci/host-setup.sh`'s part. The
-    /// toolchain, its targets and the cargo programs are the person's, and
-    /// a device and the memory are no installer's.
-    #[must_use]
-    pub fn by_root(self) -> bool {
-        matches!(self, Self::Package | Self::Program | Self::Setting)
-    }
-}
-
-/// The toolchains a row names: Rust's, whose release the checkout's pin
-/// says, never the list.
-pub const TOOLCHAINS: [&str; 1] = ["rust"];
 
 /// The cargo program that keeps a part of its own for each release of
 /// Rust: cargo-afl, whose AFL++ runtime is built for the compiler that
@@ -212,24 +142,9 @@ impl Pin {
     }
 }
 
-/// The settings `ci/host-setup.sh` makes, by the names the list gives them.
-pub const SETTINGS: [&str; 6] = [
-    "subordinate-ids",
-    "pipewire-session",
-    "perf-events",
-    "dirty-ceiling",
-    "ptrace-scope",
-    "flakes-file-systems",
-];
-
 /// Yama's scope of `ptrace(2)`, which the setting `ptrace-scope` sets to 1
 /// on a gate host: a process traces its descendants alone.
 const PTRACE_SCOPE: &str = "/proc/sys/kernel/yama/ptrace_scope";
-
-/// The one row of memory the list may name: the room for the biggest single
-/// guest a tier boots beside what the host keeps
-/// (`crate::admission::room::Kept::least`).
-pub const GUESTS: &str = "guests";
 
 /// The kernel's bounds of the data waiting to be written back, which the
 /// setting `dirty-ceiling` sets in bytes: `vm.dirty_bytes` and
@@ -280,10 +195,6 @@ const GATE_HOST_GROUP: &str = "lanes";
 /// tests then cannot start it.
 pub const STATICALLY_LINKED: [(&str, &str); 1] = [("busybox-static", "/usr/bin/busybox")];
 
-/// The cargo packages whose program is named otherwise, each with that
-/// program: `cargo install bindgen-cli` installs `bindgen`.
-pub const PROGRAMS: [(&str, &str); 1] = [("bindgen-cli", "bindgen")];
-
 /// The programs that are asked their version otherwise than by
 /// `--version`, each with what they are asked: `ProVerif` knows no
 /// `--version`, and names its version in the first line of its help,
@@ -315,67 +226,8 @@ pub fn linking(program: &[u8]) -> Linked {
     }
 }
 
-/// A row of the list.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tool {
-    /// What it is.
-    pub kind: Kind,
-    /// Its name: a package's, a program's, a device's path, a setting's.
-    pub name: String,
-    /// The version pinned, where one is.
-    pub version: Option<String>,
-    /// The stages that need it.
-    pub stages: Vec<Stage>,
-    /// The stages as the list writes them.
-    pub written: String,
-    /// The file that uses it, as the list writes it: a path, and the word
-    /// it names there in parentheses where it names one.
-    pub used_by: String,
-    /// Why it is needed.
-    pub why: String,
-}
-
-impl Tool {
-    /// The program the row is looked for as along `PATH`: a cargo
-    /// package's program where [`PROGRAMS`] names it otherwise, or the
-    /// row's name.
-    #[must_use]
-    pub fn program(&self) -> &str {
-        PROGRAMS
-            .iter()
-            .find(|(package, _)| self.kind == Kind::Cargo && *package == self.name)
-            .map_or(self.name.as_str(), |(_, program)| program)
-    }
-
-    /// How a person has it.
-    #[must_use]
-    pub fn install(&self) -> String {
-        match self.kind {
-            Kind::Cargo => format!(
-                "cargo install --locked {} --version {}",
-                self.name,
-                self.version.as_deref().unwrap_or_default()
-            ),
-            Kind::Package | Kind::Program | Kind::Setting => format!("sudo bash {HOST_SETUP}"),
-            Kind::Device | Kind::Memory => "the machine has to offer it: no setup can".to_owned(),
-            Kind::Target => format!("rustup target add {}", self.name),
-            Kind::Toolchain => format!(
-                "cargo xtask setup, which hands rustup the release {} names by name, with what it names besides",
-                crate::toolchain::PIN
-            ),
-        }
-    }
-}
-
-/// A list out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{LIST}, line {line}: {why}")]
-pub struct Malformed {
-    /// The line, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: String,
-}
+/// A row of the list, its stages the pipeline's.
+pub type Tool = atomos_conformance::tools::Tool<Stage>;
 
 /// `stages` by their words, as a sentence lists them: `a, b and c`.
 fn words(stages: &[Stage]) -> String {
@@ -446,10 +298,7 @@ fn group(word: &str) -> Option<Vec<Stage>> {
 pub fn scope(words: &str) -> Result<Vec<Stage>, crate::model::Unstaged> {
     let mut named: Vec<Stage> = Vec::new();
     for word in words.split(',') {
-        match group(word) {
-            Some(stages) => named.extend(stages),
-            None => named.push(word.parse::<Stage>()?),
-        }
+        named.extend(stages(word)?);
     }
     Ok(Stage::ALL
         .into_iter()
@@ -457,11 +306,18 @@ pub fn scope(words: &str) -> Result<Vec<Stage>, crate::model::Unstaged> {
         .collect())
 }
 
-/// The columns of a row of the list, as its header declares them.
-/// `used by` names the file that starts or uses the tool, which the lists'
-/// rule C-LISTS-3 holds to the tree (`# subjects:`); nothing here reads it.
-const TOOLS_FORM: atomos_tsv::Form<6> =
-    atomos_tsv::Form::new(["kind", "name", "version", "stages", "used by", "why"]);
+/// The stages one word names: a group of the list's in its own order, or
+/// a stage.
+///
+/// # Errors
+///
+/// A word that names neither.
+fn stages(word: &str) -> Result<Vec<Stage>, crate::model::Unstaged> {
+    match group(word) {
+        Some(stages) => Ok(stages),
+        None => word.parse::<Stage>().map(|stage| vec![stage]),
+    }
+}
 
 /// The stages `doctor --for` and `setup --for` name, read as [`scope`]
 /// reads them: the command line's typed reading of the flag (CLI-027).
@@ -515,8 +371,10 @@ pub fn state(root: &Path, stages: &[Stage], look: &dyn Fn() -> Host) -> Result<V
         .collect())
 }
 
-/// The list's text read: its rows, in order. A line that starts with `#`
-/// and a blank line are no row.
+/// The list's text read by its one reader
+/// ([`atomos_conformance::tools::read`]), the stages of each row the
+/// pipeline's: its rows, in order. A line that starts with `#` and a blank
+/// line are no row.
 ///
 /// # Errors
 ///
@@ -524,74 +382,9 @@ pub fn state(root: &Path, stages: &[Stage], look: &dyn Fn() -> Host) -> Result<V
 /// unknown kind, stage, setting or toolchain, a cargo program or a program
 /// without a version, a toolchain or a package with one, a name twice.
 pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
-    let mut tools: Vec<Tool> = Vec::new();
-    for row in TOOLS_FORM.rows(text) {
-        let row = row.map_err(|refused| Malformed {
-            line: refused.line,
-            why: atomos_error::said(&refused.misfit),
-        })?;
-        let wrong = |why: String| Malformed {
-            line: row.line,
-            why,
-        };
-        let [kind, name, version, stages, used_by, why] = &row.values;
-        let kind = Kind::ALL
-            .into_iter()
-            .find(|known| known.word() == *kind)
-            .ok_or_else(|| wrong(format!("unknown kind {kind:?}")))?;
-        let version = (*version != "-").then(|| (*version).to_owned());
-        if matches!(kind, Kind::Cargo | Kind::Program) != version.is_some() {
-            return Err(wrong(format!(
-                "a {} row names {}",
-                kind.word(),
-                if version.is_some() {
-                    "no version, but -"
-                } else {
-                    "its version"
-                }
-            )));
-        }
-        if kind == Kind::Setting && !SETTINGS.contains(name) {
-            return Err(wrong(format!("unknown setting {name:?}")));
-        }
-        if kind == Kind::Memory && *name != GUESTS {
-            return Err(wrong(format!("unknown memory {name:?}, not {GUESTS:?}")));
-        }
-        if kind == Kind::Toolchain && !TOOLCHAINS.contains(name) {
-            return Err(wrong(format!("unknown toolchain {name:?}")));
-        }
-        let mut needed: Vec<Stage> = Vec::new();
-        for word in stages.split(',') {
-            let more = match group(word) {
-                Some(stages) => stages,
-                None => vec![
-                    word.parse::<Stage>()
-                        .map_err(|error| wrong(atomos_error::said(&error)))?,
-                ],
-            };
-            for stage in more {
-                if !needed.contains(&stage) {
-                    needed.push(stage);
-                }
-            }
-        }
-        if tools
-            .iter()
-            .any(|tool| tool.kind == kind && tool.name == *name)
-        {
-            return Err(wrong(format!("{} {name} is listed twice", kind.word())));
-        }
-        tools.push(Tool {
-            kind,
-            name: (*name).to_owned(),
-            version,
-            stages: needed,
-            written: (*stages).to_owned(),
-            used_by: (*used_by).to_owned(),
-            why: (*why).to_owned(),
-        });
-    }
-    Ok(tools)
+    atomos_conformance::tools::read(text, &|word| {
+        stages(word).map_err(|unknown| atomos_error::said(&unknown))
+    })
 }
 
 /// Why the list could not be had.
@@ -635,7 +428,7 @@ pub fn read_file(path: &Path) -> Result<Vec<Tool>, Error> {
         source,
     })?;
     let tools = read(&text)?;
-    TOOLS_FORM.declared(&text).map_err(Error::Undeclared)?;
+    FORM.declared(&text).map_err(Error::Undeclared)?;
     Ok(tools)
 }
 

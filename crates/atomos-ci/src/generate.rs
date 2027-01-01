@@ -31,6 +31,11 @@
 //!   environment, from the crates of the working tree
 //!   ([`atomos_conformance::oracles::asked::listed`]), which the `lint`
 //!   stage's rule C-ORACLES-2 holds the list to;
+//!   and `cargo xtask build generated pins`, `ci/pins.tsv`, the tree's
+//!   pins, from the toolchain's pin, the list of the host's tools, Vale's
+//!   installer and the crates' manifests of the working tree
+//!   ([`atomos_conformance::pins::listed`]), which the `lint` stage's rule
+//!   C-PINS-1 holds the file to;
 //! - every other `cargo xtask build generated <GENERATOR>`: handed to
 //!   `atomos-manual-build` as `__generate`, which links the product the
 //!   driver does not, told which names are the driver's so that it holds
@@ -64,6 +69,7 @@ use atomos_arguments::{Environment, Invocation};
 use atomos_conformance::dependencies::{self, Licences};
 use atomos_conformance::generated::{REGISTRY, Registered, registered};
 use atomos_conformance::oracles;
+use atomos_conformance::pins;
 use atomos_output::{Outcome, Output};
 use atomos_task_grammar::generate::{BUILD_GENERATED, SETTLED, VALIDATE_GENERATED};
 
@@ -97,6 +103,9 @@ pub const DEVELOPMENT_MACHINE: &str = "development-machine";
 /// environment, the driver's own.
 pub const ORACLES_ASKED: &str = "oracles-asked";
 
+/// The generator of the file of the tree's pins, the driver's own.
+pub const PINS: &str = "pins";
+
 /// A generator the driver runs itself, without the product.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Driver {
@@ -111,15 +120,18 @@ pub enum Driver {
     /// The list of the tests that ask the oracles' pinned environment, from
     /// the crates.
     OraclesAsked,
+    /// The file of the tree's pins, from the files that pin them.
+    Pins,
 }
 
 impl Driver {
     /// Every one, in the order the driver runs them.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::HostTools,
         Self::Dependencies,
         Self::DevelopmentMachine,
         Self::OraclesAsked,
+        Self::Pins,
     ];
 
     /// Its word, as `cargo xtask build generated` takes it.
@@ -130,6 +142,7 @@ impl Driver {
             Self::Dependencies => DEPENDENCIES,
             Self::DevelopmentMachine => DEVELOPMENT_MACHINE,
             Self::OraclesAsked => ORACLES_ASKED,
+            Self::Pins => PINS,
         }
     }
 
@@ -147,6 +160,7 @@ impl Driver {
             Self::Dependencies => dependencies::PAGE,
             Self::DevelopmentMachine => development_machine::PAGE,
             Self::OraclesAsked => oracles::asked::LIST,
+            Self::Pins => pins::LIST,
         }
     }
 
@@ -167,6 +181,7 @@ impl Driver {
             Self::Dependencies => dependencies(root, &licences()?, write),
             Self::DevelopmentMachine => development_machine(root, write),
             Self::OraclesAsked => oracles_asked(root, write),
+            Self::Pins => pinned(root, write),
         }
     }
 }
@@ -344,6 +359,12 @@ pub enum Error {
     /// written from them.
     #[error("{} is not written: {}", oracles::asked::LIST, joined(.0))]
     OraclesAsked(Vec<atomos_conformance::Finding>),
+    /// The files the pins are written from could not be read.
+    #[error("the files the pins are written from could not be read")]
+    PinSources(#[source] crate::repository::Error),
+    /// The file of the tree's pins could not be written from them.
+    #[error("{} is not written: {}", pins::LIST, joined(.0))]
+    Pins(Vec<atomos_conformance::Finding>),
     /// No thread could be started to read the crates on.
     #[error("no thread could be started to read the crates on")]
     Thread(#[source] std::io::Error),
@@ -582,7 +603,9 @@ pub(crate) fn rows_differ(held: &str, written: &str) -> Vec<String> {
 ///
 /// The list not read, or the page not written.
 pub fn host_tools(root: &Path, write: bool) -> Result<Compared, Error> {
-    let page = tools::page(&tools::read_file(&root.join(tools::LIST))?);
+    let page = tools::page(&tools::read_file(
+        &root.join(atomos_conformance::tools::LIST),
+    )?);
     held_or_written(root, tools::PAGE, &page, write, lines_differ)
 }
 
@@ -815,6 +838,22 @@ fn listed_on(
     held_or_written(root, oracles::asked::LIST, &list, write, lines_differ)
 }
 
+/// `ci/pins.tsv` of the repository at `root` held against the file of the
+/// pins its working tree's sources write -- what a person changed and has
+/// not yet staged among them: the toolchain's pin, the list of the host's
+/// tools, Vale's installer and the crates' manifests -- and it written where
+/// `write` and it is not.
+///
+/// # Errors
+///
+/// The sources not read, one of them refused or a word of theirs out of its
+/// form, or the file not written.
+pub fn pinned(root: &Path, write: bool) -> Result<Compared, Error> {
+    let tree = crate::repository::working(root, &pins::PINNED_FROM).map_err(Error::PinSources)?;
+    let text = pins::listed(&tree).map_err(Error::Pins)?;
+    held_or_written(root, pins::LIST, &text, write, lines_differ)
+}
+
 /// What runs the parts of a plan that start programs: the product's
 /// generators, handed their words, and a test, written or held.
 pub(crate) struct Runners<'a> {
@@ -1003,12 +1042,13 @@ mod tests {
     use atomos_arguments::{Asked as Read, Environment, Refusal};
     use atomos_conformance::generated::registered;
     use atomos_conformance::oracles;
+    use atomos_conformance::pins;
     use atomos_output::Output;
 
     use super::{
-        Asked, Compared, Driver, Error, GENERATE, Licences, ORACLES_ASKED, Plan, Registered,
+        Asked, Compared, Driver, Error, GENERATE, Licences, ORACLES_ASKED, PINS, Plan, Registered,
         Runners, Writer, asked, dependencies, development_machine, generated, handed, host_tools,
-        listed_on, metadata, oracles_asked, plan, row_command,
+        listed_on, metadata, oracles_asked, pinned, plan, row_command,
     };
     use crate::bless::Test;
 
@@ -1018,6 +1058,7 @@ mod tests {
         docs/dependencies.md\tcargo xtask build generated dependencies\tci/dependencies.tsv\tthe tables\n\
         docs/development-machine.md\tcargo xtask build generated development-machine\tdocs/measurements/0527-one-ordinary-machine.md\tpart: tail\tthe figures\n\
         ci/oracles-asked.tsv\tcargo xtask build generated oracles-asked\tcrates/\tthe tests that ask\n\
+        ci/pins.tsv\tcargo xtask build generated pins\tci/tools.tsv\tthe pins\n\
         docs/r.md\tcargo xtask build generated requirements\tcrates/c/src/r.rs\tpart: tail\tthe table\n\
         manual/a.txt\tcargo xtask build generated vocabulary\tmanual/t.yaml\tthe words\n\
         crates/a/po/a.pot\tcargo xtask build golden --package a --test translations\tcrates/a/\tthe template\n\
@@ -1200,12 +1241,12 @@ mod tests {
         assert_eq!(
             said(handed(false, &[])),
             "__generate build --driver host-tools --driver dependencies --driver \
-             development-machine --driver oracles-asked"
+             development-machine --driver oracles-asked --driver pins"
         );
         assert_eq!(
             said(handed(true, &names(&["vocabulary", "s3"]))),
             "__generate verify --driver host-tools --driver dependencies --driver \
-             development-machine --driver oracles-asked vocabulary s3"
+             development-machine --driver oracles-asked --driver pins vocabulary s3"
         );
     }
 
@@ -1277,6 +1318,7 @@ mod tests {
             vec![Driver::Dependencies]
         );
         assert_eq!(named(&["oracles-asked"]).driver, vec![Driver::OraclesAsked]);
+        assert_eq!(named(&[PINS]).driver, vec![Driver::Pins]);
     }
 
     /// What a plan refuses: a generator no row names, a registry without
@@ -1297,7 +1339,7 @@ mod tests {
         assert_eq!(
             refused.to_string(),
             "`wayland` is no generator a row of ci/generated.tsv names: host-tools, dependencies, \
-             development-machine, oracles-asked, requirements, vocabulary"
+             development-machine, oracles-asked, pins, requirements, vocabulary"
         );
         let without = ROWS.replace(
             "cargo xtask build generated host-tools",
@@ -1355,7 +1397,7 @@ mod tests {
 
     /// The words the product is told the driver's generators by.
     const DRIVERS: &str = "--driver host-tools --driver dependencies --driver development-machine \
-                       --driver oracles-asked";
+                       --driver oracles-asked --driver pins";
 
     /// The development machine's page of a test's own, its part written by
     /// hand and its mark.
@@ -1367,9 +1409,10 @@ mod tests {
     }
 
     /// A workspace of a test's own: a repository of Git's, the registry,
-    /// the list of the host's tools from the repository, a workspace of no
-    /// member and its lock, the development machine's page and its
-    /// measurement, and the pages as they write them or not.
+    /// the list of the host's tools and Vale's installer from the
+    /// repository, a workspace of no member and its lock, the development
+    /// machine's page and its measurement, and the pages as they write them
+    /// or not.
     fn workspace(root: &std::path::Path) {
         atomos_testkit::repository::made(root, &[]);
         std::fs::create_dir_all(root.join("ci")).expect("made");
@@ -1392,6 +1435,15 @@ mod tests {
             root.join("ci/tools.tsv"),
             std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/tools.tsv"))
                 .expect("the list read"),
+        )
+        .expect("written");
+        std::fs::write(
+            root.join("ci/install-vale.sh"),
+            std::fs::read(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../ci/install-vale.sh"
+            ))
+            .expect("the installer read"),
         )
         .expect("written");
     }
@@ -1460,6 +1512,7 @@ mod tests {
         );
         assert!(development_machine(root, false).expect("compared").held());
         assert!(oracles_asked(root, false).expect("compared").held());
+        assert!(pinned(root, false).expect("compared").held());
         assert!(generated(root, &checked, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
@@ -1717,6 +1770,93 @@ mod tests {
             oracles::asked::GENERATOR,
             format!("{GENERATE}{ORACLES_ASKED}")
         );
+    }
+
+    /// Verifies: REQ-CI-6248. Technique: state transition (no file, the file
+    /// written and held; the toolchain raised and a crate beneath its domain's
+    /// place adopting a release, neither staged, the file written again; a
+    /// second run writing nothing; Vale's installer pinning another release,
+    /// the file left as it was; a root that is no repository). Oracle:
+    /// specification -- the file is the one C-PINS-1 derives from the working
+    /// tree's sources, and the command the rule names is the generator's.
+    #[test]
+    fn the_pins_are_written_from_the_working_tree_s_sources() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        let file = root.join(pins::LIST);
+        std::fs::write(
+            root.join("rust-toolchain.toml"),
+            "[toolchain]\nchannel = \"1.101.0\"\n",
+        )
+        .expect("written");
+        assert!(!pinned(root, true).expect("written").held());
+        let written = std::fs::read_to_string(&file).expect("read");
+        assert!(
+            written.starts_with("# @generated by `cargo xtask build generated pins`")
+                && written.contains("\ntoolchain\trust\t1.101.0\n")
+                && written.contains("\ncargo\tcargo-deny\t"),
+            "{written}"
+        );
+        assert!(pinned(root, false).expect("compared").held());
+        std::fs::write(
+            root.join("rust-toolchain.toml"),
+            "[toolchain]\nchannel = \"1.102.0\"\n",
+        )
+        .expect("written");
+        std::fs::create_dir_all(root.join("crates/tools/atomos-a")).expect("made");
+        std::fs::write(
+            root.join("crates/tools/atomos-a/Cargo.toml"),
+            "[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos.origin]\nkind = \
+             \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \
+             \"0000000000000000000000000000000000000000000000000000000000000000\"\nfollows = \
+             \"1.1.7\"\nlicence = \"MIT\"\nname = \"rustix\"\nsource = \"crates.io\"\nversion \
+             = \"1.1.7\"\n",
+        )
+        .expect("written");
+        assert!(!pinned(root, false).expect("compared").held());
+        // Written again, and a second run writes nothing, as `cargo xtask
+        // build generated --settled` asks of every generator (REQ-CI-796; held end
+        // to end by atomos-xtask's tests/fold.rs).
+        assert!(!pinned(root, true).expect("written").held());
+        assert!(pinned(root, true).expect("nothing left to write").held());
+        let written = std::fs::read_to_string(&file).expect("read");
+        assert!(
+            written.contains("\ntoolchain\trust\t1.102.0\n")
+                && written.ends_with(
+                    "\nadopted\trustix\t1.1.7\tchecksum: \
+                     0000000000000000000000000000000000000000000000000000000000000000\n"
+                ),
+            "{written}"
+        );
+        std::fs::write(
+            root.join(pins::vale::SCRIPT),
+            "VERSION=3.0.0\nSHA256=0000000000000000000000000000000000000000000000000000000000000000\n\
+             URL=\"https://example.org/vale-${VERSION}.tar.gz\"\n",
+        )
+        .expect("written");
+        let before = std::fs::read(&file).expect("read");
+        let unwritten = pinned(root, true).expect_err("not written");
+        assert!(matches!(unwritten, Error::Pins(_)), "{unwritten:?}");
+        assert!(
+            atomos_error::said(&unwritten).starts_with(
+                "ci/pins.tsv is not written: ci/install-vale.sh:0:0: pins vale 3.0.0, and \
+                 ci/tools.tsv pins vale "
+            ),
+            "{}",
+            atomos_error::said(&unwritten)
+        );
+        assert_eq!(
+            std::fs::read(&file).expect("read"),
+            before,
+            "nothing written"
+        );
+        assert!(matches!(
+            pinned(&root.join("absent"), false),
+            Err(Error::PinSources(_))
+        ));
+        // The rule's command is the generator's.
+        assert_eq!(pins::GENERATOR, format!("{GENERATE}{PINS}"));
     }
 
     /// Verifies: REQ-DEP-19. Technique: partition over where a member sits

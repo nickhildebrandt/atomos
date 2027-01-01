@@ -38,7 +38,7 @@ pub(super) fn ready(
     handed: Option<&str>,
     output: &Output,
 ) -> Result<Readiness, Error> {
-    let listed = tools::read_file(&root.join(tools::LIST))?;
+    let listed = tools::read_file(&root.join(atomos_conformance::tools::LIST))?;
     let planned: Vec<Stage> = plan.jobs.iter().map(|job| job.stage).collect();
     let missing = tools::missing(root, &listed, &planned);
     if !missing.is_empty() {

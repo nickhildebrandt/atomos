@@ -1102,7 +1102,8 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
             reached.insert(file);
         }
     }
-    // The register's reader and the pin's are reached, and compared.
+    // The register's reader, the pin's and the tools list's are reached,
+    // and compared.
     for file in [
         "crates/atomos-conformance/src/origin/mod.rs",
         "crates/atomos-cargo-workspace/src/origin.rs",
@@ -1112,6 +1113,7 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         "crates/atomos-cargo/src/configuration.rs",
         "crates/atomos-cargo/src/lock.rs",
         "crates/atomos-ci/src/snapshot/index.rs",
+        "crates/atomos-conformance/src/tools.rs",
     ] {
         assert!(
             reached.contains(file) && own.contains(&file),

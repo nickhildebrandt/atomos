@@ -775,7 +775,7 @@ fn setup_reasons(
     let left = tools::setup(root, installs, &stages, output, look)?;
     // What the list fails to declare no setup can install: said, and
     // the setup fails, so that the list is mended.
-    let listed = tools::read_file(&root.join(tools::LIST))?;
+    let listed = tools::read_file(&root.join(atomos_conformance::tools::LIST))?;
     let undeclared = oracle_tools::undeclared_here(root, &listed, &stages)?;
     if !undeclared.is_empty() {
         output.note(&oracle_tools::noted(&undeclared));
@@ -2695,14 +2695,14 @@ pub fn setup_failures(
         failed.push(format!(
             "this machine lacks {} thing(s) of {} a setup can give: {}",
             left.lacking.len(),
-            tools::LIST,
+            atomos_conformance::tools::LIST,
             tools::named(&left.lacking)
         ));
     }
     if !undeclared.is_empty() {
         failed.push(format!(
             "{} does not declare {} thing(s) the oracle groups run: {}",
-            tools::LIST,
+            atomos_conformance::tools::LIST,
             undeclared.len(),
             undeclared
                 .iter()

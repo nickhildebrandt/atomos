@@ -704,6 +704,7 @@ dependencies = [
  "atomos-openapi",
  "atomos-roadmap",
  "atomos-secret-patterns",
+ "atomos-toolchain-file",
  "atomos-tree-digest",
  "atomos-tsv",
  "atomos-unit-file",
