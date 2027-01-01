@@ -540,7 +540,7 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
             before.1.keys().map(String::as_str).collect::<Vec<_>>()
         ),
         (
-            vec!["pcr-policy.key"],
+            vec!["pcr-policy-ready.key", "pcr-policy.key"],
             vec![
                 "secure-boot-db.crt",
                 "secure-boot-db.key",
