@@ -750,7 +750,6 @@ dependencies = [
  "atomos-console-model",
  "atomos-dbus",
  "atomos-error",
- "atomos-gettext",
  "atomos-hexadecimal",
  "atomos-journal",
  "atomos-namespace",

@@ -140,7 +140,7 @@ pub use ssh::{
 pub use storage::mounts::{Held, MACHINE_MOUNTS};
 pub use system::{
     CONSOLE_STOPPED_WITH_THE_MACHINE, SLEEP_CONFIGURATION, SLEEP_LOGIND, SLEEP_RESIDENT_UNIT,
-    UPDATED_IN_THE_BUILD, command_line_broken,
+    UPDATED_IN_THE_BUILD,
 };
 pub use unit_baseline::baseline_as_systemd_shows;
 

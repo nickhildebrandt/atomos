@@ -190,17 +190,6 @@ fn a_shell_starts_as_the_person_on_a_terminal_that_works() {
             directory.path().display()
         )
     );
-    // A command line's session: English, its messages and its formats,
-    // whatever the session's language the service manager holds -- a
-    // German one's here (decision 0413 point 6).
-    assert_eq!(
-        terminal.run(&format!(
-            "echo \"$LANG ${{LANGUAGE-none}} ${{LC_TIME-none}} ${{LC_MESSAGES-none}}\"; \
-             env | grep -c -E '^({})='",
-            atomos_gettext::BESIDE_LANG.join("|")
-        )),
-        "C.UTF-8 none none none\r\n0\r\n"
-    );
     // The terminal's size is the window's to set: the service sets none.
     assert_eq!(terminal.run("stty size"), "0 0\r\n");
     // Ctrl+S and Ctrl+Q reach the programs: no software flow control.
@@ -248,18 +237,7 @@ fn the_unit_is_the_shell_s_own_as_a_terminal_s_child_needs() {
         .iter()
         .filter_map(Value::string)
         .collect();
-    assert_eq!(
-        environment,
-        ["TERM=xterm-256color", "COLORTERM=truecolor", "LANG=C.UTF-8"]
-    );
-    let unset: Vec<&str> = properties["UnsetEnvironment"]
-        .array()
-        .expect("as")
-        .items()
-        .iter()
-        .filter_map(Value::string)
-        .collect();
-    assert_eq!(unset, atomos_gettext::BESIDE_LANG);
+    assert_eq!(environment, ["TERM=xterm-256color", "COLORTERM=truecolor"]);
     assert!(unit.starts_with(atomos_peer::unit::TERMINAL_PREFIX));
     world.end().expect("the service ends with its bus");
 }

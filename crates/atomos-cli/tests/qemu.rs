@@ -400,10 +400,6 @@ mod ssh_algorithms;
 // atomos's (roadmap M18.55).
 #[path = "qemu/greeted.rs"]
 mod greeted;
-// The command line of a German machine, English in every session (decision
-// 0413 point 6, roadmap M3.402).
-#[path = "qemu/command_line.rs"]
-mod command_line;
 // `atomos test` from the command line: claims answered, files placed, the
 // vault copied (Q-144, Q-170, Q-185); and a machine dialling a provider the
 // test stands for, booted by itself and by `atomos test` (Q-157).

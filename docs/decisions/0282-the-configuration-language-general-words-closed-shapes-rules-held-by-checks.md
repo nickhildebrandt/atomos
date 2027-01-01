@@ -664,9 +664,8 @@ image file. Built with this amendment.
   15:26): a person's language and region are the person's attributes,
   `language:` and `region:` on a person the YAML fixes or Identity's for a
   person it holds, values of these lists, and reach every session of the
-  person's, a command-line session English in its messages and its
-  formats (0413 point 6, D-20261229-2100-4; written 2026-12-31 in place
-  of "a command-line session's messages alone English"); a person's keyboard layouts are the desktop's `Person` setting
+  person's, a command-line session's messages alone English (0413 point
+  6); a person's keyboard layouts are the desktop's `Person` setting
   among the project's `keyboards`. The machine's choice above stays the
   machine's: services, the login screen, the kiosk and persons without
   their own. A person changes them in the Settings, and the project may

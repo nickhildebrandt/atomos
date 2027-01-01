@@ -3,17 +3,15 @@
 //! GNU gettext's message catalogues: a PO file read, held complete against
 //! its template and written, and the MO file the C library looks a
 //! translation up in, written and read; the directories the C library looks
-//! a locale's catalogue up in ([`lookup_order`]), the variables that choose
-//! a locale ([`BESIDE_LANG`]) and the command line's ([`COMMAND_LINE`]); a
-//! catalogue's plural rule read and evaluated as the C library does
-//! ([`plural`]), and the form it gives a count
-//! ([`Catalogue::plural_form`]); the apps' lists of messages not translated
-//! yet read ([`pending`]); the desktop's one list of languages, which every
-//! program's `po/LINGUAS` names, and the reader of such a list
-//! ([`languages`]); the one [`Message`] type the desktop's code names its
-//! messages by, the template's source; and the one lookup of a message,
-//! [`Translation`], a shared library -- the writer of times, the writer of
-//! quantities -- is handed (coretech-r9, R9-1).
+//! a locale's catalogue up in ([`lookup_order`]); a catalogue's plural rule
+//! read and evaluated as the C library does ([`plural`]), and the form it
+//! gives a count ([`Catalogue::plural_form`]); the apps' lists of messages
+//! not translated yet read ([`pending`]); the desktop's one list of
+//! languages, which every program's `po/LINGUAS` names, and the reader of
+//! such a list ([`languages`]); the one [`Message`] type the desktop's code
+//! names its messages by, the template's source; and the one lookup of a
+//! message, [`Translation`], a shared library -- the writer of times, the
+//! writer of quantities -- is handed (coretech-r9, R9-1).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -73,7 +71,7 @@ mod writing;
 
 pub use ellipsis::{ends_in_ellipsis, without_ellipsis};
 pub use filling::filled;
-pub use locale::{BESIDE_LANG, COMMAND_LINE, language, lookup_order};
+pub use locale::lookup_order;
 pub use message::Message;
 pub use pseudolocale::Pseudolocale;
 pub use reading::{Error, read};

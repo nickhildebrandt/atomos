@@ -5,9 +5,9 @@
 //! Each is checked the way the thing that reads it would: the timezone by
 //! following `/etc/localtime`, the keyboard by the two files the console and
 //! the graphical stack read, the locale by what systemd reads and what PAM
-//! reads -- the machine's, and a command-line session's. Reading back the
-//! file the module just wrote would only prove the module can write files
-//! (§7); what is asserted here is the *format* each consumer needs.
+//! reads. Reading back the file the module just wrote would only prove the
+//! module can write files (§7); what is asserted here is the *format* each
+//! consumer needs.
 
 mod common;
 
@@ -253,105 +253,6 @@ fn the_locale_that_is_built_into_the_c_library_is_not_asked_for() {
     let rootfs = build("", &Nothing);
     assert!(text(&rootfs, "/etc/locale.conf").contains("LANG=C.UTF-8"));
     assert!(!rootfs.exists("/etc/locale.gen"));
-}
-
-/// Verifies: REQ-CLI-297. Technique: partition. Oracle: specification (decision
-/// 0413 point 6; `pam_env.conf(5)`, and Linux-PAM 1.7.0's refusal to take away
-/// a variable a session does not hold, measured on Debian 13).
-#[test]
-fn every_machine_s_command_line_speaks_english_whatever_its_locale() {
-    // The command line's locale is the same on a German machine as on one
-    // of the C library's own: pam_env's file sets LANG and, each in turn,
-    // sets and takes away every other variable that chooses a locale; and
-    // run0's stack takes Debian's sessions and then that file, last.
-    for source in ["locale: de_DE.UTF-8\n", ""] {
-        let rootfs = build(source, &Nothing);
-        let rules = text(&rootfs, atomos_config::schema::COMMAND_LINE_LOCALE);
-        let lines: Vec<&str> = rules
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .collect();
-        let mut expected = vec!["LANG OVERRIDE=C.UTF-8".to_owned()];
-        for variable in [
-            "LANGUAGE",
-            "LC_ALL",
-            "LC_CTYPE",
-            "LC_NUMERIC",
-            "LC_TIME",
-            "LC_COLLATE",
-            "LC_MONETARY",
-            "LC_MESSAGES",
-            "LC_PAPER",
-            "LC_NAME",
-            "LC_ADDRESS",
-            "LC_TELEPHONE",
-            "LC_MEASUREMENT",
-            "LC_IDENTIFICATION",
-        ] {
-            expected.push(format!("{variable} OVERRIDE=C.UTF-8"));
-            expected.push(variable.to_owned());
-        }
-        assert_eq!(lines, expected, "{source:?}");
-        let stack = text(&rootfs, "/etc/pam.d/systemd-run0");
-        let stack: Vec<&str> = stack
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .collect();
-        assert_eq!(
-            stack,
-            [
-                "@include common-auth",
-                "@include common-account",
-                "@include common-session",
-                "session\trequired\tpam_env.so readenv=0 user_readenv=0 \
-                 conffile=/etc/security/command-line-locale.conf",
-            ],
-            "{source:?}"
-        );
-    }
-}
-
-/// Verifies: REQ-CLI-297. Technique: partition -- a stack of a package's in
-/// `/etc` and in `/usr/lib`, and atomos's own already there. Oracle:
-/// specification (the review of commandlinelocale, finding 3: atomos's
-/// stack, written because Debian ships none, would replace or hide one a
-/// package brought).
-#[test]
-fn run0_s_stack_is_written_only_where_no_package_ships_one() {
-    let german = common::alone("locale: de_DE.UTF-8\n");
-    for packaged in ["/etc/pam.d/systemd-run0", "/usr/lib/pam.d/systemd-run0"] {
-        let mut image = common::image();
-        image
-            .write(
-                packaged,
-                b"@include common-session\nsession optional pam_umask.so\n",
-                0o644,
-            )
-            .expect("a file");
-        let Err(why) = common::try_build_into(&mut image, &german, &Nothing) else {
-            panic!("run0's stack was written over the one a package ships at {packaged}");
-        };
-        assert!(
-            why.contains(&format!(
-                "a package ships run0's own PAM stack, {packaged}, which atomos's \
-                 /etc/pam.d/systemd-run0 would replace or hide"
-            )),
-            "{why}"
-        );
-    }
-    // A stack that is atomos's own, as a build before left it, is no
-    // package's.
-    let ours = text(
-        &common::build("locale: de_DE.UTF-8\n", &Nothing),
-        "/etc/pam.d/systemd-run0",
-    );
-    let mut image = common::image();
-    image
-        .write("/etc/pam.d/systemd-run0", ours.as_bytes(), 0o644)
-        .expect("a file");
-    common::try_build_into(&mut image, &german, &Nothing)
-        .unwrap_or_else(|why| panic!("atomos's own stack refused: {why}"));
-    assert_eq!(text(&image, "/etc/pam.d/systemd-run0"), ours);
 }
 
 // --- what is refused ---------------------------------------------------

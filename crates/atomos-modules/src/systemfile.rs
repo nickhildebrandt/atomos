@@ -454,9 +454,7 @@ pub(crate) fn install_unit(
 
 /// The two lines every file of these starts with that can carry a comment
 /// ([`atomos_composition::header`]).
-/// What [`install`] writes for `file`: its header, then its contents -- the
-/// text a later reader compares to tell atomos's own file from another's.
-pub(crate) fn headed(file: &SystemFile) -> String {
+fn headed(file: &SystemFile) -> String {
     let mut contents = atomos_composition::header(&file.because);
     contents.push_str(&file.contents);
     contents

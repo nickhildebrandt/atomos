@@ -18,9 +18,6 @@ mod reader;
 // connections that have not logged in, measured against Debian's own sshd.
 #[path = "ssh/startups.rs"]
 mod startups;
-// What sshd and the login it opens are told.
-#[path = "ssh/says.rs"]
-mod says;
 
 use std::sync::Mutex;
 
@@ -45,33 +42,11 @@ use reader::{Reader, included_from};
 /// With `scripts`, what Debian's package and scripts do besides: dpkg
 /// records the package and the units it ships, each to be enabled for its
 /// target, and its script enables both of them (Q-398).
-///
-/// It leaves sshd's PAM stack as `stack` says: Debian's own, by default.
 #[derive(Default)]
 struct OpensshPackaging {
     asked: Mutex<Vec<String>>,
     scripts: bool,
-    stack: Stack,
-    /// A stack dpkg kept, a conffile changed before: written at
-    /// `/etc/pam.d/sshd` in place of `stack`'s.
-    kept: Option<String>,
 }
-
-/// sshd's PAM stack as a package of openssh-server leaves it.
-#[derive(Clone, Copy, Default)]
-enum Stack {
-    /// Debian's of openssh-server 1:10.0p1-7+deb13u4, at `/etc/pam.d/sshd`.
-    #[default]
-    Debians,
-    /// Debian's with a line a later package added, at `/etc/pam.d/sshd`.
-    Changed,
-    /// Debian's, moved to `/usr/lib/pam.d/sshd`, none in `/etc`.
-    Vendor,
-}
-
-/// Debian's `/etc/pam.d/sshd` of openssh-server 1:10.0p1-7+deb13u4, as it
-/// was read off a Debian 13 build machine on 2026-12-31.
-const DEBIANS_STACK: &str = include_str!("fixtures/ssh/pam.d-sshd");
 
 impl Sandbox for OpensshPackaging {
     fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
@@ -112,26 +87,6 @@ impl Sandbox for OpensshPackaging {
                 "etc/ssh/sshd_config".to_owned(),
                 Entry::file("Include /etc/ssh/sshd_config.d/*.conf\n", 0o644),
             );
-            let (place, stack) = match self.stack {
-                Stack::Debians => ("etc/pam.d", DEBIANS_STACK.to_owned()),
-                Stack::Changed => (
-                    "etc/pam.d",
-                    DEBIANS_STACK.replace(
-                        "session    required     pam_limits.so\n",
-                        "session    required     pam_limits.so\nsession    optional     \
-                         pam_umask.so\n",
-                    ),
-                ),
-                Stack::Vendor => ("usr/lib/pam.d", DEBIANS_STACK.to_owned()),
-            };
-            let (place, stack) = self
-                .kept
-                .clone()
-                .map_or((place, stack), |kept| ("etc/pam.d", kept));
-            entries
-                .entry(place.to_owned())
-                .or_insert_with(|| Entry::directory(0o755));
-            entries.insert(format!("{place}/sshd"), Entry::file(stack, 0o644));
         }
         if installing_ssh && self.scripts {
             packaging::debians_scripts(image, &mut entries);
@@ -278,6 +233,175 @@ fn openssh_server_s_units_are_not_noticed_where_the_ssh_module_runs_them() {
     assert_eq!(
         said,
         ["Close OpenSSH's own server, which nothing starts: an `ssh` block runs it"]
+    );
+}
+
+// --- what it says ------------------------------------------------------
+
+#[test]
+fn keys_are_the_only_way_in() {
+    let sandbox = OpensshPackaging::default();
+    let written = text(&common::build_on(PROJECT, GRANTED, &sandbox), CONFIGURATION);
+
+    for line in [
+        "PubkeyAuthentication yes",
+        "AuthenticationMethods publickey",
+        "PasswordAuthentication no",
+        "KbdInteractiveAuthentication no",
+        "PermitEmptyPasswords no",
+        // One file of keys, root's, the one `users` writes: never the
+        // account's home, and not `authorized_keys2`.
+        "AuthorizedKeysFile /etc/atomos/ssh/%u\n",
+        "PermitRootLogin no",
+    ] {
+        assert!(written.contains(line), "{line} is missing:\n{written}");
+    }
+}
+
+#[test]
+fn nothing_is_carried_through_the_connection_but_the_session() {
+    // A forwarded port is a way into a network for something that was only
+    // allowed a shell.
+    let sandbox = OpensshPackaging::default();
+    let written = text(&common::build_on(PROJECT, GRANTED, &sandbox), CONFIGURATION);
+
+    for line in [
+        "AllowTcpForwarding no",
+        "AllowAgentForwarding no",
+        "AllowStreamLocalForwarding no",
+        "GatewayPorts no",
+        "PermitTunnel no",
+        "X11Forwarding no",
+        "PermitUserEnvironment no",
+        "DisableForwarding yes",
+        "GSSAPIAuthentication no",
+        "HostbasedAuthentication no",
+        "IgnoreRhosts yes",
+        "UsePAM yes",
+        "MaxStartups 10:30:60",
+        "PerSourcePenalties yes",
+        "LogLevel VERBOSE",
+        "Compression no",
+    ] {
+        assert!(written.contains(line), "{line} is missing:\n{written}");
+    }
+}
+
+/// Verifies: REQ-SEC-253. Technique: partition. Oracle: specification.
+///
+/// Each list of algorithms `sshd` is told, as the cryptography register's
+/// SSH rows say it, whole and once:
+/// written out rather than left to the distribution -- "whatever this build
+/// of OpenSSH defaults to" is not something anybody can check, and it is
+/// not the same on two distributions.
+#[test]
+fn the_algorithms_are_the_register_s_written_out() {
+    use atomos_cryptography::policy::SSH;
+    let sandbox = OpensshPackaging::default();
+    let written = text(&common::build_on(PROJECT, GRANTED, &sandbox), CONFIGURATION);
+    for (keyword, list) in [
+        ("KexAlgorithms", SSH.key_exchange),
+        ("Ciphers", SSH.ciphers),
+        ("MACs", SSH.macs),
+        ("HostKeyAlgorithms", SSH.host_keys),
+        ("PubkeyAcceptedAlgorithms", SSH.person_keys),
+        ("CASignatureAlgorithms", SSH.authorities),
+    ] {
+        let line = format!("{keyword} {list}");
+        assert_eq!(
+            written
+                .lines()
+                .filter(|said| said.starts_with(&format!("{keyword} ")))
+                .collect::<Vec<_>>(),
+            [line.as_str()],
+            "{written}"
+        );
+    }
+    assert!(written.contains("RekeyLimit 1G 1h"), "{written}");
+    // A security key only when it is touched (Q-087).
+    assert!(
+        written.contains("PubkeyAuthOptions touch-required"),
+        "{written}"
+    );
+}
+
+/// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
+///
+/// Each list of algorithms a key is judged by, as the server and the
+/// machine's own client are told it, whole: a person's key, a host key and
+/// an authority's signature, Ed25519 each, on a security key or not.
+#[test]
+fn the_server_and_its_client_offer_ed25519_alone() {
+    let sandbox = OpensshPackaging::default();
+    let written = text(&common::build_on(PROJECT, GRANTED, &sandbox), CONFIGURATION);
+    for line in [
+        "PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
+         sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com\n",
+        "HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n",
+        "CASignatureAlgorithms ssh-ed25519\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    let image = common::build_config(
+        &certified(Some(CERTIFICATE), &[REVOKED]),
+        &OpensshPackaging::default(),
+    );
+    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    assert!(
+        client.ends_with(
+            "\n    StrictHostKeyChecking yes\n    HostKeyAlgorithms \
+             ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n    CASignatureAlgorithms \
+             ssh-ed25519\n    PubkeyAcceptedAlgorithms ssh-ed25519,\
+             ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
+             sk-ssh-ed25519-cert-v01@openssh.com\n    KexAlgorithms \
+             mlkem768x25519-sha256\n    Ciphers aes256-gcm@openssh.com\n    MACs \
+             hmac-sha2-512-etm@openssh.com\n"
+        ),
+        "{client}"
+    );
+}
+
+/// Verifies: REQ-SEC-253. Technique: partition. Oracle: specification.
+///
+/// The machine's own client, in its `Host` block of the project's machines,
+/// asks for the cryptography register's key exchange, cipher and MAC alone:
+/// between atomos's machines the highest key exchange alone
+/// (D-20261227-1555-8), each list once, as the register says it.
+#[test]
+fn the_machine_s_own_client_asks_a_project_s_machine_for_the_register_s_lists() {
+    use atomos_cryptography::policy::SSH;
+    let image = common::build_config(
+        &certified(Some(CERTIFICATE), &[REVOKED]),
+        &OpensshPackaging::default(),
+    );
+    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    let block = client
+        .split_once("\nHost ")
+        .map_or_else(|| panic!("no Host block:\n{client}"), |(_, block)| block);
+    for (keyword, list) in [
+        ("KexAlgorithms", SSH.key_exchange),
+        ("Ciphers", SSH.ciphers),
+        ("MACs", SSH.macs),
+    ] {
+        let said: Vec<&str> = block
+            .lines()
+            .filter_map(|line| line.trim_start().strip_prefix(&format!("{keyword} ")))
+            .collect();
+        assert_eq!(said, [list], "{keyword} in:\n{client}");
+    }
+}
+
+#[test]
+fn only_the_accounts_the_block_names_may_log_in() {
+    // `archivist` is an account with a key on it, which is exactly the situation
+    // this is about: a key is not a permission.
+    let sandbox = OpensshPackaging::default();
+    let written = text(&common::build_on(PROJECT, GRANTED, &sandbox), CONFIGURATION);
+
+    assert!(written.contains("AllowUsers nick"), "{written}");
+    assert!(
+        !written.contains("archivist"),
+        "an account with keys and no grant stays out:\n{written}"
     );
 }
 

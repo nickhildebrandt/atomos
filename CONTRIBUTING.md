@@ -68,12 +68,9 @@ D-20261227-1936-3): the command line is English throughout, whatever the
 person's language -- commands, options, `--help`, prompts, messages and
 errors, of `atomos` and of every program in a terminal; the desktop is
 multilingual, and the documentation English. The means: no command of
-atomos carries a message catalogue, and a command-line session -- an SSH
-login, `run0`'s, the Console's shell -- runs with `LANG=C.UTF-8` and no
-`LC_*` and no `LANGUAGE`, its messages and its formats English (the
-coordinator, R89-11, and his settlement of 2026-12-29 21:00,
-D-20261229-2100-4, which made the formats English too; built by
-04-commandlinelocale, roadmap M3.402).
+atomos carries a message catalogue, and a command-line session sets
+`LC_MESSAGES=C.UTF-8` and clears `LANGUAGE`, nothing else, the person's
+formats kept (the coordinator, R89-11; built by 04-commandlinelocale).
 
 Planning conversations with the owner are held in German. That is a property of
 the conversation, not of any file.
