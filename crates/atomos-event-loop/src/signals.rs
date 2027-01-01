@@ -3,7 +3,8 @@
 //! Follows `calloop`: `src/sources/signals.rs`; on atomos-syscall's signalfd
 //! rather than nix's, the source made only in a process of one thread, the
 //! mask restored to exactly what it was where the descriptor cannot be made
-//! and never lifted after, a signal said by atomos-syscall's own type, and
+//! and never lifted after, a signal said by atomos-syscall's own type, at
+//! most 32 signals read at a dispatch rather than every one pending, and
 //! the one signal waited for with no loop (`Signals::waited`).
 //!
 //! Signals as a source: blocked in the process's one thread and read from
@@ -18,6 +19,7 @@ use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
+use crate::poll::EVENTS_A_WAIT;
 use crate::token::{Token, TokenFactory};
 use crate::{Error, EventSource, Generic, Poll, PostAction, Readiness};
 
@@ -33,6 +35,13 @@ const THREADS: &str = "/proc/self/task";
 /// process, for `SIGTERM`. So the source is made only while the process
 /// runs its one thread, before it starts any other ([`Error::Threads`]),
 /// and every thread it starts after blocks the signals too.
+///
+/// **A dispatch reads at most 32 of them**, as many as a wait takes in
+/// ready descriptors; the rest are read at the next dispatches. A flood --
+/// threads or processes that may signal this one sending without a pause
+/// -- is read in shares, and keeps no timer or other source waiting for
+/// its end: read until none was left, one flood held a dispatch for 2.5 s
+/// with two senders, and for some 298 s with four (roadmap M4.342).
 ///
 /// **The signals stay blocked once the source is dropped.** A signal that
 /// came after the last dispatch is pending then: lifted, the block would
@@ -179,13 +188,18 @@ impl EventSource for Signals {
         if !pending {
             return Ok(PostAction::Continue);
         }
-        loop {
+        // As many as a wait takes in ready descriptors, at most: a flood
+        // read until none is left would hold the dispatch for as long as it
+        // lasts, and every other source with it. The rest keeps the
+        // descriptor ready, and is read at the next dispatch.
+        for _ in 0..EVENTS_A_WAIT {
             match signal::signalfd_read(self.descriptor.get_ref()) {
                 Ok(signal) => callback(signal),
-                Err(Errno::AGAIN) => return Ok(PostAction::Continue),
+                Err(Errno::AGAIN) => break,
                 Err(errno) => return Err(errno),
             }
         }
+        Ok(PostAction::Continue)
     }
 
     fn register(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
