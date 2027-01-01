@@ -1,0 +1,4 @@
+[    3.210000] audit: type=1400 audit(1798123974.700:9): avc:  denied  { add_name write } for  pid=1 comm="systemd" name="journal" dev="tmpfs" ino=2 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:tmpfs_t:s0 tclass=dir permissive=0
+[    3.220000] audit: type=1400 audit(1798123974.710:10): avc:  denied  { read } for  pid=1 comm="systemd" name="cgroup.controllers" dev="cgroup2" ino=3 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:cgroup_t:s0 tclass=file permissive=1
+[    3.230000] audit: type=1400 audit(1798123974.720:11): avc:  granted  { setcurrent } for  pid=1 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=process
+[    3.210050] audit: type=1400 audit(1798123974.690:7): avc:  op=load_policy lsm=selinux seqno=1 res=1

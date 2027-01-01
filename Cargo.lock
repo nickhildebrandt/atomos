@@ -898,6 +898,7 @@ dependencies = [
  "atomos-scan",
  "atomos-secret",
  "atomos-security-documents",
+ "atomos-selinux-compiler",
  "atomos-serving",
  "atomos-settings",
  "atomos-signer",
@@ -5726,6 +5727,7 @@ dependencies = [
 name = "atomos-selinux-compiler"
 version = "0.1.0"
 dependencies = [
+ "atomos-base-line",
  "atomos-cryptography",
  "atomos-error",
  "atomos-hexadecimal",

@@ -456,6 +456,11 @@ mod disks_held;
 // (D-20261226-1715).
 #[path = "qemu/emergency.rs"]
 mod emergency;
+// A test image whose kernel starts SELinux in AppArmor's place, the base
+// policy loaded by PID 1 before any unit and PID 1 in init_t from the load
+// (roadmap M24.103, M4.327).
+#[path = "qemu/selinux_first.rs"]
+mod selinux_first;
 // SSSD's NSS responder as Debian 13 ships it, recorded for atomos's reader
 // of its protocol (roadmap M15.115, CONTRIBUTING §7 rule 18).
 #[path = "qemu/sssd.rs"]

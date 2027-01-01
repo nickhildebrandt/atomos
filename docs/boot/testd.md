@@ -783,11 +783,11 @@ voter of its cluster, which is broken only while the other voters keep the
 quorum (above, *A voter is taken only while the others keep the quorum*);
 for each whose break is a refusal of an enforcer's, its id, `refusing`, the
 two scripts, the outcome as above, and the refusal the break provokes -- the
-enforcer (`apparmor`, `seccomp`, `landlock`, `systemd`, `mediator`), the wall
-that refuses and what it refuses, each as the failure of `nothing-refused`
-names it (roadmap M4.97, M4.283) -- which the breaking run [wants and
-excuses](#breaking-what-it-asked); and for each that has no breaker, its id,
-`unbreakable` and why:
+enforcer (`apparmor`, `seccomp`, `landlock`, `systemd`, `mediator`,
+`selinux`), the wall that refuses and what it refuses, each as the failure
+of `nothing-refused` names it (roadmap M4.97, M4.283, M4.327) -- which the
+breaking run [wants and excuses](#breaking-what-it-asked); and for each that
+has no breaker, its id, `unbreakable` and why:
 
 ```
 system:hostname/live	commands	hostname broken-by-a-test	hostname 'gw01'	otherwise
