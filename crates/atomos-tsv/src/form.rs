@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A table's form: the columns its reader declares, by name and in their
 //! order, once -- and every row read and written by it.
