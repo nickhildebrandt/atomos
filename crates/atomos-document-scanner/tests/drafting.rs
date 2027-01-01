@@ -279,7 +279,8 @@ fn a_draft_ended_is_gone() {
 #[test]
 fn the_worker_does_what_is_asked_in_order() {
     let (_directory, store) = directory();
-    fs::create_dir_all(store.directory().join("unbegun"))
+    std::os::unix::fs::DirBuilderExt::mode(fs::DirBuilder::new().recursive(true), 0o700)
+        .create(store.directory().join("unbegun"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let drafts = Drafts::in_store(store.clone());
     assert!(!store.directory().join("unbegun").exists());

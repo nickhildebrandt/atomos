@@ -68,7 +68,9 @@ pub(super) fn looping_session(file: &Path) {
 /// Writes `contents` to `path`, its directory made first.
 pub(super) fn written_file(path: &Path, contents: &[u8]) {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+            .create(parent)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     std::fs::write(path, contents).unwrap_or_else(|error| panic!("{}", said(&error)));
 }
