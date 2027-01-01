@@ -35,7 +35,8 @@ const ROUTER: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: priv
 /// `route-table` of its own. The default of the table `$3` names, where it
 /// names one, is then taken away, as NetworkManager takes it from a way out
 /// it is told leads nowhere by default; and the daemon is asked the claims
-/// of the file `$2`.
+/// of the file `$2` as a test machine's unit asks it (`verify`), its exit
+/// the script's.
 const SCRIPT: &str = r#"
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -61,13 +62,14 @@ done
 if [ -n "$unrouted" ]; then
     ip route del default table "$unrouted"
 fi
-"$testd" "$claims" || :
+exec "$testd" verify "$claims"
 "#;
 
 /// What the daemon said of each claim of `ids`, asked in the namespace with
 /// the default of the table `unrouted` taken away, or none: the claim's id,
-/// whether it held, and the rest of its line.
-fn asked(ids: &[&str], unrouted: Option<u32>) -> Vec<(String, bool, String)> {
+/// whether it held, and the rest of its line -- where it ended as `ended`
+/// says: 0 where every claim held, 1 where one failed.
+fn asked(ids: &[&str], unrouted: Option<u32>, ended: i32) -> Vec<(String, bool, String)> {
     let config = atomos_config::recommended::on(PROJECT, ROUTER)
         .unwrap_or_else(|error| panic!("the router reads: {}", atomos_error::said(&error)));
     let claims: Vec<_> = atomos_config::expectations::derive(&config)
@@ -101,12 +103,12 @@ fn asked(ids: &[&str], unrouted: Option<u32>) -> Vec<(String, bool, String)> {
         .arg(unrouted.map_or_else(String::new, |table| table.to_string()))
         .output()
         .expect("unshare runs");
-    let said = String::from_utf8_lossy(&ran.stdout).into_owned();
-    assert!(
-        ran.status.success(),
-        "{said}{}",
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
         String::from_utf8_lossy(&ran.stderr)
     );
+    assert_eq!(ran.status.code(), Some(ended), "{said}");
     ids.iter()
         .map(|id| {
             said.lines()
@@ -129,7 +131,7 @@ const PRIORITIES: [&str; 2] = ["networks:priority/uplink", "networks:priority/se
 fn a_way_out_s_place_is_held_by_the_route_its_table_answers_with() {
     // Each way out's lookup, marked for its table, is answered by that
     // table's default at its metric, leaving by the way out.
-    for (id, held, line) in asked(&PRIORITIES, None) {
+    for (id, held, line) in asked(&PRIORITIES, None, 0) {
         assert!(held, "{id}: {line}");
         assert!(line.contains("table 100"), "{id}: {line}");
     }
@@ -145,7 +147,7 @@ fn a_way_out_whose_default_is_gone_fails_its_place_and_the_other_holds() {
     let [
         (first, first_held, first_line),
         (second, second_held, second_line),
-    ] = <[_; 2]>::try_from(asked(&PRIORITIES, Some(1002))).expect("two claims");
+    ] = <[_; 2]>::try_from(asked(&PRIORITIES, Some(1002), 1)).expect("two claims");
     assert!(first_held, "{first}: {first_line}");
     assert!(!second_held, "{second}: {second_line}");
     assert!(
