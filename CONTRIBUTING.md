@@ -17034,16 +17034,24 @@ The twelve rules:
    tools, early boot, a test program -- has one description: its
    `ProgramManifest`, or where its program is no unit's, the one form its
    compiler reads (a build-time program's grant of the build sandbox, a
-   workload's pod description). Every wall, the manual's listing of what it
-   may do, every claim's expected value and every exposure ceiling is
-   compiled from it; anything else that says it is a second description and
-   is refused. **Enforcement:** for atomos's own system services, the type:
-   a unit is `Service { program, .. }`, its program handed in once by
-   `Service::declared` and its walls compiled by `Walls` from the
-   description alone. For the rest, review: until 04-daemonmanifests (the
+   workload's pod description, a test's own unit's case,
+   `atomos_modules::systemd::tested`'s `Tester`). Every wall, the manual's
+   listing of what it may do, every claim's expected value and every
+   exposure ceiling is compiled from it; anything else that says it is a
+   second description and is refused. **Enforcement:** for atomos's own
+   system services, the type: a unit is `Service { program, .. }`, its
+   program handed in once by `Service::declared` and its walls compiled by
+   `Walls` from the description alone; for a test's own units, the owner
+   table, until the construction: `systemd::tested` renders a unit only of
+   a `Tester` case, which holds its walls, but no type keeps a crate that
+   depends on `atomos-modules` from calling it -- Clippy's rows of
+   `ci/owners.tsv` alone grant it to the test image's layer, until a
+   construction no other crate can name it by, which the coordinator's
+   ruling 8(b) (coretech-r111, E-5) asks before 1.0 (roadmap M3.259). For
+   the rest, review: until 04-daemonmanifests (the
    foreign daemons that stay, in the one form), 12-appunits (the person's
-   units), 05-manifestfiles and 05-testunits (the units written outside the
-   one writer), 06-harnessbounds (the hardware harness's unit, and the CI's
+   units), 05-manifestfiles (the units written outside the one writer),
+   06-harnessbounds (the hardware harness's unit, and the CI's
    units from the schedule's one template), 02-systembase (systemd's own
    units), 47-foreignservices (a project's own services), 05-buildwalls
    (build-time programs), 47-podconfine (workloads), 05-initparsers (early
@@ -19926,10 +19934,12 @@ under `setpriv --pdeathsig KILL` and by that one program, the headless
 compositor and the bus daemon a test of a window draws and registers on and
 the test binary again on them, its environment written whole (decision
 0104), `atomos-testd/src/answer/running.rs` runs a command inside a test
-image when a test asks it to, and `atomos-engine/src/deliver.rs` writes the
-test daemon's unit without the hardening baseline into a test image's own
-layer only, because a checker the baseline confines would answer a different
-question. And `atomos-config/src/expectations/unit_files.rs` writes the
+image when a test asks it to, and the unit module's case for the test's own
+units (`atomos-modules/src/systemd/tested.rs`, roadmap M3.259) renders the
+test daemon's unit with the walls of the baseline lifted that its case names,
+each with its reason, for a test image's own layer only and never in an
+image's tree, because a checker the baseline confines would answer a
+different question. And `atomos-config/src/expectations/unit_files.rs` writes the
 unit files every claim's breaker lays over a machine under test for a moment
 and takes away again (Q-230), in one place for all of them: a script a test
 runs, which no image carries. systemd and udev read `/etc` before `/run`, so
