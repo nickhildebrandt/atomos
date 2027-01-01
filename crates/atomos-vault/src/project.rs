@@ -1326,6 +1326,44 @@ mod tests {
         assert!(format!("{vault:?}").contains("entries: 2"));
     }
 
+    /// Verifies: REQ-VAULT-15. Technique: example over a vault of two
+    /// recipients and two entries, with an anchor and without, a line that is
+    /// neither put before each entry and before the seal in turn. Oracle: the
+    /// file itself -- the line the refusal names is the line of the file,
+    /// counted from one, that the broken one stands on.
+    #[test]
+    fn a_line_that_is_neither_a_recipient_nor_an_entry_is_named_by_its_number() {
+        let admins = keys(2);
+        // Without an anchor, and with one: a line more before the entries.
+        for anchored in [false, true] {
+            let mut vault = Vault::create(&public(&admins)).expect("made");
+            if anchored {
+                vault.anchored(&Anchor::default()).expect("anchored");
+            }
+            vault.put("pppoe-isp", &secret("isp")).expect("put");
+            vault.put("tsig", &secret("zone")).expect("put");
+            let written = vault.written().expect("written");
+            let lines: Vec<&str> = written.lines().collect();
+            let first_entry = lines
+                .iter()
+                .position(|line| line.starts_with("pppoe-isp\t"))
+                .expect("an entry");
+            // Up to the seal, the last line, which nothing may follow.
+            for at in first_entry..lines.len() {
+                let mut broken = lines.clone();
+                broken.insert(at, "neither");
+                let Err(error) = super::read(&(broken.join("\n") + "\n")) else {
+                    panic!("{anchored} {at}: a damaged vault read");
+                };
+                let said = error.to_string();
+                assert!(
+                    said.contains(&format!("line {} is neither", at + 1)),
+                    "{anchored} {at}: {said}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn an_administrator_admitted_is_a_line_more_and_nothing_else_changes() {
         let admins = keys(2);
@@ -1347,6 +1385,12 @@ mod tests {
             Vault::open(&after, &admins[1])
                 .expect("theirs now")
                 .holds("tsig")
+        );
+        // Each entry is held under its name, and none under another.
+        assert!(
+            !Vault::open(&after, &admins[1])
+                .expect("theirs now")
+                .holds("wlan_office")
         );
         assert_eq!(
             Vault::open(&after, &admins[0])
