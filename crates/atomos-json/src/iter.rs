@@ -17,7 +17,8 @@ use crate::read::place;
 /// Each byte is counted as upstream counted it, one count a byte, a line's
 /// end taken apart; the bytes that continue a character of UTF-8, which
 /// stand inside a string alone, are counted by the string's reader and
-/// handed here when the string ends (`IoRead`'s `InString`). Measured by
+/// handed here when the string ends or is refused (`IoRead`'s
+/// `InString`), each of them read on the line counted here. Measured by
 /// measurement 0444: the count of characters taken in every byte made
 /// reading a stream up to 11 % slower than `serde_json`.
 #[derive(Debug)]
@@ -34,8 +35,9 @@ pub(crate) struct LineColIterator<I> {
     /// after the line's end before it.
     line_start: usize,
 
-    /// The bytes of that line's strings read whole that continue a
-    /// character of UTF-8, and so are no column of their own.
+    /// The bytes of that line's strings handed so far that continue a
+    /// character, and so are no column of their own: of the bytes given
+    /// since `line_start`, so never more than they.
     continuations: usize,
 
     /// The offset right after the carriage return read last: a line feed
@@ -62,20 +64,39 @@ where
 
     /// The place of the byte given last: its line, the first one 1, its
     /// column in characters, the first one 1 and 0 after a line's end, and
-    /// its offset, or the line's start right after a line's end. Inside a
-    /// string, the string's reader moves it back by the bytes it has read
-    /// that continue a character.
+    /// its offset, or the line's start right after a line's end.
     pub(crate) fn location(&self) -> Location {
+        self.location_of(0)
+    }
+
+    /// The place of the character whose bytes were given last, `trailing`
+    /// of them after its first byte: as [`LineColIterator::location`], its
+    /// offset that of its first byte. The bytes that continue it were
+    /// handed as a string's, so they are of the line too, after a byte
+    /// that is a column: where the column is not nought, the character's
+    /// first byte lies on the line.
+    pub(crate) fn location_of(&self, trailing: usize) -> Location {
+        // No count above the bytes of the line: `continuations` counts
+        // bytes given since `line_start`, each handed once.
         let column = self.bytes - self.line_start - self.continuations;
         let at = if column == 0 {
             self.line_start
         } else {
-            self.bytes - 1
+            self.bytes - 1 - trailing
         };
         place(self.line, column, at)
     }
 
-    /// A string read whole, whose `bytes` continue a character.
+    /// The offset at which the line of the byte given last begins: a
+    /// reader that holds a count of its own sees by it whether a line
+    /// ended since.
+    #[inline]
+    pub(crate) fn line_start(&self) -> usize {
+        self.line_start
+    }
+
+    /// A string read, whole or up to its refusal, whose `bytes` read on
+    /// the line given last continue a character.
     #[inline]
     pub(crate) fn continued(&mut self, bytes: usize) {
         self.continuations += bytes;
