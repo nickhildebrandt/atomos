@@ -7,7 +7,7 @@
 
 use std::io::Seek as _;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_hardware::redundancy::Layout;
 use atomos_pool_members::tables::sectors_of;
@@ -20,8 +20,26 @@ use crate::{
 };
 
 /// What a creation asks of its unit once a round while it waits for
-/// members: handed their numbers, whether the unit is to stop.
-pub type Waiting<'a> = &'a mut dyn FnMut(&[u32]) -> bool;
+/// members: handed their numbers, it waits -- until something comes that
+/// may be one, the unit is asked to stop, or the patience is past -- and
+/// says which ([`Woken`]).
+pub type Waiting<'a> = &'a mut dyn FnMut(&[u32]) -> Woken;
+
+/// What a creation's wait for its members came to: what its unit's wait,
+/// of the kernel's device nodes, its stop and its deadline, was woken by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Woken {
+    /// Something came that may be a member: the members are looked at
+    /// again.
+    Look,
+    /// The patience is past: the members are looked at once more, and one
+    /// still missing then refuses the pool.
+    Due,
+    /// The unit is to stop: the wait ends with nothing written.
+    Stop,
+    /// The members could not be waited for, and why: the pool is refused.
+    Unwaited(String),
+}
 
 /// What a creation says at the notice level while it waits for the
 /// members `missing` of the pool `pool`, on no disk the machine has yet:
@@ -87,11 +105,10 @@ pub enum Creation {
 /// What is to become of `pool` on `machine` (Q-370): nothing, where its
 /// GUID is kept -- a pool whose GUID is kept is never created again,
 /// whether or not its disks are there -- and otherwise what [`decided`]
-/// decides, its members waited for as `waited` says -- until its moment,
-/// or until its call, handed the members waited for, says the unit is to
-/// stop ([`decided`]) -- what it
-/// passed or took from a disk anybody can put in put in `noticed`. A pool made already is
-/// kept as this machine's at once.
+/// decides, its members waited for by `waiting`, handed the members waited
+/// for -- until the patience is past or the unit is to stop ([`decided`])
+/// -- what it passed or took from a disk anybody can put in put in
+/// `noticed`. A pool made already is kept as this machine's at once.
 ///
 /// # Errors
 ///
@@ -102,7 +119,7 @@ pub enum Creation {
 pub fn creation(
     pool: &Pool,
     machine: &Machine,
-    waited: (Instant, Waiting<'_>),
+    waiting: Waiting<'_>,
     noticed: &mut Noticed,
 ) -> Result<Creation, Unanswered> {
     if let Some(guid) = record::recorded(&record::read_place(&machine.places.esp)?, &pool.name)? {
@@ -111,7 +128,7 @@ pub fn creation(
     }
     let hostid = hostid(machine)?;
     let listed = listed_for(pool, &list(machine)?)?;
-    match decided(machine, (pool, hostid, &listed), waited, noticed) {
+    match decided(machine, (pool, hostid, &listed), waiting, noticed) {
         Ok(Decided::Made(guid)) => {
             kept(machine, &pool.name, guid)?;
             Ok(Creation::Made(guid))
