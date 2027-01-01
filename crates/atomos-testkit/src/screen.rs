@@ -708,21 +708,53 @@ const STROKE: std::time::Duration = std::time::Duration::from_millis(2);
 /// firstoverviewclick, laptopappstarts' run 5).
 const HALF_A_SECOND: std::time::Duration = std::time::Duration::from_millis(500);
 
-/// When [`click_after_super`] presses, after Super was let go.
+/// How long a person holds Super to open the overview: QEMU's own hold of
+/// a key it is asked to send (`send-key`'s `hold-time`, 100 ms), the hold
+/// with which clicks on the dock 120 and 300 ms after Super's press were
+/// lost on cut 4 (the brief dockclickearly, the clarity round 69's SP69-11).
+const PERSON_HOLD: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// The quickest of those clicks, after Super's press: a person's hand going
+/// on from Super to the dock.
+const QUICK_AFTER_SUPER: std::time::Duration = std::time::Duration::from_millis(120);
+
+/// The latest of those clicks, after Super's press.
+const LATER_AFTER_SUPER: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// When [`click_after_super`] presses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AfterSuper {
-    /// At once: a stroke after Super, within the overview's passage.
+    /// At once: Super held a stroke, and the press a stroke after it is let
+    /// go, within the overview's passage.
     AtOnce,
-    /// Half a second after.
+    /// Super held a stroke, and the press half a second after it is let
+    /// go.
     HalfASecond,
+    /// Super held as a person holds it, 100 ms (`PERSON_HOLD`), and the
+    /// press 120 ms (`QUICK_AFTER_SUPER`) after Super's press.
+    HeldThenQuick,
+    /// Super held as a person holds it, 100 ms, and the press 300 ms
+    /// (`LATER_AFTER_SUPER`) after Super's press.
+    HeldThenLater,
 }
 
 impl AfterSuper {
-    /// The pause after Super is let go, where there is one.
+    /// How long Super is held.
+    const fn hold(self) -> std::time::Duration {
+        match self {
+            Self::AtOnce | Self::HalfASecond => STROKE,
+            Self::HeldThenQuick | Self::HeldThenLater => PERSON_HOLD,
+        }
+    }
+
+    /// The pause after Super is let go, where there is one; a stroke more
+    /// follows it where the pointer is moved for the press.
     const fn pause(self) -> Option<std::time::Duration> {
         match self {
             Self::AtOnce => None,
             Self::HalfASecond => Some(HALF_A_SECOND),
+            Self::HeldThenQuick => Some(QUICK_AFTER_SUPER.saturating_sub(PERSON_HOLD)),
+            Self::HeldThenLater => Some(LATER_AFTER_SUPER.saturating_sub(PERSON_HOLD)),
         }
     }
 }
@@ -748,7 +780,7 @@ fn after_super(
         Step::Event(moved_to(from, size)),
         Step::Pause(DRAG_PAUSE),
         Step::Event(key_event("meta_l", true)?),
-        Step::Pause(STROKE),
+        Step::Pause(after.hold()),
         Step::Event(key_event("meta_l", false)?),
     ];
     steps.extend(after.pause().map(Step::Pause));
@@ -766,10 +798,12 @@ fn after_super(
 /// Super pressed and let go, and the left button clicked at the pixel `at`
 /// of a screen `size` pixels big as `after` says: the pointer let rest at
 /// `from` before Super -- `at` itself, where it rests on what is clicked
-/// since before Super --, and moved to `at` for the click where it was
-/// not there. Each event a stroke of 2 ms from the next, as fast as a person
-/// never is, so that what the overview does with a click right after
-/// Super is what is judged. Asked over `qmp`, as [`point`] is.
+/// since before Super --, and moved to `at` for the click where it was not
+/// there. Each other event a stroke of 2 ms from the next, as fast as a
+/// person never is, so that what the overview does with a click right
+/// after Super is what is judged; Super held a stroke too, or as a person
+/// holds it, 100 ms ([`AfterSuper::HeldThenQuick`] and
+/// [`AfterSuper::HeldThenLater`]). Asked over `qmp`, as [`point`] is.
 ///
 /// # Errors
 ///
@@ -1603,6 +1637,76 @@ mod tests {
                 Event(super::left_button(false)),
             ]
         );
+    }
+
+    /// Super held as a person holds it, QEMU's hold of a key: the press the
+    /// time asked after Super's press -- the rest of it after the let-go,
+    /// and a stroke more where the pointer is moved --, 120 and 300 ms.
+    #[test]
+    fn a_click_after_super_held_as_a_person_holds_it_comes_the_time_asked_after_its_press() {
+        use super::Step::{Event, Pause};
+        let size = (1280, 800);
+        let (centre, item) = ((640, 400), (42, 746));
+        let key = |down| Event(super::key_event("meta_l", down).expect("a key"));
+        for (after, asked) in [
+            (super::AfterSuper::HeldThenQuick, super::QUICK_AFTER_SUPER),
+            (super::AfterSuper::HeldThenLater, super::LATER_AFTER_SUPER),
+        ] {
+            let moved = super::after_super(centre, item, size, after).expect("the steps");
+            let held = super::PERSON_HOLD;
+            let rest = asked.checked_sub(held).expect("asked after the hold");
+            assert_eq!(
+                moved,
+                [
+                    Event(super::moved_to(centre, size)),
+                    Pause(super::DRAG_PAUSE),
+                    key(true),
+                    Pause(held),
+                    key(false),
+                    Pause(rest),
+                    Event(super::moved_to(item, size)),
+                    Pause(super::STROKE),
+                    Event(super::left_button(true)),
+                    Pause(super::STROKE),
+                    Event(super::left_button(false)),
+                ],
+                "{after:?}"
+            );
+            // From Super's press to the button's: the time asked, and the
+            // pointer's stroke.
+            let pressed = moved
+                .iter()
+                .position(|step| *step == key(true))
+                .expect("Super pressed");
+            let clicked = moved
+                .iter()
+                .position(|step| *step == Event(super::left_button(true)))
+                .expect("the button pressed");
+            let between: std::time::Duration = moved[pressed..clicked]
+                .iter()
+                .filter_map(|step| match step {
+                    Pause(pause) => Some(*pause),
+                    Event(_) => None,
+                })
+                .sum();
+            assert_eq!(between, asked + super::STROKE, "{after:?}");
+            let resting = super::after_super(item, item, size, after).expect("the steps");
+            assert_eq!(
+                resting,
+                [
+                    Event(super::moved_to(item, size)),
+                    Pause(super::DRAG_PAUSE),
+                    key(true),
+                    Pause(held),
+                    key(false),
+                    Pause(rest),
+                    Event(super::left_button(true)),
+                    Pause(super::STROKE),
+                    Event(super::left_button(false)),
+                ],
+                "{after:?}"
+            );
+        }
     }
 
     #[test]
