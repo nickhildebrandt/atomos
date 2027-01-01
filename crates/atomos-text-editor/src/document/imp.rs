@@ -61,11 +61,20 @@ pub struct Document {
     pub(super) charset_chosen: Cell<bool>,
     /// Whether the session lists the draft read next as showing codes.
     pub(super) codes_listed: Cell<bool>,
-    /// Whether the file was read in ISO 8859-1 as the last resort: no set
-    /// before it read every byte, and ISO 8859-1 writes each back as it
-    /// was. The page says so, with Reopen With Encoding.
-    #[property(get)]
-    pub(super) last_resort: Cell<bool>,
+    /// The step of the reading order that chose the encoding the file was
+    /// last read in, and that encoding's character set; `None` where no
+    /// file was read, the person chose the encoding, the text came from a
+    /// draft, the file has no local path, which GtkSourceView's loader
+    /// reads unexamined, or once the file was written in another encoding.
+    /// The property tells whether the encoding was guessed -- the legacy
+    /// set of the person's language, or ISO 8859-1 as the last resort --,
+    /// which the page says, with Reopen With Encoding.
+    #[property(
+        name = "encoding-guessed",
+        get = |imp: &Self| imp.reading.borrow().as_ref().is_some_and(|(step, _)| super::guessed(*step)),
+        type = bool
+    )]
+    pub(super) reading: RefCell<Option<(atomos_text_editor_model::encoding::Step, String)>>,
     /// Whether the text changed since its draft was last written.
     pub(super) needs_draft: Cell<bool>,
     /// How many reads began, counted round: a draft write that sees it
@@ -85,6 +94,11 @@ pub struct Document {
     /// in the file. Never without `externally_modified`.
     #[property(get, explicit_notify)]
     pub(super) overwrite_refused: Cell<bool>,
+    /// The file's new name, where another program renamed it within its
+    /// folder since it was read or written: the file of the same device and
+    /// inode under another name. Never without `externally_modified`.
+    #[property(get, explicit_notify)]
+    pub(super) renamed_to: RefCell<Option<gio::File>>,
     /// Whether the text is only the part an earlier read in part took in,
     /// the draft and the file gone since it: a read again found nothing.
     #[property(get, explicit_notify)]
@@ -116,6 +130,9 @@ pub struct Document {
     /// How many queries of the stamp were started, so that one that ends
     /// after the file was read again is ignored.
     pub(super) stamp_queries: Cell<u64>,
+    /// How many checks of the watch were started, so that of checks that
+    /// overlap only the newest tells.
+    pub(super) watch_checks: Cell<u64>,
     /// Whether a draft is being written, and whether another is due after.
     pub(super) drafting: Cell<bool>,
     /// Whether the text changed while a draft was being written.
@@ -165,13 +182,14 @@ impl Default for Document {
             charset_written: Cell::new(false),
             charset_chosen: Cell::new(false),
             codes_listed: Cell::new(false),
-            last_resort: Cell::new(false),
+            reading: RefCell::new(None),
             needs_draft: Cell::new(false),
             reads: Cell::new(0),
             was_restored: Cell::new(false),
             draft_changed: Cell::new(None),
             externally_modified: Cell::new(false),
             overwrite_refused: Cell::new(false),
+            renamed_to: RefCell::new(None),
             remnant: Cell::new(false),
             failure: RefCell::new(None),
             editing: Cell::new(false),
@@ -182,6 +200,7 @@ impl Default for Document {
             monitor: RefCell::new(None),
             stamp: RefCell::new(None),
             stamp_queries: Cell::new(0),
+            watch_checks: Cell::new(0),
             drafting: Cell::new(false),
             draft_again: Cell::new(false),
             discards: Cell::new(0),

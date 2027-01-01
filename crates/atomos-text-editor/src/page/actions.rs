@@ -27,7 +27,7 @@ pub const GROUP: &str = "page";
 
 /// The page's actions that read the document, which a busy document
 /// refuses: they are enabled only while it is idle (`Page::update_actions`).
-pub const READS: [&str; 4] = ["reopen-with-encoding", "discard-changes", "reload", "retry"];
+pub const READS: [&str; 3] = ["reopen-with-encoding", "discard-changes", "retry"];
 
 /// The page's other actions that a busy document refuses: they write it, or
 /// print it while it changes.
@@ -37,7 +37,7 @@ const WRITES: [&str; 3] = ["save", "save-as", "print"];
 type Action = (&'static str, fn(&Page));
 
 /// Every action of the page's group.
-const ACTIONS: [Action; 17] = [
+const ACTIONS: [Action; 16] = [
     ("save", |page| {
         spawn(page, |page| async move {
             page.save().await;
@@ -65,11 +65,6 @@ const ACTIONS: [Action; 17] = [
     ("discard-changes", |page| {
         spawn(page, |page| async move {
             page.discard_changes().await;
-        });
-    }),
-    ("reload", |page| {
-        spawn(page, |page| async move {
-            page.reload().await;
         });
     }),
     ("retry", |page| {
@@ -102,7 +97,7 @@ pub(super) struct Actions {
 #[derive(Debug, Clone, Copy)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "six conditions independent of each other, each enabling actions of its own"
+    reason = "five conditions independent of each other, each enabling actions of its own"
 )]
 pub(super) struct Conditions {
     /// No read or save of the document runs.
@@ -117,24 +112,21 @@ pub(super) struct Conditions {
     /// The last read failed (`Document::read_failed`): the bar with Retry
     /// shows.
     pub(super) failed: bool,
-    /// The file changed elsewhere: the bar with Discard Changes and Reload
-    /// shows.
-    pub(super) changed: bool,
 }
 
 /// Whether the action named `name` is enabled under `conditions`: those
 /// that read or write the document only while it is idle, Discard Changes
-/// only while there are changes to discard, Reopen With Encoding only for
-/// a document with a file, Retry and Reload only while their bar shows,
-/// Reset Zoom only while zoomed.
+/// -- the menu's, and the changed bar's Discard Changes and Reload -- only
+/// while there are changes to discard, Reopen With Encoding only for a
+/// document with a file, Retry only while its bar shows, Reset Zoom only
+/// while zoomed.
 pub(super) fn enabled(name: &str, conditions: Conditions) -> bool {
     match name {
         "discard-changes" => conditions.idle && conditions.discardable,
         "reopen-with-encoding" => conditions.idle && conditions.has_file,
-        // Each reads the file again, setting the text aside: only from the
+        // It reads the file again, setting the text aside: only from the
         // bar that offers it (the review's finding 4).
         "retry" => conditions.idle && conditions.failed,
-        "reload" => conditions.idle && conditions.changed,
         "zoom-one" => conditions.zoomed,
         _ => conditions.idle || !(WRITES.contains(&name) || READS.contains(&name)),
     }

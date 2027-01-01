@@ -204,7 +204,7 @@ fn page_itself_tests() -> Vec<Test> {
 const PAUSE: Duration = page_settings::MODELINE_PAUSE.saturating_mul(2);
 
 /// Sets the permission bits of `path`.
-fn set_mode(path: &Path, mode: u32) {
+pub(super) fn set_mode(path: &Path, mode: u32) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)));
 }
@@ -593,7 +593,9 @@ fn fallback() {
     until("the last resort", || {
         window.visible_page().is_some_and(|page| {
             let document = page.document();
-            document.last_resort() && !document.busy()
+            document.reading().map(|(step, _)| step)
+                == Some(atomos_text_editor_model::encoding::Step::LastResort)
+                && !document.busy()
         })
     });
     let page = page(&window);
@@ -640,7 +642,7 @@ fn fallback() {
     assert!(text_of(&document).ends_with("\ncaf\u{e9} \u{81}"));
     assert_eq!(document.charset(), "ISO-8859-15");
     assert!(!document.had_error());
-    assert!(!document.last_resort());
+    assert_eq!(document.reading(), None, "a set chosen was said guessed");
     assert!(!document.is_modified());
     assert_eq!(info_shown(&page), None);
     window.destroy();
