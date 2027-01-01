@@ -2102,6 +2102,16 @@ fn a_catalogue_s_messages_are_written_three_fields_each() {
     );
 }
 
+/// Verifies: M4.332. Technique: example. Oracle: specification.
+#[test]
+fn the_memory_overwrite_request_is_written_by_its_kind_alone() {
+    let written = write(&[claim(Check::MemoryOverwriteRequested)]);
+    assert!(
+        written.ends_with("\tmemory-overwrite-requested\n"),
+        "{written}"
+    );
+}
+
 #[test]
 fn a_mode_is_written_the_way_it_is_read() {
     let written = write(&[claim(Check::FileMode {
@@ -2170,6 +2180,7 @@ fn of_the_machine() -> Vec<Check> {
         Check::PasswordLocked {
             account: String::new(),
         },
+        Check::MemoryOverwriteRequested,
         Check::NoPrivateKeyMaterial {
             root: String::new(),
             own: Vec::new(),

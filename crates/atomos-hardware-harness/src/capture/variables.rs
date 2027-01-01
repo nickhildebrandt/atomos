@@ -26,7 +26,12 @@
 //!   disk by its serial -- the machine's identifiers by the entry's nature,
 //!   so each entry is kept with every identifier the check knows taken
 //!   out ([`Check::scrubbed`]), and the record counts what was taken, by
-//!   kind.
+//!   kind;
+//! - the TCG Memory Overwrite Request, `MemoryOverwriteRequestControl`, and
+//!   its lock, `MemoryOverwriteRequestControlLock`, each under its own
+//!   vendor (PC Client Platform Reset Attack Mitigation 1.2, sections 4.1
+//!   and 4.2): one byte each, said in the record's words ([`request`],
+//!   [`lock`]).
 
 use std::collections::BTreeMap;
 
@@ -76,11 +81,28 @@ pub enum Read {
     Entry,
 }
 
+/// The vendors whose variables are listed: each holds some the allowlist
+/// reads ([`read_as`]).
+pub const VENDORS: [Vendor; 4] = [
+    Vendor::GLOBAL,
+    Vendor::IMAGE_SECURITY_DATABASE,
+    Vendor::MEMORY_ONLY_RESET_CONTROL,
+    Vendor::MEMORY_OVERWRITE_REQUEST_CONTROL_LOCK,
+];
+
 /// How `vendor`'s variable `name` is read; none where the allowlist
 /// does not hold it. A boot entry's is `Boot` and four hexadecimal digits,
 /// in capitals as UEFI writes them (section 3.3).
 #[must_use]
 pub fn read_as(vendor: Vendor, name: &str) -> Option<Read> {
+    for request in [
+        Variable::MEMORY_OVERWRITE_REQUEST,
+        Variable::MEMORY_OVERWRITE_REQUEST_LOCK,
+    ] {
+        if vendor == request.vendor() {
+            return (name == request.name().as_str()).then_some(Read::Whole);
+        }
+    }
     if vendor == Vendor::GLOBAL {
         if GLOBAL_NAMES.contains(&name) {
             return Some(Read::Whole);
@@ -102,6 +124,67 @@ pub fn state(value: Option<&Value>) -> &'static str {
     }
 }
 
+/// `ClearMemory`, the request's bit 0: the firmware is asked to overwrite
+/// memory at the next start (section 4.1.2, table 1).
+const CLEAR_MEMORY: u8 = 0x01;
+
+/// `DisableAutoDetect`, the request's bit 4: the firmware may not take a
+/// stop it detects as orderly for a cleared request (section 3.3).
+const DISABLE_AUTO_DETECT: u8 = 0x10;
+
+/// The Memory Overwrite Request's words, from its `value`: its byte and
+/// its two bits -- `ClearMemory`, which asks the firmware to overwrite
+/// memory at the next start, and `DisableAutoDetect`, which forbids it to
+/// take an orderly stop it detects for a cleared request -- or `not
+/// there`, or `unread` where it holds no single byte.
+#[must_use]
+pub fn request(value: Option<&Value>) -> String {
+    match value.map(Value::data) {
+        None => "not there".to_owned(),
+        Some(&[byte]) => format!(
+            "{byte:#04x}: the firmware {} to overwrite memory at the next start, an orderly \
+             stop {}",
+            if byte & CLEAR_MEMORY == CLEAR_MEMORY {
+                "asked"
+            } else {
+                "not asked"
+            },
+            if byte & DISABLE_AUTO_DETECT == DISABLE_AUTO_DETECT {
+                "never detected by the firmware"
+            } else {
+                "detected by the firmware where it can"
+            }
+        ),
+        Some(_) => "unread".to_owned(),
+    }
+}
+
+/// The request's lock's word, from its `value` (section 4.2.2, table 2):
+/// `unlocked`, `locked`, `locked with a key`, or `not there`, or `unread`
+/// for any other value.
+#[must_use]
+pub fn lock(value: Option<&Value>) -> &'static str {
+    match value.map(Value::data) {
+        None => "not there",
+        Some(&[0]) => "unlocked",
+        Some(&[1]) => "locked",
+        Some(&[2]) => "locked with a key",
+        Some(_) => "unread",
+    }
+}
+
+/// What the variables `read` say of the Memory Overwrite Request and its
+/// lock ([`request`], [`lock`]).
+fn overwrite_said(read: &BTreeMap<(Vendor, String), Value>) -> String {
+    let variable =
+        |variable: Variable| read.get(&(variable.vendor(), variable.name().as_str().to_owned()));
+    format!(
+        "the Memory Overwrite Request {}, its lock {}",
+        request(variable(Variable::MEMORY_OVERWRITE_REQUEST)),
+        lock(variable(Variable::MEMORY_OVERWRITE_REQUEST_LOCK)),
+    )
+}
+
 /// The variables captured, each boot entry held to `check` and scrubbed.
 #[must_use]
 pub fn captured(machine: &Machine, check: &Check) -> Captured {
@@ -120,7 +203,7 @@ pub fn captured(machine: &Machine, check: &Check) -> Captured {
     let mut unread = Vec::new();
     let mut unlisted = None;
     let mut taken: Vec<Finding> = Vec::new();
-    for vendor in [Vendor::GLOBAL, Vendor::IMAGE_SECURITY_DATABASE] {
+    for vendor in VENDORS {
         let names = match variables.names(vendor) {
             Ok(names) => names,
             Err(error) => {
@@ -189,6 +272,7 @@ pub fn captured(machine: &Machine, check: &Check) -> Captured {
             || "the boot entries held no identifier of the machine".to_owned(),
             |places| format!("the boot entries: {places}"),
         ),
+        overwrite_said(&read),
     ];
     if let Some(why) = unlisted {
         evidence.push(format!("the variables were not listed: {why}"));
@@ -211,7 +295,7 @@ pub fn captured(machine: &Machine, check: &Check) -> Captured {
 mod tests {
     use atomos_uefi_variables::{Attributes, EFIVARS, Vendor};
 
-    use super::{Read, captured, read_as, state};
+    use super::{Read, captured, lock, read_as, request, state};
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
     use crate::machine::Machine;
 
@@ -278,9 +362,22 @@ mod tests {
         machine
     }
 
+    /// Verifies: M22.33, M4.332. Technique: partition. Oracle: specification.
     #[test]
     fn only_the_allowlist_s_variables_are_read_and_boot_entries_by_four_capital_digits() {
         let (global, security) = (Vendor::GLOBAL, Vendor::IMAGE_SECURITY_DATABASE);
+        let (requests, locks) = (
+            Vendor::MEMORY_ONLY_RESET_CONTROL,
+            Vendor::MEMORY_OVERWRITE_REQUEST_CONTROL_LOCK,
+        );
+        assert_eq!(
+            read_as(requests, "MemoryOverwriteRequestControl"),
+            Some(Read::Whole)
+        );
+        assert_eq!(
+            read_as(locks, "MemoryOverwriteRequestControlLock"),
+            Some(Read::Whole)
+        );
         assert_eq!(read_as(global, "SecureBoot"), Some(Read::Whole));
         assert_eq!(read_as(security, "dbx"), Some(Read::Whole));
         assert_eq!(read_as(global, "Boot0003"), Some(Read::Entry));
@@ -298,6 +395,12 @@ mod tests {
             // A vendor's own: HP's; and systemd-boot's.
             (global, "HpBiosSettings"),
             (Vendor::BOOT_LOADER_INTERFACE, "LoaderEntrySelected"),
+            // The request and its lock under each other's vendor, or the
+            // global one; and another of the request's vendor.
+            (locks, "MemoryOverwriteRequestControl"),
+            (requests, "MemoryOverwriteRequestControlLock"),
+            (global, "MemoryOverwriteRequestControl"),
+            (requests, "MemoryOverwriteRequestControlX"),
         ] {
             assert_eq!(read_as(vendor, name), None, "{name}");
         }
@@ -319,6 +422,48 @@ mod tests {
         assert_eq!(state(None), "unsaid");
     }
 
+    /// Verifies: M4.332. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_request_says_its_byte_and_both_bits_and_the_lock_its_state() {
+        let value = |data: &[u8]| {
+            atomos_uefi_variables::Value::new(Attributes::PERSISTENT_RUNTIME, data.to_vec())
+        };
+        assert_eq!(request(None), "not there");
+        for (byte, said) in [
+            (
+                0x01,
+                "0x01: the firmware asked to overwrite memory at the next start, an orderly stop \
+                 detected by the firmware where it can",
+            ),
+            (
+                0x00,
+                "0x00: the firmware not asked to overwrite memory at the next start, an orderly \
+                 stop detected by the firmware where it can",
+            ),
+            (
+                0x11,
+                "0x11: the firmware asked to overwrite memory at the next start, an orderly stop \
+                 never detected by the firmware",
+            ),
+            (
+                0x10,
+                "0x10: the firmware not asked to overwrite memory at the next start, an orderly \
+                 stop never detected by the firmware",
+            ),
+        ] {
+            assert_eq!(request(Some(&value(&[byte]))), said);
+        }
+        assert_eq!(request(Some(&value(&[]))), "unread");
+        assert_eq!(request(Some(&value(&[1, 0]))), "unread");
+        assert_eq!(lock(None), "not there");
+        assert_eq!(lock(Some(&value(&[0]))), "unlocked");
+        assert_eq!(lock(Some(&value(&[1]))), "locked");
+        assert_eq!(lock(Some(&value(&[2]))), "locked with a key");
+        assert_eq!(lock(Some(&value(&[3]))), "unread");
+        assert_eq!(lock(Some(&value(&[]))), "unread");
+    }
+
+    /// Verifies: M22.33, M4.332. Technique: example. Oracle: specification.
     #[test]
     fn a_boot_entry_is_kept_without_its_partition_s_guid_and_a_database_as_it_is() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -344,6 +489,14 @@ mod tests {
                 (format!("PK-{GLOBAL}"), with(&[0x30; 900])),
                 (format!("db-{SECURITY}"), database.clone()),
                 (format!("MokListRT-{GLOBAL}"), with(b"not read")),
+                (
+                    atomos_uefi_variables::Variable::MEMORY_OVERWRITE_REQUEST.file_name(),
+                    with(&[0x11]),
+                ),
+                (
+                    atomos_uefi_variables::Variable::MEMORY_OVERWRITE_REQUEST_LOCK.file_name(),
+                    with(&[0]),
+                ),
             ],
         );
         let check = Check::of(&[
@@ -375,7 +528,11 @@ mod tests {
         assert_eq!(second, entry("UEFI - Extreme SSD 00000000", [0x11; 16]));
         assert_eq!(member(&format!("db-{SECURITY}")), Some(database));
         assert_eq!(member("MokListRT"), None);
-        assert_eq!(captured.archive.len(), 7);
+        assert_eq!(
+            member("MemoryOverwriteRequestControl-e20939be-32d4-41be-a150-897f85d49829"),
+            Some(with(&[0x11]))
+        );
+        assert_eq!(captured.archive.len(), 9);
         assert_eq!(
             captured.archive.members().next().map(|(name, _)| name),
             Some("sys/firmware/efi/efivars/Boot0001-8be4df61-93ca-11d2-aa0d-00e098032b8c")
@@ -386,10 +543,12 @@ mod tests {
                 "Secure Boot on, setup mode off, audit mode unsaid, deployed mode unsaid",
                 "PK 900 bytes, KEK not there, db 24 bytes, dbx not there; 2 boot entries, 2 in the boot order",
                 "the boot entries: written over where the check found an identifier of the machine, in 2 places: disk serial in 1 place, partition UUID in 1 place",
+                "the Memory Overwrite Request 0x11: the firmware asked to overwrite memory at the next start, an orderly stop never detected by the firmware, its lock unlocked",
             ]
         );
     }
 
+    /// Verifies: M22.33, M4.332. Technique: example. Oracle: specification.
     #[test]
     fn entries_without_identifiers_and_a_variable_that_cannot_be_read_are_said() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -411,6 +570,7 @@ mod tests {
                 "Secure Boot unsaid, setup mode unsaid, audit mode unsaid, deployed mode unsaid",
                 "PK not there, KEK not there, db not there, dbx not there; 1 boot entries, 0 in the boot order",
                 "the boot entries held no identifier of the machine",
+                "the Memory Overwrite Request not there, its lock not there",
                 "1 variables are there and were not read: KEK-8be4df61-93ca-11d2-aa0d-00e098032b8c",
             ]
         );

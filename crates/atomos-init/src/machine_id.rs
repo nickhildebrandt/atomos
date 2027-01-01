@@ -150,6 +150,10 @@ pub(crate) enum Error {
     /// own file.
     #[error("{}", atomos_error::said(.0))]
     VariableUnread(atomos_uefi_variables::Error),
+    /// The firmware's variable could not be written: said by the
+    /// variable's own file.
+    #[error("{}", atomos_error::said(.0))]
+    VariableUnwritten(atomos_uefi_variables::Error),
     /// The firmware's variable holds no partition's GUID.
     #[error(
         "{} does not hold a partition's GUID",
@@ -1010,22 +1014,73 @@ fn booted_from(modules: &Modules) -> Result<Option<[u8; 16]>, Error> {
 }
 
 /// The firmware's `variable` -- or nothing on a machine that has none, or
-/// that did not boot through EFI at all: efivarfs mounted for the reading,
-/// and let go of again.
+/// that did not boot through EFI at all.
 pub(crate) fn variable(modules: &Modules, variable: &Variable) -> Result<Option<Value>, Error> {
+    let mounted = on_the_variables(modules, |variables| {
+        variables.read(variable).map_err(Error::VariableUnread)
+    })?;
+    let read = mounted.used?;
+    mounted.unmounted?;
+    Ok(read)
+}
+
+/// The TCG Memory Overwrite Request written as atomos asks it, at every
+/// start ([`atomos_init::memory_overwrite::to_write`]), through the one
+/// writer of the firmware's variables, which lifts the flag the kernel laid
+/// on it and lays it again, with the drivers of the initramfs's tree. The
+/// request held before, where it was written -- nothing where nothing was:
+/// a machine not started through EFI, a firmware that keeps no request, one
+/// asked already -- and, apart from it whichever it was, efivarfs left
+/// mounted after it.
+pub(crate) fn overwrite_asked() -> Mounted {
+    let request = Variable::MEMORY_OVERWRITE_REQUEST;
+    let mounted = Modules::of(Path::new(atomos_init::boot::MODULE_DIRECTORY)).and_then(|modules| {
+        on_the_variables(&modules, |variables| {
+            let held = variables.read(&request).map_err(Error::VariableUnread)?;
+            atomos_init::memory_overwrite::to_write(held.as_ref()).map_or(Ok(None), |written| {
+                variables
+                    .replace(&request, written.attributes(), written.data())
+                    .map(|()| held)
+                    .map_err(Error::VariableUnwritten)
+            })
+        })
+    });
+    mounted.unwrap_or_else(|error| Mounted {
+        used: Err(error),
+        unmounted: Ok(()),
+    })
+}
+
+/// What was done with the firmware's variables while efivarfs was mounted
+/// for it, and whether it was let go of again, each apart.
+pub(crate) struct Mounted {
+    /// What the use gave.
+    pub(crate) used: Result<Option<Value>, Error>,
+    /// Efivarfs let go of, or why not.
+    pub(crate) unmounted: Result<(), Error>,
+}
+
+/// What `used` did with the firmware's variables -- nothing on a machine
+/// that did not boot through EFI at all -- efivarfs mounted for it, and
+/// whether it was let go of again.
+fn on_the_variables(
+    modules: &Modules,
+    used: impl FnOnce(&Variables) -> Result<Option<Value>, Error>,
+) -> Result<Mounted, Error> {
     let efivars = Path::new(atomos_uefi_variables::EFIVARS);
     if !efivars.exists() {
-        return Ok(None);
+        return Ok(Mounted {
+            used: Ok(None),
+            unmounted: Ok(()),
+        });
     }
     modules.load(esp::EFIVARS_MODULE)?;
     sys::mount("efivarfs", efivars, "efivarfs", "")
         .map_err(|why| Error::VariablesUnmounted { why })?;
-    let read = Variables::at(efivars).read(variable);
+    let used = used(&Variables::at(efivars));
     // systemd mounts them again itself, with the options it chooses.
-    let unmounted = sys::unmount(efivars);
-    let read = read.map_err(Error::VariableUnread)?;
-    unmounted.map_err(|why| Error::VariablesStillMounted { why })?;
-    Ok(read)
+    let unmounted = sys::unmount(efivars).map_err(|why| Error::VariablesStillMounted { why });
+    Ok(Mounted { used, unmounted })
 }
 
 /// The slot holding the system `root` names, as the devices of its system

@@ -28,6 +28,7 @@ pub mod idle;
 pub mod latency;
 pub mod lid;
 pub mod memory;
+pub mod memory_overwrite;
 pub mod motion;
 pub mod opening;
 pub mod pointer_motions;
@@ -147,6 +148,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::AppSearches => app_searches::run(machine, settings),
         Claim::Storm => storm::run(machine, settings),
         Claim::SealOpening => opening::run(machine, settings),
+        Claim::MemoryOverwrite => memory_overwrite::run(machine, settings),
         Claim::RestoreRate => restore::run(machine, settings),
         Claim::UndrivenGraphics => undriven_graphics::run(machine, settings),
         Claim::Dmabuf => dmabuf::run(machine, settings),
@@ -210,6 +212,7 @@ mod tests {
             (Claim::AppSearches, include_str!("app_searches.rs")),
             (Claim::Storm, include_str!("storm.rs")),
             (Claim::SealOpening, include_str!("opening.rs")),
+            (Claim::MemoryOverwrite, include_str!("memory_overwrite.rs")),
             (Claim::RestoreRate, include_str!("restore.rs")),
             (
                 Claim::UndrivenGraphics,

@@ -329,7 +329,7 @@ fn unmade(asked: Answer) -> Option<String> {
         | Answer::Unbuilt(why)
         | Answer::Unjudged(why) => Some(why),
         Answer::Compared(compared) => Some(compared.why),
-        Answer::Elsewhere(whose) => Some(whose.to_owned()),
+        Answer::Elsewhere(whose) => Some(whose.into_owned()),
     }
 }
 
@@ -916,7 +916,7 @@ mod tests {
             Answer::Unasked("other".to_owned()),
             Answer::Unbuilt("other".to_owned()),
             Answer::Unjudged("other".to_owned()),
-            Answer::Elsewhere("other"),
+            Answer::elsewhere("other"),
             Answer::compared(true, "other".to_owned(), String::new(), String::new()),
         ] {
             let answer = handshake_held(machine, other, Ok("280000 14000000".to_owned()));
