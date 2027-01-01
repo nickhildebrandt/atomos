@@ -570,27 +570,17 @@ pub(crate) enum Broke {
 /// the outcome its fault makes of the claim -- or why it was not, after a
 /// tab. A line that says it broke the claim without an outcome, or with a
 /// word that names none, is a breaker said wrong: nothing tells what its
-/// fault makes of the claim.
+/// fault makes of the claim. Read as the test kit's machines read it
+/// ([`atomos_test_world::answer::broken`]).
 pub(crate) fn broke(line: &str, id: &str) -> Option<Broke> {
-    let prefix = "TESTD broke ";
-    let rest = line[line.find(prefix)? + prefix.len()..].trim_end_matches('\r');
-    let rest = rest.strip_prefix(id)?;
-    if let Some(why) = rest.strip_prefix('\t') {
-        return Some(Broke::Not(why.to_owned()));
-    }
-    let word = match rest.strip_prefix(' ') {
-        Some(word) => word,
-        None if rest.is_empty() => "",
-        None => return None,
-    };
-    Some(atomos_test_world::answer::Outcome::read(word).map_or_else(
-        || {
-            Broke::Unsaid(format!(
-                "the daemon said it broke it, and no outcome its fault makes: {word:?}"
-            ))
-        },
-        Broke::To,
-    ))
+    use atomos_test_world::answer::Broken;
+    Some(match atomos_test_world::answer::broken(line, id)? {
+        Broken::To(outcome) => Broke::To(outcome),
+        Broken::Unsaid(word) => Broke::Unsaid(format!(
+            "the daemon said it broke it, and no outcome its fault makes: {word:?}"
+        )),
+        Broken::Not(why) => Broke::Not(why.to_owned()),
+    })
 }
 
 /// What the daemon's line says it did to the claim `id`, where it is its
