@@ -160,7 +160,7 @@ pub(crate) fn command(
     // Its settings, held to it as every command that builds holds them,
     // before anybody is asked for a key or anything is written.
     let machine = crate::assignment::alone(place, arguments.settings.as_ref())?;
-    let asking = vault::Asking::new(yes);
+    let asking = vault::Asking::new(yes, &arguments.unlocking);
     let key = vault::administrator_key(&asking)?;
     let keys = arguments.keys.clone().unwrap_or_else(|| place.keys());
     let administrator = signer(project, &key)?;
@@ -186,7 +186,7 @@ pub(crate) fn command(
             Image::Built {
                 machine,
                 building: &building,
-                yes,
+                asking: &asking,
             },
             Image::Finished,
         ),
@@ -215,15 +215,15 @@ const fn on_quorum(risked: bool) -> OnQuorum {
 pub(crate) enum Image<'a> {
     /// A finished build, at its UKI.
     Finished(&'a Path),
-    /// Built here first, as `atomos install` builds one, asking without a
-    /// person where `yes` says so.
+    /// Built here first, as `atomos install` builds one, by the command's
+    /// one asker.
     Built {
         /// The machine, with the settings file given for it.
         machine: crate::assignment::Assigned<'a>,
         /// Where and from what.
         building: &'a crate::program::Where<'a>,
-        /// Whether nobody is asked.
-        yes: bool,
+        /// The command's asker: the key's passphrase asked once.
+        asking: &'a vault::Asking,
     },
 }
 
@@ -403,11 +403,11 @@ pub(crate) fn published(
         Image::Built {
             machine,
             building,
-            yes,
+            asking,
         } => install::image(
             *machine,
             building,
-            (*yes, crate::build::Building::Publish),
+            (asking, crate::build::Building::Publish),
             output,
         )?,
     };

@@ -140,7 +140,14 @@ const REHEARSALS: &[Rehearsal] = &[
     },
     Rehearsal {
         command: "atomos key create",
-        arguments: &["key", "create", "recovery", "-n"],
+        arguments: &[
+            "key",
+            "create",
+            "recovery",
+            "--recovery-key-output",
+            "{at}/paper-never-written.txt",
+            "-n",
+        ],
         ready: Ready::Registered,
         acting: None,
         says: &["Recovery key would be made", "Made by ada"],
@@ -315,17 +322,21 @@ fn every_command_that_takes_dry_run_has_its_rehearsal_in_the_table() {
 
 /// Verifies: CLI-060, CLI-055. Technique: decision-table. Oracle: specification.
 ///
-/// Each rehearsal, where its act would be done: standing input empty and
-/// no terminal -- every passphrase, recovery word or confirmation it asked
-/// for would end the run unanswered -- it succeeds, says what would be
-/// done, and every file under the project, the administrators' keys and
-/// the cache is as it was: written, made and taken away alike.
+/// Each rehearsal, where its act would be done, on a terminal where
+/// nothing is typed -- every passphrase, recovery word or confirmation it
+/// asked for would wait there unanswered, and a rehearsal checks where each
+/// secret would come from as its run does (REQ-VAULT-241): under `--yes`,
+/// the passphrase's file named and never read -- it ends by
+/// itself, succeeds, says what would be done, and every file under the
+/// project, the administrators' keys and the cache is as it was: written,
+/// made and taken away alike.
 #[test]
 fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
     let registered = with_a_register();
     let administered = with_a_recovery_use();
     let put_back = with_a_vault_put_back();
     let tunnelled = with_a_device_let_in();
+    let (_held, phrase) = common::passphrase_file(PHRASE);
     for rehearsal in REHEARSALS {
         let at: &Path = match rehearsal.ready {
             Ready::Registered => &registered,
@@ -338,21 +349,23 @@ fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
             |name| person_s_key(at, name),
         );
         let at_text = at.display().to_string();
-        let arguments: Vec<String> = rehearsal
-            .arguments
-            .iter()
+        let scripted = (rehearsal.arguments.iter())
+            .any(|argument| argument.starts_with("--yes"))
+            .then(|| ["--passphrase-file".to_owned(), phrase.display().to_string()]);
+        let arguments: Vec<String> = (rehearsal.arguments.iter())
             .map(|argument| argument.replace("{at}", &at_text))
+            .chain(scripted.into_iter().flatten())
             .collect();
         let before = common::every_file(at);
         let socket = agent_socket(at);
-        let (code, said) = common::exited_in(
+        let ran = common::at_a_terminal_in(
             at,
             &key,
             &arguments,
-            &[],
             &[("SSH_AUTH_SOCK", Some(socket.as_path()))],
         );
-        assert_eq!(code, Some(0), "{arguments:?}: {said}");
+        let said = format!("{}{}", ran.said, ran.shown);
+        assert!(ran.ended && ran.ok, "{arguments:?}: {said}");
         for phrase in rehearsal.says {
             assert!(
                 says_whole(&said, phrase),
@@ -368,11 +381,12 @@ fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
 
 /// Verifies: CLI-060, CLI-055. Technique: decision-table. Oracle: specification.
 ///
-/// Each rehearsal under `--yes` with standard input a terminal: one whose
-/// act asks when it runs refuses before anything else, as its run does --
-/// nobody is to be asked, so the answers would come from standard input,
-/// and that is the terminal -- and one whose act asks nothing says what it
-/// would do; neither asks anything there, and every file is as it was.
+/// Each rehearsal under `--yes` on a terminal: one whose act asks when it
+/// runs refuses before anything else, as its run does -- under `--yes` a
+/// secret comes only from the file its flag names, and none is named
+/// (REQ-VAULT-241), nor the file a new recovery key's words would go to
+/// (CLI-044) -- and one whose act asks nothing says what it would do;
+/// neither asks anything there, and every file is as it was.
 #[test]
 fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
     let registered = with_a_register();
@@ -411,13 +425,15 @@ fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
             &[("SSH_AUTH_SOCK", Some(socket.as_path()))],
         );
         let said = format!("{}{}", ran.said, ran.shown);
-        // One answer it would read is piped in as "it", several as "them".
-        let refused = ["Pipe it in", "Pipe them in"].iter().any(|ending| {
-            says_whole(
-                &said,
-                &format!("and standard input is this terminal. {ending}"),
-            )
-        });
+        // A secret nobody is there to type, or a new recovery key's words
+        // with nowhere a script's words go: each names the flag that gives
+        // it.
+        let refused = [
+            "--yes says nobody is there to type it: name its file with",
+            "name a file for them with --recovery-key-output",
+        ]
+        .iter()
+        .any(|refusal| said.contains(refusal));
         assert!(
             ran.ended && ran.ok != rehearsal.asks && refused == rehearsal.asks,
             "{arguments:?}: {said}"
@@ -535,7 +551,7 @@ fn with_a_recovery_use() -> Workspace {
             "key",
             "create",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &paper.display().to_string(),
         ],
         &[PHRASE],
