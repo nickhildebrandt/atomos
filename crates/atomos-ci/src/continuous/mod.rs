@@ -34,13 +34,12 @@
 //! - `cargo xtask __continuous record RESULTS TARGET REVISION
 //!   completed|failed` ([`atomos_task_grammar::continuous::RECORD`]) -- a
 //!   campaign that ended, recorded in the results' `fuzzing.tsv`
-//!   ([`campaigns`]): what the fuzzing job's state is read from;
-//! - `cargo xtask campaign verify --repository DIRECTORY --revision COMMIT`
-//!   ([`VERIFY`]) -- each of the router's jobs' last good run said with its
-//!   age from the table at a commit, and a job without one in the last 24
-//!   hours warned of by name ([`watch`], rule C-CONTINUOUS-1); 0 none
-//!   warned of, 4 one or more, 1 what it reads could not be read, 3 a usage
-//!   error.
+//!   ([`campaigns`]): what the fuzzing job's state is read from.
+//!
+//! Whether each job runs and ends well is not the import's: the upstream
+//! watch judges every scheduled job's liveness where it runs, by each
+//! machine's reading of its jobs ([`crate::liveness`], rule
+//! C-CONTINUOUS-1).
 //!
 //! The import reads the results and writes only into the checkout; where
 //! they come from -- a copy of the router VM's, read over SSH -- is the
@@ -57,7 +56,6 @@ pub mod results;
 pub mod runs;
 pub mod sanitizer_record;
 pub mod tables;
-pub mod watch;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -66,19 +64,16 @@ use std::time::Duration;
 
 use atomos_arguments::Invocation;
 use atomos_output::Output;
-use atomos_task_grammar::continuous::{
-    IMPORT, MUTATION_RUN, MUTATION_YIELD, PRUNE, REVISION, Share, VERIFY,
-};
+use atomos_task_grammar::continuous::{IMPORT, MUTATION_RUN, MUTATION_YIELD, PRUNE, Share};
 use jiff::Timestamp;
 
 use self::campaigns::{Campaign, Ended};
-use self::import::{Judge, Landed, Repository};
+use self::import::{Judge, Repository};
 use self::programs::Programs;
 use self::tables::Second;
 use crate::model::Stage;
 use crate::process::Program;
-use crate::task::grammar;
-use crate::task::{Misread, operand, operands, path_of, required};
+use crate::task::{Misread, operand, operands, path_of};
 use crate::tools;
 
 // How a campaign ended, named on the command line by the tree's words, the
@@ -163,8 +158,6 @@ pub enum Asked {
         /// How it ended.
         ended: Ended,
     },
-    /// The router's long-running jobs watched at a commit.
-    Watch(watch::Asked),
 }
 
 /// A command line of `__continuous record` its tree takes and the record
@@ -188,13 +181,6 @@ pub enum Misused {
 /// tree cannot say; [`Misread`], a fault of the tree.
 pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread> {
     let command = invocation.command();
-    if std::ptr::eq(command, &raw const VERIFY) {
-        // A commit Git takes by any name.
-        return Ok(Ok(Asked::Watch(watch::Asked {
-            repository: required(invocation, &grammar::REPOSITORY)?,
-            revision: required(invocation, &REVISION)?,
-        })));
-    }
     if std::ptr::eq(command, &raw const IMPORT) {
         return Ok(Ok(Asked::Import(operand(invocation, 0)?)));
     }
@@ -247,17 +233,12 @@ pub enum Failure {
         /// What it lacks, said as every run of the CI says it.
         said: String,
     },
-    /// Git could not be asked for the revision and the line.
-    #[error("git could not be asked for the revision of HEAD and the line of develop")]
+    /// Git could not be asked for the revision.
+    #[error("git could not be asked for the revision of HEAD")]
     Git(#[source] crate::process::Error),
     /// Git named no revision.
     #[error("git names no revision of HEAD")]
     NoRevision,
-    /// The checkout has no `develop`, whose line a campaign is judged by.
-    #[error(
-        "the checkout has no branch develop, whose first-parent line tells a campaign of the newest programs from one of old ones: the import judges by the branch develop of the checkout it runs in"
-    )]
-    NoDevelop,
     /// The campaigns' record could not be written.
     #[error("{} could not be written", path.display())]
     Record {
@@ -273,9 +254,6 @@ pub enum Failure {
     /// The import could not be made.
     #[error("the import could not be made")]
     Import(#[from] import::Error),
-    /// Git said the line of `develop` out of its form.
-    #[error("git said the line of develop out of its form")]
-    LineRead(#[source] import::Unlined),
     /// The mutation job's step could not be made.
     #[error("the mutation job's step could not be made")]
     Mutate(#[from] mutate::Failure),
@@ -356,7 +334,6 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
             },
         )
         .map(|()| ExitCode::SUCCESS),
-        Asked::Watch(asked) => return Ok(watch::answered(&asked, output)),
     };
     Ok(ran.unwrap_or_else(|failure| {
         output.error(&atomos_error::said(&failure));
@@ -372,7 +349,7 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
 /// The campaign is no line of the record ([`Campaign::line`]), or what the
 /// file system answered.
 pub fn recorded(results: &Path, campaign: &Campaign) -> Result<(), Failure> {
-    let path = results.join("fuzzing.tsv");
+    let path = results.join(campaigns::RECORD);
     let line = campaign.line().map_err(Failure::Unrecorded)?;
     appended(&path, &line).map_err(|source| Failure::Record { path, source })
 }
@@ -393,50 +370,23 @@ pub fn appended(path: &Path, line: &str) -> Result<(), std::io::Error> {
 }
 
 /// The revision `HEAD` of the checkout at `root` names, abbreviated to
-/// eight digits, and the line of its branch `develop` as
-/// `git log --first-parent` says it, newest first, which a campaign's
-/// programs are judged against: the line programs land on, whatever the
-/// checkout has checked out.
+/// eight digits.
 ///
 /// # Errors
 ///
-/// Git could not be asked, names no revision, the checkout has no
-/// `develop`, or Git said its line out of its form.
-fn checked_out(root: &Path) -> Result<(String, Vec<Landed>), Failure> {
-    let git = |arguments: &[&str]| {
-        Program::new("git")
-            .args(arguments)
-            .current_dir(root)
-            .output(Duration::from_secs(60))
-            .map_err(Failure::Git)
-    };
-    let head = git(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?;
-    let head = String::from_utf8_lossy(&head.output)
+/// Git could not be asked, or names no revision.
+fn checked_out(root: &Path) -> Result<String, Failure> {
+    let head = Program::new("git")
+        .args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+        .current_dir(root)
+        .output(Duration::from_secs(60))
+        .map_err(Failure::Git)?;
+    String::from_utf8_lossy(&head.output)
         .trim()
         .get(..8)
         .filter(|named| head.exit.success() && is_revision(named))
         .map(str::to_owned)
-        .ok_or(Failure::NoRevision)?;
-    if !git(&[
-        "rev-parse",
-        "--verify",
-        "--quiet",
-        "refs/heads/develop^{commit}",
-    ])?
-    .exit
-    .success()
-    {
-        return Err(Failure::NoDevelop);
-    }
-    let said = git(&[
-        "log",
-        "--first-parent",
-        "--format=%H %ct",
-        "refs/heads/develop",
-        "--",
-    ])?;
-    let line = import::line(&String::from_utf8_lossy(&said.output)).map_err(Failure::LineRead)?;
-    Ok((head, line))
+        .ok_or(Failure::NoRevision)
 }
 
 /// The survivors' table of the checkout at `root` with its rows of code
@@ -481,21 +431,20 @@ pub fn imported(
             said: tools::said_missing(&missing),
         });
     }
-    let (revision, line) = checked_out(root)?;
+    let revision = checked_out(root)?;
     let mut programs = Programs::built(root, cargo, BUILD)?;
     run_import(
         root,
         results,
-        (revision, line),
+        revision,
         &mut programs,
         Timestamp::now(),
         output,
     )
 }
 
-/// The import of `results` into the checkout at `root`, at `revision` of
-/// its `line` (`git log --first-parent`, newest first), judged by
-/// `judge`, `now`: its plan made and applied, and said.
+/// The import of `results` into the checkout at `root`, at `revision`,
+/// judged by `judge`, `now`: its plan made and applied, and said.
 ///
 /// # Errors
 ///
@@ -503,14 +452,13 @@ pub fn imported(
 pub fn run_import(
     root: &Path,
     results: &Path,
-    (revision, line): (String, Vec<Landed>),
+    revision: String,
     judge: &mut dyn Judge,
     now: Timestamp,
     output: &Output,
 ) -> Result<ExitCode, Failure> {
     let snapshot = results::read(results).map_err(import::Error::from)?;
-    let mut repository = Repository::read(root, revision, &import::named(&snapshot))?;
-    repository.line = line;
+    let repository = Repository::read(root, revision, &import::named(&snapshot))?;
     let plan = import::plan(&snapshot, &repository, judge, import::day_of(now))?;
     import::apply(root, &plan)?;
     for line in &plan.said {
@@ -704,7 +652,7 @@ esac
     /// word -- and over the record's target and revision, each a name and
     /// none. Oracle: specification -- the grammar of `docs/cli/standard.md`
     /// (decision 0285) as the statics declare it, the former `continuous
-    /// watch` and `continuous strike` refused, and a refusal at the usage
+    /// watch`, `campaign verify` and `continuous strike` refused, and a refusal at the usage
     /// status, 3; a target is a file's name and a revision seven to forty
     /// hexadecimal digits.
     #[test]
@@ -738,17 +686,6 @@ esac
             asked("__continuous record /r read_tar HEAD failed"),
             Err(Misused::Revision("HEAD".to_owned()))
         );
-        let watched = Ok(Asked::Watch(super::watch::Asked {
-            repository: PathBuf::from("/r"),
-            revision: "develop".to_owned(),
-        }));
-        for line in [
-            "campaign verify --repository /r --revision develop",
-            "campaign verify --revision=develop --repository=/r",
-            "campaign verify --repo /r --rev develop",
-        ] {
-            assert_eq!(asked(line), watched, "{line}");
-        }
         assert!(matches!(
             refused("__continuous record /r read_tar 73472ece stopped"),
             Refusal::InvalidArgument { of, why: Why::Choices { .. }, .. } if of == "OUTCOME"
@@ -761,40 +698,22 @@ esac
             refused("__continuous record /r read_tar 73472ece"),
             Refusal::MissingOperand("OUTCOME")
         );
-        assert_eq!(
-            refused("campaign verify --revision develop"),
-            Refusal::Missing(vec!["--repository".to_owned()])
-        );
-        assert_eq!(
-            refused("campaign verify --repository /r"),
-            Refusal::Missing(vec!["--revision".to_owned()])
-        );
-        // Its inputs are named, never in their places (CLI-020).
-        assert_eq!(
-            refused("campaign verify --repository /r --revision develop x"),
-            Refusal::ExtraOperand("x".into())
-        );
-        assert_eq!(
-            refused("campaign verify --repository /r develop"),
-            Refusal::ExtraOperand("develop".into())
-        );
-        assert!(matches!(
-            refused("campaign verify --repository /r --all --revision develop"),
-            Refusal::Scan(_)
-        ));
-        assert!(matches!(
-            refused("campaign verify --re /r --revision develop"),
-            Refusal::Scan(_)
-        ));
         assert_eq!(refused("campaign"), Refusal::MissingCommand);
         assert!(matches!(
             refused("continuous watch /r develop"),
             Refusal::UnknownCommand { word, .. } if word == "continuous"
         ));
-        assert!(matches!(
-            refused("campaign watch --repository /r --revision develop"),
-            Refusal::UnknownCommand { word, .. } if word == "watch"
-        ));
+        // The jobs' liveness is the upstream watch's: no campaign verifies
+        // a job's age.
+        for gone in [
+            "campaign watch --repository /r --revision develop",
+            "campaign verify --repository /r --revision develop",
+        ] {
+            assert!(
+                matches!(refused(gone), Refusal::UnknownCommand { .. }),
+                "{gone}"
+            );
+        }
         // The strike reads the checkout it runs in, and nothing named.
         assert_eq!(asked("campaign prune"), Ok(Asked::Strike));
         assert_eq!(
@@ -900,19 +819,20 @@ esac
         assert_eq!(again, text);
     }
 
-    /// Verifies: REQ-CI-6119. Technique: equivalence partitioning -- a
-    /// directory of no checkout, a checkout whose `HEAD` is a commit
-    /// `develop` has not, a checkout without `develop`. Oracle:
-    /// specification -- the revision is `HEAD`'s as Git abbreviates it, the
-    /// line is `develop`'s, and a checkout without `develop` is refused,
-    /// said.
+    /// Partition of checkouts: a directory of no checkout, a checkout
+    /// whose `HEAD` is a commit of no branch. Oracle: the import's
+    /// definition -- the revision is `HEAD`'s as Git abbreviates it,
+    /// whatever branch holds it.
     #[test]
-    fn the_revision_is_head_s_and_the_line_develop_s() {
+    fn the_revision_is_head_s() {
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();
         assert!(matches!(checked_out(root), Err(Failure::NoRevision)));
+        assert_eq!(
+            said(&checked_out(root).expect_err("no checkout")),
+            "git names no revision of HEAD"
+        );
         committed(root);
-        let develop = git(root, &["rev-parse", "refs/heads/develop"]);
         git(root, &["checkout", "-q", "--detach"]);
         git(
             root,
@@ -925,27 +845,12 @@ esac
                 "-q",
                 "--allow-empty",
                 "-m",
-                "a commit develop has not",
+                "a commit of no branch",
             ],
         );
-        let (named, line) = checked_out(root).expect("a revision");
+        let named = checked_out(root).expect("a revision");
         assert!(is_revision(&named), "{named}");
         assert_eq!(named, git(root, &["rev-parse", "--short=8", "HEAD"]));
-        assert!(!develop.starts_with(&named));
-        assert_eq!(
-            line.iter()
-                .map(|landed| landed.commit.as_str())
-                .collect::<Vec<_>>(),
-            [develop.as_str()]
-        );
-        git(root, &["update-ref", "-d", "refs/heads/develop"]);
-        let refused = checked_out(root).expect_err("no develop");
-        assert!(matches!(refused, Failure::NoDevelop));
-        assert!(
-            said(&refused).starts_with("the checkout has no branch develop, "),
-            "{}",
-            said(&refused)
-        );
     }
 
     /// The import as the CI runs it, step by step: a tool the fuzz stage

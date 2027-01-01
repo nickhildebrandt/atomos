@@ -21,6 +21,7 @@ fn main() -> ExitCode {
     atomos_watch::main(
         &arguments,
         Path::new("."),
+        &atomos_ci::liveness::reading::Systemd::this(),
         jiff::Timestamp::now(),
         &Output::new(false),
     )

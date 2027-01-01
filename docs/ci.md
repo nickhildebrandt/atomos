@@ -3102,12 +3102,13 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Mutation | `cargo xtask __mutation run <results>`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build machines' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
 | After-landing tier | `cargo xtask __after-landing run --repository <clone> --develop <record> --spool <spool> --into <target> --attention <file>`: the `after-landing` tier on the newest `develop`, in a fresh tree of it, the crates fetched once and every stage offline: the docs whole, every corpus replayed, the tests and the flakes' rounds of the crates the landed range changed -- where it puts every crate in scope, the tests judged once, by coverage's instrumented run -- the whole tree's coverage, its gaps lowered from its measure into the run's directory, a loss failed with its file named and given its owner and a day (decision 0358 point 2), within 90 minutes, a run past them `cut`, said, and never the start of the next range; develop's record kept of every test's and job's outcome, signature, time and level, each level that moved an event; each red new since the run before -- a test, a build that broke, the docs, a corpus's replay -- queued for the bisect's unit, three a run, or said for the duty with its log; a move no judging run started after within three hours said (`cargo xtask __after-landing overdue --develop <record> --spool <spool>`) | on each move of `develop`: the landing writes the move into the spool, whose `DirectoryNotEmpty=` path unit starts the run, one at a time, again after a run while a move waits; and every hour by a timer of its own, so that an unjudged run is run again | `cargo-llvm-cov`; a clone of the repository whose `develop` the landing moves, a spool directory the landing writes each move into (its top, and each block's lane and commits), develop's record, a target directory of the runner's own -- each the coordinator's to install, with the unit's `Nice=19` and `CPUWeight=1`, the lowest weight a unit takes, so that the queue's runs go first | a VM of the landing pool, at the lowest priority (the queue's runs first) |
 | After-landing bisect | `cargo xtask __after-landing bisect --repository <clone> --develop <record> --spool <spool> --into <target> --attention <file>`: each red the `after-landing` tier queued in develop's record, one at a time, the oldest first, by the one bisect engine over the landed batches -- a test's culprit proven by five runs red with it and five green without, a build's, the docs' or a replay's by one each way -- each bisect within four hours; the culprit's revert prepared as a commit under `refs/after-landing/reverts/`, written into the record's reverts for the queue's head (four a day) or proposed to the duty, and said; no branch moved, QA lands it; while a move waits in the spool, nothing is bisected and it exits 75, so that the move is judged first | by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time | the clone, the spool, the record and a target directory of the bisect's own -- each the coordinator's to install, with the unit's `Nice=19`, `CPUWeight=idle` and `IOSchedulingClass=idle`: below the judging run, which keeps a weight | a VM of the landing pool, at the lowest priority (the queue's runs first) |
-| Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
+| Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `~/continuous/results` | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
 | Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read; a budget the run's own tree did not list yet waits for its first run, said with its due time, a day after the commit that added it, and is red after it | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Steps compared | `cargo xtask schedule run steps-compared`: the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask validate schedule steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656) | daily at 23:30, and at once after a start that missed one (`OnCalendar=*-*-* 23:30:00`, cron `30 23 * * *`) | a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install | QA's guard VM, `atomos-build22` |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
-| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule; each dated fact of the checkout -- a row of the register of technology choices looked at more than 60 days ago, a module's page cut to atomos checked more than half a year ago -- an item opened at its lead, 14 days before it lapses; each part's lag, and an upstream quiet for a year with an open advisory an item; each said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask component confirm --directory <directory> --upstream <name> --release <version>` marking it read), falls overdue, closes or is withdrawn (its units written by `cargo xtask build units --into <directory> upstream-watch`, its state in `~/.local/state/atomos-watch`), the open items, the lag per part and per kind published beside it in `published/`, stamped with when they go stale, two periods later; a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run | the router's VM |
+| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule; each dated fact of the checkout -- a row of the register of technology choices looked at more than 60 days ago, a module's page cut to atomos checked more than half a year ago -- an item opened at its lead, 14 days before it lapses; each part's lag, and an upstream quiet for a year with an open advisory an item; each said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask component confirm --directory <directory> --upstream <name> --release <version>` marking it read), falls overdue, closes or is withdrawn (its units written by `cargo xtask build units --into <directory> upstream-watch`, its state in `~/.local/state/atomos-watch`), the open items, the lag per part and per kind published beside it in `published/`, stamped with when they go stale, two periods later; every scheduled job's liveness judged on the machine its place names, by its own machine's reading and every other's pulled to `readings/<machine>.tsv` there -- a job not installed there, run where its place is not, whose timer is not enabled, whose service failed or restarts, whose last run did not end well, or whose last good run is older than twice its period, and a machine whose program is built from other schedule code than the checkout's, each a liveness item said as every item is (decisions 0147 and 0412 point 3); a source or a machine's reading it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run; every other machine's reading of its jobs pulled beside its state -- the coordinator's to install, for the watch's machine holds no credential of another (decision 0412 point 3) | the router's VM |
+| Jobs read | `cargo xtask schedule run jobs-read`: reads every scheduled job's service and timer on the machine as systemd's user manager keeps them -- installed, enabled, active, its last result and how often it restarted it --, the end each job's last run and its last good run recorded (`cargo xtask __schedule ended <job>`, each job's `ExecStopPost=`, `~/.local/state/atomos-jobs/ended/<job>.tsv`) and the schedule's code the program the timers run was built from, and keeps them as the machine's reading, `~/.local/state/atomos-jobs/reading.tsv`, which the upstream watch judges; fails where systemd or a record cannot be read | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the person's systemd user manager and journal; the reading pulled to the watch's machine, `~/.local/state/atomos-watch/readings/<machine>.tsv`, the coordinator's to install | every machine that runs stages 1 and 2 |
 | Release build | `cargo xtask build release --environment reference --tested-by <run> --into ~/.local/state/atomos-release/builds <commit>`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask __release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask __release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
@@ -3436,6 +3437,121 @@ it digests in its own process, by `atomos-cryptography`'s SHA-256
 (decision 0200's amendment of 2026-12-29), nothing of an archive written
 to disk.
 
+**Every job read where it runs: its liveness** (decision 0147 as decision
+0412 point 3 amends it; roadmap M0.762). A job that stopped is a dated
+item of the one watch, never a thing a person finds: the same watch, its
+items in the same file, each opened, said once in the journal and closed
+when the job is good again (`crates/atomos-watch/src/liveness/`, on the
+records and readings of `crates/atomos-ci/src/liveness/`):
+
+- *Each run's end, recorded where it ends.* `cargo xtask schedule install`
+  lays beside the service of every job whose liveness is judged -- a job
+  of a period, of any place but the test laptop, whoever wrote its
+  service: the install or the coordinator -- the drop-in
+  `atomos-<job>.service.d/ended.conf` (`crates/atomos-ci/src/job_units.rs`),
+  whose `ExecCondition=` runs `cargo xtask __schedule began <job>` and whose
+  `ExecStopPost=` runs `cargo xtask __schedule ended <job>` with the
+  installed program, each `-`: a failure of either is said in the journal
+  and never the run's own result. The start, run before anything of the
+  run, the unit's own `ExecStartPre=` lines too, keeps the run's
+  invocation and the journal's cursor then, in
+  `~/.local/state/atomos-jobs/began/<job>.tsv`. systemd runs the end
+  inside the service's own stop, after
+  a clean end, a failure, and a stop at the machine's shutdown alike --
+  where it starts no other unit, an `OnFailure=` one among them -- and it
+  keeps the run's end, read from `$SERVICE_RESULT`, `$EXIT_CODE`,
+  `$EXIT_STATUS` and `$INVOCATION_ID`, as the job's newest end and, where
+  it ended well -- systemd's result `success`, its main process ended by
+  no signal, as a service not of `Type=oneshot` a stop ends by `TERM` is
+  a success to systemd --, its newest good one, in
+  `~/.local/state/atomos-jobs/ended/<job>.tsv`. Where it did not end well,
+  the line said with it is the run's own -- its last `error:` line, else
+  its last -- read by its service after the cursor its start kept
+  (`journalctl --user --after-cursor=<cursor>
+  _SYSTEMD_USER_UNIT=atomos-<job>.service`, every line after it), and
+  only where that start is the same invocation's: a run whose lines were
+  read and held none "ended with status 128 and said nothing"; one whose
+  start was not its own, or whose journal did not answer, "ended with
+  status 128, its lines not read" -- never another run's line. A run is
+  never read by its invocation, which a line journald takes up only once
+  the run has ended lacks (decision 0256 §1, measurement 0523); a last
+  line journald takes up only after the stop has read is not in the
+  record, which then says an earlier line of the run's own. The start
+  says nothing of its own, so that no line of the program's stands among
+  the run's. A run whose command before
+  its program failed has no status of systemd's: "failed in a command
+  before its program", its line its own. A hard power-off runs nothing; the
+  age rule below says that one. Where a red is said to people is the
+  installation's. On the router's VM, which holds no gate machine's job,
+  `cargo xtask schedule install --drop-ins` writes these drop-ins alone,
+  with the program they run, and starts no timer.
+- *No silent loop.* Every service the install writes carries
+  `StartLimitIntervalSec=1h` and `StartLimitBurst=3`: a loop of starts
+  ends, the service failed with `start-limit-hit`, which the reading reads.
+- *Each machine's reading.* The job `jobs-read`, installed on every
+  machine that runs stages 1 and 2, reads every job's service and timer
+  there as systemd keeps them (`systemctl --user show`: installed,
+  enabled, active, its result, its restarts), each job's ends, and the
+  SHA-256 of the schedule's code the installed program was built from
+  (the files of `cargo xtask schedule show`, each by its path), and, of a
+  job that keeps a record of its own results in the continuous jobs'
+  results directory, `~/continuous/results`, its newest result and its
+  last good one by that record: a fuzzing campaign that ran its time
+  (`fuzzing.tsv`), a part of a crate's mutants that tested a mutant
+  (`mutation.tsv`), both sanitizers' newest runs that ran every unit and
+  judged their reports (`sanitizers.tsv`). It keeps them as the machine's
+  reading, `~/.local/state/atomos-jobs/reading.tsv`, a row a job, every
+  row naming the machine, the moment and the code. The watch takes its
+  own machine's as it runs -- the router's VM is no gate machine and runs
+  no `jobs-read` --; every other machine's is pulled by
+  the installation to `~/.local/state/atomos-watch/readings/<machine>.tsv`
+  on the watch's machine, which holds no credential of another (decision
+  0412 point 3). A reading that cannot be read is said as a source not
+  read is, with the day it was last read, and fails the watch's run.
+- *The judging*, a pure function of the readings, the readings judged
+  before (`judged/` in the watch's state), the checkout's schedule code
+  and the moment. A job is an item -- keyed by the machine, the job and
+  `liveness`, everything it lacks said in one line -- where it is not
+  installed on the machine its place names (every machine read but the
+  watch's own, for a job of every gate machine; at least one of them, for
+  the idle class; the watch's own, for the router's VM, which holds the
+  router's jobs alone; the release VM and the guard's by name), where it
+  runs on a machine its place does not name -- a gate machine's job the
+  router's VM still runs among them -- and, while no gate machine's
+  reading is pulled and none kept, every job of the gate machines and of
+  the idle class (whether it runs there is not known, said, never taken
+  for done), where its timer is
+  not installed, not enabled or not active, its service failed, systemd
+  restarted it more often than when the watch read it before after a run
+  that did not end well (a service its `Restart=` starts again after good
+  runs, as mutation's, is none), its last
+  run did not end well while nothing runs it again -- a run its machine's
+  shutdown ended among the ways, an item at once --, or its last good run
+  ended more than twice its period ago, or never (a continuous job's
+  period is half a day: a day without a good run). A run systemd saw end
+  well is no good run without its job's own result: a job that keeps a
+  record of its results is an item where its last good result by that
+  record ended more than twice its period ago, or never, said with its
+  newest -- a loop that stopped building fuzzes days-old programs and
+  ends well every round (2026-12-23 to 2026-12-28), so that a campaign
+  over a revision that is no commit of the watch's checkout's
+  first-parent line, or whose next commit there was committed more than a
+  day before the campaign ended, is none. A machine is an item
+  where its installed program is built from other schedule code than the
+  watch's checkout holds, and where its reading is older than twice the
+  reading job's period: its jobs are then not judged, their items kept as
+  they were. A job of an event's time (`release-build`) has no period and
+  is judged by its event's run; the test laptop holds no job. An item
+  says how a run ended, never the line it said: the watch publishes its
+  items for anyone to read, and a job's last line can hold what only its
+  machine keeps -- a crash's place not yet mended, an address, an
+  advisory still embargoed --, so the line stays in the job's record of
+  runs, the account's alone, and in its journal.
+
+The watch's own staleness is the release gate's rule on its item table's
+age (decision 0412 point 3) and the dashboard's alarm, not an item of its
+own.
+
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.
 
@@ -3698,7 +3814,8 @@ and recorded.
   the driver; the copies are bounded by their scopes.
 - *Its unit.* A step that finds every crate done at its key exits 5, and
   its unit does not start again until what it follows moves: no step asks
-  in vain. A machine's unit follows `develop` by the bundle the
+  in vain. That end is a good run (`SuccessExitStatus=5`), so that the
+  watch's liveness reads the job done, not failed. A machine's unit follows `develop` by the bundle the
   coordinator keeps there, and a path unit starts it when the bundle is
   written:
 
@@ -3708,11 +3825,12 @@ and recorded.
   WorkingDirectory=%h/atomos
   ExecStartPre=/usr/bin/git fetch --quiet %h/atomos.bundle develop
   ExecStartPre=/usr/bin/git reset --quiet --hard FETCH_HEAD
-  ExecStart=%h/.cargo/bin/cargo xtask __mutation run %h/results 0/1
+  ExecStart=%h/.cargo/bin/cargo xtask __mutation run %h/continuous/results 0/1
   Slice=atomos-mutation.slice
   Restart=always
   RestartSec=60
   RestartPreventExitStatus=5
+  SuccessExitStatus=5
   CPUWeight=idle
   Nice=19
   IOSchedulingClass=idle
@@ -3795,7 +3913,16 @@ by this task in the commit that removes the code, never by hand. It exits
 read or written, and 3 on a usage error.
 
 **The results directory.** What the jobs keep, and the one place its
-layout is defined (`crates/atomos-ci/src/continuous/results.rs`):
+layout is defined (`crates/atomos-ci/src/continuous/results.rs`). On the
+machine that runs them it is `~/continuous/results`, beneath the home of
+the person they run as, never beneath a work tree, which its unit may
+make again: the sanitizers' job keeps its reports, its record's line and
+each run's `verdict.txt` -- its verdict's line and its counts, a red
+run's too -- there, the one place: no variable names another, as a job
+of the driver's own is handed none of the caller's variables of the
+project's own; it fails before it runs a unit where `HOME` names no
+absolute path. The
+upstream watch's liveness reads each job's newest result from it:
 
 | Path | What |
 | --- | --- |
@@ -3806,7 +3933,7 @@ layout is defined (`crates/atomos-ci/src/continuous/results.rs`):
 | `mutants/<shard>-<revision>-<YYYYMMDDTHHMM>/` | a part of every mutant, two digits: cargo-mutants' `outcomes.json` and its `caught.txt`, `missed.txt`, `timeout.txt`, `unviable.txt` |
 | `mutants/diff-<from>-<to>-<YYYYMMDDTHHMM>/` | the mutants of the code a move of `develop` changed, the same files |
 | `sanitizers.tsv` | a line a sanitizer's run that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the revision, `address` or `thread`, the run's directory, `completed` (every unit run and its finds written) or `failed`, a tab between -- written by the job (`crates/atomos-ci/src/continuous/sanitizer_record.rs`) |
-| `sanitizers/<address\|thread>-<revision>-<YYYYMMDDTHHMM>/` | a sanitizer's run: a directory a unit -- a crate, `fuzz/<target>`, `planted` -- holding the runtime's reports, and `finds.tsv`, its judged reports in the form of `ci/sanitizer-finds.tsv`, the one file of the run the import reads |
+| `sanitizers/<address\|thread>-<revision>-<YYYYMMDDTHHMM>/` | a sanitizer's run: a directory a unit -- a crate, `fuzz/<target>`, `planted` -- holding the runtime's reports, and `finds.tsv`, its judged reports in the form of `ci/sanitizer-finds.tsv`, the one file of the run the import reads; and `verdict.txt`, its verdict's line and, where its units all ran, its counts, red or not |
 | `mutants/<crate>.<part>of<parts>-<revision>-<YYYYMMDDTHHMM>/` | a part of one crate's mutants, the continuous job's, the same files and its `run.log` |
 
 What is not of this layout is passed over and said. No file of the results
@@ -3940,56 +4067,24 @@ another matter, as the directory is the import's own.
   on every machine -- from the checkout's root, the registry's crate, the
   standard library, a home directory's owner left out -- as the table is
   published with the repository.
-- *The jobs.* Each job's last good run -- a campaign that ran its time, a
-  mutation run whose baseline passed and that tested a mutant, a
-  sanitizer's run that ran every unit and judged its reports -- and its
-  newest run, with why: a job whose runs test nothing reads as stopped. A
-  campaign is no good run where its programs were old: where the revision
-  it fuzzed is no commit of the first-parent line of `develop`, the
-  branch programs land on, or where the next commit of that line came
-  more than a day before the campaign ended. The line is the checkout's
-  branch `develop`, whatever the checkout has checked out, and a checkout
-  without one is refused, said; the time is the commit's committer time,
-  which the fold sets as it puts the commit onto `develop`: `develop`
-  moves a gate's time after it at most, so a campaign is judged old that
-  much early at most, never late. Such a campaign is said, its target
-  named, and counts toward no good run.
 - *The scores.* Each crate's score from its newest complete pass in
   `mutation.tsv`: new, or as high or higher, its row written; lower, its
   row kept and the fall a find.
 
-**The watch.** A job whose last good run is old has stopped working,
-whatever it found, and is said so within a day (C-CONTINUOUS-1):
-
-```sh
-cargo xtask campaign verify --repository DIRECTORY --revision COMMIT
-```
-
-says a line a job: its last good run, when it ended and how long ago, the
-revision it tested and what it did, and the job's newest run with why; a
-job whose last good run ended more than 24 hours ago, or that has none, or
-no row, or one said to end more than an hour ahead of the clock -- a wrong
-clock, its age saying nothing -- as a warning,
-`warning: <job>: ... (C-CONTINUOUS-1)`. It reads the table at the commit
-`REVISION` names -- any name Git takes, `develop` -- by the table's one
-reader, and the table's form is its own guard: a header that is not the
-program's is warned of, and a row out of the form the program reads -- a
-newer writer's column, or a second row of one job -- is refused, so that
-a program built before the table changed never reads it unsaid. It exits
-0 where it warned of nothing, 4 where it warned, 1 where the repository,
-the commit or the table could not be read, and 3 on a usage error. It
-fails no gate: no block's change can mend a job's age, so it runs beside
-the gates, wherever the project's state is read. The jobs of times that
-keep a snapshot are not its: `cargo xtask validate schedule`, given the job,
-judges those.
+**A job that stopped.** A job whose last good run is old has stopped
+working, whatever it found: the upstream watch says so as a liveness item
+of the job on the machine that runs it, within a day of a continuous job's
+last good run and within two periods of a job of times (C-CONTINUOUS-1;
+"Scheduled jobs", above), by the end each run records where it ends --
+the tables below record finds, never a job's state.
 
 **The tables.** Tracked in `ci/`, all but `ci/fuzz-regressions.tsv` and
 `ci/sanitizer-regressions.tsv` written by the import alone, those two by
 whoever writes a regression's unit test; each with its kind and columns in
 its header, a row a line, a tab between two columns.
-They are the interface the finds are read by. The watch reads
-`ci/continuous-jobs.tsv` (above); two readers are to come: the dashboard
-(the coordinator's `gen.py`) and a release's `outstanding` (01-cirust7).
+They are the interface the finds are read by; two readers are to come:
+the dashboard (the coordinator's `gen.py`) and a release's `outstanding`
+(01-cirust7).
 The lists' rules C-LISTS-1 and C-LISTS-2 hold those the import writes
 as the data their program wrote, and the tables' own readers refuse a row
 out of form.
@@ -4015,7 +4110,6 @@ its provenance are written as too. Read from the clock, it is
 | --- | --- |
 | `ci/mutants-survived.tsv` | `path`, `mutation` (as cargo-mutants names it), `mutants` (how many instances the parts' newest runs found surviving; no figure), `at` (each `<line>:<column>`, a space between, at `revision`), `seen` (`YYYY-MM-DD`, the first day), `revision` |
 | `ci/fuzz-crashes.tsv` | `target`, `input` (its file among the router's results, `crashes/<target>/<input>` or `corpus/<target>/<input>`), `seen` (`YYYY-MM-DD`), `revision` (where it was last tried), `says` (the panic -- its place and message -- the hang, or why the corpus cannot hold the input and which test is to hold it; at most 200 characters) |
-| `ci/continuous-jobs.tsv` | `job` (`fuzzing`, `mutation`, `sanitizers`), `good` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `revision` (or `-`), `done` (or `-`), `newest` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `why` |
 | `ci/mutation-scores.tsv` | `crate`, `score` (per cent to two places, at most `100.00`), `caught`, `missed`, `timeout`, `unviable`, `revision` (of the pass's newest part), `ended` (`YYYY-MM-DDTHH:MM:SSZ`) |
 | `ci/fuzz-regressions.tsv` | `input` (its file among the router's results, as in `ci/fuzz-crashes.tsv`), `test` (`<file>::<function>`, the file from the repository's root), `why` (what the input is) |
 

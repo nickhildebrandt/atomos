@@ -807,11 +807,6 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
                 "# kind: exceptions\n# columns:\ttarget\tinput\tseen\trevision\tsays\n\
                  read_x\tcrash-1\t2026-12-22\tabc\tit panics\n",
             ),
-            (
-                "ci/continuous-jobs.tsv",
-                "# kind: data\n# columns:\tjob\tgood\trevision\tdone\tnewest\twhy\n\
-                 fuzz\tyes\tabc\t2026-12-22\t2026-12-22\tthe router's fuzz loop\n",
-            ),
         ],
         today: TODAY,
     },

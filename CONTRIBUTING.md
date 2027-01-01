@@ -14842,19 +14842,22 @@ inputs that add coverage over the committed corpus and run within the
 seed's budget the `fuzz` stage measures, and writes the survivors
 (`ci/mutants-survived.tsv`: a mutation the table did not list is a find,
 each row a task, and no count of them a figure), each crate's mutation
-score, which only ever rises (`ci/mutation-scores.tsv`), and each job's
-last good run (`ci/continuous-jobs.tsv`). Those tables are the interface the finds
-are read by; a job whose last good run is old has stopped, whatever it
-found. **A long-running job without a good run in the last 24 hours is
-warned of by name (C-CONTINUOUS-1, a budget):** `cargo xtask campaign
-verify --repository REPOSITORY --revision REVISION` says each of the router's jobs' last good
-run and its age from the table at that commit, read by its one reader --
-whose header and rows refuse a table of another form, so that an older
-program never reads a newer table unsaid -- and ends 4 where it warned
-of any. It fails no gate, for no block's change can mend a job's age: it
-runs beside the gates, wherever the project's state is read. The jobs of
-times that keep a snapshot are judged by `cargo xtask validate schedule`,
-given the job, the one way.
+score, which only ever rises (`ci/mutation-scores.tsv`). Those tables are
+the interface the finds are read by; they record finds, never a job's
+state. **A scheduled job that stopped is a liveness item of the one watch
+(C-CONTINUOUS-1, a budget; decision 0147 as decision 0412 point 3 amends
+it):** every run records its own end where it ends -- its service's
+`ExecStopPost=`, `cargo xtask __schedule ended <job>`, which systemd runs at
+a failure and at the machine's shutdown too, its line read after the
+journal's cursor its `ExecCondition=` kept at its start --, each machine reads its jobs
+as systemd keeps them (the job `jobs-read`), and the upstream watch judges
+every machine's reading: a job not installed where its place says, run
+where it does not, failed, restarting, whose last run did not end well, or
+whose last good run is older than twice its period -- a continuous job's a
+day -- is an item, opened and said once, closed when the job is good
+again (docs/ci.md, "Scheduled jobs"). It fails no gate, for no block's
+change can mend a job's age. The jobs of times that keep a snapshot are
+judged by `cargo xtask validate schedule <job>` as well.
 
 **A continuous job says what it did not reach**, not only what it found
 (archreview-r34; the coordinator accepted it on 2026-12-23). Each round
@@ -15541,7 +15544,7 @@ grant, and no double stands in for another under a gone one's debt.
 The set only shrinks.
 
 One list is outside these rules while the owner decides it: the rows of
-`ci/coverage-gaps.tsv` (F-C3), whose figures only fall all the same. A list a program of the workspace writes -- `ci/continuous-jobs.tsv`,
+`ci/coverage-gaps.tsv` (F-C3), whose figures only fall all the same. A list a program of the workspace writes --
 `ci/fuzz-crashes.tsv` and `ci/mutants-survived.tsv`, written by `cargo xtask
 __continuous import`, and `ci/oracles-asked.tsv`, written by `cargo xtask
 build generated oracles-asked` -- is judged as the data it wrote, not as a list kept by
