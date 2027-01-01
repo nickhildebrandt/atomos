@@ -703,30 +703,41 @@ pub enum Revoking {
 impl SignatureDigest for Sha2 {}
 
 impl sealed::Sealed for Sha2 {
-    fn message_digest(self) -> MessageDigest {
-        Sha2::message_digest(self)
+    fn algorithm(self) -> sealed::Algorithm {
+        sealed::Algorithm(Sha2::message_digest(self))
     }
 }
 
 impl SignatureDigest for Revoking {}
 
 impl sealed::Sealed for Revoking {
-    fn message_digest(self) -> MessageDigest {
-        match self {
+    fn algorithm(self) -> sealed::Algorithm {
+        sealed::Algorithm(match self {
             Self::Sha1 => MessageDigest::sha1(),
             Self::Sha224 => MessageDigest::sha224(),
-        }
+        })
     }
 }
 
 mod sealed {
     use atomos_openssl::hash::MessageDigest;
 
+    /// OpenSSL's name for a digest of [`Sealed`], held in a type of this
+    /// crate's own: no dependent holds an object of the library (§4,
+    /// decision 0074), and none reads the name it wraps.
+    pub struct Algorithm(pub(super) MessageDigest);
+
+    impl core::fmt::Debug for Algorithm {
+        fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            formatter.write_str("Algorithm")
+        }
+    }
+
     /// What keeps [`super::SignatureDigest`] to the two sets of this
     /// module.
     pub trait Sealed {
         /// OpenSSL's name for it.
-        fn message_digest(self) -> MessageDigest;
+        fn algorithm(self) -> Algorithm;
     }
 }
 
@@ -764,7 +775,7 @@ impl<D: SignatureDigest> Digesting<D> {
     /// [`crate::Refused`] where OpenSSL would not set one up.
     pub fn new(algorithm: D) -> Result<Self, crate::Refused> {
         Ok(Self {
-            hasher: Hasher::new(sealed::Sealed::message_digest(algorithm))?,
+            hasher: Hasher::new(sealed::Sealed::algorithm(algorithm).0)?,
             algorithm,
         })
     }
@@ -828,7 +839,7 @@ impl<D: SignatureDigest> Digested<D> {
 
     /// OpenSSL's name for its algorithm, for a verifier.
     pub(crate) fn message_digest(&self) -> MessageDigest {
-        sealed::Sealed::message_digest(self.algorithm)
+        sealed::Sealed::algorithm(self.algorithm).0
     }
 }
 
