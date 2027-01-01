@@ -152,8 +152,6 @@ impl Refusal {
 /// A request read, its signature not yet checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unverified {
-    /// The algorithm it says it is signed with: a signature's.
-    algorithm: Algorithm,
     /// Its nonce.
     nonce: Nonce,
     /// The URL it says it is sent to.
@@ -194,19 +192,12 @@ impl Unverified {
             Nonce::read(&members.nonce.ok_or(Refusal::Missing("nonce"))?).ok_or(Refusal::Nonce)?;
         let url = Url::new(members.url.ok_or(Refusal::Missing("url"))?);
         Ok(Self {
-            algorithm: header.algorithm,
             nonce,
             url,
             signatory,
             payload,
             jws,
         })
-    }
-
-    /// The algorithm it says it is signed with.
-    #[must_use]
-    pub const fn algorithm(&self) -> Algorithm {
-        self.algorithm
     }
 
     /// Its nonce.
@@ -251,7 +242,7 @@ impl Unverified {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::base64::{decode_url, encode_url};
-    use atomos_cryptography::jose::{self, Algorithm, Jws, Signature, Signer, Unsigning, Unusable};
+    use atomos_cryptography::jose::{self, Jws, Signature, Signer, Unsigning, Unusable};
     use proptest::prelude::{any, prop, prop_assert, prop_assume, proptest};
 
     use super::{Refusal, Signatory, Unverified, sign};
@@ -298,10 +289,7 @@ mod tests {
         assert_eq!(decode_url(&jws.signature).expect("b64u").len(), 96);
         let read = Unverified::read(&crate::json::write(&jws)).expect("read");
         assert_eq!(*read.signatory(), Signatory::Key(signer.key().clone()));
-        assert_eq!(
-            (read.algorithm(), read.nonce(), read.url()),
-            (Algorithm::Es384, &nonce(), &url())
-        );
+        assert_eq!((read.nonce(), read.url()), (&nonce(), &url()));
         assert_eq!(read.payload(), b"{}");
         assert!(!read.is_fetch());
         assert!(read.verified_by(signer.key()));
@@ -352,7 +340,6 @@ mod tests {
         ));
         let read = Unverified::read(&body).expect("a request");
         assert_eq!(read.signatory(), &Signatory::Key(key));
-        assert_eq!(read.algorithm(), Algorithm::Es256);
     }
 
     /// Verifies: REQ-ACME-2. Technique: partition, decision-table. Oracle: specification.

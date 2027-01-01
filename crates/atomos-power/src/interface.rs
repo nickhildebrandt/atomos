@@ -39,9 +39,6 @@ pub const DEFINITION: Interface = Interface::new(
 /// The interface's name.
 pub const INTERFACE: &str = DEFINITION.name().word();
 
-/// Its description.
-pub const DESCRIPTION: &str = DEFINITION.description();
-
 /// The longest message the service reads, NUL not counted.
 pub const LONGEST: usize = 4096;
 

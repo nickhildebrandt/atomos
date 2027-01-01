@@ -673,7 +673,9 @@ mod tests {
             judged(&mut options, &unspecified, true),
             Verdict::Reject(unspecified.clone())
         );
-        let compression = written(ipcp::COMPRESSION, &[0x00, 0x2d, 0x0f, 0x01]);
+        // IP-Compression-Protocol (RFC 1332 section 3.2, type 2): Van
+        // Jacobson's, which neither end of atomos's speaks.
+        let compression = written(2, &[0x00, 0x2d, 0x0f, 0x01]);
         assert_eq!(
             judged(
                 &mut options,

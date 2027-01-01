@@ -22,7 +22,7 @@ use atomos_network_manager::profile::{Kind as ProfileKind, Owner, Profile, Wlan}
 use atomos_network_manager::server::{Asking, wire};
 use atomos_network_manager::supplicant::network::Passphrase;
 use atomos_network_manager::support::{
-    BOUND, Connection, Document, Form, KEY, Pseudonyms, Served, document,
+    BOUND, Connection, Document, Form, Pseudonyms, Served, document,
 };
 use atomos_network_manager::transaction::{Layers, Transactions};
 use atomos_network_manager::wifi::security::Proven;
@@ -34,7 +34,7 @@ use common::{CARDS, Fake, WALL, asked, gateway, lineage};
 /// The key of `byte`: it and the bytes after it, each its own, so that its
 /// digits are no run a document's other text holds by chance (a digest
 /// of one byte repeated is).
-fn snapshot_key(byte: u8) -> [u8; KEY] {
+fn snapshot_key(byte: u8) -> [u8; atomos_secret::KEY] {
     std::array::from_fn(|index| byte.wrapping_add(u8::try_from(index).expect("small")))
 }
 

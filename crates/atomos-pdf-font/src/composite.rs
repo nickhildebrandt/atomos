@@ -793,7 +793,7 @@ fn is_variation_selector(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use atomos_budget::{Budget, Limits};
-    use atomos_pdf_syntax::object::{Array, FromBytes};
+    use atomos_pdf_syntax::object::{self, Array, FromObject};
 
     use super::{
         CidToGidMap, Widths, collection_script, inverse_cid, is_variation_selector, lookup_unicode,
@@ -801,6 +801,13 @@ mod tests {
     };
     use crate::cmap::{BfString, CMap, CidFamily};
     use crate::substitute::Script;
+
+    /// The object `bytes` hold as a `T`, read as bytes on their own are,
+    /// by [`object::read`], and converted; none where they hold no object
+    /// or one of another kind.
+    fn detached<'a, T: FromObject<'a>>(bytes: &'a [u8]) -> Option<T> {
+        object::read(bytes).ok()?.cast()
+    }
 
     /// Verifies: REQ-PDF-35, REQ-PDF-46. Technique: partition. Oracle:
     /// specification (ISO 32000-2 Table 115: two bytes a CID, an odd last
@@ -856,7 +863,7 @@ mod tests {
     /// (ISO 32000-2 section 9.7.4.3, the two forms of `/W` and `/W2`).
     #[test]
     fn both_forms_of_w_and_w2_give_each_cid_its_width() {
-        let widths = Array::from_bytes(b"[1 [500 600] 10 12 700]")
+        let widths = detached::<Array>(b"[1 [500 600] 10 12 700]")
             .map_or_else(Widths::default, |a| read_widths(&a));
         assert_eq!(widths.get(0), None);
         assert_eq!(widths.get(1), Some(500.0));
@@ -864,7 +871,7 @@ mod tests {
         assert_eq!(widths.get(3), None);
         assert_eq!(widths.get(11), Some(700.0));
         assert_eq!(widths.get(13), None);
-        let vertical = Array::from_bytes(b"[1 [-1000 500 880] 5 6 -900 400 800]")
+        let vertical = detached::<Array>(b"[1 [-1000 500 880] 5 6 -900 400 800]")
             .map_or_else(Widths::default, |a| read_vertical_widths(&a));
         assert_eq!(vertical.get(1), Some([-1000.0, 500.0, 880.0]));
         assert_eq!(vertical.get(6), Some([-900.0, 400.0, 800.0]));
@@ -893,7 +900,7 @@ mod tests {
     /// past them).
     #[test]
     fn a_range_of_every_cid_split_by_later_entries_keeps_what_they_leave() {
-        let widths = Array::from_bytes(b"[0 4294967295 500 10 [600 700] 20 30 800 25 40 900]")
+        let widths = detached::<Array>(b"[0 4294967295 500 10 [600 700] 20 30 800 25 40 900]")
             .map_or_else(Widths::default, |a| read_widths(&a));
         let drawn = [0, 9, 10, 11, 12, 20, 24, 25, 40, 41, u32::MAX].map(|cid| widths.get(cid));
         let expected = [
@@ -930,11 +937,11 @@ mod tests {
     #[test]
     fn a_w_or_w2_cut_short_or_broken_keeps_the_entries_before_it() {
         let widths =
-            Array::from_bytes(b"[1 [500] 7]").map_or_else(Widths::default, |a| read_widths(&a));
+            detached::<Array>(b"[1 [500] 7]").map_or_else(Widths::default, |a| read_widths(&a));
         assert_eq!(widths.get(1), Some(500.0));
         assert_eq!(widths.get(7), None);
         let vertical = |text: &[u8]| {
-            Array::from_bytes(text).map_or_else(Widths::default, |a| read_vertical_widths(&a))
+            detached::<Array>(text).map_or_else(Widths::default, |a| read_vertical_widths(&a))
         };
         let last = vertical(b"[4294967295 [-900 400 800 -800 300 700]]");
         assert_eq!(last.get(u32::MAX), Some([-900.0, 400.0, 800.0]));
@@ -972,15 +979,15 @@ mod tests {
     /// (a CID never passes `u32::MAX`; a broken entry ends the reading).
     #[test]
     fn widths_at_the_last_cid_and_after_a_broken_entry_end_without_wrapping() {
-        let widths = Array::from_bytes(b"[4294967295 [1 2 3]]")
+        let widths = detached::<Array>(b"[4294967295 [1 2 3]]")
             .map_or_else(Widths::default, |a| read_widths(&a));
         assert_eq!(widths.get(u32::MAX), Some(1.0));
         assert_eq!(widths.get(0), None);
-        let broken = Array::from_bytes(b"[1 2 /Name 5 [9]]")
+        let broken = detached::<Array>(b"[1 2 /Name 5 [9]]")
             .map_or_else(Widths::default, |a| read_widths(&a));
         assert_eq!(broken.get(5), None);
         let reversed =
-            Array::from_bytes(b"[9 1 500]").map_or_else(Widths::default, |a| read_widths(&a));
+            detached::<Array>(b"[9 1 500]").map_or_else(Widths::default, |a| read_widths(&a));
         assert_eq!(reversed.get(5), None);
     }
 

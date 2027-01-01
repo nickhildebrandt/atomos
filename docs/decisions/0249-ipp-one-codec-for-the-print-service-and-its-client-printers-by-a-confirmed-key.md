@@ -268,7 +268,12 @@ HTTPS client's (`atomos-https`, Q-237), handed in as an agent.
 - `client` -- the printer asked: Get-Printer-Attributes, Validate-Job,
   Print-Job, Get-Job-Attributes and Cancel-Job. *(Amended 2026-12-30:
   Create-Job, Send-Document and Get-Jobs besides, and a request sent
-  nothing told from one whose answer was lost.)*
+  nothing told from one whose answer was lost.)* *Amended 2027-01-01*
+  (testsalonegone3; the coordinator's ruling of 2026-12-29 19:05, code
+  comes with what calls it): Validate-Job is asked by no caller and left
+  the client with its tests; the ticket is held to the description
+  before a job is sent (`Ticket::held_to`), and the printer judges a
+  Print-Job all the same. The print service still answers Validate-Job.
   - An `ipp://` URI is refused (`Error::Unencrypted`). An `ipps://` URI
     is reached over the client `atomos_https::Client::for_device` made for
     the key a person confirmed (`tls::Device`, decision 0224): TLS 1.3,

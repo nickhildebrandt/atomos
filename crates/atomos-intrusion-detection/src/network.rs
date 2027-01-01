@@ -135,12 +135,6 @@ impl Network {
         &self.policies
     }
 
-    /// Whether `address` is one of its own (`HOME_NET`).
-    #[must_use]
-    pub fn is_home(&self, address: IpAddr) -> bool {
-        self.home.iter().any(|prefix| prefix.contains(address))
-    }
-
     /// The policy the host `destination` joins overlaps by: that of the
     /// longest of its prefixes that holds it, else [`Policy::default`].
     #[must_use]
@@ -251,7 +245,7 @@ mod tests {
         );
         assert_eq!(network.home().len(), 2);
         assert_eq!((network.socket(), network.own()), ("", &[][..]));
-        let on = network.clone().on(
+        let on = network.on(
             "pci-0000:03:00.0",
             vec!["192.168.1.1".parse().expect("an address")],
         );
@@ -268,10 +262,6 @@ mod tests {
         let served = on.serving(vec![partner]);
         assert!(served.serves());
         assert_eq!(served.partners(), [partner]);
-        assert!(network.is_home(address("192.168.1.200")));
-        assert!(network.is_home(address("2001:db8:1::9")));
-        assert!(!network.is_home(address("192.168.2.1")));
-        assert!(!network.is_home(address("2001:db8:2::9")));
     }
 
     /// Verifies: REQ-IDS-17. Technique: partition. Oracle: specification.

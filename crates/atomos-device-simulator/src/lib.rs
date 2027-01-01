@@ -602,15 +602,6 @@ impl<S> DeviceServer<S> {
         self.locked().server.requests.clone()
     }
 
-    /// Every request the server refused itself so far, as HTTP has it,
-    /// before any device saw it -- one naming no host, say -- in the order
-    /// it was, each as its status and why: a test whose request never
-    /// came says so ([`Unheard`]).
-    #[must_use]
-    pub fn refused(&self) -> Vec<String> {
-        self.locked().server.refused.clone()
-    }
-
     /// The `Host` each request heard so far named, in the order of
     /// [`DeviceServer::requests`]; empty where it named none, and each
     /// joined by `, ` where it named more.
@@ -748,8 +739,8 @@ pub struct Unheard {
     /// Every request the device heard, as [`DeviceServer::requests`] says
     /// them.
     pub heard: Vec<String>,
-    /// Every request its server refused itself, as
-    /// [`DeviceServer::refused`] says them.
+    /// Every request its server refused itself before any device saw it,
+    /// each as its status and why, as the server refused them.
     pub refused: Vec<String>,
 }
 
@@ -1932,7 +1923,6 @@ mod tests {
                  server itself: {refusal}"
             )
         );
-        assert_eq!(device.refused(), std::slice::from_ref(&refusal));
         let named = sent(b"GET /named HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
         assert!(named.ends_with(b"/named"), "{named:?}");
         assert_eq!(

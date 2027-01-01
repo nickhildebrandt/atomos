@@ -65,9 +65,6 @@ pub const DEFINITION: Interface = Interface::new(
 /// The interface's name.
 pub const INTERFACE: &str = DEFINITION.name().word();
 
-/// The interface's description, as `varlinkctl introspect` shows it.
-pub const DESCRIPTION: &str = DEFINITION.description();
-
 /// The one method's name, whole.
 pub const GRANT: &str = atomos_namespace::reverse_domain!("SearchFeed", "Grant");
 

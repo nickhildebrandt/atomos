@@ -363,15 +363,6 @@ pub fn licences<'a>(graphs: impl IntoIterator<Item = &'a Metadata>) -> Licences 
         .collect()
 }
 
-/// The members of `bytes`, `cargo metadata --no-deps`'s answer.
-///
-/// # Errors
-///
-/// The bytes are not that answer's form.
-pub fn read_members(bytes: &[u8]) -> Result<Members, atomos_json::Error> {
-    atomos_json::from_slice(bytes)
-}
-
 /// The graph of the project in `directory` -- the workspace, or the fuzz
 /// targets' -- with every feature on, from its lock, offline, as `cargo`
 /// says it: of every platform, or where `platform` names a target triple,
@@ -783,7 +774,7 @@ mod tests {
             "resolve": null,
             "version": 1
         }"#;
-        let members = super::read_members(said).expect("its form");
+        let members: super::Members = atomos_json::from_slice(said).expect("its form");
         assert_eq!(members.workspace_root, "/r");
         assert_eq!(members.target_directory, "/r/target");
         let names: Vec<&str> = members
@@ -793,7 +784,7 @@ mod tests {
         assert_eq!(names, ["a", "b"]);
         let rootless = br#"{"packages": [], "workspace_members": [], "resolve": null}"#;
         assert_eq!(
-            super::read_members(rootless).map_err(|error| error.fault()),
+            atomos_json::from_slice::<super::Members>(rootless).map_err(|error| error.fault()),
             Err("a value is not what the document holds there")
         );
     }

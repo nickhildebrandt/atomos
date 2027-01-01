@@ -296,7 +296,9 @@ fn each_policy_joins_each_overlap_shape_as_its_definition_says_in_both_versions(
                 for piece in [make(16, 32, b'o'), make(first, past, b'n')] {
                     let (joined, events) = piece.lay(&mut defragmenter, policy, Moment(0));
                     assert_eq!(joined, None);
-                    said = said.union(events);
+                    for event in events.iter() {
+                        said.insert(event);
+                    }
                 }
                 assert!(said.contains(match family {
                     Family::V4 => DecodeEvent::Ipv4FragmentOverlap,

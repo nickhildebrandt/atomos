@@ -1132,9 +1132,9 @@ proptest! {
 
     /// Differential, oracle the language the grammar's derivation of the
     /// regexp means (XML Schema Part 2, appendix F), matched by the set of
-    /// places each part can end at: `is_match` says whether the whole of a
-    /// text is in it, `search` whether a part is, over texts of characters
-    /// of every kind the syntax gives a meaning to.
+    /// places each part can end at: a filter's `match` says whether the
+    /// whole of a text is in it, `search` whether a part is, over texts of
+    /// characters of every kind the syntax gives a meaning to.
     #[test]
     fn a_regexp_matches_what_its_derivation_means(
         seed in any::<u64>(),
@@ -1153,8 +1153,9 @@ proptest! {
             for indexes in texts {
                 let characters: Vec<char> = indexes.iter().map(|index| SAMPLES[*index].0).collect();
                 let subject: String = characters.iter().collect();
+                let matched = whole(&text, &subject);
                 prop_assert_eq!(
-                    regexp.is_match(&subject),
+                    matched,
                     model_matches(&model, &characters),
                     "match({:?}, {:?})", subject, text
                 );
@@ -1163,7 +1164,7 @@ proptest! {
                     model_searches(&model, &characters),
                     "search({:?}, {:?})", subject, text
                 );
-                prop_assert!(!regexp.is_match(&subject) || regexp.search(&subject));
+                prop_assert!(!matched || regexp.search(&subject));
             }
         }
     }
@@ -1176,23 +1177,30 @@ fn regexp(text: &str) -> Regexp {
     Regexp::read(text).unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
 }
 
+/// Whether the regexp `pattern` matches the whole of `text`: RFC 9535's
+/// `match`, asked by a filter of a regexp the document holds.
+fn whole(pattern: &str, text: &str) -> bool {
+    let document = json!({"regexp": pattern, "texts": [text]});
+    !common::paths("$.texts[?match(@, $.regexp)]", &document).is_empty()
+}
+
 /// Specification example, RFC 9485 section 5.1's Table 1 and section 8:
 /// the substitutes for `\S` and `\d`, and a range quantifier.
 #[test]
 fn the_rfc_9485_examples_match_as_the_rfc_says() {
-    let not_space = regexp("[^ \\t\\n\\r]");
-    assert!(not_space.is_match("x"));
-    assert!(!not_space.is_match(" "));
-    assert!(!not_space.is_match("\t"));
-    let digit = regexp("[0-9]");
-    assert!(digit.is_match("7"));
-    assert!(!digit.is_match("\u{660}"), "Arabic-Indic zero is no [0-9]");
-    let counted = regexp("a{2,4}");
-    assert!(!counted.is_match("a"));
-    assert!(counted.is_match("aa"));
-    assert!(counted.is_match("aaaa"));
-    assert!(!counted.is_match("aaaaa"));
-    assert!(regexp("(a{2,4}){2,4}").is_match("aaaaa"));
+    let not_space = "[^ \\t\\n\\r]";
+    assert!(whole(not_space, "x"));
+    assert!(!whole(not_space, " "));
+    assert!(!whole(not_space, "\t"));
+    let digit = "[0-9]";
+    assert!(whole(digit, "7"));
+    assert!(!whole(digit, "\u{660}"), "Arabic-Indic zero is no [0-9]");
+    let counted = "a{2,4}";
+    assert!(!whole(counted, "a"));
+    assert!(whole(counted, "aa"));
+    assert!(whole(counted, "aaaa"));
+    assert!(!whole(counted, "aaaaa"));
+    assert!(whole("(a{2,4}){2,4}", "aaaaa"));
 }
 
 /// Specification example, RFC 9535 sections 2.4.6 and 2.4.7: `match` on a
@@ -1220,23 +1228,22 @@ fn the_rfc_9535_function_examples_select_as_the_rfc_says() {
 /// `\P` name a category or a major class.
 #[test]
 fn the_dot_and_the_escapes_hold_what_xml_schema_says() {
-    let dot = regexp(".");
-    assert!(dot.is_match("\u{2028}"));
-    assert!(dot.is_match("\u{1F600}"));
-    assert!(!dot.is_match("\n"));
-    assert!(!dot.is_match("\r"));
-    assert!(regexp("^a$").is_match("^a$"));
-    assert!(!regexp("^a$").is_match("a"));
-    assert!(regexp("\\p{Lu}").is_match("B"));
-    assert!(!regexp("\\p{Lu}").is_match("b"));
-    assert!(regexp("\\P{L}").is_match("1"));
-    assert!(regexp("[\\p{Nd}a-c]+").is_match("1b\u{660}"));
-    assert!(regexp("[^\\P{Ll}]").is_match("q"));
-    assert!(regexp("\\p{Cn}").is_match("\u{378}"));
-    assert!(regexp("\\n\\r\\t\\.").is_match("\n\r\t."));
-    assert!(regexp("()").is_match(""));
-    assert!(regexp("a|").is_match(""));
-    assert!(regexp("a{0}").is_match(""));
+    assert!(whole(".", "\u{2028}"));
+    assert!(whole(".", "\u{1F600}"));
+    assert!(!whole(".", "\n"));
+    assert!(!whole(".", "\r"));
+    assert!(whole("^a$", "^a$"));
+    assert!(!whole("^a$", "a"));
+    assert!(whole("\\p{Lu}", "B"));
+    assert!(!whole("\\p{Lu}", "b"));
+    assert!(whole("\\P{L}", "1"));
+    assert!(whole("[\\p{Nd}a-c]+", "1b\u{660}"));
+    assert!(whole("[^\\P{Ll}]", "q"));
+    assert!(whole("\\p{Cn}", "\u{378}"));
+    assert!(whole("\\n\\r\\t\\.", "\n\r\t."));
+    assert!(whole("()", ""));
+    assert!(whole("a|", ""));
+    assert!(whole("a{0}", ""));
     assert!(regexp("(ab)+").search("xabababx"));
 }
 
@@ -1408,7 +1415,7 @@ fn a_program_of_the_largest_size_is_read_and_one_larger_refused() {
 #[test]
 fn groups_nested_to_the_most_depth_are_read_and_one_deeper_refused() {
     let nested = |depth: usize| format!("{}a{}", "(".repeat(depth), ")".repeat(depth));
-    assert!(regexp(&nested(MOST_DEPTH)).is_match("a"));
+    assert!(whole(&nested(MOST_DEPTH), "a"));
     match Regexp::read(&nested(MOST_DEPTH + 1)) {
         Ok(_) => panic!("a group too deep was read"),
         Err(error) => assert_eq!(

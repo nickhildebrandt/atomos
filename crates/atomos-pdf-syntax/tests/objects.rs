@@ -20,7 +20,7 @@ use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::filter::Filter;
 use atomos_pdf_syntax::object::keys::{FILTER, LENGTH, TYPE};
 use atomos_pdf_syntax::object::{
-    self, Array, DateTime, Dictionary, FromBytes, MaybeReference, Name, Null, Number, Object,
+    self, Array, DateTime, Dictionary, FromObject, MaybeReference, Name, Null, Number, Object,
     ObjectIdentifier, Rectangle, Stream, dictionary_or_stream,
 };
 use proptest::prelude::{Just, Strategy, any, prop, prop_oneof, proptest};
@@ -32,9 +32,16 @@ fn read(bytes: &[u8]) -> Object<'_> {
     object::read(bytes).expect("an object")
 }
 
+/// The object `bytes` hold as a `T`, read as bytes on their own are, by
+/// [`object::read`], and converted by [`Object::cast`]; none where they
+/// hold no object or one of another kind.
+fn detached<'a, T: FromObject<'a>>(bytes: &'a [u8]) -> Option<T> {
+    object::read(bytes).ok()?.cast()
+}
+
 /// The items of the array `bytes` hold, references unresolved.
 fn items(bytes: &[u8]) -> Vec<MaybeReference<'_>> {
-    Array::from_bytes(bytes)
+    detached::<Array>(bytes)
         .expect("an array")
         .items()
         .collect()
@@ -42,12 +49,12 @@ fn items(bytes: &[u8]) -> Vec<MaybeReference<'_>> {
 
 /// The number `bytes` hold.
 fn number(bytes: &[u8]) -> Number {
-    Number::from_bytes(bytes).expect("a number")
+    detached::<Number>(bytes).expect("a number")
 }
 
 /// The bytes of the string `bytes` hold.
 fn string_value(bytes: &[u8]) -> Vec<u8> {
-    object::String::from_bytes(bytes)
+    detached::<object::String>(bytes)
         .expect("a string")
         .as_bytes()
         .to_vec()
@@ -55,7 +62,7 @@ fn string_value(bytes: &[u8]) -> Vec<u8> {
 
 /// The value of the name `bytes` hold.
 fn name(bytes: &[u8]) -> Vec<u8> {
-    Name::from_bytes(bytes).expect("a name").to_vec()
+    detached::<Name>(bytes).expect("a name").to_vec()
 }
 
 /// A context with no budget of its own and `limits`.
@@ -117,7 +124,7 @@ fn nested_dicts(count: usize) -> Vec<u8> {
 fn the_six_white_space_characters_separate_tokens() {
     for white_space in [0x00_u8, 0x09, 0x0a, 0x0c, 0x0d, 0x20] {
         let bytes = [b'[', b'1', white_space, b'2', b']'];
-        let array = Array::from_bytes(&bytes).expect("an array");
+        let array = detached::<Array>(&bytes).expect("an array");
         assert_eq!(
             array.iter::<i32>().collect::<Vec<_>>(),
             [1, 2],
@@ -137,11 +144,11 @@ fn the_six_white_space_characters_separate_tokens() {
 #[test]
 fn every_end_of_line_form_ends_a_comment() {
     for comment in [&b"[1 %c\r2]"[..], b"[1 %c\n2]", b"[1 %c\r\n2]", b"[1%c\n2]"] {
-        let array = Array::from_bytes(comment).expect("an array");
+        let array = detached::<Array>(comment).expect("an array");
         assert_eq!(array.iter::<i32>().collect::<Vec<_>>(), [1, 2]);
     }
     // A comment that runs to the end of the data hides the bracket.
-    assert_eq!(Array::from_bytes(b"[1 %c]"), None);
+    assert_eq!(detached::<Array>(b"[1 %c]"), None);
 }
 
 /// Verifies: REQ-PDF-1. Technique: syntax testing. Oracle: specification
@@ -149,7 +156,7 @@ fn every_end_of_line_form_ends_a_comment() {
 /// string).
 #[test]
 fn a_comment_counts_as_white_space_between_tokens() {
-    let array = Array::from_bytes(b"[/A%comment\n/B (a%b)]").expect("an array");
+    let array = detached::<Array>(b"[/A%comment\n/B (a%b)]").expect("an array");
     let read: Vec<Object<'_>> = array.iter().collect();
     assert_eq!(read.len(), 3);
     assert_eq!(
@@ -162,7 +169,7 @@ fn a_comment_counts_as_white_space_between_tokens() {
     );
     assert_eq!(string_value(b"(a%b)"), b"a%b");
     assert_eq!(
-        i32::from_bytes(b" \t%leading comment\r\n 17"),
+        detached::<i32>(b" \t%leading comment\r\n 17"),
         Some(17),
         "the reading skips white space and comments before the object"
     );
@@ -199,16 +206,16 @@ fn the_keywords_null_true_and_false_read_as_their_objects() {
     assert_eq!(read(b"null"), Object::Null(Null));
     assert_eq!(read(b"true"), Object::Boolean(true));
     assert_eq!(read(b"false"), Object::Boolean(false));
-    assert_eq!(bool::from_bytes(b"true]"), Some(true));
-    assert_eq!(Null::from_bytes(b"null/"), Some(Null));
+    assert_eq!(detached::<bool>(b"true]"), Some(true));
+    assert_eq!(detached::<Null>(b"null/"), Some(Null));
 }
 
 /// Verifies: REQ-PDF-1. Technique: boundary value analysis. Oracle:
 /// specification (ISO 32000-2 section 7.2.3: a keyword is a whole token).
 #[test]
 fn a_keyword_followed_by_a_regular_character_is_no_keyword() {
-    assert_eq!(bool::from_bytes(b"trueabc"), None);
-    assert_eq!(bool::from_bytes(b"falsetto"), None);
+    assert_eq!(detached::<bool>(b"trueabc"), None);
+    assert_eq!(detached::<bool>(b"falsetto"), None);
     assert_eq!(read(b"trueabc"), Object::Null(Null), "a stray token");
 }
 
@@ -244,7 +251,7 @@ fn a_token_that_is_no_object_reads_as_null() {
         object::read(b" % only a comment"),
         Err(object::Error::NoObject { offset: 17 })
     );
-    let read: Vec<i32> = Array::from_bytes(b"[1 ) 2 } { > 3 foo 4]")
+    let read: Vec<i32> = detached::<Array>(b"[1 ) 2 } { > 3 foo 4]")
         .expect("an array")
         .filter_iter()
         .collect();
@@ -358,7 +365,7 @@ fn a_lone_sign_or_period_reads_as_zero() {
         assert_eq!(read, Number::ZERO, "{text:?}");
         assert!(read.is_integer());
     }
-    assert_eq!(Number::from_bytes(b"+abc"), None);
+    assert_eq!(detached::<Number>(b"+abc"), None);
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
@@ -375,7 +382,7 @@ fn a_minus_after_the_digits_ends_the_number() {
         number(b"1234567890123456789012345-1-2").as_f64(),
         1.234_567_890_123_456_8e24
     );
-    let array = Array::from_bytes(b"[1-2 3]").expect("an array");
+    let array = detached::<Array>(b"[1-2 3]").expect("an array");
     assert_eq!(array.iter::<i32>().collect::<Vec<_>>(), [1, 3]);
 }
 
@@ -383,26 +390,26 @@ fn a_minus_after_the_digits_ends_the_number() {
 /// specification (Rust's integer ranges; a real converts by truncation).
 #[test]
 fn numbers_convert_to_each_type_within_its_range() {
-    assert_eq!(u8::from_bytes(b"255"), Some(255));
-    assert_eq!(u8::from_bytes(b"256"), None);
-    assert_eq!(u16::from_bytes(b"65535"), Some(65535));
-    assert_eq!(u16::from_bytes(b"65536"), None);
-    assert_eq!(u32::from_bytes(b"4294967295"), Some(u32::MAX));
-    assert_eq!(u32::from_bytes(b"-1"), None);
-    assert_eq!(usize::from_bytes(b"7"), Some(7));
-    assert_eq!(usize::from_bytes(b"-7"), None);
-    assert_eq!(i32::from_bytes(b"-2147483648"), Some(i32::MIN));
-    assert_eq!(i32::from_bytes(b"2147483648"), None);
-    assert_eq!(i32::from_bytes(b"3.7"), Some(3));
-    assert_eq!(i64::from_bytes(b"-3.7"), Some(-3));
-    assert_eq!(f32::from_bytes(b"0.5"), Some(0.5));
-    assert_eq!(f32::from_bytes(b"3"), Some(3.0));
-    assert_eq!(f64::from_bytes(b"3"), Some(3.0));
-    assert_eq!(Number::ONE.as_i64(), 1);
-    assert_eq!(Number::from_f32(0.25).as_f64(), 0.25);
-    assert_eq!(Number::ONE.as_f32(), 1.0);
+    assert_eq!(detached::<u8>(b"255"), Some(255));
+    assert_eq!(detached::<u8>(b"256"), None);
+    assert_eq!(detached::<u16>(b"65535"), Some(65535));
+    assert_eq!(detached::<u16>(b"65536"), None);
+    assert_eq!(detached::<u32>(b"4294967295"), Some(u32::MAX));
+    assert_eq!(detached::<u32>(b"-1"), None);
+    assert_eq!(detached::<usize>(b"7"), Some(7));
+    assert_eq!(detached::<usize>(b"-7"), None);
+    assert_eq!(detached::<i32>(b"-2147483648"), Some(i32::MIN));
+    assert_eq!(detached::<i32>(b"2147483648"), None);
+    assert_eq!(detached::<i32>(b"3.7"), Some(3));
+    assert_eq!(detached::<i64>(b"-3.7"), Some(-3));
+    assert_eq!(detached::<f32>(b"0.5"), Some(0.5));
+    assert_eq!(detached::<f32>(b"3"), Some(3.0));
+    assert_eq!(detached::<f64>(b"3"), Some(3.0));
+    assert_eq!(number(b"-4").as_i64(), -4);
+    assert_eq!(number(b"0.25").as_f64(), 0.25);
+    assert_eq!(number(b"1").as_f32(), 1.0);
     assert_eq!(Number::ZERO.to_string(), "0");
-    assert_eq!(Number::from_f32(10.0).to_string(), "10.0");
+    assert_eq!(number(b"10.0").to_string(), "10.0");
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
@@ -471,9 +478,9 @@ fn end_of_line_markers_in_a_literal_string() {
 /// escaped).
 #[test]
 fn a_literal_string_without_its_closing_parenthesis_is_no_string() {
-    assert_eq!(object::String::from_bytes(b"(abc"), None);
-    assert_eq!(object::String::from_bytes(b"(a (b)"), None);
-    assert_eq!(object::String::from_bytes(br"(abc\)"), None);
+    assert_eq!(detached::<object::String>(b"(abc"), None);
+    assert_eq!(detached::<object::String>(b"(a (b)"), None);
+    assert_eq!(detached::<object::String>(br"(abc\)"), None);
     assert_eq!(string_value(b"(a (b) c)"), b"a (b) c");
 }
 
@@ -505,9 +512,9 @@ fn an_odd_final_hex_digit_reads_as_followed_by_zero() {
 /// space).
 #[test]
 fn a_hex_string_with_another_byte_is_no_string() {
-    assert_eq!(object::String::from_bytes(b"<12x4>"), None);
-    assert_eq!(object::String::from_bytes(b"<12"), None);
-    assert_eq!(object::String::from_bytes(b"<"), None);
+    assert_eq!(detached::<object::String>(b"<12x4>"), None);
+    assert_eq!(detached::<object::String>(b"<12"), None);
+    assert_eq!(detached::<object::String>(b"<"), None);
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
@@ -515,15 +522,15 @@ fn a_hex_string_with_another_byte_is_no_string() {
 /// whatever their form).
 #[test]
 fn strings_compare_and_show_by_their_bytes() {
-    let literal = object::String::from_bytes(b"(AB)").expect("a string");
-    let hex = object::String::from_bytes(b"<4142>").expect("a string");
+    let literal = detached::<object::String>(b"(AB)").expect("a string");
+    let hex = detached::<object::String>(b"<4142>").expect("a string");
     assert_eq!(literal, hex);
     let set: Members<object::String<'_>> = [literal.clone(), hex].into_iter().collect();
     assert_eq!(set.len(), 1);
     assert!(set.contains(&b"AB"[..]));
     assert_eq!(literal.to_string(), "\"AB\"");
     assert_eq!(format!("{literal:?}"), "[65, 66]");
-    let binary = object::String::from_bytes(b"<00FF>").expect("a string");
+    let binary = detached::<object::String>(b"<00FF>").expect("a string");
     assert_eq!(binary.to_string(), "[0, 255]");
     assert_eq!(&*binary, &[0x00, 0xff]);
 }
@@ -574,7 +581,7 @@ fn a_name_ends_at_the_first_byte_that_is_not_regular() {
     assert_eq!(name(b"/k1  "), b"k1");
     assert_eq!(name(b"/A(b)"), b"A");
     assert_eq!(name(b"/A/B"), b"A");
-    assert_eq!(Name::from_bytes(b"Name"), None, "no solidus, no name");
+    assert_eq!(detached::<Name>(b"Name"), None, "no solidus, no name");
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
@@ -582,8 +589,8 @@ fn a_name_ends_at_the_first_byte_that_is_not_regular() {
 /// values, escapes decoded).
 #[test]
 fn names_compare_by_value_whatever_their_escapes() {
-    let escaped = Name::from_bytes(b"/A#42").expect("a name");
-    let plain = Name::from_bytes(b"/AB").expect("a name");
+    let escaped = detached::<Name>(b"/A#42").expect("a name");
+    let plain = detached::<Name>(b"/AB").expect("a name");
     assert_eq!(escaped, plain);
     assert_eq!(escaped, Name::new(b"AB"));
     assert!(Name::new(b"A") < plain);
@@ -596,7 +603,7 @@ fn names_compare_by_value_whatever_their_escapes() {
     assert!(set.contains(&b"AB"[..]));
     assert_eq!(escaped.to_string(), "/AB");
     assert_eq!(format!("{escaped:?}"), "\"AB\"");
-    let binary = Name::from_bytes(b"/#FF").expect("a name");
+    let binary = detached::<Name>(b"/#FF").expect("a name");
     assert_eq!(binary.as_str(), "{non-utf-8 name}");
     assert_eq!(format!("{binary:?}"), "[255]");
 }
@@ -605,7 +612,7 @@ fn names_compare_by_value_whatever_their_escapes() {
 /// (ISO 32000-2 section 7.3.6, its example).
 #[test]
 fn an_array_holds_objects_of_every_kind() {
-    let array = Array::from_bytes(b"[549 3.25 false (Ralph) /SomeName [1] <</K 2>> null <41>]")
+    let array = detached::<Array>(b"[549 3.25 false (Ralph) /SomeName [1] <</K 2>> null <41>]")
         .expect("an array");
     let read: Vec<Object<'_>> = array.iter().collect();
     assert_eq!(read.len(), 9);
@@ -646,13 +653,13 @@ fn an_array_holds_objects_of_every_kind() {
 fn an_array_is_closed_by_its_bracket_alone() {
     assert_eq!(items(b"[]"), []);
     assert_eq!(items(b"[ \n %c\n ]"), []);
-    assert_eq!(Array::from_bytes(b"[1 2"), None);
+    assert_eq!(detached::<Array>(b"[1 2"), None);
     assert_eq!(
-        Array::from_bytes(b"[1 2 >> 3]"),
+        detached::<Array>(b"[1 2 >> 3]"),
         None,
         "`>>` closes no array"
     );
-    assert_eq!(Array::from_bytes(b"[(open]"), None);
+    assert_eq!(detached::<Array>(b"[(open]"), None);
     assert_eq!(Array::default().items().count(), 0);
 }
 
@@ -661,7 +668,7 @@ fn an_array_is_closed_by_its_bracket_alone() {
 /// mismatch, `filter_iter` leaves mismatches out).
 #[test]
 fn the_iterators_end_or_skip_at_another_kind() {
-    let array = Array::from_bytes(b"[1 2 /x 3 4]").expect("an array");
+    let array = detached::<Array>(b"[1 2 /x 3 4]").expect("an array");
     assert_eq!(array.iter::<i32>().collect::<Vec<_>>(), [1, 2]);
     assert_eq!(array.pairs::<i32>().collect::<Vec<_>>(), [(1, 2)]);
     assert_eq!(array.filter_iter::<i32>().collect::<Vec<_>>(), [1, 2, 3, 4]);
@@ -676,17 +683,17 @@ fn the_iterators_end_or_skip_at_another_kind() {
 /// spaces; its equality: by its bytes).
 #[test]
 fn an_array_shows_its_items_in_pdf_syntax() {
-    let array = Array::from_bytes(b"[  34 % comment\n /Test  [1   2] 5 0 R]").expect("an array");
+    let array = detached::<Array>(b"[  34 % comment\n /Test  [1   2] 5 0 R]").expect("an array");
     assert_eq!(array.to_string(), "[34 /Test [1 2] 5 0 R]");
     assert_eq!(
         format!("{array:?}"),
         "[Number(Number(Integer(34))), Name(\"Test\"), Array([Number(Number(Integer(1))), Number(Number(Integer(2)))]), ObjectIdentifier { number: 5, generation: 0 }]"
     );
-    let same = Array::from_bytes(b"[  34 % comment\n /Test  [1   2] 5 0 R]").expect("an array");
+    let same = detached::<Array>(b"[  34 % comment\n /Test  [1   2] 5 0 R]").expect("an array");
     assert_eq!(array, same);
     assert_ne!(
         array,
-        Array::from_bytes(b"[34 /Test [1 2] 5 0 R]").expect("an array")
+        detached::<Array>(b"[34 /Test [1 2] 5 0 R]").expect("an array")
     );
 }
 
@@ -694,7 +701,7 @@ fn an_array_shows_its_items_in_pdf_syntax() {
 /// (ISO 32000-2 section 7.3.7, its example).
 #[test]
 fn a_dictionary_maps_names_to_objects() {
-    let dictionary = Dictionary::from_bytes(
+    let dictionary = detached::<Dictionary>(
         b"<< /Type /Example\n/Subtype /DictionaryExample\n/Version 0.01\n/IntegerItem 12\n\
           /StringItem (a string)\n/Subdictionary << /Item1 0.4\n/Item2 true\n/LastItem (not !)\n\
           /VeryLastItem (OK)\n>>\n>>",
@@ -732,7 +739,7 @@ fn a_dictionary_maps_names_to_objects() {
 /// 16 keys at which the search turns to sorted keys).
 #[test]
 fn the_first_of_duplicate_keys_is_read_at_any_size() {
-    let small = Dictionary::from_bytes(b"<< /A 1 /B 2 /A 3 >>").expect("a dictionary");
+    let small = detached::<Dictionary>(b"<< /A 1 /B 2 /A 3 >>").expect("a dictionary");
     assert_eq!(small.get::<i32>("A"), Some(1));
     assert_eq!(small.len(), 2);
     for keys in [15_usize, 16, 17, 40] {
@@ -741,7 +748,7 @@ fn the_first_of_duplicate_keys_is_read_at_any_size() {
             write!(text, "/K{key} {key} ").expect("a string takes text");
         }
         text.push_str("/A 2 /K0 99 >>");
-        let dictionary = Dictionary::from_bytes(text.as_bytes()).expect("a dictionary");
+        let dictionary = detached::<Dictionary>(text.as_bytes()).expect("a dictionary");
         assert_eq!(dictionary.get::<i32>("A"), Some(1), "{keys} keys");
         assert_eq!(dictionary.get::<i32>("K0"), Some(0), "{keys} keys");
         assert_eq!(
@@ -760,10 +767,10 @@ fn the_first_of_duplicate_keys_is_read_at_any_size() {
 /// entry; an entry whose value is null is as no entry to a caller).
 #[test]
 fn a_key_without_a_value_is_left_out() {
-    let dictionary = Dictionary::from_bytes(b"<< /A 1 /B >>").expect("a dictionary");
+    let dictionary = detached::<Dictionary>(b"<< /A 1 /B >>").expect("a dictionary");
     assert_eq!(dictionary.len(), 1);
     assert!(!dictionary.contains_key("B"));
-    let null = Dictionary::from_bytes(b"<< /A null >>").expect("a dictionary");
+    let null = detached::<Dictionary>(b"<< /A null >>").expect("a dictionary");
     assert_eq!(null.get::<i32>("A"), None);
     assert_eq!(null.get::<Null>("A"), Some(Null));
 }
@@ -772,7 +779,7 @@ fn a_key_without_a_value_is_left_out() {
 /// specification (the garbage leniency of `Dictionary`'s documentation).
 #[test]
 fn an_object_where_a_key_belongs_is_skipped() {
-    let dictionary = Dictionary::from_bytes(
+    let dictionary = detached::<Dictionary>(
         b"<< /ProcSet [/PDF /Text] /ExtGState << /GS2 14 0 R\n2000\n /GS3 15 0 R >> (x) /Last 1 ) ] >>",
     )
     .expect("a dictionary");
@@ -790,16 +797,16 @@ fn an_object_where_a_key_belongs_is_skipped() {
 /// specification (ISO 32000-2 section 7.3.7: a dictionary ends at `>>`).
 #[test]
 fn a_dictionary_without_its_end_is_no_dictionary() {
-    assert_eq!(Dictionary::from_bytes(b"<< /A 1"), None);
-    assert_eq!(Dictionary::from_bytes(b"<< /A (x >>"), None);
-    assert_eq!(Dictionary::from_bytes(b"<< /A [1 >>"), None);
+    assert_eq!(detached::<Dictionary>(b"<< /A 1"), None);
+    assert_eq!(detached::<Dictionary>(b"<< /A (x >>"), None);
+    assert_eq!(detached::<Dictionary>(b"<< /A [1 >>"), None);
     assert!(
-        Dictionary::from_bytes(b"<<>>")
+        detached::<Dictionary>(b"<<>>")
             .expect("a dictionary")
             .is_empty()
     );
     assert!(
-        Dictionary::from_bytes(b"<< %c\n >>")
+        detached::<Dictionary>(b"<< %c\n >>")
             .expect("a dictionary")
             .is_empty()
     );
@@ -811,7 +818,7 @@ fn a_dictionary_without_its_end_is_no_dictionary() {
 #[test]
 fn a_dictionary_shows_its_entries_sorted_by_key() {
     let dictionary =
-        Dictionary::from_bytes(b"<< /B [1   2] % comment\n /A << /X   true >> /C 4 0 R >>")
+        detached::<Dictionary>(b"<< /B [1   2] % comment\n /A << /X   true >> /C 4 0 R >>")
             .expect("a dictionary");
     assert_eq!(
         dictionary.to_string(),
@@ -860,7 +867,7 @@ fn an_inline_image_dictionary_ends_at_its_id_operator() {
     assert_eq!(
         decode.items().collect::<Vec<_>>(),
         [
-            MaybeReference::Direct(Object::Number(Number::ONE)),
+            MaybeReference::Direct(Object::Number(number(b"1"))),
             MaybeReference::Direct(Object::Number(Number::ZERO)),
             MaybeReference::Direct(Object::Null(Null)),
         ],
@@ -900,10 +907,10 @@ fn a_stream_with_an_exact_length_reads_that_many_bytes() {
         b"<< /Length 10 >> stream \t\nabcdefghij endstream",
         b"<< /Length 10 >> stream\rabcdefghijendstream",
     ] {
-        let stream = Stream::from_bytes(bytes).expect("a stream");
+        let stream = detached::<Stream>(bytes).expect("a stream");
         assert_eq!(stream.raw_data(), b"abcdefghij", "{bytes:?}");
     }
-    let empty = Stream::from_bytes(b"<</Length 0>>stream\n\nendstream").expect("a stream");
+    let empty = detached::<Stream>(b"<</Length 0>>stream\n\nendstream").expect("a stream");
     assert_eq!(empty.raw_data(), b"");
 }
 
@@ -914,22 +921,22 @@ fn a_stream_with_an_exact_length_reads_that_many_bytes() {
 #[test]
 fn a_stream_length_one_off_is_searched_or_believed() {
     let short =
-        Stream::from_bytes(b"<< /Length 9 >> stream\nabcdefghij\nendstream").expect("a stream");
+        detached::<Stream>(b"<< /Length 9 >> stream\nabcdefghij\nendstream").expect("a stream");
     assert_eq!(short.raw_data(), b"abcdefghij");
     let long =
-        Stream::from_bytes(b"<< /Length 11 >> stream\nabcdefghij\nendstream").expect("a stream");
+        detached::<Stream>(b"<< /Length 11 >> stream\nabcdefghij\nendstream").expect("a stream");
     assert_eq!(
         long.raw_data(),
         b"abcdefghij\n",
         "the marker is counted, as the length says"
     );
     let far =
-        Stream::from_bytes(b"<< /Length 999 >> stream\nabcdefghij\r\nendstream").expect("a stream");
+        detached::<Stream>(b"<< /Length 999 >> stream\nabcdefghij\r\nendstream").expect("a stream");
     assert_eq!(far.raw_data(), b"abcdefghij");
-    let missing = Stream::from_bytes(b"<< >> stream\nabc\rendstream").expect("a stream");
+    let missing = detached::<Stream>(b"<< >> stream\nabc\rendstream").expect("a stream");
     assert_eq!(missing.raw_data(), b"abc");
     let negative =
-        Stream::from_bytes(b"<< /Length -3 >> stream\nabc\nendstream").expect("a stream");
+        detached::<Stream>(b"<< /Length -3 >> stream\nabc\nendstream").expect("a stream");
     assert_eq!(negative.raw_data(), b"abc");
 }
 
@@ -980,7 +987,7 @@ fn a_wrong_stream_length_in_a_document_is_said_with_its_offset() {
     assert_eq!(unresolved.raw_data(), b"xyz");
     assert!(codes(&document).contains(&Code::StreamLengthWrong));
     let detached =
-        Stream::from_bytes(b"<< /Length 6 0 R >> stream\nabc\nendstream").expect("a stream");
+        detached::<Stream>(b"<< /Length 6 0 R >> stream\nabc\nendstream").expect("a stream");
     assert_eq!(detached.raw_data(), b"abc", "bytes alone resolve no length");
 }
 
@@ -989,26 +996,26 @@ fn a_wrong_stream_length_in_a_document_is_said_with_its_offset() {
 /// `endstream`, `endobj`, or the next object's header).
 #[test]
 fn the_search_for_a_stream_end_stops_before_the_next_object() {
-    let to_endobj = Stream::from_bytes(b"<< >> stream\nabc\r\nendobj 2 0 obj").expect("a stream");
+    let to_endobj = detached::<Stream>(b"<< >> stream\nabc\r\nendobj 2 0 obj").expect("a stream");
     assert_eq!(to_endobj.raw_data(), b"abc");
     let past_names =
-        Stream::from_bytes(b"<< >> stream\n/Xobj(obj)\x01 endstream").expect("a stream");
+        detached::<Stream>(b"<< >> stream\n/Xobj(obj)\x01 endstream").expect("a stream");
     assert_eq!(past_names.raw_data(), b"/Xobj(obj)\x01 ");
     let before_endobj =
-        Stream::from_bytes(b"<< >> stream\nab\nendstream\nendobj").expect("a stream");
+        detached::<Stream>(b"<< >> stream\nab\nendstream\nendobj").expect("a stream");
     assert_eq!(before_endobj.raw_data(), b"ab");
     assert_eq!(
-        Stream::from_bytes(b"<< >> stream\nabc\n2 0 obj << >> endobj"),
+        detached::<Stream>(b"<< >> stream\nabc\n2 0 obj << >> endobj"),
         None,
         "no end before the next object"
     );
     assert_eq!(
-        Stream::from_bytes(b"<< >> stream\nabc"),
+        detached::<Stream>(b"<< >> stream\nabc"),
         None,
         "no end at all"
     );
-    assert_eq!(Stream::from_bytes(b"<< >> stream\nobjabc"), None);
-    assert_eq!(Stream::from_bytes(b"<< >> stream\n"), None);
+    assert_eq!(detached::<Stream>(b"<< >> stream\nobjabc"), None);
+    assert_eq!(detached::<Stream>(b"<< >> stream\n"), None);
 }
 
 /// Verifies: REQ-PDF-1. Technique: boundary value analysis. Oracle:
@@ -1028,7 +1035,7 @@ fn a_dictionary_is_a_stream_only_with_its_keyword_and_marker() {
         read(b"<< /Length 1 >> %c\nstream\nx endstream"),
         Object::Stream(_)
     ));
-    let outer = Dictionary::from_bytes(b"<< /A << /Length 3 >> stream\nabc\nendstream /B 1 >>")
+    let outer = detached::<Dictionary>(b"<< /A << /Length 3 >> stream\nabc\nendstream /B 1 >>")
         .expect("a dictionary");
     assert_eq!(
         outer.get::<Stream<'_>>("A"),
@@ -1056,7 +1063,7 @@ fn a_stream_names_its_filters_and_their_parameters() {
     assert_eq!(inline.filters().collect::<Vec<_>>(), [Filter::AsciiHex]);
     assert_eq!(inline.decode(&context, None).bytes(), b"A");
     assert_eq!(inline.object_identifier(), None);
-    let chain = Stream::from_bytes(
+    let chain = detached::<Stream>(
         b"<< /Filter [/ASCIIHexDecode /AHx] /DecodeParms [null << >>] /Length 6 >> stream\n34313E\nendstream",
     )
     .expect("a stream");
@@ -1067,7 +1074,7 @@ fn a_stream_names_its_filters_and_their_parameters() {
     assert_eq!(chain.decode(&context, None).bytes(), b"A");
     let unknown = Stream::new(
         b"x",
-        Dictionary::from_bytes(b"<< /Filter [/NoSuchDecode] >>").expect("a dictionary"),
+        detached::<Dictionary>(b"<< /Filter [/NoSuchDecode] >>").expect("a dictionary"),
     );
     assert_eq!(unknown.filters().collect::<Vec<_>>(), []);
     assert!(
@@ -1078,12 +1085,12 @@ fn a_stream_names_its_filters_and_their_parameters() {
     assert!(context.diagnostics().contains(Code::FilterUnknown));
     let single_unknown = Stream::new(
         b"y",
-        Dictionary::from_bytes(b"<< /Filter /NoSuchDecode >>").expect("a dictionary"),
+        detached::<Dictionary>(b"<< /Filter /NoSuchDecode >>").expect("a dictionary"),
     );
     assert_eq!(single_unknown.filters().collect::<Vec<_>>(), []);
     let external = Stream::new(
         b"z",
-        Dictionary::from_bytes(b"<< /F (data.bin) /Filter /AHx >>").expect("a dictionary"),
+        detached::<Dictionary>(b"<< /F (data.bin) /Filter /AHx >>").expect("a dictionary"),
     );
     assert_eq!(external.decode(&context, None).bytes(), b"z");
     assert!(context.diagnostics().contains(Code::ExternalStream));
@@ -1098,13 +1105,13 @@ fn a_stream_names_its_filters_and_their_parameters() {
 /// by dictionary and data, as `dictionary_or_stream` gives them).
 #[test]
 fn a_stream_shows_and_compares_by_dictionary_and_data() {
-    let stream = Stream::from_bytes(b"<< /Length 3 >> stream\nabc\nendstream").expect("a stream");
+    let stream = detached::<Stream>(b"<< /Length 3 >> stream\nabc\nendstream").expect("a stream");
     assert_eq!(stream.to_string(), "Stream (len: 3)");
     assert_eq!(format!("{stream:?}"), "Stream (len: 3)");
     assert_eq!(stream.dictionary().get::<i32>(LENGTH), Some(3));
-    let same = Stream::from_bytes(b"<< /Length 3 >> stream\r\nabc endstream").expect("a stream");
+    let same = detached::<Stream>(b"<< /Length 3 >> stream\r\nabc endstream").expect("a stream");
     assert_eq!(stream, same);
-    let other = Stream::from_bytes(b"<< /Length 3 >> stream\nabd\nendstream").expect("a stream");
+    let other = detached::<Stream>(b"<< /Length 3 >> stream\nabd\nendstream").expect("a stream");
     assert_ne!(stream, other);
     let object = Object::Stream(stream.clone());
     let (dictionary, found) = dictionary_or_stream(&object).expect("a stream");
@@ -1151,7 +1158,7 @@ fn a_reference_reads_as_its_two_numbers() {
     assert_eq!(read[6], MaybeReference::Direct(Object::Null(Null)));
     assert_eq!(
         read[7],
-        MaybeReference::Direct(Object::Number(Number::ONE)),
+        MaybeReference::Direct(Object::Number(number(b"1"))),
         "`Rx` is no `R`"
     );
     assert_eq!(read.len(), 10);
@@ -1165,7 +1172,7 @@ fn a_reference_reads_as_its_two_numbers() {
 /// caller asking for a value; bytes alone resolve nothing).
 #[test]
 fn a_reference_without_its_object_resolves_to_nothing() {
-    let array = Array::from_bytes(b"[1 0 R 2]").expect("an array");
+    let array = detached::<Array>(b"[1 0 R 2]").expect("an array");
     assert_eq!(array.iter::<Object<'_>>().count(), 0);
     assert_eq!(array.filter_iter::<i32>().collect::<Vec<_>>(), [2]);
     let document = document(
@@ -1219,7 +1226,7 @@ fn arrays_and_dictionaries_nest_up_to_sixty_four_levels() {
         );
     }
     let bytes = nested_arrays(64);
-    let deepest = Array::from_bytes(&bytes).expect("an array");
+    let deepest = detached::<Array>(&bytes).expect("an array");
     let mut level = 1;
     let mut inner = deepest;
     while let Some(next) = inner.iter::<Array<'_>>().next() {
@@ -1486,16 +1493,16 @@ fn a_date_field_out_of_its_range_is_refused_where_it_stands() {
 /// diagonally opposite corners).
 #[test]
 fn a_rectangle_is_normalised_from_any_two_corners() {
-    let rectangle = Rectangle::from_bytes(b"[612 792 0 0]").expect("a rectangle");
+    let rectangle = detached::<Rectangle>(b"[612 792 0 0]").expect("a rectangle");
     assert_eq!(rectangle, Rectangle::new(0.0, 0.0, 612.0, 792.0));
     assert_eq!(rectangle.width(), 612.0);
     assert_eq!(rectangle.height(), 792.0);
     assert_eq!(
-        Rectangle::from_bytes(b"[0 0 1 1 5]"),
+        detached::<Rectangle>(b"[0 0 1 1 5]"),
         Some(Rectangle::new(0.0, 0.0, 1.0, 1.0))
     );
-    assert_eq!(Rectangle::from_bytes(b"[0 0 1]"), None);
-    assert_eq!(Rectangle::from_bytes(b"(0 0 1 1)"), None);
+    assert_eq!(detached::<Rectangle>(b"[0 0 1]"), None);
+    assert_eq!(detached::<Rectangle>(b"(0 0 1 1)"), None);
     let overlap =
         Rectangle::new(0.0, 0.0, 10.0, 10.0).intersect(Rectangle::new(5.0, 5.0, 20.0, 20.0));
     assert_eq!(overlap, Rectangle::new(5.0, 5.0, 10.0, 10.0));
@@ -1552,13 +1559,13 @@ fn each_kind_converts_only_into_its_own_type() {
 #[test]
 fn fixed_arrays_and_vectors_convert_from_arrays() {
     assert_eq!(
-        <[f32; 4]>::from_bytes(b"[1 2 3 4]"),
+        detached::<[f32; 4]>(b"[1 2 3 4]"),
         Some([1.0, 2.0, 3.0, 4.0])
     );
-    assert_eq!(<[f32; 4]>::from_bytes(b"[1 2 3]"), None);
-    assert_eq!(<[f32; 4]>::from_bytes(b"[1 2 3 4 5]"), None);
-    assert_eq!(<[f32; 4]>::from_bytes(b"1"), None);
-    assert_eq!(Vec::<i32>::from_bytes(b"[1 2 /x 3]"), Some(vec![1, 2]));
+    assert_eq!(detached::<[f32; 4]>(b"[1 2 3]"), None);
+    assert_eq!(detached::<[f32; 4]>(b"[1 2 3 4 5]"), None);
+    assert_eq!(detached::<[f32; 4]>(b"1"), None);
+    assert_eq!(detached::<Vec<i32>>(b"[1 2 /x 3]"), Some(vec![1, 2]));
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:

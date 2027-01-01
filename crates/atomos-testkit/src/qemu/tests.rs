@@ -1166,30 +1166,6 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
         ),
         "{told}"
     );
-    // A start measured to a moment of its boot: powered off by its button,
-    // its session never made.
-    let measured = crate::shallow::directory("qemu-measured").expect("a directory");
-    let serving: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
-    let machine = ended_before_its_line(measured.path(), serving);
-    let qemu = answering(machine.launched.monitor(), 1);
-    let making = std::sync::Arc::clone(&made);
-    let watched = PoweredOn::new(machine, move |_, _| {
-        making.store(true, std::sync::atomic::Ordering::SeqCst);
-    });
-    assert_eq!(
-        watched
-            .power_off(crate::timeout::Timeout::Answer.duration())
-            .expect("powered off")
-            .console(),
-        serving
-    );
-    assert_eq!(
-        qemu.join().expect("answered"),
-        [
-            r#"{"execute":"qmp_capabilities"}"#,
-            r#"{"execute":"system_powerdown"}"#
-        ]
-    );
     assert!(
         !made.load(std::sync::atomic::Ordering::SeqCst),
         "the session is made only once the claims are told"

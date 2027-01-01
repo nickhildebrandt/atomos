@@ -524,13 +524,6 @@ impl Component {
             Self::NonFreeFirmware => "non-free-firmware",
         }
     }
-
-    /// Whether what it holds is free software, as the Debian Free Software
-    /// Guidelines have it: `main`'s and `contrib`'s.
-    #[must_use]
-    pub fn is_free(self) -> bool {
-        matches!(self, Self::Main | Self::Contrib)
-    }
 }
 
 /// What installing some packages takes: unpacked. Their fetching is no
@@ -1255,14 +1248,13 @@ mod tests {
 
     #[test]
     fn an_index_says_the_component_it_lists_by_its_path() {
-        for (path, component, free) in [
-            ("main/binary-amd64/Packages", Component::Main, true),
-            ("contrib/binary-amd64/Packages", Component::Contrib, true),
-            ("non-free/binary-amd64/Packages", Component::NonFree, false),
+        for (path, component) in [
+            ("main/binary-amd64/Packages", Component::Main),
+            ("contrib/binary-amd64/Packages", Component::Contrib),
+            ("non-free/binary-amd64/Packages", Component::NonFree),
             (
                 "non-free-firmware/binary-amd64/Packages",
                 Component::NonFreeFirmware,
-                false,
             ),
         ] {
             assert_eq!(Component::of_index(path), Some(component), "{path}");
@@ -1271,7 +1263,6 @@ mod tests {
                 Some(component.word()),
                 "the archive's own name"
             );
-            assert_eq!(component.is_free(), free, "{path}");
         }
         // No component Debian has: a package of it is of none.
         assert_eq!(

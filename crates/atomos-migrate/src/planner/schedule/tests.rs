@@ -573,7 +573,7 @@ fn an_exclusive_pass_is_one_outage_from_its_stop_to_its_start() {
 #[test]
 fn the_fleet_handed_in_another_order_gives_the_same_timetable() {
     let replicas = Need::Replicas {
-        minimum_capacity: Proportion::HALF,
+        minimum_capacity: Proportion::thousandths(500).expect("a share"),
     };
     let observed = fleet(replicas, 6, 4);
     let costs = costs(0..6, 700, 50);
@@ -1450,7 +1450,7 @@ fn twice_held_groups() -> Redundancy {
     let group = |number: u32, members: [u32; 2]| Consistency {
         group: Group(number),
         need: Need::Replicas {
-            minimum_capacity: Proportion::HALF,
+            minimum_capacity: Proportion::thousandths(500).expect("a share"),
         },
         component: crate::planner::tests::STORE,
         members: members.into_iter().map(Unit).collect(),
@@ -1634,7 +1634,7 @@ fn the_budget_oracle_catches_a_schedule_held_to_a_budget_one_higher() {
     // budget, they hop one after the other and the oracle passes.
     let observed = fleet(
         Need::Replicas {
-            minimum_capacity: Proportion::HALF,
+            minimum_capacity: Proportion::thousandths(500).expect("a share"),
         },
         2,
         2,
@@ -1680,7 +1680,7 @@ fn a_hop_two_passes_stop_keeps_the_windows_of_every_unit_either_holds() {
             .map(|(number, members)| Consistency {
                 group: Group(number),
                 need: Need::Replicas {
-                    minimum_capacity: Proportion::HALF,
+                    minimum_capacity: Proportion::thousandths(500).expect("a share"),
                 },
                 component: crate::planner::tests::STORE,
                 members: members.into_iter().map(Unit).collect(),

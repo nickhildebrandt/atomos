@@ -12,7 +12,7 @@ use std::{
 };
 
 use crate::tests::pair::{
-    Pair, client_config, earliest, endpoint_config, next_client_port, server_config, version,
+    Pair, client_config, endpoint_config, next_client_port, server_config, version,
 };
 use crate::{
     Dir, Duration, IdleTimeout, Misconfigured, ServerConfig, TransportConfig, Unwritten, VarInt,
@@ -63,7 +63,6 @@ fn every_configuration_shows_its_settings_and_none_of_its_keys() {
     let endpoint = format!("{:?}", endpoint_config());
     for setting in [
         "EndpointConfig {",
-        "cid_lifetime: None",
         "max_udp_payload_size: 1472",
         "grease_quic_bit: true",
         "stateless_reset: true",
@@ -103,7 +102,6 @@ fn every_configuration_shows_its_settings_and_none_of_its_keys() {
             "send_window: 10000000",
             "packet_threshold: 3",
             "initial_rtt: 333ms",
-            "keep_alive_interval: None",
             "enable_segmentation_offload: true",
             "crypto: ",
         ] {
@@ -172,34 +170,6 @@ fn a_configured_send_window_bounds_what_a_connection_s_streams_take() {
         pair.server_send(server_handle, stream).write(b"x"),
         Err(Unwritten::Blocked)
     );
-}
-
-/// Verifies: REQ-QUIC-5. Technique: scenario. Oracle: specification.
-///
-/// Keep-alives at half the idle timeout, both set in a server's transport
-/// configuration, hold an otherwise idle connection open at both ends for
-/// twenty idle timeouts.
-#[test]
-fn configured_keep_alives_hold_a_connection_open_beyond_its_idle_timeout() {
-    const IDLE_TIMEOUT: u32 = 10;
-    let mut transport = TransportConfig::default();
-    transport
-        .keep_alive_interval(Some(Duration::from_millis(u64::from(IDLE_TIMEOUT / 2))))
-        .max_idle_timeout(Some(IdleTimeout::from(VarInt::from_u32(IDLE_TIMEOUT))));
-    let mut pair = Pair::new(Arc::new(endpoint_config()), server_config_of(transport));
-    let (client_handle, server_handle) = pair.connect();
-    let pings = pair.server_connection(server_handle).stats().frame_tx.ping;
-    let end = pair.time + Duration::from_millis(u64::from(20 * IDLE_TIMEOUT));
-    while pair.time < end {
-        if !pair.step()
-            && let Some(time) = earliest(pair.client.next_wakeup(), pair.server.next_wakeup())
-        {
-            pair.time = time;
-        }
-        assert!(!pair.client_connection(client_handle).is_closed());
-        assert!(!pair.server_connection(server_handle).is_closed());
-    }
-    assert!(pair.server_connection(server_handle).stats().frame_tx.ping > pings);
 }
 
 /// Verifies: REQ-QUIC-5. Technique: boundary. Oracle: specification.

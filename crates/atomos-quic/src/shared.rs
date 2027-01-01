@@ -23,7 +23,7 @@ pub(crate) enum ConnectionEventInner {
     /// A datagram has been received for the Connection
     Datagram(DatagramConnectionEvent),
     /// New connection identifiers have been issued for the Connection
-    NewIdentifiers(Vec<IssuedCid>, Instant),
+    NewIdentifiers(Vec<IssuedCid>),
 }
 
 /// Variant of [`ConnectionEventInner`].
@@ -40,17 +40,6 @@ pub(crate) struct DatagramConnectionEvent {
 #[derive(Debug)]
 pub struct EndpointEvent(pub(crate) EndpointEventInner);
 
-impl EndpointEvent {
-    /// The event that a `Connection` will hand its endpoint no more events.
-    ///
-    /// It tells an `Endpoint` that a `Connection` has gone outside the
-    /// usual course of its states, as when its user dropped it.
-    #[must_use]
-    pub fn drained() -> Self {
-        Self(EndpointEventInner::Drained)
-    }
-}
-
 /// What an [`EndpointEvent`] says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum EndpointEventInner {
@@ -59,10 +48,10 @@ pub(crate) enum EndpointEventInner {
     /// The reset token and/or address eligible for generating resets has been updated
     ResetToken(SocketAddr, ResetToken),
     /// The connection needs connection identifiers
-    NeedIdentifiers(Instant, u64),
+    NeedIdentifiers(u64),
     /// Stop routing connection ID for this sequence number to the connection
     /// When `bool == true`, a new connection ID will be issued to peer
-    RetireConnectionId(Instant, u64, bool),
+    RetireConnectionId(u64, bool),
 }
 
 /// A connection ID (RFC 9000 section 5.1): at most 20 bytes, which name a
@@ -163,17 +152,6 @@ pub enum EcnCodepoint {
 }
 
 impl EcnCodepoint {
-    /// The codepoint of the two low bits of `x`, none for Not-ECT.
-    #[must_use]
-    pub fn from_bits(x: u8) -> Option<Self> {
-        match x & 0b11 {
-            0b10 => Some(Self::Ect0),
-            0b01 => Some(Self::Ect1),
-            0b11 => Some(Self::Ce),
-            _ => None,
-        }
-    }
-
     /// Whether the codepoint is a CE, signalling that congestion was experienced
     #[must_use]
     pub fn is_ce(self) -> bool {
