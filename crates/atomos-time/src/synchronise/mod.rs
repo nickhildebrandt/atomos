@@ -97,6 +97,14 @@ pub const FIRST_RETRY: Duration = Duration::from_secs(4);
 /// The longest wait after failures.
 pub const LAST_RETRY: Duration = Duration::from_secs(1024);
 
+/// The longest a round waits while the clock is synchronised: the kernel's
+/// word on the clock read again within a minute, so that the marker
+/// `synchronised` is taken away within a minute of the kernel's no longer
+/// saying it (REQ-TIME-198). It writes nothing to the pool: the marker
+/// and the status record lie in `/run`. A minute, the time saved every
+/// minute before measurement 0577 gave every round.
+pub const KERNEL_READ_AGAIN: Duration = Duration::from_mins(1);
+
 /// How long a server that refused this client is left alone.
 pub const REFUSED_FOR: Duration = Duration::from_secs(3600);
 
@@ -1562,7 +1570,7 @@ pub fn synchronise(
     // -- waits a whole round's longest before it writes it again, and what
     // asks meanwhile (`atomos-time status`, the claims) finds the state.
     synchroniser.recorded(journal);
-    // The time saved while the clock is synchronised, every minute and as
+    // The time saved while the clock is synchronised, every hour and as
     // the process stops.
     let mut saver = Saver::new(
         context.saved.clone(),

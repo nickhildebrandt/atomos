@@ -22,9 +22,11 @@ use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
-use super::{LAST_RETRY, Outcome, Standing, Synchroniser, UNSET_AGAIN, said_of_server};
+use super::{
+    KERNEL_READ_AGAIN, LAST_RETRY, Outcome, Standing, Synchroniser, UNSET_AGAIN, said_of_server,
+};
 use crate::hypervisor::Reads;
-use crate::saved::{self, Saver};
+use crate::saved::{self, Saver, since_boot};
 use crate::steered::{self, Steered};
 use crate::steering::{Leap, Moment, Refusal, Request, SMALLEST_RAISE};
 
@@ -251,10 +253,10 @@ impl Synchroniser {
             // synchronised, the round waits no longer than until the time
             // is due to be saved again.
             self.marked(synchronised, journal);
-            let longest = saver.within(synchronised, Instant::now(), LAST_RETRY);
+            let longest = round_bound(synchronised, saver, SystemTime::now(), since_boot());
             self.round(hypervisor, longest, journal);
             synchronised = self.synchronised(kernel());
-            saver.kept(synchronised, SystemTime::now(), Instant::now(), journal);
+            saver.kept(synchronised, SystemTime::now(), since_boot(), journal);
             self.vouch(synchronised, Instant::now(), journal);
         }
         // Stopped, the process holds the clock no more.
@@ -262,7 +264,7 @@ impl Synchroniser {
         saver.stopped(
             self.synchronised(kernel()),
             SystemTime::now(),
-            Instant::now(),
+            since_boot(),
             journal,
         );
     }
@@ -366,6 +368,25 @@ impl Synchroniser {
             }
         }
     }
+}
+
+/// How long the next round may wait at most at `at`, the boot's clock
+/// reading `boot`: while the clock is
+/// `synchronised`, until the kernel's word on it is read again
+/// ([`KERNEL_READ_AGAIN`]) or the time is due to be saved, whichever comes
+/// first; otherwise the round's own bound, [`LAST_RETRY`].
+fn round_bound(
+    synchronised: bool,
+    saver: &Saver,
+    at: SystemTime,
+    boot: std::time::Duration,
+) -> std::time::Duration {
+    let longest = if synchronised {
+        KERNEL_READ_AGAIN
+    } else {
+        LAST_RETRY
+    };
+    saver.within(synchronised, at, boot, longest)
 }
 
 #[cfg(test)]
@@ -1043,6 +1064,51 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-198, REQ-TIME-203. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_synchronised_round_reads_the_kernel_again_within_a_minute_whenever_the_time_is_saved() {
+        // The time saved every hour, the round no longer for it: while
+        // synchronised the kernel's word is read again within a minute all
+        // the same, so that the marker goes within a minute of its going.
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut saver =
+            crate::saved::Saver::new(directory.path().join("clock"), Bounds::of_the_image(EPOCH));
+        let saved_at = system_time(1_800_000_000);
+        // Never saved: due at once, synchronised; the round's own bound
+        // otherwise.
+        assert_eq!(
+            super::round_bound(true, &saver, saved_at, std::time::Duration::ZERO),
+            std::time::Duration::ZERO
+        );
+        assert_eq!(
+            super::round_bound(false, &saver, saved_at, std::time::Duration::ZERO),
+            LAST_RETRY
+        );
+        saver.kept(
+            true,
+            saved_at,
+            std::time::Duration::ZERO,
+            &mut Recording::default(),
+        );
+        // Saved: the kernel's next reading while synchronised, the hour's
+        // rest once that is shorter -- half a minute before the hour, half
+        // a minute.
+        let again = crate::synchronise::KERNEL_READ_AGAIN;
+        assert_eq!(
+            super::round_bound(true, &saver, saved_at, std::time::Duration::ZERO),
+            again
+        );
+        let before_the_hour = saved_at + crate::saved::SAVED_EVERY - again / 2;
+        assert_eq!(
+            super::round_bound(true, &saver, before_the_hour, std::time::Duration::ZERO),
+            again / 2
+        );
+        assert_eq!(
+            super::round_bound(false, &saver, saved_at, std::time::Duration::ZERO),
+            LAST_RETRY
+        );
+    }
+
     /// Verifies: REQ-TIME-71. Technique: decision-table, boundary. Oracle: specification.
     #[test]
     fn the_time_is_saved_only_while_the_quorum_and_the_kernel_say_the_clock_is_synchronised() {
@@ -1059,7 +1125,7 @@ mod tests {
                 saver.kept(
                     before,
                     system_time(1_800_000_000),
-                    Instant::now(),
+                    std::time::Duration::ZERO,
                     &mut journal,
                 );
                 let nothing = crate::saved::read(&path).expect("read");
@@ -1088,7 +1154,7 @@ mod tests {
                 saver.kept(
                     after[0],
                     system_time(1_800_000_060),
-                    Instant::now(),
+                    std::time::Duration::ZERO,
                     &mut journal,
                 );
                 let written = crate::saved::read(&path).expect("read");
@@ -1169,7 +1235,12 @@ mod tests {
             // Saved a moment ago, and the word to stop already come: no
             // round more, and the time saved once more all the same.
             let mut saver = crate::saved::Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
-            saver.kept(true, system_time(EPOCH), Instant::now(), &mut journal);
+            saver.kept(
+                true,
+                system_time(EPOCH),
+                std::time::Duration::ZERO,
+                &mut journal,
+            );
             synchroniser.stop_on(stopped().expect("a word to stop"));
             // The waiters' marker, made while synchronised, is taken away
             // as the process stops.

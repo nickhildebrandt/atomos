@@ -12526,7 +12526,7 @@ See whether /var/lib/atomos/revocation and /var/lib/atomos/standing are there: t
 
 ### What it says
 
-The time service could not read the time it saved while it ran last (systemd-timesyncd's clock file), so that the clock is not raised to it, or could not save the time while the clock is synchronised, so that the next boot raises the clock to an earlier one. A failure to save is said once, not every minute it lasts.
+The time service could not read the time it saved while it ran last (systemd-timesyncd's clock file), so that the clock is not raised to it, or could not save the time while the clock is synchronised, so that the next boot raises the clock to an earlier one. A failure to save is said once, not each time the save is tried again while it lasts.
 
 ### What to do
 

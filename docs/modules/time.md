@@ -232,9 +232,21 @@ still the writable layer in memory and no pool is imported
   systemd-timesyncd's file in its form: an empty file whose modification
   time is the time. `synchronise` touches it while the clock is
   synchronised -- set from sources that met the quorum, and the kernel's
-  maximum error a second at most -- every 60 seconds at most, as
-  timesyncd's `SaveIntervalSec=`, and once more as it stops (`SIGTERM`),
-  and only with a time within the image's dates. It is a place of the
+  maximum error a second at most -- every hour (as Debian's `fake-hwclock`
+  saves a clockless machine's time; never more often than timesyncd's
+  `SaveIntervalSec=` minute, decision 0207), and once more as it stops
+  (`SIGTERM`), and only with a time within the image's dates. On a pool
+  each save is a transaction group of its own, some 30 writes of the
+  pool's disk: saved every minute, it was the one writer of a machine at
+  rest ([measurement 0577](../measurements/0577-what-writes-a-resting-pool.md)).
+  The hour is the wall clock's, which runs on while the machine sleeps, so
+  the first round after a sleep saves it; a clock set back since the last
+  save is saved again once a minute of the boot's clock (`CLOCK_BOOTTIME`)
+  has passed since it, never sooner; a power cut costs the next boot
+  an hour at most of the time the machine was last up, of a floor its
+  first authenticated time steps from. While synchronised the service
+  still reads the kernel's word on the clock every minute, which writes
+  nothing to the pool. It is a place of the
   state model that nothing waits for ([`storage`](storage.md)): a dataset
   of its own, `<pool>/atomos-timesync`, where the machine has a pool,
   reached by `ReadWritePaths=-` with no `StateDirectory=`, so that a pool
