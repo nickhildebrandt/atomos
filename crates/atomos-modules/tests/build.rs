@@ -1378,6 +1378,7 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     // The network versions are pushed from, as the machine's file writes it.
     config.updates =
@@ -1471,6 +1472,7 @@ fn a_units_step_that_says_no_days_to_keep_the_brake_s_ledger_for_stops() {
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     let steps = atomos_modules::updates::Updates
         .steps(&config, &atomos_modulekit::material::Generated::default())
@@ -1502,6 +1504,93 @@ fn a_units_step_that_says_no_days_to_keep_the_brake_s_ledger_for_stops() {
         "/etc/systemd/system/{}",
         atomos_config::schema::update::BRAKE_KEEP
     )));
+}
+
+/// Verifies: REQ-REVOCATION-35. Technique: error guessing. Oracle:
+/// specification (0379 item 15 as amended on 2026-12-31: the image carries
+/// the table of standing its command line compiled; the coordinator's
+/// ruling of 2026-12-29 23:52: the image lays the table's directory) and
+/// the error the step stops with.
+///
+/// The step lays the table it carries at its place and the directory the
+/// machine installs it in; a table that is no base64, a file where the
+/// directory goes and a directory where the table goes each stop it,
+/// naming what could not be laid. A step that went on would ship an image
+/// whose every start keeps no table.
+#[test]
+fn a_table_of_standing_the_step_cannot_lay_stops_it() {
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_update::standing::CARRIED;
+
+    /// What is in the step's way in the image.
+    enum Way {
+        /// Nothing.
+        Clear,
+        /// A file at the path.
+        File(&'static str),
+        /// A directory at the path.
+        Directory(&'static str),
+    }
+
+    let mut config = common::on("domain: home.arpa\n", "");
+    let table = b"atomos-revocation-project\nwhat the command line compiled".to_vec();
+    config.published = Some(atomos_config::schema::update::Published {
+        project: "office".to_owned(),
+        at: atomos_config::error::Location { line: 9, column: 9 },
+        administrators: Vec::new(),
+        brake: atomos_brake::limits::Limits::default(),
+        entries: atomos_brake::kept::Kept::default(),
+        standing: Some(table.clone()),
+    });
+    let steps = atomos_modules::updates::Updates
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect("its steps");
+    let place = atomos_config::state::STANDING.path;
+    let mut workspace = Tree::new();
+    run_alone(
+        &atomos_modules::updates::Updates,
+        &steps[0],
+        workspace.rootfs(),
+    )
+    .expect("laid");
+    assert_eq!(workspace.rootfs().read(CARRIED), Some(&table[..]));
+    assert!(workspace.rootfs().exists(place));
+    let mut unread = steps[0].clone();
+    unread
+        .inputs
+        .insert("standing-table".to_owned(), "no base64!".to_owned());
+    for (step, way, said) in [
+        (
+            &unread,
+            Way::Clear,
+            "the table of standing the step carries is no base64",
+        ),
+        (&steps[0], Way::File(place), "the table's place"),
+        (
+            &steps[0],
+            Way::Directory(CARRIED),
+            "the table of standing /",
+        ),
+    ] {
+        let mut workspace = Tree::new();
+        let image = workspace.rootfs();
+        match way {
+            Way::Clear => Ok(()),
+            Way::File(path) => image.write(path, b"in the way", 0o644),
+            Way::Directory(path) => {
+                image.directory(path, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+            }
+        }
+        .expect("in the way");
+        let Err(error) = run_alone(&atomos_modules::updates::Updates, step, image) else {
+            panic!("laid past {said}");
+        };
+        assert!(
+            atomos_error::said(&error).contains(said),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
 }
 
 /// A module that installs one service of its own that asks a person through

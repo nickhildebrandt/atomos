@@ -26,6 +26,10 @@
 //!   proved by its TPM's quote, an admission's part (roadmap M8.14).
 //! - [`kept`]: the register as a log in a directory, read and written, and
 //!   replayed to the head a record outside it names.
+//! - [`answer`]: the register's answers on a machine -- the one table of
+//!   standing compiled from the logged entries the machine holds, a carried
+//!   grant kept out of it, written once and kept when a compile fails
+//!   (decisions 0379 item 9 and 0415 item 6).
 //!
 //! **Nothing takes effect before it is logged** (0379 item 4): there is no
 //! pending act and no revert. Where a project has a plane, the writer and
@@ -54,6 +58,7 @@
 #![forbid(unsafe_code)]
 
 pub mod act;
+pub mod answer;
 pub mod brake;
 pub mod checkpoint;
 pub mod device;
