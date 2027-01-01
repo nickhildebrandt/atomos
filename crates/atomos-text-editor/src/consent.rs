@@ -3,22 +3,22 @@
 //! The person's consent to setting a document's changes aside: what
 //! [`crate::document::Document::reload`] takes, so that no read of a file
 //! again can discard unsaved text unasked (R23.8: a command that cannot be
-//! undone asks first). A consent is made only here, four ways:
+//! undone asks first, whatever its label says). A consent is made only
+//! here, three ways:
 //!
 //! - [`Consent::unchanged`], where the text has nothing to lose -- no
 //!   change of the person's, and so no draft -- and
 //!   `Consent::while_unchanged`, the same checked as the read begins: a
 //!   document's first read;
-//! - [`ask`] -- for a read in another encoding, a discard, and Retry --,
-//!   the person's answer to an `AdwAlertDialog` that names the
-//!   loss, its destructive response theirs to choose and Cancel the
-//!   default (GNOME Text Editor's own question before a re-read in another
-//!   encoding, commit 9383f5c of 2026-11-13, newer than the 51.0 the port
-//!   follows: its heading, then "Unsaved changes will be permanently lost.",
-//!   then Cancel and the act);
-//! - `Consent::pressed`, the person's press of a button whose own label
-//!   says that the changes are discarded ("Discard Changes and Reload" of
-//!   the bar that says the file changed on disk), its one caller.
+//! - [`ask`] -- for a read in another encoding, a discard (the menu's
+//!   Discard Changes and the changed bar's Discard Changes and Reload
+//!   alike), and Retry --, the person's answer to an `AdwAlertDialog` that
+//!   names the loss, its destructive response theirs to choose and Cancel
+//!   the default (GNOME Text Editor's own question before a re-read in
+//!   another encoding, commit 9383f5c of 2026-11-13, newer than the 51.0 the
+//!   port follows: its heading, then "Unsaved changes will be permanently
+//!   lost.", then Cancel and the act), which makes it as
+//!   `Consent::answered`, where the person chose the act.
 //!
 //! A consent is the one document's it was given for, and one given because
 //! the text had nothing to lose holds only while that stays so: the read
@@ -65,9 +65,9 @@ impl Consent {
         }
     }
 
-    /// The consent of a press of a button whose label says that the
-    /// changes of `document` are discarded.
-    pub(crate) fn pressed(document: &Document) -> Self {
+    /// The consent of the person's answer to [`ask`]'s question, the act
+    /// that sets the changes of `document` aside chosen.
+    fn answered(document: &Document) -> Self {
         Self {
             document: document.clone(),
             unchanged: false,
@@ -148,5 +148,5 @@ pub async fn ask(
     dialog.set_response_appearance("act", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
-    (dialog.choose_future(Some(parent)).await == "act").then(|| Consent::pressed(document))
+    (dialog.choose_future(Some(parent)).await == "act").then(|| Consent::answered(document))
 }

@@ -9,9 +9,9 @@
 use std::cell::Cell;
 
 use atomos_text_editor_model::encoding::{
-    HEAD, ISO_8859_1, OFFERED, Reading, Region, Sniffed, UTF_8, UTF_16, UTF_32, Utf8Check,
-    WINDOWS_1252, after, escaped, find, holds, latin1, legacy, nul_escaped, reading, sniff,
-    unencodable, unencodable_in,
+    Choice, HEAD, ISO_8859_1, OFFERED, Reading, Region, Sniffed, Step, UTF_8, UTF_16, UTF_32,
+    Utf8Check, WINDOWS_1252, after, escaped, find, holds, latin1, legacy, nul_escaped, reading,
+    sniff, unencodable, unencodable_in,
 };
 use proptest::prelude::*;
 
@@ -142,34 +142,41 @@ fn a_nul_past_the_head_is_not_looked_at() {
     assert_eq!(sniff(&late), Sniffed::NotText);
 }
 
-/// Each way a file is read: UTF-8 by the loader, a mark's Unicode or the
-/// legacy set converted, a UTF-8 mark over bytes that are not UTF-8 shown.
+/// The choice of `reading` by `step`.
+const fn choice(reading: Reading, step: Step) -> Choice {
+    Choice { reading, step }
+}
+
+/// Each way a file is read, with the step of the reading order that chose
+/// it: UTF-8 by the loader, by its mark or by its bytes; a gzip unpacked by
+/// the loader; a mark's Unicode or the legacy set converted; a UTF-8 mark
+/// over bytes that are not UTF-8 shown.
 #[test]
 fn a_file_is_read_in_unicode_else_in_its_language_s_legacy_set() {
     let polish = legacy("pl_PL.UTF-8");
     assert_eq!(
         reading(Sniffed::Unmarked, true, polish),
-        Some(Reading::Loader)
+        Some(choice(Reading::Loader, Step::Utf8))
     );
     assert_eq!(
         reading(Sniffed::Unmarked, false, polish),
-        Some(Reading::Converted(polish))
+        Some(choice(Reading::Converted(polish), Step::Legacy))
     );
     assert_eq!(
         reading(Sniffed::Marked(UTF_8), true, polish),
-        Some(Reading::Loader)
+        Some(choice(Reading::Loader, Step::ByteOrderMark))
     );
     assert_eq!(
         reading(Sniffed::Marked(UTF_8), false, polish),
-        Some(Reading::Shown)
+        Some(choice(Reading::Shown, Step::Codes))
     );
     assert_eq!(
         reading(Sniffed::Marked(UTF_16), false, polish),
-        Some(Reading::Converted(UTF_16))
+        Some(choice(Reading::Converted(UTF_16), Step::ByteOrderMark))
     );
     assert_eq!(
         reading(Sniffed::Compressed, false, polish),
-        Some(Reading::Loader)
+        Some(choice(Reading::Loader, Step::Unpacked))
     );
 }
 
@@ -178,14 +185,69 @@ fn a_file_is_read_in_unicode_else_in_its_language_s_legacy_set() {
 /// file a mark names is shown as codes, as no other set is its own.
 #[test]
 fn a_file_no_legacy_set_reads_is_read_in_latin_1_last() {
-    assert_eq!(after(Sniffed::Unmarked), Reading::Converted(ISO_8859_1));
-    assert_eq!(after(Sniffed::Marked(UTF_8)), Reading::Shown);
-    assert_eq!(after(Sniffed::Marked(UTF_16)), Reading::Shown);
-    assert_eq!(after(Sniffed::Compressed), Reading::Shown);
-    assert_eq!(after(Sniffed::NotText), Reading::Shown);
+    assert_eq!(
+        after(Sniffed::Unmarked),
+        choice(Reading::Converted(ISO_8859_1), Step::LastResort)
+    );
+    for sniffed in [
+        Sniffed::Marked(UTF_8),
+        Sniffed::Marked(UTF_16),
+        Sniffed::Compressed,
+        Sniffed::NotText,
+    ] {
+        assert_eq!(
+            after(sniffed),
+            choice(Reading::Shown, Step::Codes),
+            "{sniffed:?}"
+        );
+    }
     assert_eq!(ISO_8859_1.charset, "ISO-8859-1");
     assert_eq!(find("iso-8859-1"), Some(ISO_8859_1));
     assert_eq!(latin1(b"caf\xe9 \x81"), "caf\u{e9} \u{81}");
+}
+
+/// The step that chooses how the file of `bytes` is read, as the program
+/// looks at it -- its first bytes sniffed, all of it checked for UTF-8 --
+/// in a German session, whose legacy set is Windows-1252.
+fn step_of(bytes: &[u8]) -> Option<Step> {
+    let mut check = Utf8Check::new();
+    check.feed(bytes);
+    reading(sniff(bytes), check.finish(), legacy("de_DE.UTF-8")).map(|chosen| chosen.step)
+}
+
+/// Verifies: M22.833. Technique: partition over files as they are written --
+/// UTF-8 with one stray byte and with two (Windows' "FF FE" among them), ISO
+/// 8859-1 and Windows-1252 from Python's codecs; UTF-8 without and with its
+/// mark, UTF-16 with its mark. Oracle: specification (the reading order of the
+/// module's head).
+///
+/// The step that chose a file's encoding is named by the model: the legacy set
+/// for a file without a mark that is not UTF-8 (clarity round 35, root V), else
+/// the mark or UTF-8.
+#[test]
+fn a_file_not_utf8_without_a_mark_is_read_in_the_legacy_set_and_says_so() {
+    let mut stray = "Stra\u{df}e Nr. 5 \u{2026} Ende \u{e4}".as_bytes().to_vec();
+    stray.insert(10, 0xff);
+    assert_eq!(step_of(&stray), Some(Step::Legacy), "one stray byte");
+    stray.insert(11, 0xfe);
+    assert_eq!(step_of(&stray), Some(Step::Legacy), "two stray bytes");
+    // "Stra\u{df}e \u{e4}" in ISO 8859-1 and "5 \u{20ac} \u{2013}" in
+    // Windows-1252, as Python's `latin-1` and `cp1252` codecs write them.
+    assert_eq!(step_of(b"Stra\xdfe \xe4"), Some(Step::Legacy));
+    assert_eq!(step_of(b"5 \x80 \x96"), Some(Step::Legacy));
+    assert_eq!(
+        step_of("Stra\u{df}e".as_bytes()),
+        Some(Step::Utf8),
+        "UTF-8 throughout"
+    );
+    assert_eq!(
+        step_of(b"\xef\xbb\xbfStra\xc3\x9fe"),
+        Some(Step::ByteOrderMark)
+    );
+    assert_eq!(
+        step_of(b"\xff\xfeS\x00t\x00r\x00a\x00\xdf\x00e\x00"),
+        Some(Step::ByteOrderMark)
+    );
 }
 
 /// A byte that is no UTF-8 is shown as GtkSourceView shows it.

@@ -765,6 +765,11 @@ msgid "Read as %s"
 msgstr "Gelesen als %s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Read as %s: this file is not UTF-8."
+msgstr "Als %s gelesen: Diese Datei ist nicht in UTF-8 kodiert."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recent files are removed from the list. Drafts are kept."
 msgstr "Zuletzt verwendete Dateien werden aus der Liste entfernt. Entwürfe bleiben erhalten."
 
@@ -842,6 +847,11 @@ msgstr "Das Dokument wurde gedruckt, aber seine Druckeinstellungen konnten nicht
 msgid "The file is %s, larger than the %s the Text Editor opens"
 msgstr "Die Datei ist %s groß, mehr als die %s, die Texteditor öffnet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: the bar over a file another program renamed within its folder; %s is replaced with the file's new name
+msgid "The file was renamed to “%s” by another program."
+msgstr "Die Datei wurde durch ein anderes Programm in „%s“ umbenannt."
+
 #. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
 msgid "The file, read as %s, holds bytes that cannot be shown as characters, such as a zero byte, so they are shown as their codes, such as \\00, and the file is open read-only and never saved over."
 msgstr "Die als %s gelesene Datei enthält Bytes, die nicht als Zeichen darstellbar sind, etwa ein Null-Byte; sie werden als ihre Codes angezeigt, etwa \\00, und die Datei ist schreibgeschützt geöffnet und wird nie überschrieben."
@@ -869,6 +879,10 @@ msgstr "Die ungespeicherten Änderungen von »%s« konnten nicht aufbewahrt werd
 
 msgid "There are unsaved documents"
 msgstr "Es gibt ungespeicherte Dokumente"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "This file holds a zero byte, which no text in UTF-8 or a legacy encoding holds. A text in UTF-16 or UTF-32 without its byte order mark holds such bytes, and opens when that encoding is chosen in the Open dialog."
+msgstr "Diese Datei enthält ein Null-Byte, das in einem Text in UTF-8 oder einer älteren Zeichenkodierung nie vorkommt. Ein Text in UTF-16 oder UTF-32 ohne seine Bytereihenfolge-Markierung enthält solche Bytes und lässt sich öffnen, wenn diese Zeichenkodierung im Dialog „Öffnen“ ausgewählt wird."
 
 #. translators: %s is replaced with the type of the file as the language names it, such as “PNG image”
 msgid "This file is not text (%s)"

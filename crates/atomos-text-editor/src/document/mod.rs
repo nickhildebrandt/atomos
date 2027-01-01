@@ -151,6 +151,14 @@ const STAMPED: &str = "etag::value,standard::size,unix::device,unix::inode";
 const WRITTEN: &str =
     "filesystem::readonly,access::can-write,etag::value,standard::size,unix::device,unix::inode";
 
+/// The attributes that tell whether a file of the document's folder is
+/// its file under another name: its name and its stamp's ([`STAMPED`]).
+const IDENTIFIED: &str = "standard::name,etag::value,standard::size,unix::device,unix::inode";
+
+/// How many files of a folder a search for a renamed file asks at once
+/// ([`Document::renamed_within`]).
+const FILES_AT_ONCE: i32 = 100;
+
 /// How often a write of the draft asked while another runs looks whether
 /// the other ended.
 const DRAFT_TURN: std::time::Duration = std::time::Duration::from_millis(20);
@@ -178,14 +186,18 @@ enum Saving {
 
 /// What another program did to a document's file since the document last
 /// read or wrote it, as its stamp says ([`Document::changed_elsewhere`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 enum Elsewhere {
     /// Nothing: the file has the stamp kept then, or is still not there.
     Unchanged,
     /// The file has another stamp: written since, or made where none was.
     Changed,
-    /// The file is gone: it was there then, and is not now.
+    /// The file is gone: it was there then, and is not now, neither under
+    /// its name nor under another in its folder.
     Gone,
+    /// The file is not under its name, and is this file of its folder: the
+    /// same device and inode under another name ([`Document::renamed_within`]).
+    Renamed(gio::File),
 }
 
 /// Where the text a read leaves in a document came from.
@@ -204,17 +216,26 @@ enum Origin {
 /// How a file is read ([`encoding::Reading`], as the program reads it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Way {
-    /// By GtkSourceView's loader.
-    Loader,
+    /// By GtkSourceView's loader; the step of the reading order that chose
+    /// it, where the file was examined (one of no local path is not).
+    Loader(Option<encoding::Step>),
     /// Converted from the character set a person chose: bytes it does not
     /// hold are the read's error.
     Chosen(String),
-    /// Converted from the character set found for the bytes; where it
-    /// does not read them all, read as the reading named says
-    /// ([`encoding::after`]).
-    Found(&'static str, encoding::Reading),
+    /// Converted from the character set the step named found for the
+    /// bytes; where it does not read them all, read as the choice named
+    /// says ([`encoding::after`]).
+    Found(&'static str, encoding::Step, encoding::Choice),
     /// As UTF-8, its other bytes shown as their codes.
     Shown,
+}
+
+/// Whether a read by `step` guessed the file's encoding, which the page
+/// says: the legacy set of the person's language, which reads the bytes of
+/// many a file written in another set without a fault, and the last resort,
+/// which reads any byte.
+pub(crate) const fn guessed(step: encoding::Step) -> bool {
+    matches!(step, encoding::Step::Legacy | encoding::Step::LastResort)
 }
 
 /// What a load found of the file it read.
@@ -877,10 +898,12 @@ impl Document {
     }
 
     /// Reads the document again from its file, in `charset` where given,
-    /// else in the encoding found as [`Self::load`] finds it; its changes
-    /// and its draft are set aside, which only a [`Consent`] allows: the
-    /// person's answer, or a text that has nothing to lose -- given for
-    /// this document, and still so.
+    /// else in the encoding found as [`Self::load`] finds it -- a file
+    /// another program renamed within its folder under its new name, which
+    /// is the document's file from then on --; its changes and its draft
+    /// are set aside, which only a [`Consent`] allows: the person's answer,
+    /// or a text that has nothing to lose -- given for this document, and
+    /// still so.
     ///
     /// # Errors
     ///
@@ -893,10 +916,17 @@ impl Document {
     ) -> Result<Loaded, glib::Error> {
         self.idle()?;
         consent.spend(self)?;
-        let Some(file) = self.file() else {
+        let Some(own) = self.file() else {
             return Ok(Loaded::default());
         };
         self.mark_busy();
+        // A file another program renamed within its folder is read under
+        // its new name, asked anew (`Self::changed_elsewhere`), and is the
+        // document's from then on: under its old name there is none to read.
+        let file = match self.changed_elsewhere(&own).await {
+            Ok(Elsewhere::Renamed(to)) => to,
+            _ => own,
+        };
         self.set_loading(true);
         self.clear_failure();
         self.clear_refusal();
@@ -904,6 +934,10 @@ impl Document {
         let (line, offset) = (cursor.line(), cursor.line_offset());
         let read = self.read_file(&file, charset).await;
         if let Ok((_, moved)) = &read {
+            if self.file().is_none_or(|own| !own.equal(&file)) {
+                self.imp().source.set_location(Some(&file));
+                self.watch(self.stamp());
+            }
             self.set_modified(false);
             self.set_was_restored(false);
             self.set_remnant(false);
@@ -1027,22 +1061,32 @@ impl Document {
         // unexamined (M22.706's report).
         let found = match file.path() {
             Some(path) => examined(path, content_type.as_deref(), charset).await?,
-            None => Way::Loader,
+            None => Way::Loader(None),
         };
         self.imp().charset_chosen.set(charset.is_some());
         let way = charset.map_or(found, |charset| Way::Chosen(charset.to_owned()));
         let moved = match way {
-            Way::Loader => {
+            Way::Loader(step) => {
                 let scratch = self.scratch();
-                let loader = sourceview5::FileLoader::new(&scratch, &self.imp().source);
-                self.set_last_resort(false);
+                // The file given, which a read after a rename names before
+                // it is the document's (`Self::reload`).
+                let loader = sourceview5::FileLoader::builder()
+                    .buffer(&scratch)
+                    .file(&self.imp().source)
+                    .location(file)
+                    .build();
                 let moved = self.loaded_by(&loader, &scratch).await?;
                 self.set_newline_type(loader.newline_type());
-                self.found_charset(loader.encoding().charset().as_str(), false);
+                let charset = loader.encoding().charset();
+                self.found_charset(charset.as_str(), false);
+                self.set_reading(step.map(|step| (step, charset.to_string())));
                 moved
             }
             Way::Chosen(charset) => self.read_converted(file, &charset, None).await?,
-            Way::Found(charset, then) => self.read_converted(file, charset, Some(then)).await?,
+            Way::Found(charset, step, then) => {
+                self.read_converted(file, charset, Some((step, then)))
+                    .await?
+            }
             Way::Shown => Moved {
                 weight: self.read_shown(&file.load_contents_future().await?.0).await,
                 fallback: None,
@@ -1063,18 +1107,18 @@ impl Document {
     }
 
     /// Reads `file`'s bytes and converts them from `charset`: the text of
-    /// [`Self::read_file`] in an encoding a person chose or the legacy set
-    /// the bytes were found in, which GtkSourceView's loader cannot be told
-    /// in its Rust binding (its candidates are not bound). The bytes are
-    /// converted on GIO's threads, their steps dispatched at
+    /// [`Self::read_file`] in an encoding a person chose or one the bytes
+    /// were found in by the step `found` names, which GtkSourceView's loader
+    /// cannot be told in its Rust binding (its candidates are not bound).
+    /// The bytes are converted on GIO's threads, their steps dispatched at
     /// [`READ_PRIORITY`] ([`converted`]), and the text moved into the
     /// document as a loader's is ([`Self::moved_in`]). Where the encoding
     /// was found, not chosen, and does not read every byte, or the file ends
-    /// inside a character, the file is read as `then` says
-    /// ([`encoding::after`]): in ISO 8859-1, which reads every byte and
-    /// writes it back as it was, said as the last resort
-    /// (`Document::last_resort`); or with its bytes shown as their codes
-    /// ([`Self::read_shown`]). A set chosen that cannot read the file is
+    /// inside a character, the file is read as the choice `found` names
+    /// says ([`encoding::after`]): in ISO 8859-1, which reads every byte and
+    /// writes it back as it was, the last resort; or with its bytes shown as
+    /// their codes ([`Self::read_shown`]). The step that read it is kept
+    /// ([`Self::reading`]). A set chosen that cannot read the file is
     /// the read's error, which a read again does not mend ([`retriable`]),
     /// and leaves the text as it was. A NUL the encoding writes is shown as
     /// its code, as the loader shows it ([`encoding::nul_escaped`]). What it
@@ -1083,21 +1127,34 @@ impl Document {
         &self,
         file: &gio::File,
         charset: &str,
-        then: Option<encoding::Reading>,
+        found: Option<(encoding::Step, encoding::Choice)>,
     ) -> Result<Moved, glib::Error> {
         let (bytes, _) = file.load_bytes_future().await?;
-        let weight = match (converted(&bytes, charset).await, then) {
+        let weight = match (converted(&bytes, charset).await, found) {
             // GLib's conversion into UTF-8 writes UTF-8 alone: read without
             // a second check, which could not fail.
-            (Ok(text), _) => {
-                self.set_last_resort(false);
-                self.set_converted(&String::from_utf8_lossy(&text), charset)
-                    .await
+            (Ok(text), found) => {
+                let weight = self
+                    .set_converted(&String::from_utf8_lossy(&text), charset)
+                    .await;
+                self.set_reading(found.map(|(step, _)| (step, charset.to_owned())));
+                weight
             }
-            (Err(_), Some(encoding::Reading::Converted(last))) => {
-                self.set_last_resort(true);
-                self.set_converted(&encoding::latin1(&bytes), last.charset)
-                    .await
+            (
+                Err(_),
+                Some((
+                    _,
+                    encoding::Choice {
+                        reading: encoding::Reading::Converted(last),
+                        step,
+                    },
+                )),
+            ) => {
+                let weight = self
+                    .set_converted(&encoding::latin1(&bytes), last.charset)
+                    .await;
+                self.set_reading(Some((step, last.charset.to_owned())));
+                weight
             }
             (Err(_), Some(_)) => self.read_shown(&bytes).await,
             (Err(error), None) => return Err(error),
@@ -1120,10 +1177,25 @@ impl Document {
         weight
     }
 
-    /// Sets whether the file was read in the last resort, ISO 8859-1.
-    fn set_last_resort(&self, last: bool) {
-        if self.imp().last_resort.replace(last) != last {
-            self.notify_last_resort();
+    /// The step of the reading order that chose the encoding the file was
+    /// last read in ([`encoding::Step`]), and that encoding's character
+    /// set: `None` where the person chose the encoding, the text came from
+    /// a draft, or no file was read; none either once the file is written
+    /// in another encoding, which then holds the text as the person saved
+    /// it.
+    #[must_use]
+    pub fn reading(&self) -> Option<(encoding::Step, String)> {
+        self.imp().reading.borrow().clone()
+    }
+
+    /// Keeps `reading`, the step that chose the encoding the file was read
+    /// in and that encoding's character set; whether the encoding was
+    /// guessed is told where it changes.
+    fn set_reading(&self, reading: Option<(encoding::Step, String)>) {
+        let was = self.encoding_guessed();
+        self.imp().reading.replace(reading);
+        if self.encoding_guessed() != was {
+            self.notify_encoding_guessed();
         }
     }
 
@@ -1131,9 +1203,12 @@ impl Document {
     /// and each NUL shown as its code ([`encoding::escaped`]): what no
     /// encoding tried reads; its weight.
     async fn read_shown(&self, bytes: &[u8]) -> Weight {
-        self.set_last_resort(false);
         let weight = self.set_read_text(&encoding::escaped(bytes)).await;
         self.found_charset(encoding::UTF_8.charset, false);
+        self.set_reading(Some((
+            encoding::Step::Codes,
+            encoding::UTF_8.charset.to_owned(),
+        )));
         self.fell_back();
         weight
     }
@@ -1190,7 +1265,7 @@ impl Document {
             .location(&place)
             .build();
         let moved = self.loaded_by(&loader, &scratch).await?;
-        self.set_last_resort(false);
+        self.set_reading(None);
         self.set_newline_type(loader.newline_type());
         // Taken once the draft is read: a retry of a failed read reads the
         // same draft, which shows the codes still.
@@ -1462,20 +1537,21 @@ impl Document {
         // A save that names no file writes the one the document read only
         // where no other program changed it since: the person's word to
         // write over that is a file they name (Save As, whose chooser asks
-        // before it replaces one). A file gone since holds no other
-        // program's text: a save by hand writes it anew, as upstream, while
-        // a save by itself writes nothing a person was not told of. A file
-        // that cannot be asked is not written by hand, its error said, and
-        // not by itself.
+        // before it replaces one). A file renamed within its folder is not
+        // followed, nor written anew under its old name beside its renamed
+        // self: the person chooses between a copy and the renamed file. A
+        // file gone since holds no other program's text: a save by hand
+        // writes it anew, as upstream, while a save by itself writes nothing
+        // a person was not told of. A file that cannot be asked is not
+        // written by hand, its error said, and not by itself.
         let elsewhere = if named {
             Ok(Elsewhere::Unchanged)
         } else {
             self.changed_elsewhere(&target).await
         };
         let refused = match (saving, &elsewhere) {
-            (_, Ok(Elsewhere::Changed)) | (Saving::Automatically, Ok(Elsewhere::Gone) | Err(_)) => {
-                true
-            }
+            (_, Ok(Elsewhere::Changed | Elsewhere::Renamed(_)))
+            | (Saving::Automatically, Ok(Elsewhere::Gone) | Err(_)) => true,
             (_, Ok(Elsewhere::Unchanged)) | (Saving::ByHand, Ok(Elsewhere::Gone) | Err(_)) => false,
         };
         // A text whose read failed is written as it stands: its edits are
@@ -1503,16 +1579,7 @@ impl Document {
         }
         let changes = self.imp().changes.get();
         let written = if refused {
-            // The info bar asks the person, whose answer no save that names
-            // no file takes for them; it says a save by hand was refused.
-            self.set_externally_modified(true);
-            if saving == Saving::ByHand {
-                self.set_overwrite_refused(true);
-            }
-            Err(glib::Error::new(
-                sourceview5::FileSaverError::ExternallyModified,
-                "the file was changed by another program",
-            ))
+            Err(self.refused_over(&elsewhere, saving))
         } else if let Err(error) = elsewhere {
             Err(error)
         } else {
@@ -1532,7 +1599,7 @@ impl Document {
                 // the file: it stays modified, and its draft due.
                 self.set_modified(true);
             }
-            self.found_charset(&self.charset(), true);
+            self.written_in(&self.charset());
             if self.shows_codes() {
                 // The codes are the file's text now, written by the
                 // person's save: nothing is shown as codes any more.
@@ -1544,6 +1611,46 @@ impl Document {
         }
         self.unmark_busy();
         written.map(|_| ())
+    }
+
+    /// Marks a save that names no file refused over what another program
+    /// did, `elsewhere`, for the info bar to ask the person, whose answer no
+    /// such save takes for them: the file changed elsewhere, its new name
+    /// where it was renamed, and, `saving` by hand, the save refused. The
+    /// refusal's error.
+    fn refused_over(
+        &self,
+        elsewhere: &Result<Elsewhere, glib::Error>,
+        saving: Saving,
+    ) -> glib::Error {
+        self.set_renamed_to(match elsewhere {
+            Ok(Elsewhere::Renamed(to)) => Some(to.clone()),
+            _ => None,
+        });
+        self.set_externally_modified(true);
+        if saving == Saving::ByHand {
+            self.set_overwrite_refused(true);
+        }
+        glib::Error::new(
+            sourceview5::FileSaverError::ExternallyModified,
+            "the file was changed by another program",
+        )
+    }
+
+    /// Keeps `charset` as the one the file was just written in; the step
+    /// that read it in another ends (`Self::reading`), for the file holds
+    /// the text as the person saved it now.
+    fn written_in(&self, charset: &str) {
+        let read_in_another = self
+            .imp()
+            .reading
+            .borrow()
+            .as_ref()
+            .is_some_and(|(_, read_in)| !read_in.eq_ignore_ascii_case(charset));
+        if read_in_another {
+            self.set_reading(None);
+        }
+        self.found_charset(charset, true);
     }
 
     /// The lines the cursor and the selection occupy
@@ -1563,7 +1670,9 @@ impl Document {
     /// the document last read or wrote it: its stamp now beside the one
     /// kept then (see [`Self::stamp`]), as the watch compares them, asked
     /// now rather than when the watch's answer arrives, and as the read
-    /// asks it ([`asked`], [`elsewhere`]). GtkSourceView's saver compares a
+    /// asks it ([`asked`], [`elsewhere`]); a file not under its name is
+    /// sought in its folder ([`Self::renamed_within`]), the watch's last word
+    /// of where it went first. GtkSourceView's saver compares a
     /// modification time its loader alone keeps, which a file read in an
     /// encoding a person chose has not (`read_converted`): the stamp is
     /// kept by every read and save.
@@ -1576,7 +1685,72 @@ impl Document {
         let now = asked(target, STAMPED)
             .await
             .map(|info| info.as_ref().and_then(stamp_of));
-        elsewhere(self.stamp().as_deref(), now)
+        Ok(match elsewhere(self.stamp().as_deref(), now)? {
+            Elsewhere::Gone => self
+                .renamed_within(target, self.renamed_to())
+                .await
+                .map_or(Elsewhere::Gone, Elsewhere::Renamed),
+            told => told,
+        })
+    }
+
+    /// Where `file`, the document's, not under its name any more, is now
+    /// within its folder, another program having renamed it: `candidate`, a
+    /// rename the watch told of, where it has the identity -- device and
+    /// inode -- the kept stamp names ([`Self::stamp`]); else the file of the
+    /// folder that has the whole kept stamp, the folder's files read
+    /// [`FILES_AT_ONCE`] at a time, none through a symbolic link -- a rename
+    /// keeps a file's modification time, size and inode, where a file made
+    /// since in a freed inode has another time. `None` where the stamp names
+    /// no identity, the folder cannot be read, or no file of it is the file:
+    /// one moved to another folder -- the trash among them -- or removed.
+    async fn renamed_within(
+        &self,
+        file: &gio::File,
+        candidate: Option<gio::File>,
+    ) -> Option<gio::File> {
+        let stamp = self.stamp()?;
+        let identity = identity_in(&stamp)?;
+        let folder = file.parent()?;
+        let elsewhere = |found: &gio::File| !found.equal(file);
+        if let Some(candidate) = candidate.filter(elsewhere) {
+            let info = candidate
+                .query_info_future(
+                    IDENTIFIED,
+                    gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                    glib::Priority::DEFAULT,
+                )
+                .await
+                .ok();
+            if info.as_ref().and_then(identity_of).as_deref() == Some(identity) {
+                return Some(candidate);
+            }
+        }
+        let children = folder
+            .enumerate_children_future(
+                IDENTIFIED,
+                gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                glib::Priority::DEFAULT,
+            )
+            .await
+            .ok()?;
+        loop {
+            // The folder's end, or a read of it that fails on the way: no
+            // more of its files to seek the file among.
+            let infos = children
+                .next_files_future(FILES_AT_ONCE, glib::Priority::DEFAULT)
+                .await
+                .ok()
+                .filter(|infos| !infos.is_empty())?;
+            let found = infos
+                .iter()
+                .filter(|info| stamp_of(info).as_deref() == Some(stamp.as_str()))
+                .map(|info| folder.child(info.name()))
+                .find(elsewhere);
+            if found.is_some() {
+                return found;
+            }
+        }
     }
 
     /// Writes the text to `target` with GtkSourceView's saver, which marks
@@ -1857,10 +2031,11 @@ impl Document {
     }
 
     /// Sets whether the file changed elsewhere since it was read; where it
-    /// did not, no save was refused over it either.
+    /// did not, no save was refused over it either, nor was it renamed.
     pub fn set_externally_modified(&self, modified: bool) {
         if !modified {
             self.set_overwrite_refused(false);
+            self.set_renamed_to(None);
         }
         if self.imp().externally_modified.replace(modified) != modified {
             self.notify_externally_modified();
@@ -1883,6 +2058,20 @@ impl Document {
         }
     }
 
+    /// Sets the file's new name where another program renamed it within its
+    /// folder, told where it changes.
+    fn set_renamed_to(&self, renamed_to: Option<gio::File>) {
+        let imp = self.imp();
+        let same = match (&*imp.renamed_to.borrow(), &renamed_to) {
+            (Some(was), Some(now)) => was.equal(now),
+            (was, now) => was.is_none() && now.is_none(),
+        };
+        if !same {
+            imp.renamed_to.replace(renamed_to);
+            self.notify_renamed_to();
+        }
+    }
+
     /// Sets whether the person may not write the file.
     fn set_read_only(&self, read_only: bool) {
         if self.imp().read_only.replace(read_only) != read_only {
@@ -1893,7 +2082,13 @@ impl Document {
     /// Watches the document's file for changes made elsewhere, from its
     /// stamp `stamp`, kept (see [`Self::stamp`]): a change is told where the
     /// stamp differs, asked without blocking (upstream asked synchronously,
-    /// #9).
+    /// #9). Moves are watched as such (`WATCH_MOVES`): a rename of the file
+    /// within its folder names the new name, which is asked first where the
+    /// file is sought ([`Self::renamed_within`]); a rename onto its name -- a
+    /// save of the document's own through GIO's temporary file, or another
+    /// program's save -- is a change, told by the stamps; a move out of the
+    /// folder names no place, and the file is then gone unless the folder
+    /// holds it under another name.
     fn watch(&self, stamp: Option<String>) {
         let imp = self.imp();
         let changed = *imp.stamp.borrow() != stamp;
@@ -1917,7 +2112,7 @@ impl Document {
         let watched = self.file().filter(gio::File::is_native).and_then(|file| {
             let monitor = file
                 .monitor_file(
-                    gio::FileMonitorFlags::WATCH_HARD_LINKS,
+                    gio::FileMonitorFlags::WATCH_HARD_LINKS | gio::FileMonitorFlags::WATCH_MOVES,
                     None::<&gio::Cancellable>,
                 )
                 .ok()?;
@@ -1931,19 +2126,18 @@ impl Document {
             self,
             #[strong]
             file,
-            move |_, _, _, event| {
-                if matches!(
-                    event,
-                    gio::FileMonitorEvent::ChangesDoneHint
-                        | gio::FileMonitorEvent::Deleted
-                        | gio::FileMonitorEvent::Created
-                        | gio::FileMonitorEvent::Renamed
-                        | gio::FileMonitorEvent::MovedIn
-                        | gio::FileMonitorEvent::MovedOut
-                        | gio::FileMonitorEvent::AttributeChanged
-                ) {
-                    document.check_changed(&file);
+            move |_, changed, other, event| match event {
+                gio::FileMonitorEvent::Renamed if changed.equal(&file) => {
+                    document.check_changed(&file, other.cloned());
                 }
+                gio::FileMonitorEvent::ChangesDoneHint
+                | gio::FileMonitorEvent::Deleted
+                | gio::FileMonitorEvent::Created
+                | gio::FileMonitorEvent::Renamed
+                | gio::FileMonitorEvent::MovedIn
+                | gio::FileMonitorEvent::MovedOut
+                | gio::FileMonitorEvent::AttributeChanged => document.check_changed(&file, None),
+                _ => {}
             }
         ));
         imp.monitor.replace(Some(monitor));
@@ -1951,22 +2145,42 @@ impl Document {
 
     /// Asks the stamp of `file`, the document's file as it was watched,
     /// and marks the document externally modified where it is not the one
-    /// last read or written. A query that ends after the next read or write
-    /// is ignored (upstream compared an answer with whichever entity tag it
-    /// then held, #10).
-    fn check_changed(&self, file: &gio::File) {
+    /// last read or written; where the file is not under its name, it is
+    /// sought in its folder, `renamed_to` -- the name a rename the watch
+    /// told of gave it -- first ([`Self::renamed_within`]), and where it is
+    /// found, marked renamed to it; where it is as it was, it is renamed no
+    /// more. A check that ends after the next read or write is ignored
+    /// (upstream compared an answer with whichever entity tag it then held,
+    /// #10), and so is one that ends after a later check began, which asked
+    /// the file later: one event of a save that renames the file to a
+    /// backup and writes it anew tells no rename past the next.
+    fn check_changed(&self, file: &gio::File, renamed_to: Option<gio::File>) {
         let file = file.clone();
-        let query = self.imp().stamp_queries.get();
+        let imp = self.imp();
+        let query = imp.stamp_queries.get();
+        let check = imp.watch_checks.get().wrapping_add(1);
+        imp.watch_checks.set(check);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = document)]
             self,
             async move {
                 let now = stamp(&file).await;
+                let kept = document.stamp();
+                let found = if now.is_none() && kept.is_some() {
+                    let candidate = renamed_to.or_else(|| document.renamed_to());
+                    document.renamed_within(&file, candidate).await
+                } else {
+                    None
+                };
                 let imp = document.imp();
-                if imp.stamp_queries.get() != query || document.busy() {
+                if imp.stamp_queries.get() != query
+                    || imp.watch_checks.get() != check
+                    || document.busy()
+                {
                     return;
                 }
-                if now != *imp.stamp.borrow() {
+                document.set_renamed_to(found);
+                if now != kept {
                     document.set_externally_modified(true);
                 }
             }
@@ -2151,13 +2365,41 @@ fn separator(character: char) -> bool {
 fn stamp_of(info: &gio::FileInfo) -> Option<String> {
     let etag = info.attribute_string(gio::FILE_ATTRIBUTE_ETAG_VALUE)?;
     let size = info.attribute_uint64(gio::FILE_ATTRIBUTE_STANDARD_SIZE);
-    Some(if info.has_attribute(gio::FILE_ATTRIBUTE_UNIX_INODE) {
+    Some(match identity_of(info) {
+        Some(identity) => format!("{etag} {size} {identity}"),
+        None => format!("{etag} {size}"),
+    })
+}
+
+/// The identity of the file `info` tells of, its device and inode as a
+/// stamp writes them (`2049:131`): what a file keeps whatever name it is
+/// given within its file system. `None` where the file system tells no
+/// inode.
+fn identity_of(info: &gio::FileInfo) -> Option<String> {
+    info.has_attribute(gio::FILE_ATTRIBUTE_UNIX_INODE).then(|| {
         let device = info.attribute_uint32(gio::FILE_ATTRIBUTE_UNIX_DEVICE);
         let inode = info.attribute_uint64(gio::FILE_ATTRIBUTE_UNIX_INODE);
-        format!("{etag} {size} {device}:{inode}")
-    } else {
-        format!("{etag} {size}")
+        format!("{device}:{inode}")
     })
+}
+
+/// The identity a stamp ([`stamp_of`]) names, where it names one: its
+/// third part, after the entity tag and the size. A stamp of a file system
+/// that tells no inode has two parts and names none; an entity tag of a
+/// local file, its modification time, holds no space.
+fn identity_in(stamp: &str) -> Option<&str> {
+    let mut parts = stamp.rsplitn(3, ' ');
+    let identity = parts.next()?;
+    let size = parts.next()?;
+    let tag = parts.next()?;
+    (!tag.is_empty()
+        && size.bytes().all(|byte| byte.is_ascii_digit())
+        && identity.split_once(':').is_some_and(|(device, inode)| {
+            [device, inode]
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        }))
+    .then_some(identity)
 }
 
 /// The stamp of `file` as it is now -- its entity tag, its size, and a
@@ -2354,16 +2596,24 @@ async fn examined(
     // ruling of 2026-12-28 on the review's finding 5).
     let archive = sniffed == encoding::Sniffed::Compressed
         && !content_type.is_some_and(|kind| gio::content_type_equals(kind, GZIP));
-    match encoding::reading(sniffed, utf8, legacy) {
-        None if unicode_chosen => Ok(Way::Loader),
-        None => Err(refused(Refusal::NotText(content_type))),
-        Some(_) if archive => Err(refused(Refusal::NotText(content_type))),
-        Some(encoding::Reading::Loader) => Ok(Way::Loader),
-        Some(encoding::Reading::Converted(found)) => {
-            Ok(Way::Found(found.charset, encoding::after(sniffed)))
-        }
-        Some(encoding::Reading::Shown) => Ok(Way::Shown),
+    let Some(choice) = encoding::reading(sniffed, utf8, legacy) else {
+        // The encoding chosen reads the file (`Way::Chosen`).
+        return if unicode_chosen {
+            Ok(Way::Loader(None))
+        } else {
+            Err(refused(Refusal::ZeroByte(content_type)))
+        };
+    };
+    if archive {
+        return Err(refused(Refusal::NotText(content_type)));
     }
+    Ok(match choice.reading {
+        encoding::Reading::Loader => Way::Loader(Some(choice.step)),
+        encoding::Reading::Converted(found) => {
+            Way::Found(found.charset, choice.step, encoding::after(sniffed))
+        }
+        encoding::Reading::Shown => Way::Shown,
+    })
 }
 
 /// The scheme of `GVfs`'s administrator's addresses, which the editor
@@ -2373,12 +2623,21 @@ const ADMINISTRATOR: &str = "admin";
 /// The content type of a gzip file, GIO's name of what the loader unpacks.
 const GZIP: &str = "application/gzip";
 
+/// The content type every type of text is under, as GIO's shared MIME
+/// database orders them.
+const TEXT: &str = "text/plain";
+
 /// Why a file is not read.
 #[derive(Debug, Clone, Copy)]
 pub enum Refusal<'a> {
     /// It is no regular file but this.
     Kind(Kind),
-    /// Its bytes are not text; the content type its file system tells.
+    /// Its first bytes hold a zero byte and no byte order mark
+    /// ([`encoding::Sniffed::NotText`]); the content type its file system
+    /// tells.
+    ZeroByte(Option<&'a str>),
+    /// Its bytes are not text -- an archive packed with gzip --; the
+    /// content type its file system tells.
     NotText(Option<&'a str>),
     /// It is named by the administrator's address, `admin://`.
     Administrator,
@@ -2388,8 +2647,10 @@ pub enum Refusal<'a> {
 /// reads it: a folder, a pipe, a socket or a device named as such, which
 /// reading would wait on for good or read no file of; bytes that are not
 /// text named by their type, which reading would show as codes, a line of
-/// them each. Neither is retried: reading again finds the same
-/// ([`retriable`]).
+/// them each -- but a zero byte in a file its type calls text
+/// (`text/plain` or a type under it), said as what was found and how such
+/// a file opens, for "not text (Plain text document)" would contradict
+/// itself. None is retried: reading again finds the same ([`retriable`]).
 #[must_use]
 pub fn refused(refusal: Refusal<'_>) -> glib::Error {
     match refusal {
@@ -2402,7 +2663,11 @@ pub fn refused(refusal: Refusal<'_>) -> glib::Error {
                 Kind::Device => messages::NOT_A_FILE_DEVICE,
             }),
         ),
-        Refusal::NotText(content_type) => glib::Error::new(
+        Refusal::ZeroByte(Some(kind)) if gio::content_type_is_a(kind, TEXT) => glib::Error::new(
+            gio::IOErrorEnum::InvalidData,
+            &translated(messages::ZERO_BYTE),
+        ),
+        Refusal::ZeroByte(content_type) | Refusal::NotText(content_type) => glib::Error::new(
             gio::IOErrorEnum::InvalidData,
             &filled(
                 messages::NOT_TEXT,
@@ -2475,7 +2740,7 @@ pub(crate) async fn private_directory(directory: &Path) -> Result<(), glib::Erro
 #[cfg(test)]
 mod tests {
     mod stamps {
-        use super::super::stamp_of;
+        use super::super::{identity_in, stamp_of};
 
         /// A file's description as GIO gives it of a local file, of
         /// `inode`, where given.
@@ -2509,6 +2774,33 @@ mod tests {
                 Some("\"5f3a\" 42")
             );
             assert_eq!(stamp_of(&described(None, Some(131))), None);
+        }
+
+        /// Verifies: M22.833. Technique: partition over the stamps
+        /// `stamp_of` writes -- with an inode, without, of no tag -- and
+        /// forms no stamp takes. Oracle: specification (`stamp_of`'s form:
+        /// tag, size, then device and inode).
+        ///
+        /// A stamp names the identity a renamed file is sought by where
+        /// it holds one (clarity round 57, V57-4).
+        #[test]
+        fn a_stamp_names_its_identity_where_it_holds_one() {
+            let local = stamp_of(&described(Some("1765000000:0"), Some(131)));
+            assert_eq!(local.as_deref().and_then(identity_in), Some("2049:131"));
+            let remote = stamp_of(&described(Some("\"5f3a\""), None));
+            assert_eq!(remote.as_deref().and_then(identity_in), None);
+            for unstamped in [
+                "",
+                "2049:131",
+                " 42 2049:131",
+                "tag 4x2 2049:131",
+                "tag 42 2049",
+                "tag 42 :131",
+                "tag 42 2049:",
+                "tag 42 20a9:131",
+            ] {
+                assert_eq!(identity_in(unstamped), None, "{unstamped:?}");
+            }
         }
     }
 
@@ -2617,6 +2909,42 @@ mod tests {
             let error = refused(Refusal::NotText(None));
             assert!(error.matches(gio::IOErrorEnum::InvalidData));
             assert_eq!(error.message(), "This file is not text (unknown type)");
+        }
+
+        /// Verifies: M22.833. Technique: decision-table over the refusal (a
+        /// zero byte, an archive) and the file's type (text, a type under
+        /// text, another, none). Oracle: specification -- a zero byte in a
+        /// file of a text type says what it holds; every other refusal
+        /// names the type (clarity round 79, SV79-7).
+        #[test]
+        fn a_zero_byte_in_a_text_is_said_as_such_and_every_other_by_its_type() {
+            for kind in ["text/plain", "text/x-csrc"] {
+                let error = refused(Refusal::ZeroByte(Some(kind)));
+                assert!(error.matches(gio::IOErrorEnum::InvalidData), "{kind}");
+                assert!(
+                    error.message().starts_with("This file holds a zero byte"),
+                    "{kind}: {}",
+                    error.message()
+                );
+                assert!(
+                    refused(Refusal::NotText(Some(kind)))
+                        .message()
+                        .starts_with("This file is not text ("),
+                    "{kind}"
+                );
+            }
+            let picture = refused(Refusal::ZeroByte(Some("image/png")));
+            assert_eq!(
+                picture.message(),
+                format!(
+                    "This file is not text ({})",
+                    gio::content_type_get_description("image/png")
+                )
+            );
+            assert_eq!(
+                refused(Refusal::ZeroByte(None)).message(),
+                "This file is not text (unknown type)"
+            );
         }
 
         /// A look at a file that fails is the GIO error a read gives: a file

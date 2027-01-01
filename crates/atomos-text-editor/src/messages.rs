@@ -195,6 +195,12 @@ pub const REMNANT: Message = Message::new(
 /// folder it is saved in (new in the port).
 pub const REMNANT_UNSAVED: Message =
     Message::new("Could be read only in part and is gone: only the part that was read is saved");
+/// What the bar of a file changed elsewhere says where another program
+/// renamed the file within its folder (new in the port: upstream said it
+/// was changed, and its Save wrote the file anew under its old name), `%s`
+/// its new name.
+pub const RENAMED: Message =
+    Message::new("The file was renamed to \u{201c}%s\u{201d} by another program.");
 /// The title of the dialog that chooses the folder a window opens (new in
 /// the port).
 pub const OPEN_FOLDER: Message = Message::new("Open Folder");
@@ -238,6 +244,12 @@ pub const NOT_A_FILE_DEVICE: Message = Message::new("A device cannot be opened a
 pub const NOT_TEXT: Message = Message::new("This file is not text (%s)");
 /// The type of a file its file system names none for (new in the port).
 pub const UNKNOWN_TYPE: Message = Message::new("unknown type");
+/// A file whose type says text refused for a zero byte among its first
+/// bytes (new in the port, clarity round 79): what was found, and how such
+/// a file opens where it is a text in UTF-16 or UTF-32 without its mark.
+pub const ZERO_BYTE: Message = Message::new(
+    "This file holds a zero byte, which no text in UTF-8 or a legacy encoding holds. A text in UTF-16 or UTF-32 without its byte order mark holds such bytes, and opens when that encoding is chosen in the Open dialog.",
+);
 /// An address of the administrator's refused (the coordinator's ruling of
 /// 2026-12-28: upstream read and wrote the file as the administrator).
 pub const NOT_AS_ADMINISTRATOR: Message = Message::new(
@@ -293,6 +305,11 @@ pub const CODES_SHOWN: Message = Message::new(
 pub const LAST_RESORT: Message = Message::new(
     "No encoding of this file was found, so it was read as %s, which writes every byte back as it was. If letters look wrong, reopen it in its own encoding.",
 );
+/// The bar over a file read in the legacy set of the person's language,
+/// which reads many a file written in another set without a fault (new in
+/// the port: upstream read it in ISO 8859-15 without a word), `%s` that
+/// set by its name.
+pub const LEGACY_READ: Message = Message::new("Read as %s: this file is not UTF-8.");
 /// The question before a copy is saved with codes shown in the place of
 /// the bytes they stand for (new in the port): the file itself is never
 /// saved over.
@@ -621,6 +638,7 @@ pub fn all() -> Vec<Message> {
         AUTOSAVE_FAILED,
         REMNANT,
         REMNANT_UNSAVED,
+        RENAMED,
         OPEN_FOLDER,
         FOLDER_NOT_SHOWN,
         LARGE_DOCUMENT,
@@ -654,6 +672,7 @@ fn read_and_encoded() -> Vec<Message> {
         NOT_A_FILE_DEVICE,
         NOT_TEXT,
         UNKNOWN_TYPE,
+        ZERO_BYTE,
         NOT_READ,
         NOT_AS_ADMINISTRATOR,
         UNENCODABLE,
@@ -665,6 +684,7 @@ fn read_and_encoded() -> Vec<Message> {
         BYTES_SHOWN,
         CODES_SHOWN,
         LAST_RESORT,
+        LEGACY_READ,
         SAVE_CODES_HEADING,
         SAVE_CODES_ASKED,
         SAVE_CODES.message(),
@@ -739,7 +759,7 @@ pub fn note(message: Message) -> Option<&'static str> {
         UNENCODABLE | UNENCODABLE_ASKED => Some(
             "translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as \u{201c}ISO-8859-1\u{201d}",
         ),
-        BYTES_SHOWN | LAST_RESORT | READ_AS | SAVED_AS => Some(
+        BYTES_SHOWN | LAST_RESORT | LEGACY_READ | READ_AS | SAVED_AS => Some(
             "translators: %s is replaced with the name of an encoding, such as \u{201c}Western European (Windows-1252)\u{201d}",
         ),
         DRAFT_UNKEPT => Some(
@@ -750,6 +770,9 @@ pub fn note(message: Message) -> Option<&'static str> {
         ),
         AUTOSAVE_FAILED => Some(
             "translators: the first %s is replaced with the document title, the second %s with why it could not be saved",
+        ),
+        RENAMED => Some(
+            "translators: the bar over a file another program renamed within its folder; %s is replaced with the file's new name",
         ),
         REMNANT => Some(
             "translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title",
