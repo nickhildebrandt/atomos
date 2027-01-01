@@ -157,6 +157,10 @@ atomos-syscall-process = { workspace = true }
 # so that the manual's builder, a program the release builds, takes the
 # tree without the driver (decision 0200, amended 2026-12-31).
 atomos-task-grammar = { workspace = true }
+# What a job's run said, kept in the machine's reading of its jobs as one
+# quoted value on a line -- the one form of another's text (§6b) -- and
+# read back: a pure leaf the driver links already, through atomos-output.
+atomos-terminal-text = { workspace = true }
 # A test daemon's transcript, read by its one definition: the bench's
 # readings. A leaf on nothing of this workspace, so that the driver still
 # builds while the product does not, and links no C library for it.

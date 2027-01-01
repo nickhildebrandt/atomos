@@ -13,9 +13,6 @@
 //!   target on the revision imported at, kept among the router's results
 //!   until its fix moves it into the target's corpus, the regression
 //!   stage 2 replays, or a unit test holds it;
-//! - [`jobs`], `ci/continuous-jobs.tsv`: each job's last good run and its
-//!   newest, so that a reader of the tables can say a job that stopped
-//!   working, not merely one that found nothing;
 //! - [`scores`], `ci/mutation-scores.tsv`: each crate's mutation score
 //!   from its newest complete pass, which only ever rises -- a fall is a
 //!   find;
@@ -28,12 +25,11 @@
 //!
 //! Each says in its header what it is, its kind and its columns, then a
 //! row a line, a tab between two columns. They are the interface: what
-//! reads them reads this form, and no other. The watch reads [`jobs`]
-//! ([`super::watch`]); two readers are to come: the dashboard (the
-//! coordinator's `gen.py`) and a release's `outstanding` (01-cirust7).
+//! reads them reads this form, and no other. Two readers are to come:
+//! the dashboard (the coordinator's `gen.py`) and a release's
+//! `outstanding` (01-cirust7).
 
 pub mod crashes;
-pub mod jobs;
 pub mod regressions;
 pub mod sanitizers;
 pub mod scores;

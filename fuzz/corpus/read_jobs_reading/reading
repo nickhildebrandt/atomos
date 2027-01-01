@@ -1,0 +1,12 @@
+0# One machine's scheduled jobs as `cargo xtask schedule run jobs-read`
+# read them (decision 0412 point 3): each job's service and timer as
+# systemd's user manager keeps them, the end of its last good run and its
+# last run's end as `cargo xtask __schedule ended` recorded them, its newest
+# and last good result as its own record of results holds them, and the
+# schedule's code the reading program was built from. Written whole by the
+# job; judged by the upstream watch, its liveness items. `-` where there
+# is nothing.
+# kind: data
+# columns:	machine	read	code	job	service	enabled	active	result	restarts	timer	timer enabled	timer active	good	ended	end result	exit	status	invocation	said	newest result	result said	good result	good revision
+router	2026-12-31T06:00:00Z	0000000000000000000000000000000000000000000000000000000000000001	fuzzing	loaded	enabled	active	success	0	not-found	-	inactive	2026-12-31T05:00:00Z	2026-12-31T05:00:00Z	success	exited	0	9bc1ca59b0904f4b869efb04178b4175	-	2026-12-31T05:00:00Z	"read_tar: ran its campaign over 0123abcd"	2026-12-31T05:00:00Z	0123abcd
+router	2026-12-31T06:00:00Z	0000000000000000000000000000000000000000000000000000000000000001	sanitizers	loaded	enabled	failed	signal	2	loaded	enabled	active	-	2026-12-30T02:01:48Z	signal	killed	TERM	0123456789abcdef0123456789abcdef	"error: the run \"was\" ended\tby its machine"	-	-	-	-

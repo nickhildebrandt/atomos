@@ -337,7 +337,8 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
         }
         ["validate", "schedule"]
         | ["build", "units"]
-        | ["schedule", "list" | "show" | "run" | "install"] => {
+        | ["schedule", "list" | "show" | "run" | "install"]
+        | ["__schedule", "began" | "ended"] => {
             |invocation, _, output| crate::schedule::run(invocation, output)
         }
         ["build", "release" | "programs"]
@@ -345,7 +346,7 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
         | ["__release", "request" | "sign"] => {
             |invocation, _, output| crate::release::run(invocation, output)
         }
-        ["campaign", "verify" | "prune"]
+        ["campaign", "prune"]
         | ["__continuous", "import" | "record"]
         | ["__mutation", "run" | "yield"] => {
             |invocation, _, output| crate::continuous::run(invocation, output)
@@ -2191,14 +2192,11 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             &crate::candidate::Setting::of_run(root.to_owned(), &snapshots(), within, unset()),
             log,
         ),
-        // The results kept where the router's jobs keep theirs.
+        // The results kept where the router's jobs keep theirs, beneath the
+        // home, never beneath the work tree.
         Work::Sanitizer(sanitizer) => crate::sanitizers::run(
             *sanitizer,
-            &crate::sanitizers::Setting::of(
-                *sanitizer,
-                root,
-                std::env::var_os(crate::sanitizers::RESULTS_VARIABLE).map(PathBuf::from),
-            ),
+            &crate::sanitizers::Setting::of_job(*sanitizer, root, std::env::var_os),
             log,
             crate::sanitizers::BOUNDS,
         ),

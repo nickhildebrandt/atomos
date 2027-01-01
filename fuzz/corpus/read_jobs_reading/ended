@@ -1,0 +1,8 @@
+1# A scheduled job's newest run's end and its newest good run's, as
+# `cargo xtask __schedule ended <job>` recorded them from its service's
+# `ExecStopPost=` (docs/ci.md, "Scheduled jobs"): read by the machine's
+# reading of its jobs. `-` where there is nothing.
+# kind: data
+# columns:	run	ended	result	exit	status	invocation	said
+newest	2026-12-30T02:01:48Z	signal	killed	TERM	9bc1ca59b0904f4b869efb04178b4175	-
+good	2026-12-29T00:13:00Z	success	exited	0	0123456789abcdef0123456789abcdef	-
