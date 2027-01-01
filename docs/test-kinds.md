@@ -222,6 +222,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pooler | yes | yes | yes | yes |
 | atomos-database-terms | yes | no -- pure functions over names, held through their callers' integration tests too: the configuration's, which shows `my-shop`'s roles, and `atomos-db`'s oracles, which grant them on a real server | yes | no -- it reads no input of a format: a name it is handed is the configuration's, checked where it is read |
 | atomos-db | yes | yes | yes | yes |
+| atomos-libpq | yes | yes | yes | yes |
 | atomos-reactor | yes | yes | yes | no -- it reads no format of a peer's: what a connection sends goes to its service's handler as it came, and the one byte its steering reads of a datagram, at a fixed place, is held to the kernel's verdicts by a test of crafted datagrams and to its stamp over every input by a property test |
 | atomos-pools | yes | yes | no -- what it decides is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-pools-model |
 | atomos-pool-members | yes | yes | yes | yes |

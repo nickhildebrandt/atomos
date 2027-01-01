@@ -1518,9 +1518,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-database-terms",
  "atomos-error",
+ "atomos-journal",
  "atomos-json",
+ "atomos-libpq",
  "atomos-pgwire",
  "atomos-pooler",
+ "atomos-syscall-process",
  "atomos-testkit",
  "diesel",
  "proptest",
@@ -3415,6 +3418,21 @@ version = "0.1.0"
 dependencies = [
  "atomos-testkit",
  "proptest",
+]
+
+[[package]]
+name = "atomos-libpq"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-foreign",
+ "atomos-pgwire",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-sysroot",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]

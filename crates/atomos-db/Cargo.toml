@@ -6,45 +6,61 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables"
+description = "What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, the ledger's tables, and Diesel's connection over atomos's own binding of libpq"
 
 [package.metadata.atomos]
 domain = "machine"
 
 [package.metadata.atomos.origin]
-kind = "own"
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MIT OR Apache-2.0"
+name = "diesel"
+source = "crates.io"
+version = "2.4.1"
 
 [dependencies]
 # A workload's role names, a migration's phase and the one rule of a
 # contract's order (DAS-100, DAS-900): the derivation and the vocabulary
 # the configuration and the module kit share.
 atomos-database-terms = { workspace = true }
+# A connection's refusal said with every cause, as Diesel's error carries
+# it (§5d rule 39).
+atomos-error = { workspace = true }
+# A server's notice written into the journal, the one way a service says
+# what happened (decision 0118).
+atomos-journal = { workspace = true }
 # A document's JSON, written and read (decision 0007, roadmap M3.104):
 # atomos's one JSON, whose numbers read back as the very numbers written,
 # which a document is held to, and whose faults are said by their category.
 atomos-json = { workspace = true }
+# The connection Diesel's is built on: atomos's own binding of libpq
+# (decision 0422, D-20261227-1953-5).
+atomos-libpq = { workspace = true }
 # SQL lexed as the server reads it, so that a migration's statements are
 # counted by the pooler's own lexer (decision 0158).
 atomos-pgwire = { workspace = true }
 # The pooler's event trigger, which each database is made with (decision
 # 0158, Q-606).
 atomos-pooler = { workspace = true }
-# A document bound to and read from a jsonb column (D-20261223-0140).
-diesel = { workspace = true }
+# A document bound to and read from a jsonb column (D-20261223-0140), and
+# the connection: a backend's traits -- a connection's, its statements'
+# cache, a row's -- open only to the feature for a third party's backend
+# (decision 0422).
+diesel = { features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"], workspace = true }
 # A document's type described to its JSON.
 serde = { workspace = true }
 # A refused migration's, name's and document's errors (§5d rule 22).
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said with every cause in the tests (§5d rule 39).
-atomos-error = { workspace = true }
+# The error a failed wait on a connection's socket carries
+# (`atomos_libpq::Error::Wait`), made in the test of Diesel's errors.
+atomos-syscall-process = { workspace = true }
 # The oracles' PostgreSQL and its connection, and the properties'
 # configuration (§5d rules 30 and 33).
 atomos-testkit = { workspace = true }
-# A document's binary form bound and read as a backend does, which only
-# the feature for a third party's backend opens.
-diesel = { features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"], workspace = true }
 # The table and the document held to their laws over any input (§7).
 proptest = { workspace = true }
 # A document's type described to its JSON in the tests.
