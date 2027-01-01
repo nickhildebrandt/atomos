@@ -105,7 +105,7 @@ pub fn creation(
     waited: (Instant, Waiting<'_>),
     noticed: &mut Noticed,
 ) -> Result<Creation, Unanswered> {
-    if let Some(guid) = record::recorded(&record::place(&machine.places.esp)?, &pool.name)? {
+    if let Some(guid) = record::recorded(&record::read_place(&machine.places.esp)?, &pool.name)? {
         return takeable(machine, (&pool.name, pool.external), guid)
             .map(|devices| Creation::Recorded(guid, devices));
     }
