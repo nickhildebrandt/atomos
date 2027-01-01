@@ -99,7 +99,12 @@
 //! ([`lay`]) and runs the tests (`__control-groups laid`, [`LAID`],
 //! [`crate::admission`]). Nothing is written outside the scope the run was
 //! delegated: the tree is laid only in a scope named for a run
-//! ([`SCOPE_PREFIXES`]) that holds the driver.
+//! ([`SCOPE_PREFIXES`]) that holds the driver. Every group is found, made,
+//! entered, weighed, emptied and read through the one module of control
+//! groups, `atomos_syscall_process::control_group`
+//! (decision 0200 as amended 2026-12-24, "one world with the product"):
+//! a group of a fixed name -- the runner's, the tests', the builds', a
+//! test's -- is made where it is not there and found where it is.
 //!
 //! The disks are not weighed: the user's service manager is delegated the
 //! `cpu`, `memory` and `pids` controllers alone on Debian 13 (its
@@ -109,8 +114,6 @@
 //! said on a red (atomos-testkit's `contention`).
 
 use std::ffi::{OsStr, OsString};
-use std::fs::OpenOptions;
-use std::io::Write as _;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -118,6 +121,7 @@ use std::time::{Duration, Instant};
 
 use atomos_arguments::Invocation;
 use atomos_output::Output;
+use atomos_syscall_process::control_group::{self, Ceiling, Group, Hierarchy};
 use atomos_task_grammar::control_groups::{LAID, SCOPE};
 
 use crate::task::grammar;
@@ -169,11 +173,11 @@ pub const BUILDS_WEIGHT: u16 = 100;
 /// The share of the machine's processors the builds may take at most, as
 /// a fraction: three quarters, the rest kept for the tests' machines and
 /// for the kernel's own work beside them.
-pub const BUILDS_SHARE: (usize, usize) = (3, 4);
+pub const BUILDS_SHARE: (u64, u64) = (3, 4);
 
 /// The period the kernel counts a group's processor time over
 /// (`cpu.max`), its default: a tenth of a second, in microseconds.
-pub const PERIOD: usize = 100_000;
+pub const PERIOD: u64 = 100_000;
 
 /// How long a test's groups are waited for to empty once killed: the
 /// kernel's `SIGKILL` ends a process at once, and QEMU gives its guest's
@@ -183,15 +187,29 @@ pub const EMPTIED_WITHIN: Duration = Duration::from_mins(1);
 /// How often a group is looked at while it empties.
 const LOOKED_EVERY: Duration = Duration::from_millis(50);
 
-/// A file of a group written as the tree is laid.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Setting {
-    /// The group, under the scope; empty for the scope itself.
-    pub group: &'static str,
-    /// The file.
-    pub file: &'static str,
-    /// What is written.
-    pub value: String,
+/// A setting of the tree, written as it is laid, by the one module of
+/// control groups (`atomos_syscall_process::control_group`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    /// [`CONTROLLERS`] handed down beneath the group.
+    HandedDown {
+        /// The group, under the scope; empty for the scope itself.
+        group: &'static str,
+    },
+    /// The group's weight against its siblings.
+    Weight {
+        /// The group, under the scope.
+        group: &'static str,
+        /// Its `cpu.weight`.
+        weight: u16,
+    },
+    /// What the group may take of the processor.
+    Ceiling {
+        /// The group, under the scope.
+        group: &'static str,
+        /// Its `cpu.max`.
+        ceiling: Ceiling,
+    },
 }
 
 /// Every setting of the tree on a machine of `processors`, in the order it
@@ -201,66 +219,38 @@ pub struct Setting {
 /// each test's groups.
 #[must_use]
 pub fn settings(processors: NonZeroUsize) -> Vec<Setting> {
-    let handed = CONTROLLERS
-        .iter()
-        .map(|controller| format!("+{controller}"))
-        .collect::<Vec<_>>()
-        .join(" ");
     let (part, whole) = BUILDS_SHARE;
-    let ceiling = (processors.get() * part / whole).max(1) * PERIOD;
-    let setting = |group, file, value: String| Setting { group, file, value };
+    let processors = u64::try_from(processors.get()).unwrap_or(u64::MAX);
+    let quota = processors.saturating_mul(part) / whole;
     vec![
-        setting("", "cgroup.subtree_control", handed.clone()),
-        setting(TESTS, "cpu.weight", TESTS_WEIGHT.to_string()),
-        setting(TESTS, "cgroup.subtree_control", handed.clone()),
-        setting(BUILDS, "cpu.weight", BUILDS_WEIGHT.to_string()),
-        setting(BUILDS, "cpu.max", format!("{ceiling} {PERIOD}")),
-        setting(BUILDS, "cgroup.subtree_control", handed),
+        Setting::HandedDown { group: "" },
+        Setting::Weight {
+            group: TESTS,
+            weight: TESTS_WEIGHT,
+        },
+        Setting::HandedDown { group: TESTS },
+        Setting::Weight {
+            group: BUILDS,
+            weight: BUILDS_WEIGHT,
+        },
+        Setting::Ceiling {
+            group: BUILDS,
+            ceiling: Ceiling {
+                quota: Some(quota.max(1).saturating_mul(PERIOD)),
+                period: PERIOD,
+            },
+        },
+        Setting::HandedDown { group: BUILDS },
     ]
 }
 
 /// What went wrong with a run's control groups.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// A file of the hierarchy, or a process's, could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of a group could not be written.
-    #[error("{} could not be written", path.display())]
-    Write {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A group could not be made.
-    #[error("the group {} could not be made", path.display())]
-    Made {
-        /// The group.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A word that names no process.
-    #[error("{word:?} is no process's ID")]
-    Unparsed {
-        /// The word.
-        word: String,
-    },
-    /// A process is in no group of the unified hierarchy.
-    #[error("process {pid} is in no group of the unified hierarchy (cgroup v2)")]
-    Ungrouped {
-        /// The process.
-        pid: u32,
-    },
+    /// A group, a file of it or a process's list of groups met what the one
+    /// module of control groups says.
+    #[error(transparent)]
+    Group(#[from] control_group::Error),
     /// The group is no scope of a run.
     #[error(
         "{} is no scope of an admitted run ({}), and nothing is laid in it",
@@ -301,11 +291,15 @@ pub enum Error {
         /// The scope.
         scope: PathBuf,
     },
-    /// A test's name that cannot name a group.
-    #[error("{name:?} names no group: a name of a test is one path's step, of up to 255 bytes")]
-    Unnamed {
-        /// The name.
-        name: String,
+    /// A test entered again: its group under [`BUILDS`] is there already,
+    /// and the kernel counts a group's memory and its kills from its making.
+    #[error(
+        "{} is there already: a test is entered once in a run, as its group's counts of memory and of kills run from the group's making",
+        group.display()
+    )]
+    Entered {
+        /// Its group under [`BUILDS`].
+        group: PathBuf,
     },
     /// A test's group did not empty once its processes were killed.
     #[error(
@@ -341,46 +335,10 @@ pub fn among_apps(group: &Path) -> bool {
         .is_some_and(|slice| slice == APPS)
 }
 
-/// Where the unified hierarchy is mounted, and where the processes are
-/// listed: the system's, or a test's stand-ins.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Hierarchy {
-    /// The unified hierarchy's mount, `/sys/fs/cgroup`.
-    pub mount: PathBuf,
-    /// The processes, `/proc`.
-    pub processes: PathBuf,
-}
-
-impl Hierarchy {
-    /// The system's.
-    #[must_use]
-    pub fn system() -> Self {
-        Self {
-            mount: PathBuf::from("/sys/fs/cgroup"),
-            processes: PathBuf::from("/proc"),
-        }
-    }
-
-    /// The group process `pid` is in, by its line of the unified hierarchy
-    /// (`0::/path`) in its `cgroup` file.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Read`] where its file cannot be read, [`Error::Ungrouped`]
-    /// where it has no such line.
-    pub fn group_of(&self, pid: u32) -> Result<PathBuf, Error> {
-        let path = self.processes.join(pid.to_string()).join("cgroup");
-        let listed = read(&path)?;
-        atomos_syscall_process::control_group::listed_group(&listed)
-            .map(|group| self.mount.join(group.trim_start_matches('/')))
-            .ok_or(Error::Ungrouped { pid })
-    }
-}
-
 /// The tree laid in the scope the driver, `own`, runs in: the driver
 /// moved into [`RUNNER`], then every [`settings`] of a machine of
-/// `processors` written, each group made before its first. The scope's
-/// path is answered, which the run hands every test.
+/// `processors` written, each group made before its first where it is not
+/// there. The scope's path is answered, which the run hands every test.
 ///
 /// # Errors
 ///
@@ -391,6 +349,7 @@ impl Hierarchy {
 pub fn lay(hierarchy: &Hierarchy, own: u32, processors: NonZeroUsize) -> Result<PathBuf, Error> {
     let scope = hierarchy.group_of(own)?;
     let named = scope
+        .path()
         .file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| {
@@ -398,37 +357,62 @@ pub fn lay(hierarchy: &Hierarchy, own: u32, processors: NonZeroUsize) -> Result<
                 && name.ends_with(SCOPE_SUFFIX)
         });
     if !named {
-        return Err(Error::Foreign { path: scope });
-    }
-    let available = read(&scope.join("cgroup.controllers"))?;
-    let given: Vec<&str> = available.split_whitespace().collect();
-    if let Some(missing) = CONTROLLERS
-        .into_iter()
-        .find(|controller| !given.contains(controller))
-    {
-        return Err(Error::Undelegated {
-            scope,
-            missing,
-            available: available.trim().to_owned(),
+        return Err(Error::Foreign {
+            path: scope.path().to_path_buf(),
         });
     }
-    let leaf = made(&scope.join(RUNNER))?;
-    moved(&leaf, own)?;
-    let left = read(&scope.join("cgroup.procs"))?;
-    if !left.trim().is_empty() {
+    let given = scope.controllers()?;
+    if let Some(missing) = CONTROLLERS
+        .into_iter()
+        .find(|controller| !given.iter().any(|named| named == controller))
+    {
+        return Err(Error::Undelegated {
+            scope: scope.path().to_path_buf(),
+            missing,
+            available: given.join(" "),
+        });
+    }
+    let leaf = scope.beneath(RUNNER)?;
+    leaf.admit(own)?;
+    let left = scope.processes()?;
+    if !left.is_empty() {
         return Err(Error::Occupied {
-            scope,
-            pids: left.split_whitespace().collect::<Vec<_>>().join(" "),
+            scope: scope.path().to_path_buf(),
+            pids: left
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(" "),
         });
     }
     for setting in settings(processors) {
-        let group = scope.join(setting.group);
-        if !group.is_dir() {
-            made(&group)?;
-        }
-        written(&group.join(setting.file), &setting.value)?;
+        applied(&scope, setting)?;
     }
-    Ok(scope)
+    Ok(scope.path().to_path_buf())
+}
+
+/// `setting` written in the tree of `scope`, its group made where it is
+/// not there.
+fn applied(scope: &Group, setting: Setting) -> Result<(), Error> {
+    let group = |name: &str| {
+        if name.is_empty() {
+            Ok(scope.clone())
+        } else {
+            scope.beneath(name)
+        }
+    };
+    match setting {
+        Setting::HandedDown { group: name } => group(name)?.hand_down_each(&CONTROLLERS)?,
+        Setting::Weight {
+            group: name,
+            weight,
+        } => group(name)?.weigh(weight)?,
+        Setting::Ceiling {
+            group: name,
+            ceiling,
+        } => group(name)?.limit(ceiling)?,
+    }
+    Ok(())
 }
 
 /// The weight a run of `jobs` tests at once asks its scope for against its
@@ -468,28 +452,39 @@ pub fn scope_asked(
         .with_the_caller_s_variables()
 }
 
-/// Test `test` of the run laid in `scope` entered: its two groups made,
-/// under [`TESTS`] and [`BUILDS`], and `pid` -- the driver that becomes
-/// the test's program, whose every process is born there -- moved into the
-/// first. The builds' group is answered.
+/// Test `test` of the run laid in `scope` entered: its group under
+/// [`BUILDS`] made -- never one there already, as a test is entered once
+/// in a run and what admission reads of its groups counts from their
+/// making -- and `pid`, the driver that becomes the test's program, whose
+/// every process is born there, moved into its group under [`TESTS`],
+/// made where it is not there. The builds' group is answered.
 ///
 /// # Errors
 ///
-/// [`Error::Unnamed`] where `test` cannot name a group, [`Error::Unlaid`]
-/// where `scope` holds no tree, and what making the groups and moving the
-/// process met: [`Error::Made`] for a test entered twice.
+/// [`control_group::Error::Unnamed`] where `test` cannot name a group,
+/// [`Error::Unlaid`] where `scope` holds no tree, [`Error::Entered`] where
+/// its group under [`BUILDS`] is there already, and what making the groups
+/// and moving the process met.
 pub fn enter(scope: &Path, test: &str, pid: u32) -> Result<PathBuf, Error> {
-    let name = named(test)?;
+    let name = control_group::named(test)?;
     let (tests, builds) = (scope.join(TESTS), scope.join(BUILDS));
     if !tests.is_dir() || !builds.is_dir() {
         return Err(Error::Unlaid {
             scope: scope.to_path_buf(),
         });
     }
-    let own = made(&tests.join(name))?;
-    let builds = made(&builds.join(name))?;
-    moved(&own, pid)?;
-    Ok(builds)
+    let group = builds.join(name);
+    if group.exists() {
+        return Err(Error::Entered { group });
+    }
+    let builds = Group::at(builds).made(name)?;
+    // Found where it is there: the group a stand-in of the hierarchy lays
+    // with the kernel's files beforehand, as no stand-in lays them at a
+    // group's making; the kernel's is made here, the builds' group above
+    // having proven the test new to the run.
+    let own = Group::at(tests).beneath(name)?;
+    own.admit(pid)?;
+    Ok(builds.path().to_path_buf())
 }
 
 /// Test `test` of the run laid in `scope` ended: whatever is left in its
@@ -501,21 +496,24 @@ pub fn enter(scope: &Path, test: &str, pid: u32) -> Result<PathBuf, Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Unnamed`] where `test` cannot name a group, [`Error::Unemptied`]
-/// where a group still holds a process after `patience`, and what writing
-/// and reading their files met.
+/// [`control_group::Error::Unnamed`] where `test` cannot name a group,
+/// [`Error::Unemptied`] where a group still holds a process after
+/// `patience`, and what writing and reading their files met.
 pub fn end(scope: &Path, test: &str, patience: Duration) -> Result<(), Error> {
-    let name = named(test)?;
-    let groups = [scope.join(TESTS).join(name), scope.join(BUILDS).join(name)];
+    let name = control_group::named(test)?;
+    let groups = [
+        Group::at(scope.join(TESTS).join(name)),
+        Group::at(scope.join(BUILDS).join(name)),
+    ];
     for group in &groups {
-        written(&group.join("cgroup.kill"), "1")?;
+        group.kill()?;
     }
     let until = Instant::now() + patience;
     for group in groups {
-        while populated(&group)? {
+        while group.populated()? {
             if Instant::now() >= until {
                 return Err(Error::Unemptied {
-                    group,
+                    group: group.path().to_path_buf(),
                     within: patience,
                 });
             }
@@ -527,35 +525,6 @@ pub fn end(scope: &Path, test: &str, patience: Duration) -> Result<(), Error> {
         }
     }
     Ok(())
-}
-
-/// Every process of `group` and of the groups below it, as their
-/// `cgroup.procs` list them: a process whose parent ended stays in its
-/// group, where a walk of its parents' children loses it.
-///
-/// # Errors
-///
-/// [`Error::Read`] where a group's `cgroup.procs` or the group itself
-/// cannot be read, and [`Error::Unparsed`] where a line names no process.
-pub fn processes(group: &Path) -> Result<Vec<u32>, Error> {
-    let mut found = Vec::new();
-    let mut groups = vec![group.to_path_buf()];
-    while let Some(group) = groups.pop() {
-        let entries = std::fs::read_dir(&group).map_err(|source| Error::Read {
-            path: group.clone(),
-            source,
-        })?;
-        for line in read(&group.join("cgroup.procs"))?.lines() {
-            found.push(pid(line)?);
-        }
-        groups.extend(
-            entries
-                .filter_map(Result::ok)
-                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-                .map(|entry| entry.path()),
-        );
-    }
-    Ok(found)
 }
 
 /// A command of `__control-groups`, as the tree read it.
@@ -802,84 +771,13 @@ pub const UNENTERED: u8 = crate::programs::stage::NOT_STARTED;
 /// run: a shell's for a program it cannot run.
 pub const UNRUN: u8 = atomos_task_grammar::control_groups::UNRUN_EXIT.status;
 
-/// A process's ID as a list of a group's processes names it.
-fn pid(word: &str) -> Result<u32, Error> {
-    word.parse().map_err(|_| Error::Unparsed {
-        word: word.to_owned(),
-    })
-}
-
-/// `test` as a group's name: one step of a path, `.` and `..` aside, of up
-/// to 255 bytes, as the kernel takes a name. A test's own name is one --
-/// `module::a_test_s_name` -- and names its groups, so that a look at the
-/// tree says which test is where.
-fn named(test: &str) -> Result<&str, Error> {
-    let fits = !test.is_empty()
-        && test.len() <= 255
-        && test != "."
-        && test != ".."
-        && !test.contains(['/', '\0', '\n']);
-    if fits {
-        Ok(test)
-    } else {
-        Err(Error::Unnamed {
-            name: test.to_owned(),
-        })
-    }
-}
-
-/// Whether `group` holds a process, as its `cgroup.events` says.
-fn populated(group: &Path) -> Result<bool, Error> {
-    Ok(read(&group.join("cgroup.events"))?
-        .lines()
-        .any(|line| line == "populated 1"))
-}
-
-/// `path` read.
-fn read(path: &Path) -> Result<String, Error> {
-    std::fs::read_to_string(path).map_err(|source| Error::Read {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
-/// `value` written to the file `path` of a group.
-fn written(path: &Path, value: &str) -> Result<(), Error> {
-    std::fs::write(path, value).map_err(|source| Error::Write {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
-/// The group `path` made, answered.
-fn made(path: &Path) -> Result<PathBuf, Error> {
-    std::fs::create_dir(path).map_err(|source| Error::Made {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    Ok(path.to_path_buf())
-}
-
-/// Process `pid` moved into `group`: a write of its ID each, appended, as
-/// the kernel takes one process a write. The file is the group's own, there
-/// from the group's making; opened to be made where it is not, so that a
-/// test's stand-in of the hierarchy keeps every ID written.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a process moved into a control group by a write the kernel's cgroup.procs takes as an append: no file of atomos's (§5d rule 52)"
-)]
-fn moved(group: &Path, pid: u32) -> Result<(), Error> {
-    let path = group.join("cgroup.procs");
-    OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
-        .and_then(|mut file| file.write_all(format!("{pid}\n").as_bytes()))
-        .map_err(|source| Error::Write { path, source })
-}
-
 #[cfg(test)]
 mod tests {
+    //! The tree laid on a stand-in of the hierarchy, its groups laid with
+    //! the files the kernel gives a group at its making (cgroup-v2.rst,
+    //! "Core Interface Files"): the one module of control groups writes
+    //! only files the kernel laid, and its own claims are its tests'.
+
     use std::ffi::OsString;
     use std::num::NonZeroUsize;
     use std::path::{Path, PathBuf};
@@ -888,10 +786,11 @@ mod tests {
 
     use atomos_arguments::{Asked, Environment, Refusal};
     use atomos_error::said;
+    use atomos_syscall_process::control_group::{self, Ceiling, Hierarchy};
 
     use super::{
-        Acceptance, BUILDS, BUILDS_WEIGHT, Error, Hierarchy, LOOKED_EVERY, RUNNER, Setting, TESTS,
-        TESTS_WEIGHT, Task, answered, asked, end, enter, lay, moved, scope_asked, settings, weight,
+        Acceptance, BUILDS, BUILDS_WEIGHT, Error, LOOKED_EVERY, PERIOD, RUNNER, Setting, TESTS,
+        TESTS_WEIGHT, Task, answered, asked, end, enter, lay, scope_asked, settings, weight,
     };
     use crate::task::grammar::PROGRAM;
 
@@ -941,25 +840,39 @@ mod tests {
     /// The processors of a build machine.
     const PROCESSORS: NonZeroUsize = NonZeroUsize::new(64).expect("64");
 
+    /// The files the kernel gives every group but the root at its making,
+    /// with what they say then, as the tree reads and writes them.
+    const LAID: [(&str, &str); 6] = [
+        ("cgroup.procs", ""),
+        ("cgroup.subtree_control", ""),
+        ("cgroup.events", "populated 0\nfrozen 0\n"),
+        ("cgroup.kill", ""),
+        ("cpu.weight", "100\n"),
+        ("cpu.max", "max 100000\n"),
+    ];
+
     /// A stand-in of the system's hierarchy and processes, in a directory of
     /// the test's own: the kernel's interface files written as it lists
-    /// them, and a group's made where the code under test writes them.
+    /// them.
     struct Stand {
         directory: tempfile::TempDir,
     }
 
     impl Stand {
-        /// The driver in [`SCOPE`], delegated every controller, and no
-        /// process left in it once it moved.
+        /// The driver in [`SCOPE`], delegated every controller, no process
+        /// left in it once it moved, and its runner's, tests' and builds'
+        /// groups laid as the kernel makes them.
         fn new() -> Self {
             let stand = Self {
                 directory: tempfile::tempdir().expect("a directory of the test's own"),
             };
             let scope = stand.scope();
-            std::fs::create_dir_all(&scope).expect("the scope");
+            laid(&scope);
             std::fs::write(scope.join("cgroup.controllers"), "cpu io memory pids\n")
                 .expect("written");
-            std::fs::write(scope.join("cgroup.procs"), "").expect("written");
+            for group in [RUNNER, TESTS, BUILDS] {
+                laid(&scope.join(group));
+            }
             stand.listed(DRIVER, &format!("0::/{SCOPE}\n"));
             stand
         }
@@ -981,42 +894,73 @@ mod tests {
             std::fs::create_dir_all(&process).expect("the process");
             std::fs::write(process.join("cgroup"), listed).expect("written");
         }
+
+        /// Test `test`'s two groups: the one under [`TESTS`] laid as the
+        /// kernel makes it, the one under [`BUILDS`] left for
+        /// [`super::enter`] to make; its files are laid once it is made
+        /// ([`laid`]).
+        fn test(&self, test: &str) -> [PathBuf; 2] {
+            let tests = self.scope().join(TESTS).join(test);
+            laid(&tests);
+            [tests, self.scope().join(BUILDS).join(test)]
+        }
+    }
+
+    /// The group `group` laid with [`LAID`].
+    fn laid(group: &Path) {
+        std::fs::create_dir_all(group).expect("the group");
+        for (file, says) in LAID {
+            std::fs::write(group.join(file), says).expect("written");
+        }
     }
 
     fn read(path: &Path) -> String {
         std::fs::read_to_string(path).expect("written by the code under test")
     }
 
+    /// Verifies: REQ-CI-490. Technique: partition and boundary (64, 16, 6
+    /// and 1 processors). Oracle: the measurements of 2026-12-22 the
+    /// module's documentation cites: the tests ten times the builds'
+    /// weight, the builds three quarters of the machine, one processor's
+    /// worth at the least.
     #[test]
     fn the_tests_weigh_ten_times_the_builds_which_take_three_quarters_of_the_machine_at_most() {
-        let setting = |group, file, value: &str| Setting {
-            group,
-            file,
-            value: value.to_owned(),
+        let ceiling = |quota| Ceiling {
+            quota: Some(quota),
+            period: PERIOD,
         };
         assert_eq!(
             settings(PROCESSORS),
             [
-                setting("", "cgroup.subtree_control", "+cpu +memory +pids"),
-                setting(TESTS, "cpu.weight", "1000"),
-                setting(TESTS, "cgroup.subtree_control", "+cpu +memory +pids"),
-                setting(BUILDS, "cpu.weight", "100"),
-                setting(BUILDS, "cpu.max", "4800000 100000"),
-                setting(BUILDS, "cgroup.subtree_control", "+cpu +memory +pids"),
+                Setting::HandedDown { group: "" },
+                Setting::Weight {
+                    group: TESTS,
+                    weight: 1_000
+                },
+                Setting::HandedDown { group: TESTS },
+                Setting::Weight {
+                    group: BUILDS,
+                    weight: 100
+                },
+                Setting::Ceiling {
+                    group: BUILDS,
+                    ceiling: ceiling(4_800_000)
+                },
+                Setting::HandedDown { group: BUILDS },
             ]
         );
         assert_eq!(TESTS_WEIGHT, BUILDS_WEIGHT * 10);
-        // The ceiling by the machine: three quarters, rounded down, and one
-        // processor's worth at the least.
-        let ceiling = |processors: usize| {
+        let ceiling_of = |processors: usize| {
             settings(NonZeroUsize::new(processors).expect("processors"))
                 .into_iter()
-                .find(|setting| setting.file == "cpu.max")
-                .map(|setting| setting.value)
+                .find_map(|setting| match setting {
+                    Setting::Ceiling { ceiling, .. } => Some(ceiling.line()),
+                    _ => None,
+                })
         };
-        assert_eq!(ceiling(16).as_deref(), Some("1200000 100000"));
-        assert_eq!(ceiling(6).as_deref(), Some("400000 100000"));
-        assert_eq!(ceiling(1).as_deref(), Some("100000 100000"));
+        assert_eq!(ceiling_of(16).as_deref(), Some("1200000 100000"));
+        assert_eq!(ceiling_of(6).as_deref(), Some("400000 100000"));
+        assert_eq!(ceiling_of(1).as_deref(), Some("100000 100000"));
     }
 
     /// Verifies: REQ-CI-492. Technique: example. Oracle: specification --
@@ -1028,7 +972,8 @@ mod tests {
         let stand = Stand::new();
         let scope = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect("laid");
         assert_eq!(scope, stand.scope());
-        assert_eq!(read(&scope.join(RUNNER).join("cgroup.procs")), "4101\n");
+        // The kernel takes a process a write: the stand-in keeps the last.
+        assert_eq!(read(&scope.join(RUNNER).join("cgroup.procs")), "4101");
         assert_eq!(
             read(&scope.join("cgroup.subtree_control")),
             "+cpu +memory +pids"
@@ -1042,6 +987,26 @@ mod tests {
                 "+cpu +memory +pids"
             );
         }
+    }
+
+    /// Verifies: REQ-CI-490. Technique: partition (a group the tree needs
+    /// that is not there yet). Oracle: specification (mkdir(2) makes it,
+    /// and the one module writes no file the kernel did not lay).
+    #[test]
+    fn a_group_of_the_tree_that_is_not_there_is_made_before_its_first_setting() {
+        let stand = Stand::new();
+        std::fs::remove_dir_all(stand.scope().join(TESTS)).expect("removed");
+        let error = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect_err("unlaid");
+        assert!(stand.scope().join(TESTS).is_dir(), "made");
+        assert!(
+            matches!(
+                &error,
+                Error::Group(control_group::Error::Io { path, what: "written", .. })
+                    if *path == stand.scope().join(TESTS).join("cpu.weight")
+            ),
+            "{}",
+            said(&error)
+        );
     }
 
     /// Verifies: REQ-CI-492. Technique: partition (a scope that is no run's,
@@ -1106,42 +1071,72 @@ mod tests {
             "{}",
             said(&error)
         );
-        assert!(!stand.scope().join(TESTS).exists());
+        assert_eq!(read(&stand.scope().join(TESTS).join("cpu.weight")), "100\n");
 
         // A process in no group of the unified hierarchy, and one gone.
         let stand = Stand::new();
         stand.listed(DRIVER, "1:name=systemd:/\n");
         let error = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect_err("ungrouped");
         assert!(
-            matches!(error, Error::Ungrouped { pid: DRIVER }),
+            matches!(error, Error::Group(control_group::Error::Ungrouped { .. })),
             "{}",
             said(&error)
         );
         let error = lay(&stand.hierarchy(), 4199, PROCESSORS).expect_err("gone");
-        assert!(matches!(error, Error::Read { .. }), "{}", said(&error));
+        assert!(
+            matches!(error, Error::Group(control_group::Error::Io { .. })),
+            "{}",
+            said(&error)
+        );
         assert!(said(&error).contains("4199/cgroup"), "{}", said(&error));
     }
 
+    /// Verifies: REQ-CI-490. Technique: state transition (entered; entered
+    /// again; a scope with no tree). Oracle: the module's documentation: a
+    /// test's program is born in its group under `tests/`, told its group
+    /// under `builds/`, made by its entry alone.
     #[test]
     fn a_test_enters_its_tests_group_and_is_answered_its_builds_group() {
         let stand = Stand::new();
         let scope = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect("laid");
         let test = "desktop::a_desktop_machine_boots";
-        let builds = enter(&scope, test, 4200).expect("entered");
-        assert_eq!(builds, scope.join(BUILDS).join(test));
+        let [tests, builds] = stand.test(test);
+        assert!(!builds.exists());
+        assert_eq!(enter(&scope, test, 4200).expect("entered"), builds);
         assert!(builds.is_dir());
-        assert_eq!(
-            read(&scope.join(TESTS).join(test).join("cgroup.procs")),
-            "4200\n"
-        );
-        // Entered twice: its groups are there already.
+        assert_eq!(read(&tests.join("cgroup.procs")), "4200");
+        // Entered again, its groups there and emptied or not.
         let error = enter(&scope, test, 4201).expect_err("twice");
-        assert!(matches!(error, Error::Made { .. }), "{}", said(&error));
+        assert!(
+            matches!(&error, Error::Entered { group } if *group == builds),
+            "{}",
+            said(&error)
+        );
+        assert_eq!(read(&tests.join("cgroup.procs")), "4200", "nothing moved");
         // A scope with no tree.
         let error = enter(&stand.directory.path().join("cgroup"), test, 4200).expect_err("unlaid");
         assert!(matches!(error, Error::Unlaid { .. }), "{}", said(&error));
+        // Groups not there yet: both made, and the process moved by the
+        // kernel's file in the one under `tests/`.
+        let error = enter(&scope, "a_new_test", 4202).expect_err("made, no files");
+        assert!(scope.join(TESTS).join("a_new_test").is_dir());
+        assert!(scope.join(BUILDS).join("a_new_test").is_dir());
+        assert!(
+            matches!(
+                error,
+                Error::Group(control_group::Error::Io {
+                    what: "written",
+                    ..
+                })
+            ),
+            "{}",
+            said(&error)
+        );
     }
 
+    /// Verifies: REQ-CI-490. Technique: boundary (a name of 255 bytes and
+    /// of 256) and partition (names no path's step takes). Oracle:
+    /// specification (mkdir(2), `NAME_MAX`).
     #[test]
     fn a_name_that_is_no_step_of_a_path_names_no_group() {
         let stand = Stand::new();
@@ -1150,33 +1145,34 @@ mod tests {
         for name in ["", ".", "..", "a/b", "a\nb", "a\0b", long.as_str()] {
             let error = enter(&scope, name, 4200).expect_err(name);
             assert!(
-                matches!(error, Error::Unnamed { .. }),
+                matches!(error, Error::Group(control_group::Error::Unnamed { .. })),
                 "{name:?}: {}",
                 said(&error)
             );
             let error = end(&scope, name, Duration::ZERO).expect_err(name);
             assert!(
-                matches!(error, Error::Unnamed { .. }),
+                matches!(error, Error::Group(control_group::Error::Unnamed { .. })),
                 "{name:?}: {}",
                 said(&error)
             );
         }
         // The longest the kernel takes.
         let longest = "a".repeat(255);
+        stand.test(&longest);
         enter(&scope, &longest, 4200).expect("a name of 255 bytes");
     }
 
+    /// Verifies: REQ-CI-490. Technique: state transition (emptied; still
+    /// held past the patience; never entered; events unread). Oracle: the
+    /// module's documentation: what a test left is killed and waited for.
     #[test]
     fn an_ended_test_s_groups_are_killed_and_waited_for_until_they_are_empty() {
         let stand = Stand::new();
         let scope = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect("laid");
         let test = "a_test";
+        let groups = stand.test(test);
         enter(&scope, test, 4200).expect("entered");
-        let groups = [scope.join(TESTS).join(test), scope.join(BUILDS).join(test)];
-        for group in &groups {
-            std::fs::write(group.join("cgroup.events"), "populated 0\nfrozen 0\n")
-                .expect("written");
-        }
+        laid(&groups[1]);
         end(&scope, test, Duration::ZERO).expect("ended");
         for group in &groups {
             assert_eq!(read(&group.join("cgroup.kill")), "1");
@@ -1194,45 +1190,28 @@ mod tests {
         );
         // A test never entered: no group to kill.
         let error = end(&scope, "another_test", Duration::ZERO).expect_err("unentered");
-        assert!(matches!(error, Error::Write { .. }), "{}", said(&error));
+        assert!(
+            matches!(
+                error,
+                Error::Group(control_group::Error::Io {
+                    what: "written",
+                    ..
+                })
+            ),
+            "{}",
+            said(&error)
+        );
         // A group whose events cannot be read.
         std::fs::remove_file(groups[0].join("cgroup.events")).expect("removed");
         let error = end(&scope, test, Duration::ZERO).expect_err("unread");
-        assert!(matches!(error, Error::Read { .. }), "{}", said(&error));
-    }
-
-    /// Verifies: REQ-CI-641. Technique: partition (a group's own
-    /// processes, those of a group below it, a group with none, a line
-    /// that names none). Oracle: specification: every process of the group
-    /// and of those below it, as `cgroup.procs` lists them.
-    #[test]
-    fn a_group_s_processes_are_its_own_and_those_of_the_groups_below_it() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
-        let group = at.path().join("test");
-        let below = group.join("machine.scope");
-        std::fs::create_dir_all(below.join("empty")).expect("made");
-        std::fs::write(group.join("cgroup.procs"), "41\n").expect("written");
-        std::fs::write(below.join("cgroup.procs"), "52\n53\n").expect("written");
-        std::fs::write(below.join("empty/cgroup.procs"), "").expect("written");
-        let mut found = super::processes(&group).expect("read");
-        found.sort_unstable();
-        assert_eq!(found, vec![41, 52, 53]);
-        std::fs::write(below.join("cgroup.procs"), "fifty\n").expect("written");
-        assert!(matches!(
-            super::processes(&group),
-            Err(Error::Unparsed { word }) if word == "fifty"
-        ));
-        let gone = at.path().join("gone");
-        assert!(matches!(
-            super::processes(&gone),
-            Err(Error::Read { path, .. }) if path == gone
-        ));
-        let bare = at.path().join("bare");
-        std::fs::create_dir(&bare).expect("made");
-        assert!(matches!(
-            super::processes(&bare),
-            Err(Error::Read { path, .. }) if path == bare.join("cgroup.procs")
-        ));
+        assert!(
+            matches!(
+                error,
+                Error::Group(control_group::Error::Io { what: "read", .. })
+            ),
+            "{}",
+            said(&error)
+        );
     }
 
     /// Verifies: REQ-CI-492, CLI-006. Technique: example (each command's
@@ -1362,7 +1341,7 @@ mod tests {
             let scope = stand.scope();
             assert_eq!(
                 read(&scope.join(RUNNER).join("cgroup.procs")),
-                format!("{DRIVER}\n")
+                DRIVER.to_string()
             );
             assert_eq!(read(&scope.join(BUILDS).join("cpu.max")), "4800000 100000");
             assert_eq!(
@@ -1452,31 +1431,20 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_group_that_is_not_there_takes_no_process_and_its_file_is_said() {
-        let stand = Stand::new();
-        let gone = stand.scope().join("gone");
-        let error = moved(&gone, DRIVER).expect_err("no group");
-        assert!(
-            matches!(&error, Error::Write { path, .. } if *path == gone.join("cgroup.procs")),
-            "{}",
-            said(&error)
-        );
-    }
-
+    /// Verifies: REQ-CI-490. Technique: partition (the system's
+    /// hierarchy). Oracle: specification (cgroups(7): a process's group
+    /// lists it).
     #[test]
     fn a_process_s_group_is_the_one_the_unified_hierarchy_lists() {
         let hierarchy = Hierarchy::system();
-        assert_eq!(hierarchy.mount, Path::new("/sys/fs/cgroup"));
-        assert_eq!(hierarchy.processes, Path::new("/proc"));
         // This test's own process: a group of the hierarchy, which holds it.
         let own = hierarchy.group_of(std::process::id()).expect("its group");
-        let held = read(&own.join("cgroup.procs"));
         assert!(
-            held.lines()
-                .any(|pid| pid == std::process::id().to_string()),
-            "{}: {held}",
-            own.display()
+            own.processes()
+                .expect("its processes")
+                .contains(&std::process::id()),
+            "{}",
+            own.path().display()
         );
     }
 }
