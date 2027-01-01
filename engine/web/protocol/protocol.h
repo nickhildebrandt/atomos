@@ -22,8 +22,8 @@ namespace atomos::web::protocol {
 // the first message each side sends, and the only one it reads before
 // it has compared it with its own.
 inline constexpr std::array<uint8_t, 16> kSchemaDigest = {
-    0x0d, 0x0d, 0x16, 0xd6, 0xea, 0x90, 0xf6, 0xe9,
-    0xfe, 0xa0, 0x77, 0x3d, 0x9a, 0x9a, 0xe7, 0xc9};
+    0xcf, 0x0d, 0x11, 0xec, 0x03, 0x09, 0x90, 0x8d,
+    0xb3, 0x05, 0xe8, 0x6b, 0x15, 0x4d, 0x32, 0x35};
 
 // The most bytes one message takes, encoded: one record of the seam's
 // socket.
@@ -503,6 +503,7 @@ struct Credentials {
   // Its user.
   std::string user;
   // Its password.
+  // A secret: wipe it when it goes; never print or log it.
   std::string password;
 
   friend bool operator==(const Credentials&, const Credentials&) = default;
@@ -552,11 +553,11 @@ struct DownloadTarget {
                          const DownloadTarget&) = default;
 };
 
-// A PIN, as CTAP 2.1 bounds one: 4 to 63 bytes. A secret: its name says
-// so, and the generator holds every text of the record to saying it.
+// The authenticator's PIN.
 struct WebauthnPin {
-  // Its secret.
-  std::string secret;
+  // Its pin.
+  // A secret: wipe it when it goes; never print or log it.
+  std::string pin;
 
   friend bool operator==(const WebauthnPin&, const WebauthnPin&) = default;
 };
@@ -770,14 +771,13 @@ struct PkiMetadata {
 };
 
 // A form field's value to fill: the field as the agent's report numbered
-// it, and its value, a secret where the field is a password -- the
-// password manager's: its name says so, and the generator holds every
-// text of the record to saying it.
+// it, and its value.
 struct FieldValue {
   // Its field.
   uint32_t field = 0;
-  // Its secret.
-  std::string secret;
+  // Its value.
+  // A secret: wipe it when it goes; never print or log it.
+  std::string value;
 
   friend bool operator==(const FieldValue&, const FieldValue&) = default;
 };

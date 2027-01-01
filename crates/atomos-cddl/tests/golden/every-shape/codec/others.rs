@@ -9,7 +9,7 @@
 use atomos_cbor::Value;
 
 use crate::wire::{self, Item, Malformed, Reading, Unwritable, Writing};
-use super::super::{Colour, Half, Inner, Part, Void, Whole};
+use super::super::{Colour, Half, Inner, Part, Stored, Void, Whole};
 
 impl Item for Inner {
     const MOST: usize = 3;
@@ -17,10 +17,10 @@ impl Item for Inner {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            wire::write_integer(i128::from(self.left), 0, 3, "inner.left")?,
-            wire::write_integer(i128::from(self.right), 0, 3, "inner.right")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(wire::write_integer(i128::from(self.left), 0, 3, "inner.left")?);
+        members.push(wire::write_integer(i128::from(self.right), 0, 3, "inner.right")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -59,10 +59,10 @@ impl Item for Half {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(3_u64),
-            wire::write_integer(i128::from(self.of), 0, 1, "half.of")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(3_u64));
+        members.push(wire::write_integer(i128::from(self.of), 0, 1, "half.of")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -80,8 +80,7 @@ impl Item for Void {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-        ]))
+        Ok(Value::Array(Vec::new()))
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -112,5 +111,25 @@ impl Item for Colour {
             100_000 => Ok(Self::BlueGreen),
             other => Err(Malformed::value("colour", other)),
         }
+    }
+}
+
+impl Item for Stored {
+    const MOST: usize = 10;
+    const DEPTH: u8 = 1;
+
+    fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
+        let _ = writing;
+        let mut members = wire::Members::with_capacity(1);
+        members.push(wire::write_secret(&self.password, 1, 8, "stored.password")?);
+        Ok(members.into_value())
+    }
+
+    fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
+        let _ = reading;
+        let [password] = wire::record::<1>(value, None, "stored")?;
+        Ok(Self {
+            password: wire::read_secret(password, 1, 8, "stored.password")?,
+        })
     }
 }

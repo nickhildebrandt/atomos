@@ -11,8 +11,63 @@
 //! the place in the schema they broke ([`Malformed`]), never with a panic,
 //! whatever they hold: the surface reads every message of the engine host
 //! through [`decode`].
+//!
+//! # Secrets and a person's data
+//!
+//! A secret -- a password, a PIN, a value the password manager fills -- is
+//! held in `atomos_secret::SecretString`, read into it from the value
+//! decoded ([`read_secret`]) and written from it ([`write_secret`]); every
+//! other text or byte string that is not public is a person's, held in
+//! [`Personal`], whose `Debug` says its length alone. A refusal names the
+//! member and the kind of what broke it, never what it held. On the way
+//! between, the codec makes copies in ordinary memory -- the CBOR values a
+//! message is written from and read into, and the bytes written -- and
+//! wipes each before it returns: the values once the bytes are written or
+//! the message is read, whatever the outcome, and those `atomos-cbor` read
+//! and lets go of where it refuses the bytes (`wipe`); the members of a
+//! record written before a later one is refused (`Members`); and the
+//! bytes written when they go ([`Encoded`]), which `atomos-cbor` writes in
+//! one allocation of their length, so that no copy of them is left behind
+//! as they grow. The seam wipes the record it received once it is decoded.
+
+use std::fmt;
 
 use atomos_cbor::{Admission, Form, Value};
+use atomos_secret::{SecretString, Zeroize as _};
+
+/// A text or byte string of a person's -- an address they visit, a page's
+/// words, what they typed, a file's name --: its `Debug` says its length
+/// alone, so that a message printed for a log, a panic or an assertion
+/// prints nothing of it. Read through [`Personal::get`] or taken out by
+/// [`Personal::into_inner`]; it has no `Display`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Personal<T>(T);
+
+impl<T> Personal<T> {
+    /// `value`, a person's.
+    #[must_use]
+    pub const fn new(value: T) -> Self {
+        Self(value)
+    }
+
+    /// The value, to be read.
+    #[must_use]
+    pub const fn get(&self) -> &T {
+        &self.0
+    }
+
+    /// The value, taken out.
+    #[must_use]
+    pub fn into_inner(self) -> T {
+        self.0
+    }
+}
+
+impl<T: AsRef<[u8]>> fmt::Debug for Personal<T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Personal({} bytes)", self.0.as_ref().len())
+    }
+}
 
 /// A sealed memory file named by a message: its index among the
 /// descriptors that travel beside the message. The descriptors a message
@@ -241,14 +296,88 @@ impl Reading {
     }
 }
 
-/// A value written: its bytes, and the descriptors it names.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A value written: its bytes, and the descriptors it names. The bytes may
+/// hold a secret or a person's data: they are wiped when they go, and its
+/// `Debug` says their length alone.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Encoded {
     /// The bytes, in the deterministic form.
     pub bytes: Vec<u8>,
     /// The kinds of the descriptors it names, which travel beside it in
     /// their order.
     pub descriptors: Vec<Kind>,
+}
+
+impl fmt::Debug for Encoded {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Encoded")
+            .field("bytes", &self.bytes.len())
+            .field("descriptors", &self.descriptors)
+            .finish()
+    }
+}
+
+impl Drop for Encoded {
+    fn drop(&mut self) {
+        self.bytes.zeroize();
+    }
+}
+
+/// The members of a record being written, wiped where the record is not:
+/// where a later member is refused, the ones written before it go with
+/// their texts and bytes wiped. The generated code gathers every record's
+/// members here. It has no `Debug`: what it holds may be a secret.
+pub(crate) struct Members(Vec<Value>);
+
+impl Members {
+    /// Room for `count` members, none written yet.
+    #[must_use]
+    pub(crate) fn with_capacity(count: usize) -> Self {
+        Self(Vec::with_capacity(count))
+    }
+
+    /// `member`, written, after the ones before it.
+    pub(crate) fn push(&mut self, member: Value) {
+        self.0.push(member);
+    }
+
+    /// The record's value: an array of its members, in their order.
+    #[must_use]
+    pub(crate) fn into_value(mut self) -> Value {
+        Value::Array(std::mem::take(&mut self.0))
+    }
+}
+
+impl Drop for Members {
+    fn drop(&mut self) {
+        self.0.iter_mut().for_each(wipe);
+    }
+}
+
+/// Every text and byte string `value` holds wiped, at any depth, and left
+/// empty -- a map's pairs taken out of it and wiped, the map left empty --:
+/// what a message was written from or read into, which may hold a secret
+/// or a person's data in ordinary memory.
+pub(crate) fn wipe(value: &mut Value) {
+    match value {
+        Value::Text(text) => text.zeroize(),
+        Value::Bytes(bytes) => bytes.zeroize(),
+        Value::Array(items) => items.iter_mut().for_each(wipe),
+        Value::Map(map) => {
+            for (mut key, mut value) in std::mem::take(map) {
+                wipe(&mut key);
+                wipe(&mut value);
+            }
+        }
+        Value::Tag(_, content) => wipe(content),
+        Value::Integer(_)
+        | Value::Bool(_)
+        | Value::Null
+        | Value::Undefined
+        | Value::Simple(_)
+        | Value::Float(_) => {}
+    }
 }
 
 /// A value read, and the descriptors it names.
@@ -267,10 +396,12 @@ pub struct Decoded<T> {
 /// A member that breaks a bound of the schema.
 pub fn encode<T: Item>(item: &T) -> Result<Encoded, Unwritable> {
     let mut writing = Writing::default();
-    let value = item.write(&mut writing)?;
+    let mut value = item.write(&mut writing)?;
     // `atomos-cbor` writes every value in the deterministic form: the
     // error is the one of the other form, which no message is written in.
-    let bytes = atomos_cbor::write(&value, Form::Deterministic).map_err(unwritten)?;
+    let bytes = atomos_cbor::write(&value, Form::Deterministic).map_err(unwritten);
+    wipe(&mut value);
+    let bytes = bytes?;
     Ok(Encoded {
         bytes,
         descriptors: writing.kinds,
@@ -299,9 +430,12 @@ pub fn decode<T: Item>(bytes: &[u8]) -> Result<Decoded<T>, Malformed> {
         floats: false,
         form: Some(Form::Deterministic),
     };
-    let decoded = atomos_cbor::read(bytes, &admission).map_err(Malformed::Cbor)?;
+    let mut decoded =
+        atomos_cbor::read_discarding(bytes, &admission, &mut wipe).map_err(Malformed::Cbor)?;
     let mut reading = Reading::default();
-    let value = T::read(&decoded.value, &mut reading)?;
+    let value = T::read(&decoded.value, &mut reading);
+    wipe(&mut decoded.value);
+    let value = value?;
     Ok(Decoded {
         value,
         descriptors: reading.kinds,
@@ -465,6 +599,42 @@ pub fn read_text(
     Ok(text.to_owned())
 }
 
+/// The value of `secret`, where its length in bytes is in `least..=most`:
+/// a copy in ordinary memory, which [`encode`] wipes once it is written.
+///
+/// # Errors
+///
+/// A length outside the bounds.
+pub fn write_secret(
+    secret: &SecretString,
+    least: usize,
+    most: usize,
+    at: &'static str,
+) -> Result<Value, Unwritable> {
+    write_text(secret.expose_secret(), least, most, at)
+}
+
+/// The secret text `value` is, where its length in bytes is in
+/// `least..=most`, copied into secret memory; the value it was read from
+/// is [`decode`]'s to wipe. A refusal says the member and the kind of the
+/// breach, never the text.
+///
+/// # Errors
+///
+/// No text, or one of a length outside the bounds.
+pub fn read_secret(
+    value: &Value,
+    least: usize,
+    most: usize,
+    at: &'static str,
+) -> Result<SecretString, Malformed> {
+    let text = value.as_text().ok_or(Malformed::shape(at, Breach::Type))?;
+    if !within(text.len(), least, most) {
+        return Err(Malformed::shape(at, Breach::Length));
+    }
+    Ok(SecretString::copied(text))
+}
+
 /// The value of `bytes`, where their length is in `least..=most`.
 ///
 /// # Errors
@@ -522,11 +692,13 @@ pub fn write_list<T>(
             what: Breach::Length,
         });
     }
-    items
-        .iter()
-        .map(write)
-        .collect::<Result<Vec<_>, _>>()
-        .map(Value::Array)
+    // Gathered as a record's members are: a refused item wipes the ones
+    // written before it.
+    let mut written = Members::with_capacity(items.len());
+    for item in items.iter().map(write) {
+        written.push(item?);
+    }
+    Ok(written.into_value())
 }
 
 /// The items of `value`, an array of a count in `least..=most`, each read
