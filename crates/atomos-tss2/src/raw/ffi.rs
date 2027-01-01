@@ -6,9 +6,9 @@
 // from the headers this package installs:
 // libtss2-dev 4.1.3-1.2, /usr/include/tss2
 //
-// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding atomos-tss2`
-// (atomos-ci's binding), which does all that follows. In this crate's
-// directory, it runs
+// Do not edit: change bindings.list or bindings.h and run
+// `cargo xtask build binding atomos-tss2` (atomos-ci's binding), which does
+// all that follows. In this crate's directory, it runs
 //
 //   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \
 //     --rust-edition 2024 \
@@ -197,8 +197,62 @@ pub type TPMS_SIGNATURE_ECSCHNORR = TPMS_SIGNATURE_ECC;
 pub type TPMI_ALG_PUBLIC = TPM2_ALG_ID;
 /// tpm2-tss's `TPMA_NV`, declared in `<tss2/tss2_tpm2_types.h>`.
 pub type TPMA_NV = u32;
+/// tpm2-tss's `TSS2_TCTI_POLL_HANDLE`, declared in `<tss2/tss2_tcti.h>`.
+pub type TSS2_TCTI_POLL_HANDLE = pollfd;
 /// tpm2-tss's `TSS2_TCTI_CONTEXT`, declared in `<tss2/tss2_tcti.h>`.
 pub type TSS2_TCTI_CONTEXT = TSS2_TCTI_OPAQUE_CONTEXT_BLOB;
+/// tpm2-tss's `TSS2_TCTI_TRANSMIT_FCN`, declared in `<tss2/tss2_tcti.h>`.
+pub type TSS2_TCTI_TRANSMIT_FCN = ::core::option::Option<
+    // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        tctiContext: *mut TSS2_TCTI_CONTEXT,
+        size: usize,
+        command: *const u8,
+    ) -> TSS2_RC,
+>;
+/// tpm2-tss's `TSS2_TCTI_RECEIVE_FCN`, declared in `<tss2/tss2_tcti.h>`.
+pub type TSS2_TCTI_RECEIVE_FCN = ::core::option::Option<
+    // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        tctiContext: *mut TSS2_TCTI_CONTEXT,
+        size: *mut usize,
+        response: *mut u8,
+        timeout: i32,
+    ) -> TSS2_RC,
+>;
+/// tpm2-tss's `TSS2_TCTI_FINALIZE_FCN`, declared in `<tss2/tss2_tcti.h>`.
+#[rustfmt::skip]
+pub type TSS2_TCTI_FINALIZE_FCN =
+    // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.
+    ::core::option::Option<unsafe extern "C" fn(tctiContext: *mut TSS2_TCTI_CONTEXT)>;
+/// tpm2-tss's `TSS2_TCTI_CANCEL_FCN`, declared in `<tss2/tss2_tcti.h>`.
+#[rustfmt::skip]
+pub type TSS2_TCTI_CANCEL_FCN =
+    // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.
+    ::core::option::Option<unsafe extern "C" fn(tctiContext: *mut TSS2_TCTI_CONTEXT) -> TSS2_RC>;
+/// tpm2-tss's `TSS2_TCTI_GET_POLL_HANDLES_FCN`, declared in `<tss2/tss2_tcti.h>`.
+pub type TSS2_TCTI_GET_POLL_HANDLES_FCN = ::core::option::Option<
+    // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        tctiContext: *mut TSS2_TCTI_CONTEXT,
+        handles: *mut TSS2_TCTI_POLL_HANDLE,
+        num_handles: *mut usize,
+    ) -> TSS2_RC,
+>;
+/// tpm2-tss's `TSS2_TCTI_SET_LOCALITY_FCN`, declared in `<tss2/tss2_tcti.h>`.
+pub type TSS2_TCTI_SET_LOCALITY_FCN = ::core::option::Option<
+    // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.
+    unsafe extern "C" fn(tctiContext: *mut TSS2_TCTI_CONTEXT, locality: u8) -> TSS2_RC,
+>;
+/// tpm2-tss's `TSS2_TCTI_MAKE_STICKY_FCN`, declared in `<tss2/tss2_tcti.h>`.
+pub type TSS2_TCTI_MAKE_STICKY_FCN = ::core::option::Option<
+    // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        tctiContext: *mut TSS2_TCTI_CONTEXT,
+        handle: *mut TPM2_HANDLE,
+        sticky: u8,
+    ) -> TSS2_RC,
+>;
 /// tpm2-tss's `TSS2_ABI_VERSION`, defined in `<tss2/tss2_common.h>`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -752,11 +806,39 @@ pub struct TPM2B_CREATION_DATA {
     pub size: UINT16,
     pub creationData: TPMS_CREATION_DATA,
 }
+/// The C library's `pollfd`, defined in `<sys/poll.h>`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct pollfd {
+    pub fd: ::core::ffi::c_int,
+    pub events: ::core::ffi::c_short,
+    pub revents: ::core::ffi::c_short,
+}
 /// tpm2-tss's `struct TSS2_TCTI_OPAQUE_CONTEXT_BLOB`, declared (opaque) in `<tss2/tss2_tcti.h>`.
 #[repr(C)]
 #[derive(Debug)]
 pub struct TSS2_TCTI_OPAQUE_CONTEXT_BLOB {
     _unused: [u8; 0],
+}
+/// tpm2-tss's `TSS2_TCTI_CONTEXT_COMMON_V1`, defined in `<tss2/tss2_tcti.h>`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct TSS2_TCTI_CONTEXT_COMMON_V1 {
+    pub magic: u64,
+    pub version: u32,
+    pub transmit: TSS2_TCTI_TRANSMIT_FCN,
+    pub receive: TSS2_TCTI_RECEIVE_FCN,
+    pub finalize: TSS2_TCTI_FINALIZE_FCN,
+    pub cancel: TSS2_TCTI_CANCEL_FCN,
+    pub getPollHandles: TSS2_TCTI_GET_POLL_HANDLES_FCN,
+    pub setLocality: TSS2_TCTI_SET_LOCALITY_FCN,
+}
+/// tpm2-tss's `TSS2_TCTI_CONTEXT_COMMON_V2`, defined in `<tss2/tss2_tcti.h>`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct TSS2_TCTI_CONTEXT_COMMON_V2 {
+    pub v1: TSS2_TCTI_CONTEXT_COMMON_V1,
+    pub makeSticky: TSS2_TCTI_MAKE_STICKY_FCN,
 }
 /// tpm2-tss's `ESYS_TR`, defined in `<tss2/tss2_esys.h>`.
 #[repr(transparent)]
@@ -768,6 +850,30 @@ pub struct ESYS_TR(pub u32);
 pub struct ESYS_CONTEXT {
     _unused: [u8; 0],
 }
+/// tpm2-tss's `TSS2_TCTI_RC_LAYER`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_TCTI_RC_LAYER: u32 = 655360;
+/// tpm2-tss's `TSS2_BASE_RC_GENERAL_FAILURE`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_GENERAL_FAILURE: u32 = 1;
+/// tpm2-tss's `TSS2_BASE_RC_NOT_IMPLEMENTED`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_NOT_IMPLEMENTED: u32 = 2;
+/// tpm2-tss's `TSS2_BASE_RC_BAD_CONTEXT`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_BAD_CONTEXT: u32 = 3;
+/// tpm2-tss's `TSS2_BASE_RC_BAD_REFERENCE`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_BAD_REFERENCE: u32 = 5;
+/// tpm2-tss's `TSS2_BASE_RC_INSUFFICIENT_BUFFER`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_INSUFFICIENT_BUFFER: u32 = 6;
+/// tpm2-tss's `TSS2_BASE_RC_BAD_SEQUENCE`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_BAD_SEQUENCE: u32 = 7;
+/// tpm2-tss's `TSS2_BASE_RC_NO_CONNECTION`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_NO_CONNECTION: u32 = 8;
+/// tpm2-tss's `TSS2_BASE_RC_TRY_AGAIN`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_TRY_AGAIN: u32 = 9;
+/// tpm2-tss's `TSS2_BASE_RC_IO_ERROR`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_IO_ERROR: u32 = 10;
+/// tpm2-tss's `TSS2_BASE_RC_BAD_VALUE`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_BAD_VALUE: u32 = 11;
+/// tpm2-tss's `TSS2_BASE_RC_MALFORMED_RESPONSE`, defined in `<tss2/tss2_common.h>`.
+pub const TSS2_BASE_RC_MALFORMED_RESPONSE: u32 = 17;
 /// tpm2-tss's `TSS2_RC_SUCCESS`, defined in `<tss2/tss2_common.h>`.
 pub const TSS2_RC_SUCCESS: u32 = 0;
 /// tpm2-tss's `TPM2_ALG_RSA`, defined in `<tss2/tss2_tpm2_types.h>`.
@@ -804,6 +910,8 @@ pub const TPM2_CAP_COMMANDS: u32 = 2;
 pub const TPM2_CAP_TPM_PROPERTIES: u32 = 6;
 /// tpm2-tss's `TPM2_RH_NULL`, defined in `<tss2/tss2_tpm2_types.h>`.
 pub const TPM2_RH_NULL: u32 = 1073741831;
+/// The C library's `POLLIN`, defined in `<bits/poll.h>`.
+pub const POLLIN: u32 = 1;
 /// tpm2-tss's `ESYS_TR_NONE`, defined in `<tss2/tss2_esys.h>`.
 pub const ESYS_TR_NONE: u32 = 4095;
 /// tpm2-tss's `ESYS_TR_PASSWORD`, defined in `<tss2/tss2_esys.h>`.
@@ -2009,6 +2117,57 @@ const _: () = {
     ["Offset of field: TPM2B_CREATION_DATA::creationData"]
         [::core::mem::offset_of!(TPM2B_CREATION_DATA, creationData) - 4usize];
 };
+#[expect(
+    clippy::identity_op,
+    reason = "bindgen's layout assertion of pollfd: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
+)]
+const _: () = {
+    ["Size of pollfd"][::core::mem::size_of::<pollfd>() - 8usize];
+    ["Alignment of pollfd"][::core::mem::align_of::<pollfd>() - 4usize];
+    ["Offset of field: pollfd::fd"][::core::mem::offset_of!(pollfd, fd) - 0usize];
+    ["Offset of field: pollfd::events"][::core::mem::offset_of!(pollfd, events) - 4usize];
+    ["Offset of field: pollfd::revents"][::core::mem::offset_of!(pollfd, revents) - 6usize];
+};
+#[expect(
+    clippy::identity_op,
+    reason = "bindgen's layout assertion of TSS2_TCTI_CONTEXT_COMMON_V1: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
+)]
+const _: () = {
+    ["Size of TSS2_TCTI_CONTEXT_COMMON_V1"]
+        [::core::mem::size_of::<TSS2_TCTI_CONTEXT_COMMON_V1>() - 64usize];
+    ["Alignment of TSS2_TCTI_CONTEXT_COMMON_V1"]
+        [::core::mem::align_of::<TSS2_TCTI_CONTEXT_COMMON_V1>() - 8usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V1::magic"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V1, magic) - 0usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V1::version"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V1, version) - 8usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V1::transmit"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V1, transmit) - 16usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V1::receive"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V1, receive) - 24usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V1::finalize"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V1, finalize) - 32usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V1::cancel"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V1, cancel) - 40usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V1::getPollHandles"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V1, getPollHandles) - 48usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V1::setLocality"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V1, setLocality) - 56usize];
+};
+#[expect(
+    clippy::identity_op,
+    reason = "bindgen's layout assertion of TSS2_TCTI_CONTEXT_COMMON_V2: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
+)]
+const _: () = {
+    ["Size of TSS2_TCTI_CONTEXT_COMMON_V2"]
+        [::core::mem::size_of::<TSS2_TCTI_CONTEXT_COMMON_V2>() - 72usize];
+    ["Alignment of TSS2_TCTI_CONTEXT_COMMON_V2"]
+        [::core::mem::align_of::<TSS2_TCTI_CONTEXT_COMMON_V2>() - 8usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V2::v1"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V2, v1) - 0usize];
+    ["Offset of field: TSS2_TCTI_CONTEXT_COMMON_V2::makeSticky"]
+        [::core::mem::offset_of!(TSS2_TCTI_CONTEXT_COMMON_V2, makeSticky) - 64usize];
+};
 /// tpm2-tss's `TPMU_HA`, defined in `<tss2/tss2_tpm2_types.h>`.
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -2155,13 +2314,12 @@ pub union TPMU_SENSITIVE_COMPOSITE {
 #[link(name = "tss2-esys")]
 #[link(name = "tss2-mu")]
 #[link(name = "tss2-rc")]
-#[link(name = "tss2-tctildr")]
 // SAFETY: TS-1. Declaring a foreign function is unsafe because the compiler
 // cannot check it against the library; these declarations are bindgen's
 // translation of tpm2-tss 4.1's own headers, which libtss2-esys.so.0,
-// libtss2-mu.so.0, libtss2-rc.so.0 and libtss2-tctildr.so.0 are built from
-// and whose interface their sonames keep. Each call made through them is an
-// `unsafe` block of its own, with its own comment.
+// libtss2-mu.so.0 and libtss2-rc.so.0 are built from and whose interface
+// their sonames keep. Each call made through them is an `unsafe` block of
+// its own, with its own comment.
 unsafe extern "C" {
     /// tpm2-tss's `Esys_Initialize`, declared in `<tss2/tss2_esys.h>`.
     pub fn Esys_Initialize(
@@ -2703,11 +2861,4 @@ unsafe extern "C" {
     ) -> TSS2_RC;
     /// tpm2-tss's `Tss2_RC_Decode`, declared in `<tss2/tss2_rc.h>`.
     pub fn Tss2_RC_Decode(rc: TSS2_RC) -> *const ::core::ffi::c_char;
-    /// tpm2-tss's `Tss2_TctiLdr_Finalize`, declared in `<tss2/tss2_tctildr.h>`.
-    pub fn Tss2_TctiLdr_Finalize(context: *mut *mut TSS2_TCTI_CONTEXT);
-    /// tpm2-tss's `Tss2_TctiLdr_Initialize`, declared in `<tss2/tss2_tctildr.h>`.
-    pub fn Tss2_TctiLdr_Initialize(
-        nameConf: *const ::core::ffi::c_char,
-        context: *mut *mut TSS2_TCTI_CONTEXT,
-    ) -> TSS2_RC;
 }
