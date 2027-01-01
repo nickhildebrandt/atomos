@@ -34,10 +34,12 @@ use atomos_console_model::status::Status;
 use atomos_console_model::{paste, quoting, search, title};
 use atomos_desktop_kit::{file_manager, label};
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::console::{
     CONSOLE_CLIPBOARD_UNREAD, CONSOLE_LAUNCH_FAILED, CONSOLE_LINK_PATTERN_REFUSED,
     CONSOLE_SEARCH_REFUSED, CONSOLE_SHELL_END_PASSED_OVER, CONSOLE_SHELL_NOT_INSPECTED,
-    CONSOLE_SHELL_NOT_STARTED,
+    CONSOLE_SHELL_NOT_STARTED, REFUSAL,
 };
 use vte4::prelude::*;
 
@@ -150,14 +152,25 @@ impl Tab {
         self.imp().unit.borrow().clone()
     }
 
-    /// Starts the shell through the host's service on `connection`, in
-    /// `directory`, running `command` in place of the shell where given.
+    /// The system bus the person's manager is anchored on for this tab's
+    /// shell: its window's, given as the shell started.
+    #[must_use]
+    pub fn system_bus(&self) -> String {
+        self.imp().system_bus.borrow().clone()
+    }
+
+    /// Starts the shell through the host's service on `connection`, its
+    /// owner checked by the person's manager anchored on the system bus at
+    /// `system` ([`host::owner`]), in `directory`, running `command` in
+    /// place of the shell where given.
     pub fn start(
         &self,
         connection: &gio::DBusConnection,
+        system: &str,
         directory: Option<PathBuf>,
         command: Option<Vec<String>>,
     ) {
+        self.imp().system_bus.replace(system.to_owned());
         let flow_control = self.settings().boolean(keys::SOFTWARE_FLOW_CONTROL);
         self.action_set_enabled("term.show-in-files", directory.is_some());
         self.imp().initial_directory.replace(directory.clone());
@@ -172,9 +185,10 @@ impl Tab {
                     command: command.as_deref(),
                     flow_control,
                 };
-                let owner = match host::owner(&connection).await {
+                let system = tab.system_bus();
+                let owner = match host::owner(&connection, &system).await {
                     Ok(owner) => owner,
-                    Err(error) => return tab.failed(&error),
+                    Err(error) => return tab.failed(&error, error.word()),
                 };
                 // A tab closed while its service was checked asks for no
                 // shell, which would start for nobody.
@@ -185,7 +199,7 @@ impl Tab {
                 tab.listen(&connection);
                 match host::open(&connection, &owner, &request).await {
                     Ok(opened) => tab.attach(&connection, opened),
-                    Err(error) => tab.failed(&error),
+                    Err(error) => tab.failed(&error, error.word()),
                 }
             }
         ));
@@ -248,7 +262,8 @@ impl Tab {
             #[strong]
             connection,
             async move {
-                match host::owner(&connection).await {
+                let system = tab.system_bus();
+                match host::owner(&connection, &system).await {
                     Ok(owner) if owner == sender => {
                         tab.imp().owner.replace(Some(owner));
                         tab.exited(code, status);
@@ -287,7 +302,7 @@ impl Tab {
                     self.ended_by(connection, sender, *code, *status);
                 }
             }
-            Err(error) => self.failed(&error),
+            Err(error) => self.failed(&error, None),
         }
     }
 
@@ -309,12 +324,21 @@ impl Tab {
         }
     }
 
-    /// Ends the tab where its shell could not be started, with the reason.
-    fn failed(&self, error: &(dyn std::error::Error + 'static)) {
-        atomos_journal::say(
-            Priority::Warning,
-            &CONSOLE_SHELL_NOT_STARTED,
-            atomos_desktop_kit::journal::said(error),
+    /// Ends the tab where its shell could not be started, with the reason,
+    /// and the anchoring's `word` where the person's manager was not
+    /// anchored ([`host::Error::word`]).
+    fn failed(&self, error: &(dyn std::error::Error + 'static), word: Option<&'static str>) {
+        let word: Vec<_> = word
+            .map(|word| Field::new(REFUSAL, &Technical(word)))
+            .into_iter()
+            .collect();
+        atomos_journal::record(
+            &Entry::new(
+                Priority::Warning,
+                &CONSOLE_SHELL_NOT_STARTED,
+                &atomos_desktop_kit::journal::said(error),
+            )
+            .with(&word),
         );
         // A tab that never ran its shell stays to say why, as upstream's.
         self.imp().closes_on_exit.set(false);
@@ -396,13 +420,15 @@ impl Tab {
         let found = match host::inspect(connection, &owner, &unit).await {
             // The service ended, and its name's owner now is asked, once
             // it is checked: one started again took up the shell.
-            Err(error) if host::gone(&error) => match host::owner(connection).await {
-                Ok(again) => {
-                    self.imp().owner.replace(Some(again.clone()));
-                    host::inspect(connection, &again, &unit).await
+            Err(error) if host::gone(&error) => {
+                match host::owner(connection, &self.system_bus()).await {
+                    Ok(again) => {
+                        self.imp().owner.replace(Some(again.clone()));
+                        host::inspect(connection, &again, &unit).await
+                    }
+                    Err(error) => Err(error),
                 }
-                Err(error) => Err(error),
-            },
+            }
             found => found,
         };
         match found {

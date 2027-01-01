@@ -85,7 +85,8 @@ fn actions(class: &mut <imp::Window as ObjectSubclass>::Class) {
     class.install_action("win.new-window", None, |window, _, _| {
         if let Some(application) = window.application().and_downcast::<adw::Application>() {
             let directory = window.directory();
-            let opened = Window::new(&application, &window.settings());
+            let opened =
+                Window::on_system_bus(&application, &window.settings(), &window.system_bus());
             opened.add_tab(directory, None, None);
             opened.present();
         }
@@ -123,13 +124,36 @@ fn actions(class: &mut <imp::Window as ObjectSubclass>::Class) {
 
 impl Window {
     /// A window of `application`, drawn as `settings` choose, without a
-    /// tab yet.
+    /// tab yet: its tabs' service checked by the person's manager anchored
+    /// on the system bus at its fixed place,
+    /// [`atomos_dbus::address::SYSTEM_BUS`], never where a variable of the
+    /// environment says.
     #[must_use]
     pub fn new(application: &adw::Application, settings: &gio::Settings) -> Self {
-        glib::Object::builder()
+        Self::on_system_bus(application, settings, atomos_dbus::address::SYSTEM_BUS)
+    }
+
+    /// A window as [`Window::new`] makes it, its tabs' service checked by
+    /// the person's manager anchored on the system bus at `system`: the
+    /// one its window was given, or a test's own.
+    #[must_use]
+    pub fn on_system_bus(
+        application: &adw::Application,
+        settings: &gio::Settings,
+        system: &str,
+    ) -> Self {
+        let window: Self = glib::Object::builder()
             .property("application", application)
             .property("settings", settings)
-            .build()
+            .build();
+        window.imp().system_bus.replace(system.to_owned());
+        window
+    }
+
+    /// The system bus its tabs' service is checked on.
+    #[must_use]
+    pub fn system_bus(&self) -> String {
+        self.imp().system_bus.borrow().clone()
     }
 
     /// The tabs.
@@ -187,7 +211,7 @@ impl Window {
             .application()
             .and_then(|application| application.dbus_connection())
         {
-            tab.start(&connection, directory, command);
+            tab.start(&connection, &self.system_bus(), directory, command);
         }
         tab.grab_focus();
         tab
@@ -283,7 +307,7 @@ impl Window {
     #[must_use]
     pub fn torn_off(&self) -> Option<adw::TabView> {
         let application = self.application().and_downcast::<adw::Application>()?;
-        let opened = Window::new(&application, &self.settings());
+        let opened = Window::on_system_bus(&application, &self.settings(), &self.system_bus());
         opened.present();
         Some(opened.tab_view())
     }
@@ -418,7 +442,7 @@ impl Window {
         let Some(application) = self.application().and_downcast::<adw::Application>() else {
             return;
         };
-        let opened = Window::new(&application, &self.settings());
+        let opened = Window::on_system_bus(&application, &self.settings(), &self.system_bus());
         let (width, height) = self.default_size();
         opened.set_default_size(width, height);
         self.imp()
