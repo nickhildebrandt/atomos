@@ -1896,6 +1896,7 @@ its verdict, and that count's own part, in two lines of their own:
 ```
 many: <n> instructions at 71 machines, within its bound of <n> (ci/budgets.tsv, validate-instructions-many); <n> a machine, within its bound of <n> (ci/budgets.tsv, validate-instructions-a-machine)
 own: atomos <n> instructions; memcpy <n> calls; ...
+peak: <n> bytes held at once at 71 machines, within its bound of <n> (ci/budgets.tsv, validate-peak-many)
 ```
 
 Two rows judge it, each a count gate as the reference's is (measurement
@@ -1907,6 +1908,17 @@ within its bound, and only the cost of a machine shows that each
 machine costs more (archreview-r170 R170-8). A grown reference that
 cannot be counted -- a row not there, a `machines:` that does not read or
 lists no `desk` -- is said, `many: not counted:` and why, and fails as a
+reference not counted does.
+
+**What validate holds at once.** Over the grown reference the bench also
+runs `atomos validate` under Valgrind's DHAT and reads the most bytes of
+the heap it held at once, its `At t-gmax` line: the `peak:` line above,
+held by its own row, `validate-peak-many`, a count gate as the
+instructions are -- the same in every run of a build to within hundreds
+of bytes (measurement 0602). It holds what keeping a machine's derived
+claims for the command costs: the instructions fell by more than half
+there while the peak grew six times, and no row said so
+(archreview-r181 R181-6 (a)). DHAT saying no peak fails as a grown
 reference not counted does.
 
 The reference's seven machines weigh what a machine costs a seventh: a
