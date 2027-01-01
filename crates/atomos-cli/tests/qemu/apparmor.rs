@@ -37,9 +37,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atomos_config::accounts::MACHINE_PIDS;
 use atomos_config::schema::telemetry::SECURITY_UNIT;
 use atomos_modules::systemd::TRACE_FORM;
 use atomos_test_image::fitting::Laid;
+use atomos_test_world::TEST_SLICE;
 use atomos_test_world::refusal::{Fields, Record};
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::received::Received;
@@ -527,10 +529,13 @@ fn listed_in_the_system(at: &Path, directory: &str) -> Vec<String> {
 /// What the test lays over the image's root for the trace: the pinned
 /// parser and the ABI its profiles name, out of the pinned environment
 /// (`atomos_testkit::oracle::path`); the unit that has the daemon load
-/// every profile in complain mode before `sysinit.target`, into the
-/// journal alone; for each of `profiles`, a drop-in that attaches the unit
-/// of its name to it, after the load; and where the image enforces any of
-/// them, one that orders the image's one loader before the test's.
+/// every profile in complain mode before `sysinit.target`, into the journal
+/// alone -- a unit of the test's own, in the test's slice, which the claims
+/// of every unit's ceiling pass over, declaring why it runs in the
+/// machine's PID namespace, which the claim of root's PID namespace reads;
+/// for each of `profiles`, a drop-in that attaches the unit of its name to
+/// it, after the load; and where the image enforces any of them, one that
+/// orders the image's one loader before the test's.
 fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
     let read = |path: &str| {
         let laid = atomos_testkit::oracle::path(path);
@@ -547,6 +552,10 @@ fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
          [Service]\n\
          Type=oneshot\n\
          RemainAfterExit=yes\n\
+         Slice={TEST_SLICE}\n\
+         {MACHINE_PIDS}=the test's loader of the profiles, which reads no other process, \
+         and whose end the traced services wait on: systemd 257 may count a start in a PID \
+         namespace of its own done while it runs (M24.79)\n\
          StandardOutput=journal\n\
          StandardError=journal\n\
          ExecStart={testd} load-profiles {PROFILES} {PARSER}\n"
