@@ -30,6 +30,7 @@ image takes it (roadmap M24.4).
 | Component | Its pin | Laid from |
 | --- | --- | --- |
 | OpenZFS's userland | `crates/atomos-sysroot/data/openzfs.pin` | The `zfs` module's userland half, `atomos_modules::zfs::userland`: `--with-config=user`, built once for every kernel, by the very key an image's build of OpenZFS keeps it under ([the recipe](../modules/zfs.md#the-recipe)) |
+| libpq, PostgreSQL 17's client library | `crates/atomos-sysroot/data/libpq.pin` | Debian's packages of it, libpq-dev and libpq5 of the release the pin names, installed by the apt module into an environment of their own as every image's packages are, and of them the files dpkg lists for the two (`atomos-manual-build`'s `packaged`; decision 0422) |
 
 The sysroot takes from each result only what a compile and a link read.
 It takes `usr/include/**`, each `lib*.so` and `lib*.so.*` directly under
@@ -252,6 +253,15 @@ it lays the same headers, and how a program links it in an image that
 carries it is left open in roadmap M22.768.
 
 ## How it grows
+
+A component atomos does not build is taken from Debian as an image takes
+it: its packages of one release, installed into an environment held to
+the lock list like any other, and of each package the files dpkg says it
+installed, of those the paths above. The recipe holds the archive's state
+to the release the pin names: a state that holds another release is
+refused, not laid. libpq is the first such component (the coordinator's
+of 2026-12-31): the library an image with a database's client carries is
+Debian's libpq5, and the one linked is that very package's.
 
 The interface is the base SDK's (roadmap M24.8). A further library is a
 further component: a name, the release its recipe builds, and the recipe,
