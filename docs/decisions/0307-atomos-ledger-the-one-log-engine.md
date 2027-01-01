@@ -12,7 +12,8 @@ and r22 R22-8, R22-9 to the block that built it (ledgercore) ·
 anchor), [decision 0200](0200-the-ci-in-rust.md) (a word) · **Amended by:**
 [decision 0097](0097-the-velocity-brake.md), 2026-12-25, as the
 coordinator's rulings of 2026-12-23 shaped it (the brake's decisions the
-engine's first log; one partial form a tile, measured on the ESP)
+engine's first log; one partial form a tile, measured on the ESP);
+roadmap M22.270, 2026-12-31 (several writers of one log)
 
 > **Amended 2026-12-25** (roadmap M4.178, block brakeledger): the brake's
 > decisions are the engine's first log (decision 0097 as amended that
@@ -33,6 +34,22 @@ engine's first log; one partial form a tile, measured on the ESP)
 > level above to a form a closed tile. tlog-tiles' own clients fall back
 > to the full tile alone; a log of this engine served to them keeps what
 > they ask for at the hub that serves it, not on the machine.
+>
+> **Amended 2026-12-31** (roadmap M22.270, block credentialsync): a log
+> may have several writers, each with a key of its own. `Log::among`
+> opens a log whose head any of the writers it names signed, and the
+> writer that appends signs the next checkpoint; a reader trusts the
+> keys of every writer. The writers take the store one at a time, as one
+> writer holds a directory: an append writes its tiles before it swaps
+> the head, so a store they share -- a person's collections on
+> Identity's server, written by each of their devices -- holds a lock or
+> a lease for each append, as the backup target must; an append that
+> finds the head moved since it opened the log is refused as moved, and
+> its write is its own to make again. A person's collection is the
+> engine's leaf kind of `atomos-collection`: each device's signed batch
+> one entry, the order, a rollback and a fork the engine's checkpoints
+> and proofs, and a collection's pruning statement carried out by
+> `Log::prune`.
 
 ## Context
 
@@ -78,6 +95,7 @@ The kinds of leaf, each the consumer's to define:
 | backups' provenance | the backup service (32-backupd's addendum), the hub as a C2SP tlog-witness | planned; until then `ssh-keygen -Y` per snapshot |
 | S3's and PostgreSQL's manifests | the S3 subset, the database's ledger table as its outbox (0230) | planned |
 | evidence bundles | 46-auditevidence's manifest, exported as a checkpoint | planned |
+| a person's collection's batches | `atomos-collection`: the person's credentials, the settings' synchronisation | built 2026-12-31 (M22.270): each device's signed batch an entry, each checkpoint signed by the device that appends (`Log::among`) |
 
 **The format is C2SP's, the tree RFC 9162's.** The entries lie in bundles
 and the tree in tiles of 256 hashes (<https://c2sp.org/tlog-tiles>); a

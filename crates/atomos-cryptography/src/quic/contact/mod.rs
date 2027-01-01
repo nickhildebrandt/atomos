@@ -126,7 +126,13 @@ impl ContactKey {
 
     /// `into` filled with the derivation under `label`.
     fn derive(&self, label: &[u8], into: &mut [u8]) -> Result<(), Refused> {
-        crate::derive::hkdf(policy::LINK.derivation, self.0.expose_secret(), label, into)?;
+        crate::derive::hkdf(
+            policy::LINK.derivation,
+            self.0.expose_secret(),
+            None,
+            label,
+            into,
+        )?;
         Ok(())
     }
 
