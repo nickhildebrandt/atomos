@@ -206,8 +206,8 @@ msgid "Save _Automatically"
 msgstr "Enregistrer _automatiquement"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Enregistrer les documents liés à un fichier deux secondes après chaque modification et lorsque la fenêtre perd le focus"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Enregistrer les documents liés à un fichier deux secondes après l’arrêt de la saisie et lorsque la fenêtre perd le focus. Les brouillons conservent de toute façon chaque modification dans un délai de deux secondes"
 
 msgid "_Restore Session"
 msgstr "_Restaurer la session"
@@ -1361,8 +1361,8 @@ msgid "Save Automatically"
 msgstr "Enregistrer automatiquement"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Indique si un document lié à un fichier y est enregistré lorsque son brouillon est écrit après la dernière modification (auto-save-delay) et lorsque sa fenêtre perd le focus. Les brouillons sont conservés dans tous les cas."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Indique si un document lié à un fichier y est enregistré lorsque le délai auto-save-delay s’est écoulé depuis sa dernière modification et lorsque sa fenêtre perd le focus. Les brouillons sont conservés dans tous les cas, chacun étant écrit dans le délai auto-save-delay suivant une modification."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

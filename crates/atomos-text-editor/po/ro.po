@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "Salvează _automat"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Salvează documentele care au un fișier la două secunde după fiecare modificare și când fereastra pierde focalizarea"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Salvează documentele care au un fișier la două secunde după ce tastarea se oprește și când fereastra pierde focalizarea. Ciornele păstrează oricum fiecare modificare în cel mult două secunde"
 
 msgid "_Restore Session"
 msgstr "_Recuperează sesiunea"
@@ -1366,8 +1366,8 @@ msgid "Save Automatically"
 msgstr "Salvează automat"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Dacă un document care are un fișier este salvat în acesta când ciorna lui este scrisă după ultima modificare (auto-save-delay) și când fereastra lui pierde focalizarea. Ciornele sunt păstrate în ambele cazuri."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Dacă un document care are un fișier este salvat în acesta când a trecut auto-save-delay de la ultima lui modificare și când fereastra lui pierde focalizarea. Ciornele sunt păstrate în ambele cazuri, fiecare fiind scrisă în cel mult auto-save-delay de la o modificare."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

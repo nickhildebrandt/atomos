@@ -43,20 +43,26 @@ Shift+Ctrl+S, saves it under another name. **Discard Changes** in the main
 menu reads the file again, without your changes.
 
 Unsaved text is kept automatically until you save or delete it: Text
-Editor keeps every document with unsaved changes as a draft, written three
-seconds after a change, in `~/.local/state/atomos/text-editor/drafts`,
-readable by you alone. If a draft cannot be written -- the disk is full,
-say -- a bar over the text says so, and Text Editor tries again until it
-can. If you have no place to keep drafts in -- no home folder, say --
-Text Editor still starts, and the same bar says that the changes are not
-kept, and why. A restored draft's bar says when it was last changed, and
-the properties of a draft say **Not saved yet**. With **Restore Session**
-on in Preferences, as it is at first, quitting keeps the open windows and
-documents, drafts included, and the next start shows them as you left
-them; with it off, the drafts are kept all the same and listed under
-**Open**. Closing a tab or a window with unsaved changes asks whether to
-save them; closing the last window keeps it open, and says why, if Text
-Editor cannot write down what it keeps.
+Editor keeps every document with unsaved changes as a draft, written
+within two seconds of every change, also while you go on typing, in
+`~/.local/state/atomos/text-editor/drafts`, readable by you alone. If a
+draft cannot be written -- the disk is full, say -- a bar over the text
+says so, and Text Editor tries again until it can. If you have no place to
+keep drafts in -- no home folder, say -- Text Editor still starts, and the
+same bar says that the changes are not kept, and why. A restored draft's
+bar says when it was last changed, and the properties of a draft say
+**Not saved yet**. With **Save Automatically** on in Preferences, a
+document that has a file is also saved to it two seconds after you stop
+typing, and when you leave its window, as long as you could save it
+yourself without the administrator's password and no bar over the text or
+question about it waits for your answer; after a save that failed, it
+saves itself again once you have saved it yourself. With **Restore
+Session** on in Preferences, as it is at first, quitting keeps the open
+windows and documents, drafts included, and the next start shows them as
+you left them; with it off, the drafts are kept all the same and listed
+under **Open**. Closing a tab or a window with unsaved changes asks
+whether to save them; closing the last window keeps it open, and says
+why, if Text Editor cannot write down what it keeps.
 
 A draft whose document is not open is listed in the **Open** popover.
 Its row says when it was last changed. Removing it there, **Delete
@@ -70,10 +76,14 @@ When another program changes a file you have open, a bar over the text
 says so and offers to read it again. Save then writes nothing over the
 other program's change: the bar says that your changes were not saved and
 offers **Save a Copy**, which keeps them under a name you choose, and
-**Save As** to the file's own name writes them over the change. A document
-restored from its draft is compared with the file as you last opened or
-saved it, so a change made while Text Editor was closed is said the same
-way.
+**Save As** to the file's own name writes them over the change. Text
+Editor tells such a change by the file's time, its size and which file on
+the disk it is, so two changes still escape it: a program that writes the
+file again in its place, keeping its size and setting its time back, and a
+change made in the moment between Text Editor's look at the file and its
+save. A document restored from its draft is compared with the file as you
+last opened or saved it, so a change made while Text Editor was closed is
+said the same way.
 
 ## Find and replace
 
@@ -167,7 +177,7 @@ Preferences, Ctrl+, holds:
 | Appearance | A font of your own in place of the system's monospace font; line numbers; the current line highlighted; the overview map beside the text |
 | Line Wrap | The right margin and its position; wrapping long lines, also Alt+W |
 | Indentation | Automatic indentation; tabs or spaces; the width of a tab and of an indentation step |
-| Behaviour | Discover Document Settings; Restore Session; clearing the list of recent documents |
+| Behaviour | Discover Document Settings; trimming spaces at the ends of lines on Save; Save Automatically; Restore Session; clearing the list of recent documents |
 
 {{#picture text-editor-preferences}}
 
