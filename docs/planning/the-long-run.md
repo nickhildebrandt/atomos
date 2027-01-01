@@ -11,6 +11,24 @@ clock that leaps to its next timer whenever it idles (measurement 0061: an
 idle machine's hour in 110 s, 32 to 1). An hour at most, in the nightly
 tier; a developer's test, not the operator's. And: look for more speed.
 
+**Ruled again (the coordinator, 2026-12-31, the eight-hour router, open-reds
+dc3e7067f8): eight hours of the real clock, under KVM.** On `icount` each
+machine keeps a clock of its own: the router's desk, booted beside it,
+raced to 39.6 hours of its own while the router lived 1.4, found the
+router's certificate expired and every answer it waited for missing, and
+the router's own bounds, sized for KVM, ran out. Now the long run is asked
+by its own word, `ATOMOS_TEST_LONG_RUN=<hours>`, on the clock every machine
+of its test shares; its certificate periods short, a short set of its
+claims (a lease's name, the name service, trusted time, room, the journal,
+memory) asked after each hour, every claim at its start and its end. It is
+a release-tier test of its own (`RELEASE_TIER_TESTS`, `ci/legacy.sh`), run
+once a release, never in stage 2 or a landing's set, within nine hours
+(`atomos_testkit::timeout::Timeout::LongRun`). The ruling asked for it
+weekly too; nothing runs it so yet, and that run waits, a row of its own
+(roadmap M0.815). The virtual clock stays for a machine alone: a run that
+boots a neighbour on it is refused, with what to do instead. Below, what
+was built and measured on the virtual clock before.
+
 ## What lives by a period
 
 Every mechanism in an image that does something because time passed, and
@@ -29,8 +47,8 @@ the period it does it by:
 | Systemd timers atomos leaves on | the units | daily and more | each as the timer says, in virtual time |
 
 What is shortened is said in one place and written into the test image
-alone: the test fitting's one switch for a machine under test on the
-virtual clock (`TestFitting::short_periods`, atomos-test-image), which writes the configuration of each
+alone: the test fitting's one switch for a machine living the long run
+(`TestFitting::short_certificate_periods`, atomos-test-image), which writes the configuration of each
 program that keeps a period, by that program's own writer, into the test's
 layer. Nothing in an image as built says it: one build, the difference made
 by configuration alone ([decision

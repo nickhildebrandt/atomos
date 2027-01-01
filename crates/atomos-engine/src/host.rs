@@ -290,8 +290,8 @@ pub const REQUIREMENTS: [Requirement; 12] = [
         runs: Runs::TestStart,
         failing: Failing::Refuses,
         remedy: "put the user in the group kvm; on a virtual machine, its host has to pass \
-                 virtualisation through (nested); or test on QEMU's own clock, \
-                 ATOMOS_TEST_CLOCK=virtual",
+                 virtualisation through (nested); or, for a machine with no neighbour, test \
+                 on QEMU's own clock, ATOMOS_TEST_CLOCK=virtual",
         check: Check::Kvm,
     },
     Requirement {
@@ -1040,6 +1040,17 @@ mod tests {
             failed_at(ids_step),
         ];
         let kvm = requirement("test.kvm").expect("a row");
+        // QEMU's own clock is a machine's alone (roadmap M0.785): `atomos
+        // test` refuses it for a machine booted beside a neighbour, so the
+        // remedy offers it for one with none.
+        assert!(
+            kvm.remedy.ends_with(
+                "or, for a machine with no neighbour, test on QEMU's own clock, \
+                 ATOMOS_TEST_CLOCK=virtual"
+            ),
+            "{}",
+            kvm.remedy
+        );
         let judged_by_kvm: Vec<(&str, Role)> = REQUIREMENTS
             .iter()
             .filter(|row| row.check == Check::Kvm)

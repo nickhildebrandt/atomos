@@ -409,9 +409,11 @@ impl Boot<'_> {
             &TestFitting {
                 vault: shadow.map(|shadow| shadow.copy.written.as_str()),
                 breaking,
-                // The long run's: on the virtual clock, its periods short
-                // (Q-266).
-                short_periods: qemu::Clock::under_test() == qemu::Clock::Virtual,
+                // The long run's, asked by its own word and by no clock:
+                // its certificates' periods short, so that each is renewed
+                // several times in its hours (Q-266; the coordinator's
+                // ruling of 2026-12-31 on the eight-hour router).
+                short_certificate_periods: qemu::LongRun::asked().is_some(),
                 aired: &aired,
                 ..self
                     .testd
@@ -1214,6 +1216,7 @@ impl super::steps::Boots for Boot<'_> {
                     .map_err(|why| anyhow!("{}: its networks, {why}", self.display))?,
                     links,
                     claims: &carried.claims,
+                    long_run: qemu::LongRun::asked(),
                 };
                 taken(&mut super::steps::Booted {
                     machines: &mut machines,
@@ -1429,6 +1432,7 @@ pub(super) fn asked_by_both(
                     .map_err(|why| anyhow!("{display}: its networks, {why}"))?,
                 links,
                 claims: &carried.claims,
+                long_run: qemu::LongRun::asked(),
             },
             &disturbing::Held::of(&image_said, &prober_said, &carried.claims),
             disturbing,

@@ -414,14 +414,57 @@ pub(crate) fn atomos_test_run(
     (arguments, typed): (&[&str], &[&str]),
     clock: &str,
 ) -> (String, bool) {
+    atomos_test_ran(image, at, (arguments, typed), (clock, None))
+}
+
+/// The most hours [`atomos_test_lived`] lets a long run live: what
+/// [`Timeout::LongRun`] holds beside the hour its machines' boots and its
+/// rounds of claims before and after them take. `atomos test` itself takes
+/// up to a day (`ATOMOS_TEST_LONG_RUN`), which no test waits for.
+pub(crate) const LIVED_AT_MOST: u32 = 8;
+
+/// [`atomos_test_run`] on the real clock, its machine living the long run
+/// of `hours` (`ATOMOS_TEST_LONG_RUN`) beside its neighbours, within
+/// [`Timeout::LongRun`].
+///
+/// # Panics
+///
+/// Where `hours` is none, or more than [`LIVED_AT_MOST`]: a run its
+/// timeout would kill before its verdict, refused before it starts.
+pub(crate) fn atomos_test_lived(
+    image: &Path,
+    at: &Path,
+    (arguments, typed): (&[&str], &[&str]),
+    hours: u32,
+) -> (String, bool) {
+    assert!(
+        (1..=LIVED_AT_MOST).contains(&hours),
+        "a long run of {hours} hours does not fit its timeout, Timeout::LongRun: it takes 1 to \
+         {LIVED_AT_MOST}"
+    );
+    atomos_test_ran(image, at, (arguments, typed), ("real", Some(hours)))
+}
+
+/// [`atomos_test_run`], on the clock `clock`, and the long run of the hours
+/// `long_run` where one is said.
+fn atomos_test_ran(
+    image: &Path,
+    at: &Path,
+    (arguments, typed): (&[&str], &[&str]),
+    (clock, long_run): (&str, Option<u32>),
+) -> (String, bool) {
     shared_with_every_test(&at.join("cache"));
     steps_of_the_run(&at.join("cache"));
     keyed(image, arguments);
+    let mut command = crate::common::atomos()
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key_file())
+        .env("ATOMOS_TEST_CLOCK", clock);
+    if let Some(hours) = long_run {
+        command = command.env("ATOMOS_TEST_LONG_RUN", hours.to_string());
+    }
     // A command that needed nothing has stopped listening, which is no
     // failure of its: a run takes no unread input for one.
-    let out = crate::common::atomos()
-        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key_file())
-        .env("ATOMOS_TEST_CLOCK", clock)
+    let out = command
         .args(["test".as_ref(), image.as_os_str()])
         .args(["--cache".as_ref(), at.join("cache").as_os_str()])
         .args(crate::common::released::programs())
@@ -432,7 +475,11 @@ pub(crate) fn atomos_test_run(
                 .flat_map(|line| [*line, "\n"])
                 .collect::<String>(),
         )
-        .timeout(Timeout::Acceptance)
+        .timeout(if long_run.is_some() {
+            Timeout::LongRun
+        } else {
+            Timeout::Acceptance
+        })
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (
@@ -1339,4 +1386,52 @@ fn told(
         point.join("\n"),
         of(junit, &format!("name=\"{own}\"")),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{LIVED_AT_MOST, atomos_test_lived};
+
+    /// Verifies: M0.785 (the long run's eight hours within nine).
+    /// Technique: boundary. Oracle: the coordinator's ruling of 2026-12-31
+    /// on the eight-hour router -- nine hours its limit, the hour beside
+    /// the eight its boot's and its rounds'.
+    #[test]
+    fn the_long_run_s_hours_and_the_hour_of_its_rounds_are_its_timeout() {
+        let hour = Timeout::LongRun.duration() / (LIVED_AT_MOST + 1);
+        assert_eq!(hour.as_secs(), 60 * 60);
+    }
+
+    /// Verifies: M0.785. Technique: boundary -- one hour past the most,
+    /// and none. Oracle: [`Timeout::LongRun`], which would kill the run in
+    /// its ninth hour, with no verdict (review of releasereds, finding 5).
+    #[test]
+    fn a_long_run_longer_than_its_timeout_holds_is_refused_before_it_starts() {
+        for hours in [0, LIVED_AT_MOST + 1] {
+            let refused = std::panic::catch_unwind(|| {
+                atomos_test_lived(
+                    Path::new("/nonexistent"),
+                    Path::new("/nonexistent"),
+                    (&[], &[]),
+                    hours,
+                )
+            })
+            .expect_err("refused");
+            let said = refused
+                .downcast_ref::<String>()
+                .cloned()
+                .unwrap_or_default();
+            assert_eq!(
+                said,
+                format!(
+                    "a long run of {hours} hours does not fit its timeout, Timeout::LongRun: it \
+                     takes 1 to 8"
+                )
+            );
+        }
+    }
 }

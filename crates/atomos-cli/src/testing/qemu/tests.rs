@@ -264,6 +264,28 @@ fn a_run_keeps_real_time_unless_told_virtual_time_and_nothing_else() {
     assert_eq!(Clock::Virtual.slower(), 20);
 }
 
+/// Verifies: the coordinator's ruling of 2026-12-31 on the eight-hour
+/// router -- the long run asked by its own word, `ATOMOS_TEST_LONG_RUN`, in
+/// hours, and by no clock. Technique: boundary values -- none, 0, 1, 24,
+/// 25, a word. Oracle: the ruling's hours, a day at most.
+#[test]
+fn a_long_run_lives_the_hours_it_is_told_and_a_day_at_most() {
+    use super::LongRun;
+    assert_eq!(LongRun::named(None), Ok(None));
+    assert_eq!(LongRun::named(Some("1")), Ok(Some(LongRun { hours: 1 })));
+    assert_eq!(LongRun::named(Some("8")), Ok(Some(LongRun { hours: 8 })));
+    assert_eq!(LongRun::named(Some("24")), Ok(Some(LongRun { hours: 24 })));
+    for refused in ["0", "25", "eight", "8h", ""] {
+        assert_eq!(
+            LongRun::named(Some(refused)),
+            Err(format!(
+                "ATOMOS_TEST_LONG_RUN says {refused:?}: it is how many hours the long run \
+                 lives, 1 to 24"
+            )),
+        );
+    }
+}
+
 /// A boot as a test image's serial line begins it: the kernel's banner,
 /// its verdict of Secure Boot -- what every boot is held to say
 /// ([`super::Running::said`]) -- and a line of its own.

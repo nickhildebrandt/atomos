@@ -36,7 +36,7 @@ atomos-image-names = { workspace = true }
 # Setup a test finds its installed vault's line by.
 atomos-journal = { workspace = true }
 # The keyring's configuration, which the fitting writes into the image of a
-# machine under test on the virtual clock for the long run's periods
+# machine under test living the long run, for its short certificate periods
 # (Q-266): its place and its writer, the ones the keyring reads it by, as
 # the modules write the time service's file. §5 permits the edge in this
 # direction alone: the build knows what runs on the target, never the other
