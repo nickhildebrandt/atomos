@@ -192,9 +192,12 @@ construction.
     for an app's function says the window's English words for the same
     things. An own program's output depends on no locale. A compatible
     program keeps its reference's behaviour by the person's locale in
-    sorting, numbers and dates, as GNU compatibility needs; only its
-    messages are English, by `LC_MESSAGES` alone (the coordinator's
-    R89-11). The coordinator's "no locale-dependent output for a command"
+    sorting, numbers and dates, as GNU compatibility needs; its messages
+    are English whatever the locale, and a command-line session runs
+    with `LANG=C.UTF-8` and no `LC_*` and no `LANGUAGE` (0413 point 6,
+    D-20261229-2100-4; written 2026-12-31 in place of "only its messages
+    are English, by `LC_MESSAGES` alone (the coordinator's R89-11)"),
+    so there its sorting, numbers and dates are English too. The coordinator's "no locale-dependent output for a command"
     (2026-12-27 20:28) is the language of messages, which every program
     keeps (the coordinator's ruling of 2026-12-28, on the block's review);
     the differential oracle compares a compatible program with its
