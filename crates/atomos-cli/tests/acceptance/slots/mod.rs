@@ -2725,7 +2725,7 @@ impl Updated {
             &[PASSPHRASE],
         );
         assert!(
-            said.contains("administrator_grants") || said.contains("publications"),
+            said.contains("administrator grant") || said.contains("publication"),
             "{said}"
         );
         said
