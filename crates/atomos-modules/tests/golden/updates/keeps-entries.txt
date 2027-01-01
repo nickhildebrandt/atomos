@@ -1032,7 +1032,6 @@ Description=Keep the velocity brake's ledger for the security evidence's period,
 [Timer]
 OnCalendar=hourly
 RandomizedDelaySec=5min
-Persistent=yes
 Unit=atomos-update-brake-keep.service
 
 [Install]

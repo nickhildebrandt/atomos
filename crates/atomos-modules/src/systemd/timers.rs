@@ -61,7 +61,8 @@ const TIMERS: &str = Stage::Timers.target();
 /// timer for `timers.target`, and the service too where it starts with the
 /// timers ([`First::WithTheTimers`]).
 ///
-/// Persistent, so that a start missed while the machine was off is made up
+/// Persistent where its moments are more than an hour apart (as `made_up`
+/// tells), so that a start missed while the machine was off is made up
 /// once as it boots, under its random delay (systemd.timer(5)): systemd
 /// keeps when each timer last fired in `/var/lib/systemd/timers`, which a
 /// machine with a pool keeps on it ([`atomos_config::state::TIMERS`],
@@ -86,9 +87,11 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
     let mut schedule = Part::new("Timer");
     schedule
         .directive("OnCalendar", timer.calendar)
-        .directive("RandomizedDelaySec", timer.spread)
-        .directive("Persistent", "yes")
-        .directive("Unit", format!("{}.service", service.program.name));
+        .directive("RandomizedDelaySec", timer.spread);
+    if made_up(timer.calendar) {
+        schedule.directive("Persistent", "yes");
+    }
+    schedule.directive("Unit", format!("{}.service", service.program.name));
     let mut install = Part::new("Install");
     install.directive("WantedBy", TIMERS);
     // Said before the service is written, so that a timer refused leaves
@@ -131,6 +134,30 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
         ),
         format!("enabling {name}"),
     )
+}
+
+/// Whether a timer of `calendar`, as `OnCalendar=` says it, makes up a start
+/// missed while the machine was off (`Persistent=`): where its moments are
+/// more than an hour apart. One that fires every hour or more often --
+/// `hourly`, `minutely`, or a time whose hour is any (`*:0/15`) -- comes
+/// back within the hour of the start anyway, and its record would cost the
+/// pool a write each time it fires: systemd touches the timer's stamp in
+/// `/var/lib/systemd/timers` on the pool at every one (measurement 0577,
+/// the coordinator's ruling of 2026-12-31 on poolrest's decision 2).
+fn made_up(calendar: &str) -> bool {
+    let calendar = calendar.trim();
+    if ["minutely", "hourly"].contains(&calendar) {
+        return false;
+    }
+    // A time is the part with a colon, its hour before the first: a
+    // calendar of a day alone -- `daily`, `Mon`, `*-*-1/7` -- fires at
+    // midnight.
+    calendar
+        .split_whitespace()
+        .rev()
+        .find(|part| part.contains(':'))
+        .and_then(|time| time.split(':').next())
+        .is_none_or(|hour| !["*", "*/1", "0/1", "00/1"].contains(&hour))
 }
 
 /// Whether `timer`'s service is one its timer alone starts: each part one
