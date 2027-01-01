@@ -116,6 +116,14 @@ const LEDGER: &str = "it reads the project ledger, which no command writes yet (
 /// Why an example that hands a key to the person's SSH agent is not run.
 const AGENT: &str = "it hands a key to the SSH agent of the person's session, which asks them";
 
+/// Why an example that lets a device into a network over `WireGuard` is not
+/// run: a reader's first project has no network the internet reaches.
+const TUNNELLED: &str =
+    "it needs a network a machine of the project provides where the internet reaches it";
+
+/// Why `atomos vpn remove`'s examples run elsewhere.
+const LET_IN: &str = "it needs a device a network of the project lets in";
+
 /// Every command's examples, by the command's words.
 pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
@@ -825,6 +833,52 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             line: "atomos vault verify",
             runs: Runs::InOrder,
         }],
+    ),
+    (
+        "atomos vpn",
+        &[Example {
+            does: "Let a phone into the network office by the key it made, its preshared \
+                   key made and shown once.",
+            line: "atomos vpn add phone --network office --address 192.168.10.40 --key \
+                   A/XkExx6MBEb8xo1qz06XPX6fpOQPIY9wPIPjPEHXwM=",
+            runs: Runs::Elsewhere(TUNNELLED),
+        }],
+    ),
+    (
+        "atomos vpn add",
+        &[
+            Example {
+                does: "Let a phone into the network office by the key it made, its preshared \
+                       key made and shown once.",
+                line: "atomos vpn add phone --network office --address 192.168.10.40 --key \
+                       A/XkExx6MBEb8xo1qz06XPX6fpOQPIY9wPIPjPEHXwM=",
+                runs: Runs::Elsewhere(TUNNELLED),
+            },
+            Example {
+                does: "Let a laptop into the network office, its pair made here and its \
+                       configuration shown once as a QR code and as text.",
+                line: "atomos vpn add laptop --network office --address 192.168.10.41 --tunnel \
+                       full",
+                runs: Runs::Elsewhere(TUNNELLED),
+            },
+        ],
+    ),
+    (
+        "atomos vpn remove",
+        &[
+            Example {
+                does: "Say what taking the phone out would take out of the project's file and \
+                       vault, and take nothing out.",
+                line: "atomos vpn remove phone --network office --dry-run",
+                runs: Runs::Elsewhere(LET_IN),
+            },
+            Example {
+                does: "Take the phone out: its key out of the project's file, its preshared key \
+                       out of the vault.",
+                line: "atomos vpn remove phone --network office",
+                runs: Runs::Elsewhere(LET_IN),
+            },
+        ],
     ),
 ];
 

@@ -563,6 +563,18 @@ pub enum Command {
         what: Keys,
     },
 
+    /// The devices a project's networks let in over WireGuard
+    ///
+    /// A device atomos does not build -- a phone, a laptop, a sensor --
+    /// let into a network of the project by its public key, written in
+    /// the project's file, with a preshared key kept in the project's vault
+    /// (decision 0066, D-20261229-2152-19).
+    Vpn {
+        /// What to do.
+        #[command(subcommand)]
+        what: Vpns,
+    },
+
     /// The project's SSH host certificates (decision 0268): each machine's
     /// host key recorded once, certified by the project's authority at every
     /// build, and trusted by every client with one `@cert-authority` line.
@@ -1002,6 +1014,84 @@ pub enum Serving {
     Infrastructure,
     /// A person.
     Endpoint,
+}
+
+/// The things that can be done to the devices a project's networks let in
+/// over `WireGuard`.
+#[derive(Debug, Subcommand)]
+pub enum Vpns {
+    /// Let a device into a network of the project over WireGuard
+    ///
+    /// Its public key is written into the project's file, its preshared key
+    /// kept in the project's vault, and its configuration shown once -- as
+    /// a QR code and as text -- and written nowhere. Name the key the
+    /// device made with --key, its private key never leaving it; without
+    /// one, its pair is made here, in memory, and shown in the
+    /// configuration alone. A device let in already, named by its key
+    /// again, keeps a preshared key anew. Say what is to be done before
+    /// the device joins: a router without a public IPv4 address of its own
+    /// -- behind DS-Lite -- is reached by no device from outside (Q-570).
+    Add {
+        /// The device, by its name.
+        #[arg(value_name = "NAME")]
+        name: String,
+        /// The network the device joins, by its name in the project.
+        #[arg(long, value_name = "NETWORK")]
+        network: String,
+        /// The one address it sends from on the network: for a device not
+        /// let in yet.
+        #[arg(long, value_name = "ADDRESS")]
+        address: Option<String>,
+        /// What it sends through the tunnel: the network alone (split,
+        /// recommended and written where left out), or everything.
+        #[arg(long, value_enum)]
+        tunnel: Option<Tunnelling>,
+        /// The public key the device made, as `wg pubkey` prints it: its
+        /// private key stays on it. Without one, the pair is made here.
+        #[arg(long, value_name = "KEY")]
+        key: Option<String>,
+        /// A file holding the preshared key the device's side made, as `wg
+        /// genpsk` prints it, or - for standard input: typed unseen after
+        /// your passphrase at a terminal, or piped in after its line.
+        /// Without one, it is made here.
+        #[arg(long, value_name = "FILE")]
+        preshared_key: Option<PathBuf>,
+        /// The project.
+        #[command(flatten)]
+        project: Project,
+        /// A rehearsal.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
+    },
+    /// Take a device out of the project's networks
+    ///
+    /// Its entry leaves the project's file and its preshared key the
+    /// project's vault, in one act. The routers refuse it once they run the
+    /// project's next version, which the next `atomos publish` hands out;
+    /// until then they let it in.
+    Remove {
+        /// The device, by its name.
+        #[arg(value_name = "NAME")]
+        name: String,
+        /// The network the device joins, by its name in the project.
+        #[arg(long, value_name = "NETWORK")]
+        network: String,
+        /// The project.
+        #[command(flatten)]
+        project: Project,
+        /// A rehearsal.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
+    },
+}
+
+/// What a device sends through its tunnel (Q-158, Q-197).
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum Tunnelling {
+    /// The network it joins, and what the machine routes it to.
+    Split,
+    /// Everything, out through the machine's uplink.
+    Full,
 }
 
 /// The things that can be done with the project's SSH host keys.

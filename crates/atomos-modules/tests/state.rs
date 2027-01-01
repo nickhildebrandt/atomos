@@ -46,7 +46,7 @@ networks:
     internet: exposed
   - name: remote
     range: 10.20.0.0/24
-    wireguard:
+    vpn:
       peers:
         - name: laptop
           address: 10.20.0.11

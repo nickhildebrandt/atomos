@@ -310,6 +310,9 @@ atomos-project-store = { workspace = true }
 # (Q-157).
 atomos-provider-simulator = { workspace = true }
 atomos-qemu = { workspace = true }
+# `atomos vpn add`: a device's configuration shown as a QR code its
+# WireGuard app scans, by the one writer of QR codes (decision 0333).
+atomos-qr = { workspace = true }
 # Every size, rate and share the command line writes, by the one writer of
 # a quantity for a person, in English and the C locale's numbers (§5d rule
 # 54).

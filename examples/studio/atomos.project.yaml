@@ -65,19 +65,19 @@ networks:
     vlan: 7
 
   # The two laptops that go out to building sites, through a tunnel whose
-  # end is the router, as it provides the network. Devices, never people.
+  # end is the router. Devices, never people, each by the key it made.
   - name: remote
     range: 10.20.0.0/24
-    wireguard:
+    vpn:
       peers:
         - name: laptop-drafting
           tunnel: split  # only the project's networks through the tunnel; full sends everything
           address: 10.20.0.11
-          key: generate
+          key: mCP5whK0skm7Ze2p5xk+55GRRv0KDG2CTnU7X2KMyjc=
         - name: laptop-site-visits
           tunnel: split  # only the project's networks through the tunnel; full sends everything
           address: 10.20.0.12
-          key: generate
+          key: DHuoDlFXmKdQi2gm7QMvxxIpnUJ56CnVe4AvoNOLYX8=
 
 # What this file's lines raise, acknowledged here.
 acknowledge:

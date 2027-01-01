@@ -91,7 +91,7 @@ use atomos_vault::Vault;
 
 use crate::device_vault::Status;
 use crate::dials::{self, ACTIVATING, Act, DEACTIVATED, Dials, PPPOE};
-use crate::secrets::Table;
+use crate::secrets::{self, Secret, Table};
 use crate::state::Cause;
 
 /// NetworkManager's name on the bus.
@@ -338,30 +338,37 @@ impl Agent {
                 )));
             }
         };
-        let held = vault.get(&secret.entry).map_err(|_| {
-            Refusal::NoSecrets(format!("the vault holds no entry {}", secret.entry))
-        })?;
-        // Text, as NetworkManager takes every secret. It passes through the
-        // message's buffers on its way, which nothing here wipes -- and is in
-        // NetworkManager's memory afterwards anyway.
-        let text = String::from_utf8(held.expose_secret().to_vec()).map_err(|_| {
-            Refusal::Failed(format!("the vault entry {} is not text", secret.entry))
-        })?;
-        // The network and the setting first, as the stream's reader -- the
-        // claim that the secret came from the vault -- finds them after the
-        // message's name.
-        let given = format!(
-            "{}, {setting_name}.{}: NetworkManager was given its secret",
-            secret.network, secret.key
-        );
-        journal
-            .record(&Entry::new(Priority::Info, &KEYRING_NETWORK_SECRET_GIVEN, &given).audited());
-        // a{sa{sv}}: the setting, and its one secret.
-        let keys = Value::from(Array::dictionary(
-            Type::String,
-            Type::Variant,
-            vec![(secret.key.into(), Value::Variant(Box::new(text.into())))],
-        )?);
+        let mut keys = vec![(
+            secret.key.to_owned(),
+            Value::from(given(vault, secret, setting_name, journal)?),
+        )];
+        // A `WireGuard` access's foreign peers, each its preshared key
+        // (decision 0066): NetworkManager asks for them with the private
+        // key, in the setting's `peers`, `aa{sv}` -- each peer its public
+        // key and its preshared key.
+        if setting_name == "wireguard" {
+            let mut peers = Vec::new();
+            for (public, group, held) in self
+                .table
+                .range((uuid.to_owned(), secrets::PEER.to_owned())..)
+                .take_while(|((of, group), _)| of == uuid && group.starts_with(secrets::PEER))
+                .filter_map(|((_, group), held)| {
+                    secrets::peer_of(group).map(|public| (public, group, held))
+                })
+            {
+                let text = given(vault, held, group, journal)?;
+                peers.push(Value::from(Array::variant_dictionary([
+                    ("public-key".to_owned(), public.into()),
+                    (secrets::PRESHARED.to_owned(), text.into()),
+                ])));
+            }
+            if let Some(first) = peers.first() {
+                let peers = Array::new(first.type_of(), peers)?;
+                keys.push(("peers".to_owned(), peers.into()));
+            }
+        }
+        // a{sa{sv}}: the setting, and its secrets.
+        let keys = Value::from(Array::variant_dictionary(keys));
         let secrets = Array::dictionary(
             Type::String,
             keys.type_of(),
@@ -859,6 +866,34 @@ fn register(
     agent.pace(connection, (told, journal), None, |agent| {
         agent.dials.registered()
     })
+}
+
+/// The text of `secret`, held in `vault` under its entry, given to
+/// NetworkManager for `setting`: said in `journal` as an audit record that
+/// names the network and the setting, never the secret.
+fn given(
+    vault: &Vault,
+    secret: &Secret,
+    setting: &str,
+    journal: &mut dyn Journal,
+) -> Result<String, Refusal> {
+    let held = vault
+        .get(&secret.entry)
+        .map_err(|_| Refusal::NoSecrets(format!("the vault holds no entry {}", secret.entry)))?;
+    // Text, as NetworkManager takes every secret. It passes through the
+    // message's buffers on its way, which nothing here wipes -- and is in
+    // NetworkManager's memory afterwards anyway.
+    let text = String::from_utf8(held.expose_secret().to_vec())
+        .map_err(|_| Refusal::Failed(format!("the vault entry {} is not text", secret.entry)))?;
+    // The network and the setting first, as the stream's reader -- the
+    // claim that the secret came from the vault -- finds them after the
+    // message's name.
+    let said = format!(
+        "{}, {setting}.{}: NetworkManager was given its secret",
+        secret.network, secret.key
+    );
+    journal.record(&Entry::new(Priority::Info, &KEYRING_NETWORK_SECRET_GIVEN, &said).audited());
+    Ok(text)
 }
 
 /// The uuid a connection's settings, `a{sa{sv}}` as NetworkManager sends

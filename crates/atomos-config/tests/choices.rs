@@ -134,7 +134,7 @@ networks:
     dhcp: 192.168.10.100-192.168.10.200
   - name: vpn
     range: 10.99.0.0/24
-    wireguard:
+    vpn:
       peers:
         - name: phone
           address: 10.99.0.2
@@ -205,7 +205,7 @@ fn every_choice_missing_is_refused_at_once() {
             "atomos.project.yaml: retention",
             "atomos.project.yaml: time.servers",
             "atomos.project.yaml: threats",
-            "atomos.project.yaml: networks.wireguard.peers.tunnel",
+            "atomos.project.yaml: networks.vpn.peers.tunnel",
             "atomos.project.yaml: backup",
             "atomos.project.yaml: plane",
             "gw.atomos.yaml: target",

@@ -191,7 +191,12 @@ fn asked_and_recorded(
         .transpose()?;
     let authority = instance_root(asked.root)?;
     let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
-    let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
+    let devices = devices(
+        (asked.building.keys, asked.root),
+        networks,
+        asked.borrowed,
+        shadow.as_ref(),
+    )?;
     let logins = logins(asked.building.keys)?;
     let stood = stood_for(carried, shadow.as_ref(), &display)?;
     // The files its tests place, read from the project before anything

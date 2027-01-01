@@ -198,23 +198,27 @@ const THE_TESTS: &str = "atomos-test";
 /// its name, its address, its private half, the machine's public half, the
 /// port and what goes through the tunnel. Those `borrowed` first, each a
 /// device of a network of `tunnels` whose key is the one the image's
-/// `claims` say it lets in (Q-251); then those whose files the build wrote
-/// into the keys directory `keys` (Q-158); and, on each network of `tunnels`
-/// none of them is on, the test's own device (Q-251), where the directory
-/// -- or, for a machine of a project, the project's keys beside it, `shared`
-/// -- holds the machine's public half for it and the build set an address
-/// aside. None where there are none: what only a device asks is then not
-/// asked, and said so.
+/// `claims` say it lets in (Q-251); then each device the image lets in on a
+/// network of `tunnels` by the test world's own pair for it, which the test
+/// world alone makes (Q-251; a fixture names its public half); and, on each
+/// network of `tunnels` none of them is on, the test's own device, where the
+/// build set an address aside. A device of the test world's is joined as
+/// where the keys directory `keys` -- or, for a machine of a project, the
+/// project's keys beside it, `shared` -- holds the machine's public half for
+/// its network. None where there are none: what only a device asks is then
+/// not asked, and said so.
 ///
 /// # Errors
 ///
 /// A borrowed file that cannot be read or is none, of a device the image does
-/// not let in by that key -- which it would then not get in with -- or a file
-/// in the directory the build would not have written.
+/// not let in by that key -- which it would then not get in with --, a
+/// test world's pair OpenSSL could not make, or a preshared key in the
+/// test's copy of the vault that is none.
 pub(super) fn devices(
     (keys, shared): (Option<&PathBuf>, Option<&Path>),
     (tunnels, claims): (&[atomos_config::expectations::wire::Tunnel], &str),
     borrowed: &[Borrowed],
+    shadow: Option<&Shadow>,
 ) -> Result<Option<String>, Error> {
     use std::fmt::Write as _;
 
@@ -225,72 +229,127 @@ pub(super) fn devices(
         lines.push_str(&line);
         joined.insert(network);
     }
-
-    let mut files = Vec::new();
-    if let Some(within) = keys.map(|keys| keys.join("wireguard"))
-        && let Ok(peers) = std::fs::read_dir(&within)
-    {
-        for peer in peers {
-            let peer = peer.with_context(|| format!("reading {}", within.display()))?;
-            for file in std::fs::read_dir(peer.path())
-                .with_context(|| format!("reading {}", peer.path().display()))?
-            {
-                let file = file.with_context(|| format!("reading {}", peer.path().display()))?;
-                files.push((peer.file_name(), file.path()));
-            }
-        }
-    }
-    files.sort();
-    for (peer, file) in files {
-        let (Some(network), Some(peer)) = (
-            file.file_name()
-                .and_then(|name| name.to_str())
-                .and_then(|name| name.strip_suffix(".conf")),
-            peer.to_str(),
-        ) else {
+    let server = |tunnel: &atomos_config::expectations::wire::Tunnel| {
+        [keys.map(PathBuf::as_path), shared]
+            .into_iter()
+            .flatten()
+            .find_map(|keys| {
+                std::fs::read_to_string(keys.join(format!("wireguard-{}.pub", tunnel.network))).ok()
+            })
+    };
+    for (tunnel, name, (key, address)) in let_in(tunnels, claims) {
+        let pair = atomos_cryptography::wireguard::Pair::the_test_world_s(&tunnel.network, name)?;
+        let Some(server) = server(tunnel).filter(|_| key == pair.public()) else {
             continue;
         };
-        let text = std::fs::read_to_string(&file)
-            .with_context(|| format!("reading {}", file.display()))?;
-        let joining = atomos_engine::peers::read(&text).map_err(|_| {
-            anyhow!(
-                "{} is no file a device joins with, as the build writes one",
-                file.display()
-            )
-        })?;
+        let preshared = preshared_of(shadow, &tunnel.network, name)?;
+        // Everything through its tunnel, as for the test's own device below:
+        // what reaches the machine is the machine's to let through.
         let _ = writeln!(
             lines,
-            "{network}\t{peer}\t{}",
-            joining.handed().expose_secret()
+            "{}\t{name}\t{address}\t{}\t{}\t{}\t0.0.0.0/0\t{}",
+            tunnel.network,
+            pair.private().expose_secret(),
+            server.trim(),
+            tunnel.port,
+            preshared
+                .as_ref()
+                .map_or(atomos_engine::peers::NO_PRESHARED_KEY, |key| {
+                    key.text().expose_secret()
+                })
         );
-        joined.insert(network.to_owned());
+        joined.insert(tunnel.network.clone());
     }
     for tunnel in tunnels
         .iter()
         .filter(|tunnel| !joined.contains(&tunnel.network))
     {
-        let server = [keys.map(PathBuf::as_path), shared]
-            .into_iter()
-            .flatten()
-            .find_map(|keys| {
-                std::fs::read_to_string(keys.join(format!("wireguard-{}.pub", tunnel.network))).ok()
-            });
-        let (Some(aside), Some(server)) = (&tunnel.aside, server) else {
+        let (Some(aside), Some(server)) = (&tunnel.aside, server(tunnel)) else {
             continue;
         };
-        let pair = atomos_engine::material::WireGuardPair::the_tests(&tunnel.network)?;
+        let pair = atomos_cryptography::wireguard::Pair::the_tests(&tunnel.network)?;
         // Everything through its tunnel: what reaches the machine is the
         // machine's to let through, as for every device the prober is.
         let _ = writeln!(
             lines,
-            "{}\t{THE_TESTS}\t{aside}\t{}\t{}\t{}\t0.0.0.0/0",
+            "{}\t{THE_TESTS}\t{aside}\t{}\t{}\t{}\t0.0.0.0/0\t-",
             tunnel.network,
-            pair.private(),
+            pair.private().expose_secret(),
             server.trim(),
             tunnel.port
         );
     }
     Ok((!lines.is_empty()).then_some(lines))
+}
+
+/// The preshared key the machine mixes into the handshakes of the device
+/// `name` of `network`, as the test's copy of its vault holds it under the
+/// device's entry (decision 0066): None where the test opens no vault, or
+/// it holds none -- the build then refused the project already.
+fn preshared_of(
+    shadow: Option<&Shadow>,
+    network: &str,
+    name: &str,
+) -> Result<Option<atomos_cryptography::wireguard::PresharedKey>, Error> {
+    let entry = atomos_config::schema::wireguard::preshared_entry(network, name);
+    let Some(held) = shadow.and_then(|shadow| shadow.vault.get(&entry).ok()) else {
+        return Ok(None);
+    };
+    std::str::from_utf8(held.expose_secret())
+        .ok()
+        .and_then(|text| atomos_cryptography::wireguard::PresharedKey::read(text).ok())
+        .map(Some)
+        .with_context(|| {
+            format!(
+                "the preshared key {entry:?} in the vault is none: 32 bytes in base64, as `wg \
+                 genpsk` prints them"
+            )
+        })
+}
+
+/// A tunnel, a device it lets in, and that device's key and address.
+type LetIn<'a> = (
+    &'a atomos_config::expectations::wire::Tunnel,
+    &'a str,
+    (&'a str, &'a str),
+);
+
+/// Every device the image's `claims` say a network of `tunnels` lets in:
+/// each `wireguard:peer` claim's tunnel, device, key and the one address it
+/// is let in from, in the claims' order.
+fn let_in<'a>(
+    tunnels: &'a [atomos_config::expectations::wire::Tunnel],
+    claims: &'a str,
+) -> impl Iterator<Item = LetIn<'a>> {
+    claims.lines().filter_map(move |line| {
+        let (network, name) = line
+            .split('\t')
+            .next()?
+            .strip_prefix("wireguard:peer/")?
+            .split_once('/')?;
+        let tunnel = tunnels.iter().find(|tunnel| tunnel.network == network)?;
+        let (key, address) = declared(claims, network, name)?;
+        Some((tunnel, name, (key, address.strip_suffix("/32")?)))
+    })
+}
+
+/// What the machine's tunnel holds for the device `name` of `network`, as
+/// its claim in `claims` asks it of the kernel -- its level, its origin, the
+/// kind `wireguard-peer`, the tunnel, the device's key, `exactly` and its
+/// address --: the key and the address. None where the image lets no such
+/// device in.
+fn declared<'a>(claims: &'a str, network: &str, name: &str) -> Option<(&'a str, &'a str)> {
+    let claimed = format!("wireguard:peer/{network}/{name}\t");
+    claims
+        .lines()
+        .find_map(|line| line.strip_prefix(&claimed))
+        .and_then(|rest| {
+            let fields: Vec<&str> = rest.split('\t').collect();
+            match fields.as_slice() {
+                [_, _, "wireguard-peer", _, key, "exactly", address] => Some((*key, *address)),
+                _ => None,
+            }
+        })
 }
 
 /// The line of the device `borrowed` names, and its network: its file read
@@ -328,27 +387,13 @@ fn lent(
             said()
         )
     })?;
-    // What the machine's tunnel holds for the device, as its claim asks it
-    // of the kernel: its level, its origin, the kind `wireguard-peer`, the
-    // tunnel, the device's key, `exactly` and its address.
-    let claimed = format!("wireguard:peer/{network}/{name}\t");
-    let declared = claims
-        .lines()
-        .find_map(|line| line.strip_prefix(&claimed))
-        .and_then(|rest| {
-            let fields: Vec<&str> = rest.split('\t').collect();
-            match fields.as_slice() {
-                [_, _, "wireguard-peer", _, key, "exactly", address] => Some((*key, *address)),
-                _ => None,
-            }
-        })
-        .ok_or_else(|| {
-            anyhow!(
-                "{}: the image lets in no device {name:?} on {network:?}",
-                said()
-            )
-        })?;
-    let made = atomos_engine::material::WireGuardPair::kept(name, joining.private.expose_secret())
+    let declared = declared(claims, network, name).ok_or_else(|| {
+        anyhow!(
+            "{}: the image lets in no device {name:?} on {network:?}",
+            said()
+        )
+    })?;
+    let made = atomos_cryptography::wireguard::Pair::kept(joining.private.expose_secret())
         .with_context(|| format!("{}: its private key", said()))?;
     if made.public() != declared.0 {
         bail!(
@@ -646,7 +691,7 @@ mod tests {
 
     use atomos_config::expectations::wire;
     use atomos_cryptography::policy::keys::KeyKind;
-    use atomos_engine::material::WireGuardPair;
+    use atomos_cryptography::wireguard::Pair;
 
     use super::{devices, fed, instance_root, logins, proven, vault_handed};
     use crate::command_line::arguments::Borrowed;
@@ -1246,13 +1291,16 @@ mod tests {
         );
     }
 
+    /// The preshared key a device's file holds in these tests.
+    const PRESHARED: &str = "cHJlc2hhcmVkLCAzMiBieXRlcywgdGhlIHBhaXIncyE=";
+
     /// A gateway whose lab is a network of its own, with a camera whose key
     /// is `camera`'s public half -- and the claims its image carries.
     fn a_lab(camera: &str) -> (atomos_config::schema::Config, String) {
         let config = atomos_config::recommended::machine(
             &format!(
                 "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    internet: \
-                 exposed\n  - name: lab\n    range: 10.98.0.0/24\n    wireguard:\n      port: \
+                 exposed\n  - name: lab\n    range: 10.98.0.0/24\n    vpn:\n      port: \
                  51822\n      peers:\n        - name: camera\n          address: 10.98.0.2\n          \
                  key: {camera}\nmachines:\n  - name: gw\n    instances: one\n"
             ),
@@ -1271,7 +1319,7 @@ mod tests {
         // Q-251: the camera's own file, its key the one the lab lets in. The
         // prober then joins as it as it joins as a device whose pair the build
         // made -- the same line -- and the test's own device is not needed.
-        let camera = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
+        let camera = Pair::made(KeyKind::WireGuardPeer).expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = wire::world_read(&wire::world(&config)).expect("the world");
         let access = &config.wireguard[0];
@@ -1286,14 +1334,14 @@ mod tests {
                 &config,
                 access,
                 &access.peers.value[peer],
-                private,
+                (private, PRESHARED),
                 "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
             )
             .expect("a file");
-            std::fs::write(&file, text).expect("written");
+            std::fs::write(&file, text.expose_secret()).expect("written");
             file
         };
-        let own = written("camera.conf", camera.private(), 0);
+        let own = written("camera.conf", camera.private().expose_secret(), 0);
         let lent = |file: &Path| -> Result<Option<String>, anyhow::Error> {
             devices(
                 (None, None),
@@ -1301,6 +1349,7 @@ mod tests {
                 &[format!("lab/camera={}", file.display())
                     .parse::<Borrowed>()
                     .expect("a device's file")],
+                None,
             )
         };
         let line = lent(&own).expect("lent").expect("a line");
@@ -1308,13 +1357,13 @@ mod tests {
             line,
             format!(
                 "lab\tcamera\t10.98.0.2\t{}\tc2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=\t\
-                 51822\t10.98.0.0/24\n",
-                camera.private()
+                 51822\t10.98.0.0/24\t{PRESHARED}\n",
+                camera.private().expose_secret()
             )
         );
         // Another key the lab does not let in, said before anything boots.
-        let other = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
-        let stranger = written("stranger.conf", other.private(), 0);
+        let other = Pair::made(KeyKind::WireGuardPeer).expect("a pair");
+        let stranger = written("stranger.conf", other.private().expose_secret(), 0);
         let refused = format!("{:#}", lent(&stranger).expect_err("refused"));
         assert!(
             refused.contains("not the one the image lets in"),
@@ -1346,6 +1395,7 @@ mod tests {
                 (None, None),
                 (&world.tunnels, &claims),
                 &[borrowed.parse::<Borrowed>().expect("a device's file")],
+                None,
             )
             .expect_err("refused");
             assert!(
@@ -1369,7 +1419,7 @@ mod tests {
         // The camera's claim in another shape than the build writes -- its
         // address among the peer's rather than exactly -- lets it in no more
         // than no claim does; the claims the build writes let it in.
-        let camera = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
+        let camera = Pair::made(KeyKind::WireGuardPeer).expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = atomos_config::expectations::wire::world_read(
             &atomos_config::expectations::wire::world(&config),
@@ -1385,11 +1435,11 @@ mod tests {
             &config,
             access,
             &access.peers.value[0],
-            camera.private(),
+            (camera.private().expose_secret(), PRESHARED),
             "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
         )
         .expect("a file");
-        std::fs::write(&file, text).expect("written");
+        std::fs::write(&file, text.expose_secret()).expect("written");
         let lent = |claims: &str| {
             devices(
                 (None, None),
@@ -1397,6 +1447,7 @@ mod tests {
                 &[format!("lab/camera={}", file.display())
                     .parse::<Borrowed>()
                     .expect("a device's file")],
+                None,
             )
         };
         let among = claims.replace("\texactly\t", "\tamong\t");
@@ -1452,57 +1503,61 @@ mod tests {
     }
 
     #[test]
-    fn the_devices_the_build_wrote_are_joined_as_and_the_test_s_own_where_none_is() {
-        // Technique: scenario over `devices` from a keys directory; oracle:
-        // Q-158 -- a line per file the build wrote, as a borrowed device's
-        // line is; Q-251 -- the test's own device on a network none of them
-        // is on, where the machine's public half is beside the keys or the
-        // project's and the build set an address aside; a file the build
-        // would not write refused.
-        let camera = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
-        let (config, claims) = a_lab(camera.public());
-        let world = wire::world_read(&wire::world(&config)).expect("the world");
-        let access = &config.wireguard[0];
+    fn the_test_world_s_devices_are_joined_as_and_the_test_s_own_where_none_is() {
+        // Technique: scenario over `devices` from the image's claims; oracle:
+        // Q-251 -- a line for each device the image lets in by the test
+        // world's own pair for it, as a borrowed device's line is, and none
+        // for a device whose key is another's; the test's own device on a
+        // network none of them is on, where the machine's public half is
+        // beside the keys or the project's and the build set an address
+        // aside. D-20261229-2152-19: nothing is read of a device's file in
+        // the keys directory, where no build writes one.
+        let world_s = Pair::the_test_world_s("lab", "camera").expect("a pair");
+        let (config, claims) = a_lab(world_s.public());
+        let world = atomos_config::expectations::wire::world_read(
+            &atomos_config::expectations::wire::world(&config),
+        )
+        .expect("the world");
         let server = "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=";
         let temporary = tempfile::Builder::new()
             .prefix("atomos-devices-")
             .tempdir()
             .expect("a directory of the test's own");
         let keys = temporary.path().join("keys");
-        let peer = keys.join("wireguard").join("camera");
-        std::fs::create_dir_all(&peer).expect("made");
-        let made = atomos_engine::peers::file(
-            &config,
-            access,
-            &access.peers.value[0],
-            camera.private(),
-            server,
+        std::fs::create_dir_all(keys.join("wireguard").join("camera")).expect("made");
+        std::fs::write(
+            keys.join("wireguard").join("camera").join("lab.conf"),
+            "[Interface]\n",
         )
-        .expect("a file");
-        std::fs::write(peer.join("lab.conf"), &made).expect("written");
-        std::fs::write(peer.join("README"), "not a device's\n").expect("written");
+        .expect("written");
         let tunnels = (&world.tunnels[..], claims.as_str());
-        let found = devices((Some(&keys), None), tunnels, &[]).expect("read");
+        // The machine's public half nowhere: no device to join as.
         assert_eq!(
-            found.as_deref(),
-            Some(
-                format!(
-                    "lab\tcamera\t10.98.0.2\t{}\t{server}\t51822\t10.98.0.0/24\n",
-                    camera.private()
-                )
-                .as_str()
-            )
+            devices((Some(&keys), None), tunnels, &[], None).expect("read"),
+            None
         );
-        // No device's file: the test's own device, the machine's public half
-        // beside the keys or, for a project's machine, the project's.
+        std::fs::write(keys.join("wireguard-lab.pub"), format!("{server}\n")).expect("written");
+        assert_eq!(
+            devices((Some(&keys), None), tunnels, &[], None).expect("read"),
+            Some(format!(
+                "lab\tcamera\t10.98.0.2\t{}\t{server}\t51822\t0.0.0.0/0\t-\n",
+                world_s.private().expose_secret()
+            ))
+        );
+        // A camera whose key is its own: the test's own device, the
+        // machine's public half beside the keys or, for a project's
+        // machine, the project's.
+        let camera = Pair::made(KeyKind::WireGuardPeer).expect("a pair");
+        let (_, claims) = a_lab(camera.public());
+        let tunnels = (&world.tunnels[..], claims.as_str());
         let aside = world.tunnels[0]
             .aside
             .clone()
             .expect("the lab has room for the test's own");
-        let own = WireGuardPair::the_tests("lab").expect("a pair");
+        let own = Pair::the_tests("lab").expect("a pair");
         let line = format!(
-            "lab\tatomos-test\t{aside}\t{}\t{server}\t51822\t0.0.0.0/0\n",
-            own.private()
+            "lab\tatomos-test\t{aside}\t{}\t{server}\t51822\t0.0.0.0/0\t-\n",
+            own.private().expose_secret()
         );
         let bare = temporary.path().join("bare");
         let shared = temporary.path().join("shared");
@@ -1510,56 +1565,97 @@ mod tests {
             std::fs::create_dir(directory).expect("made");
         }
         assert_eq!(
-            devices((Some(&bare), Some(&shared)), tunnels, &[]).expect("read"),
+            devices((Some(&bare), Some(&shared)), tunnels, &[], None).expect("read"),
             None
         );
         std::fs::write(shared.join("wireguard-lab.pub"), format!("{server}\n")).expect("written");
         assert_eq!(
-            devices((Some(&bare), Some(&shared)), tunnels, &[]).expect("read"),
+            devices((Some(&bare), Some(&shared)), tunnels, &[], None).expect("read"),
             Some(line.clone())
         );
         std::fs::write(bare.join("wireguard-lab.pub"), format!("{server}\n")).expect("written");
         assert_eq!(
-            devices((Some(&bare), None), tunnels, &[]).expect("read"),
+            devices((Some(&bare), None), tunnels, &[], None).expect("read"),
             Some(line)
         );
         // Where the build set no address aside, no device of the test's own.
         let mut crowded = world.tunnels.clone();
         crowded[0].aside = None;
         assert_eq!(
-            devices((Some(&bare), None), (&crowded, &claims), &[]).expect("read"),
+            devices((Some(&bare), None), (&crowded, &claims), &[], None).expect("read"),
             None
         );
-        // A file the build would not have written, and a peer that is no
-        // directory, said naming them.
-        std::fs::write(peer.join("lab.conf"), "[Interface]\n").expect("written");
-        let refused = devices((Some(&keys), None), tunnels, &[]).expect_err("no device's file");
-        assert_eq!(
-            atomos_error::said(refused.as_ref()),
-            format!(
-                "{} is no file a device joins with, as the build writes one",
-                peer.join("lab.conf").display()
+    }
+
+    /// Verifies: decision 0066. Technique: partition of the test's copy of
+    /// the vault -- holding no preshared key for the device, one that is no
+    /// key, and its key. Oracle: the prober's line of the device, its last
+    /// field the key the machine mixes in, or `-`.
+    #[test]
+    fn a_test_world_s_device_is_handed_the_preshared_key_the_vault_copy_keeps() {
+        let world_s = Pair::the_test_world_s("lab", "camera").expect("a pair");
+        let (config, claims) = a_lab(world_s.public());
+        let world = atomos_config::expectations::wire::world_read(
+            &atomos_config::expectations::wire::world(&config),
+        )
+        .expect("the world");
+        let server = "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=";
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-devices-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let keys = temporary.path().join("keys");
+        std::fs::create_dir_all(&keys).expect("made");
+        std::fs::write(keys.join("wireguard-lab.pub"), format!("{server}\n")).expect("written");
+        let tunnels = (&world.tunnels[..], claims.as_str());
+        // The test's copy of the vault holding the camera's preshared key
+        // (decision 0066): handed with it, as the machine mixes it in; one
+        // that is no key refused, naming its entry.
+        let passphrase = || atomos_secret::SecretBox::<str>::from(String::from("a test's own"));
+        let mut shadow = super::Shadow {
+            copy: super::VaultCopy::new(String::new(), passphrase()),
+            way: atomos_config::schema::vault::Unlock::Hypervisor,
+            vault: atomos_vault::Vault::create(
+                &passphrase(),
+                atomos_cryptography::password::Cost::FLOOR,
             )
-        );
-        std::fs::remove_file(peer.join("lab.conf")).expect("removed");
-        std::fs::create_dir(peer.join("lab.conf")).expect("a directory");
-        let unread = devices((Some(&keys), None), tunnels, &[]).expect_err("no file");
-        assert!(
-            atomos_error::said(unread.as_ref())
-                .starts_with(&format!("reading {}", peer.join("lab.conf").display())),
-            "{}",
-            atomos_error::said(unread.as_ref())
-        );
-        std::fs::remove_dir(peer.join("lab.conf")).expect("removed");
-        std::fs::write(keys.join("wireguard").join("stray"), "").expect("written");
-        let unread = devices((Some(&keys), None), tunnels, &[]).expect_err("no directory");
-        assert!(
-            atomos_error::said(unread.as_ref()).starts_with(&format!(
-                "reading {}",
-                keys.join("wireguard").join("stray").display()
+            .expect("a vault"),
+        };
+        assert_eq!(
+            devices((Some(&keys), None), tunnels, &[], Some(&shadow)).expect("read"),
+            Some(format!(
+                "lab\tcamera\t10.98.0.2\t{}\t{server}\t51822\t0.0.0.0/0\t-\n",
+                world_s.private().expose_secret()
             )),
+            "none held: none handed"
+        );
+        let entry = atomos_config::schema::wireguard::preshared_entry("lab", "camera");
+        shadow
+            .vault
+            .put(&entry, &atomos_secret::Buffer::from(&b"not a key"[..]))
+            .expect("kept");
+        let refused =
+            devices((Some(&keys), None), tunnels, &[], Some(&shadow)).expect_err("no key");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains(&format!("{entry:?} in the vault")),
             "{}",
-            atomos_error::said(unread.as_ref())
+            atomos_error::said(refused.as_ref())
+        );
+        let preshared = atomos_cryptography::wireguard::PresharedKey::made().expect("a key");
+        shadow
+            .vault
+            .put(
+                &entry,
+                &atomos_secret::Buffer::from(preshared.text().expose_secret().as_bytes()),
+            )
+            .expect("kept");
+        assert_eq!(
+            devices((Some(&keys), None), tunnels, &[], Some(&shadow)).expect("read"),
+            Some(format!(
+                "lab\tcamera\t10.98.0.2\t{}\t{server}\t51822\t0.0.0.0/0\t{}\n",
+                world_s.private().expose_secret(),
+                preshared.text().expose_secret()
+            ))
         );
     }
 
@@ -1567,7 +1663,7 @@ mod tests {
     fn a_borrowed_file_that_is_no_device_s_or_holds_no_key_is_refused_naming_it() {
         // Technique: negative cases over `lent`; oracle: Q-251 -- what the
         // device's file must hold to be joined as, each named in the error.
-        let camera = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
+        let camera = Pair::made(KeyKind::WireGuardPeer).expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = wire::world_read(&wire::world(&config)).expect("the world");
         let access = &config.wireguard[0];
@@ -1584,6 +1680,7 @@ mod tests {
                 &[format!("lab/camera={}", file.display())
                     .parse::<Borrowed>()
                     .expect("a device's file")],
+                None,
             )
             .expect_err("refused");
             atomos_error::said(refused.as_ref())
@@ -1600,11 +1697,13 @@ mod tests {
             &config,
             access,
             &access.peers.value[0],
-            camera.private(),
+            (camera.private().expose_secret(), PRESHARED),
             "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
         )
         .expect("a file");
-        let keyless = made.replace(camera.private(), "not a key");
+        let keyless = made
+            .expose_secret()
+            .replace(camera.private().expose_secret(), "not a key");
         assert!(
             lent(&keyless).starts_with(&format!("{said}: its private key")),
             "{}",

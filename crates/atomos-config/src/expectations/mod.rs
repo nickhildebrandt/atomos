@@ -2009,6 +2009,19 @@ pub enum Breaker {
         /// How the claim fails while the peer is away.
         outcome: Outcome,
     },
+    /// The preshared key of the peer of `key` on the `WireGuard` device
+    /// `device` changed by the daemon to one nobody holds -- one side's key
+    /// changed, which Noise's `IKpsk2` mixes into every handshake (decision
+    /// 0066) -- and put back as the kernel held it: what a device's joining
+    /// by its preshared key is broken by.
+    WireguardPresharedChanged {
+        /// The device.
+        device: String,
+        /// The peer's public key, base64.
+        key: String,
+        /// How the claim fails while the key is changed.
+        outcome: Outcome,
+    },
     /// The module's, for a claim untrue while units are stopped: the daemon
     /// stops them and holds them stopped while the claim is asked, and
     /// starts them again ([`Stopped`]). Every breaker that stops a unit is

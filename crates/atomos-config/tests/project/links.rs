@@ -419,8 +419,8 @@ fn a_link_s_tunnel_is_moved_for_a_moment_to_a_port_past_an_access_s() {
     // machine's answers on: past an access's -- `lan-ber`'s devices' tunnel
     // at 64506 -- the next free one.
     let accessed = two_sites_and(
-        "    wireguard:\n      port: 64506\n      peers:\n        - name: phone\n          \
-         address: 192.168.10.50\n          key: generate\n",
+        "    vpn:\n      port: 64506\n      peers:\n        - name: phone\n          \
+         address: 192.168.10.50\n          key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         LINKED,
         &router("lan-ber", "uplink-ber", "dhcp"),
         &router(
@@ -666,8 +666,8 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
         let port = format!("      port: {number}\n");
         let Err(Error::Contradiction(shared)) = two_sites_and(
             &format!(
-                "    wireguard:\n{port}      peers:\n        - name: phone\n          address: \
-                 192.168.10.201\n          key: generate\n"
+                "    vpn:\n{port}      peers:\n        - name: phone\n          address: \
+                 192.168.10.201\n          key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
             ),
             &link,
             &berlin,
@@ -923,8 +923,8 @@ fn two_links_of_one_machine_led_to_one_port_are_refused_with_a_free_one_named() 
     // The port proposed is free of the project's accesses too: with one on
     // Berlin's network at 64506, the next.
     let Err(Error::Contradiction(beside)) = hub_with(
-        "    wireguard:\n      port: 64506\n      peers:\n        - name: phone\n          \
-         address: 192.168.10.201\n          key: generate\n",
+        "    vpn:\n      port: 64506\n      peers:\n        - name: phone\n          \
+         address: 192.168.10.201\n          key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         &[("ber-ham", ""), ("ber-m2264", "")],
     ) else {
         panic!("two links led to one port beside an access are not refused");

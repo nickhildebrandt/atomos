@@ -438,7 +438,7 @@ fn longest_names(case: Case) -> Case {
 fn joined_router() -> Case {
     router().project_with(
         "    dhcp: 192.168.10.100-192.168.10.200\n",
-        "    dhcp: 192.168.10.100-192.168.10.200\n    wireguard:\n      peers:\n        - name: \
+        "    dhcp: 192.168.10.100-192.168.10.200\n    vpn:\n      peers:\n        - name: \
          branch-office\n          address: 192.168.10.20\n          key: \
          AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
     )
@@ -1335,7 +1335,7 @@ fn tunnelled() -> Case {
             "    internet: exposed\n",
             "  - name: vpn\n",
             "    range: 10.99.0.0/24\n",
-            "    wireguard:\n",
+            "    vpn:\n",
             "      port: 51821\n",
             "      peers:\n",
             "        - name: sensor-hall\n",
@@ -2804,7 +2804,7 @@ fn what_the_internet_reaches_is_what_the_ruleset_accepts_and_the_scan_expects_no
         "internet: exposed",
     );
     let tunnelled = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \
-                     name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
+                     name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        - \
                      name: branch-office\n          address: 10.99.0.2\n          key: \
                      AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
     let gateway = "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\ndns:\n  \

@@ -65,7 +65,7 @@ pub enum Error {
     /// The test's own device on a network of the machine's could not be
     /// made (Q-251).
     #[error("the test's own WireGuard device")]
-    Device(#[from] atomos_engine::material::Error),
+    Device(#[from] atomos_cryptography::wireguard::Error),
 
     /// A unit of the test's, or a drop-in it lays over one of the image's,
     /// that the unit builder refuses (`atomos_modules::systemd::tested`).

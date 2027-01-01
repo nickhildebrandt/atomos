@@ -483,7 +483,7 @@ fn a_tunnel_is_claimed_filtered_loosely_by_the_firewall_and_nowhere_else() {
     let joined = claims_on(
         &PROJECT.replace(
             "range: 192.168.10.0/24\n",
-            "range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: phone\n          \
+            "range: 192.168.10.0/24\n    vpn:\n      peers:\n        - name: phone\n          \
              address: 192.168.10.20\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         ),
         PUBLIC,

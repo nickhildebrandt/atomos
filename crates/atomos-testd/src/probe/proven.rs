@@ -590,6 +590,7 @@ mod tests {
                 server: "server".to_owned(),
                 port,
                 allowed: vec!["10.99.0.0/24".to_owned()],
+                preshared: None,
             },
         }
     }
