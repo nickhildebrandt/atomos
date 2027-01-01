@@ -1,0 +1,5 @@
+<!DOCTYPE a [
+  <!ATTLIST a xmlns CDATA #FIXED "urn:atomos:fuzz">
+  <!ATTLIST b xmlns:p CDATA "urn:atomos:fuzz">
+]>
+<a><b p:c="1"/></a>

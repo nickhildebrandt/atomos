@@ -42,6 +42,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 4096,
     declarations: 1024,
     text: 16 << 20,
+    namespaces: 1024,
+    definitions: 0,
 };
 
 /// The characters a namespace's URI may not hold: those the writer would
@@ -55,9 +57,9 @@ const ESCAPED: [char; 8] = ['&', '<', '>', '"', '\'', '\t', '\n', '\r'];
 ///
 /// # Errors
 ///
-/// [`Error::Xml`] for a document that is no XML within the bounds, and
-/// another [`Error`], naming the place, for what is no RDF that XMP
-/// writes.
+/// [`Error::Xml`] for a document the XML reader refuses within the
+/// bounds, and another [`Error`], naming the place, for what is no RDF
+/// that XMP writes.
 pub fn read(input: &[u8]) -> Result<Packet, Error> {
     let opened = atomos_xml::read_open(input, &BOUNDS).map_err(Error::Xml)?;
     let mut reader = Reader {
@@ -517,7 +519,7 @@ fn unaccepted(element: &Element<Namespace>, attribute: &atomos_xml::Attribute<Na
 
 #[cfg(test)]
 mod tests {
-    use atomos_xml::Invalid;
+    use atomos_xml::{Refused, Unread};
 
     use super::{blank, is_local, read};
     use crate::xmp::{
@@ -1031,7 +1033,7 @@ mod tests {
         assert!(matches!(
             read(arrays(DEEPEST + 2).as_bytes()),
             Err(Error::Xml(atomos_xml::Error {
-                why: Invalid::Deep { limit: 68 },
+                why: Refused::Unread(Unread::Depth { limit: 68 }),
                 ..
             }))
         ));
@@ -1067,13 +1069,12 @@ mod tests {
     /// A document that is no XML is refused as the XML reader refuses it.
     #[test]
     fn a_document_that_is_no_xml_is_refused_by_the_xml_reader() {
-        assert!(matches!(
-            read(b"<rdf:RDF"),
-            Err(Error::Xml(atomos_xml::Error {
-                why: Invalid::Unended | Invalid::Syntax(_),
-                ..
-            }))
-        ));
+        let refused = read(b"<rdf:RDF").expect_err("no XML");
+        assert!(matches!(refused, Error::Xml(_)));
+        assert_eq!(
+            atomos_error::said(&refused),
+            "in the XMP packet: line 1, column 1: a start tag is not closed before the document ends"
+        );
     }
 
     /// Verifies: REQ-METADATA-11. Technique: partition. Oracle: specification.

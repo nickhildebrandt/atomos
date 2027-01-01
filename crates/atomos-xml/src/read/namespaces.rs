@@ -15,7 +15,7 @@
 use std::borrow::Cow;
 
 use crate::characters::is_unqualified_name;
-use crate::error::{Invalid, Malformed};
+use crate::error::Malformed;
 use crate::read::abridged;
 
 /// The namespace the prefix `xml` is bound to, and no other prefix.
@@ -76,10 +76,10 @@ pub(crate) fn declared(name: &str) -> Option<Declared<'_>> {
 ///
 /// # Errors
 ///
-/// [`Invalid::Syntax`] for a colon at its start or end, more than one, or
-/// a prefix or local name that is no name without a colon.
-pub(crate) fn qualified(name: &str) -> Result<(Option<&str>, &str), Invalid> {
-    let refused = || Invalid::Syntax(Malformed::Qualified(abridged(name)));
+/// [`Malformed::Qualified`] for a colon at its start or end, more than one,
+/// or a prefix or local name that is no name without a colon.
+pub(crate) fn qualified(name: &str) -> Result<(Option<&str>, &str), Malformed> {
+    let refused = || Malformed::Qualified(abridged(name));
     match name.split_once(':') {
         None => Ok((None, name)),
         Some((prefix, local)) if is_unqualified_name(prefix) && is_unqualified_name(local) => {
@@ -94,24 +94,24 @@ impl<'a> Namespaces<'a> {
     ///
     /// # Errors
     ///
-    /// [`Invalid::Reserved`] for a declaration Namespaces in XML 1.0
+    /// [`Malformed::Reserved`] for a declaration Namespaces in XML 1.0
     /// forbids: `xmlns` declared, `xml` bound to another namespace or its
     /// namespace to another prefix, either reserved namespace made the
-    /// default, a prefix bound to none; [`Invalid::Syntax`] for a prefix
-    /// that is no name without a colon.
+    /// default, a prefix bound to none; [`Malformed::Qualified`] for a
+    /// prefix that is no name without a colon.
     pub(crate) fn bind(
         &mut self,
         prefix: Option<&'a str>,
         namespace: Cow<'a, str>,
         depth: usize,
-    ) -> Result<(), Invalid> {
-        let declaration = || Invalid::Reserved(abridged(&declaration_name(prefix)));
+    ) -> Result<(), Malformed> {
+        let declaration = || Malformed::Reserved(abridged(&declaration_name(prefix)));
         let reserved = namespace == XML || namespace == XMLNS;
         match prefix {
             Some(prefix) if !is_unqualified_name(prefix) => {
-                return Err(Invalid::Syntax(Malformed::Qualified(abridged(
-                    &declaration_name(Some(prefix)),
-                ))));
+                return Err(Malformed::Qualified(abridged(&declaration_name(Some(
+                    prefix,
+                )))));
             }
             Some("xml") if namespace == XML => return Ok(()),
             Some("xml" | "xmlns") => return Err(declaration()),
@@ -158,11 +158,11 @@ impl<'a> Namespaces<'a> {
     ///
     /// # Errors
     ///
-    /// [`Invalid::Unbound`] for a prefix no declaration binds,
-    /// [`Invalid::Reserved`] for `xmlns`, which no element has.
-    pub(crate) fn element(&self, prefix: Option<&str>) -> Result<Option<&str>, Invalid> {
+    /// [`Malformed::Unbound`] for a prefix no declaration binds,
+    /// [`Malformed::Reserved`] for `xmlns`, which no element has.
+    pub(crate) fn element(&self, prefix: Option<&str>) -> Result<Option<&str>, Malformed> {
         match prefix {
-            Some("xmlns") => Err(Invalid::Reserved("xmlns:".to_owned())),
+            Some("xmlns") => Err(Malformed::Reserved("xmlns:".to_owned())),
             Some(prefix) => self.prefixed(prefix),
             None => Ok(self
                 .bindings
@@ -179,13 +179,13 @@ impl<'a> Namespaces<'a> {
     ///
     /// # Errors
     ///
-    /// [`Invalid::Unbound`] for a prefix no declaration binds.
-    pub(crate) fn attribute(&self, prefix: Option<&str>) -> Result<Option<&str>, Invalid> {
+    /// [`Malformed::Unbound`] for a prefix no declaration binds.
+    pub(crate) fn attribute(&self, prefix: Option<&str>) -> Result<Option<&str>, Malformed> {
         prefix.map_or(Ok(None), |prefix| self.prefixed(prefix))
     }
 
     /// The namespace `prefix` is bound to.
-    fn prefixed(&self, prefix: &str) -> Result<Option<&str>, Invalid> {
+    fn prefixed(&self, prefix: &str) -> Result<Option<&str>, Malformed> {
         if prefix == "xml" {
             return Ok(Some(XML));
         }
@@ -194,7 +194,7 @@ impl<'a> Namespaces<'a> {
             .rev()
             .find(|binding| binding.prefix == Some(prefix))
             .map(|binding| Some(binding.namespace.as_ref()))
-            .ok_or_else(|| Invalid::Unbound(abridged(prefix)))
+            .ok_or_else(|| Malformed::Unbound(abridged(prefix)))
     }
 }
 
@@ -208,7 +208,7 @@ mod tests {
     use std::borrow::Cow;
 
     use super::{Declared, Namespaces, XML, XMLNS, declared, qualified};
-    use crate::error::{Invalid, Malformed};
+    use crate::error::Malformed;
 
     #[test]
     fn a_declaration_is_named_xmlns_or_xmlns_and_a_prefix() {
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(qualified("p:a").ok(), Some((Some("p"), "a")));
         for refused in [":a", "a:", "a:b:c", "p::a", "p:9a", "9p:a", "p:-a"] {
             assert!(
-                matches!(qualified(refused), Err(Invalid::Syntax(Malformed::Qualified(name))) if name == refused),
+                matches!(qualified(refused), Err(Malformed::Qualified(name)) if name == refused),
                 "{refused}"
             );
         }
@@ -256,11 +256,11 @@ mod tests {
         assert_eq!(namespaces.attribute(Some("p")).ok(), Some(Some("urn:1")));
         namespaces.ended(1);
         assert!(
-            matches!(namespaces.element(Some("p")), Err(Invalid::Unbound(prefix)) if prefix == "p")
+            matches!(namespaces.element(Some("p")), Err(Malformed::Unbound(prefix)) if prefix == "p")
         );
         assert!(matches!(
             namespaces.element(Some("xmlns")),
-            Err(Invalid::Reserved(_))
+            Err(Malformed::Reserved(_))
         ));
     }
 
@@ -305,13 +305,13 @@ mod tests {
             (Some("p"), "", "xmlns:p"),
         ] {
             assert!(
-                matches!(namespaces.bind(prefix, Cow::Borrowed(namespace), 1), Err(Invalid::Reserved(found)) if found == name),
+                matches!(namespaces.bind(prefix, Cow::Borrowed(namespace), 1), Err(Malformed::Reserved(found)) if found == name),
                 "{name}={namespace}"
             );
         }
         assert!(matches!(
             namespaces.bind(Some("a:b"), Cow::Borrowed("urn:x"), 1),
-            Err(Invalid::Syntax(Malformed::Qualified(name))) if name == "xmlns:a:b"
+            Err(Malformed::Qualified(name)) if name == "xmlns:a:b"
         ));
         assert!(
             namespaces

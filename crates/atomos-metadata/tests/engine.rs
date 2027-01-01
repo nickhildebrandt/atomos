@@ -136,6 +136,55 @@ fn png(before: &[Vec<u8>], after: &[Vec<u8>]) -> Vec<u8> {
     file
 }
 
+/// Verifies: REQ-METADATA-20. Technique: boundary, archreview-r174's
+/// probe kept as a fixed case: a PNG of one XMP packet near its 16 MiB of
+/// elements each given the 4,096 attributes the reader allows, the last
+/// one's last attribute named as its first. Telling each element's
+/// attributes apart once cost 3 s of processor time on such a file; the
+/// work is linear in the attributes now, which `atomos-xml`'s own breaker
+/// counts. Oracle: specification, XML 1.0's "Unique Att Spec": the packet
+/// is read to its last attribute and refused there, the file's record
+/// read and the packet named unreadable.
+#[test]
+fn a_packet_of_elements_at_the_attribute_bound_is_read_to_its_last_attribute() {
+    let most = 4096;
+    let attributes = |last: usize| {
+        let mut written = String::new();
+        for index in 0..most {
+            let named = if index + 1 == most { last } else { index };
+            written.push_str(" a");
+            written.push_str(&named.to_string());
+            written.push_str("=\"\"");
+        }
+        written
+    };
+    let element = format!("<b{}/>", attributes(most - 1));
+    let elements = 460;
+    let mut packet = String::from("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">");
+    for _ in 1..elements {
+        packet.push_str(&element);
+    }
+    let last = packet.len();
+    packet.push_str("<b");
+    packet.push_str(&attributes(0));
+    packet.push_str("/>");
+    packet.push_str("</x:xmpmeta>");
+    assert!(packet.len() > 16_000_000 && packet.len() < 16 << 20);
+    let chunk = atomos_metadata::container::png::xmp_chunk(packet.as_bytes()).expect("a chunk");
+    let record = Record::read(&png(&[chunk], &[])).expect("a record");
+    let [unreadable] = record.unreadable() else {
+        panic!("one unreadable block: {:?}", record.unreadable());
+    };
+    assert_eq!(unreadable.part, Part::Xmp);
+    assert_eq!(
+        unreadable.reason,
+        format!(
+            "in the XMP packet: line 1, column {}: an element is given its attribute \"a0\" twice",
+            last + 1
+        )
+    );
+}
+
 /// Verifies: REQ-METADATA-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_png_edit_writes_its_blocks_before_the_image_data() {
