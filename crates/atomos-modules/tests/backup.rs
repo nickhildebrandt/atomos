@@ -43,7 +43,15 @@ fn files(unlock: &str, more: &str) -> String {
 fn site(files: &str, settings: &str) -> (Config, Config) {
     let mut machines = common::projects::every(&format!("{PROJECT}{settings}"), &[KEEPER, files])
         .expect("assembled");
-    for config in &mut machines {
+    given_the_backup_s_keys(&mut machines);
+    let files = machines.swap_remove(1);
+    (machines.swap_remove(0), files)
+}
+
+/// `machines` given every public half of the backup's keys, read as the
+/// build reads them.
+fn given_the_backup_s_keys(machines: &mut [Config]) {
+    for config in machines {
         if let Some(backup) = config.backup.as_mut() {
             if let Some(hub) = backup.to.as_mut() {
                 hub.key = Some(PUBLIC.to_owned());
@@ -59,8 +67,19 @@ fn site(files: &str, settings: &str) -> (Config, Config) {
             }
         }
     }
-    let files = machines.swap_remove(1);
-    (machines.swap_remove(0), files)
+}
+
+/// `machine`, whose address on `lab` is `address`, with `lab` its way out:
+/// the router at `10.9.0.1`, whose resolver it asks first.
+fn behind_the_router(machine: &str, address: &str) -> String {
+    machine.replacen(
+        &format!("address: {address}\n"),
+        &format!(
+            "address: {address}\n    gateway: 10.9.0.1\ndns:\n  upstream: [10.9.0.1, 9.9.9.9]\n  \
+             tls_name: none\n"
+        ),
+        1,
+    )
 }
 
 /// `config` built against the stand-in image.
@@ -96,34 +115,15 @@ fn the_endpoint_is_reached_from_its_hub_alone_and_never_through_the_syn_proxy() 
     // On a network the internet reaches into, the same one address, and
     // no SYN proxy: a SYN forged from anyone else is dropped untracked.
     let exposed = PROJECT.replacen("internet: none", "internet: exposed", 1);
-    let routed = |machine: &str, address: &str| {
-        machine.replacen(
-            &format!("address: {address}\n"),
-            &format!(
-                "address: {address}\n    gateway: 10.9.0.1\ndns:\n  upstream: [10.9.0.1, \
-                 9.9.9.9]\n  tls_name: none\n"
-            ),
-            1,
-        )
-    };
     let mut machines = common::projects::every(
         &exposed,
         &[
-            &routed(KEEPER, "10.9.0.2"),
-            &routed(&files("passphrase", ""), "10.9.0.20"),
+            &behind_the_router(KEEPER, "10.9.0.2"),
+            &behind_the_router(&files("passphrase", ""), "10.9.0.20"),
         ],
     )
     .expect("assembled");
-    for config in &mut machines {
-        if let Some(hub) = config.backup.as_mut().and_then(|backup| backup.to.as_mut()) {
-            hub.key = Some(PUBLIC.to_owned());
-            hub.host_key = Some(PUBLIC.to_owned());
-        }
-        if let Some(backup) = config.backup.as_mut() {
-            backup.signer = Some(PUBLIC.to_owned());
-            backup.deposit = Some(PUBLIC.to_owned());
-        }
-    }
+    given_the_backup_s_keys(&mut machines);
     let ruleset = common::files::rules(&imaged(&machines[1]));
     let accepted: Vec<&str> = ruleset
         .lines()
@@ -139,6 +139,63 @@ fn the_endpoint_is_reached_from_its_hub_alone_and_never_through_the_syn_proxy() 
     );
     assert!(!ruleset.contains("synproxy"), "{ruleset}");
     assert!(!ruleset.contains("tcp2022"), "{ruleset}");
+}
+
+/// Verifies: REQ-FIREWALL-39, REQ-BACKUP-122. Technique: partition, metamorphic. Oracle: reference.
+///
+/// The backup's endpoint on a network the internet is behind and does not
+/// reach into (realuse-r26-1), its hub pulling two machines: every claim
+/// of an accept within the subnet, or of none from beyond it, of the hub
+/// and of each machine it pulls -- the endpoint's from each one peer among
+/// them -- asked of nft's own listing of the ruleset its image loads: held,
+/// failed once broken by its own breaker, held again once mended.
+#[test]
+#[ignore = "an oracle: needs the pinned nft, and unshare, and the mechanism stage runs it"]
+fn a_hub_and_the_machines_it_pulls_hold_their_claims_of_the_endpoint_on_the_loaded_ruleset() {
+    let project = format!(
+        "{}  - name: books\n    instances: one\n",
+        PROJECT.replacen("internet: none", "internet: outbound", 1)
+    );
+    let mut machines = common::projects::every(
+        &project,
+        &[
+            &behind_the_router(KEEPER, "10.9.0.2"),
+            &behind_the_router(&files("passphrase", ""), "10.9.0.20"),
+            &behind_the_router(
+                &files("passphrase", "").replacen("10.9.0.20", "10.9.0.21", 1),
+                "10.9.0.21",
+            ),
+        ],
+    )
+    .expect("assembled");
+    given_the_backup_s_keys(&mut machines);
+    for (config, peers) in machines.iter().zip([
+        &["10.9.0.20", "10.9.0.21"][..],
+        &["10.9.0.2"],
+        &["10.9.0.2"],
+    ]) {
+        let claims: Vec<_> = atomos_config::expectations::derive(config)
+            .into_iter()
+            .filter(|claim| {
+                claim.id.starts_with("firewall:within")
+                    || claim.id.starts_with("firewall:not_beyond")
+            })
+            .collect();
+        let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+        for peer in peers {
+            let id = format!("firewall:within/lab/tcp/2022/{peer}");
+            assert!(ids.contains(&id.as_str()), "{id}: {ids:?}");
+        }
+        assert!(ids.contains(&"firewall:not_beyond/lab/tcp/2022"), "{ids:?}");
+        let said =
+            common::oracle::held_broken_mended(&common::files::rules(&imaged(config)), &claims);
+        assert_eq!(
+            said.lines().collect::<Vec<_>>(),
+            common::oracle::each_held_broken_mended(&claims),
+            "{}: {said}",
+            config.name.value
+        );
+    }
 }
 
 #[test]

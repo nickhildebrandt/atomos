@@ -1037,7 +1037,8 @@ prober asks a pair it stands on both of.
 | `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) |
 | `firewall:echo/<network>`, `firewall:no_echo/<network>` | L4 | An echo sent from the network to the machine's address on it is answered on a network it serves, and on no other (Q-255) — the claim of one the internet is behind points at its `internet` line. Broken by the echo dropped on its way in, or let in where it is not |
 | `firewall:within/<network>/<protocol>/<port>`, `firewall:within_link/…` | L2 | On a network whose `internet` is `outbound`: `nft list ruleset` holds the opening accepted from the network's IPv4 subnet, `iifname "<network>" ip saddr <subnet> <protocol> dport <port> accept`, and, where IPv6 may be on there, from IPv6 link-local, `… ip6 saddr fe80::/10 …` (Q-330, A-6). Broken by flushing the ruleset |
-| `firewall:not_beyond/<network>/<protocol>/<port>` | L2 | And no rule accepts it from every source on the interface, `iifname "<network>" <protocol> dport <port> accept`. Broken by adding that rule |
+| `firewall:within/<network>/<protocol>/<port>/<peer>` | L2 | The same of an opening made for one other machine of the project -- the backup's endpoint for its hub or for a machine the hub pulls (Q-454), a cluster's ports for each other member (decision 0148) -- which the ruleset accepts from that machine's address alone, within the subnet: `iifname "<network>" ip saddr <peer> <protocol> dport <port> …`, a claim for each peer, and nothing of IPv6. Broken by flushing the ruleset |
+| `firewall:not_beyond/<network>/<protocol>/<port>` | L2 | And no rule accepts it from every source on the interface, `iifname "<network>" <protocol> dport <port> accept`: one claim of a port, however many peers it is opened for. Broken by adding that rule |
 | `firewall:echoes/<from>-><to>`, `firewall:no_echoes/<from>-><to>` | L4 | An echo crosses a route that names no port, sent as a host on the source network pings one on the other; and does not cross one that names its ports |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool; the keys of its clock over NTS on 4460/tcp, where the machine serves NTS, are [`time`](time.md)'s to claim |
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
@@ -1084,6 +1085,24 @@ requires each to come out as it would on a machine that did what the
 configuration says. That is why the ruleset is written in the form nftables
 lists — a packet limit with its burst, a byte limit in the largest unit that
 divides it, a set's addresses in ascending order.
+
+An opening made for one other machine of the project is accepted from that
+machine's address alone, on a network the internet is behind as on any other,
+and its claim asks that rule, the peer in its name: the claim once asked the
+subnet's, which the ruleset never writes for it, and failed on every backed-up
+machine and hub of an office behind its router (realuse-r26-1). The claims of
+the endpoint, of a hub pulling two machines and of each machine it pulls
+(`a_hub_and_the_machines_it_pulls_hold_their_claims_of_the_endpoint_on_the_loaded_ruleset`),
+and of a cluster's ports on a member of three
+(`a_member_holds_its_claims_of_each_other_member_s_accept_on_the_loaded_ruleset`)
+are each asked of nftables' listing of the ruleset the image loads: held,
+failed once broken by their own breaker, held again once mended. Booted, the
+backed-up site behind a router, the prober standing at it
+(`a_hub_and_its_machine_behind_a_router_each_hold_the_endpoint_s_accept_from_the_other_alone`):
+in its one run so far both endpoint claims and `firewall:not_beyond` held on
+both machines; the test's green waits for `backup:headroom` on a pool of 1 GiB,
+which failed it (open-reds row 177, poolkeepsroom's). A pair's failover is made
+on the networks the pair runs, where nothing is narrowed to a subnet (Q-330).
 
 ## Pitfalls
 

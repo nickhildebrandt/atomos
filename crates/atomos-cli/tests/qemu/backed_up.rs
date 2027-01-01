@@ -42,7 +42,7 @@ use crate::acceptance::restored::{
 };
 use crate::acceptance::slots::starting;
 use crate::acceptance::stop_ends::{Ended, UnitStop};
-use crate::acceptance::vaulted::PASSPHRASE;
+use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::clocked::as_the_clock_starts;
 use crate::common::value_of;
 
@@ -185,6 +185,88 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
                     .iter()
                     .all(|why| because.iter().all(|needle| why.contains(needle))),
             "{claim} failed while broken for another reason than {because:?}: {said_why:?}\n{said}"
+        );
+    }
+}
+
+/// Verifies: REQ-FIREWALL-39, REQ-BACKUP-122. Technique: scenario. Oracle: observation.
+///
+/// The backed-up site on a network the internet is behind and does not
+/// reach into -- `lab` with a router at `10.9.0.1`, which the test world's
+/// prober stands at -- as an office's backed-up machines and their hub are
+/// (realuse-r26-1): the hub and the machine it pulls each accept the
+/// backup's endpoint from the other's address alone, within the subnet
+/// (Q-454, Q-330), and each claim of that accept, named by the address,
+/// holds on the running machine beside every other claim of the two.
+#[test]
+fn a_hub_and_its_machine_behind_a_router_each_hold_the_endpoint_s_accept_from_the_other_alone() {
+    let at = workspace();
+    let project = at.join("backed-up");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    // Each machine at its fixed address, the router its way out, and the
+    // world's resolvers, as a machine behind somebody else's router names
+    // them.
+    let routed = |address: &str| {
+        [
+            (
+                format!("    address: {address}\n"),
+                format!("    address: {address}\n    gateway: 10.9.0.1\n"),
+            ),
+            (
+                "\npools:\n".to_owned(),
+                "\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\npools:\n".to_owned(),
+            ),
+        ]
+    };
+    let outbound = [(
+        "    internet: none\n".to_owned(),
+        "    internet: outbound\n".to_owned(),
+    )];
+    for (file, edits) in [
+        (atomos_config::project::FILE, &outbound[..]),
+        ("keeper.atomos.yaml", &routed("10.9.0.2")[..]),
+        ("files.atomos.yaml", &routed("10.9.0.20")[..]),
+    ] {
+        let mut text = std::fs::read_to_string(std::path::Path::new(BACKED_UP).join(file))
+            .expect("the fixture");
+        for (from, to) in edits {
+            let edited = text.replacen(from.as_str(), to, 1);
+            assert_ne!(edited, text, "{file} says {from:?}");
+            text = edited;
+        }
+        std::fs::write(project.join(file), text).expect("the fixture, edited");
+    }
+    admitted(project.as_os_str());
+    // What is done to the machines once their claims held is the other
+    // tests' (Q-189).
+    let (said, passed) = atomos_test_told(
+        &project,
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "disturbing",
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert_eq!(said.matches("Test passed").count(), 2, "{said}");
+    for (claim, times) in [
+        // `files`', from its hub.
+        ("firewall:within/lab/tcp/2022/10.9.0.2", 1),
+        // `keeper`'s, from the machine it pulls.
+        ("firewall:within/lab/tcp/2022/10.9.0.20", 1),
+        // Each one's, from nobody beyond.
+        ("firewall:not_beyond/lab/tcp/2022", 2),
+        // And the pull itself, through that accept.
+        ("backup:pulled/files", 1),
+    ] {
+        assert_eq!(
+            held_when_first_told(&said, claim),
+            times,
+            "{claim}:\n{said}"
         );
     }
 }

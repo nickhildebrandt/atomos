@@ -396,11 +396,6 @@ fn flooded_openings(
         .collect()
 }
 
-/// `word` as one word of `sh`'s, whatever it holds.
-fn single_quoted(word: &str) -> String {
-    format!("'{}'", word.replace('\'', "'\\''"))
-}
-
 #[test]
 #[ignore = "an oracle: needs the pinned nft, and unshare, and the mechanism stage runs it"]
 fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
@@ -426,77 +421,12 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
                 .len(),
             "a claim for each opening's rule"
         );
-        let file = tempfile::Builder::new()
-            .suffix(".conf")
-            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a file of the test's own");
-        std::fs::write(file.path(), &written).expect("a writable temporary directory");
-        // nftables is the image's, Debian's pinned, laid over the
-        // machine's (decision 0077).
-        let mut script = format!(
-            "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\nmount -t tmpfs tmpfs /run\nnft -f \"$1\"\n",
-            atomos_testkit::oracle::laid_over()
+        let said = common::oracle::held_broken_mended(&written, &claims);
+        assert_eq!(
+            said.lines().collect::<Vec<_>>(),
+            common::oracle::each_held_broken_mended(&claims),
+            "{said}"
         );
-        let asked = |id: &str, step: &str, command: &str| {
-            format!(
-                "if sh -c {} >/dev/null 2>&1; then echo \"{id} {step} held\"; else echo \"{id} \
-                 {step} failed\"; fi\n",
-                single_quoted(command)
-            )
-        };
-        for claim in &claims {
-            let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
-                panic!("{} is a command's: {:?}", claim.id, claim.check);
-            };
-            let [sh, dash_c, command] = argv.as_slice() else {
-                panic!("{} is `sh -c` of one script: {argv:?}", claim.id);
-            };
-            assert_eq!((sh.as_str(), dash_c.as_str()), ("sh", "-c"));
-            let atomos_config::expectations::Breaker::Commands { breaks, mends } = &claim.breaker
-            else {
-                panic!("{} is broken by commands: {:?}", claim.id, claim.breaker);
-            };
-            script.push_str(&asked(&claim.id, "before", command));
-            script.push_str(&asked(&claim.id, "breaking", breaks));
-            script.push_str(&asked(&claim.id, "broken", command));
-            script.push_str(&asked(&claim.id, "mending", mends));
-            script.push_str(&asked(&claim.id, "mended", command));
-        }
-        let ran = atomos_testkit::run::command("timeout")
-            .args([
-                "120",
-                "unshare",
-                "--map-root-user",
-                "--mount",
-                "--net",
-                "sh",
-                "-c",
-                &script,
-                "sh",
-            ])
-            .arg(file.path())
-            .output()
-            .expect("timeout and unshare are installed");
-        let said = format!(
-            "{}{}",
-            String::from_utf8_lossy(&ran.stdout),
-            String::from_utf8_lossy(&ran.stderr)
-        );
-        assert!(ran.status.success(), "{said}");
-        let expected: Vec<String> = claims
-            .iter()
-            .flat_map(|claim| {
-                [
-                    ("before", "held"),
-                    ("breaking", "held"),
-                    ("broken", "failed"),
-                    ("mending", "held"),
-                    ("mended", "held"),
-                ]
-                .map(|(step, verdict)| format!("{} {step} {verdict}", claim.id))
-            })
-            .collect();
-        assert_eq!(said.lines().collect::<Vec<_>>(), expected, "{said}");
     }
 }
 
