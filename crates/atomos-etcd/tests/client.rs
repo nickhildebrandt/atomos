@@ -60,8 +60,24 @@ impl Origin for Member {
                 Answer::new(200).with_body(LISTED.as_bytes().to_vec())
             }
             ("GET", "/metrics") => Answer::new(200).with_body(corpus("metrics.txt")),
-            ("POST", "/v3/lease/grant") => Answer::new(200).with_body(corpus("granted.json")),
-            ("POST", "/v3/kv/txn") => Answer::new(200).with_body(corpus("held.json")),
+            // The sites' agreement member: its members, its status, and a
+            // change of its voters, each as the gateway answers them.
+            (
+                "POST",
+                "/sites/v3/cluster/member/list"
+                | "/sites/v3/cluster/member/promote"
+                | "/sites/v3/cluster/member/remove"
+                | "/sites/v3/cluster/member/add",
+            ) => Answer::new(200).with_body(corpus("added.json")),
+            ("POST", "/sites/v3/maintenance/status") => {
+                Answer::new(200).with_body(corpus("status.json"))
+            }
+            ("POST", "/v3/lease/grant" | "/sites/v3/lease/grant") => {
+                Answer::new(200).with_body(corpus("granted.json"))
+            }
+            ("POST", "/v3/kv/txn" | "/sites/v3/kv/txn") => {
+                Answer::new(200).with_body(corpus("held.json"))
+            }
             // A member list longer than any etcd answers, past its bound.
             ("POST", "/long/v3/cluster/member/list") => {
                 Answer::new(200).with_body(vec![b' '; LONGER_THAN_AN_ANSWER])
@@ -308,6 +324,94 @@ fn a_lease_is_granted_and_a_transaction_run_as_the_gateway_takes_them() {
         said(garbled.compared("/k", &Expected::Absent, &Then::Delete)),
         Err("no header".to_owned())
     );
+}
+
+#[test]
+fn the_sites_group_s_voters_are_listed_asked_their_status_and_changed_by_the_gateway() {
+    // Technique: an integration over the loopback: the members, the status
+    // of the member asked and of a member at its client addresses -- the
+    // first refusing, the second answering, and a member with none --, and
+    // a change posted. Oracle: etcd's gateway -- its paths, the bodies it
+    // reads, and the answers in the corpus, its answers' shape.
+    use atomos_etcd::Expected;
+    use atomos_etcd::answers::Listed;
+    use atomos_etcd::voters::{Change, Voters};
+
+    let lab = lab();
+    let sites = format!("{}/sites", lab.at());
+    let etcd = lab.client(&sites, REFUSING);
+    let listed = etcd.listed().expect("its members");
+    assert_eq!(listed.len(), 2);
+    assert!(listed[1].learner && listed[1].name.is_empty());
+    assert_eq!(said(etcd.status().map(|status| status.committed)), Ok(52));
+    let at = |clients: Vec<String>| Listed {
+        id: 10_276_657_743_932_975_437,
+        name: "gw-berlin".to_owned(),
+        peers: Vec::new(),
+        clients,
+        learner: false,
+    };
+    assert_eq!(
+        said(
+            etcd.status_of(&at(vec![REFUSING.to_owned(), sites.clone()]))
+                .map(|status| status.applied)
+        ),
+        Ok(51)
+    );
+    assert_eq!(
+        said(etcd.status_of(&at(Vec::new()))),
+        Err("the member 8e9e05c52164694d has no client address".to_owned())
+    );
+    assert!(said(etcd.status_of(&at(vec![REFUSING.to_owned()]))).is_err());
+    let promoted = etcd
+        .changed(&Change::Promoted(6_777_240_398_787_632_436))
+        .expect("changed");
+    assert_eq!(promoted.len(), 2);
+    let posted = lab.posted.lock().expect("kept").clone();
+    assert!(posted.contains(&(
+        "/sites/v3/cluster/member/promote".to_owned(),
+        r#"{"ID":"6777240398787632436"}"#.to_owned()
+    )));
+    assert!(posted.contains(&("/sites/v3/maintenance/status".to_owned(), "{}".to_owned())));
+    // The members asked of the group as it committed them.
+    assert!(posted.contains(&(
+        "/sites/v3/cluster/member/list".to_owned(),
+        r#"{"linearizable":true}"#.to_owned()
+    )));
+    // The group's claim: a lease of a minute, and the claim put under it
+    // where none is there -- the one there read where one is.
+    assert_eq!(
+        etcd.claimed(&Expected::Absent, b"1:voter"),
+        Ok(atomos_etcd::answers::Transacted {
+            succeeded: false,
+            value: Some(b"144591e4d196a778".to_vec()),
+        })
+    );
+    let posted = lab.posted.lock().expect("kept").clone();
+    assert_eq!(
+        posted[posted.len() - 2..],
+        [
+            ("/sites/v3/lease/grant".to_owned(), r#"{"TTL":"60"}"#.to_owned()),
+            (
+                "/sites/v3/kv/txn".to_owned(),
+                r#"{"compare":[{"key":"L2F0b21vcy9zaXRlcy92b3RlcnMvY2xhaW0=","target":"CREATE","result":"EQUAL","create_revision":"0"}],"success":[{"request_put":{"key":"L2F0b21vcy9zaXRlcy92b3RlcnMvY2xhaW0=","value":"MTp2b3Rlcg==","lease":"7587869473925548037"}}],"failure":[{"request_range":{"key":"L2F0b21vcy9zaXRlcy92b3RlcnMvY2xhaW0="}}]}"#
+                    .to_owned()
+            ),
+        ]
+    );
+    // Given back: deleted where it still holds this proposer's claim.
+    assert!(etcd.released(b"1:voter").is_ok());
+    let posted = lab.posted.lock().expect("kept").clone();
+    assert_eq!(
+        posted.last(),
+        Some(&(
+            "/sites/v3/kv/txn".to_owned(),
+            r#"{"compare":[{"key":"L2F0b21vcy9zaXRlcy92b3RlcnMvY2xhaW0=","target":"VALUE","result":"EQUAL","value":"MTp2b3Rlcg=="}],"success":[{"request_delete_range":{"key":"L2F0b21vcy9zaXRlcy92b3RlcnMvY2xhaW0="}}],"failure":[{"request_range":{"key":"L2F0b21vcy9zaXRlcy92b3RlcnMvY2xhaW0="}}]}"#
+                .to_owned()
+        ))
+    );
+    let refusing = lab.client(&format!("{}/refusing", lab.at()), REFUSING);
+    assert!(refusing.claimed(&Expected::Absent, b"1:voter").is_err());
 }
 
 #[test]

@@ -8,6 +8,13 @@
 //! is asked only whether it takes a connection; another member's own
 //! listener is its loopback's, and is asked nothing.
 //!
+//! The sites' agreement member (decision 0081 as amended 2026-12-31) is
+//! asked the same way at its own place ([`SITES`]): etcd alone serves its
+//! gateway and gRPC on one client address, so both of its addresses are
+//! that one; and for a change of its voter set ([`crate::voters`]) every
+//! other member is asked its status at the client addresses the member
+//! list names, under the sites' authorities alone.
+//!
 //! It is asked by the one HTTPS client, under the policy the register
 //! holds for it ([`atomos_http_agent::policy::QUORUM`]): a connection taken
 //! within its step's time -- a member stopped where it is answers nothing
@@ -21,11 +28,12 @@ use atomos_cryptography::base64;
 use atomos_cryptography::tls;
 use atomos_error::said;
 use atomos_http_agent::policy::QUORUM;
-use atomos_http_agent::{Answer, Bound, Failure, Unsucceeded, succeeded};
+use atomos_http_agent::{Answer, Bound, Failure, Step, Unsucceeded, succeeded};
 use atomos_secret::credential::is_given;
 
-use crate::answers::{self, Members, Transacted};
+use crate::answers::{self, Listed, Members, Status, Transacted};
 use crate::quorum::ANSWERED_WITHIN;
+use crate::voters::{CLAIM, CLAIMED_FOR, Change, Voters};
 use crate::{Error, Etcd, Expected, Keys, Then};
 
 /// Where k3s has its member of etcd answer this server, and the files a
@@ -71,6 +79,31 @@ pub const K3S: Place<'static> = Place {
         authority: "/var/lib/rancher/k3s/server/tls/etcd/server-ca.crt",
         certificate: "/var/lib/rancher/k3s/server/tls/etcd/client.crt",
         key: "/var/lib/rancher/k3s/server/tls/etcd/client.key",
+    },
+};
+
+/// The sites' agreement member's client port: beside k3s's etcd (2379 to
+/// 2382) on a server that holds both, and no port of k3s's.
+pub const SITES_CLIENT_PORT: u16 = 2385;
+
+/// The sites' agreement member's peer port: the one the router's firewall
+/// opens to the other members alone.
+pub const SITES_PEER_PORT: u16 = 2386;
+
+/// The directory the sites' agreement member's certificates are laid in
+/// at every start, in memory.
+pub const SITES_TLS: &str = "/run/atomos-sites-member/tls";
+
+/// Where the sites' agreement member answers its own machine, and its
+/// client's files: its client address on the loopback, which serves its
+/// gateway and gRPC both.
+pub const SITES: Place<'static> = Place {
+    client: "https://127.0.0.1:2385",
+    port: "https://127.0.0.1:2385",
+    files: Files {
+        authority: "/run/atomos-sites-member/tls/authorities.pem",
+        certificate: "/run/atomos-sites-member/tls/client.crt",
+        key: "/run/atomos-sites-member/tls/client.key",
     },
 };
 
@@ -185,7 +218,33 @@ fn answered(answer: Result<Answer, Failure>) -> Result<String, Error> {
             status,
             said: text(body)?.trim().to_owned(),
         }),
+        Err(Unsucceeded::Unanswered(failure)) if silent(&failure) => {
+            Err(Error::Silent(said(&failure)))
+        }
         Err(unanswered) => Err(Error::Unreached(said(&unanswered))),
+    }
+}
+
+/// Whether `failure` heard nothing at all of the address: no connection
+/// was taken -- refused, no route to the host or its network -- or none
+/// within its time, the TLS handshake's included: a handshake that runs
+/// past the connect step's time, whatever came of it after, is silence,
+/// as the founding's rule says ("none within its time"). A TLS refusal, or
+/// a connection that broke once made, within that time heard something
+/// there.
+fn silent(failure: &Failure) -> bool {
+    use std::io::ErrorKind;
+    match failure {
+        Failure::Unconnected { .. } => true,
+        Failure::Late(late) => matches!(late.step, Step::Resolve | Step::Connect),
+        Failure::Connection { cause, .. } => matches!(
+            cause.kind(),
+            ErrorKind::ConnectionRefused
+                | ErrorKind::TimedOut
+                | ErrorKind::HostUnreachable
+                | ErrorKind::NetworkUnreachable
+        ),
+        _ => false,
     }
 }
 
@@ -264,6 +323,98 @@ impl Etcd for Client {
     }
 }
 
+/// A change's body, as the gateway reads `MemberAddRequest`,
+/// `MemberPromoteRequest` and `MemberRemoveRequest`, and the path it is
+/// posted to.
+fn change(change: &Change) -> (&'static str, String) {
+    match change {
+        Change::Learner { peers } => (
+            "/v3/cluster/member/add",
+            format!(
+                r#"{{"peerURLs":{},"isLearner":true}}"#,
+                atomos_json::Value::from(
+                    peers
+                        .iter()
+                        .map(|peer| atomos_json::Value::from(peer.as_str()))
+                        .collect::<Vec<_>>()
+                )
+            ),
+        ),
+        Change::Promoted(id) => ("/v3/cluster/member/promote", format!(r#"{{"ID":"{id}"}}"#)),
+        Change::Removed(id) => ("/v3/cluster/member/remove", format!(r#"{{"ID":"{id}"}}"#)),
+    }
+}
+
+impl Voters for Client {
+    /// Its members with their addresses, as the group has committed them
+    /// -- linearized, never a lagging member's own view:
+    /// `POST /v3/cluster/member/list`.
+    fn listed(&self) -> Result<Vec<Listed>, Error> {
+        self.posted("/v3/cluster/member/list", r#"{"linearizable":true}"#)
+            .and_then(|body| Ok(answers::listed(&body)?))
+    }
+
+    /// Its status: `POST /v3/maintenance/status`.
+    fn status(&self) -> Result<Status, Error> {
+        self.posted("/v3/maintenance/status", "{}")
+            .and_then(|body| Ok(answers::status(&body)?))
+    }
+
+    /// `member`'s status, at the first of its client addresses that
+    /// answers: a learner not started has none, and says nothing.
+    fn status_of(&self, member: &Listed) -> Result<Status, Error> {
+        let mut last =
+            Error::Unreached(format!("the member {:x} has no client address", member.id));
+        for address in &member.clients {
+            let asked = self.https.clone().reaching(address);
+            match answered(
+                asked
+                    .post(&format!("{address}/v3/maintenance/status"))
+                    .header("Content-Type", "application/json")
+                    .send(b"{}", within(answers::LONGEST)),
+            ) {
+                Ok(body) => return Ok(answers::status(&body)?),
+                Err(error) => last = error,
+            }
+        }
+        Err(last)
+    }
+
+    /// The group's claim, by the gateway: a lease of [`CLAIMED_FOR`]
+    /// seconds granted, and the claim put under it where it is as
+    /// `expected` -- `POST /v3/lease/grant`, `POST /v3/kv/txn`.
+    fn claimed(&self, expected: &Expected, claim: &[u8]) -> Result<Transacted, Error> {
+        let lease = Keys::granted(self, CLAIMED_FOR)?;
+        Keys::compared(
+            self,
+            CLAIM,
+            expected,
+            &Then::Put {
+                value: claim.to_vec(),
+                lease,
+            },
+        )
+    }
+
+    /// The group's claim given back, by the gateway: the key deleted where
+    /// it still holds `claim` -- `POST /v3/kv/txn`.
+    fn released(&self, claim: &[u8]) -> Result<Transacted, Error> {
+        Keys::compared(
+            self,
+            CLAIM,
+            &Expected::Holding(claim.to_vec()),
+            &Then::Delete,
+        )
+    }
+
+    /// `change`, by the gateway: its request posted to its path.
+    fn changed(&self, asked: &Change) -> Result<Vec<Listed>, Error> {
+        let (path, body) = change(asked);
+        self.posted(path, &body)
+            .and_then(|body| Ok(answers::listed(&body)?))
+    }
+}
+
 impl Keys for Client {
     /// A lease, by the gateway: `POST /v3/lease/grant`.
     fn granted(&self, seconds: u64) -> Result<i64, Error> {
@@ -280,7 +431,110 @@ impl Keys for Client {
 
 #[cfg(test)]
 mod tests {
-    use super::{Expected, Then, transaction};
+    use std::io::{Error as Io, ErrorKind};
+
+    use atomos_http_agent::{Failure, Given, Late, Step};
+
+    use super::{Change, Expected, Then, answered, change, silent, transaction};
+    use crate::Error;
+
+    /// Verifies: REQ-CLUSTER-322. Technique: equivalence partitioning over
+    /// the agent's failures -- nothing taken (refused, no route, no
+    /// connection, late in connecting), something heard (TLS refused the
+    /// server, a connection reset once made, late for the answer). Oracle:
+    /// the review's second founding -- a seat whose TLS handshake fails may
+    /// lead a living group, and is never taken for one out of reach.
+    #[test]
+    fn only_an_address_where_nothing_was_heard_is_silent() {
+        const AT: &str = "10.0.3.1:2385";
+        let connection = |kind: ErrorKind| Failure::Connection {
+            at: AT.to_owned(),
+            cause: Io::from(kind),
+        };
+        let late = |step| {
+            Failure::Late(Late {
+                at: AT.to_owned(),
+                step,
+                given: Given::Step(std::time::Duration::from_secs(5)),
+                came: None,
+            })
+        };
+        let unconnected = || Failure::Unconnected {
+            at: AT.to_owned(),
+            cause: Io::from(ErrorKind::ConnectionRefused),
+        };
+        for quiet in [
+            connection(ErrorKind::ConnectionRefused),
+            connection(ErrorKind::TimedOut),
+            connection(ErrorKind::HostUnreachable),
+            connection(ErrorKind::NetworkUnreachable),
+            unconnected(),
+            late(Step::Resolve),
+            late(Step::Connect),
+        ] {
+            assert!(silent(&quiet), "{quiet:?}");
+        }
+        for heard in [
+            Failure::Refused {
+                at: AT.to_owned(),
+                cause: Io::from(ErrorKind::InvalidData),
+            },
+            connection(ErrorKind::ConnectionReset),
+            late(Step::Answer),
+            Failure::Unfound {
+                host: "10.0.3.1".to_owned(),
+                cause: None,
+            },
+        ] {
+            assert!(!silent(&heard), "{heard:?}");
+        }
+        // Breaker: TLS refused the server -- unreached, never silent.
+        assert!(matches!(
+            answered(Err(Failure::Refused {
+                at: AT.to_owned(),
+                cause: Io::other("bad certificate"),
+            })),
+            Err(Error::Unreached(_))
+        ));
+        assert!(matches!(
+            answered(Err(unconnected())),
+            Err(Error::Silent(why))
+                if why.starts_with("no connection to 10.0.3.1:2385 could be made")
+        ));
+    }
+
+    #[test]
+    fn a_change_of_the_voters_is_written_as_the_gateway_reads_it() {
+        // Technique: specification-based, MemberAddRequest,
+        // MemberPromoteRequest and MemberRemoveRequest in the protobuf
+        // JSON mapping (field names as the proto writes them, 64-bit
+        // numbers as strings). Oracle: etcd's rpc.proto and its gateway's
+        // paths (`/v3/cluster/member/add`, `promote`, `remove`).
+        assert_eq!(
+            change(&Change::Learner {
+                peers: vec![
+                    "https://10.0.3.1:2386".to_owned(),
+                    "https://[2001:db8::3]:2386".to_owned()
+                ]
+            }),
+            (
+                "/v3/cluster/member/add",
+                r#"{"peerURLs":["https://10.0.3.1:2386","https://[2001:db8::3]:2386"],"isLearner":true}"#
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            change(&Change::Promoted(42)),
+            ("/v3/cluster/member/promote", r#"{"ID":"42"}"#.to_owned())
+        );
+        assert_eq!(
+            change(&Change::Removed(18_446_744_073_709_551_615)),
+            (
+                "/v3/cluster/member/remove",
+                r#"{"ID":"18446744073709551615"}"#.to_owned()
+            )
+        );
+    }
 
     #[test]
     fn a_transaction_is_written_as_the_gateway_reads_txn_request() {
