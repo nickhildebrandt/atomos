@@ -280,6 +280,34 @@ pub(crate) fn at_a_terminal_in(
     arguments: &[impl AsRef<std::ffi::OsStr>],
     environment: &[(&str, Option<&Path>)],
 ) -> AtATerminal {
+    at_a_terminal_answering(at, key, arguments, environment, &[])
+}
+
+/// [`at_a_terminal`], where a person answers: each answer's line typed on
+/// the terminal once what the run shows there, after the answer before it,
+/// holds the answer's question -- never before, as a question throws away
+/// what was typed before it was asked (`atomos_tui::confirm`). Where the
+/// questions are not all shown within [`Timeout::Start`] of the run's
+/// start, or the run closes the terminal first, nothing more is typed; the
+/// run then has [`Timeout::Start`] more to end in.
+pub(crate) fn answered_at_a_terminal(
+    at: &Path,
+    key: &Path,
+    arguments: &[impl AsRef<std::ffi::OsStr>],
+    answers: &[(&str, &str)],
+) -> AtATerminal {
+    at_a_terminal_answering(at, key, arguments, &[], answers)
+}
+
+/// What [`answered_at_a_terminal`] and [`at_a_terminal_in`] do: the run in
+/// `environment`, `answers` typed as their questions are shown.
+fn at_a_terminal_answering(
+    at: &Path,
+    key: &Path,
+    arguments: &[impl AsRef<std::ffi::OsStr>],
+    environment: &[(&str, Option<&Path>)],
+    answers: &[(&str, &str)],
+) -> AtATerminal {
     use std::io::Read as _;
     use std::os::fd::OwnedFd;
     use std::process::Stdio;
@@ -316,6 +344,8 @@ pub(crate) fn at_a_terminal_in(
         .spawn()
         .expect("started");
     drop(command);
+    let mut controller = std::fs::File::from(terminal.controller);
+    let mut shown = typed_as_asked(&mut controller, answers);
     let ended = atomos_testkit::run::ended(&child, Timeout::Start).expect("waited");
     // A run that did not end was killed with its descendants; whatever else
     // still holds its output or the terminal open is not waited for: its
@@ -338,13 +368,10 @@ pub(crate) fn at_a_terminal_in(
         }
     };
     if !ended {
-        atomos_syscall::fs::fcntl_setfl(&terminal.controller, OFlags::NONBLOCK)
-            .expect("not blocking");
+        atomos_syscall::fs::fcntl_setfl(&controller, OFlags::NONBLOCK).expect("not blocking");
     }
     // The terminal side closed with the run: the controller reads what is
     // left, then fails.
-    let mut shown = Vec::new();
-    let mut controller = std::fs::File::from(terminal.controller);
     let mut buffer = [0_u8; 4096];
     while let Ok(read @ 1..) = controller.read(&mut buffer) {
         shown.extend_from_slice(&buffer[..read]);
@@ -355,6 +382,47 @@ pub(crate) fn at_a_terminal_in(
         said: String::from_utf8_lossy(&out.stdout).into_owned(),
         shown: String::from_utf8_lossy(&shown).into_owned(),
     }
+}
+
+/// What a run showed on the terminal whose controller is `controller`
+/// while `answers` were typed there: each answer's line once its question
+/// is shown after the answer before it, within [`Timeout::Start`] of this
+/// call. A question not shown by then, or a terminal the run closed first,
+/// ends the typing.
+fn typed_as_asked(controller: &mut std::fs::File, answers: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::{Read as _, Write as _};
+
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    use atomos_syscall::time::Timespec;
+
+    let deadline = std::time::Instant::now() + Timeout::Start.duration();
+    let mut shown = Vec::new();
+    let mut buffer = [0_u8; 4096];
+    let mut from = 0;
+    for (question, line) in answers {
+        while !String::from_utf8_lossy(&shown[from..]).contains(question) {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let ready = poll(
+                &mut [PollFd::new(controller, PollFlags::IN)],
+                Some(&Timespec::from(left)),
+            )
+            .expect("a wait");
+            let read = if ready == 0 {
+                0
+            } else {
+                controller.read(&mut buffer).unwrap_or(0)
+            };
+            if read == 0 {
+                return shown;
+            }
+            shown.extend_from_slice(&buffer[..read]);
+        }
+        from = shown.len();
+        controller
+            .write_all(format!("{line}\n").as_bytes())
+            .expect("typed");
+    }
+    shown
 }
 
 /// `atomos admin init <name> --mail <name>@example.org` in `at`, as the

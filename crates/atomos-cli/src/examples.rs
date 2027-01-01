@@ -149,11 +149,12 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos admin add",
         &[Example {
-            does: "Admit bert by the public key they sent you, to read the diagnostics of \
-                   every machine.",
+            does: "Admit bert by the public key they sent you, held to the fingerprint they \
+                   read to you, to read the diagnostics of every machine.",
             line: "atomos admin add bert --right diagnostics --mail bert@example.org --key \
                    \"ssh-ed25519 \
-                   AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk\"",
+                   AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk\" \
+                   --fingerprint SHA256:08lqAB+AvvpQgj1Y+zzYkfiN9L8mrn/GOW6d5mvArj8",
             runs: Runs::InOrder,
         }],
     ),
