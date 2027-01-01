@@ -7,9 +7,12 @@
 //! admin confirm` confirms that use.
 //!
 //! The private half is a code of the recovery engine, whose 27 words are
-//! shown once -- or written to the file named with `--recovery-key-file`,
-//! and nowhere else -- in the form a person writes on paper by hand and
-//! types back ([`RecoveryKey`]). The public half is the project's
+//! shown once on a terminal -- or written to the file named with
+//! `--recovery-key-output`, and nowhere else: a command whose standard output
+//! is no terminal and that names no file is refused before its first step
+//! (CLI-044, [`Destination`]) -- in the form a person writes on paper by
+//! hand and types back ([`RecoveryKey`]): typed on the terminal, or read from
+//! the file `--recovery-key-file` names. The public half is the project's
 //! file's, under `recovery`, vouched for by the administrator who made it;
 //! the vault is encrypted to it beside the administrators, so that it opens
 //! with every administrator gone. Every admission it signs is recorded
@@ -38,17 +41,16 @@
 // these sentences, the "Use it" row of [`kept_safe`] and the pages that say
 // the same.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{Context as _, Error};
 use atomos_config::schema::administrators::change::{self, Admission, Change};
-use atomos_output::{Output, Summary};
+use atomos_output::{Disclosure, Output, Summary};
 use atomos_recovery::{
-    Administrator, Cell, Ceremony, Committed, Confirmed, Event, Kind as _, Language, Ledger,
-    Outcome, Presentation, Print, ProjectRecoveryKey, ROW, ROWS, Surface, Unrooted,
+    Administrator, Cell, Ceremony, Committed, Confirmed, Correction, Event, Kind as _, Language,
+    Ledger, Outcome, Presentation, Print, ProjectRecoveryKey, ROW, ROWS, Surface, Unrooted,
 };
-use atomos_secret::SecretString;
 use atomos_vault::administrator::{
     Confirmation, Day, PrivateKey, PublicKey, Recovery, RecoveryKey, RecoveryUse, Rotation, Typed,
     covered,
@@ -61,15 +63,13 @@ use super::{
     ADMITTING, READABLE, RECOVERY, Undoing, acting, admittee, applied, checked_write, read,
     readable, recipients, same_recipients, taken_away, together,
 };
+use crate::command_line::arguments::RecoveryWriting;
 use crate::derived::Rotations;
 use crate::vault::{self, Asking, Performance};
 
-/// The question the recovery key is asked with, where no file holds it.
-const TYPED: &str = "the recovery key's 27 words, as they stand on the paper";
-
 /// The question a new recovery key is confirmed with: its words, typed back
 /// from the paper they were written on.
-const TYPED_BACK: &str = "the recovery key's 27 words, typed back from your paper";
+pub(crate) const TYPED_BACK: &str = "the recovery key's 27 words, typed back from your paper";
 
 /// What a ceremony that ended without its key says of the project.
 const UNMADE: &str = "Nothing was made: the project and its vault are as they were.";
@@ -92,13 +92,246 @@ const MAKING: Undoing = Undoing {
 /// and where its emergency sheet goes, written before they are shown.
 pub(crate) type Writing<'a> = (Option<&'a Path>, Option<&'a Path>);
 
+/// The files `writing` names: the words' and the emergency sheet's.
+pub(crate) fn written(writing: &RecoveryWriting) -> Writing<'_> {
+    (
+        writing.recovery_key_output.as_deref(),
+        writing.blank_sheet_output.as_deref(),
+    )
+}
+
+/// Where a new recovery key goes, found before a command's first step
+/// (CLI-044): its words to a terminal or a file named for them -- what atomos
+/// made and keeps nowhere never reaches a pipe, a redirect or a log -- and
+/// its emergency sheet, where one is named.
+#[derive(Debug)]
+pub(crate) struct Destination {
+    /// Where its words go.
+    words: Words,
+    /// The file its emergency sheet is written to first, which is not
+    /// there.
+    sheet: Option<PathBuf>,
+}
+
+/// Where a new recovery key's words go.
+#[derive(Debug)]
+enum Words {
+    /// Shown on the terminal standard output is.
+    Shown(atomos_output::Terminal),
+    /// Written to the file `--recovery-key-output` names, which is not there.
+    Written(PathBuf),
+}
+
+impl Destination {
+    /// The file the words are written to, where they are.
+    fn file(&self) -> Option<&Path> {
+        match &self.words {
+            Words::Shown(_) => None,
+            Words::Written(file) => Some(file),
+        }
+    }
+
+    /// The file the emergency sheet is written to, where one is named.
+    fn sheet(&self) -> Option<&Path> {
+        self.sheet.as_deref()
+    }
+}
+
+/// What `--recovery-key-output` names, as read: `F`, the file, where it
+/// is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Named<F> {
+    /// No file: the flag left out.
+    Nothing,
+    /// A file that is not there.
+    Free(F),
+    /// `-`, standard output.
+    StandardOutput,
+    /// A file that is there already.
+    Taken(F),
+}
+
+/// Where a new recovery key's words go, or why nowhere: `T`, the terminal
+/// standard output is, `F`, the file named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Verdict<T, F> {
+    /// Shown on the terminal.
+    Shown(T),
+    /// Written to the file named.
+    Written(F),
+    /// Refused before the command's first step.
+    Refused(Refusal<F>),
+}
+
+/// Why a new recovery key's words go nowhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Refusal<F> {
+    /// `--recovery-key-output -`: standard output, which they never go to.
+    StandardOutput,
+    /// `--recovery-key-output` names a file that is there.
+    Taken(F),
+    /// No file named, and standard output is no terminal.
+    NoTerminal,
+    /// No file named under `--yes`: nobody writes the words down.
+    UnderYes,
+}
+
+/// Where a new recovery key's words go (REQ-CLI-207, REQ-VAULT-209,
+/// decision 0060 amended 2026-12-26), decided from what was read: the
+/// terminal standard output is, if it is one, what `--recovery-key-output`
+/// names, and `--yes`. A file named goes first -- written where it is free,
+/// refused where it is `-` or there already, a terminal or `--yes` aside;
+/// with none named, a terminal shows the words to a person, and a pipe or
+/// a script is refused.
+pub(crate) fn verdict<T, F>(terminal: Option<T>, named: Named<F>, yes: bool) -> Verdict<T, F> {
+    match (named, terminal) {
+        (Named::StandardOutput, _) => Verdict::Refused(Refusal::StandardOutput),
+        (Named::Taken(file), _) => Verdict::Refused(Refusal::Taken(file)),
+        (Named::Free(file), _) => Verdict::Written(file),
+        (Named::Nothing, None) => Verdict::Refused(Refusal::NoTerminal),
+        (Named::Nothing, Some(_)) if yes => Verdict::Refused(Refusal::UnderYes),
+        (Named::Nothing, Some(terminal)) => Verdict::Shown(terminal),
+    }
+}
+
+/// What `refusal` says, the file named where it is one.
+fn refused(refusal: Refusal<&Path>) -> Error {
+    match refusal {
+        Refusal::StandardOutput => anyhow::anyhow!(
+            "--recovery-key-output - would write the recovery key's words to standard output, \
+             which they never go to: name a file, or leave the flag out to see them on the \
+             terminal. {UNMADE}"
+        ),
+        Refusal::Taken(file) => taken(file),
+        Refusal::NoTerminal => anyhow::anyhow!(
+            "the recovery key's words are shown only on a terminal, and standard output is \
+             none: name a file for them with --recovery-key-output <PATH>. {UNMADE}"
+        ),
+        Refusal::UnderYes => anyhow::anyhow!(
+            "under --yes nobody writes the recovery key's words down from the terminal: a \
+             script writes them to a file with --recovery-key-output <PATH> and reads them back \
+             from it with --recovery-key-file <PATH>. {UNMADE}"
+        ),
+    }
+}
+
+/// Where a new recovery key goes, as `writing` names it and [`verdict`]
+/// decides, `yes` for a run under `--yes`: its words to the file named,
+/// which must not be there, or to the terminal standard output is; its
+/// emergency sheet to a file of its own, which must not be there either.
+///
+/// # Errors
+///
+/// A file named that is there, `-` for the words -- standard output, which
+/// they never go to (CLI-026, CLI-044) -- one file named for both, neither
+/// a file named for the words nor a terminal, or no file named under
+/// `--yes`: nothing is made.
+pub(crate) fn destination(
+    (file, sheet): Writing<'_>,
+    output: &Output,
+    yes: bool,
+) -> Result<Destination, Error> {
+    if let Some(sheet) = sheet {
+        free(sheet)?;
+        anyhow::ensure!(
+            !file.is_some_and(|file| one_file_named(file, sheet)),
+            "--recovery-key-output and --blank-sheet-output name one file: the words and the \
+             emergency sheet go to two"
+        );
+    }
+    let named = match file {
+        None => Named::Nothing,
+        Some(file) if file == Path::new("-") => Named::StandardOutput,
+        Some(file) if file.exists() => Named::Taken(file),
+        Some(file) => Named::Free(file),
+    };
+    let words = match verdict(output.terminal(), named, yes) {
+        Verdict::Shown(terminal) => Words::Shown(terminal),
+        Verdict::Written(file) => Words::Written(file.to_owned()),
+        Verdict::Refused(refusal) => return Err(refused(refusal)),
+    };
+    Ok(Destination {
+        words,
+        sheet: sheet.map(Path::to_owned),
+    })
+}
+
+/// Before the first step of a command that makes a key: where it goes, and
+/// that its words can be typed back -- with the secrets `besides` the
+/// command needs (CLI-044, CLI-026). A script's words go to a file: under
+/// `--yes` nobody writes them down from the terminal, and a file read back
+/// could hold no words made a moment before.
+///
+/// # Errors
+///
+/// As [`destination`]; the words for the terminal under `--yes`; a
+/// person's run with no terminal to type the words back on; a person's
+/// words read back from the file they are written to; and a secret that
+/// cannot be had, or whose file cannot be read.
+pub(crate) fn ready_to_make(
+    writing: Writing<'_>,
+    besides: &[&atomos_tui::Secret],
+    (sources, output): (&vault::Sources, &Output),
+) -> Result<Destination, Error> {
+    let destination = destination(writing, output, sources.yes())?;
+    let typed_back = sources.recovery_key(TYPED_BACK);
+    // A person types the words back from the paper: with no terminal to do
+    // it on, no file is offered in its place (decision 0060, amended
+    // 2026-12-26).
+    if !sources.yes() && typed_back.typed() && !atomos_tui::attended() {
+        anyhow::bail!(
+            "the new recovery key's words are typed back from the paper, on a terminal, and \
+             there is none here to type them on: run it on a terminal. {UNMADE}"
+        );
+    }
+    // A person's words read back from the file they are written to would
+    // match themselves and prove no paper (decision 0060, amended
+    // 2026-12-26): said before the first step, where the two flags name one
+    // file however it is spelt -- and under another name, or through a
+    // link, that file is not there yet, which the check below refuses.
+    if let (Some(written), atomos_tui::Source::File(read)) =
+        (destination.file(), typed_back.source())
+        && !sources.yes()
+        && one_file_named(written, read)
+    {
+        anyhow::bail!(
+            "{} {} names the file the words are written to, which would match itself and prove \
+             no paper: type the 27 words back from the paper you write them on. {UNMADE}",
+            vault::RECOVERY_KEY_FILE,
+            read.display()
+        );
+    }
+    let needed: Vec<&atomos_tui::Secret> = besides
+        .iter()
+        .copied()
+        .chain(std::iter::once(&typed_back))
+        .collect();
+    sources.ready(&needed)?;
+    // Every file named checked without being read, before the first step
+    // ([`atomos_tui::Secret::readable`]) -- but the one a script's words
+    // are read back from where they are written to it first, not there
+    // yet. A person's of their own is there before it.
+    for secret in besides {
+        secret.readable()?;
+    }
+    if let atomos_tui::Source::File(read) = typed_back.source()
+        && !destination
+            .file()
+            .is_some_and(|written| one_file_named(written, read))
+    {
+        typed_back.readable()?;
+    }
+    Ok(destination)
+}
+
 /// `atomos key create recovery`: a recovery key for the project whose file
 /// is `project`, which has none -- vouched for by the administrator at the
 /// keyboard, the vault encrypted to it as well, once its words are shown --
 /// or written to the file `writing` names -- and typed back from the paper;
 /// its emergency sheet written first, where `writing` names one, and its
-/// print recorded. Rehearsed,
-/// every check made that needs no passphrase, and nothing written or asked.
+/// print recorded. Rehearsed, every check its run makes -- the secrets'
+/// sources among them, checked without reading them -- and nothing written
+/// or asked (CLI-060).
 ///
 /// # Errors
 ///
@@ -116,26 +349,35 @@ pub(crate) fn made(
     let before = read(project)?;
     unrooted(project, &before)?;
     crate::register::writable(project, output)?;
-    free_both(writing)?;
-    performance.ready(&vault::opening_asks(project))?;
+    let sources = performance.sources();
+    let destination = ready_to_make(
+        writing,
+        &[&sources.passphrase(vault::KEY_PASSPHRASE)],
+        (sources, output),
+    )?;
     let asking = match performance {
-        Performance::Rehearsed { .. } => return made_rehearsed(project, &before, writing, output),
+        Performance::Rehearsed { .. } => {
+            return made_rehearsed(project, &before, writing, (sources, output));
+        }
         Performance::Performed(asking) => asking,
     };
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
     made_with(
         &mut vault::Guard::taken(project)?,
         &own,
-        writing,
+        &destination,
         (asking, output),
     )
 }
 
 /// [`made`] rehearsed, once the project `before` -- whose file is
-/// `project` -- is found to have no recovery key and the files named not
-/// there: the vault there, and the key at the keyboard, by its public half,
-/// an owner's -- what would be done said, and nothing written or asked.
+/// `project` -- is found to have no recovery key and the words found to go
+/// where the run's would ([`ready_to_make`]: a file under `--yes`, and typed
+/// back on a terminal or read back from the file named), every secret's
+/// source checked without being read: the vault there, and the key at the
+/// keyboard, by its public half, an owner's -- what would be done said, and
+/// nothing written or asked (CLI-060).
 ///
 /// # Errors
 ///
@@ -144,8 +386,14 @@ fn made_rehearsed(
     project: &Path,
     before: &atomos_config::project::Project,
     writing: Writing<'_>,
-    output: &Output,
+    (sources, output): (&vault::Sources, &Output),
 ) -> Result<(), Error> {
+    let typed_back = sources.recovery_key(TYPED_BACK);
+    let back = if typed_back.typed() {
+        "typed back from the paper".to_owned()
+    } else {
+        format!("read back from {}", typed_back.source())
+    };
     let vault = vault::existing(project)?;
     let admin = super::acting_rehearsed(project)?;
     let mut summary = Summary::new("Recovery key would be made");
@@ -160,13 +408,8 @@ fn made_rehearsed(
     summary.row([
         "Words",
         &writing.0.map_or_else(
-            || "shown once, and typed back from the paper".to_owned(),
-            |file| {
-                format!(
-                    "written to {}, and typed back from the paper",
-                    file.display()
-                )
-            },
+            || format!("shown once, and {back}"),
+            |file| format!("written to {}, and {back}", file.display()),
         ),
     ]);
     summary.row([
@@ -214,14 +457,14 @@ fn unrooted(
 pub(crate) fn made_with(
     guard: &mut vault::Guard,
     own: &PrivateKey,
-    (file, sheet): Writing<'_>,
+    destination: &Destination,
     (asking, output): (&Asking, &Output),
 ) -> Result<(), Error> {
     let project = &guard.project().to_owned();
     let before = read(project)?;
     let mut recorded = Recorded::of(&before);
     let first = unrooted(project, &before)?;
-    free_both((file, sheet))?;
+    let (file, sheet) = (destination.file(), destination.sheet());
     let admin = acting(project, own)?;
     // What would refuse the key is found before its words are shown, so
     // that nobody writes a paper for nothing -- and stays found: the vault's
@@ -235,7 +478,7 @@ pub(crate) fn made_with(
     let said = Said::of(project, &before, &admin.name);
     sheet_first(&said, &scope, sheet, output)?;
     let (committed, event) = taken_back(
-        written_down(ceremony, (&scope, file), (asking, output)),
+        written_down(ceremony, (&scope, destination), (asking, output)),
         (sheet, HELD_SHEET),
     )?;
     let done = (|| {
@@ -319,25 +562,27 @@ pub(crate) fn rotated(
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    replaceable(project, writing, output)?;
+    replaceable(project, output)?;
+    let destination = ready_to_make(
+        writing,
+        &[&asking.passphrase(vault::KEY_PASSPHRASE)],
+        (asking.sources(), output),
+    )?;
     let replacing = replacing(project);
-    asking.ready(&vault::opening_asks(project))?;
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
-    rotated_with(project, (&own, &replacing), writing, (asking, output))
+    rotated_with(project, (&own, &replacing), &destination, (asking, output))
 }
 
 /// The project whose file is `project`, read, and its recovery key: refused
-/// where it has none to replace, where its register takes no act now
-/// ([`crate::register::writable`]: lost, or begun with another vault), or
-/// where a file `writing` names for the new one is there.
+/// where it has none to replace, or where its register takes no act now
+/// ([`crate::register::writable`]: lost, or begun with another vault).
 ///
 /// # Errors
 ///
 /// As said, or a project that does not read.
 pub(crate) fn replaceable(
     project: &Path,
-    (file, sheet): Writing<'_>,
     output: &Output,
 ) -> Result<
     (
@@ -354,7 +599,6 @@ pub(crate) fn replaceable(
         )
     })?;
     crate::register::writable(project, output)?;
-    free_both((file, sheet))?;
     Ok((before, recovery))
 }
 
@@ -398,12 +642,12 @@ pub(crate) fn replacing(project: &Path) -> Replacing {
 pub(crate) fn rotated_with(
     project: &Path,
     (own, replacing): (&PrivateKey, &Replacing),
-    writing: Writing<'_>,
+    destination: &Destination,
     (asking, output): (&Asking, &Output),
 ) -> Result<(), Error> {
     let display = project.display().to_string();
-    let (file, sheet) = writing;
-    let (before, recovery) = replaceable(project, writing, output)?;
+    let (file, sheet) = (destination.file(), destination.sheet());
+    let (before, recovery) = replaceable(project, output)?;
     let recovery = &recovery;
     let mut recorded = Recorded::of(&before);
     let admin = acting(project, own)?;
@@ -416,7 +660,7 @@ pub(crate) fn rotated_with(
     let said = Said::of(project, &before, &admin.name);
     sheet_first(&said, &scope, sheet, output)?;
     let (committed, event) = taken_back(
-        written_down(ceremony, (&scope, file), (asking, output)),
+        written_down(ceremony, (&scope, destination), (asking, output)),
         (sheet, HELD_SHEET),
     )?;
     let done = (|| {
@@ -629,7 +873,7 @@ fn sheet_first(
         return Ok(());
     };
     let papers = sheet::papers(said, scope)?;
-    free(Some(file))?;
+    free(file)?;
     kept_new(file, &papers, READABLE)?;
     let mut summary = Summary::new("Emergency sheet written");
     summary.row(["Written to", &file.display().to_string()]);
@@ -721,11 +965,14 @@ impl Ledger<ProjectRecoveryKey> for Recorded {
     }
 }
 
-/// The new code of `ceremony` for the scope `name` shown -- or written to
-/// `file`, where one is named, for its owner alone and never over another --
-/// to be written down on paper, and typed back from it: the code committed,
-/// and its event. Nothing of the project is changed before; and where it is
-/// not typed back, `file` is taken away again.
+/// The title of the box a new key's words are shown or said written in.
+const TO_WRITE_DOWN: &str = "Recovery key to write down";
+
+/// The new code of `ceremony` for the scope `name` shown on the terminal --
+/// or written to the file `destination` names, for its owner alone and
+/// never over another -- to be written down on paper, and typed back from
+/// it: the code committed, and its event. Nothing of the project is changed
+/// before; and where it is not typed back, the file is taken away again.
 ///
 /// # Errors
 ///
@@ -733,53 +980,86 @@ impl Ledger<ProjectRecoveryKey> for Recorded {
 /// three times wrong -- or ten minutes passed without input.
 fn written_down(
     mut ceremony: Ceremony<ProjectRecoveryKey>,
-    (name, file): (&str, Option<&Path>),
+    (name, destination): (&str, &Destination),
     (asking, output): (&Asking, &Output),
 ) -> Result<(Committed<ProjectRecoveryKey>, Event<ProjectRecoveryKey>), Error> {
     let started = Instant::now();
     ceremony.show(started.elapsed());
-    let mut summary = Summary::new("Recovery key to write down");
-    if let Some(file) = file {
-        let presentation = ceremony.presentation(Surface::File, name)?;
-        kept_new(
-            file,
-            presentation.rows_text().expose_secret().as_bytes(),
-            0o600,
-        )?;
-        summary.row(["Key", presentation.title()]);
-        summary.row([
-            "Written to".to_owned(),
-            format!("{}, for you alone", file.display()),
-        ]);
-    } else {
-        shown(
-            &mut summary,
-            &ceremony.presentation(Surface::Terminal, name)?,
-        );
+    match &destination.words {
+        Words::Written(file) => {
+            let presentation = ceremony.presentation(Surface::File, name)?;
+            kept_new(
+                file,
+                presentation.rows_text().expose_secret().as_bytes(),
+                0o600,
+            )?;
+            let mut summary = Summary::new(TO_WRITE_DOWN);
+            summary.row(["Key", presentation.title()]);
+            summary.row([
+                "Written to".to_owned(),
+                format!("{}, for you alone", file.display()),
+            ]);
+            summary.section(KEEP_IT);
+            for row in kept_safe(true) {
+                summary.row(row);
+            }
+            output.summary(&summary);
+        }
+        Words::Shown(terminal) => {
+            let mut disclosure = Disclosure::new(TO_WRITE_DOWN);
+            shown(
+                &mut disclosure,
+                &ceremony.presentation(Surface::Terminal, name)?,
+            );
+            disclosure.section(KEEP_IT);
+            for row in kept_safe(false) {
+                disclosure.row(row);
+            }
+            output.disclose(&disclosure, terminal);
+        }
     }
-    kept_safe(&mut summary, file.is_some());
-    output.summary(&summary);
     let typed = typed_back(ceremony, &started, (asking, output));
-    let confirmed = taken_back(typed, (file, HELD_KEY))?;
+    let confirmed = taken_back(typed, (destination.file(), HELD_KEY))?;
     Ok(confirmed.commit())
+}
+
+/// Whether `one` and `other` name one file, compared before either need be
+/// there: each its name in the directory it is in, that directory as it
+/// is reached -- every `.`, `..` and link of it followed -- so that
+/// `words.txt`, `./words.txt`, `sub/../words.txt` and the working
+/// directory's path by a link to it are one; a directory not made yet as
+/// it is spelt. A link to the file the words go to, or another name of it,
+/// is no file before they are written, and is refused there as one that
+/// cannot be read ([`ready_to_make`]).
+fn one_file_named(one: &Path, other: &Path) -> bool {
+    let placed = |path: &Path| {
+        let absolute = std::path::absolute(path).ok()?;
+        let directory = absolute.parent()?;
+        let reached = std::fs::canonicalize(directory).unwrap_or_else(|_| directory.to_owned());
+        Some(reached.join(absolute.file_name()?))
+    };
+    matches!((placed(one), placed(other)), (Some(one), Some(other)) if one == other)
 }
 
 /// The words of `ceremony`, written, typed back from the paper -- asked
 /// again after a mistake, which names its place and not its word -- until
-/// they match, or the ceremony ends.
+/// they match, or the ceremony ends; read from a file, once.
 ///
 /// # Errors
 ///
-/// Nothing typed, three wrong, or ten minutes without input: the key is
-/// void, and nothing was made.
+/// Nothing typed, three wrong, a file's words wrong, or ten minutes without
+/// input: the key is void, and nothing was made.
 fn typed_back(
     mut ceremony: Ceremony<ProjectRecoveryKey>,
     started: &Instant,
     (asking, output): (&Asking, &Output),
 ) -> Result<Confirmed<ProjectRecoveryKey>, Error> {
     ceremony.written(started.elapsed())?;
+    let given = asking.recovery_key(TYPED_BACK);
     loop {
-        let typed = asking.asked(TYPED_BACK)?;
+        let typed = given
+            .text()
+            .with_context(|| format!("asking for {TYPED_BACK}"))?;
         // Nothing typed -- the end of input, or Enter alone -- ends it: the
         // person stopped.
         anyhow::ensure!(
@@ -788,6 +1068,13 @@ fn typed_back(
         );
         match ceremony.confirm(typed.expose_secret(), started.elapsed()) {
             Outcome::Confirmed(confirmed) => return Ok(confirmed),
+            // A file says the same again: what was read from one is
+            // corrected there, never asked again.
+            Outcome::Again(_, mistake) if !given.typed() => anyhow::bail!(
+                "{mistake}: the words read from {} are not the ones shown, and the key is void \
+                 -- destroy any paper you wrote it on. {UNMADE}",
+                given.source()
+            ),
             Outcome::Again(again, mistake) => {
                 let mut summary = Summary::new("Not the words shown");
                 summary.row(["Paper", &mistake.to_string()]);
@@ -805,9 +1092,10 @@ fn typed_back(
 
 /// `atomos admin add --recovery <name>`: the person `name`, who asked or
 /// whose public key `key` is given, admitted by the project's recovery key --
-/// typed in, or read from `file` -- where no administrator is left to admit
-/// them; the vault, opened with the recovery key, encrypted to theirs as
-/// well; and the use recorded under `recovery.used`, signed by the key.
+/// typed in, or read from the file `--recovery-key-file` names -- where no
+/// administrator is left to admit them; the vault, opened with the recovery
+/// key, encrypted to theirs as well; and the use recorded under
+/// `recovery.used`, signed by the key.
 ///
 /// # Errors
 ///
@@ -818,10 +1106,11 @@ pub(crate) fn admitted(
     project: &Path,
     name: &str,
     (key, fingerprints): (Option<&str>, &[String]),
-    (granting, file): (super::Granting<'_>, Option<&Path>),
+    granting: super::Granting<'_>,
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
+    ready_to_use(asking)?;
     let rights = granting.grants()?;
     let display = project.display().to_string();
     let before = read(project)?;
@@ -846,7 +1135,7 @@ pub(crate) fn admitted(
     let Typed {
         key: recovery_key,
         corrected,
-    } = typed(file, asking, (&recovery.scope.value, &theirs.key))?;
+    } = typed(asking, (&recovery.scope.value, &theirs.key))?;
     // The vault's lock taken first: the register's checkpoint seed, where it
     // is made, is written through it too.
     let mut guard = vault::Guard::taken(project)?;
@@ -895,8 +1184,11 @@ pub(crate) fn admitted(
     crate::register::listed(project, logging, output)?;
 
     let mut summary = Summary::new("Administrator admitted by the recovery key");
-    if let Some(corrected) = &corrected {
-        summary.row(["Paper", &corrected.to_string()]);
+    if let Some(paper) = corrected
+        .as_ref()
+        .and_then(|corrected| corrected_on_paper(corrected, output))
+    {
+        summary.row(["Paper", &paper]);
     }
     summary.row(["Name", name]);
     summary.row(["Fingerprint", &entry.key.fingerprint()]);
@@ -936,66 +1228,82 @@ fn recorded_use(summary: &mut Summary, on: &impl std::fmt::Display, display: &st
     ]);
 }
 
+/// The word of the recovery key's paper the reader corrected, said where
+/// a person alone sees it: on the terminal standard output is, as secret
+/// material is shown (CLI-044) -- and anywhere else by its place alone,
+/// the row a summary then says of the paper.
+pub(crate) fn corrected_on_paper(corrected: &Correction, output: &Output) -> Option<String> {
+    if let Some(terminal) = output.terminal() {
+        use std::fmt::Write as _;
+        let mut disclosure = Disclosure::new("Recovery key read");
+        // Room made once for the whole text: one that grows is moved, and
+        // its old place freed with part of the word in it (decision 0156).
+        let mut paper = String::with_capacity(corrected.word.len() + 64);
+        // Written to a string, which takes whatever it is handed: it never
+        // fails.
+        let _ = write!(paper, "{corrected}");
+        disclosure.row(["Paper".to_owned(), paper]);
+        output.disclose(&disclosure, &terminal);
+        return None;
+    }
+    Some(format!(
+        "word {} is miscopied, and was read as the word it probably is: the word is shown on a \
+         terminal alone -- correct your paper there",
+        corrected.position
+    ))
+}
+
 /// The recovery key made under the scope `scope`, whose project's file
-/// lists `listed`: its words read from `file` where one is named, and typed on
-/// the terminal -- or, where nobody is there, read from standard input --
-/// otherwise; read and verified by the recovery engine, the one word it
-/// corrected said with it.
+/// lists `listed`: its words typed on the terminal, or read from the file
+/// `--recovery-key-file` names -- standard input, for `-` -- and read and
+/// verified by the recovery engine, the one word it corrected said with it.
 ///
 /// # Errors
 ///
-/// A file that cannot be read, or words that are not the project's
-/// recovery key: nothing is changed.
-pub(crate) fn typed(
-    file: Option<&Path>,
-    asking: &Asking,
-    (scope, listed): (&str, &PublicKey),
-) -> Result<Typed, Error> {
-    let written = if let Some(file) = file {
-        SecretString::from(
-            std::fs::read_to_string(file)
-                .with_context(|| format!("reading the recovery key from {}", file.display()))?,
-        )
-    } else {
-        asking.asked(TYPED)?
-    };
+/// Words that cannot be had, or that are not the project's recovery key:
+/// nothing is changed.
+pub(crate) fn typed(asking: &Asking, (scope, listed): (&str, &PublicKey)) -> Result<Typed, Error> {
+    ready_to_use(asking)?;
+    let written = asking
+        .recovery_key(vault::RECOVERY_KEY)
+        .text()
+        .context("asking for the recovery key")?;
     RecoveryKey::read(written.expose_secret(), scope, listed).context("reading the recovery key")
 }
 
-/// Refused where `file`, named to write the recovery key to, is there:
-/// nothing is written over, and nothing is made before that is known.
+/// Before the first step of an act with the recovery key: that its words
+/// can be had.
+///
+/// # Errors
+///
+/// They are to be typed with no terminal there, or under `--yes`; or
+/// standard input is named for two secrets.
+pub(crate) fn ready_to_use(asking: &Asking) -> Result<(), Error> {
+    asking.before_opening(&[vault::Opening::RecoveryKey])
+}
+
+/// Refused where `file`, named to write the recovery key or its sheet to,
+/// is there: nothing is written over, and nothing is made before that is
+/// known.
 ///
 /// # Errors
 ///
 /// The file is there.
-pub(crate) fn free(file: Option<&Path>) -> Result<(), Error> {
-    if let Some(file) = file {
-        anyhow::ensure!(
-            !file.exists(),
-            "{} is there already: the recovery key is written only to a file that is not, \
-             never over one -- name another",
-            file.display()
-        );
+fn free(file: &Path) -> Result<(), Error> {
+    if file.exists() {
+        return Err(taken(file));
     }
     Ok(())
 }
 
-/// [`free`] of both files `writing` names, the words' and the blank
-/// sheet's, and refused where they are one file: the sheet would be written
-/// where the words are to go.
-///
-/// # Errors
-///
-/// A file that is there, or one file named for both.
-pub(crate) fn free_both((file, sheet): Writing<'_>) -> Result<(), Error> {
-    free(file)?;
-    free(sheet)?;
-    anyhow::ensure!(
-        file.is_none() || file != sheet,
-        "--recovery-key-file and --blank-sheet-output name one file: the words and the \
-         emergency sheet go to two"
-    );
-    Ok(())
+/// What a file named for a new key's words or sheet says where it is
+/// there already.
+fn taken(file: &Path) -> Error {
+    anyhow::anyhow!(
+        "{} is there already: the recovery key is written only to a file that is not, never \
+         over one -- name another",
+        file.display()
+    )
 }
 
 /// `contents` written to `file`, new, with `mode`: never over one made
@@ -1074,14 +1382,14 @@ fn taken_back<T>(done: Result<T, Error>, (file, what): (Option<&Path>, &str)) ->
     })
 }
 
-/// The key's `presentation` in `summary`: its title and language a row
+/// The key's `presentation` in `disclosure`: its title and language a row
 /// each, then its nine rows in columns -- each word beside its position, as
 /// the paper numbers it -- and its notice.
-fn shown(summary: &mut Summary, presentation: &Presentation) {
-    summary.row(["Key", presentation.title()]);
-    summary.row(["", &presentation.language()]);
-    summary.section(format!("The {} words", ROWS * ROW));
-    let mut table = summary.table(["Place", "Word", "Place", "Word", "Place", "Word"]);
+fn shown(disclosure: &mut Disclosure, presentation: &Presentation) {
+    disclosure.row(["Key", presentation.title()]);
+    disclosure.row(["", &presentation.language()]);
+    disclosure.section(format!("The {} words", ROWS * ROW));
+    let mut table = disclosure.table(["Place", "Word", "Place", "Word", "Place", "Word"]);
     for row in presentation.rows() {
         let [first, second, third] = row.map(|(position, cell)| {
             let word = match cell {
@@ -1092,18 +1400,20 @@ fn shown(summary: &mut Summary, presentation: &Presentation) {
         });
         table.row([first.0, first.1, second.0, second.1, third.0, third.1]);
     }
-    summary.section("Notice");
-    summary.line(presentation.notice());
+    disclosure.section("Notice");
+    disclosure.line(presentation.notice());
 }
 
-/// What to do with the key, said in `summary` -- `in_file` where its words
-/// were written to a file rather than shown: on paper, kept apart, by the
-/// ways its kind reaches paper, typed back before anything is made, used
-/// where no administrator is left, and kept from every copy: what its
-/// words open is read by whoever sees them, seen by nobody (attack-r61-1).
-fn kept_safe(summary: &mut Summary, in_file: bool) {
-    summary.section("Keep it");
-    summary.row([
+/// The heading of what to do with a new key.
+const KEEP_IT: &str = "Keep it";
+
+/// What to do with the key, a row each -- `in_file` where its words were
+/// written to a file rather than shown: on paper, kept apart, by the ways
+/// its kind reaches paper, typed back before anything is made, used where
+/// no administrator is left, and kept from every copy: what its words open
+/// is read by whoever sees them, seen by nobody (attack-r61-1).
+fn kept_safe(in_file: bool) -> Vec<[&'static str; 2]> {
+    let mut rows = vec![[
         "Write it",
         if in_file {
             "by hand, from the file, word by word as numbered, on paper; keep the paper where a \
@@ -1114,25 +1424,31 @@ fn kept_safe(summary: &mut Summary, in_file: bool) {
              things: it is shown once, and atomos keeps it nowhere, not in the vault, not in \
              the project"
         },
-    ]);
-    summary.row(["Where", atomos_status::card::KEPT_APART]);
-    for advice in ProjectRecoveryKey::PRINTED
-        .iter()
-        .filter_map(|print| offered(*print))
-    {
-        summary.row(["On a sheet", advice]);
-    }
-    summary.row([
+    ]];
+    rows.push(["Where", atomos_status::card::KEPT_APART]);
+    rows.extend(
+        ProjectRecoveryKey::PRINTED
+            .iter()
+            .filter_map(|print| offered(*print))
+            .map(|advice| ["On a sheet", advice]),
+    );
+    rows.push([
         "Then",
-        "type the 27 words back below, from the paper: nothing is made until they match",
+        if in_file {
+            "type the 27 words back from the paper, once it is written: nothing is made until \
+             they match"
+        } else {
+            "type the 27 words back below, from the paper: nothing is made until they match"
+        },
     ]);
-    summary.row([
+    rows.push([
         "Use it",
         "`atomos admin add --recovery <name>` admits an administrator with it when none is \
          left, and that is recorded and said; but its words open the project's vault, and with a \
          device's disk that device's vault and pools, offline and seen by nobody: never \
          photograph or scan the paper, and keep it in a sealed envelope whose seal you check",
     ]);
+    rows
 }
 
 /// What the command line offers of `print`, a way the recovery key's kind
@@ -1291,11 +1607,11 @@ pub(crate) fn confirmed(
     else {
         anyhow::bail!("no use of the recovery key that admitted {name:?} waits to be confirmed");
     };
-    performance.ready(&vault::opening_asks(project))?;
+    performance.before_opening(&[vault::Opening::AdministratorKey])?;
     let own = match performance {
         Performance::Rehearsed { .. } => None,
         Performance::Performed(asking) => {
-            vault::asked_for_opening(project, asking)?;
+            vault::asked_for_opening(asking)?;
             Some(vault::administrator_key(asking)?)
         }
     };
@@ -1369,13 +1685,131 @@ pub(crate) fn confirmed(
 
 #[cfg(test)]
 mod tests {
-    use atomos_output::Summary;
+    use atomos_output::{Disclosure, Summary};
     use atomos_recovery::{Presentation, ProjectRecoveryKey};
 
     use super::{
         Escrowed, HELD_KEY, Replacing, kept_new, kept_safe, replacing, shown, still_opened,
         taken_back,
     };
+
+    /// Verifies: REQ-CLI-207, REQ-VAULT-209, CLI-044. Technique: decision-table. Oracle: specification.
+    /// Where a new recovery key's words go, for every rule of its table:
+    /// standard output a terminal or not, `--recovery-key-output` left out,
+    /// a free file, `-` or a file there, `--yes` or not -- 16 rules, each
+    /// decided by [`super::verdict`] and by the requirements: written only
+    /// to a terminal or to the file named (REQ-CLI-207), shown once on a
+    /// terminal and never down a pipe (REQ-VAULT-209), never to a terminal
+    /// under `--yes` (decision 0060 amended 2026-12-26), never to standard
+    /// output or over a file (CLI-044, CLI-026). Where a pipe under `--yes`
+    /// names no file, both refusals apply and either is right. Every
+    /// condition turns a pair of rules.
+    #[test]
+    fn a_new_key_s_words_go_where_the_table_of_its_conditions_says() {
+        use atomos_testkit::decision_table::{Condition, judge_by};
+
+        use super::{Named, Refusal, Verdict};
+
+        let conditions = [
+            Condition {
+                name: "standard output",
+                levels: &["a terminal", "no terminal"],
+            },
+            Condition {
+                name: "--recovery-key-output",
+                levels: &["left out", "a free file", "-", "a file there"],
+            },
+            Condition {
+                name: "--yes",
+                levels: &["left out", "given"],
+            },
+        ];
+        let judged = judge_by(
+            &conditions,
+            |rule| {
+                let named = [
+                    Named::Nothing,
+                    Named::Free(()),
+                    Named::StandardOutput,
+                    Named::Taken(()),
+                ][rule[1]];
+                super::verdict((rule[0] == 0).then_some(()), named, rule[2] == 1)
+            },
+            |rule| {
+                let (terminal, yes) = (rule[0] == 0, rule[2] == 1);
+                match rule[1] {
+                    // A file named that is free: written, a terminal or a
+                    // script alike (REQ-CLI-207).
+                    1 => vec![Verdict::Written(())],
+                    // `-`: standard output, anywhere else (CLI-044).
+                    2 => vec![Verdict::Refused(Refusal::StandardOutput)],
+                    // Never over a file (CLI-026, REQ-VAULT-209).
+                    3 => vec![Verdict::Refused(Refusal::Taken(()))],
+                    // None named: shown on a terminal to a person alone;
+                    // never down a pipe (REQ-VAULT-209), never to a script
+                    // (decision 0060 amended 2026-12-26).
+                    _ => {
+                        let mut refusals = Vec::new();
+                        if !terminal {
+                            refusals.push(Verdict::Refused(Refusal::NoTerminal));
+                        }
+                        if yes {
+                            refusals.push(Verdict::Refused(Refusal::UnderYes));
+                        }
+                        if refusals.is_empty() {
+                            refusals.push(Verdict::Shown(()));
+                        }
+                        refusals
+                    }
+                }
+            },
+            |answered, allowed| allowed.contains(answered),
+        )
+        .unwrap_or_else(|disagreement| panic!("{}", atomos_error::said(&disagreement)));
+        assert_eq!(judged.rules(), 16);
+        if let Err(undecided) = judged.pairs() {
+            panic!("{}", atomos_error::said(&undecided));
+        }
+    }
+
+    /// Verifies: CLI-044, CLI-026 -- the recovery key's words go to a file
+    /// named that is not there, never to `-`, standard output, never over a
+    /// file, and never where its emergency sheet goes; with no file named,
+    /// to a terminal alone. Technique: equivalence partition of
+    /// `--recovery-key-output` and `--blank-sheet-output`. Oracle: the
+    /// destination, and each refusal's text.
+    #[test]
+    fn a_new_key_s_words_go_to_a_free_file_and_never_to_standard_output() {
+        use std::path::Path;
+
+        // The test's standard output is no terminal.
+        let output = atomos_output::Output::new(false);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let free = directory.path().join("recovery.txt");
+        let sheet = directory.path().join("sheet.txt");
+        let found = super::destination((Some(&free), Some(&sheet)), &output, false).expect("free");
+        assert_eq!(found.file(), Some(free.as_path()));
+        assert_eq!(found.sheet(), Some(sheet.as_path()));
+        let said = |writing| {
+            let refused = super::destination(writing, &output, false).expect_err("refused");
+            atomos_error::said(refused.as_ref())
+        };
+        assert!(
+            said((Some(Path::new("-")), None))
+                .starts_with("--recovery-key-output - would write the recovery key's words"),
+        );
+        assert!(
+            said((None, None)).starts_with("the recovery key's words are shown only on a terminal"),
+        );
+        assert!(
+            said((Some(&free), Some(&free)))
+                .starts_with("--recovery-key-output and --blank-sheet-output name one file"),
+        );
+        std::fs::write(&free, "there").expect("written");
+        assert!(said((Some(&free), None)).ends_with("never over one -- name another"));
+        assert!(said((None, Some(&free))).ends_with("never over one -- name another"));
+        assert_eq!(std::fs::read_to_string(&free).expect("read"), "there");
+    }
 
     #[test]
     fn a_key_file_is_never_written_over_and_taken_back_where_what_names_it_fails() {
@@ -1430,10 +1864,12 @@ mod tests {
 
     /// Technique: partition, the two questions a recovery key's words are
     /// asked by. Oracle: the review's finding (testbuiltimage review 2,
-    /// finding 3) -- one way a command asks a person a secret
-    /// (`Asking::asked`): each question asked through it, by its words, and
-    /// answered by whom the command's asker says. Nothing typed in reads as
-    /// no recovery key; nothing typed back ends the ceremony, the key void.
+    /// finding 3) -- one way a command has a person's secret
+    /// ([`crate::vault::Sources`]): each question asked through it, by its
+    /// words, and read from where the command's sources say -- here the
+    /// file `--recovery-key-file` names, never the test's standard input.
+    /// Nothing in it reads as no recovery key; nothing typed back ends the
+    /// ceremony, the key void.
     #[test]
     fn the_recovery_key_s_words_are_asked_the_one_way_a_secret_is() {
         use std::time::{Duration, Instant};
@@ -1441,21 +1877,34 @@ mod tests {
         use atomos_recovery::{Ceremony, Unrooted};
         use atomos_vault::administrator::PrivateKey;
 
+        use crate::command_line::arguments::{RecoveryKeyReading, Unlocking};
         use crate::vault::Asking;
-        use crate::vault::tests::{a_project_s_vault, answered_with_nothing, asked_so_far};
-        let asking = Asking::new(false).answered_by(answered_with_nothing);
+        use crate::vault::tests::a_project_s_vault;
+        let (at, project, _, _) = a_project_s_vault();
+        let nothing = at.path().join("nothing.txt");
+        std::fs::write(&nothing, "").expect("an empty file");
+        let reading = RecoveryKeyReading {
+            recovery_key_file: Some(nothing.clone()),
+        };
+        let asking = Asking::new(true, &Unlocking::default()).reading(&reading);
         let output = atomos_output::Output::new(false);
-        asked_so_far();
+        for question in [crate::vault::RECOVERY_KEY, super::TYPED_BACK] {
+            let secret = asking.recovery_key(question);
+            assert_eq!(secret.what(), question);
+            assert_eq!(
+                secret.source(),
+                &atomos_tui::Source::File(nothing.clone()),
+                "{question}"
+            );
+        }
         let listed = PrivateKey::generate()
             .and_then(|key| key.public())
             .expect("a public key");
-        let unread = super::typed(None, &asking, ("office", &listed))
+        let unread = super::typed(&asking, ("office", &listed))
             .map(|_| ())
-            .expect_err("nothing typed");
+            .expect_err("nothing in it");
         let said = atomos_error::said(unread.as_ref());
         assert!(said.starts_with("reading the recovery key"), "{said}");
-        assert_eq!(asked_so_far(), [super::TYPED]);
-        let (_at, project, _, _) = a_project_s_vault();
         let before = super::read(&project).expect("the project");
         let first = Unrooted::of(&super::Recorded::of(&before)).expect("no recovery key yet");
         let mut ceremony = Ceremony::begin(&first, super::WORDS).expect("begun");
@@ -1465,7 +1914,6 @@ mod tests {
             .expect_err("nothing typed back");
         let said = atomos_error::said(unmade.as_ref());
         assert!(said.starts_with("nothing was typed back"), "{said}");
-        assert_eq!(asked_so_far(), [super::TYPED_BACK]);
     }
 
     #[test]
@@ -1474,8 +1922,8 @@ mod tests {
         // the same, and no word is needed to hold it to.
         let sheet = Presentation::blank_sheet::<ProjectRecoveryKey>("office", super::WORDS)
             .expect("every kind has a blank sheet");
-        let mut summary = Summary::new("Recovery key to write down");
-        shown(&mut summary, &sheet);
+        let mut disclosure = Disclosure::new("Recovery key to write down");
+        shown(&mut disclosure, &sheet);
         let mut expected = Summary::new("Recovery key to write down");
         expected.row(["Key", sheet.title()]);
         expected.row(["", &sheet.language()]);
@@ -1494,7 +1942,7 @@ mod tests {
         }
         expected.section("Notice");
         expected.line(sheet.notice());
-        assert_eq!(summary, expected);
+        assert!(disclosure.laid_as(&expected), "laid out as {expected}");
     }
 
     /// Verifies: REQ-STATUS-35. Technique: partition. Oracle: specification.
@@ -1502,7 +1950,10 @@ mod tests {
     fn the_advice_keeps_the_paper_apart_offers_the_emergency_sheet_and_asks_for_the_words_back() {
         for in_file in [false, true] {
             let mut summary = Summary::new("advice");
-            kept_safe(&mut summary, in_file);
+            summary.section("Keep it");
+            for row in kept_safe(in_file) {
+                summary.row(row);
+            }
             let mut expected = Summary::new("advice");
             expected.section("Keep it");
             expected.row([
@@ -1535,7 +1986,13 @@ mod tests {
             ]);
             expected.row([
                 "Then",
-                "type the 27 words back below, from the paper: nothing is made until they match",
+                if in_file {
+                    "type the 27 words back from the paper, once it is written: nothing is made \
+                     until they match"
+                } else {
+                    "type the 27 words back below, from the paper: nothing is made until they \
+                     match"
+                },
             ]);
             expected.row([
                 "Use it",

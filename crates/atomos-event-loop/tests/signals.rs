@@ -13,8 +13,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use atomos_event_loop::{EventLoop, Signals, TimeoutAction, Timer};
+use atomos_event_loop::{Error, EventLoop, ScopedSignals, Signals, TimeoutAction, Timer, Woken};
+use atomos_syscall::event::PollFlags;
 use atomos_syscall::process;
+use atomos_syscall::signal::{Masking, SignalSet};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_test_harness::{Threads, Trial};
@@ -48,9 +50,34 @@ fn main() -> ExitCode {
             },
         ),
         Trial::test(
+            "a_scope_of_signals_puts_back_exactly_the_mask_it_found",
+            || {
+                a_scope_of_signals_puts_back_exactly_the_mask_it_found();
+                Ok(())
+            },
+        ),
+        Trial::test(
+            "a_scope_s_signal_is_read_beside_another_descriptor_and_never_acted_on",
+            || {
+                a_scope_s_signal_is_read_beside_another_descriptor_and_never_acted_on();
+                Ok(())
+            },
+        ),
+        // After the scopes: the test kit's run starts threads of its own,
+        // which a scope would find.
+        Trial::test(
             "a_child_started_by_the_standard_library_inherits_the_block",
             || {
                 a_child_started_by_the_standard_library_inherits_the_block();
+                Ok(())
+            },
+        ),
+        // After the other scopes; it waits until the threads it starts are
+        // gone, which a scope, and the flood's source, count.
+        Trial::test(
+            "a_scope_beside_a_thread_that_does_not_block_its_signals_is_refused",
+            || {
+                a_scope_beside_a_thread_that_does_not_block_its_signals_is_refused();
                 Ok(())
             },
         ),
@@ -214,6 +241,142 @@ fn a_child_started_by_the_standard_library_inherits_the_block() {
     assert!(inherited.status.success(), "{inherited:?}");
     let inherited = mask(&String::from_utf8_lossy(&inherited.stdout), "SigBlk:");
     assert_eq!(inherited & bit(Signal::TERM), bit(Signal::TERM));
+}
+
+/// Signals no other case here blocks, sends or leaves pending -- none of
+/// them sent by the scope's cases either: `SIGHUP`, `SIGUSR1`, `SIGUSR2`,
+/// `SIGALRM`, `SIGURG`, `SIGWINCH`, `SIGIO`.
+const SCOPED: [i32; 7] = [1, 10, 12, 14, 23, 28, 29];
+
+/// The set of `signals`.
+fn set_of(signals: &[Signal]) -> SignalSet {
+    signals
+        .iter()
+        .try_fold(SignalSet::empty(), |set, &signal| set.with(signal))
+        .expect("signals a set holds")
+}
+
+/// Verifies: REQ-SYSCALL-130. Technique: property. Oracle: invariant.
+/// Whatever the thread blocked before and whatever the scope holds, the
+/// thread blocks both while the scope lives and exactly what it blocked
+/// before once it is gone: the kernel's word of the thread's mask, over any
+/// two subsets of [`SCOPED`].
+fn a_scope_of_signals_puts_back_exactly_the_mask_it_found() {
+    use proptest::strategy::Strategy as _;
+    let pool: Vec<Signal> = SCOPED
+        .iter()
+        .map(|&number| Signal::from_raw(number))
+        .collect();
+    let pairs = (
+        proptest::sample::subsequence(pool.clone(), 0..=pool.len()),
+        proptest::sample::subsequence(pool.clone(), 0..=pool.len()),
+    )
+        .boxed();
+    let mut runner =
+        proptest::test_runner::TestRunner::new(atomos_testkit::properties::configuration());
+    let held = runner.run(&pairs, |(before, scoped)| {
+        let first = blocked();
+        let found = atomos_syscall::signal::pthread_sigmask(Masking::Block, set_of(&before))
+            .expect("blocked before");
+        let had = blocked();
+        let scope = ScopedSignals::new(&scoped).expect("held");
+        let bits = scoped.iter().fold(0, |bits, &signal| bits | bit(signal));
+        proptest::prop_assert_eq!(blocked(), had | bits);
+        drop(scope);
+        proptest::prop_assert_eq!(blocked(), had);
+        atomos_syscall::signal::pthread_sigmask(Masking::Unblock, set_of(&before).without(found))
+            .expect("as found");
+        proptest::prop_assert_eq!(blocked(), first);
+        Ok(())
+    });
+    assert!(held.is_ok(), "{held:?}");
+}
+
+/// Verifies: REQ-SYSCALL-130. Technique: state-transition. Oracle: observation.
+/// Held, another descriptor ready, a signal of the scope sent, the scope
+/// gone: the descriptor said ready, the signal read and never acted on --
+/// the process alive -- and none pending once the scope is gone.
+fn a_scope_s_signal_is_read_beside_another_descriptor_and_never_acted_on() {
+    use std::io::Write as _;
+    use std::os::fd::AsFd as _;
+    let usr1 = Signal::from_raw(10);
+    let (reader, mut writer) = std::io::pipe().expect("a pipe");
+    let scope = ScopedSignals::new(&[usr1]).expect("held");
+    writer.write_all(b"x").expect("written");
+    assert_eq!(
+        scope
+            .waited_beside(reader.as_fd(), PollFlags::IN)
+            .expect("woken"),
+        Woken::Ready
+    );
+    let us = process::getpid().expect("our ID");
+    kill_process(us, usr1).expect("sent");
+    assert_eq!(
+        scope
+            .waited_beside(reader.as_fd(), PollFlags::IN)
+            .expect("woken"),
+        Woken::Signal(usr1)
+    );
+    drop(scope);
+    assert_eq!(blocked() & bit(usr1), 0);
+    assert_eq!(pending() & bit(usr1), 0);
+}
+
+/// Verifies: REQ-SYSCALL-130. Technique: partition. Oracle: observation.
+/// A breaker: a second thread that does not block the scope's signal, then
+/// one that does -- the first refused, naming the thread by its ID and the
+/// signal; the second held.
+fn a_scope_beside_a_thread_that_does_not_block_its_signals_is_refused() {
+    let usr2 = Signal::from_raw(12);
+    let beside = |blocking: bool| {
+        let (told, heard) = std::sync::mpsc::channel();
+        let (ending, ended) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::spawn(move || {
+            if blocking {
+                atomos_syscall::signal::pthread_sigmask(Masking::Block, set_of(&[usr2]))
+                    .expect("blocked in the thread");
+            }
+            let id = atomos_syscall::thread::gettid().expect("its ID");
+            told.send(id.as_raw_nonzero().get()).expect("told");
+            ended.recv()
+        });
+        (heard.recv().expect("its ID"), ending, thread)
+    };
+    let (id, ending, thread) = beside(false);
+    let refused = ScopedSignals::new(&[usr2]);
+    drop(ending);
+    assert!(thread.join().is_ok());
+    let Err(Error::Unblocked { thread, signal }) = refused else {
+        panic!("held beside a thread that does not block it: {refused:?}");
+    };
+    assert_eq!((thread, signal), (id, usr2));
+    alone();
+    let (_, ending, thread) = beside(true);
+    let held = ScopedSignals::new(&[usr2]);
+    drop(ending);
+    assert!(thread.join().is_ok());
+    assert!(held.is_ok(), "{held:?}");
+    drop(held);
+    alone();
+}
+
+/// The process's one thread again, once the threads a case joined are gone
+/// from `/proc/self/task`, which the kernel lists a joined thread in until
+/// it has released it -- a short while after the join, with no event for
+/// it: looked at until it is, within [`Timeout::Answer`]. The next case's
+/// source counts the threads (`Signals::new` wants this one alone).
+fn alone() {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    loop {
+        let running = std::fs::read_dir("/proc/self/task")
+            .expect("the kernel's /proc")
+            .count();
+        if running == 1 {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{running} threads still run");
+        std::thread::yield_now();
+    }
 }
 
 /// What a loop flooded with signals is handed: how many its last dispatch

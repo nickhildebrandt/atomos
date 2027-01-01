@@ -108,9 +108,10 @@ vault is refused. It makes the following:
 - **You, as the first administrator**, with your key, as `atomos admin
   init` lists one. Your name is the one `--administrator` gives, or your
   login's where that is a valid name. You hold `full`, and you vouch for
-  the project's recovery key, whose 27 words are shown once, for you to
-  write on paper by hand and type back before the key is derived into the
-  project or its vault. `--blank-sheet-output <file>` writes their blank
+  the project's recovery key, whose 27 words are shown once, on the
+  terminal, for you to write on paper by hand and type back before the key
+  is derived into the project or its vault -- or written to the file
+  `--recovery-key-output` names, never down a pipe. `--blank-sheet-output <file>` writes their blank
   sheet to a file first, for any printer. [Administrators and their
   rights](administrators-and-rights.md) explains both.
 - **The vault**, encrypted to your key and to the recovery key.
