@@ -319,6 +319,51 @@ image is the file. Pinning an archive anew -- a build that keeps the lock
 list and finds no pin of it, `atomos lock update` -- fetches it as every
 download is fetched there, whole, before it is kept.
 
+### One object of a Git repository
+
+Where a project publishes the file a module wants in its repository alone,
+as no asset of a release -- noto-emoji's colour emoji in their vector form
+([faces](../desktop/faces.md)) -- the download is that one file, one object
+of the repository (D-20261230-2239). The module pins it whole,
+`Wanted { git: Some(GitObject { tag, commit, path, object }), .. }`: the
+repository's `https://` address, an approved host's, as the template; the
+release's tag and the commit the tag names; the file's path at that commit;
+the object's Git name; and, as for a release ([decision
+0148](../decisions/0148-k3s-the-cluster-of-a-site.md)), its size as the most
+it takes and its SHA-256. Git's SHA-1 names find the object; atomos's
+SHA-256 protects it (the cryptography standard of 2026-12-13). The lock list
+pins it as every download, at the repository's address, and the step's
+input `download.<name>` is that pin.
+
+The build asks the host by Git's protocol version 2 over HTTPS, through the
+build's one fetcher: the advertisement, `GET
+<repository>/info/refs?service=git-upload-pack` with `Git-Protocol:
+version=2`, is refused unless it says `version 2` and offers `ls-refs` and a
+`fetch` that names `filter` and `shallow`; each object is then asked alone,
+`POST <repository>/git-upload-pack` with `command=fetch`, one `want`,
+`filter tree:0` -- the host sends the object wanted by its name and nothing
+it reaches -- and, for a commit, `deepen 1`. The answer's `shallow-info` is
+read past, its pack read by its side band (1 the pack, 2 the host's progress,
+ignored, 3 the host's refusal, said), and the pack is held to exactly one
+object of the kind and name asked for: a delta, a second object, a byte
+past the object, a checksum that differs or an object larger than the most
+the module takes is refused, naming why (`atomos-git-object`, the one
+reader of the protocol's answers and of such a pack).
+
+- **Pinning** -- a build that keeps the lock list and finds no pin of it,
+  `atomos lock update` -- walks to the file: the tag asked by `ls-refs`, held
+  to the commit the module pins; that commit, then each tree on the path,
+  each fetched alone and held to its Git name recomputed from its bytes; the
+  path's last entry a file whose object is the one the module pins. The
+  walk is said (`git-object-walked`), and the object is fetched and held as
+  a build holds it.
+- **Building** fetches the object by its name alone, streamed into the blob
+  store's arriving file as it is inflated -- never more than its size --,
+  then read back and held to the size and SHA-256 pinned before anything
+  reads it; it is kept in the store by its SHA-256, and a later build is
+  given it from there without asking the host. A fetch cut off, or of
+  another file, keeps nothing, and its arriving file is removed.
+
 ## 3. Fetched ahead, by one scheduler
 
 Every package a build installs is fetched by the invocation's one fetch
