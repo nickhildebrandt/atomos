@@ -10,6 +10,7 @@
 //! a process is handed at its start, and a call interrupted by a signal
 //! made again.
 
+use std::ffi::OsStr;
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 use std::os::unix::fs::FileTypeExt as _;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -248,6 +249,83 @@ impl Inherited {
     pub fn named(&mut self, variable: &str) -> Option<OwnedFd> {
         let at = self.named.iter().position(|(name, _)| *name == variable)?;
         Some(self.named.swap_remove(at).1)
+    }
+}
+
+/// What systemd's variables say it handed a process (`sd_listen_fds(3)`),
+/// read from their values alone: the reading [`take_inherited`] makes of
+/// the process's own environment before it takes a descriptor, and which
+/// the fuzz target `read_listen_fds` reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listened {
+    /// How many descriptors, from [`INHERITED_START`] on.
+    count: i32,
+    /// `LISTEN_FDNAMES` as it was set, where it was.
+    names: Option<String>,
+}
+
+impl Listened {
+    /// How many descriptors systemd handed, from [`INHERITED_START`] on:
+    /// nought where `LISTEN_PID` names another process or none, or no
+    /// count is set.
+    #[must_use]
+    pub fn count(&self) -> i32 {
+        self.count
+    }
+
+    /// `LISTEN_PID`'s, `LISTEN_FDS`'s and `LISTEN_FDNAMES`' values -- `pid`,
+    /// `fds` and `names` -- read for the process whose ID is `ours`: a
+    /// count only where `LISTEN_PID` names that process and `LISTEN_FDS` is
+    /// set. The names are read apart, by [`Listened::names`], once the
+    /// count is known to be handed.
+    ///
+    /// # Errors
+    ///
+    /// [`Inheritance::Number`] where `LISTEN_FDS` is no count of
+    /// descriptors from [`INHERITED_START`] on that a process's numbers
+    /// reach.
+    pub fn read(
+        pid: Option<&OsStr>,
+        fds: Option<&OsStr>,
+        names: Option<&OsStr>,
+        ours: &str,
+    ) -> Result<Self, Inheritance> {
+        let names = names.map(|names| names.to_string_lossy().into_owned());
+        let count = match fds {
+            Some(fds) if pid.is_some_and(|pid| pid == ours) => count_in("LISTEN_FDS", fds)?,
+            _ => 0,
+        };
+        Ok(Self { count, names })
+    }
+
+    /// Each descriptor's name, in the order systemd handed them:
+    /// `LISTEN_FDNAMES`' parts, separated by `:`, or `unknown` for each
+    /// where it is not set (`sd_listen_fds_with_names(3)`); none where none
+    /// was handed, whatever `LISTEN_FDNAMES` says. A caller asks for them
+    /// once the count is known to be handed -- [`take_inherited`] once the
+    /// highest number is open --, since where no names are set one is made
+    /// for each.
+    ///
+    /// # Errors
+    ///
+    /// [`Inheritance::Names`] where `LISTEN_FDNAMES` names another number
+    /// of descriptors than the count.
+    pub fn names(&self) -> Result<Vec<String>, Inheritance> {
+        let count = usize::try_from(self.count).unwrap_or_default();
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let names: Vec<String> = match &self.names {
+            Some(names) => names.split(':').map(str::to_owned).collect(),
+            None => std::iter::repeat_n(UNNAMED.to_owned(), count).collect(),
+        };
+        if names.len() != count {
+            return Err(Inheritance::Names {
+                names: names.len(),
+                count,
+            });
+        }
+        Ok(names)
     }
 }
 
@@ -612,10 +690,9 @@ fn taken(variables: &[&'static str]) -> Result<Inherited, Inheritance> {
 /// then the variables removed. A mark the kernel refuses leaves that
 /// descriptor as it was: the refusal returned is the call's answer.
 fn refused(variables: &[&'static str]) {
-    let systemd = systemd_count()
-        .ok()
-        .flatten()
-        .map_or(0..0, |count| INHERITED_START..INHERITED_START + count);
+    let systemd = systemd_listened().map_or(0..0, |listened| {
+        INHERITED_START..INHERITED_START + listened.count
+    });
     let named: Vec<i32> = variables
         .iter()
         .filter_map(|variable| named_number(&std::env::var_os(variable)?))
@@ -680,17 +757,16 @@ fn counted_threads(status: &str) -> Result<usize, Inheritance> {
         .ok_or(Inheritance::Uncounted)
 }
 
-/// How many descriptors systemd handed this process (`LISTEN_FDS`): none
-/// where `LISTEN_PID` names another process or none, or no count is set.
-fn systemd_count() -> Result<Option<i32>, Inheritance> {
+/// What systemd's variables in the process's environment say it handed
+/// this process ([`Listened::read`]).
+fn systemd_listened() -> Result<Listened, Inheritance> {
     let ours = std::process::id().to_string();
-    if std::env::var_os("LISTEN_PID").is_none_or(|pid| pid != ours.as_str()) {
-        return Ok(None);
-    }
-    let Some(value) = std::env::var_os("LISTEN_FDS") else {
-        return Ok(None);
-    };
-    count_in("LISTEN_FDS", &value).map(Some)
+    Listened::read(
+        std::env::var_os("LISTEN_PID").as_deref(),
+        std::env::var_os("LISTEN_FDS").as_deref(),
+        std::env::var_os("LISTEN_FDNAMES").as_deref(),
+        &ours,
+    )
 }
 
 /// The count of descriptors from [`INHERITED_START`] on `value`, of
@@ -710,32 +786,16 @@ fn count_in(variable: &'static str, value: &std::ffi::OsStr) -> Result<i32, Inhe
 /// The numbers systemd handed this process, each with its name: none
 /// where `LISTEN_PID` names another process or none.
 fn systemd_numbers() -> Result<Vec<(String, i32)>, Inheritance> {
-    let Some(count) = systemd_count()? else {
-        return Ok(Vec::new());
-    };
-    if count == 0 {
+    let listened = systemd_listened()?;
+    if listened.count == 0 {
         // sd_listen_fds(3): none handed, whatever `LISTEN_FDNAMES` says.
         return Ok(Vec::new());
     }
-    let numbers = INHERITED_START..INHERITED_START + count;
+    let numbers = INHERITED_START..INHERITED_START + listened.count;
     // The highest first: a count the process's table does not hold is
     // refused before a name or a number is made for each.
     handed(numbers.end - 1)?;
-    let names: Vec<String> = match std::env::var_os("LISTEN_FDNAMES") {
-        Some(names) => names
-            .to_string_lossy()
-            .split(':')
-            .map(str::to_owned)
-            .collect(),
-        None => numbers.clone().map(|_| UNNAMED.to_owned()).collect(),
-    };
-    if names.len() != numbers.len() {
-        return Err(Inheritance::Names {
-            names: names.len(),
-            count: numbers.len(),
-        });
-    }
-    Ok(names.into_iter().zip(numbers).collect())
+    Ok(listened.names()?.into_iter().zip(numbers).collect())
 }
 
 /// Whether `number` is a descriptor the process was handed: open, not
@@ -901,12 +961,13 @@ pub fn retry_on_intr<T>(mut call: impl FnMut() -> Result<T, Errno>) -> Result<T,
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
     use std::io::Write as _;
     use std::os::fd::AsRawFd as _;
 
     use atomos_syscall_process::Errno;
 
-    use super::{Access, FdFlags, Inheritance, Inherited, counted_threads};
+    use super::{Access, FdFlags, Inheritance, Inherited, Listened, counted_threads};
     use crate::fs::{Mode, OFlags};
 
     /// Technique: partition (each access mode open(2) takes, and a path
@@ -928,6 +989,78 @@ mod tests {
         assert_eq!(access(OFlags::WRONLY), Some(Access::Write));
         assert_eq!(access(OFlags::WRONLY | OFlags::RDWR), None, "the mode 3");
         assert_eq!(access(OFlags::PATH), None);
+    }
+
+    /// Technique: decision table over `LISTEN_PID` (this process's, another's,
+    /// unset) and `LISTEN_FDS` (unset, a count, nought, no number, below
+    /// nought, beyond the numbers a process has), with boundary values at
+    /// the highest count `INHERITED_START` reaches. Oracle:
+    /// `sd_listen_fds(3)` -- a count only for the process `LISTEN_PID`
+    /// names, a value that is no count refused -- and the numbers a process
+    /// has (`i32`).
+    #[test]
+    fn systemd_s_count_is_read_for_the_process_it_names_alone() {
+        let read = |pid: Option<&str>, fds: Option<&str>| {
+            Listened::read(pid.map(OsStr::new), fds.map(OsStr::new), None, "4242")
+                .map(|listened| listened.count())
+        };
+        let highest = i32::MAX - super::INHERITED_START;
+        for (pid, fds, count) in [
+            (Some("4242"), Some("2"), 2),
+            (Some("4242"), Some("0"), 0),
+            (Some("4242"), None, 0),
+            (Some("4243"), Some("2"), 0),
+            (None, Some("2"), 0),
+            (Some("4242"), Some(highest.to_string().as_str()), highest),
+        ] {
+            assert_eq!(read(pid, fds).ok(), Some(count), "{pid:?} {fds:?}");
+        }
+        for fds in ["-1", "two", "", " 2", (highest + 1).to_string().as_str()] {
+            assert!(
+                matches!(
+                    read(Some("4242"), Some(fds)),
+                    Err(Inheritance::Number {
+                        variable: "LISTEN_FDS",
+                        ..
+                    })
+                ),
+                "{fds:?}"
+            );
+        }
+    }
+
+    /// Technique: decision table over `LISTEN_FDNAMES` (unset, as many names
+    /// as the count, fewer, more, empty) against the count (nought, one,
+    /// two). Oracle: `sd_listen_fds_with_names(3)` -- `unknown` for each
+    /// where the names are not set, none where none was handed -- and the
+    /// refusal of names another number than the count.
+    #[test]
+    fn each_handed_descriptor_is_named_as_systemd_names_it() {
+        let reading = |count: &str, names: Option<&str>| {
+            Listened::read(
+                Some(OsStr::new("7")),
+                Some(OsStr::new(count)),
+                names.map(OsStr::new),
+                "7",
+            )
+            .expect("a count")
+            .names()
+        };
+        let named = |count: &str, given: Option<&str>| reading(count, given).expect("its names");
+        assert_eq!(named("2", Some("bus:control")), ["bus", "control"]);
+        assert_eq!(named("2", None), ["unknown", "unknown"]);
+        assert_eq!(named("1", Some("")), [""]);
+        assert_eq!(named("0", Some("bus:control")), Vec::<String>::new());
+        for (count, given, (said, counted)) in [("2", "bus", (1, 2)), ("1", "bus:control", (2, 1))]
+        {
+            assert!(
+                matches!(
+                    reading(count, Some(given)),
+                    Err(Inheritance::Names { names: listed, count: of }) if (listed, of) == (said, counted)
+                ),
+                "{given:?} for {count}"
+            );
+        }
     }
 
     /// What systemd handed, as `take_inherited` would have taken it: one
