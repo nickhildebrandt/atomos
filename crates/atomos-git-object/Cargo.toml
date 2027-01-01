@@ -1,0 +1,45 @@
+[package]
+name = "atomos-git-object"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- reading only, the transport the caller's"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The object's zlib stream, inflated by the one bounded decoder: within
+# the size its pack names, refused at the byte past it.
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The name of the one stream it is read as, zlib's.
+atomos-archive-methods = { features = ["deflate"], workspace = true }
+# Git's SHA-1 names, a name and never a protection, and the pack's SHA-1
+# trailer, a protocol's checksum: each under the name the cryptography
+# standard of 2026-12-13 gives it.
+atomos-cryptography = { workspace = true }
+# An object's name written and read as Git spells it, forty lower-case
+# hexadecimal digits.
+atomos-hexadecimal = { workspace = true }
+# A refused answer, an error of the crate's own.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The objects' zlib streams the tests' packs carry, written by the one
+# encoder of atomos (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Answers and packs written by the tests' writer and read back for any
+# bytes and any split of the stream into reads.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

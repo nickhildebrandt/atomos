@@ -19,6 +19,14 @@
 //! Nothing here reads the clock. A step records the address as its module
 //! wrote it, the placeholder [`MONTH`] unexpanded, so that what is planned is
 //! the same in every month, and only the pin moves.
+//!
+//! A file a project publishes in its Git repository alone -- noto-emoji's
+//! vector font, in no release asset and no archive but the tag's whole
+//! source -- is one object of the repository ([`GitObject`]): the module
+//! names the repository's address, the tag, the tag's commit, the file's
+//! path and the object's Git name, and pins its size and SHA-256 itself. The
+//! engine walks the path from the tag once, when it pins the file, and
+//! fetches the object by its name alone after (D-20261230-2239).
 
 use std::fmt;
 
@@ -57,6 +65,54 @@ pub struct Wanted {
     /// at that address. None for a file its publisher replaces -- a list
     /// posted each month -- which the lock list alone pins.
     pub sha256: Option<&'static str>,
+    /// The object of a Git repository it is, where it is one: its address
+    /// is then the repository's, and its module pins its SHA-256.
+    pub git: Option<GitObject>,
+}
+
+/// A file that is one object of a Git repository, as its module pins it:
+/// the tag it is released at, the tag's commit, its path in the commit's
+/// tree and its object's name -- Git's SHA-1 names, which find it and never
+/// protect it; its SHA-256 protects it (the cryptography standard of
+/// 2026-12-13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GitObject {
+    /// The tag, as the repository names it under `refs/tags/`.
+    pub tag: &'static str,
+    /// The commit the tag names, forty lower-case hexadecimal digits.
+    pub commit: &'static str,
+    /// Its path in the commit's tree, its directories apart by `/`.
+    pub path: &'static str,
+    /// Its object's name, forty lower-case hexadecimal digits.
+    pub object: &'static str,
+}
+
+impl GitObject {
+    /// Whether it can be pinned: a tag that is one name of a reference, a
+    /// commit and an object that are names, and a path of names that are
+    /// none of empty, `.` and `..`, without a control character.
+    #[must_use]
+    pub fn is_pinnable(&self) -> bool {
+        let named = |text: &str| {
+            text.len() == 40
+                && text
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        };
+        let tag = !self.tag.is_empty()
+            && !self.tag.starts_with(['-', '.'])
+            && !self.tag.contains("..")
+            && self
+                .tag
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte));
+        let path = self
+            .path
+            .split('/')
+            .all(|name| !matches!(name, "" | "." | ".."))
+            && !self.path.chars().any(char::is_control);
+        tag && path && named(self.commit) && named(self.object)
+    }
 }
 
 /// Why a [`Wanted`] can be no download.
@@ -78,6 +134,13 @@ pub enum Flaw {
     /// digits, or one beside an address that names the month.
     #[error("a SHA-256 that is not 64 lower-case hexadecimal digits of one file at one address")]
     Digest,
+    /// An object of a Git repository whose tag, commit, path or name cannot
+    /// be pinned, or whose module pins no SHA-256 of it.
+    #[error(
+        "an object of a Git repository whose tag, commit, path or name is none, or whose SHA-256 \
+         its module does not pin"
+    )]
+    Object,
 }
 
 impl Wanted {
@@ -126,8 +189,9 @@ impl Wanted {
 
     /// Whether it can be a download at all: a name that is a word, an
     /// address over HTTPS whose braces are the placeholder once, room for
-    /// a byte, and a SHA-256 of its module's that is one, of a file at one
-    /// address.
+    /// a byte, a SHA-256 of its module's that is one, of a file at one
+    /// address, and -- for an object of a Git repository -- an object that
+    /// can be pinned, whose SHA-256 its module pins.
     ///
     /// # Errors
     ///
@@ -155,7 +219,10 @@ impl Wanted {
                 return Err(Flaw::Digest);
             }
         }
-        Ok(())
+        match self.git {
+            Some(object) if !object.is_pinnable() || self.sha256.is_none() => Err(Flaw::Object),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -278,7 +345,7 @@ pub struct Entry {
 
 #[cfg(test)]
 mod tests {
-    use super::{Flaw, Pin, Wanted, input, is_address, is_month, is_name};
+    use super::{Flaw, GitObject, Pin, Wanted, input, is_address, is_month, is_name};
 
     /// DB-IP's country list, as its module would want it.
     const COUNTRIES: Wanted = Wanted {
@@ -286,6 +353,7 @@ mod tests {
         template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
         most: 64 << 20,
         sha256: None,
+        git: None,
     };
 
     #[test]
@@ -337,6 +405,7 @@ mod tests {
                 template,
                 most,
                 sha256: None,
+                git: None,
             }
             .checked()
         };
@@ -376,6 +445,7 @@ mod tests {
             template: "https://example.org/v1/k3s",
             most: 1 << 20,
             sha256: Some(Box::leak(digest.clone().into_boxed_str())),
+            git: None,
         };
         assert_eq!(release.checked(), Ok(()));
         let pin = |url: &str, sha256: &str| Pin {
@@ -406,6 +476,94 @@ mod tests {
             Flaw::Digest.to_string(),
             "a SHA-256 that is not 64 lower-case hexadecimal digits of one file at one address"
         );
+    }
+
+    #[test]
+    fn an_object_of_a_git_repository_is_pinned_by_its_module_whole() {
+        let object = GitObject {
+            tag: "v2026-09-24-unicode18_0",
+            commit: "e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e",
+            path: "2D/fonts/Noto-COLRv1.ttf",
+            object: "d1c82373d26e6949d81bbaefa4323f1e19f77262",
+        };
+        let emoji = Wanted {
+            name: "noto-color-emoji",
+            template: "https://github.com/googlefonts/noto-emoji.git",
+            most: 5_038_236,
+            sha256: Some("b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c"),
+            git: Some(object),
+        };
+        assert_eq!(emoji.checked(), Ok(()));
+        let flawed = |git| {
+            Wanted {
+                git: Some(git),
+                ..emoji
+            }
+            .checked()
+        };
+        for not in [
+            GitObject { tag: "", ..object },
+            GitObject {
+                tag: "-v1",
+                ..object
+            },
+            GitObject {
+                tag: ".v1",
+                ..object
+            },
+            GitObject {
+                tag: "v1..2",
+                ..object
+            },
+            GitObject {
+                tag: "v 1",
+                ..object
+            },
+            GitObject {
+                commit: "e20cbc2b",
+                ..object
+            },
+            GitObject {
+                object: "D".repeat(40).leak(),
+                ..object
+            },
+            GitObject { path: "", ..object },
+            GitObject {
+                path: "2D//Noto-COLRv1.ttf",
+                ..object
+            },
+            GitObject {
+                path: "2D/../fonts/x.ttf",
+                ..object
+            },
+            GitObject {
+                path: "./x.ttf",
+                ..object
+            },
+            GitObject {
+                path: "2D/fonts/x\n.ttf",
+                ..object
+            },
+        ] {
+            assert_eq!(flawed(not), Err(Flaw::Object), "{not:?}");
+        }
+        let unpinned = Wanted {
+            sha256: None,
+            ..emoji
+        };
+        assert_eq!(unpinned.checked(), Err(Flaw::Object));
+        assert_eq!(
+            Flaw::Object.to_string(),
+            "an object of a Git repository whose tag, commit, path or name is none, or whose \
+             SHA-256 its module does not pin"
+        );
+        // Its address is the repository's, which a pin names.
+        let pin = Pin {
+            url: emoji.template.to_owned(),
+            sha256: emoji.sha256.unwrap_or_default().to_owned(),
+            size: 5_038_236,
+        };
+        assert!(emoji.takes(&pin));
     }
 
     #[test]

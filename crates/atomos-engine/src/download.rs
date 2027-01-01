@@ -36,6 +36,14 @@
 //!   compared, never used as a path -- and streamed out held to the size the
 //!   module pins, then to the file's own SHA-256.
 //!
+//! - **One object of a Git repository** ([`Fetching::object`]). Where a
+//!   project publishes a file in its repository alone, the module pins the
+//!   object ([`atomos_modulekit::download::GitObject`]): pinned, the path is
+//!   walked from the tag once ([`crate::git_object::walked`]); given, the
+//!   object is taken from the store, or fetched by its name alone into the
+//!   store's arriving file and held to its SHA-256 and size before anything
+//!   reads it. Its pin's address is the repository's.
+//!
 //! The lock list a build leaves pins what it resolved for the image
 //! ([`crate::lock::held`]), and says what it added, as it says the packages.
 
@@ -50,7 +58,7 @@ use atomos_archive_read::limits::Limits;
 use atomos_archive_read::tar;
 use atomos_composition::resource::Reviewed;
 use atomos_journal::entry::FieldName;
-use atomos_modulekit::download::{Entry, Pin, Wanted};
+use atomos_modulekit::download::{Entry, GitObject, Pin, Wanted};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sandbox::Refusal;
@@ -58,7 +66,7 @@ use atomos_oci::digest::Digest;
 
 use crate::lock::{Locking, Mode, Unlocked};
 use crate::plan::{Auxiliary, Plan, Planned};
-use crate::store::Cache;
+use crate::store::{Cache, Retention, Undownloaded};
 use crate::upstream::Unfetched;
 
 /// The debug line of a download taken as the lock list pins it: the
@@ -120,6 +128,17 @@ pub enum Error {
         url: String,
         /// The most bytes it may be.
         most: u64,
+    },
+    /// The one object of a Git repository could not be walked to, or had
+    /// as its module pins it.
+    #[error("the download {name} of {module}, one object of a Git repository: {why}")]
+    Object {
+        /// The download, by its name.
+        name: String,
+        /// The module that wants it.
+        module: ModuleId,
+        /// Why, said whole.
+        why: String,
     },
     /// The file is not the release its module pins (decision 0148).
     #[error(
@@ -336,6 +355,66 @@ impl Fetching<'_> {
 }
 
 impl Fetching<'_> {
+    /// The object `object` of the repository `repository`, of the SHA-256
+    /// `sha256` and of `size` bytes where the pin says its size: from the
+    /// blob store, where an earlier build kept it, or fetched by its name
+    /// alone into the store's arriving file, within `most` bytes, and kept
+    /// ([`crate::git_object::fetched`]) -- held to its SHA-256 and size
+    /// either way, and held for this build while it is fetched, so that two
+    /// builds that want it at once fetch it once.
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`]: a SHA-256 that is none, a build that keeps no cache, an
+    /// object that could not be fetched, and one that is not the file
+    /// pinned.
+    pub fn object(
+        &self,
+        (repository, object): (&str, &GitObject),
+        (sha256, size): (&str, Option<u64>),
+        most: u64,
+    ) -> Result<Vec<u8>, Refusal> {
+        let place = format!("{repository}, {} at {}", object.path, object.tag);
+        let digest = Digest::read(&format!("sha256:{sha256}"))
+            .map_err(|error| Refusal(format!("{place}: {}", atomos_error::said(&error))))?;
+        let _making = self
+            .cache
+            .blob_making(&digest)
+            .map_err(|error| Refusal(format!("{place}: {}", atomos_error::said(&error))))?;
+        let had = self
+            .cache
+            .download(Retention::Collected, &digest, size, || {
+                let into = self
+                    .cache
+                    .arriving(Retention::Collected, &digest)
+                    .ok_or_else(|| {
+                        Refusal(format!(
+                            "{place}: a build that keeps no cache has no place to fetch it into"
+                        ))
+                    })?;
+                let fetched = written(&into, |file| {
+                    crate::git_object::fetched(self.files, (repository, object.object), most, file)
+                        .map(|_| ())
+                        .map_err(|error| Refusal(atomos_error::said(&error)))
+                })
+                .map_err(|Refusal(why)| Refusal(format!("{place}: {why}")));
+                let _ = std::fs::remove_file(&into);
+                fetched
+            });
+        match had {
+            Ok(downloaded) => Ok(downloaded.said(repository)),
+            Err(Undownloaded::Unfetched(refusal)) => Err(refusal),
+            Err(Undownloaded::Mismatched {
+                length,
+                sha256: found,
+            }) => Err(Refusal(format!(
+                "{place} is {length} bytes with the SHA-256 {found}, and its module pins {} with \
+                 {sha256}",
+                size.map_or_else(|| "it".to_owned(), |size| format!("{size} bytes"))
+            ))),
+        }
+    }
+
     /// `entry`, one file of the archive `pin` names ([`entry_of`]): the
     /// archive read from the blob store's file where an earlier build kept
     /// it, or fetched from its address into the store first -- streamed
@@ -403,6 +482,35 @@ impl Fetching<'_> {
         let _ = std::fs::remove_file(&into);
         taken
     }
+}
+
+/// What `write` writes into a file of its own at `into`, made anew there,
+/// read back whole: the one object a repository gave, streamed to its file
+/// as it arrived, and the bytes a step is given.
+fn written(
+    into: &std::path::Path,
+    write: impl FnOnce(&mut std::fs::File) -> Result<(), Refusal>,
+) -> Result<Vec<u8>, Refusal> {
+    let unwritten = |error: std::io::Error| {
+        Refusal(format!(
+            "{}: {}",
+            into.display(),
+            atomos_error::said(&error)
+        ))
+    };
+    let mut file = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(into)
+        .map_err(unwritten)?;
+    write(&mut file)?;
+    let mut bytes = Vec::new();
+    file.seek(SeekFrom::Start(0))
+        .and_then(|_| file.read_to_end(&mut bytes))
+        .map_err(unwritten)?;
+    Ok(bytes)
 }
 
 /// `entry`, one file of `archive`, the archive `pin` names: the archive
@@ -738,9 +846,29 @@ fn taken(
 /// [`atomos_oci::fetch::Settings::unanswered`]). Each fetch ends by its own
 /// longest, so a build that cannot have the file says the fetcher's reason,
 /// never the stage's limit -- save where this month's 404 came only after
-/// more than one request was lost, which the stage does not wait out.
+/// more than one request was lost, which the stage does not wait out. For
+/// one object of a Git repository, the longest of each of its requests:
+/// two advertisements, the tag's references, the commit and a tree for each
+/// name of its path, each an answer of at most
+/// [`crate::git_object::STRUCTURE_MOST`], and the object's.
 pub(crate) fn within(wanted: Asked<'_>) -> Duration {
     let settings = atomos_oci::fetch::Settings::default();
+    if let Asked::Wanted(Wanted {
+        git: Some(object),
+        most,
+        ..
+    }) = wanted
+    {
+        // Two advertisements, the tag's references, the commit and a tree
+        // for each name of the path, and the object.
+        let small = 4 + object.path.split('/').count();
+        let structure = settings.longest(atomos_git_object::pack::answer_most(
+            crate::git_object::STRUCTURE_MOST,
+        ));
+        return structure
+            .saturating_mul(u32::try_from(small).unwrap_or(u32::MAX))
+            .saturating_add(settings.longest(atomos_git_object::pack::answer_most(*most)));
+    }
     let whole = settings.longest(wanted.most());
     if wanted.monthly() {
         whole
@@ -760,6 +888,11 @@ fn fetched(
     fetching: &Fetching<'_>,
     now: SystemTime,
 ) -> Result<Pin, Error> {
+    if let Asked::Wanted(legacy) = wanted
+        && let Some(object) = &legacy.git
+    {
+        return walked((legacy, object), module, fetching);
+    }
     let addresses = wanted.addresses(now);
     let mut tried = Vec::with_capacity(addresses.len());
     for url in addresses {
@@ -788,6 +921,37 @@ fn fetched(
         module,
         tried,
     })
+}
+
+/// `wanted`, one object of a Git repository, which `module` wants, pinned:
+/// the way to it walked from its tag ([`crate::git_object::walked`]), the
+/// object had into the blob store, and pinned as every download is
+/// ([`kept`]) at the repository's address.
+fn walked(
+    (wanted, object): (&Wanted, &GitObject),
+    module: ModuleId,
+    fetching: &Fetching<'_>,
+) -> Result<Pin, Error> {
+    let refused = |why: String| Error::Object {
+        name: wanted.name.to_owned(),
+        module,
+        why,
+    };
+    crate::git_object::walked(fetching.files, wanted.template, object)
+        .map_err(|error| refused(atomos_error::said(&error)))?;
+    let bytes = fetching
+        .object(
+            (wanted.template, object),
+            (wanted.sha256.unwrap_or_default(), None),
+            wanted.most,
+        )
+        .map_err(|Refusal(why)| refused(why))?;
+    kept(
+        (Asked::Wanted(wanted), module),
+        fetching.cache,
+        wanted.template.to_owned(),
+        &bytes,
+    )
 }
 
 /// `bytes`, fetched from `url` for `wanted`, pinned -- once they are no more
@@ -855,10 +1019,12 @@ fn kept(
 #[cfg(test)]
 mod tests {
     use atomos_composition::resource::{Download, Reviewed};
-    use atomos_modulekit::download::{Pin, Wanted};
+    use atomos_git_object::pack::answer_most;
+    use atomos_modulekit::download::{GitObject, Pin, Wanted};
     use atomos_objects::{HttpsUrl, Name};
 
-    use super::{Asked, DECLARED_MOST, held};
+    use super::{Asked, DECLARED_MOST, held, within};
+    use crate::git_object::STRUCTURE_MOST;
 
     /// Verifies: REQ-RESOURCE-39, REQ-CONFIG-722. Technique: partition --
     /// a declared download unreviewed and reviewed, beside a legacy one of
@@ -911,6 +1077,7 @@ mod tests {
             template: "https://example.org/k3s",
             most: 7,
             sha256: Some(Box::leak(release.clone().into_boxed_str())),
+            git: None,
         };
         let legacy = Asked::Wanted(&wanted);
         assert_eq!(legacy.name(), "k3s");
@@ -935,6 +1102,47 @@ mod tests {
                 "https://example.org/1970-01.csv",
                 "https://example.org/1969-12.csv"
             ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-797. Technique: partition. Oracle: specification.
+    ///
+    /// One object of a repository is given the time of each of its asks:
+    /// two advertisements, the tag's references, the commit and a tree for
+    /// each name of its path, each an answer of the structure's most, and
+    /// the object's own -- a deeper path the longer.
+    #[test]
+    fn an_object_of_a_repository_is_given_the_time_of_each_of_its_asks() {
+        let object = |path: &'static str| Wanted {
+            name: "an-emoji-face",
+            template: "https://github.com/faces/emoji.git",
+            most: 5_038_236,
+            sha256: None,
+            git: Some(GitObject {
+                tag: "v1",
+                commit: "0123456789abcdef0123456789abcdef01234567",
+                path,
+                object: "d1c82373d26e6949d81bbaefa4323f1e19f77262",
+            }),
+        };
+        let settings = atomos_oci::fetch::Settings::default();
+        let structure = settings.longest(answer_most(STRUCTURE_MOST));
+        let face = settings.longest(answer_most(5_038_236));
+        assert_eq!(
+            within(Asked::Wanted(&object("fonts/emoji.ttf"))),
+            structure * 6 + face,
+            "two advertisements, the references, the commit and two trees"
+        );
+        assert_eq!(
+            within(Asked::Wanted(&object("2D/fonts/Noto-COLRv1.ttf"))),
+            structure * 7 + face
+        );
+        let one_file = Wanted {
+            git: None,
+            ..object("fonts/emoji.ttf")
+        };
+        assert!(
+            within(Asked::Wanted(&one_file)) < within(Asked::Wanted(&object("fonts/emoji.ttf")))
         );
     }
 

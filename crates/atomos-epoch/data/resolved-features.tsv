@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	73f3bdaa283d9775
+inputs	95caa18ea7c09d96
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -141,6 +141,7 @@ workspace	atomos-foreign 0.1.0	-
 workspace	atomos-frametrace 0.1.0	-
 workspace	atomos-gettext 0.1.0	-
 workspace	atomos-giac 0.1.0	-
+workspace	atomos-git-object 0.1.0	-
 workspace	atomos-grafana 0.1.0	-
 workspace	atomos-graph 0.1.0	-
 workspace	atomos-graphics 0.1.0	-
@@ -857,6 +858,7 @@ workspace-tests	atomos-foreign 0.1.0	-
 workspace-tests	atomos-frametrace 0.1.0	-
 workspace-tests	atomos-gettext 0.1.0	-
 workspace-tests	atomos-giac 0.1.0	-
+workspace-tests	atomos-git-object 0.1.0	-
 workspace-tests	atomos-grafana 0.1.0	-
 workspace-tests	atomos-graph 0.1.0	-
 workspace-tests	atomos-graphics 0.1.0	-
@@ -1543,6 +1545,7 @@ release	atomos-fnmatch 0.1.0	-
 release	atomos-foreign 0.1.0	-
 release	atomos-frametrace 0.1.0	-
 release	atomos-gettext 0.1.0	-
+release	atomos-git-object 0.1.0	-
 release	atomos-grafana 0.1.0	-
 release	atomos-graph 0.1.0	-
 release	atomos-greeter 0.1.0	-
@@ -2058,6 +2061,7 @@ atomos-cli	atomos-feeds 0.1.0	-
 atomos-cli	atomos-fnmatch 0.1.0	-
 atomos-cli	atomos-foreign 0.1.0	-
 atomos-cli	atomos-gettext 0.1.0	-
+atomos-cli	atomos-git-object 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
@@ -2340,6 +2344,7 @@ atomos-manual-build	atomos-fnmatch 0.1.0	-
 atomos-manual-build	atomos-foreign 0.1.0	-
 atomos-manual-build	atomos-frametrace 0.1.0	-
 atomos-manual-build	atomos-gettext 0.1.0	-
+atomos-manual-build	atomos-git-object 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
