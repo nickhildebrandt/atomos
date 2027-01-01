@@ -1242,7 +1242,7 @@ pub fn built(
 /// what laying the groups met ([`groups::Starving::laid`]).
 fn starving(
     rows: &[usize],
-    hierarchy: &crate::control_groups::Hierarchy,
+    hierarchy: &atomos_syscall_process::control_group::Hierarchy,
     own: u32,
 ) -> Result<Option<groups::Starving>, groups::Error> {
     groups::apart(hierarchy, own)?;
@@ -1326,7 +1326,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     // The starved row's groups, where a round of this run takes it.
     let starving = starving(
         &taken(&rows, rounds),
-        &crate::control_groups::Hierarchy::system(),
+        &atomos_syscall_process::control_group::Hierarchy::system(),
         std::process::id(),
     )?;
     // The run's temporary directories, one on each place its rounds take,
