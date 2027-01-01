@@ -265,6 +265,7 @@ dependencies = [
 name = "atomos-budget"
 version = "0.1.0"
 dependencies = [
+ "atomos-lookup",
  "thiserror",
 ]
 
@@ -279,6 +280,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-lookup",
  "atomos-monotonic",
  "atomos-namespace",
  "atomos-output",
@@ -955,6 +957,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-hexadecimal",
  "atomos-ledger",
+ "atomos-lookup",
  "atomos-statement",
  "thiserror",
 ]
@@ -1838,6 +1841,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-lookup",
  "atomos-uri",
  "jiff",
  "memchr",
@@ -2042,6 +2046,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
+ "atomos-lookup",
  "atomos-namespace",
  "atomos-packet",
  "atomos-syscall",
@@ -2154,6 +2159,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-json",
+ "atomos-lookup",
  "atomos-text-location",
  "atomos-uri",
  "atomos-version",
@@ -2356,6 +2362,10 @@ dependencies = [
  "serde",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-lookup"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-machine-ledger"
@@ -2886,6 +2896,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-checksum",
+ "atomos-lookup",
  "atomos-paint",
  "atomos-pdf-font",
  "atomos-pdf-image",
@@ -2924,6 +2935,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-budget",
+ "atomos-lookup",
  "memchr",
  "thiserror",
 ]
@@ -2938,6 +2950,7 @@ dependencies = [
  "atomos-colour",
  "atomos-cryptography",
  "atomos-hexadecimal",
+ "atomos-lookup",
  "atomos-pdf-syntax",
  "atomos-syscall-process",
  "atomos-xml",
@@ -3320,6 +3333,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-hexadecimal",
+ "atomos-lookup",
  "atomos-secret",
  "atomos-syscall-process",
  "atomos-terminal-text",
@@ -3406,6 +3420,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
+ "atomos-lookup",
  "atomos-mdns",
  "atomos-output",
  "atomos-syscall",
@@ -3795,6 +3810,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-json",
+ "atomos-lookup",
  "atomos-namespace",
  "atomos-output",
  "atomos-peer",
@@ -3988,6 +4004,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-hexadecimal",
+ "atomos-lookup",
  "atomos-terminal-text",
  "atomos-text",
  "atomos-uri",

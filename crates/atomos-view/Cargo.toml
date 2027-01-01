@@ -39,6 +39,8 @@ atomos-watchdog = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests' tables keyed by an address or a node (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

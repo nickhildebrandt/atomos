@@ -790,9 +790,9 @@ pub(crate) mod tests {
         );
         let sender = manager.unique_name().to_string();
         std::thread::spawn(move || {
-            let mut asked = std::collections::HashMap::<String, usize>::new();
+            let mut asked = std::collections::BTreeMap::<String, usize>::new();
             // The units held by a caller (`Ref`), by their object.
-            let mut held = std::collections::HashSet::<String>::new();
+            let mut held = std::collections::BTreeSet::<String>::new();
             while let Ok(received) = manager.receive(patience) {
                 let Some(call) = received.filter(|call| call.kind() == Kind::MethodCall) else {
                     continue;

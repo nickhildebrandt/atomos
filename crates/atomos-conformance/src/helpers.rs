@@ -19,7 +19,8 @@
 //!   `random::Source` holds every reader of it -- and no `RandomState` is
 //!   made only to hash random bits out of -- `RandomState::new()` or
 //!   `::default()` with a method called on it at once; a state kept, a
-//!   table's keys against floods, and every `HashMap::new()` pass by
+//!   table's keys against floods, and every table atomos-lookup makes --
+//!   the one place std's hashed tables are named (§5d rule 58) -- pass by
 //!   construction --, and a seeded stream is drawn from
 //!   atomos-syscall-process's `random::Seeded`, the workspace's one
 //!   generator: a step of a known generator written by hand -- its

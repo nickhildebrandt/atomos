@@ -150,7 +150,7 @@ proptest! {
         entries in prop::collection::vec(put_entry(), 0..8),
         before in prop::collection::vec(any::<u8>(), 0..3),
     ) {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = std::collections::BTreeSet::new();
         let entries: Vec<Put> = entries
             .into_iter()
             .filter(|entry| seen.insert(entry.name.trim_end_matches('/').to_owned()))

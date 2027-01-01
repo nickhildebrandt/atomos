@@ -65,6 +65,9 @@ atomos-event-loop = { workspace = true }
 # The broker's program says what it ends and refuses at the journal's
 # priorities (§5d rule 27).
 atomos-journal = { workspace = true }
+# The match rules' places and senders, keyed by what a connection asks for,
+# a table no output walks (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The one reading of now (§5d rule 28): the launcher's starts wait for a
 # manager gone from the bus on it, which a test moves.
 atomos-monotonic = { workspace = true }

@@ -11,7 +11,7 @@
 //! joined, since every rectangle is a pass of the plan's draws under its
 //! own scissor.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_scene::{ClipShape, Fragment, Item, Node, Scene, TextureHandle};
 
@@ -37,15 +37,15 @@ pub(crate) struct Damage {
     /// The target's size, where a frame was drawn into it.
     size: Option<(u32, u32)>,
     /// Every node it drew.
-    nodes: HashMap<Node, Drawn>,
+    nodes: BTreeMap<Node, Drawn>,
     /// Every texture it drew: its identity and revision.
-    textures: HashMap<TextureHandle, (u64, u64)>,
+    textures: BTreeMap<TextureHandle, (u64, u64)>,
 }
 
 /// One frame's survey: what each node covers, and where each texture is.
 #[derive(Debug, Default)]
 struct Survey {
-    nodes: HashMap<Node, Bounds>,
+    nodes: BTreeMap<Node, Bounds>,
     textures: Vec<(TextureHandle, Bounds)>,
 }
 

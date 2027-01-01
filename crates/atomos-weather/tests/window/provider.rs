@@ -6,7 +6,7 @@
 //! their names and their forecasts as the service holds them, asked with
 //! `Held` and never `Forecast`, and the place or the search they open.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
@@ -174,7 +174,7 @@ fn metas() {
         &(identifiers.clone(),).to_variant(),
     );
     let (metas,) = answer
-        .get::<(Vec<HashMap<String, glib::Variant>>,)>()
+        .get::<(Vec<BTreeMap<String, glib::Variant>>,)>()
         .unwrap_or_else(|| panic!("not (aa{{sv}}): {}", answer.type_()));
     assert_eq!(
         metas
@@ -204,7 +204,7 @@ fn metas() {
     fake().answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
     let answer = asked(&shell, "GetResultMetas", &(identifiers,).to_variant());
     let (metas,) = answer
-        .get::<(Vec<HashMap<String, glib::Variant>>,)>()
+        .get::<(Vec<BTreeMap<String, glib::Variant>>,)>()
         .unwrap_or_else(|| panic!("not (aa{{sv}})"));
     assert!(!metas[0].contains_key("description"));
     assert_eq!(fake().seen(), vec!["de.ts13.atomos.Forecasts.Held"]);
@@ -227,7 +227,7 @@ fn metas() {
         "the call ended after {waited:?}, before its deadline"
     );
     let (metas,) = answer
-        .get::<(Vec<HashMap<String, glib::Variant>>,)>()
+        .get::<(Vec<BTreeMap<String, glib::Variant>>,)>()
         .unwrap_or_else(|| panic!("not (aa{{sv}})"));
     assert_eq!(metas[0]["name"].str(), Some("Oslo"));
     assert!(
@@ -279,7 +279,7 @@ fn activated() {
     let meta = |shell: &gio::DBusConnection| {
         let answer = asked(shell, "GetResultMetas", &(vec!["current"],).to_variant());
         let (metas,) = answer
-            .get::<(Vec<HashMap<String, glib::Variant>>,)>()
+            .get::<(Vec<BTreeMap<String, glib::Variant>>,)>()
             .unwrap_or_else(|| panic!("not (aa{{sv}})"));
         assert_eq!(metas.len(), 1);
         metas[0]["name"].str().map(str::to_owned)

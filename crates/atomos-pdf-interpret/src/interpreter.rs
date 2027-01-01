@@ -13,10 +13,10 @@
 //! operation of a stream read by `atomos_pdf_syntax::content` and carried
 //! out on the graphics state and the display list being built.
 
-use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 use atomos_budget::Reservation;
+use atomos_lookup::Lookup;
 use atomos_paint::kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use atomos_paint::list::colour::Colour;
 use atomos_paint::list::glyph::{GlyphRun, Rendering};
@@ -111,7 +111,7 @@ pub(crate) struct Interpreter<'a> {
     /// glyph met again among them draws itself.
     active: Vec<ObjectIdentifier>,
     forms: usize,
-    fonts_read: HashMap<ObjectIdentifier, Option<TextFont<'a>>>,
+    fonts_read: Lookup<ObjectIdentifier, Option<TextFont<'a>>>,
     colouring: Colouring,
     /// The matrix of the stream being interpreted at its start: a
     /// pattern's space is its parent stream's default space taken by the
@@ -175,7 +175,7 @@ impl<'a> Interpreter<'a> {
             hidden: 0,
             active: Vec::new(),
             forms: 0,
-            fonts_read: HashMap::new(),
+            fonts_read: Lookup::new(),
             colouring: Colouring::Coloured,
             base: Affine::IDENTITY,
             page_box: Rect::new(-1.0e6, -1.0e6, 1.0e6, 1.0e6),

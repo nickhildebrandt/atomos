@@ -8,7 +8,7 @@
 //! instead; nothing is read as anything but what the subset says.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_text_location::{Lines, Span};
 
@@ -66,7 +66,7 @@ struct After {
 }
 
 /// The keys of one table, with where each is written.
-type Keys<'a> = HashMap<Cow<'a, str>, usize>;
+type Keys<'a> = BTreeMap<Cow<'a, str>, usize>;
 
 /// The parser of one text.
 struct Parser<'a, 's, S> {

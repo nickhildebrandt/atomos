@@ -31,7 +31,7 @@
 )]
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::rc::{Rc, Weak};
@@ -69,7 +69,7 @@ pub(super) struct Instance {
 #[derive(Debug, Default)]
 struct Routes {
     /// Each watch's own: its kernel watch, its wakeup, its events.
-    queues: HashMap<u64, Queue>,
+    queues: BTreeMap<u64, Queue>,
     /// The number the next watch is given.
     next: u64,
     /// Room for one read's events.

@@ -1,0 +1,25 @@
+[package]
+name = "atomos-lookup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A table looked up by its keys and a set asked for its members, the standard library's hash table under its keyed SipHash, walked only in the order of their keys or by a reduction no order changes, so that no output of atomos is ordered by a hash -- a leaf on the standard library alone, which every crate reaches"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A walk held to the order of its keys for any order of insertion.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

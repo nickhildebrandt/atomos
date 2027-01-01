@@ -2,7 +2,8 @@
 
 //! Follows `quinn-proto`: `src/connection/spaces.rs`; randomness
 //! `atomos-cryptography`'s, ECN's regressions values of `EcnInconsistent` in
-//! place of strings, tracing and `FxHashSet` gone.
+//! place of strings, tracing gone, and `BTreeSet` in place of `FxHashSet`, so
+//! that queued frames go out in the order of their streams.
 //!
 //! The packet number spaces (RFC 9000 section 12.3): each space's keys,
 //! packets sent and not yet acknowledged, frames waiting to be sent again,
@@ -10,7 +11,7 @@
 //! skips packet numbers against optimistic acknowledgements.
 
 use std::{
-    collections::{BTreeMap, HashSet, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     mem,
     ops::{Bound, Index, IndexMut, Range, RangeInclusive},
 };
@@ -356,8 +357,10 @@ pub(crate) struct Retransmits {
     pub(super) max_stream_id: [bool; 2],
     pub(super) reset_stream: Vec<(StreamId, VarInt)>,
     pub(super) stop_sending: Vec<frame::StopSending>,
-    pub(super) max_stream_data: HashSet<StreamId>,
-    pub(super) stream_data_blocked: HashSet<StreamId>,
+    /// The streams owed a `MAX_STREAM_DATA` frame, sent lowest first.
+    pub(super) max_stream_data: BTreeSet<StreamId>,
+    /// The streams owed a `STREAM_DATA_BLOCKED` frame, sent lowest first.
+    pub(super) stream_data_blocked: BTreeSet<StreamId>,
     pub(super) crypto: VecDeque<frame::Crypto>,
     pub(super) new_cids: Vec<IssuedCid>,
     pub(super) retire_cids: Vec<u64>,

@@ -37,7 +37,7 @@
 //! objects and, at the end, the ref `refs/carried/<branch>`: the branch,
 //! its worktree and its index stay as they are.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
@@ -288,7 +288,7 @@ fn listing(root: &Path, commit: &str) -> Result<Vec<u8>, Error> {
 /// of theirs, which are read once.
 struct Objects<'a> {
     root: &'a Path,
-    read: HashMap<String, Vec<u8>>,
+    read: BTreeMap<String, Vec<u8>>,
 }
 
 impl Objects<'_> {
@@ -509,9 +509,9 @@ fn brought(step: Vec<Climb>, parents: &[&[Climb]]) -> Vec<Climb> {
             climb.after.clone(),
         )
     };
-    let mut held: HashMap<(String, String, String), usize> = HashMap::new();
+    let mut held: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     for parent in parents {
-        let mut counted: HashMap<(String, String, String), usize> = HashMap::new();
+        let mut counted: BTreeMap<(String, String, String), usize> = BTreeMap::new();
         for climb in *parent {
             *counted.entry(key(climb)).or_default() += 1;
         }
@@ -828,7 +828,7 @@ pub fn carried(
         .map_err(unmade)?;
     let mut objects = Objects {
         root,
-        read: HashMap::new(),
+        read: BTreeMap::new(),
     };
     let base_tree = objects.tree(&listing(root, &base)?, &base)?;
     let source = (base_tree, base.as_str(), moved_commit.as_str());
@@ -841,7 +841,7 @@ pub fn carried(
             own.join(", ")
         ));
     }
-    let mut carried: HashMap<String, String> = HashMap::new();
+    let mut carried: BTreeMap<String, String> = BTreeMap::new();
     let mut last = moved_commit.clone();
     let mut commits = Vec::new();
     let mut staged_in = None;
@@ -911,7 +911,7 @@ struct Climbing {
     /// The base's.
     base: Vec<Climb>,
     /// Each commit's carried so far.
-    of: HashMap<String, Vec<Climb>>,
+    of: BTreeMap<String, Vec<Climb>>,
     /// The last commit carried, the staged work's parent.
     last: Option<String>,
     /// Those the steps brought, each with its step's name.
@@ -923,7 +923,7 @@ impl Climbing {
     fn new(base: Vec<Climb>) -> Self {
         Self {
             base,
-            of: HashMap::new(),
+            of: BTreeMap::new(),
             last: None,
             said: Vec::new(),
         }
@@ -1076,7 +1076,7 @@ mod tests {
             let root = self.root();
             let mut objects = Objects {
                 root: &root,
-                read: std::collections::HashMap::new(),
+                read: std::collections::BTreeMap::new(),
             };
             objects
                 .tree(&listing(&root, commit).expect("listed"), commit)
@@ -1798,7 +1798,7 @@ mod tests {
         ));
         let mut objects = Objects {
             root: &root,
-            read: std::collections::HashMap::new(),
+            read: std::collections::BTreeMap::new(),
         };
         assert!(matches!(
             objects.tree(b"no entry", "x"),

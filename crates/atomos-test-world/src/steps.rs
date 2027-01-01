@@ -14,7 +14,7 @@
 //! M3.158). None of them is asked in a round: the run asks and does them,
 //! one after the other, in the test's own world.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use crate::unescape;
@@ -178,7 +178,7 @@ pub fn read(claims: &str) -> Result<Vec<Steps>, Refused> {
     let lines: Vec<(String, String, Vec<String>)> = claims.split('\n').filter_map(claim).collect();
     // Each line by its id, the first where one is written twice: a file of
     // many lines read once, never once a step.
-    let mut by_id: HashMap<&str, (&String, &Vec<String>)> = HashMap::new();
+    let mut by_id: BTreeMap<&str, (&String, &Vec<String>)> = BTreeMap::new();
     for (id, kind, fields) in &lines {
         by_id.entry(id.as_str()).or_insert((kind, fields));
     }
@@ -213,7 +213,7 @@ pub fn read(claims: &str) -> Result<Vec<Steps>, Refused> {
             steps,
         });
     }
-    let taken: HashSet<&str> = tests
+    let taken: BTreeSet<&str> = tests
         .iter()
         .flat_map(|test| test.steps.iter().map(Step::id))
         .collect();

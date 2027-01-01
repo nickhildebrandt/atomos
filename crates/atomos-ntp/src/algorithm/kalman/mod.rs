@@ -24,7 +24,7 @@ mod matrix;
 mod select;
 mod source;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use atomos_cryptography::tls::{Validity, Window};
@@ -140,14 +140,14 @@ pub struct KalmanSourceMessage {
 #[derive(Debug, Clone)]
 pub struct KalmanClockController {
     /// Each source's last snapshot, and whether it may be selected.
-    sources: HashMap<SourceId, (Option<SourceSnapshot<SourceId>>, bool)>,
+    sources: BTreeMap<SourceId, (Option<SourceSnapshot<SourceId>>, bool)>,
     /// The sources whose server's certificate was judged while the clock
     /// was not set ([`Validity::Within`], [`Validity::Lapsed`]): the window
     /// of times their chain is valid at, which they are counted only for a
     /// time inside, and whether it had lapsed, which a source is counted
     /// for only where a second, independent operator agrees with it
     /// (decision 0207).
-    judged: HashMap<SourceId, (Window, bool)>,
+    judged: BTreeMap<SourceId, (Window, bool)>,
     /// When the clock may be set.
     synchronisation: Synchronisation,
     /// The constants.
@@ -174,8 +174,8 @@ impl KalmanClockController {
         frequency: f64,
     ) -> Self {
         Self {
-            sources: HashMap::new(),
-            judged: HashMap::new(),
+            sources: BTreeMap::new(),
+            judged: BTreeMap::new(),
             synchronisation,
             algorithm,
             frequency_offset: frequency,

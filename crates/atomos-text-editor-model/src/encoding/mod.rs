@@ -38,7 +38,7 @@
 //! of many bytes a character, TCVN 5712 and Windows-1258 have no table,
 //! and are not judged ([`holds`]).
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 mod tables;
@@ -515,7 +515,7 @@ pub fn unencodable_in(text: &str, encoding: &Encoding) -> Option<usize> {
 /// `%`.
 #[must_use]
 pub fn unencodable(text: &str, mut holds: impl FnMut(char) -> bool) -> usize {
-    let mut asked: HashMap<char, bool> = HashMap::new();
+    let mut asked: BTreeMap<char, bool> = BTreeMap::new();
     text.chars()
         .filter(|character| !*asked.entry(*character).or_insert_with(|| holds(*character)))
         .count()

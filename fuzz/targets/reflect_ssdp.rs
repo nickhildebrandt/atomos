@@ -32,7 +32,7 @@
 //!
 //! Checksums: none.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
@@ -182,15 +182,15 @@ fn lasting(message: &Message) -> Duration {
 struct Model {
     /// The devices of each network that named a part of a gateway, by
     /// their UUID in lower case, until when.
-    gateways: HashMap<&'static str, HashMap<String, Instant>>,
+    gateways: BTreeMap<&'static str, BTreeMap<String, Instant>>,
     /// Every UUID each network's messages named, which the reflector
     /// remembers at most [`MOST_DEVICES`] of.
-    devices: HashMap<&'static str, HashSet<String>>,
+    devices: BTreeMap<&'static str, BTreeSet<String>>,
     /// The announcements passed: into which listener, of which unique name,
     /// from which sender.
-    passed: HashSet<(String, String, Ipv4Addr)>,
+    passed: BTreeSet<(String, String, Ipv4Addr)>,
     /// Who searched on each network.
-    askers: HashSet<(String, SocketAddrV4)>,
+    askers: BTreeSet<(String, SocketAddrV4)>,
 }
 
 impl Model {
@@ -271,7 +271,7 @@ fn judge(
     let Ok(outcome) = outcome else {
         return;
     };
-    let mut into = HashSet::new();
+    let mut into = BTreeSet::new();
     for sent in &outcome.sent {
         match sent {
             Sent::Multicast {

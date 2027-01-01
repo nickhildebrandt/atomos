@@ -58,7 +58,7 @@ pub enum Unput {
 /// What makes two entries one -- the same file, the same intended path in
 /// any case, the boot entry, the same setting -- so that a record holds one
 /// of them.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Identity {
     /// A machine's file.
     File(File),
@@ -87,7 +87,7 @@ fn identity(entry: &Entry) -> Option<Identity> {
 /// case, the path of another of them: one name FAT holds once in its
 /// directory, as a file or as a directory, so that no writer writes both.
 fn within<'a>(intended: impl Iterator<Item = &'a Intended> + Clone) -> Option<Twice> {
-    let files: std::collections::HashMap<String, &str> = intended
+    let files: std::collections::BTreeMap<String, &str> = intended
         .clone()
         .map(|file| (file.path.to_ascii_lowercase(), file.path.as_str()))
         .collect();
@@ -142,7 +142,7 @@ impl Record {
     /// another's path.
     pub(crate) fn of(mut entries: Vec<Entry>) -> Result<Self, Twice> {
         entries.sort_by_key(Entry::kind);
-        let mut held = std::collections::HashSet::new();
+        let mut held = std::collections::BTreeSet::new();
         if let Some(twice) = entries
             .iter()
             .find(|entry| identity(entry).is_some_and(|one| !held.insert(one)))

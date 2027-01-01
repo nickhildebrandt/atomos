@@ -61,8 +61,7 @@
 //! frame does, within what is left: a window not the person's may show its
 //! pixels of a frame before.
 
-use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::rc::Rc;
 
@@ -199,7 +198,7 @@ pub(super) struct Reading {
     pub(super) count: u64,
     /// When a frame read each holder's buffers last, of the holders with a
     /// surface: whose turn it is ([`turn`]).
-    pub(super) turns: HashMap<Option<Holder>, u64>,
+    pub(super) turns: BTreeMap<Option<Holder>, u64>,
     /// The clock a read is timed by, the screen's ([`charged`]); none for
     /// a desktop of no session's, whose reads are charged their bytes.
     pub(super) clock: Option<Rc<dyn Now>>,
@@ -247,7 +246,7 @@ pub(super) struct Waiting<H> {
 /// hand left of its share: one waiting with more is past its share and
 /// read in turn whatever the others ask, what it may still read set aside
 /// from the division as if taken.
-pub(super) fn turn<H: Eq + Hash>(
+pub(super) fn turn<H: Ord>(
     waiting: &[Waiting<H>],
     (left, most): (i64, i64),
     share: u64,
@@ -257,7 +256,7 @@ pub(super) fn turn<H: Eq + Hash>(
         left,
         whole: left >= most,
         chosen: Vec::new(),
-        read: HashMap::new(),
+        read: BTreeMap::new(),
     };
     for (index, tree) in waiting.iter().enumerate() {
         if tree.precedence == Precedence::Hand {
@@ -346,9 +345,9 @@ type Group<'a, H> = (&'a H, Vec<(usize, &'a Waiting<H>)>);
 /// holders, each holder's in the order it reads them -- its connection
 /// read longest ago first, then its tree --, the holders as their first
 /// tree comes.
-fn holders<H: Eq + Hash>(waiting: &[Waiting<H>], precedence: Precedence) -> Vec<Group<'_, H>> {
+fn holders<H: Ord>(waiting: &[Waiting<H>], precedence: Precedence) -> Vec<Group<'_, H>> {
     let mut grouped: Vec<Group<'_, H>> = Vec::new();
-    let mut at: HashMap<&H, usize> = HashMap::new();
+    let mut at: BTreeMap<&H, usize> = BTreeMap::new();
     for (index, tree) in waiting.iter().enumerate() {
         if tree.precedence != precedence {
             continue;
@@ -376,10 +375,10 @@ struct Choosing<'a, H> {
     /// Whether the frame found the allowance whole.
     whole: bool,
     chosen: Vec<(usize, Debt)>,
-    read: HashMap<&'a H, u64>,
+    read: BTreeMap<&'a H, u64>,
 }
 
-impl<'a, H: Eq + Hash> Choosing<'a, H> {
+impl<'a, H: Ord> Choosing<'a, H> {
     /// `tree`, at `index`, read, what it takes past what is left a debt
     /// `debt`.
     fn take(&mut self, index: usize, tree: &'a Waiting<H>, debt: Debt) {
@@ -438,7 +437,7 @@ impl Desktop {
         let mut rows = mem::take(&mut self.rows);
         self.pointer.upload_image(renderer, &mut self.said);
         self.close_button.upload(renderer, &mut self.said);
-        let mut held: HashMap<Option<ClientId>, u64> = HashMap::new();
+        let mut held: BTreeMap<Option<ClientId>, u64> = BTreeMap::new();
         for content in self.contents.values() {
             if let Some(texture) = &content.texture {
                 *held.entry(content.client.clone()).or_default() += uploaded_bytes(texture);
@@ -549,7 +548,7 @@ impl Desktop {
             })
             .collect();
         self.reads_waiting.extend(pending);
-        let holders: HashSet<&Option<Holder>> = self
+        let holders: BTreeSet<&Option<Holder>> = self
             .contents
             .values()
             .map(|content| &content.holder)
@@ -588,7 +587,7 @@ impl Desktop {
         .filter_map(|surface| surface.client())
         .map(|client| access::holder_of(&client))
         .collect();
-        let mut connections: HashMap<&Option<ClientId>, u64> = HashMap::new();
+        let mut connections: BTreeMap<&Option<ClientId>, u64> = BTreeMap::new();
         for content in self.contents.values() {
             let read = connections.entry(&content.client).or_default();
             *read = (*read).max(content.read);
@@ -658,7 +657,7 @@ fn due(content: &Content) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     use super::{Allowance, Debt, Precedence, READ_RATE, Waiting, charged, turn};
 
@@ -874,7 +873,7 @@ mod tests {
             tree(4, (0, 0), 900, Precedence::Turn),
         ];
         let read_last = |turns: [(u8, u64); 3]| {
-            let turns = HashMap::from(turns);
+            let turns = BTreeMap::from(turns);
             move |holder: &u8| turns.get(holder).copied().unwrap_or_default()
         };
         let allowed = (4000, 4000);
@@ -1038,7 +1037,7 @@ mod tests {
             tree(1, (3, 3), 1000, Precedence::Turn),
             tree(2, (4, 4), 1000, Precedence::Turn),
         ];
-        let turns = HashMap::from([(0, 2), (1, 3), (2, 4)]);
+        let turns = BTreeMap::from([(0, 2), (1, 3), (2, 4)]);
         assert_eq!(
             turn(&waiting, (2193, 2193), SHARE, |holder| turns
                 .get(holder)
@@ -1095,7 +1094,7 @@ mod tests {
             tree(1, (0, 0), 900, Precedence::Turn),
             tree(2, (0, 0), 900, Precedence::Turn),
         ];
-        let turns = HashMap::from([(3, 0), (1, 1), (2, 2)]);
+        let turns = BTreeMap::from([(3, 0), (1, 1), (2, 2)]);
         let mut chosen = all(&[0], Debt::Forgiven);
         chosen.extend(all(&[1, 2], Debt::Kept));
         assert_eq!(
@@ -1148,7 +1147,7 @@ mod tests {
         //! and every holder past it read within as many frames as there are
         //! of them.
 
-        use std::collections::HashMap;
+        use std::collections::BTreeMap;
 
         use proptest::prelude::*;
 
@@ -1200,7 +1199,7 @@ mod tests {
                 waiting in waiting(),
                 most in 1000_i64..4 * 1000,
                 short in 0_i64..6 * 1000,
-                turns in prop::collection::hash_map(0_u8..6, 0_u64..8, 0..6),
+                turns in prop::collection::btree_map(0_u8..6, 0_u64..8, 0..6),
             ) {
                 let left = most - short;
                 let chosen = turn(&waiting, (left, most), SHARE, |holder| {
@@ -1239,7 +1238,7 @@ mod tests {
                 }
                 // No holder starts a tree past its share, but the hand's --
                 // a tree that reads nothing reads nothing past it.
-                let mut read: HashMap<u8, u64> = HashMap::new();
+                let mut read: BTreeMap<u8, u64> = BTreeMap::new();
                 for index in &indices {
                     let tree = of(index);
                     let before = read.get(&tree.holder).copied().unwrap_or_default();
@@ -1312,7 +1311,7 @@ mod tests {
                     prop_assert!(!rest.is_empty());
                 }
                 // A holder within its fair share is read whole.
-                let mut demand: HashMap<u8, u64> = HashMap::new();
+                let mut demand: BTreeMap<u8, u64> = BTreeMap::new();
                 for tree in waiting.iter().filter(|tree| tree.precedence == Precedence::Turn) {
                     *demand.entry(tree.holder).or_default() += tree.bytes;
                 }
@@ -1354,7 +1353,7 @@ mod tests {
                         })
                     })
                     .collect();
-                let mut turns: HashMap<u8, u64> = HashMap::new();
+                let mut turns: BTreeMap<u8, u64> = BTreeMap::new();
                 for (frame, most) in (1_u64..).zip(allowances) {
                     let chosen = turn(&waiting, (most, most), SHARE, |holder| {
                         turns.get(holder).copied().unwrap_or_default()
@@ -1450,7 +1449,7 @@ mod tests {
                 let equal = u64::try_from(most).expect("positive") / count;
                 let asks: Vec<u64> = more.iter().take(holders).map(|more| equal + 1 + more).collect();
                 let waiting = one_tree_each(&asks);
-                let mut turns: HashMap<u8, u64> = HashMap::new();
+                let mut turns: BTreeMap<u8, u64> = BTreeMap::new();
                 for frame in 1..=2 * count {
                     let chosen = turn(&waiting, (most, most), SHARE, |holder| {
                         turns.get(holder).copied().unwrap_or_default()
