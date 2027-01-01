@@ -126,6 +126,7 @@ pub(crate) mod testd_held;
 pub(crate) mod threats;
 pub(crate) mod transfer;
 pub(crate) mod typed;
+pub(crate) mod unseen;
 pub(crate) mod vaulted;
 pub(crate) mod versions;
 pub(crate) mod vm;

@@ -347,28 +347,45 @@ pub fn windows<'a>(desktop: &'a Desktop, view: &View) -> Vec<Element<'a>> {
 /// `drawn`, of the logical space, as the element of `view`.
 #[must_use]
 pub fn element<'a>(drawn: &Drawn<'a>, view: &View) -> Element<'a> {
+    let (destination, clip) = place_on(drawn, view);
     match *drawn {
         Drawn::Texture {
             texture,
             source,
-            anchor,
-            place,
-            shown,
             alpha,
             opaque,
             ..
         } => Element {
             content: Content::Texture { texture, source },
-            destination: anchor
-                .map_or_else(|| view.region(place), |anchor| view.placed(anchor, place)),
-            clip: view.region(shown),
+            destination,
+            clip,
             alpha,
             opaque,
         },
-        Drawn::Fill {
-            rect: place,
-            colour,
-        } => fill(view.region(place), colour, Rect::of(view.size)),
+        Drawn::Fill { colour, .. } => fill(destination, colour, clip),
+    }
+}
+
+/// Where `drawn`, of the logical space, lies on `view`, whatever it is
+/// drawn from: where it is drawn and the part of the output it may show
+/// on, in the view's pixels -- a tree's surface anchored at its root's
+/// pixel, a region's edges each rounded to the nearest, a colour shown
+/// anywhere on the output. The place [`element`] draws it at, and what is
+/// seen of it is reckoned at before its buffer is read
+/// (`crate::desktop`'s `seen`).
+#[must_use]
+pub fn place_on<P>(drawn: &Drawn<'_, P>, view: &View) -> (Rect, Rect) {
+    match drawn {
+        Drawn::Texture {
+            anchor,
+            place,
+            shown,
+            ..
+        } => (
+            anchor.map_or_else(|| view.region(*place), |anchor| view.placed(anchor, *place)),
+            view.region(*shown),
+        ),
+        Drawn::Fill { rect, .. } => (view.region(*rect), Rect::of(view.size)),
     }
 }
 

@@ -25,6 +25,7 @@ use atomos_compositor::scene::Content;
 use atomos_compositor::session::Session;
 use atomos_display_scale::Scale;
 use atomos_graphics::Ticket;
+use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::ExtSessionLockV1;
 use atomos_wayland_protocols::role::ShellRole;
@@ -32,6 +33,7 @@ use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::ContentPurp
 use atomos_wayland_protocols::xdg_shell::client::{xdg_positioner, xdg_wm_base};
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
+use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 use wayland_client::protocol::wl_surface::WlSurface;
 
@@ -103,6 +105,44 @@ fn a_window_of_a_trusted_role_is_left_out_of_a_picture_and_what_lies_beneath_it_
         // Beside it, what lies beneath it either way.
         assert_eq!(pixel_of(&picture, 2, 230), GREEN_READ, "{role:?}");
     }
+}
+
+/// Verifies: REQ-COMPOSITOR-5, R22.29 (M22.827). Technique: scenario -- a
+/// window hidden on the screen beneath an opaque window of the login
+/// screen's draws anew where nobody sees it. Oracle: specification -- what
+/// nobody sees on the screen waits unread (R22.29), but a picture leaves
+/// the trusted window out and shows what lies beneath it: the newest
+/// pixels, read for the picture.
+#[test]
+fn a_window_hidden_beneath_a_trusted_window_shows_its_newest_pixels_in_a_picture() {
+    let mut world = World::new(60_000);
+    let beneath = world.shown(320, 240, GREEN);
+    let mut above = served_as(&mut world, Some(ShellRole::Greeter));
+    let _window = world.as_guest(&mut above, |world| {
+        let window = world.window();
+        let compositor: WlCompositor = world.bind("wl_compositor", COMPOSITOR_VERSION);
+        let region = compositor.create_region(&world.handle(), ());
+        region.add(0, 0, 100, 80);
+        window.surface.set_opaque_region(Some(&region));
+        world.launch(&window.surface);
+        world.show(&window.surface, 100, 80, RED);
+        window
+    });
+    // New pixels beneath it, damaged where it hides them alone.
+    let blue = world.buffer(320, 240, BLUE);
+    beneath.surface.attach(Some(&blue), 0, 0);
+    beneath.surface.damage_buffer(120, 90, 80, 60);
+    beneath.surface.commit();
+    world.pump();
+    assert_eq!(world.pixel(MIDDLE.0, MIDDLE.1), RED_READ, "seen");
+    let now = world.now_us();
+    let picture = taken_picture(&mut world, WHOLE, now);
+    assert_eq!(
+        pixel_of(&picture, MIDDLE.0, MIDDLE.1),
+        BLUE_READ,
+        "pictured"
+    );
+    assert_eq!(pixel_of(&picture, 2, 230), GREEN_READ, "undamaged");
 }
 
 /// Verifies: REQ-COMPOSITOR-5. Technique: partition. Oracle: specification.

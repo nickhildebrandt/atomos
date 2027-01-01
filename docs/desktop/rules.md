@@ -3441,9 +3441,39 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   ([0193](../measurements/0193-the-memory-of-a-desktop-session.md),
   amendment of 2026-12-29).
 
+  What nobody sees is not read either (M22.827; findings speed-r12-2 and
+  speed-r23-1): a surface of which nothing is seen on any head in the
+  layout of the frame about to be composed -- covered whole by what is
+  opaque above it, off every head, minimised, on a workspace not shown --
+  keeps its newest buffer waiting, unread -- a DMA-BUF buffer, imported as
+  it is made, not sampled --, the buffer it replaces released at once, and
+  its commit asks no head for a frame; so does a surface seen in part
+  whose damage since its last read lies wholly outside the part seen, its
+  damage kept until it is read. The part seen is one pure function of a
+  layout -- the heads, what is placed on each in order, each one's opaque
+  region, a window laid to be seen whole (the overview's thumbnails; a
+  captured window once one is, the block displaypower's item 3) counted
+  whole -- reckoned from the buffers committed, the union over the heads
+  (`desktop::seen`); the framepacing block reads it per head. What waits
+  is read before the first frame whose layout shows any of it, ahead of
+  the turn of reads as the focus's is. Read whatever is seen, as before: a
+  window withheld, the pointer's image and a drag's icon, the overview's
+  component held ready and the icons it reads ahead, a buffer changing
+  nothing, a buffer committed again by the client it was last read from,
+  which waits for it to draw on, and for a capture every placed surface's:
+  a capture leaves out the surfaces of the trusted roles and those marked
+  protected (`capture::leaves_out`), so it reads, and shows, the buffers
+  such a surface or an ordinary window covers too. Presentation feedback
+  of a commit whose surface nothing of is seen asks no head for a frame:
+  it is told `discarded` when the surface's next commit replaces it, or by
+  the next frame composed for anything else, as the callbacks of a surface
+  nobody sees are held; a commit of a surface seen that composed nothing
+  is answered -- its callback, its feedback `presented` -- by the head's
+  unchanged frame at the blank its clock aims at, at most once a refresh.
+
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | M22.6; M22.9; M22.738 | in force; not met until M22.6 | performance.resource-utilisation | major | test: boundary, property |
+  | M22.6; M22.9; M22.738; M22.827 | in force; not met until M22.6 | performance.resource-utilisation | major | test: boundary, property |
 - **R22.30** An output that is off owns no timer and no frame clock; a
   pending frame waits for the power-on event (SP-13).
 

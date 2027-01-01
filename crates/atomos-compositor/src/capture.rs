@@ -307,7 +307,9 @@ pub fn elements<'a>(desktop: &'a Desktop, view: &View, cursor: bool) -> Vec<Elem
 /// drawn whole ([`scene::draw_whole`]), and its read back started by
 /// `readbacks`, whose ticket names it until its pixels come
 /// ([`Readbacks::finished`]). The buffers clients committed since the last
-/// frame are read first, as a frame reads them; the next frame is then
+/// frame are read first, as a frame reads them, but every placed surface's,
+/// seen on the screen or not ([`Desktop::upload_whole`]): what a surface the
+/// capture leaves out covers shows in it; the next frame is then
 /// asked for, and the scene finds what they changed by the textures'
 /// revisions, which keep the damage the upload took.
 ///
@@ -321,7 +323,7 @@ pub(crate) fn start(
     view: &View,
     cursor: bool,
 ) -> Result<Ticket, Error> {
-    desktop.upload(renderer);
+    desktop.upload_whole(renderer);
     desktop.redraw();
     let elements = elements(desktop, view, cursor);
     let mut target = renderer.offscreen(view.size)?;
