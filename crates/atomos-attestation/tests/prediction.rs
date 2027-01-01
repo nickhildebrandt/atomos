@@ -11,17 +11,21 @@
 //! revokes -- and where the same change is no refusal (Secure Boot off, an
 //! authority of another vendor's). Last, forged logs, whose digests replay
 //! to the TPM's values and whose types lie: an event of PCR 7 relabelled,
-//! Secure Boot unproven, a component relabelled.
+//! Secure Boot unproven, a component relabelled. Then PCR 7's extra events:
+//! the actions a firmware measures of its settings, what is of the policy
+//! and what only says so, and the comparison with a machine's record.
 
 mod common;
 
-use atomos_attestation::event_log::prediction::{Change, Components, Database, Error, Loaded};
-use atomos_attestation::event_log::replay;
-use atomos_attestation::event_log::variable::Variable;
-use atomos_attestation::event_log::{
-    DEBUG_MODE, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Kind, MEASUREMENT_ERROR,
+use atomos_attestation::event_log::prediction::{
+    Change, Components, Database, Error, ExtraEvent, Identity, Loaded, unrecorded,
 };
-use atomos_cryptography::digest::Sha2;
+use atomos_attestation::event_log::replay;
+use atomos_attestation::event_log::variable::{self, Variable};
+use atomos_attestation::event_log::{
+    DEBUG_MODE, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Event, Kind, Log, MEASUREMENT_ERROR,
+};
+use atomos_cryptography::digest::{Sha2, Standard, standard};
 use atomos_image::gpt::Guid;
 use atomos_image::signature_list::{
     self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509,
@@ -30,7 +34,7 @@ use proptest::prelude::*;
 
 use common::{
     EMBEDDED, HeldToItself, LOADER, OPTION_ROM, Start, certificate, configuration, database, entry,
-    event, log, measured_as, measuring, pcr_7, relabelled, verified,
+    event, log, measured_as, measuring, no_action, pcr_7, relabelled, verified,
 };
 
 /// The project's key every start below trusts.
@@ -1547,5 +1551,488 @@ proptest! {
         if appended && behind_a_certificate {
             prop_assert!(predicted.is_ok(), "{:?}", predicted);
         }
+    }
+}
+
+/// `events` with `added` put in at `at`, as a log.
+fn with_event_at(events: &[Event], at: usize, added: Event) -> Log {
+    let mut events = events.to_vec();
+    events.insert(at, added);
+    log(events)
+}
+
+/// PCR 7's extra events of `log` held to itself, each its index, its
+/// identity and its text.
+fn extra_of(log: &Log) -> Vec<(usize, Identity, Option<Vec<u8>>)> {
+    verified(log)
+        .extra_events()
+        .expect("PCR 7 held")
+        .into_iter()
+        .map(|extra| (extra.event, extra.identity, extra.text.map(<[u8]>::to_vec)))
+        .collect()
+}
+
+/// Verifies: REQ-TPM-41. Technique: decision-table. Oracle: specification
+/// (PFP section 3.3.4.8 and table 27; Microsoft's Kernel DMA Protection
+/// requirements for OEMs).
+#[test]
+fn an_action_of_pcr_7_is_an_extra_event_wherever_it_stands_its_text_as_bytes() {
+    // Start's PCR 7: SecureBoot, PK, KEK, db, dbx (events 1 to 5), its
+    // separator (14), the authority (15).
+    let events = Start::of(&project()).log().events().to_vec();
+    assert_eq!(extra_of(&log(events.clone())), Vec::new());
+    let dma = &b"DMA Protection Disabled"[..];
+    let cases: [(usize, &[u8], &[u8]); 8] = [
+        // The PFP's debug mode, first in PCR 7.
+        (1, DEBUG_MODE, DEBUG_MODE),
+        // Microsoft's text, before and after PCR 7's separator, plain and
+        // ended in a nought as Dell's firmware measures it.
+        (14, dma, dma),
+        (15, dma, dma),
+        (14, b"DMA Protection Disabled\0", dma),
+        (16, b"DMA Protection Disabled\0", dma),
+        // A platform's own words, and some noughts more.
+        (
+            14,
+            b"Thunderbolt Security Level: None\0\0\0",
+            b"Thunderbolt Security Level: None",
+        ),
+        // Bytes no terminal should be handed raw, returned as they are.
+        (
+            14,
+            b"\x1b[2J\x07UEFI Debug Mode",
+            b"\x1b[2J\x07UEFI Debug Mode",
+        ),
+        // Noughts alone: an extra event of no text.
+        (14, b"\0\0\0\0", b""),
+    ];
+    for (at, data, text) in cases {
+        assert_eq!(
+            extra_of(&with_event_at(&events, at, event(7, Kind::EfiAction, data))),
+            vec![(at, Identity::action(data), Some(text.to_vec()))],
+            "{data:?} at {at}"
+        );
+    }
+    // fwupd issue 7533's digest of Dell's event is of the text and its
+    // nought: 5b2b1f0c...96c3; of the text alone it is 019537ee...656c.
+    for (data, first, last) in [
+        (&b"DMA Protection Disabled\0"[..], "5b2b1f0c", "96c3"),
+        (dma, "019537ee", "656c"),
+    ] {
+        let said = atomos_hexadecimal::encode(Identity::action(data).digest);
+        assert!(said.starts_with(first) && said.ends_with(last), "{said}");
+    }
+    // An action of another PCR is none of PCR 7's.
+    assert_eq!(
+        extra_of(&with_event_at(&events, 14, event(5, Kind::EfiAction, dma))),
+        Vec::new()
+    );
+}
+
+/// Verifies: REQ-TPM-41. Technique: decision-table. Oracle: specification
+/// (PFP section 3.3.4.8, items 4 and 5, section 3.3.2.2, section 10.4.5
+/// and table 27; UEFI 2.11, sections 3.3 and 32.6.1).
+#[test]
+fn what_is_of_the_policy_is_no_extra_event_and_what_only_says_so_is_one() {
+    let events = Start::of(&project()).log().events().to_vec();
+    // The policy's other variables, where a firmware measures them, and an
+    // SPDM device's policy and authority of devdb.
+    let device = |kind, data| {
+        event(
+            7,
+            kind,
+            &Variable::new(DEVICE_SECURITY_DATABASE, DEVICE_DATABASE, data).bytes(),
+        )
+    };
+    let mut policy = events.clone();
+    for (at, added) in [
+        (6, configuration(IMAGE_SECURITY_DATABASE, "dbt", &[])),
+        (7, configuration(IMAGE_SECURITY_DATABASE, "dbr", &[])),
+        (8, configuration(GLOBAL_VARIABLE, "AuditMode", &[0])),
+        (9, configuration(GLOBAL_VARIABLE, "DeployedMode", &[1])),
+        (10, device(Kind::SpdmDevicePolicy, Vec::new())),
+        (11, device(Kind::SpdmDeviceAuthority, entry(b"device root"))),
+        (12, event(7, Kind::Separator, &[0xff; 4])),
+        // Recorded, never extended.
+        (
+            13,
+            Event {
+                pcr: 7,
+                ..no_action(b"a firmware's note")
+            },
+        ),
+    ] {
+        policy.insert(at, added);
+    }
+    let policy = log(policy);
+    assert_eq!(extra_of(&policy), Vec::new());
+    assert_eq!(verified(&policy).believed(), Ok(()));
+    // What is extra, and what it is known by: a variable of no policy's
+    // name, one of a policy's name under another vendor, an SPDM event of
+    // another variable, the separator's error form, and an action
+    // relabelled an authority, whose digest, of its data, still holds.
+    let error_form = measured_as(7, Kind::Separator, b"no measurement", &MEASUREMENT_ERROR);
+    let dma = b"DMA Protection Disabled";
+    for (added, kind, measured) in [
+        (
+            configuration(GLOBAL_VARIABLE, "BootOrder", &[0, 0]),
+            Kind::VariableDriverConfiguration,
+            Variable::new(GLOBAL_VARIABLE, "BootOrder", vec![0, 0]).bytes(),
+        ),
+        (
+            configuration(IMAGE_SECURITY_DATABASE, "SecureBoot", &[1]),
+            Kind::VariableDriverConfiguration,
+            Variable::new(IMAGE_SECURITY_DATABASE, "SecureBoot", vec![1]).bytes(),
+        ),
+        (
+            event(
+                7,
+                Kind::SpdmDeviceAuthority,
+                &Variable::new(IMAGE_SECURITY_DATABASE, "db", vec![1]).bytes(),
+            ),
+            Kind::SpdmDeviceAuthority,
+            Variable::new(IMAGE_SECURITY_DATABASE, "db", vec![1]).bytes(),
+        ),
+        (error_form, Kind::Separator, MEASUREMENT_ERROR.to_vec()),
+        (
+            event(7, Kind::VariableAuthority, dma),
+            Kind::VariableAuthority,
+            dma.to_vec(),
+        ),
+    ] {
+        let extra = extra_of(&with_event_at(&events, 14, added));
+        assert_eq!(
+            extra,
+            vec![(
+                14,
+                Identity {
+                    kind,
+                    digest: standard(Standard::TcgPcClientEvent, &measured),
+                },
+                None
+            )],
+            "{kind:?}"
+        );
+    }
+    // A variable of the policy whose data are no variable at all.
+    let unreadable = event(7, Kind::VariableDriverConfiguration, b"no variable");
+    assert_eq!(
+        extra_of(&with_event_at(&events, 14, unreadable)),
+        vec![(
+            14,
+            Identity {
+                kind: Kind::VariableDriverConfiguration,
+                digest: standard(Standard::TcgPcClientEvent, b"no variable"),
+            },
+            None
+        )]
+    );
+}
+
+/// Verifies: REQ-TPM-41. Technique: decision-table. Oracle: specification
+/// (PFP table 27 and its note: an authority's digest is of its data, or in
+/// PFP 1.05's form of the entry alone).
+#[test]
+fn an_authority_is_of_the_policy_where_it_names_an_entry_db_holds_in_either_form() {
+    let events = Start::of(&project()).log().events().to_vec();
+    let dma = b"DMA Protection Disabled";
+    // The start's authority, its digest of its data (PFP 1.06's form), is
+    // of the policy; in PFP 1.05's form, its digest of the entry alone,
+    // too: db, as the log measured it, holds that entry.
+    assert_eq!(extra_of(&log(events.clone())), Vec::new());
+    let authority = events[15].data.clone();
+    let entry_of = |data: &[u8]| Variable::new(IMAGE_SECURITY_DATABASE, "db", data.to_vec());
+    let mut older = events.clone();
+    older[15] = measured_as(
+        7,
+        Kind::VariableAuthority,
+        &authority,
+        &variable::read(&authority).expect("a variable").data,
+    );
+    assert_eq!(extra_of(&log(older)), Vec::new());
+    // An action, or the separator's error form, wrapped as such an entry
+    // keeps its digest and hides in no authority: db holds no such entry.
+    // Nor does an entry of another variable than db.
+    let shim = Variable::new(GLOBAL_VARIABLE, "MokListRT", authority.clone());
+    for (wrapped, measured) in [
+        (entry_of(dma).bytes(), dma.to_vec()),
+        (
+            entry_of(&MEASUREMENT_ERROR).bytes(),
+            MEASUREMENT_ERROR.to_vec(),
+        ),
+        (shim.bytes(), shim.data.clone()),
+    ] {
+        let hidden = measured_as(7, Kind::VariableAuthority, &wrapped, &measured);
+        assert_eq!(
+            verified(&with_event_at(&events, 14, hidden.clone())).believed(),
+            Ok(())
+        );
+        assert_eq!(
+            extra_of(&with_event_at(&events, 14, hidden)),
+            vec![(
+                14,
+                Identity {
+                    kind: Kind::VariableAuthority,
+                    digest: standard(Standard::TcgPcClientEvent, &measured),
+                },
+                None
+            )],
+            "{measured:?}"
+        );
+    }
+    // In PFP 1.06's form, whose digest of its data holds as a variable's
+    // does: a variable of no policy's name, or of a policy's name under
+    // another vendor, relabelled an authority with its data and digest
+    // kept; shim's list; and an entry of db that db does not hold. Each
+    // names no entry db holds, and stays extra.
+    let mut foreign = variable::read(&authority).expect("a variable");
+    foreign.data.push(0xff);
+    for data in [
+        Variable::new(GLOBAL_VARIABLE, "BootOrder", vec![0, 0]).bytes(),
+        Variable::new(IMAGE_SECURITY_DATABASE, "SecureBoot", vec![1]).bytes(),
+        shim.bytes(),
+        foreign.bytes(),
+    ] {
+        let extra = extra_of(&with_event_at(
+            &events,
+            14,
+            event(7, Kind::VariableAuthority, &data),
+        ));
+        assert_eq!(
+            extra,
+            vec![(
+                14,
+                Identity {
+                    kind: Kind::VariableAuthority,
+                    digest: standard(Standard::TcgPcClientEvent, &data),
+                },
+                None
+            )],
+            "{data:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-TPM-41. Technique: decision-table. Oracle: the set
+/// relation the callers hold a log to (attack-r21 D2; attack-r50-1).
+#[test]
+fn a_log_s_extra_events_pass_where_the_record_holds_each_and_its_surplus_refuses_nothing() {
+    let events = Start::of(&project()).log().events().to_vec();
+    let dma = Identity::action(b"DMA Protection Disabled\0");
+    let debug = Identity::action(DEBUG_MODE);
+    let both = log({
+        let mut both = events.clone();
+        both.insert(14, event(7, Kind::EfiAction, b"DMA Protection Disabled\0"));
+        both.insert(1, event(7, Kind::EfiAction, DEBUG_MODE));
+        both
+    });
+    let held = verified(&both);
+    let extra = held.extra_events().expect("PCR 7 held");
+    assert_eq!(unrecorded(&extra, &[debug, dma]), Vec::new());
+    // The record's surplus -- a protection switched on again -- passes.
+    let other = Identity::action(b"Thunderbolt Security Level: None");
+    assert_eq!(unrecorded(&extra, &[other, dma, debug]), Vec::new());
+    let clean = log(events);
+    let clean = verified(&clean);
+    assert_eq!(
+        unrecorded(&clean.extra_events().expect("PCR 7 held"), &[debug, dma]),
+        Vec::new()
+    );
+    // One event outside the record is named, with its text.
+    assert_eq!(
+        unrecorded(&extra, &[debug]),
+        vec![ExtraEvent {
+            event: 15,
+            identity: dma,
+            text: Some(&b"DMA Protection Disabled"[..]),
+        }]
+    );
+    // An identity is its type and digest both: the same digest under
+    // another type is another event.
+    let relabelled = Identity {
+        kind: Kind::VariableAuthority,
+        ..debug
+    };
+    assert_eq!(
+        unrecorded(&extra, &[relabelled, dma]).len(),
+        1,
+        "debug mode is no authority"
+    );
+    assert_eq!(unrecorded(&extra, &[]).len(), 2);
+}
+
+/// Verifies: REQ-TPM-41. Technique: partition. Oracle: specification (TPM
+/// 2.0 Part 1, clause 14.2: a PCR is its extends).
+#[test]
+fn a_log_not_held_to_the_tpm_s_pcr_7_gives_no_extra_events() {
+    let events = Start::of(&project()).log().events().to_vec();
+    let lowered = with_event_at(&events, 14, event(7, Kind::EfiAction, DEBUG_MODE));
+    // The TPM's PCR 7 of the start without the action: the log does not
+    // replay to it, and no reader gets so far.
+    let clean = pcr_7(&log(events));
+    assert!(matches!(
+        lowered.verify(&[(7, clean)]),
+        Err(replay::Disagreement::Value { pcr: 7, .. })
+    ));
+    // Held to PCR 4 alone, PCR 7's events are the log's word alone.
+    let pcrs = lowered.replay().expect("one bank");
+    let without_pcr_7 = lowered
+        .verify(&[(4, pcrs.value(4).expect("allotted"))])
+        .expect("held");
+    assert_eq!(
+        without_pcr_7.extra_events(),
+        Err(Error::Unverified { pcr: 7 })
+    );
+}
+
+/// Verifies: REQ-TPM-34, REQ-TPM-41. Technique: partition. Oracle:
+/// specification (PFP table 27: an action's data are its text, its digest
+/// of them).
+#[test]
+fn an_action_ended_in_noughts_is_text_and_noughts_alone_are_not() {
+    let events = Start::of(&project()).log().events().to_vec();
+    // Dell's form is believed, and the prediction folds it as it folds the
+    // plain form; noughts alone are refused as before.
+    let cases: [(&[u8], Result<(), Error>); 6] = [
+        (b"DMA Protection Disabled\0", Ok(())),
+        (b"DMA Protection Disabled\0\0", Ok(())),
+        (b"", Ok(())),
+        (b"\0", Err(Error::Unbelieved { event: 14 })),
+        (b"\0\0\0\0", Err(Error::Unbelieved { event: 14 })),
+        (b"DMA\0Protection\0", Err(Error::Unbelieved { event: 14 })),
+    ];
+    for (data, believed) in cases {
+        let lowered = with_event_at(&events, 14, event(7, Kind::EfiAction, data));
+        assert_eq!(verified(&lowered).believed(), believed, "{data:?}");
+        assert_eq!(
+            lowered.predicted(&[], Components::Unknown),
+            believed.map(|()| pcr_7(&lowered)),
+            "{data:?}"
+        );
+    }
+    // In PCRs 2 and 4 an action ended in noughts is no component; noughts
+    // alone, no text, are held to be one.
+    for pcr in [2, 4] {
+        let ended = with_event_at(
+            &events,
+            7,
+            event(
+                pcr,
+                Kind::EfiAction,
+                b"Calling EFI Application from Boot Option\0",
+            ),
+        );
+        assert_eq!(
+            ended.loaded().map(|loaded| loaded.len()),
+            Ok(2),
+            "PCR {pcr}"
+        );
+        let noughts = with_event_at(&events, 7, event(pcr, Kind::EfiAction, b"\0\0"));
+        let listed = noughts.loaded().expect("PCRs 2 and 4 held");
+        assert_eq!(listed.len(), 3, "PCR {pcr}");
+        assert!(
+            listed
+                .iter()
+                .any(|loaded| loaded.event == 7 && loaded.kind == Kind::EfiAction),
+            "PCR {pcr}"
+        );
+    }
+}
+
+/// Verifies: REQ-TPM-34, REQ-TPM-41. Technique: partition. Oracle:
+/// specification (PFP section 3.3.4.8 and table 30).
+#[test]
+fn debug_mode_is_the_pfp_s_text_to_its_last_byte_among_the_extra_events() {
+    let events = Start::of(&project()).log().events().to_vec();
+    // A nought after the PFP's text is another event: an extra event,
+    // never the debug mode.
+    let ended = with_event_at(&events, 14, event(7, Kind::EfiAction, b"UEFI Debug Mode\0"));
+    assert_eq!(verified(&ended).debug_mode(), Ok(None));
+    assert_eq!(
+        extra_of(&ended),
+        vec![(
+            14,
+            Identity::action(b"UEFI Debug Mode\0"),
+            Some(DEBUG_MODE.to_vec())
+        )]
+    );
+    // The first of two is named.
+    let mut twice = events.clone();
+    twice.insert(14, event(7, Kind::EfiAction, DEBUG_MODE));
+    twice.insert(1, event(7, Kind::EfiAction, DEBUG_MODE));
+    assert_eq!(verified(&log(twice)).debug_mode(), Ok(Some(1)));
+    // Relabelled an authority, of its text or of an entry of db wrapping
+    // it, its digest still holds and is still the debug mode's.
+    let wrapped = Variable::new(IMAGE_SECURITY_DATABASE, "db", DEBUG_MODE.to_vec()).bytes();
+    for relabelled in [
+        event(7, Kind::VariableAuthority, DEBUG_MODE),
+        measured_as(7, Kind::VariableAuthority, &wrapped, DEBUG_MODE),
+    ] {
+        let hidden = with_event_at(&events, 14, relabelled);
+        assert_eq!(verified(&hidden).believed(), Ok(()));
+        assert_eq!(verified(&hidden).debug_mode(), Ok(Some(14)));
+    }
+}
+
+/// Verifies: REQ-TPM-41. Technique: partition. Oracle: specification (PFP
+/// section 3.3.4.8).
+///
+/// attack-r50's probe (its report, finding attack-r50-1): a start whose
+/// firmware says in PCR 7 that it is in debug mode and that its DMA
+/// protection is off. The prediction still folds both -- it judges the
+/// policy, not the firmware's settings --, and the reader names both.
+#[test]
+fn a_firmware_lowered_in_its_setup_is_predicted_and_its_settings_named() {
+    let clean = Start::of(&project()).log();
+    let mut events = clean.events().to_vec();
+    events.insert(1, event(7, Kind::EfiAction, DEBUG_MODE));
+    events.insert(15, event(7, Kind::EfiAction, b"DMA Protection Disabled"));
+    assert_eq!((events[16].pcr, events[16].kind), (7, Kind::Separator));
+    let lowered = log(events);
+    assert_ne!(pcr_7(&lowered), pcr_7(&clean));
+    assert_eq!(
+        lowered.predicted(&[], Components::Unknown),
+        Ok(pcr_7(&lowered))
+    );
+    let held = verified(&lowered);
+    let named: Vec<(usize, Option<&[u8]>)> =
+        unrecorded(&held.extra_events().expect("PCR 7 held"), &[])
+            .into_iter()
+            .map(|extra| (extra.event, extra.text))
+            .collect();
+    assert_eq!(
+        named,
+        vec![
+            (1, Some(DEBUG_MODE)),
+            (15, Some(&b"DMA Protection Disabled"[..]))
+        ]
+    );
+}
+
+/// Printable text, ended in up to three noughts: an action as a firmware
+/// writes it.
+fn any_action() -> impl Strategy<Value = (Vec<u8>, usize)> {
+    (prop::collection::vec(0x20..=0x7eu8, 0..48), 0..4usize)
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-TPM-41. Technique: property. Oracle: the action put
+    /// in.
+    #[test]
+    fn any_action_put_into_pcr_7_of_a_clean_log_is_its_one_extra_event(
+        (text, noughts) in any_action(),
+        place in any::<prop::sample::Index>(),
+    ) {
+        let events = Start::of(&project()).log().events().to_vec();
+        let at = place.index(events.len() + 1);
+        let mut data = text.clone();
+        data.extend(std::iter::repeat_n(0, noughts));
+        let lowered = with_event_at(&events, at, event(7, Kind::EfiAction, &data));
+        prop_assert_eq!(
+            extra_of(&lowered),
+            vec![(at, Identity::action(&data), Some(text))]
+        );
     }
 }
