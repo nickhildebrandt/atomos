@@ -268,15 +268,20 @@ fn this() -> Result<OsString, Failed> {
 
 /// A named pipe for one role's answer ([`told::pipe`]), in a directory of
 /// its own, kept with it: in the temporary directory of the trial's kernel
-/// user, its namespace's `/tmp` -- the test's target directory is not its
-/// to write.
+/// user, its namespace's `/tmp`, which `TMPDIR` names there
+/// (`atomos_testkit::kernel_user`). Neither the test's target directory nor
+/// the job's directory in shared memory (`atomos_testkit::shallow`), the
+/// person's, mode 0711, is its to write in.
 fn answer_pipe() -> Result<(tempfile::TempDir, std::path::PathBuf), Failed> {
-    let directory = atomos_testkit::shallow::directory("in-flight-answer").map_err(|error| {
-        Failed::from(format!(
-            "a directory for a role's answer: {}",
-            atomos_error::said(&error)
-        ))
-    })?;
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-in-flight-answer-")
+        .tempdir()
+        .map_err(|error| {
+            Failed::from(format!(
+                "a directory for a role's answer: {}",
+                atomos_error::said(&error)
+            ))
+        })?;
     let path = directory.path().join("answer");
     told::pipe(&path);
     Ok((directory, path))
@@ -396,7 +401,7 @@ fn held_to<T: PartialEq + std::fmt::Debug + Copy>(
 }
 
 /// Verifies: REQ-BOOT-231, R22.64. Technique: boundary. Oracle: unix(7),
-/// `ETOOMANYREFS`; measurement 0497.
+/// `ETOOMANYREFS`; measurement 0497. Escape: ESC-68.
 ///
 /// An app at the limits its unit gives it ([`APP_FILES_AT_START`] to
 /// [`APP_FILES`]), hoarding all it can, holds at most [`APPS_IN_FLIGHT`];
@@ -465,7 +470,7 @@ fn hard_at_least(needed: u64) -> Result<(), Failed> {
 }
 
 /// Verifies: REQ-BOOT-231, R22.64. Technique: fault-injection. Oracle:
-/// unix(7), `ETOOMANYREFS`; measurement 0497.
+/// unix(7), `ETOOMANYREFS`; measurement 0497. Escape: ESC-68.
 ///
 /// The breaker: the hoarder without the app's limit, at the hard limit the
 /// trial inherited (systemd's 524,288 on a machine), holds past
@@ -488,7 +493,7 @@ fn without_the_app_s_limit_a_hoarder_stops_the_session_s_programs() -> Result<()
 }
 
 /// Verifies: R22.64. Technique: fault-injection. Oracle: the kernel's
-/// per-user count (unix(7)); measurement 0497.
+/// per-user count (unix(7)); measurement 0497. Escape: ESC-68.
 ///
 /// What an app's sandbox must know of the count (roadmap M22.3): a user
 /// namespace that maps the app to the same kernel user shares the count --
