@@ -759,6 +759,16 @@ profile "atomos-update-restart" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
+  # ReadOnlyPaths=/run/atomos-update-restart /etc/atomos/update /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-restart.service/memory.peak
+  /run/atomos-update-restart r,
+  /run/atomos-update-restart/ r,
+  /run/atomos-update-restart/** r,
+  /etc/atomos/update r,
+  /etc/atomos/update/ r,
+  /etc/atomos/update/** r,
+  /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-restart.service/memory.peak r,
+  /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-restart.service/memory.peak/ r,
+  /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-restart.service/memory.peak/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -1675,6 +1685,8 @@ Description=Wait for the moment this machine starts again, as its person or its 
 StartLimitIntervalSec=0
 OnSuccess=atomos-update-reboot.service
 ConditionDirectoryNotEmpty=/run/atomos-update-restart
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -1691,12 +1703,14 @@ KillSignal=SIGKILL
 User=atomos-restart
 Group=atomos-restart
 PrivatePIDs=yes
+ReadOnlyPaths=/run/atomos-update-restart /etc/atomos/update -/sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-restart.service/memory.peak
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
+AppArmorProfile=atomos-update-restart
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
