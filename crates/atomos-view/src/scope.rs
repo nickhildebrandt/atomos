@@ -5,7 +5,7 @@
 //! from last time or a value it read through its context changed.
 //!
 //! A scope is of one of two kinds. A component's ([`scope`]) runs on its
-//! props and the models through a [`ViewContext`], which names no app's
+//! props and the signals through a [`ViewContext`], which names no app's
 //! state, so the component is one function for every app. A view of the
 //! window's state ([`crate::StateContext::scope`], and the root a runtime
 //! mounts) reads the state through a [`StateContext`] of the state's type;
@@ -15,11 +15,100 @@
 
 use std::any::{Any, TypeId, type_name};
 use std::marker::PhantomData;
+use std::rc::Rc;
 
-use crate::element::Element;
-use crate::model::Models;
+use crate::element::{Element, Key, NodeElement};
+use crate::error::Error;
+use crate::sealed::{Sealed, Token};
 use crate::state::{StateContext, Tracked};
-use crate::view::{Finding, Pass, Record, ViewContext};
+use crate::view::{Finding, Pass, Record, Stage, ViewContext};
+
+/// What a view function gives: an element, or the refusal of a read it
+/// made -- a signal freed, an item absent --, which the runtime gives as
+/// its flush's refusal. Sealed: it is one of the crate's four forms.
+///
+/// ```
+/// use atomos_view::{Kind, NodeElement, Runtime, Signal, StateContext};
+///
+/// struct Label;
+/// impl Kind for Label {
+///     const WORD: &'static str = "label";
+/// }
+///
+/// /// A view that reads a signal, and gives the read's refusal as its own.
+/// fn counted(view: &mut StateContext<'_, Signal<u64>>) -> Result<NodeElement, atomos_view::Error> {
+///     let signal = *view.state();
+///     Ok(NodeElement::new(Label).key(*view.read(signal)?))
+/// }
+///
+/// let mut runtime = Runtime::new(|signals| signals.add(7_u64));
+/// runtime.mount((), counted)?;
+/// # Ok::<(), atomos_view::Error>(())
+/// ```
+pub trait Output: Sealed {
+    /// The element given, or the refusal.
+    #[doc(hidden)]
+    fn output(self, token: Token) -> Result<Element, Error>;
+}
+
+impl Sealed for Element {}
+
+impl Output for Element {
+    fn output(self, _: Token) -> Result<Element, Error> {
+        Ok(self)
+    }
+}
+
+impl Sealed for NodeElement {}
+
+impl Output for NodeElement {
+    fn output(self, _: Token) -> Result<Element, Error> {
+        Ok(self.into())
+    }
+}
+
+impl<O: Output> Sealed for Result<O, Error> {}
+
+impl<O: Output> Output for Result<O, Error> {
+    fn output(self, token: Token) -> Result<Element, Error> {
+        self.and_then(|element| element.output(token))
+    }
+}
+
+/// What `output` gives.
+fn given(output: impl Output) -> Result<Element, Error> {
+    output.output(Token(()))
+}
+
+/// One step of a scope's path from the root: a scope's view function, or a
+/// child's key or its place among the children without one.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Step {
+    /// A scope of this view function.
+    View(&'static str),
+    /// A child of this key.
+    Key(Key),
+    /// The child of this place among its siblings without a key.
+    Ordinal(usize),
+}
+
+/// Where a scope stands in the view, from the root: the same path for the
+/// same place however often its scope is shown anew, by which a restorable
+/// value is kept.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct ScopePath(Rc<[Step]>);
+
+impl ScopePath {
+    /// The root's path.
+    pub(crate) fn root() -> Self {
+        Self(Rc::from(Vec::new()))
+    }
+
+    /// The path of what stands at `step` below this.
+    pub(crate) fn child(&self, step: Step) -> Self {
+        Self(self.0.iter().cloned().chain([step]).collect())
+    }
+}
 
 /// What every scope says of itself, whatever its kind.
 pub(crate) trait Named {
@@ -41,10 +130,13 @@ pub(crate) trait Compared: Named {
 
 /// A component's scope, which reads no state.
 pub(crate) trait Component: Compared {
-    /// Runs the view function on the props over `models`, for `pass`;
-    /// gives its output, and what the run concluded
-    /// ([`ViewContext::conclude`]).
-    fn run<'a>(&'a self, models: &'a Models, pass: Pass<'a, Record>) -> (Element, Option<Finding>);
+    /// Runs the view function on the props on `stage`, for `pass`; gives
+    /// its output, and what the run concluded ([`ViewContext::conclude`]).
+    fn run<'a>(
+        &'a self,
+        stage: Stage<'a>,
+        pass: Pass<'a, Record>,
+    ) -> (Result<Element, Error>, Option<Finding>);
 }
 
 /// A view of a state, its state's type forgotten, as an element holds it.
@@ -58,14 +150,14 @@ pub(crate) trait Stated: Compared {
 
 /// A scope as the runtime of the state `S` runs it.
 pub(crate) trait Run<S: 'static>: Named {
-    /// Runs the view function on the props over `state` and `models`, for
+    /// Runs the view function on the props over `state` on `stage`, for
     /// `pass`; gives its output, and what the run concluded.
     fn run<'a>(
         &'a self,
         state: &'a S,
-        models: &'a Models,
+        stage: Stage<'a>,
         pass: Pass<'a, Tracked<S>>,
-    ) -> (Element, Option<Finding>);
+    ) -> (Result<Element, Error>, Option<Finding>);
 }
 
 /// A scope as an element holds it.
@@ -125,10 +217,10 @@ impl<S: 'static> Run<S> for Box<dyn Component> {
     fn run<'a>(
         &'a self,
         _: &'a S,
-        models: &'a Models,
+        stage: Stage<'a>,
         pass: Pass<'a, Tracked<S>>,
-    ) -> (Element, Option<Finding>) {
-        (**self).run(models, pass.record())
+    ) -> (Result<Element, Error>, Option<Finding>) {
+        (**self).run(stage, pass.record())
     }
 }
 
@@ -144,7 +236,7 @@ impl<P, F, R> Named for ComponentScope<P, F, R>
 where
     P: PartialEq + 'static,
     F: Fn(&mut ViewContext<'_, P>) -> R + 'static,
-    R: Into<Element> + 'static,
+    R: Output + 'static,
 {
     fn view_type(&self) -> TypeId {
         TypeId::of::<F>()
@@ -165,7 +257,7 @@ impl<P, F, R> Compared for ComponentScope<P, F, R>
 where
     P: PartialEq + 'static,
     F: Fn(&mut ViewContext<'_, P>) -> R + 'static,
-    R: Into<Element> + 'static,
+    R: Output + 'static,
 {
     fn as_any(&self) -> &dyn Any {
         self
@@ -176,11 +268,15 @@ impl<P, F, R> Component for ComponentScope<P, F, R>
 where
     P: PartialEq + 'static,
     F: Fn(&mut ViewContext<'_, P>) -> R + 'static,
-    R: Into<Element> + 'static,
+    R: Output + 'static,
 {
-    fn run<'a>(&'a self, models: &'a Models, pass: Pass<'a, Record>) -> (Element, Option<Finding>) {
-        let mut context = ViewContext::new(models, &self.props, pass);
-        let element = (self.view)(&mut context).into();
+    fn run<'a>(
+        &'a self,
+        stage: Stage<'a>,
+        pass: Pass<'a, Record>,
+    ) -> (Result<Element, Error>, Option<Finding>) {
+        let mut context = ViewContext::new(stage, &self.props, pass);
+        let element = given((self.view)(&mut context));
         (element, context.conclude())
     }
 }
@@ -198,7 +294,7 @@ where
     S: 'static,
     P: PartialEq + 'static,
     F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
-    R: Into<Element> + 'static,
+    R: Output + 'static,
 {
     fn view_type(&self) -> TypeId {
         TypeId::of::<F>()
@@ -220,7 +316,7 @@ where
     S: 'static,
     P: PartialEq + 'static,
     F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
-    R: Into<Element> + 'static,
+    R: Output + 'static,
 {
     fn as_any(&self) -> &dyn Any {
         self
@@ -232,7 +328,7 @@ where
     S: 'static,
     P: PartialEq + 'static,
     F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
-    R: Into<Element> + 'static,
+    R: Output + 'static,
 {
     fn state(&self) -> &'static str {
         type_name::<S>()
@@ -249,16 +345,16 @@ where
     S: 'static,
     P: PartialEq + 'static,
     F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
-    R: Into<Element> + 'static,
+    R: Output + 'static,
 {
     fn run<'a>(
         &'a self,
         state: &'a S,
-        models: &'a Models,
+        staged: Stage<'a>,
         pass: Pass<'a, Tracked<S>>,
-    ) -> (Element, Option<Finding>) {
-        let mut context = StateContext::new(state, models, &self.props, pass);
-        let element = (self.view)(&mut context).into();
+    ) -> (Result<Element, Error>, Option<Finding>) {
+        let mut context = StateContext::new(state, staged, &self.props, pass);
+        let element = given((self.view)(&mut context));
         (element, context.conclude())
     }
 }
@@ -271,7 +367,7 @@ where
     S: 'static,
     P: PartialEq + 'static,
     F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
-    R: Into<Element> + 'static,
+    R: Output + 'static,
 {
     const {
         assert!(
@@ -288,7 +384,7 @@ where
 
 /// A component's scope: `view` run with `props`, its output standing where
 /// the scope's element stands (frameworks §7 rule 6). The view reads its
-/// props from its context ([`ViewContext::props`]), and the models through
+/// props from its context ([`ViewContext::props`]), and the signals through
 /// it; it names no app's state, so the component is one function for every
 /// app. A view of the window's state is a scope of
 /// [`crate::StateContext::scope`].
@@ -296,8 +392,9 @@ where
 /// The runtime runs `view` again only when the props differ from the ones
 /// it ran with, by their `PartialEq`, or when a value `view` read through
 /// its [`ViewContext`] changed; otherwise the scope is skipped with its
-/// whole subtree. A collection in the props is compared by the revision its
-/// model keeps, never element by element.
+/// whole subtree. A collection is never in the props: a list's view reads
+/// the order of a [`crate::Collection`], and gives each row the key of the
+/// item it reads ([`ViewContext::item`]).
 ///
 /// `view` captures nothing: a function or a closure that names no variable
 /// around it, so that its props and its context are the only ways it has to
@@ -307,7 +404,7 @@ where
 /// hides which function it is:
 ///
 /// ```compile_fail
-/// use atomos_view::{Element, Kind, Node, ViewContext, scope};
+/// use atomos_view::{Element, Kind, NodeElement, ViewContext, scope};
 ///
 /// struct Label;
 /// impl Kind for Label {
@@ -315,14 +412,14 @@ where
 /// }
 ///
 /// let shown = 7_u64;
-/// let element: Element = scope((), move |_: &mut ViewContext<'_>| Node::new(Label).key(shown));
+/// let element: Element = scope((), move |_: &mut ViewContext<'_>| NodeElement::new(Label).key(shown));
 /// ```
 ///
 /// Its twin, the number written in the closure instead of captured, is
 /// accepted, so the refusal above is the capture's and nothing else's:
 ///
 /// ```
-/// use atomos_view::{Element, Kind, Node, ViewContext, scope};
+/// use atomos_view::{Element, Kind, NodeElement, ViewContext, scope};
 ///
 /// struct Label;
 /// impl Kind for Label {
@@ -330,7 +427,7 @@ where
 /// }
 ///
 /// let shown = 7_u64;
-/// let element: Element = scope((), move |_: &mut ViewContext<'_>| Node::new(Label).key(7_u64));
+/// let element: Element = scope((), move |_: &mut ViewContext<'_>| NodeElement::new(Label).key(7_u64));
 /// ```
 ///
 /// The same scope with the number as its props, which the runtime
@@ -339,15 +436,15 @@ where
 /// than one place shows is a named one.
 ///
 /// ```
-/// use atomos_view::{Element, Kind, Node, ViewContext, scope};
+/// use atomos_view::{Element, Kind, NodeElement, ViewContext, scope};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn shown(view: &mut ViewContext<'_, u64>) -> Node {
-///     Node::new(Label).key(*view.props())
+/// fn shown(view: &mut ViewContext<'_, u64>) -> NodeElement {
+///     NodeElement::new(Label).key(*view.props())
 /// }
 ///
 /// let number = 7_u64;
@@ -360,7 +457,7 @@ pub fn scope<P, F, R>(props: P, view: F) -> Element
 where
     P: PartialEq + 'static,
     F: Fn(&mut ViewContext<'_, P>) -> R + 'static,
-    R: Into<Element> + 'static,
+    R: Output + 'static,
 {
     const {
         assert!(
@@ -377,23 +474,23 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Component, Run, Scope, of_state, scope};
-    use crate::element::{Body, Element, Kind, Node};
-    use crate::model::Models;
+    use super::{Component, Run, Scope, ScopePath, Step, of_state, scope};
+    use crate::element::{Body, Element, Key, Kind, NodeElement};
+    use crate::signal::Signals;
     use crate::state::{StateContext, Tracked};
-    use crate::view::{Pass, Record, ViewContext};
+    use crate::view::{Pass, Record, Stage, ViewContext};
 
     struct Label;
     impl Kind for Label {
         const WORD: &'static str = "label";
     }
 
-    fn shown(view: &mut ViewContext<'_, u64>) -> Node {
-        Node::new(Label).key(*view.props())
+    fn shown(view: &mut ViewContext<'_, u64>) -> NodeElement {
+        NodeElement::new(Label).key(*view.props())
     }
 
-    fn counted(view: &mut StateContext<'_, u64, u64>) -> Node {
-        Node::new(Label).key(*view.props())
+    fn counted(view: &mut StateContext<'_, u64, u64>) -> NodeElement {
+        NodeElement::new(Label).key(*view.props())
     }
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -405,7 +502,10 @@ mod tests {
         );
         assert_eq!(examples.len(), 3);
         assert_eq!(examples[0].replace("key(shown)", "key(7_u64)"), examples[1]);
-        assert!(examples[0].contains("move |_: &mut ViewContext<'_>| Node::new(Label).key(shown)"));
+        assert!(
+            examples[0]
+                .contains("move |_: &mut ViewContext<'_>| NodeElement::new(Label).key(shown)")
+        );
     }
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -414,7 +514,7 @@ mod tests {
         let first: Element = scope(1_u64, shown);
         assert_eq!(first, scope(1_u64, shown));
         assert_ne!(first, scope(2_u64, shown));
-        let again = |view: &mut ViewContext<'_, u64>| Node::new(Label).key(*view.props());
+        let again = |view: &mut ViewContext<'_, u64>| NodeElement::new(Label).key(*view.props());
         assert_ne!(first, scope(1_u64, again));
         assert_eq!(ran(scope(1_u64, again)), ran(scope(1_u64, shown)));
         assert!(matches!(
@@ -446,21 +546,29 @@ mod tests {
         ));
     }
 
-    /// What `element` shows: a component's scope run once over no models, a
-    /// view of the state run as a runtime of a `u64` of 7 runs it; none
+    /// What `element` shows: a component's scope run once over no signals,
+    /// a view of the state run as a runtime of a `u64` of 7 runs it; none
     /// where it is a node, or a view of another state.
     fn ran(element: Element) -> Option<Element> {
-        let models = Models::new();
+        let signals = Signals::new();
+        let path = ScopePath::root();
+        let stage = Stage {
+            signals: &signals,
+            owner: 0,
+            path: &path,
+        };
         match element.into_parts().1 {
             Body::Node(_) => None,
             Body::Scope(Scope::Component(component)) => {
                 let shown =
-                    Component::run(&*component, &models, Pass::Tracking(&mut Record::default()));
-                Some(shown.0)
+                    Component::run(&*component, stage, Pass::Tracking(&mut Record::default()));
+                shown.0.ok()
             }
             Body::Scope(Scope::State(stated)) => {
                 let run = stated.into_any().downcast::<Box<dyn Run<u64>>>().ok()?;
-                Some(run.run(&7, &models, Pass::Tracking(&mut Tracked::new())).0)
+                run.run(&7, stage, Pass::Tracking(&mut Tracked::new()))
+                    .0
+                    .ok()
             }
         }
     }
@@ -468,8 +576,8 @@ mod tests {
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn a_scope_runs_its_function_on_its_props_and_a_view_of_the_state_only_over_its_state() {
-        let label = |key: u64| -> Option<Element> { Some(Node::new(Label).key(key).into()) };
-        assert_eq!(ran(Node::new(Label).into()), None);
+        let label = |key: u64| -> Option<Element> { Some(NodeElement::new(Label).key(key).into()) };
+        assert_eq!(ran(NodeElement::new(Label).into()), None);
         assert_eq!(ran(scope(3_u64, shown)), label(3));
         assert_eq!(ran(of_state(4_u64, counted)), label(4));
         assert_eq!(ran(of_state(5_u64, state_shown)), label(7));
@@ -477,23 +585,56 @@ mod tests {
         // a `u32` runs.
         assert_eq!(ran(of_state((), other_state)), None);
         let mut tracked = Tracked::new();
-        let models = Models::new();
+        let signals = Signals::new();
+        let path = ScopePath::root();
+        let stage = Stage {
+            signals: &signals,
+            owner: 0,
+            path: &path,
+        };
         let shown = other_state(&mut StateContext::new(
             &1_u32,
-            &models,
+            stage,
             &(),
             Pass::Tracking(&mut tracked),
         ));
-        assert_eq!(Element::from(shown), Node::new(Label).into());
+        assert_eq!(Element::from(shown), NodeElement::new(Label).into());
+        assert_eq!(ran(scope(6_u64, refused)), None);
+    }
+
+    /// A component whose view gives a refusal.
+    fn refused(_: &mut ViewContext<'_, u64>) -> Result<NodeElement, crate::error::Error> {
+        Err(crate::error::Error::ForeignSignal { value: "u64" })
+    }
+
+    /// Verifies: R4.3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_path_grows_by_one_step_at_a_time_and_is_the_same_for_the_same_steps() {
+        let root = ScopePath::root();
+        let row = root
+            .child(Step::View("files::list"))
+            .child(Step::Key(Key::from(7_u64)));
+        assert_eq!(
+            row,
+            root.child(Step::View("files::list"))
+                .child(Step::Key(Key::from(7_u64)))
+        );
+        assert_ne!(
+            row,
+            root.child(Step::View("files::list"))
+                .child(Step::Ordinal(7))
+        );
+        assert_ne!(root, row);
+        assert!(format!("{row:?}").contains("Key(Number(7))"));
     }
 
     /// A view showing the state it reads.
-    fn state_shown(view: &mut StateContext<'_, u64, u64>) -> Node {
-        Node::new(Label).key(*view.state())
+    fn state_shown(view: &mut StateContext<'_, u64, u64>) -> NodeElement {
+        NodeElement::new(Label).key(*view.state())
     }
 
     /// A view of another state than the runtime's, which it never runs.
-    fn other_state(_: &mut StateContext<'_, u32>) -> Node {
-        Node::new(Label)
+    fn other_state(_: &mut StateContext<'_, u32>) -> NodeElement {
+        NodeElement::new(Label)
     }
 }

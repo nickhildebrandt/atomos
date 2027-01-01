@@ -8,15 +8,15 @@
 use std::collections::BTreeMap;
 
 use atomos_lookup::Lookup;
-use atomos_view::{Change, NodeId, Value};
+use atomos_view::{Change, PropertyValue, ViewNodeId};
 
 /// A node of the tree.
 #[derive(Debug)]
 struct Held {
     kind: &'static str,
-    properties: BTreeMap<&'static str, Value>,
-    children: Vec<NodeId>,
-    parent: Option<NodeId>,
+    properties: BTreeMap<&'static str, PropertyValue>,
+    children: Vec<ViewNodeId>,
+    parent: Option<ViewNodeId>,
 }
 
 /// What the tree shows, without the names of its nodes: two trees that
@@ -26,7 +26,7 @@ pub(crate) struct Picture {
     /// The node's kind.
     pub(crate) kind: &'static str,
     /// Its properties, by their words.
-    pub(crate) properties: Vec<(&'static str, Value)>,
+    pub(crate) properties: Vec<(&'static str, PropertyValue)>,
     /// Its children, in order.
     pub(crate) children: Vec<Picture>,
 }
@@ -35,8 +35,8 @@ pub(crate) struct Picture {
 /// their runtime by its address and so have no order to be walked in.
 #[derive(Default)]
 pub(crate) struct Mirror {
-    nodes: Lookup<NodeId, Held>,
-    root: Option<NodeId>,
+    nodes: Lookup<ViewNodeId, Held>,
+    root: Option<ViewNodeId>,
 }
 
 impl Mirror {
@@ -129,7 +129,7 @@ impl Mirror {
     }
 
     /// Puts `node` among `parent`'s children before `before`.
-    fn place(&mut self, parent: &NodeId, node: &NodeId, before: Option<&NodeId>) {
+    fn place(&mut self, parent: &ViewNodeId, node: &ViewNodeId, before: Option<&ViewNodeId>) {
         let children = &self.held(parent).children;
         let at = before.map_or(children.len(), |before| {
             children
@@ -142,7 +142,7 @@ impl Mirror {
     }
 
     /// Drops `node` and every node below it.
-    fn drop_subtree(&mut self, node: &NodeId) {
+    fn drop_subtree(&mut self, node: &ViewNodeId) {
         let held = self
             .nodes
             .remove(node)
@@ -153,14 +153,14 @@ impl Mirror {
     }
 
     /// The node `node`, to read.
-    fn node(&self, node: &NodeId) -> &Held {
+    fn node(&self, node: &ViewNodeId) -> &Held {
         self.nodes
             .get(node)
             .unwrap_or_else(|| panic!("{node} is in the tree"))
     }
 
     /// The node `node`.
-    fn held(&mut self, node: &NodeId) -> &mut Held {
+    fn held(&mut self, node: &ViewNodeId) -> &mut Held {
         self.nodes
             .get_mut(node)
             .unwrap_or_else(|| panic!("{node} is in the tree"))
@@ -172,7 +172,7 @@ impl Mirror {
     }
 
     /// What the tree shows from `node`.
-    pub(crate) fn picture_of(&self, node: &NodeId) -> Picture {
+    pub(crate) fn picture_of(&self, node: &ViewNodeId) -> Picture {
         let held = self.node(node);
         Picture {
             kind: held.kind,
@@ -190,12 +190,12 @@ impl Mirror {
     }
 
     /// The root's node.
-    pub(crate) fn root(&self) -> Option<NodeId> {
+    pub(crate) fn root(&self) -> Option<ViewNodeId> {
         self.root.clone()
     }
 
     /// The children of `node`, in order.
-    pub(crate) fn children(&self, node: &NodeId) -> Vec<NodeId> {
+    pub(crate) fn children(&self, node: &ViewNodeId) -> Vec<ViewNodeId> {
         self.node(node).children.clone()
     }
 
@@ -208,7 +208,7 @@ impl Mirror {
     }
 
     /// How many nodes are at `node` and below it.
-    fn reached(&self, node: &NodeId) -> usize {
+    fn reached(&self, node: &ViewNodeId) -> usize {
         1 + self
             .node(node)
             .children
@@ -222,7 +222,7 @@ impl Mirror {
 /// expectation.
 pub(crate) fn picture(
     kind: &'static str,
-    properties: &[(&'static str, Value)],
+    properties: &[(&'static str, PropertyValue)],
     children: Vec<Picture>,
 ) -> Picture {
     Picture {
