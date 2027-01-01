@@ -164,7 +164,11 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ),
     ("contract", "check_toolchain", "toolchain", ""),
     // Slice CI-6 (M0.87): the docbuild stage's checks, each a job of the
-    // driver's own (atomos_ci::docbuild), no rule.
+    // driver's own (atomos_ci::docbuild), no rule; the manual's in a
+    // browser a job of its own since the block stage2split (M0.344), which
+    // builds nothing and starts once the manual's job passed -- the
+    // manual's check's generated pages read by Vale and its website are
+    // such jobs too, `manual-style` and `website`.
     ("docbuild", "check_documented_examples", "examples", ""),
     (
         "docbuild",
@@ -173,7 +177,12 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
         "",
     ),
     ("docbuild", "check_manual", "manual", ""),
-    ("docbuild", "check_manual_in_a_browser", "manual", ""),
+    (
+        "docbuild",
+        "check_manual_in_a_browser",
+        "manual-browser",
+        "",
+    ),
     ("docbuild", "check_revision_statement", "revision", ""),
     ("docbuild", "check_version_identity", "identity", ""),
 ];

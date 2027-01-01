@@ -805,12 +805,13 @@ Operands:
   STAGE                       a stage to run alone, in no tier, as the CI's
                               stage of that name; the whole tier where none is
                               named; STAGE is 'commit', 'format', 'lint',
-                              'unsafe', 'deps', 'secrets', 'docs', 'contract',
-                              'clippy', 'docbuild', 'replay', 'models',
-                              'affected', 'mechanism', 'coverage', 'flakes',
-                              'fuzz', 'effect', 'package', 'readme', 'bench',
-                              'outstanding', 'measurements', 'mutation',
-                              'budgets', 'candidate', or 'sanitizers'
+                              'unsafe', 'deps', 'secrets', 'docs', 'rustdoc',
+                              'contract', 'clippy', 'docbuild', 'replay',
+                              'models', 'affected', 'mechanism', 'coverage',
+                              'flakes', 'fuzz', 'effect', 'package', 'readme',
+                              'bench', 'outstanding', 'measurements',
+                              'mutation', 'budgets', 'candidate', or
+                              'sanitizers'
 
 Exit status:
    0  if what was asked was done and holds
@@ -947,12 +948,13 @@ Operands:
   STAGE                       a stage to run alone, in no tier, as the CI's
                               stage of that name; the whole tier where none is
                               named; STAGE is 'commit', 'format', 'lint',
-                              'unsafe', 'deps', 'secrets', 'docs', 'contract',
-                              'clippy', 'docbuild', 'replay', 'models',
-                              'affected', 'mechanism', 'coverage', 'flakes',
-                              'fuzz', 'effect', 'package', 'readme', 'bench',
-                              'outstanding', 'measurements', 'mutation',
-                              'budgets', 'candidate', or 'sanitizers'
+                              'unsafe', 'deps', 'secrets', 'docs', 'rustdoc',
+                              'contract', 'clippy', 'docbuild', 'replay',
+                              'models', 'affected', 'mechanism', 'coverage',
+                              'flakes', 'fuzz', 'effect', 'package', 'readme',
+                              'bench', 'outstanding', 'measurements',
+                              'mutation', 'budgets', 'candidate', or
+                              'sanitizers'
 
 Exit status:
    0  if what was asked was done and holds

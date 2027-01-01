@@ -248,12 +248,14 @@ fn group(word: &str) -> Option<Vec<Stage>> {
                 .filter(|stage| stage.compiles())
                 .collect(),
         ),
-        // The stages that compile every crate of the workspace, the
-        // Desktop's apps among them; `contract` compiles the command line's
-        // tests alone, and the release stages the programs a release ships.
+        // The stages that compile every crate of the workspace, or any a
+        // change edits (rustdoc), the Desktop's apps among them; `contract`
+        // compiles the command line's tests alone, and the release stages
+        // the programs a release ships.
         "workspace" => Some(vec![
             Stage::Clippy,
             Stage::Docbuild,
+            Stage::Rustdoc,
             Stage::Replay,
             Stage::Affected,
             Stage::Mechanism,

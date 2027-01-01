@@ -13,7 +13,8 @@
 //! slice CI-3 of decision 0200; the docbuild stage's doc tests (a cargo the
 //! driver starts itself, [`Work::Cargo`]); and the replay stage's fuzz
 //! targets built and their corpora replayed ([`crate::replay`]). Every job
-//! of a run is independent of the others, so they run side by side as far
+//! of a run is independent of the others but one that reads what another
+//! job of its stage built ([`Job::after`]), so they run side by side as far
 //! as the machine has room, the cheapest first.
 //!
 //! The plan is a pure function of what it is handed -- the same command
@@ -92,6 +93,15 @@ pub const CLIPPY_FUZZ: &str = "target/clippy-fuzz";
 /// nothing changed (buildspeed-r3, 2026-12-29). The driver hands it to the
 /// job as `CARGO_TARGET_DIR`.
 pub const CLIPPY_PANICS: &str = "target/clippy-panics";
+
+/// The rustdoc stage's build ([`crate::docbuild`]'s `Job::Changed`), as a
+/// job's own [`Need::build`]: the packages a change edits documented beside
+/// the stages that build in [`TARGET`] rather than before them. On a block
+/// of a line, whose base is develop's tip, a change edits most of the
+/// workspace, and its documentation held the target directory 14 min 35 s
+/// before the contract could start (block stage2split, 2027-01-01). The
+/// driver hands it to the job as `CARGO_TARGET_DIR`.
+pub const RUSTDOC_EDITED: &str = "target/rustdoc-edited";
 
 /// Where the coverage stage builds, from the repository's root, whatever
 /// `CARGO_TARGET_DIR` says: the directory `ci/legacy.sh`'s
@@ -174,9 +184,10 @@ pub enum Work {
     /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
     /// cargo-machete, started by the driver's own program ([`crate::deps`]).
     Deps(crate::deps::Job),
-    /// A job of the docbuild stage's own: the documentation built and
-    /// everything it shows held to what the tree does, by the driver's own
-    /// program ([`crate::docbuild`]).
+    /// A job of the documentation's own: the docbuild stage's, the
+    /// documentation built and everything it shows held to what the tree
+    /// does, and the rustdoc stage's, the packages a change edits
+    /// documented, by the driver's own program ([`crate::docbuild`]).
     Docbuild(crate::docbuild::Job),
     /// The generated bindings to C libraries written again by their
     /// generator and each held to the one committed, byte for byte, by the
@@ -429,6 +440,12 @@ pub struct Job {
     /// The variables the driver hands it itself, over the run's: a writer
     /// a person asked for by name ([`GAPS_WRITTEN`]); none for a judge.
     pub handed: &'static [(&'static str, &'static str)],
+    /// The name of the job of its stage whose work it reads, where it reads
+    /// another's: it starts only once that job passed, and never where that
+    /// did not pass ([`crate::run`]) -- what it reads is then this run's,
+    /// whatever an earlier run left. A job that reads no other's starts as
+    /// the machine has room for it.
+    pub after: Option<&'static str>,
 }
 
 /// What the mutation job does ([`Work::Mutation`]).
@@ -480,7 +497,8 @@ impl Job {
             | Work::Binding
             | Work::Obsolete
             | Work::SanitizerTargets
-            | Work::Tests { .. } => true,
+            | Work::Tests { .. }
+            | Work::Docbuild(docbuild::Job::Changed) => true,
             Work::Legacy { .. } => self.stage == Stage::Coverage,
             _ => false,
         }
@@ -685,6 +703,9 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // cargo doc, the manual's task and atomos-cli's documented tests
         // (crate::docbuild), in the target directory alone.
         Stage::Docbuild => need_of(Stage::Clippy, tier, machine).without_own(),
+        // The cargo doc of the packages a change edits, in a directory of
+        // its own beside the stages that build in the target directory.
+        Stage::Rustdoc => need_of(Stage::Clippy, tier, machine).building_in(RUSTDOC_EDITED),
         // The fuzz workspace built as cargo builds it, into a directory of
         // its own (crate::replay), the size of a workspace's build; its
         // targets then run one at a time.
@@ -859,6 +880,16 @@ pub const WAYLAND_PANICS_NEED: Need = Need {
     own: &[],
 };
 
+/// What the manual's check in a browser needs ([`docbuild::Job::ManualBrowser`]):
+/// one core, and two gibibytes for Chromium's processes beside the
+/// check's, whose group peaked at 909 MiB over three looks at the manual
+/// (measurement 0598); no build directory, as it reads the manual the
+/// manual's job built and builds nothing.
+pub const MANUAL_BROWSER: Need = Need {
+    memory: 2 * GIB,
+    ..OWN
+};
+
 /// What a job of the driver's own needs but the rules' ([`rules_need`]):
 /// one core, and half a gibibyte -- the commit messages, the scan for
 /// secrets, the dependencies' tools, rustfmt and Vale, which read what they
@@ -1019,6 +1050,7 @@ fn jobs_of(
         need,
         why: why.to_owned(),
         handed: &[],
+        after: None,
     };
     let needed = need_of(stage, tier, machine);
     let legacy = |arguments| job("legacy", Work::Legacy { arguments }, needed);
@@ -1052,6 +1084,15 @@ fn jobs_of(
             jobs
         }
         Stage::Docs => vec![rules(Set::Docs), job("style", Work::Style, OWN)],
+        // The driver's alone: the packages a change edits documented in a
+        // directory of its own (RUSTDOC_EDITED), beside the stages that
+        // build in the target directory; it shares no build with docbuild's
+        // cargo doc, so that it never holds the directory they wait for.
+        Stage::Rustdoc => vec![job(
+            docbuild::Job::Changed.word(),
+            Work::Docbuild(docbuild::Job::Changed),
+            needed,
+        )],
         Stage::Docbuild => docbuild_jobs(&job, needed, machine),
         // The driver's alone: every target built and every corpus
         // replayed, in either tier -- 3 min 18 s on a loaded build VM from
@@ -1171,7 +1212,10 @@ fn jobs_of(
 /// jobs, the driver's (`crate::docbuild`): each that builds in the target
 /// directory alone, as the script's stage did, those that run a test
 /// program on threads of their own as the doc tests do; the revision's
-/// cases, which build nothing, beside. Then every crate's doc tests, the
+/// cases, which build nothing, beside; the manual seen in a browser and its
+/// generated pages read by Vale, which build nothing either, beside the
+/// builds once the manual's job passed -- with them the website, which
+/// builds -- each after it ([`Job::after`]). Then every crate's doc tests, the
 /// whole workspace in either tier: 50 s on a build VM from nothing, 10 s
 /// built (2026-12-22), so that a scope would spare less than a minute.
 /// rustdoc runs them, outside the runner of test programs (decision 0144),
@@ -1194,10 +1238,15 @@ fn docbuild_jobs(
                 }
             } else if built.builds() {
                 needed
+            } else if built == docbuild::Job::ManualBrowser {
+                MANUAL_BROWSER
             } else {
                 OWN
             };
-            job(built.word(), Work::Docbuild(built), need)
+            Job {
+                after: built.after().map(docbuild::Job::word),
+                ..job(built.word(), Work::Docbuild(built), need)
+            }
         })
         .chain([job(
             "doctests",
@@ -1367,7 +1416,7 @@ impl Plan {
         for (index, job) in self.jobs.iter().enumerate() {
             let _ = writeln!(
                 said,
-                "  {:>2}  {:wide$}  {}, {}{}{}{}; {}",
+                "  {:>2}  {:wide$}  {}, {}{}{}{}{}; {}",
                 index + 1,
                 job.id(),
                 CORES.english_counted(job.need.cores as u64),
@@ -1379,6 +1428,10 @@ impl Plan {
                 } else {
                     ""
                 },
+                job.after.map_or_else(String::new, |after| format!(
+                    ", once {}/{after} passed",
+                    job.stage
+                )),
                 job.why,
             );
             let _ = writeln!(said, "      {:wide$}  {}", "", job.does());
@@ -1458,9 +1511,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, CLIPPY_FUZZ, CLIPPY_PANICS, CLIPPY_PRODUCT, CORES, COVERAGE, FLAKES, GIB, Job, Need,
-        OWN, Set, TARGET, TESTS, Tests, Work, deps, gaps_written, jobs_of, listed, need_of, needed,
-        own, plan, rules_need, rules_threads,
+        Asked, CLIPPY_FUZZ, CLIPPY_PANICS, CLIPPY_PRODUCT, CORES, COVERAGE, FLAKES, GIB, Job,
+        MANUAL_BROWSER, Need, OWN, RUSTDOC_EDITED, Set, TARGET, TESTS, Tests, Work, deps,
+        gaps_written, jobs_of, listed, need_of, needed, own, plan, rules_need, rules_threads,
     };
     use crate::allotment::Allotment;
     use crate::commits::Messages;
@@ -1503,7 +1556,7 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 20);
+        assert_eq!(planned.left_out.len(), 21);
         assert_eq!(planned.left_out.last(), Some(&Stage::Sanitizers));
     }
 
@@ -1550,6 +1603,125 @@ mod tests {
             Some(Work::SanitizerTargets)
         );
         assert_eq!(own("clippy/refusals", &[]), Some(Work::Refusals));
+    }
+
+    /// Verifies: REQ-CI-6264. Technique: exhaustive over the tiers and
+    /// stages. Oracle: specification (decision 0200 as amended
+    /// 2027-01-01): every job that reads another's work names a job of its
+    /// own stage the plan holds before it, so that the run can start it --
+    /// a name no job has would leave it waiting for ever; the manual's
+    /// browser, style and website are docbuild's three, each after the
+    /// manual's build, the plan saying so; the browser and the style build
+    /// nothing and hold no build directory, the website builds in the
+    /// target directory.
+    #[test]
+    fn a_job_that_reads_another_s_work_is_planned_after_it() {
+        let large = machine(64, 128);
+        for tier in Tier::ALL {
+            let planned = plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &large,
+                Inputs::default(),
+            );
+            let mut reading: Vec<(String, String)> = Vec::new();
+            for (index, job) in planned.jobs.iter().enumerate() {
+                let Some(after) = job.after else {
+                    continue;
+                };
+                assert!(
+                    planned.jobs[..index]
+                        .iter()
+                        .any(|before| before.stage == job.stage && before.name == after),
+                    "{} after {after} in {tier:?}",
+                    job.id()
+                );
+                reading.push((job.id(), format!("{}/{after}", job.stage)));
+            }
+            let expected: Vec<(String, String)> = if Stage::Docbuild.runs_in(tier) {
+                ["manual-browser", "manual-style", "website"]
+                    .map(|name| (format!("docbuild/{name}"), "docbuild/manual".to_owned()))
+                    .to_vec()
+            } else {
+                Vec::new()
+            };
+            assert_eq!(reading, expected, "{tier:?}");
+        }
+        let jobs = jobs_of(Stage::Docbuild, Tier::Feature, &large, Vec::new(), "named");
+        let of = |name: &str| {
+            jobs.iter()
+                .find(|job| job.name == name)
+                .unwrap_or_else(|| panic!("docbuild/{name}"))
+        };
+        assert_eq!(of("manual-browser").need, MANUAL_BROWSER);
+        assert_eq!(of("manual-style").need, OWN);
+        assert_eq!(of("website").need.build, Some(TARGET));
+        assert_eq!(of("manual").need.build, Some(TARGET));
+        assert_eq!(MANUAL_BROWSER.build, None);
+        let said = plan(
+            &Asked {
+                stages: vec![Stage::Docbuild],
+                ..Asked::default()
+            },
+            &large,
+            Inputs::default(),
+        )
+        .said();
+        assert!(
+            said.contains(
+                "docbuild/manual-browser   1 core, 2\u{a0}GiB, once docbuild/manual passed; named"
+            ),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-CI-6265. Technique: partition over the tiers.
+    /// Oracle: specification (docs/ci.md, "rustdoc"): the rustdoc stage's
+    /// one job, the packages a change edits documented, is the feature
+    /// tier's, planned before every other stage that builds, in a directory
+    /// of its own, so that it runs beside them, compares the tree with
+    /// the change's base, and is the driver's own program, found by its
+    /// id; no other tier plans it.
+    #[test]
+    fn the_packages_a_change_edits_are_planned_first_in_a_directory_of_their_own() {
+        let large = machine(64, 128);
+        for tier in Tier::ALL {
+            let planned = plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &large,
+                Inputs::default(),
+            );
+            let position = |id: &str| planned.jobs.iter().position(|job| job.id() == id);
+            let changed = position("rustdoc/changed");
+            assert_eq!(changed.is_some(), tier == Tier::Feature, "{tier:?}");
+            if let Some(changed) = changed {
+                let job = &planned.jobs[changed];
+                assert_eq!(job.need.build, Some(RUSTDOC_EDITED));
+                assert_eq!(job.need.builds(), ", builds in target/rustdoc-edited");
+                assert!(job.compares(tier) && job.work.is_own());
+                assert!(
+                    planned.jobs[..changed]
+                        .iter()
+                        .all(|before| before.need.build.is_none()),
+                    "nothing builds before it"
+                );
+                assert_eq!(
+                    job.does(),
+                    "cargo doc --no-deps over each package a path the change made differ from \
+                     its base lies in, every warning of rustdoc's an error, the driver's own \
+                     program: cargo xtask __job rustdoc/changed"
+                );
+            }
+        }
+        assert_eq!(
+            own("rustdoc/changed", &[]),
+            Some(Work::Docbuild(crate::docbuild::Job::Changed))
+        );
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
@@ -1857,8 +2029,7 @@ mod tests {
 
     /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
     /// Decision 0200, CI-3: stage 1's stages are the driver's own, one case for
-    /// each kind of work, each job saying what it does, and a stage of the
-    /// shell takes the arguments a named run hands it.
+    /// each kind of work, each job saying what it does.
     #[test]
     fn each_work_says_what_it_does_and_the_driver_s_own_need_little() {
         let job = |stage, work| Job {
@@ -1868,6 +2039,7 @@ mod tests {
             need: OWN,
             why: "named".to_owned(),
             handed: &[],
+            after: None,
         };
         let said = [
             job(
@@ -1946,7 +2118,13 @@ mod tests {
                 ),
             ]
         );
-        // A stage of the shell is handed its arguments.
+    }
+
+    /// Verifies: REQ-CI-22. Technique: scenario. Oracle: specification.
+    /// Decision 0200, CI-3: a stage of the shell takes the arguments a
+    /// named run hands it.
+    #[test]
+    fn a_stage_of_the_shell_is_handed_its_arguments() {
         let deps = jobs_of(
             Stage::Deps,
             Tier::Commit,
@@ -1978,6 +2156,8 @@ mod tests {
                 .map(|job| job.id())
                 .collect::<std::collections::BTreeSet<String>>()
         };
+        // Every stage's jobs as a tier would make them, the rustdoc
+        // stage's among them, which the feature tier alone plans.
         let release = [
             "affected/tests",
             "clippy/sanitizer-targets",
@@ -1987,6 +2167,7 @@ mod tests {
             "deps/binding",
             "lint/rules",
             "mechanism/tests",
+            "rustdoc/changed",
             "secrets/scan",
         ];
         assert_eq!(
@@ -2104,7 +2285,9 @@ mod tests {
                     | Work::Toolchain
                     | Work::Suites
                     | Work::Obsolete
-                    | Work::Docbuild(crate::docbuild::Job::Revision)
+                    | Work::Docbuild(
+                        crate::docbuild::Job::Revision | crate::docbuild::Job::ManualStyle
+                    )
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }

@@ -22,6 +22,7 @@ outstanding: skip
 package: 
 readme: 
 replay: 
+rustdoc: 
 sanitizers: 
 secrets: 
 unsafe: check_gtk_macros

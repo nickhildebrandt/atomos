@@ -347,6 +347,29 @@ runs them on the cores the allotment granted it, which the driver tells it
 in `ATOMOS_CI_JOB_CORES`: one budget for the stages and their checks, never
 a second scheduler beside the driver's.
 
+**A job that reads what another built starts once that one passed.** A
+build directory is held by one job at a time for its whole run, so a check
+that builds nothing but reads what a build wrote is a job of its own, with
+no build directory, rather than a step of the build's job that holds the
+directory while nothing is compiled. It names the job of its stage whose
+work it reads; the plan orders it after that job and says so (`once
+docbuild/manual passed`), and the run starts it only once that job passed
+-- what it reads is then this run's, whatever an earlier run left there --
+and never where that job failed, was skipped, ended or was not run: it is
+then not run, and where the run keeps going, said so. Asked alone, by
+`cargo xtask __job`, it reads whatever is there, as the plan's line says:
+ask its stage, whose run orders the two. The docbuild stage's manual is
+such a pair: `docbuild/manual` draws the diagrams and builds and checks
+the manual in the target directory; `docbuild/manual-browser` (Chromium)
+and `docbuild/manual-style` (Vale over the generated pages), which build
+nothing, then run beside the builds after it -- 343 s of a run's docbuild
+in which the target directory was held and nothing compiled
+(buildspeed-r29) -- and `docbuild/website` builds the website in the
+target directory in its turn (roadmap M0.344; decision 0200 as amended
+2027-01-01). Where the manual's check fails, the three are not run: the
+pages Vale would read may be an earlier build's, which the single job read
+as they lay.
+
 **No test reaches the machine's system bus.** Every job is given
 `DBUS_SYSTEM_BUS_ADDRESS` at an address where nothing listens, over
 whatever the driver was started with (CONTRIBUTING §7), and every program
@@ -363,8 +386,8 @@ clippy's workspace pass, docbuild, effect and package build in cargo's
 target directory; affected, mechanism and the release tier's flakes the
 test programs in `target/tests`, stage 2's flakes in `target/flakes`,
 clippy's pass over the compositor's protocol code in
-`target/clippy-panics`, each of which the driver hands them as
-`CARGO_TARGET_DIR`; coverage (`target/llvm-cov-continuous`), replay
+`target/clippy-panics`, the rustdoc stage in `target/rustdoc-edited`, each
+of which the driver hands them as `CARGO_TARGET_DIR`; coverage (`target/llvm-cov-continuous`), replay
 (`fuzz/target`) and fuzz (`fuzz/target-afl`) each in one of their own,
 and mutation in a copy of the checkout for each three cores under
 `/var/tmp`; the rest build nothing. The plan names every directory a stage
@@ -402,7 +425,9 @@ again after the other: clippy's pass over the product's code
 protocol code (`target/clippy-panics`) -- or where it is the test programs',
 which no other stage reads and which waited for the checks' builds before
 every test (stage2order, roadmap M0.344: on 2026-12-24 the affected tests
-started at 880 s of a 2,515 s run in the median). The job over the
+started at 880 s of a 2,515 s run in the median), or where its selection
+would hold the target directory before the stages that need it, as the
+rustdoc stage's packages a change edits would (`target/rustdoc-edited`). The job over the
 compositor's protocol code is handed its directory as `CARGO_TARGET_DIR`:
 in `target/` its lints, `-D clippy::indexing_slicing -D clippy::panic`,
 made the workspace's pass check 302 crates again in every warm stage 2,
@@ -455,7 +480,7 @@ its two bounds, sized from what the stages took on the build machines
 |---|---|---|
 | commit, format, lint, secrets, docs, outstanding | 5 min | 30 min |
 | unsafe, deps | 15 min | 30 min |
-| contract, clippy, docbuild, replay, models | 30 min | 1 h |
+| rustdoc, contract, clippy, docbuild, replay, models | 30 min | 1 h |
 | package | 30 min | 2 h |
 | readme | 1 h | 2 h |
 | coverage | 1 h 15 min | 2 h |
@@ -1044,6 +1069,7 @@ stages, in execution order, and the tiers that run them:
   deps         commit feature release
   secrets      commit feature release
   docs         commit feature after-landing release
+  rustdoc      feature
   contract     feature release
   clippy       feature release
   docbuild     feature after-landing release
@@ -1065,6 +1091,31 @@ stages, in execution order, and the tiers that run them:
   candidate    none: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
   sanitizers   none: the router's VM runs it, by its name
 ```
+
+**rustdoc**, stage 2's first stage that builds, documents the packages a
+change edits -- each package a path the change made differ from its base
+lies in, the deepest where packages nest, a first answer's distance 0 --
+with `cargo doc --no-deps`, every warning of rustdoc's an error, with
+docbuild's configuration, in a directory of its own,
+`target/rustdoc-edited`, beside the stages that build in the target
+directory rather than before them: on a block of a line, whose base is
+develop's tip, a change edits most of the workspace -- 251 packages for
+the block stage2split -- and their documentation held the target directory
+14 min 35 s before the contract could start (2027-01-01). A broken or
+private link in what a block wrote is then a red in the run's first
+minutes -- 3 min 07 s for the same block's own -- where in the docbuild
+stage it came at the end of a run, a median of 19 to 30 minutes in, the
+first red of 37 of a day's block runs (workway-r30); a block's stage 2
+names its stages, and runs this one once it names it. The features are
+those Cargo resolves over the packages selected, as a person's `cargo doc
+-p` resolves them, not over the whole workspace: a link to an item that
+only another member's feature turns on reds here and not in docbuild, and
+is a link the package's own build breaks, mended in the package. A change
+that edits no package documents nothing here: the docbuild stage documents
+every package whatever the change, and no check runs less. A run asks it
+alone by its name, `cargo xtask test rustdoc`; a whole run of the feature
+tier runs it, and no other tier, whose docbuild documents the whole tree
+anyway.
 
 Of the fuzz targets, the gates run the `replay` stage: every target built as
 cargo builds it, `--locked` against the fuzz workspace's own lock, and run

@@ -1,7 +1,7 @@
 a whole run of the after-landing tier, its times kept under after-landing
 on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 
-14 jobs, started in this order as they fit:
+17 jobs, started in this order as they fit:
    1  docs/rules                1 core, 2 GiB; the after-landing tier runs it
                                 the repository's rules over the index, the driver's own program: cargo xtask __job docs/rules
    2  docs/style                1 core, 512 MiB; the after-landing tier runs it
@@ -15,20 +15,26 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
    6  docbuild/identity         1 core, 8 GiB, builds in target; the after-landing tier runs it
                                 every program a release ships built and asked its version, held to Git and to ci/release-identity.ere, the driver's own program: cargo xtask __job docbuild/identity
    7  docbuild/manual           1 core, 8 GiB, builds in target; the after-landing tier runs it
-                                the manual drawn, built twice and checked, seen in Chromium, its generated pages read by Vale, and the website built from it, the driver's own program: cargo xtask __job docbuild/manual
-   8  docbuild/manual-examples  8 cores, 8 GiB, its tests on as many threads, builds in target; the after-landing tier runs it
+                                the manual drawn, built twice and checked, the driver's own program: cargo xtask __job docbuild/manual
+   8  docbuild/manual-browser   1 core, 2 GiB, once docbuild/manual passed; the after-landing tier runs it
+                                the manual docbuild/manual built seen in Chromium, the driver's own program: cargo xtask __job docbuild/manual-browser
+   9  docbuild/manual-style     1 core, 512 MiB, once docbuild/manual passed; the after-landing tier runs it
+                                the pages docbuild/manual generated read by Vale, the driver's own program: cargo xtask __job docbuild/manual-style
+  10  docbuild/website          1 core, 8 GiB, builds in target, once docbuild/manual passed; the after-landing tier runs it
+                                the website built from the manual docbuild/manual built, its output checked, the driver's own program: cargo xtask __job docbuild/website
+  11  docbuild/manual-examples  8 cores, 8 GiB, its tests on as many threads, builds in target; the after-landing tier runs it
                                 cargo test -p atomos-cli --test manual, a test at the least, the driver's own program: cargo xtask __job docbuild/manual-examples
-   9  docbuild/rustdoc          1 core, 8 GiB, builds in target; the after-landing tier runs it
+  12  docbuild/rustdoc          1 core, 8 GiB, builds in target; the after-landing tier runs it
                                 cargo doc --workspace --no-deps, every warning of rustdoc's an error, the driver's own program: cargo xtask __job docbuild/rustdoc
-  10  docbuild/doctests         8 cores, 8 GiB, its tests on as many threads, builds in target; the after-landing tier runs it
+  13  docbuild/doctests         8 cores, 8 GiB, its tests on as many threads, builds in target; the after-landing tier runs it
                                 cargo --locked test --doc --workspace, started by the driver
-  11  replay/corpus             1 core, 8 GiB, builds in fuzz/target; the after-landing tier runs it
+  14  replay/corpus             1 core, 8 GiB, builds in fuzz/target; the after-landing tier runs it
                                 every fuzz target built, and run once over each committed input of its corpus, the driver's own program: cargo xtask __job replay/corpus
-  12  affected/tests            1 core, 16 GiB, its tests admitted from the jobserver, builds in target/tests; the after-landing tier runs it
+  15  affected/tests            1 core, 16 GiB, its tests admitted from the jobserver, builds in target/tests; the after-landing tier runs it
                                 the test programs of the crates the change reaches built once and run side by side, its steps by what each program lists, the driver's own program: cargo xtask __job affected/tests
-  13  coverage/legacy           16 cores, 16 GiB, its tests on as many threads, builds in target/llvm-cov-continuous; the after-landing tier runs it
+  16  coverage/legacy           16 cores, 16 GiB, its tests on as many threads, builds in target/llvm-cov-continuous; the after-landing tier runs it
                                 ATOMOS_COVERAGE_GAPS=lower bash ci/legacy.sh coverage
-  14  flakes/rounds             1 core, 10 GiB, its tests admitted from the jobserver, builds in target/flakes; the after-landing tier runs it
+  17  flakes/rounds             1 core, 10 GiB, its tests admitted from the jobserver, builds in target/flakes; the after-landing tier runs it
                                 the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- cargo xtask __job flakes/rounds
 
 left out, not in the after-landing tier:
@@ -38,6 +44,7 @@ left out, not in the after-landing tier:
   unsafe                    run in: commit, feature, release
   deps                      run in: commit, feature, release
   secrets                   run in: commit, feature, release
+  rustdoc                   run in: feature
   contract                  run in: feature, release
   clippy                    run in: feature, release
   models                    run in: release
