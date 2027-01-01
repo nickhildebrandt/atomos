@@ -147,6 +147,7 @@ Restart=always
 SuccessExitStatus=2
 DynamicUser=yes
 Environment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket
+Environment=TZ=UTC0
 LoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give
 RuntimeDirectory=atomos-ssh-host-key-agent
 MemoryMax=64M
