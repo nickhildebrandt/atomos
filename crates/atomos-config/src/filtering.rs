@@ -302,8 +302,10 @@ pub fn is_proxied(config: &Config, opening: &Opening) -> bool {
 /// datagram costs no entry -- one each, unreplied, were it tracked. Its
 /// guard is `WireGuard`'s own: a handshake costs a sender a cookie once the
 /// device is under load, and every sender's handshakes are limited
-/// (`wg_ratelimiter`); a guard of the ruleset's, which counts new
-/// connections, would count nothing that is never tracked.
+/// (`wg_ratelimiter`); the ruleset's ceiling beside it counts handshakes by
+/// the datagram's message type
+/// ([`crate::openings::Counting::HandshakeBegunOrAnswered`]), as what is
+/// never tracked is no new connection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Untracked {
     /// The network the internet reaches into.

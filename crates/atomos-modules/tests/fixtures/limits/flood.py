@@ -52,6 +52,17 @@
 #                                             <seconds> where given; once the
 #                                             first is sent, `flooding` said
 #                                             in the file <told>
+#   cookie <source> <target> <port> <count> <seconds> <told>
+#                                             WireGuard cookie replies
+#                                             (message type 3, 64 bytes)
+#                                             from <source>'s <port>, which
+#                                             WireGuard holds, by a raw
+#                                             socket, to <target>'s, spread
+#                                             evenly over <seconds>, those
+#                                             the ruleset drops as they
+#                                             leave counted as sent;
+#                                             `flooding` said in the file
+#                                             <told> once the first is sent
 #
 # Each prints `sent: <count> in <seconds>` and, where it can tell,
 # `answered: <n>`.
@@ -339,6 +350,26 @@ elif what == "wireguard":
     took = time.monotonic() - began
     if marked:
         s.sendto(MARK, (target, port))
+    print("sent: %d in %.4f" % (count, took))
+elif what == "cookie":
+    source, target, port, count = sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+    spread, told_to = float(sys.argv[6]), sys.argv[7]
+    s = socket_from(source, socket.SOCK_RAW, socket.IPPROTO_UDP)
+    # UDP's checksum left out, which IPv4 allows (RFC 768).
+    header = struct.pack("!HHHH", port, port, 8 + 64, 0)
+    began = time.monotonic()
+    for sent in range(count):
+        wait = began + spread * sent / count - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            s.sendto(header + b"\x03\x00\x00\x00" + os.urandom(60), (target, 0))
+        except PermissionError:
+            # Dropped by the ruleset's output chain, which the kernel says.
+            pass
+        if sent == 0:
+            told(told_to, "flooding")
+    took = time.monotonic() - began
     print("sent: %d in %.4f" % (count, took))
 else:
     raise SystemExit("flood.py: what is %r?" % what)

@@ -305,8 +305,9 @@ pub enum Counting {
     /// has, on what `WireGuard` sends it -- which only a holder of a peer's
     /// key can make it send. No sender is without a ceiling. A `WireGuard`
     /// port is kept from the connection tracker where the internet reaches
-    /// it (`filtering::is_untracked`), so no conversation could be told; the
-    /// tunnel's own data, every other message, is never counted.
+    /// it (`filtering::is_untracked`), so no conversation could be told. Its
+    /// cookie replies (message type 3, [`COOKIE_REPLIED`]) are counted apart,
+    /// per address they go to; the tunnel's own data is never counted.
     HandshakeBegunOrAnswered,
     /// Each flow once, at its first packet: the pods' tunnel between a
     /// cluster's members over UDP (decision 0148), which lets each member in
@@ -445,6 +446,11 @@ pub const HANDSHAKE_BEGUN: &str = "@th,64,32 0x1000000";
 /// answers an initiation it took with, and nothing else. Never the cookie
 /// reply (type 3), which it sends to any address under load.
 pub const HANDSHAKE_ANSWERED: &str = "@th,64,32 0x2000000";
+
+/// The cookie reply's first word: message type 3 (section 5.4.7), which
+/// `WireGuard` under load sends to the address an initiation claims,
+/// whoever sent it. It proves nothing of who holds that address.
+pub const COOKIE_REPLIED: &str = "@th,64,32 0x3000000";
 
 impl Source {
     /// The key nftables counts a source by, over IPv4.

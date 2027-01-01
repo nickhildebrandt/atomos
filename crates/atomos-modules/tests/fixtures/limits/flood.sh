@@ -184,7 +184,15 @@ tunnel_down() {
 # tunnel's handshake, which WireGuard answers -- printed `wireguard/<port> b
 # answered: completed|none` --, then a storm of initiations as b for six
 # seconds, b's tunnel begun anew half a second into it -- `wireguard/<port>
-# b handshake: completed|none` --, and then, from b, valid initiations of
+# b handshake: completed|none` --, then a storm of cookie replies from the
+# port to b for six seconds, as WireGuard under load sends them for
+# initiations in b's name, b's tunnel begun anew half a second into it --
+# `wireguard/<port> cookies sent: <n> in <seconds> answered: <n>`, those the
+# ruleset let go, and `wireguard/<port> b beside: completed|none`. They are
+# sent from the machine by a raw socket (flood.py's `cookie`), in
+# WireGuard's stead: how long its queue must be before it answers with
+# cookies depends on the machine's processors, and what the ruleset judges
+# is the datagram. And then, from b, valid initiations of
 # five peers' keys of b's, more than the port's ceiling, 800 over four
 # seconds -- each key's taken at most fifty times a second, WireGuard's
 # INITIATIONS_PER_SECOND -- (initiate.py): `wireguard/<port> keys sent: <n>
@@ -263,6 +271,31 @@ forged() {
         wait "$storm"
         storm=""
         echo "wireguard/$port b handshake: $handshake"
+        # The cookie replies the ruleset let go to b, counted past its
+        # output chain by a chain of their own that decides nothing.
+        $P/nft -f - <<RULES
+destroy table ip observed
+table ip observed {
+	chain replied {
+		type filter hook output priority filter + 1; policy accept;
+		udp sport $port @th,64,32 0x3000000 ip daddr 192.168.10.8 counter
+	}
+}
+RULES
+        b_tunnel "$port"
+        stormed=$(mktemp)
+        said_to=$stormed
+        started python3 "$H/flood.py" cookie 192.168.10.1 192.168.10.8 "$port" 30000 6
+        said_to=""
+        storm=$started
+        sleep 0.5
+        b_handshake
+        wait "$storm"
+        storm=""
+        passed=$(counted ip replied)
+        echo "wireguard/$port cookies sent: $(sed -n 's/^sent: //p' "$stormed") answered: $passed"
+        echo "wireguard/$port b beside: $handshake"
+        rm "$stormed"
         peers=""
         for n in 1 2 3 4 5; do
             $W genkey > "$keys/key$n"

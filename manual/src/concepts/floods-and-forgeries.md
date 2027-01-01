@@ -172,8 +172,21 @@ and the tracker would make an entry for every forged datagram sent to it,
 each unreplied. atomos keeps such a port from the tracker altogether, both
 ways. WireGuard guards itself: once the device is under load, a handshake
 costs the sender a cookie that proves its address, and each sender's
-handshakes are limited. The ruleset's own per-sender ceiling counts new
-connections, which an untracked packet never is, so none is written there.
+handshakes are limited. The ruleset's own ceiling for each address reads the
+type of WireGuard's message instead of the connection. It counts the
+handshakes an address begins until WireGuard has answered it, and from then
+on the answers WireGuard sends it. The cookies WireGuard sends to an address
+are counted apart from both, at the same ceiling, so that a forger who has
+them sent to a peer is held to it and uses up none of the peer's answers.
+
+Four things remain. Under load, a forger who knows the machine's public key
+can use up the cookies due to a peer's address, and the peer may wait for
+one while the forging lasts. Where the list of addresses counted for cookies
+is full, which takes 65,535 addresses within ten minutes, the cookies to a
+new address go uncounted. Somebody who holds one peer's key, behind an
+address several peers share, can use up the answers of the others there. And
+on the services over TCP, where the list of addresses counted for the
+handshakes they begin is full, a new address passes that guard uncounted.
 
 ## Counting only real senders
 
