@@ -312,7 +312,9 @@ fn proven(config: &Config) -> Vec<Expectation> {
 /// rule that counts and drops those begun past it. Where a `WireGuard`
 /// handshake is counted: what the output chain counts of the answers to
 /// each address, and its record of the addresses answered, without which an
-/// answered sender would have no ceiling at all (review 1 of attack-r9-1).
+/// answered sender would have no ceiling at all (review 1 of attack-r9-1),
+/// and what it counts of the cookie replies to each, without which a forger
+/// would have any number of them sent to an answered one.
 /// Nothing elsewhere.
 fn rest_of_the_count(opening: &crate::openings::Opening) -> String {
     let (network, port) = (opening.network(), opening.port());
@@ -366,6 +368,16 @@ fn rest_of_the_count(opening: &crate::openings::Opening) -> String {
                     ),
                 ),
                 has_both(&answer, ".answered { ip daddr }"),
+                has_both(
+                    &format!(
+                        "udp sport {port} {} update @",
+                        crate::openings::COOKIE_REPLIED
+                    ),
+                    &format!(
+                        ".cookies {{ ip daddr limit rate over {} }} drop",
+                        opening.limit().nft()
+                    ),
+                ),
             ]
             .concat()
         }

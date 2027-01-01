@@ -195,6 +195,11 @@ const ANSWERED: &str = ".answered";
 /// named after its ceiling's set ([`answered`]).
 const ANSWERS: &str = ".answers";
 
+/// What the set that counts a `WireGuard` port's cookie replies to each
+/// address is named after its ceiling's set ([`answered`]): never
+/// [`ANSWERS`], whose count a forger's initiations would then spend.
+const COOKIES: &str = ".cookies";
+
 /// What the constant set of a link's other end's fixed address is named
 /// after its ceiling's set ([`answered`]).
 const FIXED_PEER: &str = ".fixed";
@@ -202,8 +207,12 @@ const FIXED_PEER: &str = ".fixed";
 /// The sets a `WireGuard` port's ceiling `of` keeps beside its own
 /// ([`answered`]): the addresses it answered, and the count of its answers
 /// to each, over each family -- the plain one beside the counted one, as a
-/// lookup in a set whose elements carry a limit matches nothing -- and a
-/// link's other end's fixed address, from the ruleset's load.
+/// lookup in a set whose elements carry a limit matches nothing --, the
+/// count of its cookie replies to each, and a link's other end's fixed
+/// address, from the ruleset's load. The cookie replies' set has the size
+/// of the count of what arrives, not of the peers: cookie replies go to
+/// whatever address an initiation claims, and a set of the peers' size
+/// would be full, and so count nobody new, after as many forged ones.
 fn answered_sets(of: &str, answered: Answered, ipv6: bool) -> String {
     let size = answered.size();
     let mut out = String::new();
@@ -218,9 +227,12 @@ fn answered_sets(of: &str, answered: Answered, ipv6: bool) -> String {
             "\t# The addresses {of}'s port answered{}, counted on what it answers them.\n\
              \tset {of}{family}{ANSWERED} {{\n\t\ttype {kind}\n\t\tsize {size}\n{}\t}}\n\n\
              \t# Its answers to each.\n\
-             \tset {of}{family}{ANSWERS} {{\n\t\ttype {kind}\n\t\tsize {size}\n{}\t}}\n",
+             \tset {of}{family}{ANSWERS} {{\n\t\ttype {kind}\n\t\tsize {size}\n{}\t}}\n\n\
+             \t# Its cookie replies to each.\n\
+             \tset {of}{family}{COOKIES} {{\n\t\ttype {kind}\n\t\tsize 65535\n{}\t}}\n",
             if family.is_empty() { "" } else { ", over IPv6" },
             ANSWERED_KEPT.lines(),
+            IDLE.lines(),
             IDLE.lines()
         );
     }
@@ -412,9 +424,16 @@ pub(super) fn guards(config: &Config, openings: &[Opening]) -> String {
 /// ceiling, and dropped over it -- only a holder of a peer's key makes it
 /// send one -- then the address recorded as answered; and each initiation
 /// of its own (type 1: the end of a link that dials, Q-274) records the
-/// address it goes to. Never its cookie reply (type 3), which `WireGuard`
-/// sends to any address under load. The input chain then counts an
-/// answered address on these, not on what arrives in its name ([`guards`]).
+/// address it goes to. The input chain then counts an answered address on
+/// these, not on what arrives in its name ([`guards`]).
+///
+/// Its cookie reply (type 3), which `WireGuard` under load sends to
+/// whatever address an initiation claims, records nothing, and is counted
+/// per address it goes to in a set of its own, at the port's ceiling, and
+/// dropped over it: initiations in an answered address's name are not
+/// counted as they arrive, so without it a forger would have any number of
+/// cookie replies sent there; counted with the answers, they would spend
+/// that address's.
 ///
 /// Each port once, whatever networks it is opened on: what `WireGuard`
 /// sends from its port is its own, whichever way out it leaves by -- so
@@ -429,7 +448,11 @@ pub(super) fn guards(config: &Config, openings: &[Opening]) -> String {
 /// until `WireGuard` answers it again; a
 /// holder of a peer's key can fill the set; a captured initiation replayed
 /// from another address after `WireGuard` restarted is answered once
-/// there, as `WireGuard` itself takes it; a flood at line rate fills
+/// there, as `WireGuard` itself takes it; under load, a forger who knows
+/// the machine's public key can spend an address's cookie replies, so that
+/// its holder may wait for one while the forging lasts; where the set of
+/// the cookie replies is full -- 65,535 addresses within ten minutes --
+/// those to a new address go uncounted; a flood at line rate fills
 /// `WireGuard`'s queue of handshakes whatever the ruleset does.
 pub(super) fn answered(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
@@ -442,6 +465,7 @@ pub(super) fn answered(config: &Config, openings: &[Opening]) -> String {
         }
         let (set, port, rate) = (&opening.flood.set, opening.port, opening.flood.limit.nft());
         let (answer, begun) = (openings::HANDSHAKE_ANSWERED, openings::HANDSHAKE_BEGUN);
+        let cookie = openings::COOKIE_REPLIED;
         let _ = writeln!(
             out,
             "\t\t# {}: what WireGuard answers each address, counted, and the addresses\n\
@@ -449,7 +473,9 @@ pub(super) fn answered(config: &Config, openings: &[Opening]) -> String {
              \t\tudp sport {port} {answer} update @{set}{ANSWERS} {{ ip daddr limit rate over \
              {rate} }} drop\t# {}, answered\n\
              \t\tudp sport {port} {answer} update @{set}{ANSWERED} {{ ip daddr }}\n\
-             \t\tudp sport {port} {begun} update @{set}{ANSWERED} {{ ip daddr }}",
+             \t\tudp sport {port} {begun} update @{set}{ANSWERED} {{ ip daddr }}\n\
+             \t\tudp sport {port} {cookie} update @{set}{COOKIES} {{ ip daddr limit rate over \
+             {rate} }} drop\t# its cookie replies to one address, which prove nothing of it",
             opening.because, opening.flood.limit.counts,
         );
         // Over IPv6 where the opening takes it, as its sets are ([`sender_sets`]).
@@ -460,7 +486,9 @@ pub(super) fn answered(config: &Config, openings: &[Opening]) -> String {
                 "\t\tudp sport {port} {answer} update @{set}{SIXTY_FOUR}{ANSWERS} {{ {key} limit \
                  rate over {rate} }} drop\t# the same over IPv6, per {per}\n\
                  \t\tudp sport {port} {answer} update @{set}{SIXTY_FOUR}{ANSWERED} {{ ip6 daddr }}\n\
-                 \t\tudp sport {port} {begun} update @{set}{SIXTY_FOUR}{ANSWERED} {{ ip6 daddr }}"
+                 \t\tudp sport {port} {begun} update @{set}{SIXTY_FOUR}{ANSWERED} {{ ip6 daddr }}\n\
+                 \t\tudp sport {port} {cookie} update @{set}{SIXTY_FOUR}{COOKIES} {{ {key} limit \
+                 rate over {rate} }} drop\t# its cookie replies over IPv6, per {per}"
             );
         }
     }
