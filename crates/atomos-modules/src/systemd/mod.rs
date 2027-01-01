@@ -105,7 +105,7 @@ pub use sealing::{
 };
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
-pub use targets::{Target, target};
+pub use targets::{Point, Target, point, point_by, target};
 pub use timers::{
     Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, marked_for,
     marked_for_by, timer, watch, watched_by, written_by_deadline,
@@ -171,6 +171,9 @@ pub struct Service {
     /// when one stops for whatever reason -- a crash among them -- where
     /// [`Service::requires`] follows a stop that was asked for alone.
     pub bound_to: Vec<String>,
+    /// Units whose start stops it (`Conflicts=`), beside `shutdown.target`
+    /// where it ends at shutdown ([`AtShutdown::Ended`]).
+    pub conflicts: Vec<String>,
     /// Units whose stop and restart it follows (`PartOf=`): stopped when one
     /// is stopped, started again when one is -- and nothing else of theirs,
     /// neither their start nor their failure.
@@ -377,6 +380,7 @@ impl Service {
             requires: Vec::new(),
             requisite: Vec::new(),
             bound_to: Vec::new(),
+            conflicts: Vec::new(),
             part_of: Vec::new(),
             reloaded_with: Vec::new(),
             on_failure: Vec::new(),
@@ -558,10 +562,10 @@ fn what_it_is(service: &Service) -> Part {
     let keyed = |units: &[String]| asking::with_the_keymap(&service.program, units);
     // A console is hung up once its font is set ([`console`]).
     let after = console::after_the_consoles_are_set_up(&service.program, keyed(&service.after));
-    let conflicts: Vec<String> = match service.at_shutdown {
-        AtShutdown::Ended => shutdown,
-        AtShutdown::Awaited => Vec::new(),
-    };
+    let mut conflicts = service.conflicts.clone();
+    if matches!(service.at_shutdown, AtShutdown::Ended) {
+        conflicts.extend(shutdown);
+    }
     let on_failure = on_failure(service);
     for (directive, units) in [
         ("Requires", &service.requires),

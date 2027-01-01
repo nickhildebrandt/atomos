@@ -41,21 +41,39 @@
 //! and the process ends when the keyring has taken the unlock key, or when
 //! systemd stops it: no clock ends it (the coordinator's ruling of
 //! 2026-12-30 on block earlywindow). The unit is bound to the keyring's
-//! (`BindsTo=`): a keyring that ends in failure or is stopped stops this
-//! unit, the unlock key with it, at once -- an unlock key opened once a
-//! start is never given up by a timer while the keyring may still come for
-//! it, however slowly a first start creates and imports its pools. The
-//! keyring starts after `systemd-tmpfiles-setup.service`, so after the
-//! local filesystems, and the device vault's mount among them waits for
-//! the early key: an early key still held when the keyring takes the
-//! unlock key is asked for by nobody, and given to nobody then.
+//! (`BindsTo=`): a keyring that runs and then fails or is stopped, or whose
+//! own start fails, stops this unit, the unlock key with it, at once --
+//! systemd stops what is bound to a unit as that unit becomes inactive or
+//! failed -- and an unlock key opened once a start is never given up by a
+//! timer while the keyring may still come for it, however slowly a first
+//! start creates and imports its pools. A keyring whose start ends without
+//! its own state changing -- cut short by a unit it needs, its job
+//! cancelled, or skipped by a condition -- stops nothing by `BindsTo=`
+//! then: systemd looks at `BindsTo=` again only as this unit's own state
+//! changes or as its units are reloaded, which no start need do. The
+//! target reached once the keyring runs (`atomos-early-handed.target`)
+//! fails then instead, and its failure starts the one that conflicts with
+//! this unit (`atomos-early-ended.target`), which stops it. The emergency
+//! target conflicts with it too: a start whose local filesystems failed
+//! reaches it with the default target's jobs cancelled, the hand-over's
+//! among them, and a cancelled job starts nothing on its failure.
+//! Stopped, it ends by `SIGTERM`'s default action, its keys in secret
+//! memory with it, which no descriptor outside it holds: the kernel zeroes
+//! every page it frees (`init_on_free=1`). The keyring starts after this
+//! unit, on every way that writes it, so it never runs beside an unlock
+//! key this unit still holds for it; and after
+//! `systemd-tmpfiles-setup.service`, so after the local filesystems, and
+//! the device vault's mount among them waits for the early key: an early
+//! key still held when the keyring takes the unlock key is asked for by
+//! nobody, and given to nobody then.
 //!
 //! Where the TPM opens the vault of a machine with a pool, the unit runs
 //! once a start: systemd skips it where the barrier before the pools has
 //! made its directory (`ConditionPathExists=!/run/atomos-pools-phase`),
 //! which it makes as it starts, after this unit, and keeps until the
-//! machine stops. A later start -- the keyring restarted, which wants this
-//! unit, or the early key's unit started again, which requires it -- would
+//! machine stops. A later start -- the keyring restarted, which restarts
+//! the target that wants this unit (`atomos-early-handed.target`), or the
+//! early key's unit started again, which requires it -- would
 //! ask the TPM after the moment the seal opens in, be refused, and stop
 //! the machine (`FailureAction=halt`); skipped, it asks nothing, and the
 //! keyring started again is handed nothing and opens no seal itself. A
