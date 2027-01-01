@@ -10,6 +10,9 @@ description = "The open vault on a running machine (Q-115), and the runtime Unix
 
 [package.metadata.atomos]
 domain = "machine"
+# Its memory holds every key of the vault: its unit keeps it from swap and
+# from a core dump (decision 0411 item 8).
+holds_secrets = true
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.

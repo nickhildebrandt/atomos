@@ -794,7 +794,7 @@ fn on_this_device_by_passphrase(
     kept: &wrapped::Kept,
     journal: &mut dyn Journal,
 ) -> Result<Vault, atomos_vault::Error> {
-    let (vault, at) = Vault::open_on_device_by_passphrase(written, passphrase, &kept.wraps)?;
+    let (vault, at) = kept.opened_by(written, passphrase)?;
     said_opened(&vault, kept.places.get(at), journal)?;
     Ok(vault)
 }

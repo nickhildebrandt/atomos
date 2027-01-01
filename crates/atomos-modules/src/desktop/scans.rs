@@ -9,7 +9,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Kind, Limits, Network, ProgramManifest, User};
+use atomos_program_manifest::{Kind, Limits, Memory, Network, ProgramManifest, User, spared};
 
 use super::{ID, PART, SCANS_PART};
 use crate::account::{self, Account};
@@ -30,7 +30,17 @@ pub const SCAN_SERVICE: &str = atomos_config::accounts::SCANNER.name;
 /// is read from the scanner 64 KiB at a time (`atomos-escl`'s client) and
 /// written into the app's pipe 4 KiB at a time (the service's `PIECE`);
 /// the service's peak in the desktop machine's scans is measurement 0328's.
-const SCAN_MEMORY: &str = "64M";
+/// An end, above its throttle ([`SCAN_HELD`]): what a scanner of the local
+/// network answers is its own to write, and the bound holds what a hostile
+/// one can make the service hold.
+const SCAN_MEMORY: u64 = 64 << 20;
+
+/// The most the scan service held over every scan of the desktop machine's
+/// runs, in bytes (measurement 0328, its third run): what its unit is
+/// throttled above, with a quarter to spare (decision 0411 item 8), so that
+/// a scan larger than any measured slows it before anything ends it at
+/// [`SCAN_MEMORY`].
+const SCAN_HELD: u64 = 8_384_512;
 
 /// How many tasks the scan service may have: twice the threads it runs at
 /// most as it counts them (`atomos_scand::serving::MOST_THREADS`). The
@@ -97,7 +107,11 @@ pub fn scan_service() -> Service {
     program.private_devices = true;
     program.directories.state = vec![SCAN_SERVICE.to_owned()];
     program.limits = Limits {
-        memory: Some(SCAN_MEMORY.to_owned()),
+        memory: Some(Memory::Ended {
+            high: spared(SCAN_HELD),
+            most: SCAN_MEMORY,
+            parses: "what the scanners of the local networks answer",
+        }),
         tasks: u32::try_from(SCAN_THREADS).ok(),
         ..Limits::default()
     };

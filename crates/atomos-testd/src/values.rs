@@ -450,8 +450,9 @@ impl Choice for Exception {
 }
 
 /// What `listen` is told to stand for, as a claim writes it: a port it
-/// listens on, `tcp/443`, read as a device's [`Port`] is; or the LLDP agent
-/// it starts on the side's card, `lldp/<network>`.
+/// listens on, `tcp/443`, read as a device's [`Port`] is; a UDP echo that
+/// answers out of memory taken for each request, `held/<port>`; or the LLDP
+/// agent it starts on the side's card, `lldp/<network>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Listened {
     /// A port.
@@ -463,22 +464,44 @@ pub enum Listened {
         /// Its number.
         number: u16,
     },
+    /// A UDP echo that answers as a server does, out of memory of its own
+    /// taken for each request: `held/<port>`, the sibling of
+    /// `exhaustion:runaway_service`.
+    Held {
+        /// How it was written: `held/5353`.
+        written: String,
+        /// Its number.
+        number: u16,
+    },
     /// An LLDP agent, as written: `lldp/<network>`.
     Agent(String),
 }
+
+/// What a held echo's port is written with, before its number.
+pub const HELD: &str = "held/";
 
 /// What an LLDP agent is written with, before its network's name.
 pub const AGENT: &str = "lldp/";
 
 impl FromArgument for Listened {
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        let unread = || Unreadable::because("no tcp/NUMBER, udp/NUMBER or lldp/NETWORK");
+        let unread =
+            || Unreadable::because("no tcp/NUMBER, udp/NUMBER, held/NUMBER or lldp/NETWORK");
         let written = word.to_str().ok_or_else(unread)?;
         if written
             .strip_prefix(AGENT)
             .is_some_and(|network| !network.is_empty())
         {
             return Ok(Self::Agent(written.to_owned()));
+        }
+        if let Some(number) = written.strip_prefix(HELD) {
+            return number
+                .parse()
+                .map(|number| Self::Held {
+                    written: written.to_owned(),
+                    number,
+                })
+                .map_err(|_| unread());
         }
         Port::from_str(written)
             .ok()

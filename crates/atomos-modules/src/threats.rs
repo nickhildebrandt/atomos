@@ -105,6 +105,32 @@ pub(crate) const NFT: &str = "/usr/sbin/nft";
 /// the sets, empty again -- at its start and at its reload.
 const NFTABLES: &str = atomos_config::schema::firewall::RULESET_UNIT;
 
+/// The most the fetcher and the sets' loader may hold, in bytes, ended
+/// above: the largest version of a list they take parsed, which what a
+/// publisher of the internet serves can make them hold.
+const LISTS_MOST: u64 = 512 << 20;
+
+/// What the fetcher needs at most, in bytes: the largest version a feed of
+/// the catalogue publishes held whole as it is parsed -- DB-IP's database,
+/// 29.6 MB unpacked in December 2026 (`atomos_feeds::feed::UNPACKED`), and
+/// what it was packed in beside it -- and the ranges read from it, what its
+/// unit is throttled above with a quarter to spare (decision 0411 item 8),
+/// below the end of [`LISTS_MOST`]. From what it does: the 3,579,904 bytes
+/// it held at most in the acceptance runs (measurement 0570) are less than
+/// DB-IP's database alone, so no run of that record held it;
+/// the claim `memory:within-bounds` reads its peak against it on every run.
+const FETCHER_HELD: u64 = 64 << 20;
+
+/// What the sets' loader needs at most, in bytes: `nft`'s batch of a set
+/// at its fullest, 2^18 prefixes (`atomos_feeds::loading::MOST`), at the
+/// 121 MB a batch of 168,000 took -- some 190 MB --, and the kernel's
+/// elements charged to it beside, what its unit is throttled above with a
+/// quarter to spare (decision 0411 item 8), below the end of
+/// [`LISTS_MOST`]. From what it does: the 2,502,656 bytes it held at most
+/// in the gateway's runs (measurement 0240) are far less than a set at its
+/// fullest takes, which no run of that record loaded.
+const SETS_HELD: u64 = 256 << 20;
+
 /// The module.
 #[derive(Debug)]
 pub struct Threats;
@@ -570,11 +596,17 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
             group_access: atomos_program_manifest::GroupAccess::RuntimeRequests,
             ..atomos_program_manifest::Directories::default()
         },
+        // Throttled above its need, and an end above it: what it parses is
+        // what a publisher of the internet serves, before anything of it is
+        // believed.
         limits: atomos_program_manifest::Limits {
-            memory: Some("512M".to_owned()),
-            tasks: Some(16),
             time: Some("10min".to_owned()),
-            ..atomos_program_manifest::Limits::default()
+            ..atomos_program_manifest::Limits::ended(
+                FETCHER_HELD,
+                LISTS_MOST,
+                "the lists the threat feeds' publishers serve",
+                16,
+            )
         },
         user: User::Fixed(ACCOUNT.to_owned()),
         // A publisher not reached -- a network that came up late -- is
@@ -696,14 +728,17 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
             runtime_preserved: atomos_program_manifest::Preserved::Yes,
             ..atomos_program_manifest::Directories::default()
         },
+        // Throttled above what a set at its fullest takes ([`SETS_HELD`]),
+        // and an end above it: what it loads it parses again from the lists
+        // the fetcher kept, trusting nothing of them.
         limits: atomos_program_manifest::Limits {
-            // nft built a batch of 168,000 prefixes in 121 MB; a set
-            // holds 2^18 at the most (atomos_feeds::loading::MOST), and
-            // the kernel's elements are charged here too.
-            memory: Some("512M".to_owned()),
-            tasks: Some(4),
             time: Some("5min".to_owned()),
-            ..atomos_program_manifest::Limits::default()
+            ..atomos_program_manifest::Limits::ended(
+                SETS_HELD,
+                LISTS_MOST,
+                "the lists the threat feeds' publishers serve, as the fetcher kept them",
+                4,
+            )
         },
         ..ProgramManifest::new(SETS, "Fill the firewall's sets from the lists kept")
             .reaching(Network::Kernel)

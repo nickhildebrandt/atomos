@@ -48,6 +48,14 @@ pub const SERVICE: &str = "atomos-power";
 /// state is set once").
 const KEPT: &str = "/var/lib/atomos-power";
 
+/// The most the power service held in the acceptance runs, in bytes
+/// (measurement 0570): what its unit is throttled above, with a quarter to
+/// spare (decision 0411 item 8).
+const HELD: u64 = 2_764_800;
+
+/// Its tasks: one thread, and room.
+const TASKS: u32 = 4;
+
 /// Of `/sys`, what the power service writes (decision 0202), a path a line
 /// below its comments: the program's own file, which its tests hold every
 /// place a row writes below, read as it is -- no crate but the program's
@@ -143,6 +151,9 @@ pub fn power() -> Service {
         user: User::Root(Root::Power),
         restart: Restart::OnFailure,
         netlink: true,
+        // The most it held in the acceptance runs (measurement 0570), with
+        // a quarter to spare; one thread, and room.
+        limits: atomos_program_manifest::Limits::throttled(HELD, TASKS),
         // No device of any kind: its knobs and batteries are sysfs files.
         private_devices: true,
         writable: WRITABLE

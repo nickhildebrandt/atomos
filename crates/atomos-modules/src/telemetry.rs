@@ -48,9 +48,10 @@
 //!   as it starts (decision 0033) -- read into the unit's own credential
 //!   directory, in memory. It tells systemd it is ready and that it is
 //!   alive, and is started again after it failed or hung. Its memory is
-//!   held to what one round holds at its largest
-//!   ([`atomos_node::program::MEMORY`]), which the journal's reader bounds
-//!   whatever the files it reads say.
+//!   throttled above what a round of ordinary lines holds, and ended above
+//!   what one round holds at its largest ([`atomos_node::program::MEMORY`]),
+//!   which the journal's reader bounds whatever the files it reads say:
+//!   the fields it parses any process of the machine writes.
 //! - **The keyring's table** for it: the unit's credential is the machine's
 //!   own entry of the project's vault (`telemetry_<machine>`), and nothing
 //!   else is given it.
@@ -100,17 +101,18 @@ use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
 use atomos_config::state::{BUFFER, CURSOR};
 use atomos_http::coding::Coding;
+use atomos_journal::reader::LARGEST;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
-use atomos_node::program::MEMORY;
+use atomos_node::program::{BUDGET, CODED, MEMORY};
 use atomos_node::selection::Selection;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, SECURITY_FILE, Settings, VOLATILE};
 use atomos_program_manifest::{
-    ClockAccess, Directories, Enforcement, Kind, Limits, Network, ProgramManifest, Recovery,
-    Restart, Root, Shown, User,
+    ClockAccess, Directories, Enforcement, Kind, Limits, Memory, Network, ProgramManifest,
+    Recovery, Restart, Root, Shown, User,
 };
 use atomos_vault::CREDENTIAL_TABLES;
 
@@ -201,6 +203,24 @@ fn own_coding(stores: &[Store]) -> Result<Coding, Error> {
 /// up after a minute (`atomos_http_agent::policy::NODE`); at rest it says
 /// so once and is watched again as it wakes (REQ-OBSERVE-392).
 const WATCHDOG: &str = "3min";
+
+/// The tasks a shipper of atomos-node's may have: its threads -- its loop,
+/// and its client's resolver and connection, one each -- and room
+/// (decision 0411 item 8).
+const SHIPPER_TASKS: u32 = 16;
+
+/// What the journal's shipper needs at most, in bytes: a round that read
+/// its whole budget of ordinary lines -- the fields of [`BUDGET`] bytes
+/// held four times over, as entries and as the request's records, as
+/// [`MEMORY`] counts them --, the entry object read and the program's own
+/// beside it ([`LARGEST`]), and its request coded ([`CODED`]). What
+/// [`MEMORY`] holds for a round, less a last entry at its largest, which
+/// only outsized fields make it read -- a core dump's, or what a process
+/// that writes the journal forged. What its unit is throttled above, with
+/// a quarter to spare (decision 0411 item 8), below the end of [`MEMORY`].
+/// From what it does; the claim `memory:within-bounds` reads its peak
+/// against it on every run.
+const SHIPPER_HELD: u64 = 4 * BUDGET + LARGEST + CODED;
 
 /// How the shipper is started again after it failed or hung: soon, and
 /// never given up -- the journal waits on the machine meanwhile.
@@ -339,12 +359,18 @@ fn manifest(journal: &str, (selection, name, said): (Selection, &str, &str)) -> 
         },
         credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
         network: Network::Internet,
-        // What one round holds at its largest, which the reader bounds
-        // whatever the journal's files say (`atomos_node::program::MEMORY`).
-        limits: Limits {
-            memory: Some(format!("{}M", MEMORY >> 20)),
-            ..Limits::default()
-        },
+        // Throttled above a round of ordinary lines ([`SHIPPER_HELD`]), and
+        // ended above what one round holds at its largest, which the reader
+        // bounds whatever the journal's files say
+        // (`atomos_node::program::MEMORY`): the fields it parses are what
+        // any process of the machine writes to the journal, and the end
+        // bounds what forged ones make it hold.
+        limits: Limits::ended(
+            SHIPPER_HELD,
+            MEMORY,
+            "the journal's entries, whose fields any process of the machine writes",
+            SHIPPER_TASKS,
+        ),
         // The security events' shipper is a unit that came after the rule
         // that a new unit brings its own profile (D-20261230-0038-3): it
         // runs under its own, enforced, compiled from this manifest and its
@@ -394,12 +420,33 @@ fn metrics_manifest() -> ProgramManifest {
         },
         credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
         network: Network::Internet,
+        // The same program's round, and the readings the receiver has not
+        // taken waiting on its disk, not in its memory: throttled above the
+        // most the journal's shipper may hold, never ended -- what it reads
+        // is the answers of atomos's own providers, no input a process of
+        // the machine forges.
+        limits: Limits {
+            memory: Some(Memory::Throttled(MEMORY)),
+            tasks: Some(SHIPPER_TASKS),
+            ..Limits::default()
+        },
         ..ProgramManifest::new(
             METRICS_UNIT.trim_end_matches(".service"),
             "Ship the machine's metrics to the project's telemetry receiver",
         )
     }
 }
+
+/// What the status agent is throttled above, in bytes (decision 0411 item
+/// 8). Measurement 0570 is older than the agent and holds no peak of it:
+/// this is the most the hardware's watcher held there -- one loop of
+/// atomos's own over a socket and small files, as the status agent is --
+/// and half as much again, until `memory:within-bounds` reads the agent's
+/// own peak on a run and it is set to that.
+const STATUS_HELD: u64 = 4 << 20;
+
+/// The status agent's tasks: its one loop, and room.
+const STATUS_TASKS: u32 = 4;
 
 /// The status agent's unit (decision 0302): `atomos-node serve-status` as a
 /// user of the moment, local sockets alone, no capability, no network,
@@ -432,6 +479,7 @@ pub fn status_unit() -> Service {
             // Its profile is enforced from its first start, compiled from
             // this manifest (roadmap M4.9).
             apparmor: Enforcement::Enforced,
+            limits: Limits::throttled(STATUS_HELD, STATUS_TASKS),
             ..ProgramManifest::new(
                 STATUS_UNIT.trim_end_matches(".service"),
                 "Judge the machine's status and answer de.ts13.atomos.Status",

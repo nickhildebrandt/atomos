@@ -1786,7 +1786,8 @@ ExecStart=/usr/lib/atomos/atomos-search-feed\n\
 Restart=no\n\
 User=atomos-search-feed\n\
 Group=atomos-search-feed\n\
-MemoryMax=32M\n\
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).\n\
+MemoryHigh=32M\n\
 TasksMax=1\n\
 \n\
 # Decided by atomos, not by the service (§12).\n\
@@ -1992,7 +1993,7 @@ fn a_desktop_session_s_machine_grants_realtime_scheduling_by_a_service_of_its_ow
         "SystemCallFilter=@system-service memfd_secret\n",
         "TasksMax=4\n",
         // A call of the bus's largest size held, and never given up on.
-        "MemoryMax=96M\n",
+        "MemoryHigh=96M\n",
         "StartLimitIntervalSec=0\n",
         "Restart=on-failure\nRestartSec=1s\nRestartSteps=6\nRestartMaxDelaySec=1min\n",
         // In the base's agent layer, beside no flood of the workload's

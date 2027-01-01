@@ -834,8 +834,9 @@ impl Legacy for Firewall {
             "the ruleset stands in front of every network, loaded before the first comes up",
         )?;
         systemd::boot_check(build.image, ID, &CHECKED, systemd::Failed::declared(step)?)?;
-        // The ruleset stands in the network's layer (decision 0152).
-        systemd::place(build.image, UNIT, Layer::Network)?;
+        // The ruleset stands in the network's layer (decision 0152); `nft`
+        // loads it and ends (`Type=oneshot`), so nothing of it runs to bound.
+        systemd::place(build.image, UNIT, Layer::Network, None, &[])?;
         // And nobody stops it while the machine runs: its stop empties the
         // ruleset (decision 0086 as amended 2026-12-24).
         systemd::kept_on(build.image, UNIT)?;

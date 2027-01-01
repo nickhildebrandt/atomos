@@ -174,7 +174,9 @@ mod tests {
     use super::{KEYMAP_LOADED, agent_drop_in, asks_the_agents, takes_what_is_typed};
 
     fn program() -> ProgramManifest {
-        let mut program = ProgramManifest::new("asker", "Ask").running(&["/usr/bin/asker"]);
+        let mut program = ProgramManifest::new("asker", "Ask")
+            .running(&["/usr/bin/asker"])
+            .bounded(atomos_program_manifest::Limits::throttled(1 << 20, 4));
         program.leaves_nothing = Some("a question is taken away by its agent".to_owned());
         program
     }

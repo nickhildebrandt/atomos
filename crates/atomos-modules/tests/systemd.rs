@@ -25,8 +25,8 @@ use atomos_ip_address::Prefix;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modules::systemd::{self, Activation, AtBoot, Changed, Service, Stage};
 use atomos_program_manifest::{
-    Backoff, Capability, Device, Directories, Exception, Group, Kind, Limits, Network, Output,
-    ProgramManifest, Recovery, Restart, Root, Stopped, SystemCalls, User, Variable,
+    Backoff, Capability, Device, Directories, Exception, Group, Kind, Limits, Memory, Network,
+    Output, ProgramManifest, Recovery, Restart, Root, Stopped, SystemCalls, User, Variable,
 };
 
 use common::units::{
@@ -319,6 +319,14 @@ fn an_early_service_keeps_the_shutdown_s_default_dependencies_and_its_own_order(
     }
 }
 
+/// The rich caller's memory: throttled at its need, and ended above it as a
+/// parser of strangers' input.
+const RICH_MEMORY: Memory = Memory::Ended {
+    high: 64 << 20,
+    most: 512 << 20,
+    parses: "what any client of the internet sends",
+};
+
 #[test]
 fn everything_a_rich_caller_needs_reaches_the_unit() {
     // §5b: the internal face is the large one, because its callers are very
@@ -340,12 +348,11 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
             start_after: vec![vec!["/usr/bin/app".to_owned(), "warm".to_owned()]],
             stop_after: vec![vec!["/usr/bin/app".to_owned(), "release".to_owned()]],
             limits: Limits {
-                memory: Some("512M".to_owned()),
+                memory: Some(RICH_MEMORY),
                 tasks: Some(64),
                 cpu: Some("50%".to_owned()),
                 time: Some("90s".to_owned()),
                 files: Some(65_536),
-                unswapped: true,
                 io_counted: false,
                 locked: Some("16777216".to_owned()),
             },
@@ -365,6 +372,8 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["ExecStart"], "/usr/bin/thing");
     assert_eq!(rendered["ExecStartPost"], "/usr/bin/app warm");
     assert_eq!(rendered["ExecStopPost"], "/usr/bin/app release");
+    // Throttled at its need, and ended above it.
+    assert_eq!(rendered["MemoryHigh"], "64M");
     assert_eq!(rendered["MemoryMax"], "512M");
     assert_eq!(rendered["TasksMax"], "64");
     assert_eq!(rendered["CPUQuota"], "50%");
@@ -674,10 +683,9 @@ fn a_unit_that_cannot_be_written_says_which_unit() {
 fn a_service_that_starts_nothing_is_given_no_start_line() {
     // `ProgramManifest::new` starts nothing, and says so by saying nothing:
     // an `ExecStart=` with no command would be one systemd reads as a reset.
-    let unit = unit_of(&Service::declared(ProgramManifest::new(
-        "thing",
-        "A thing that runs",
-    )));
+    let unit = unit_of(&Service::declared(
+        ProgramManifest::new("thing", "A thing that runs").bounded(Limits::throttled(1 << 20, 4)),
+    ));
     assert!(!unit.contains("ExecStart"), "{unit}");
 }
 
@@ -960,7 +968,9 @@ fn every_awkward_word_is_written_so_that_systemd_cannot_misread_it() {
     assert!(unit.contains("ExecStart=/usr/bin/printf plain --flag=value /a/path caf\u{e9}\n"));
 
     let unit = unit_of(&Service::declared(
-        ProgramManifest::new("thing", "Done 100%").running(&["/usr/bin/thing"]),
+        ProgramManifest::new("thing", "Done 100%")
+            .running(&["/usr/bin/thing"])
+            .bounded(Limits::throttled(1 << 20, 4)),
     ));
     assert!(unit.contains("Description=Done 100%%\n"), "{unit}");
 }
@@ -969,8 +979,11 @@ fn every_awkward_word_is_written_so_that_systemd_cannot_misread_it() {
 /// they are, one service each: a working directory, an environment variable,
 /// two paths it may write and two directories of its own.
 fn awkward_fields() -> Vec<Service> {
-    let named =
-        |n: usize| ProgramManifest::new(format!("field{n}"), "Awkward").running(&["/usr/bin/true"]);
+    let named = |n: usize| {
+        ProgramManifest::new(format!("field{n}"), "Awkward")
+            .running(&["/usr/bin/true"])
+            .bounded(Limits::throttled(1 << 20, 4))
+    };
     let state = |name: &str| Directories {
         state: vec![name.to_owned()],
         ..Directories::default()
@@ -1061,7 +1074,7 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
     let time = |time: &str| ProgramManifest {
         limits: Limits {
             time: Some(time.to_owned()),
-            ..Limits::default()
+            ..plain().limits
         },
         ..plain()
     };
@@ -1155,7 +1168,7 @@ fn a_ceiling_on_open_files_below_a_program_s_fewest_is_refused() {
         let service = Service::declared(ProgramManifest {
             limits: Limits {
                 files: Some(files),
-                ..Limits::default()
+                ..plain().limits
             },
             ..plain()
         });
@@ -1179,7 +1192,7 @@ fn a_ceiling_on_open_files_below_a_program_s_fewest_is_refused() {
         let service = Service::declared(ProgramManifest {
             limits: Limits {
                 files: Some(files),
-                ..Limits::default()
+                ..plain().limits
             },
             ..plain()
         });
@@ -1296,7 +1309,9 @@ fn systemd_reads_every_word_the_way_it_was_written() {
         .enumerate()
         .map(|(n, argv)| {
             Service::declared(
-                ProgramManifest::new(format!("awkward{n}"), "Done 100% $HOME").running(argv),
+                ProgramManifest::new(format!("awkward{n}"), "Done 100% $HOME")
+                    .running(argv)
+                    .bounded(Limits::throttled(1 << 20, 4)),
             )
         })
         .collect();
@@ -1416,17 +1431,25 @@ fn restart_shapes() -> Vec<Service> {
             restart,
             ..ProgramManifest::new(format!("restart{n}"), "One shape")
                 .running(&["/usr/bin/true", "-x"])
+                .bounded(Limits::throttled(1 << 20, 4))
         })
     })
     .collect()
+}
+
+/// A program of one shape, bounded as every program that runs beyond its
+/// start is (decision 0411 item 8), named `name`.
+fn one_shape(name: &str) -> ProgramManifest {
+    ProgramManifest::new(name, "One shape")
+        .running(&["/usr/bin/true", "-x"])
+        .bounded(Limits::throttled(1 << 20, 4))
 }
 
 /// Each case the baseline names an exception for: a browser, and what loads
 /// a packet filter, which reaches the machine's interfaces with no socket
 /// and holds the two capabilities that load and attach it.
 fn excepted_shapes() -> Vec<Service> {
-    let program =
-        |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
+    let program = one_shape;
     vec![
         Service::declared(program("browser").excepted(Exception::Browser)),
         Service::declared(ProgramManifest {
@@ -1438,87 +1461,95 @@ fn excepted_shapes() -> Vec<Service> {
     ]
 }
 
+/// The richest shape: a notify service with every key a program may
+/// set -- its caller's order, its user and directories, each bound of
+/// its limits, its capabilities and devices -- started at boot.
+fn rich_shape() -> Service {
+    Service {
+        after: vec!["nss-lookup.target".to_owned()],
+        wants: vec!["nss-lookup.target".to_owned()],
+        requires: vec!["dbus.socket".to_owned()],
+        ..Service::declared(ProgramManifest {
+            kind: Kind::Notify,
+            restart: Restart::Always,
+            user: User::Fixed("app".to_owned()),
+            working_directory: Some("/srv/app".to_owned()),
+            environment: [(variable("PORT"), "8080".to_owned())].into(),
+            start_before: vec![vec!["/usr/bin/true".to_owned(), "migrate".to_owned()]],
+            stop_after: vec![vec!["/usr/bin/true".to_owned(), "release".to_owned()]],
+            refused_calls: vec![SystemCalls::Mount],
+            directories: Directories {
+                state: vec!["app".to_owned()],
+                operator_service: false,
+                runtime: vec!["app".to_owned()],
+                runtime_preserved: atomos_program_manifest::Preserved::No,
+                alone: atomos_program_manifest::Alone::default(),
+                configuration: vec!["app".to_owned()],
+                group_access: atomos_program_manifest::GroupAccess::Read,
+            },
+            watchdog: Some("30s".to_owned()),
+            hidden: vec!["/etc/kea".to_owned(), "/run/kea".to_owned()],
+            writable: vec!["/srv/app".to_owned()],
+            limits: Limits {
+                memory: Some(Memory::Ended {
+                    high: 64 << 20,
+                    most: 512 << 20,
+                    parses: "what any client of the internet sends",
+                }),
+                tasks: Some(64),
+                cpu: Some("50%".to_owned()),
+                time: Some("90s".to_owned()),
+                files: Some(65_536),
+                io_counted: false,
+                locked: None,
+            },
+            capabilities: vec![
+                Capability::BindPrivilegedPort,
+                Capability::ManageNetwork,
+                Capability::RawSocket,
+                Capability::ChangeOwner,
+            ],
+            devices: vec![
+                Device::Tunnel,
+                Device::Virtualisation,
+                Device::Tpm,
+                Device::GraphicsCompute,
+                Device::Zfs,
+                Device::Disks,
+            ],
+            network: Network::Internet,
+            ..one_shape("rich")
+        })
+    }
+    .at_boot(Stage::MultiUser, "a test's reason")
+}
+
 /// Every shape a unit can take: each kind, each restart, every capability and
 /// device, each named exception, every kind of user and each case of root,
 /// each network, and the
 /// richest caller. A program that exists, because `systemd-analyze verify`
 /// asks whether it does.
 fn every_shape() -> Vec<Service> {
-    let program =
-        |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
     let mut shapes = vec![
-        Service {
-            after: vec!["nss-lookup.target".to_owned()],
-            wants: vec!["nss-lookup.target".to_owned()],
-            requires: vec!["dbus.socket".to_owned()],
-            ..Service::declared(ProgramManifest {
-                kind: Kind::Notify,
-                restart: Restart::Always,
-                user: User::Fixed("app".to_owned()),
-                working_directory: Some("/srv/app".to_owned()),
-                environment: [(variable("PORT"), "8080".to_owned())].into(),
-                start_before: vec![vec!["/usr/bin/true".to_owned(), "migrate".to_owned()]],
-                stop_after: vec![vec!["/usr/bin/true".to_owned(), "release".to_owned()]],
-                refused_calls: vec![SystemCalls::Mount],
-                directories: Directories {
-                    state: vec!["app".to_owned()],
-                    operator_service: false,
-                    runtime: vec!["app".to_owned()],
-                    runtime_preserved: atomos_program_manifest::Preserved::No,
-                    alone: atomos_program_manifest::Alone::default(),
-                    configuration: vec!["app".to_owned()],
-                    group_access: atomos_program_manifest::GroupAccess::Read,
-                },
-                watchdog: Some("30s".to_owned()),
-                hidden: vec!["/etc/kea".to_owned(), "/run/kea".to_owned()],
-                writable: vec!["/srv/app".to_owned()],
-                limits: Limits {
-                    memory: Some("512M".to_owned()),
-                    tasks: Some(64),
-                    cpu: Some("50%".to_owned()),
-                    time: Some("90s".to_owned()),
-                    files: Some(65_536),
-                    unswapped: true,
-                    io_counted: false,
-                    locked: None,
-                },
-                capabilities: vec![
-                    Capability::BindPrivilegedPort,
-                    Capability::ManageNetwork,
-                    Capability::RawSocket,
-                    Capability::ChangeOwner,
-                ],
-                devices: vec![
-                    Device::Tunnel,
-                    Device::Virtualisation,
-                    Device::Tpm,
-                    Device::GraphicsCompute,
-                    Device::Zfs,
-                    Device::Disks,
-                ],
-                network: Network::Internet,
-                ..program("rich")
-            })
-        }
-        .at_boot(Stage::MultiUser, "a test's reason"),
-        Service::declared(program("unix").reaching(Network::Unix)),
+        rich_shape(),
+        Service::declared(one_shape("unix").reaching(Network::Unix)),
         // A DHCP server: frames on the machine's interfaces, over IPv4.
-        Service::declared(program("link").reaching(Network::Link)),
+        Service::declared(one_shape("link").reaching(Network::Link)),
         // A resolver: IPv4 and the local sockets, nothing of IPv6's.
-        Service::declared(program("ipv4").reaching(Network::Ipv4)),
+        Service::declared(one_shape("ipv4").reaching(Network::Ipv4)),
         // A user of the moment that reaches ZFS, and says why it leaves
         // nothing behind, in a key systemd reads past.
         Service::declared(ProgramManifest {
             devices: vec![Device::Zfs],
             leaves_nothing: Some("it takes snapshots, which own no directory".to_owned()),
-            ..program("leaves")
+            ..one_shape("leaves")
         }),
         // An operator's service (M3.22): a `/dev` of its own, as it is
         // granted no device, and a path it reads.
         Service::declared(ProgramManifest {
             private_devices: true,
             readable: vec!["/srv/pages".to_owned()],
-            ..program("served").reaching(Network::Internet)
+            ..one_shape("served").reaching(Network::Internet)
         }),
         // A credential the keyring gives, read from a socket; one with
         // a `%`, which systemd would otherwise read as a specifier; and the
@@ -1529,7 +1560,7 @@ fn every_shape() -> Vec<Service> {
                 ("other".to_owned(), "/etc/credstore/100%".to_owned()),
             ],
             netlink: true,
-            ..program("given").reaching(Network::Internet)
+            ..one_shape("given").reaching(Network::Internet)
         }),
     ];
     shapes.extend(kind_shapes());
@@ -1556,8 +1587,7 @@ fn kind_shapes() -> Vec<Service> {
     .map(|(n, kind)| {
         Service::declared(ProgramManifest {
             kind,
-            ..ProgramManifest::new(format!("kind{n}"), "One shape")
-                .running(&["/usr/bin/true", "-x"])
+            ..one_shape(&format!("kind{n}"))
         })
     })
     .collect()
@@ -1579,8 +1609,7 @@ fn the_vault_s_gate() -> Vec<Service> {
 /// before another; and a path, whose standard error goes to the console as
 /// well.
 fn conditioned_shapes() -> Vec<Service> {
-    let program =
-        |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
+    let program = one_shape;
     vec![
         Service {
             conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],

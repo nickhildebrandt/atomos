@@ -1604,6 +1604,11 @@ fn a_name_asked_here_is_the_resolver_then_the_name_then_its_addresses() {
 }
 
 #[test]
+fn every_unit_within_its_bounds_is_asked_with_nothing_more() {
+    assert!(write(&[claim(Check::WithinTheirBounds)]).ends_with("\twithin-bounds\n"));
+}
+
+#[test]
 fn a_vlan_s_host_asking_the_port_s_network_is_the_vlan_and_then_the_network() {
     assert!(
         write(&[claim(Check::DhcpAlone {
@@ -2209,6 +2214,7 @@ fn of_the_machine() -> Vec<Check> {
             unit: String::new(),
             micros: 0,
         },
+        Check::WithinTheirBounds,
         Check::WiresEncrypted(declaring_nothing()),
         Check::Apart {
             network: String::new(),

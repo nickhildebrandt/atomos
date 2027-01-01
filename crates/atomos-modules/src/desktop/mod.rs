@@ -218,9 +218,10 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Kind, Network, PersonBus, PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY,
-    Recovery, Restart, SCHEMA_DIRECTORY, SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE,
-    Screen, Session, SessionEnvironment, Slice, User, WAYLAND_DISPLAY,
+    Capability, Device, Kind, Limits, Memory, Network, PersonBus, PersonsOwn, ProgramManifest,
+    RUNTIME_DIRECTORY, Recovery, Restart, SCHEMA_DIRECTORY, SESSION_BUS, SESSION_CLASS,
+    SESSION_DESKTOP, SESSION_TYPE, Screen, Session, SessionEnvironment, Slice, User,
+    WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -352,6 +353,17 @@ pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 /// infrastructure, never an app -- and which the compositor starts once it
 /// serves and its first frame is on every monitor.
 const UNITS: &str = "atomos-desktop";
+
+/// What the drawing unit needs at most, throttled above (decision 0411 item
+/// 8): Mesa's driver and renderer, their libraries' pages among it. From
+/// what it does; `memory:within-bounds` reads its peak on every run.
+const DRAWING_MEMORY: u64 = 256 << 20;
+
+/// The tasks of a unit of a person's session's own -- a part of the shell's,
+/// the clipboard's history, the login screen, the session manager: a
+/// program of the shell's, the toolkit's threads among them, and room. Its
+/// memory is its account's ([`Limits::persons`]).
+const SESSION_PART_TASKS: u32 = 64;
 
 /// How many files the compositor may hold open, soft and hard alike, as
 /// its unit says it: `atomos_wayland::quota::DESCRIPTOR_LIMIT` -- every
@@ -576,7 +588,7 @@ pub const FEEDS: u32 = 64;
 /// queue of its group's events, charged to it -- at most 16384 (fanotify(7),
 /// `max_queued_events`), each with a file handle and a name of up to 255
 /// bytes, under 6 MiB together.
-const FEED_MEMORY: &str = "32M";
+const FEED_MEMORY: u64 = 32 << 20;
 
 /// What marks the step of the alarms, the step of the session's unit, the
 /// step of the Secret Service, the step of the grant, the step of the scan
@@ -1127,8 +1139,11 @@ pub fn broker() -> Service {
     let mut service = Service::declared(ProgramManifest {
         capabilities: vec![Capability::WakeAlarm],
         readable: vec!["/run/systemd/users".to_owned()],
+        // Throttled above 32 MiB, sized from what it does: no acceptance
+        // run of measurement 0570 ran a person's session, so its peak waits
+        // for `memory:within-bounds` on a desktop's run (roadmap M4.331).
         limits: atomos_program_manifest::Limits {
-            memory: Some("32M".to_owned()),
+            memory: Some(Memory::Throttled(32 << 20)),
             tasks: Some(2),
             ..atomos_program_manifest::Limits::default()
         },
@@ -1189,7 +1204,7 @@ pub fn realtime() -> Service {
         restart: Restart::Recovering(REALTIME_RECOVERY),
         capabilities: vec![Capability::RaisePriority],
         limits: atomos_program_manifest::Limits {
-            memory: Some("96M".to_owned()),
+            memory: Some(Memory::Throttled(96 << 20)),
             tasks: Some(4),
             ..atomos_program_manifest::Limits::default()
         },
@@ -1280,7 +1295,6 @@ pub fn alarms_unit() -> Unit {
         program: &atomos_programs::CLOCKS_ALARMS,
         arguments: Vec::new(),
         local_sockets_only: false,
-        unswapped: false,
         because: vec![
             "The session's infrastructure, where the broker that wakes the".to_owned(),
             "machine looks for it (decision 0138).".to_owned(),
@@ -1406,10 +1420,6 @@ pub fn secrets_unit() -> Unit {
         program: &atomos_programs::SECRET_SERVICE,
         arguments: Vec::new(),
         local_sockets_only: false,
-        // Its secrets are in secret memory, which is never swapped; what
-        // passes through its other memory on the way -- a message on the
-        // bus, a secret being sealed -- stays there too.
-        unswapped: true,
         because: vec![
             "The session's infrastructure, beside the Secret portal's front end".to_owned(),
             "it answers (decision 0242).".to_owned(),
@@ -1650,6 +1660,7 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
     .reaching(Network::Unix);
     program.start = vec![own.path.to_owned()];
     program.kind = Kind::Exec;
+    program.limits = Limits::persons(SESSION_PART_TASKS);
     program.user = User::Fixed(person.to_owned());
     // Started again after the shell's waits whenever it ends by itself,
     // and stopped with the session.
@@ -1657,7 +1668,6 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
     // Told the session's environment, as every unit of the session is: the
     // compositor's socket among it.
     program.environment = session_environment().variables().into_iter().collect();
-    program.limits.unswapped = true;
     // It passes the compositor what was copied whatever the apps leave in
     // flight (rulebook R22.64).
     program.limits.files = Some(person::SESSION_FILES);
@@ -1697,6 +1707,7 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
         .reaching(Network::Unix);
     program.start = vec![atomos_programs::SHELL.path.to_owned(), part.to_owned()];
     program.kind = Kind::Exec;
+    program.limits = Limits::persons(SESSION_PART_TASKS);
     program.user = User::Fixed(person.to_owned());
     // Started again after its waits whenever it ends by itself -- killed,
     // crashed, or its connection ended, the compositor's crash among it --,
@@ -1819,6 +1830,10 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     program.kind = Kind::Notify;
     program.watchdog = Some(compositor_watchdog_span());
     program.limits.files = Some(COMPOSITOR_FILES);
+    // Its memory the session's scope's, which logind moves its processes
+    // into (Q-229); its tasks the PAM session's holder, and room.
+    program.limits.memory = Some(Memory::Persons);
+    program.limits.tasks = Some(16);
     program.user = User::Fixed(person.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
     program.restart = Restart::Always;
@@ -1950,6 +1965,10 @@ fn greeter_session() -> Service {
     // finds its socket there.
     program.kind = Kind::Notify;
     program.limits.files = Some(COMPOSITOR_FILES);
+    // Its memory the session's scope's, which logind moves its processes
+    // into (Q-229); its tasks the PAM session's holder, and room.
+    program.limits.memory = Some(Memory::Persons);
+    program.limits.tasks = Some(16);
     program.user = User::Fixed(GREETER.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
     program.restart = Restart::OnFailure;
@@ -2002,6 +2021,7 @@ fn login_screen(uid: Option<u32>) -> Service {
         LOGIN_SOCKET.to_owned(),
     ];
     program.kind = Kind::Exec;
+    program.limits = Limits::persons(SESSION_PART_TASKS);
     program.user = User::Fixed(GREETER.to_owned());
     // Started again a second after it failed: a compositor that crashed,
     // which ends it too, is started again directly after 100 ms, and the
@@ -2071,6 +2091,7 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
     .reaching(Network::Unix);
     program.start = vec![atomos_programs::SESSION_MANAGER.path.to_owned()];
     program.kind = Kind::Notify;
+    program.limits = Limits::persons(SESSION_PART_TASKS);
     // Alive while it works; at rest it says so once (REQ-OBSERVE-392).
     program.watchdog = Some("120s".to_owned());
     program.user = User::Fixed(person.to_owned());
