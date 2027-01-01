@@ -22,8 +22,9 @@
 //!   holds answer, read as typed values;
 //! - [`delegation`]: the permissions atomos delegates, a grant of them,
 //!   and the grants ZFS answers read back;
-//! - [`resume`]: a receive's resume token, held to its bounds and to the
-//!   scope a sender serves.
+//! - [`resume`]: a receive's resume token, held to its bounds, and the
+//!   remainder of a send a copy asks by it, held to the scope a sender
+//!   serves.
 //!
 //! Every name of ZFS's here is the one OpenZFS 2.4.5's headers give it,
 //! the release atomos pins ([`pin`]).

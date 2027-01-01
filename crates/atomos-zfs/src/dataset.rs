@@ -42,8 +42,9 @@ pub enum Property {
     /// `ZFS_PROP_AVAILABLE`.
     Available,
     /// `receive_resume_token`: what a receive cut short on the inter-site
-    /// path kept of where it stood, for its sender to resume from
-    /// ([`crate::Zfs::send_resumed`]), `ZFS_PROP_RECEIVE_RESUME_TOKEN`.
+    /// path kept of where it stood, which the copy reads the remainder it
+    /// asks its sender for of ([`crate::Zfs::remainder`]),
+    /// `ZFS_PROP_RECEIVE_RESUME_TOKEN`.
     ResumeToken,
     /// `refreservation`, in bytes, `0` for none,
     /// `ZFS_PROP_REFRESERVATION`.
