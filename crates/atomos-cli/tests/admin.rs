@@ -15,6 +15,8 @@ mod common;
 
 #[path = "admin/editing.rs"]
 mod editing;
+#[path = "admin/given_key.rs"]
+mod given_key;
 #[path = "admin/machine_vault.rs"]
 mod machine_vault;
 #[path = "admin/reference.rs"]
@@ -527,6 +529,10 @@ fn a_key_near_its_day_is_said_and_one_past_its_renewal_refused() {
         )),
         "{said}"
     );
+    let carl = PrivateKey::generate()
+        .expect("a key")
+        .public()
+        .expect("public");
     let (ok, said) = run(
         &at,
         &[
@@ -536,11 +542,9 @@ fn a_key_near_its_day_is_said_and_one_past_its_renewal_refused() {
             "--right=full",
             "--mail=carl@example.org",
             "--key",
-            &PrivateKey::generate()
-                .expect("a key")
-                .public()
-                .expect("public")
-                .to_string(),
+            &carl.to_string(),
+            "--fingerprint",
+            &carl.fingerprint(),
         ],
         &[PHRASE],
     );
