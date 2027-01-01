@@ -138,7 +138,7 @@ const DEV_READ_ONLY: &str = "for at in /dev /dev/disk; do [ ! -w $at ] || \
 /// machine whose claims the clock is set for, as `updates:units` asks,
 /// that it is (0); on one whose clock nothing it reaches can set
 /// ([`crate::schema::time::settable`]), that it is not (3) -- what it
-/// refuses every push by. Either way answered: 1 is the kernel refusing
+/// refuses every push by. Either way answered: 255 is the kernel refusing
 /// the reading, which would refuse every push for the sandbox's doing.
 fn clock_asked(settable: bool) -> String {
     let (expected, what) = if settable {
@@ -679,7 +679,7 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 /// something can set: the kernel, once, whether the clock is set -- the
 /// time service's own command -- the claim failing at once where it does
 /// not say so: not set, status 3 (`atomos_time::program::NOT_YET`), or not
-/// said, status 1. Asked by the coordinator on 2026-12-26 (roadmap M9.95).
+/// said, status 255. Asked by the coordinator on 2026-12-26 (roadmap M9.95).
 /// The writer it starts would hear the same in its sandbox and fail the
 /// claim all the same; but its start waits for the raise of
 /// the minimum, which waits five minutes for the clock
