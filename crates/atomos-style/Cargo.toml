@@ -1,0 +1,40 @@
+[package]
+name = "atomos-style"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The look as values: libadwaita's colours, type scale, metrics, radii, shadows, light, dark and accents, and its style variants by type"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "LGPL-2.1-or-later"
+name = "libadwaita"
+source = "git+https://gitlab.gnome.org/GNOME/libadwaita"
+version = "1.7.6"
+
+[dependencies]
+# The dimmed opacity, which is the desktop's pulse's (decision 0257), said
+# once there.
+atomos-motion = { workspace = true }
+# The nine accents and the GNOME palette's named colours, one place for
+# each colour (decision 0267).
+atomos-palette = { workspace = true }
+
+[dev-dependencies]
+# The property tests' one configuration, their failing cases kept beside
+# the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any readers of any tones, and any change of the appearance: a change
+# marks exactly the readers whose colours it changes (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
