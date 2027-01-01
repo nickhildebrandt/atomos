@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The continuity objectives (roadmap M5.23, block A; decision 0084): what
-//! a workload states in the standards' terms, availability derived by BSI
-//! 200-2's scale, and what every workload and entry needs by BSI 200-2's
-//! maximum principle.
+//! a workload states in the standards' terms, availability derived by the
+//! bounds atomos fixes after BSI 200-2's example, and what every workload
+//! and entry needs by BSI 200-2's maximum principle.
 //!
 //! The oracles are the written rules -- decision 0084's table and its
-//! "a `recovery_time` above `tolerable_downtime` is an error", BSI 200-2
-//! §8.2.1's categories and maximum principle, the research's derivation of
-//! the recovery time (`continuity-model.md` §2.1) -- stated as expected
-//! values, never computed by the code under test.
+//! "a `recovery_time` above `tolerable_downtime` is an error", with its
+//! note of 2026-12-30 (D-20261230-1927-8: equal is an error too, as BSI
+//! 200-4 ch. 7 and ISO 22300:2025 §3.1.58 ask the recovery time shorter),
+//! BSI 200-2 §8.2.1's categories with the bounds atomos fixes after their
+//! example (D-20261229-2222), its maximum principle (§8.2.2), the
+//! research's derivation of the recovery time (`continuity-model.md` §2.1)
+//! -- stated as expected values, never computed by the code under test.
 
 use std::fmt::Write as _;
 
@@ -73,18 +76,19 @@ fn subject_at(source: &str, place: usize) -> String {
 
 // --- recovery_time within tolerable_downtime ---------------------------
 
-/// Technique: boundary value analysis, the recovery time at the tolerable
-/// downtime. Oracle: decision 0084, "a `recovery_time` above
-/// `tolerable_downtime` is an error" -- equal is not above.
+/// Technique: boundary value analysis, the recovery time 1 ms below the
+/// tolerable downtime. Oracle: D-20261230-1927-8 and BSI 200-4 ch. 7 -- the
+/// recovery time is shorter than the tolerable downtime, so the largest one
+/// shorter is taken as written.
 #[test]
-fn a_recovery_time_equal_to_the_tolerable_downtime_is_taken() {
+fn a_recovery_time_a_millisecond_below_the_tolerable_downtime_is_taken() {
     let source = project_of_workloads(&[workload_of(
         "shop",
-        "    tolerable_downtime: 4h\n    recovery_time: 14400s\n",
+        "    tolerable_downtime: 4h\n    recovery_time: 14399999ms\n",
     )]);
     let needs = needs_of(&source, "workload shop");
     let recovery_time = needs.recovery_time.expect("its own recovery time");
-    assert_eq!(recovery_time.value, duration("14400s"));
+    assert_eq!(recovery_time.value, duration("14399999ms"));
     assert_eq!(
         recovery_time.basis,
         Basis::Written(Location {
@@ -94,19 +98,14 @@ fn a_recovery_time_equal_to_the_tolerable_downtime_is_taken() {
     );
 }
 
-/// Technique: boundary value analysis, one second above the tolerable
-/// downtime. Oracle: decision 0084 -- an error, naming both lines.
-#[test]
-fn a_recovery_time_a_second_above_the_tolerable_downtime_is_refused_naming_both_lines() {
-    let source = project_of_workloads(&[workload_of(
-        "shop",
-        "    tolerable_downtime: 4h\n    recovery_time: 14401s\n",
-    )]);
-    let contradiction = contradiction_of(&source);
+/// The contradiction `source` is refused with: on the recovery time's line,
+/// beside the tolerable downtime's, and its problem saying `written`.
+fn refused_naming_both_lines(source: &str, written: &str) {
+    let contradiction = contradiction_of(source);
     assert_eq!(contradiction.primary.field, "workloads.recovery_time");
     assert_eq!(
         contradiction.primary.location.line,
-        line_of(&source, "recovery_time")
+        line_of(source, "recovery_time")
     );
     let related: Vec<(&str, u64)> = contradiction
         .related
@@ -117,10 +116,45 @@ fn a_recovery_time_a_second_above_the_tolerable_downtime_is_refused_naming_both_
         related,
         [(
             "workloads.tolerable_downtime",
-            line_of(&source, "tolerable_downtime")
+            line_of(source, "tolerable_downtime")
         )]
     );
-    assert!(contradiction.problem.contains("14401s"));
+    assert!(
+        contradiction.problem.contains(written),
+        "{}",
+        contradiction.problem
+    );
+    assert!(
+        contradiction
+            .remedy
+            .contains("a `recovery_time` less than the `tolerable_downtime`"),
+        "{}",
+        contradiction.remedy
+    );
+}
+
+/// Technique: boundary value analysis, the recovery time at the tolerable
+/// downtime. Oracle: D-20261230-1927-8, decision 0084's note of 2026-12-30
+/// -- "a `recovery_time` equal to `tolerable_downtime` is an error too" --
+/// refused naming both lines.
+#[test]
+fn a_recovery_time_equal_to_the_tolerable_downtime_is_refused_naming_both_lines() {
+    let source = project_of_workloads(&[workload_of(
+        "shop",
+        "    tolerable_downtime: 4h\n    recovery_time: 14400s\n",
+    )]);
+    refused_naming_both_lines(&source, "14400s");
+}
+
+/// Technique: boundary value analysis, one second above the tolerable
+/// downtime. Oracle: decision 0084 -- an error, naming both lines.
+#[test]
+fn a_recovery_time_a_second_above_the_tolerable_downtime_is_refused_naming_both_lines() {
+    let source = project_of_workloads(&[workload_of(
+        "shop",
+        "    tolerable_downtime: 4h\n    recovery_time: 14401s\n",
+    )]);
+    refused_naming_both_lines(&source, "14401s");
 }
 
 /// Technique: equivalence partitioning, a recovery time with no tolerable
@@ -176,12 +210,12 @@ fn a_recovery_time_not_written_is_derived_at_the_tolerable_downtime_s_line() {
 
 // --- availability -------------------------------------------------------
 
-/// Technique: boundary value analysis at both edges of BSI 200-2's scale.
-/// Oracle: BSI 200-2 §8.2.1 -- a maximum tolerable downtime of more than
-/// 24 hours is normal, of one to 24 hours high, of less than one hour very
-/// high.
+/// Technique: boundary value analysis at both edges of the bounds atomos
+/// fixes after BSI 200-2 §8.2.1's example. Oracle: D-20261229-2222 -- a
+/// maximum tolerable downtime of more than 24 hours is normal, of one to 24
+/// hours high, of less than one hour very high.
 #[test]
-fn availability_follows_bsi_200_2_s_scale_at_its_edges() {
+fn availability_follows_the_bounds_after_bsi_200_2_s_example_at_their_edges() {
     for (tolerable, need) in [
         ("1ms", ProtectionNeed::VeryHigh),
         ("3599999ms", ProtectionNeed::VeryHigh),
@@ -224,8 +258,9 @@ fn availability_written_is_refused_at_its_line() {
     }
 }
 
-/// Technique: equivalence partitioning. Oracle: BSI 200-2 defines the
-/// category by the tolerable downtime, so none is derived without one.
+/// Technique: equivalence partitioning. Oracle: D-20261229-2222 -- atomos
+/// derives the category from the tolerable downtime alone, so none is
+/// derived without one.
 #[test]
 fn availability_is_derived_only_from_a_tolerable_downtime() {
     let stated = project_of_workloads(&[workload_of("shop", "    tolerable_downtime: 30min\n")]);
@@ -416,6 +451,15 @@ fn a_weaker_need_written_on_what_is_depended_on_is_refused_naming_both_lines() {
         "{}",
         contradiction.problem
     );
+    // A need of its own field may be left to be inherited.
+    assert!(
+        contradiction.remedy.starts_with(
+            "write tolerable_downtime 4h or stricter, or take the line out and let it be \
+             inherited:"
+        ),
+        "{}",
+        contradiction.remedy
+    );
 }
 
 /// Technique: equivalence partitioning, a written recovery time weaker
@@ -530,6 +574,42 @@ fn an_assumed_minimum_level_hides_no_written_one() {
     }
 }
 
+/// The refusal of `source`, a chain whose search writes a recovery time not
+/// less than the tolerable downtime of 1 minute the shop writes: at the
+/// recovery time's line, naming the tolerable downtime's and the shop the
+/// value comes from, saying `written`.
+fn refused_against_the_shop_s_minute(source: &str, written: &str) {
+    let contradiction = contradiction_of(source);
+    assert_eq!(contradiction.primary.field, "workloads.recovery_time");
+    assert_eq!(
+        contradiction.primary.location.line,
+        line_of(source, "recovery_time")
+    );
+    assert_eq!(
+        contradiction.related[0].field,
+        "workloads.tolerable_downtime"
+    );
+    assert_eq!(
+        contradiction.related[0].location.line,
+        line_of(source, "tolerable_downtime")
+    );
+    assert!(
+        contradiction.problem.contains(&format!(
+            "workload search writes recovery_time {written}, not less than the \
+             tolerable_downtime 1min workload shop needs"
+        )),
+        "{}",
+        contradiction.problem
+    );
+    assert!(
+        contradiction
+            .remedy
+            .contains("write recovery_time less than 1min"),
+        "{}",
+        contradiction.remedy
+    );
+}
+
 /// Technique: equivalence partitioning, a recovery time written beyond the
 /// tolerable downtime of what depends on it, where that downtime is too
 /// short to derive a recovery time from. Oracle: decision 0084's error, a
@@ -538,26 +618,37 @@ fn an_assumed_minimum_level_hides_no_written_one() {
 #[test]
 fn a_recovery_time_beyond_an_inherited_tolerable_downtime_is_refused() {
     let source = chain("    tolerable_downtime: 1min\n", "    recovery_time: 2h\n");
-    let contradiction = contradiction_of(&source);
-    assert_eq!(contradiction.primary.field, "workloads.recovery_time");
-    assert_eq!(
-        contradiction.primary.location.line,
-        line_of(&source, "recovery_time")
+    refused_against_the_shop_s_minute(&source, "2h");
+}
+
+/// Technique: boundary value analysis, a recovery time written equal to
+/// the tolerable downtime of what depends on it, too short to derive one
+/// from. Oracle: D-20261230-1927-8 -- a workload's recovery time is
+/// strictly less than its tolerable downtime, the inherited one included
+/// (the coordinator's ruling of 2026-12-31) -- refused at its line, naming
+/// the workload the tolerable downtime comes from.
+#[test]
+fn a_recovery_time_equal_to_an_inherited_tolerable_downtime_is_refused() {
+    let source = chain(
+        "    tolerable_downtime: 1min\n",
+        "    recovery_time: 1min\n",
     );
-    assert_eq!(
-        contradiction.related[0].field,
-        "workloads.tolerable_downtime"
+    refused_against_the_shop_s_minute(&source, "1min");
+}
+
+/// Technique: boundary value analysis, a recovery time written 1 ms below
+/// the tolerable downtime of what depends on it. Oracle: D-20261230-1927-8
+/// -- strictly less holds, and the written value is the effective one.
+#[test]
+fn a_recovery_time_a_millisecond_below_an_inherited_tolerable_downtime_is_taken() {
+    let source = chain(
+        "    tolerable_downtime: 1min\n",
+        "    recovery_time: 59999ms\n",
     );
+    let needs = needs_of(&source, "workload search");
     assert_eq!(
-        contradiction.related[0].location.line,
-        line_of(&source, "tolerable_downtime")
-    );
-    assert!(
-        contradiction
-            .problem
-            .contains("weaker than the tolerable_downtime 1min workload shop needs"),
-        "{}",
-        contradiction.problem
+        needs.recovery_time.map(|held| held.value),
+        Some(duration("59999ms"))
     );
 }
 
@@ -982,13 +1073,14 @@ proptest! {
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
     /// Technique: property, over projects that hold. Oracle: decision 0084
-    /// -- a recovery time is never above the tolerable downtime, and the
-    /// maximum principle keeps that so for every resource once what depends
-    /// on it is counted: where a resource has both, the recovery time is
-    /// within the tolerable downtime; and where it has a tolerable downtime
-    /// longer than the detection time, it has a recovery time.
+    /// with D-20261230-1927-8 -- a recovery time is less than the tolerable
+    /// downtime, and the maximum principle keeps that so for every resource
+    /// once what depends on it is counted: where a resource has both, the
+    /// recovery time is less than the tolerable downtime; and where it has a
+    /// tolerable downtime longer than the detection time, it has a recovery
+    /// time.
     #[test]
-    fn every_effective_recovery_time_is_within_the_effective_tolerable_downtime(
+    fn every_effective_recovery_time_is_less_than_the_effective_tolerable_downtime(
         stated in proptest::collection::vec(
             (proptest::option::of(1_u64..=600), proptest::option::of(1_u64..=600)),
             1..=4,
@@ -999,12 +1091,18 @@ proptest! {
             .into_iter()
             .map(|(user, used)| (user % stated.len(), used % stated.len()))
             .collect();
-        // A recovery time within its own tolerable downtime, as the
-        // catalogue's contradiction asks, so that most projects hold.
+        // A recovery time less than its own tolerable downtime, as the
+        // catalogue's contradiction asks (D-20261230-1927-8), so that most
+        // projects hold: one not less is cut to a minute below, and left
+        // out where no whole minute is below.
         let stated: Vec<(Option<u64>, Option<u64>)> = stated
             .into_iter()
             .map(|(tolerable, recovery)| {
-                (tolerable, recovery.map(|recovery| tolerable.map_or(recovery, |most| recovery.min(most))))
+                let recovery = recovery.and_then(|recovery| match tolerable {
+                    Some(most) if recovery >= most => (most > 1).then(|| most - 1),
+                    _ => Some(recovery),
+                });
+                (tolerable, recovery)
             })
             .collect();
         let source = stated_project(&stated, &uses);
@@ -1020,7 +1118,7 @@ proptest! {
             if let Some(tolerable) = &needs.tolerable_downtime {
                 let tolerable = tolerable.value.milliseconds();
                 let recovery = needs.recovery_time.as_ref().map(|held| held.value.milliseconds());
-                prop_assert!(recovery.is_none_or(|recovery| recovery <= tolerable));
+                prop_assert!(recovery.is_none_or(|recovery| recovery < tolerable));
                 prop_assert!(tolerable <= DETECTION.get() || recovery.is_some());
             }
         }
@@ -1183,8 +1281,8 @@ fn needs_said(source: &str) -> Vec<String> {
 /// Oracle: the research's §3.5 -- every line names what it rests on: a
 /// stated fact as written, a derived one with what it is derived from, an
 /// inherited one with the resource it comes from and what lies between, an
-/// absent one as absent and how it is read; availability by BSI 200-2's
-/// three ranges.
+/// absent one as absent and how it is read; availability by the three
+/// ranges atomos fixes after BSI 200-2's example (D-20261229-2222).
 #[test]
 fn every_need_is_said_with_what_it_rests_on() {
     let source = project_of_workloads(&[
@@ -1205,7 +1303,7 @@ fn every_need_is_said_with_what_it_rests_on() {
          85s a lost machine's workloads wait at most before the cluster replaces them, and \
          leaves nothing to derive it from; write it",
         "workload shop  availability  very_high: a tolerable downtime of 30s, less than one \
-         hour (BSI 200-2 §8.2.1)",
+         hour (atomos's bounds, after BSI 200-2 §8.2.1's example)",
         "workload shop  minimum_access  read, written",
         "workload index  tolerable_downtime  30s, from workload shop, which depends on it \
          through workload search (BSI 200-2's maximum principle)",
@@ -1214,19 +1312,19 @@ fn every_need_is_said_with_what_it_rests_on() {
         "workload search  minimum_access  absent, assumed write: recovery means its full \
          service (rules.md, D5)",
         "workload archive  availability  normal: a tolerable downtime of 2d, more than 24 hours \
-         (BSI 200-2 §8.2.1)",
+         (atomos's bounds, after BSI 200-2 §8.2.1's example)",
         "workload archive  recovery_time  172715s: the tolerable downtime less the 85s a lost \
          machine's workloads wait at most before the cluster replaces them",
         "workload desk  availability  high: a tolerable downtime of 1h, from one hour to 24 \
-         (BSI 200-2 §8.2.1)",
+         (atomos's bounds, after BSI 200-2 §8.2.1's example)",
         "workload desk  recovery_point  none: neither written nor inherited, and nothing is \
          judged against it (decision 0084)",
         "workload desk  integrity  absent: normal, the baseline BSI 200-2's standard protection \
          is built for",
         "bucket shop-media  tolerable_downtime  none: neither written nor inherited, and \
          nothing is judged against it (decision 0084)",
-        "bucket shop-media  availability  none: no tolerable downtime to derive it from, by \
-         which BSI 200-2 defines it",
+        "bucket shop-media  availability  none: no tolerable downtime to derive it from by the \
+         bounds atomos fixes after BSI 200-2's example",
         "bucket shop-media  minimum_access  none: nothing depends on it",
         "bucket shop-media  minimum_capacity  none: nothing depends on it",
     ] {

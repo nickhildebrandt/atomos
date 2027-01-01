@@ -1695,15 +1695,17 @@ workloads:
 | Field | The term | Absent |
 | --- | --- | --- |
 | `tolerable_downtime` | the maximum tolerable period of disruption (MTPD), ISO 22301 8.2.2; BSI 200-4 | none stated: nothing is judged against it |
-| `recovery_time` | the recovery time objective (RTO), ISO 22300; at most `tolerable_downtime`, refused above it naming both lines | derived: the tolerable downtime less the 85 s a lost machine's workloads wait at most before its cluster replaces them (Kubernetes' node-monitor grace period and period, 55 s, and the 30 s a replaceable workload tolerates a machine not ready, M5.12); else none |
+| `recovery_time` | the recovery time objective (RTO), ISO 22300; less than `tolerable_downtime`, refused where it is not, naming both lines | derived: the tolerable downtime less the 85 s a lost machine's workloads wait at most before its cluster replaces them (Kubernetes' node-monitor grace period and period, 55 s, and the 30 s a replaceable workload tolerates a machine not ready, M5.12); else none |
 | `recovery_point` | the recovery point objective (RPO), ISO 22300 | none stated |
 | `minimum_access`, `minimum_capacity` | the minimum business continuity objective (MBCO), ISO 22300; ISO/IEC 27031: `read` or `write`, a share | assumed `write` and `100%`, full service (D5) |
 | `confidentiality`, `integrity` | the protection need, BSI 200-2 §8.2.1: `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for -- not a guess, the category of BSI 200-2's standard protection |
 
-- **Availability is derived, never written.** BSI 200-2 defines its
-  category by the tolerable downtime: more than 24 hours, `normal`; from one
-  hour to 24, `high`; less than one hour, `very_high`. `validate` prints it,
-  and `availability:` written is refused at its line.
+- **Availability is derived, never written.** BSI 200-2 gives its
+  protection-need categories as an example an organisation adapts; atomos
+  fixes their bounds for availability after it and derives the category
+  from the tolerable downtime: more than 24 hours, `normal`; from one hour
+  to 24, `high`; less than one hour, `very_high`. `validate` prints it, and
+  `availability:` written is refused at its line.
 - **What depends carries down** (BSI 200-2's *maximum principle*): a
   workload depends on the workloads it `uses` and on the entries it keeps
   its data in, and each of those carries the strictest need of everything
@@ -1726,8 +1728,9 @@ workloads:
 - **A refusal rests on lines alone.** A need assumed or the baseline is
   carried and printed, but refuses nothing and hides nothing: a written need
   is held against the strictest one written or derived above it. A recovery
-  time written longer than the tolerable downtime of what depends on it is
-  refused as one longer than its own.
+  time written not less than the tolerable downtime of what depends on it
+  is refused as one not less than its own, naming the workload that
+  tolerable downtime comes from.
 - **A site's `hours`** say when its people work: a weekly time, days by
   their whole English names -- one, or a range with `-` that may run past
   Sunday -- then a span `HH:MM-HH:MM` (`24:00` the day's end; a span that

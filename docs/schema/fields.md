@@ -702,7 +702,7 @@ it is one of a closed set, `block` where it holds others.
 | `workloads.minimum_capacity` | fact | share | `100%` (D5) |
 | `workloads.confidentiality` | fact | `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for, unless what depends on it needs more |
 | `workloads.integrity` | fact | `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for, unless what depends on it needs more |
-| `workloads.availability` | consequence | none | BSI 200-2 defines the availability category by the tolerable downtime -- more than 24 hours normal, one to 24 hours high, less than one hour very high -- so it is derived from `tolerable_downtime` and printed, never said twice (decision 0084) |
+| `workloads.availability` | consequence | none | atomos fixes the availability category's bounds after the example BSI 200-2 gives of its categories -- a tolerable downtime of more than 24 hours normal, one to 24 hours high, less than one hour very high -- so it is derived from `tolerable_downtime` and printed, never said twice (decision 0084) |
 | `workloads.security_documents` | fact | list of text | none: no supplier's document is read for the image |
 | `database_clusters` | list | list of block | none: no database cluster |
 | `database_clusters.name` | identity | text | Refused: the cluster's name, which its endpoints and objects carry |
