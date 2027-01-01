@@ -247,10 +247,12 @@ mod tests {
         program.display().to_string()
     }
 
-    /// Verifies: row 8d6b2bf092 (the journal handed over from the boot's
-    /// first entry). Technique: scenario -- journald's socket stood after
-    /// the kernel's banner and a line of the loader. Oracle: the boot's
-    /// entries in order, each once, every one in journald's forwarded form.
+    /// The journal is handed over from the boot's first entry.
+    ///
+    /// Verifies: REQ-SEC-255. Technique: scenario (journald's socket stood
+    /// after the kernel's banner and a line of the loader). Oracle:
+    /// specification (the boot's entries in order, each once, every one in
+    /// journald's forwarded form).
     #[test]
     fn the_boot_s_entries_before_the_first_forwarded_are_handed_over_first_each_once() {
         let at = tempfile::tempdir().expect("a directory");
@@ -288,10 +290,12 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: row 8d6b2bf092 (without a gap or an entry twice). Technique:
-    /// scenario -- journald started again in the boot, two entries taken
-    /// while no connection took them. Oracle: the boot's entries in order,
-    /// each once, across the two connections' copies.
+    /// The journal is handed over without a gap or an entry twice.
+    ///
+    /// Verifies: REQ-SEC-255. Technique: scenario (journald started again in
+    /// the boot, two entries taken while no connection took them). Oracle:
+    /// specification (the boot's entries in order, each once, across the two
+    /// connections' copies).
     #[test]
     fn a_second_connection_of_the_boot_hands_over_from_where_the_first_ended() {
         let at = tempfile::tempdir().expect("a directory");
@@ -351,11 +355,12 @@ mod tests {
         );
     }
 
-    /// Verifies: row 8d6b2bf092 (a hand-over begun late must fail).
-    /// Technique: fault injection -- a boot's journal that never holds the
-    /// first forwarded entry. Oracle: the stream is handed over all the
-    /// same, nothing before it, and the copier says why, after [`READS`]
-    /// reads.
+    /// A hand-over begun late must fail.
+    ///
+    /// Verifies: REQ-SEC-255. Technique: fault-injection (a boot's journal that
+    /// never holds the first forwarded entry). Oracle: specification (the
+    /// stream is handed over all the same, nothing before it, and the copier
+    /// says why, after [`READS`] reads).
     #[test]
     fn a_head_not_found_hands_the_stream_over_alone_and_says_so() {
         let at = tempfile::tempdir().expect("a directory");

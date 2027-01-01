@@ -728,13 +728,14 @@ mod tests {
         )
     }
 
-    /// Verifies: row 8d6b2bf092 (a hand-over begun late must fail; no
-    /// fallback to the console). Technique: fault injection -- a copy begun
-    /// after the kernel's banner, its console showing the banner and the
-    /// records before it, quiet and refused; partition over the boots (the
-    /// first whole and the second begun late; each whole; one begun with a
-    /// line of the kernel's that is not its banner, one with a process's
-    /// line). Oracle: the kernel's first line in every boot is its banner.
+    /// A hand-over begun late must fail; no fallback to the console.
+    ///
+    /// Verifies: REQ-SEC-255. Technique: fault-injection (a copy begun after
+    /// the kernel's banner, its console showing the banner and the records
+    /// before it, quiet and refused), partition (over the boots: the first
+    /// whole and the second begun late; each whole; one begun with a line of
+    /// the kernel's that is not its banner, one with a process's line). Oracle:
+    /// specification (the kernel's first line in every boot is its banner).
     #[test]
     fn a_journal_handed_over_late_fails_whatever_the_console_showed() {
         let late = kernel_s(FIRST) + &kernel_s(&status(2));

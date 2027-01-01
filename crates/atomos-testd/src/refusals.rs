@@ -1510,13 +1510,15 @@ pub(crate) mod tests {
         uid: 0,
     }];
 
-    /// Verifies: row d5f9030a48 (a refusal by a unit's process between its
-    /// own break and its mend is counted in the round by name, and said
-    /// once for the serial line; none other). Technique: scenario -- QA's
-    /// keeper on 530af43f048: the hub met the backup's endpoint while its
-    /// breaker held it as root, and its sshd-auth was refused `chroot` --,
-    /// beside an administrators' OpenSSH whose filter refuses the call, and
-    /// with no window. Oracle: the coordinator's ruling of 2027-01-01.
+    /// A refusal by a unit's process between its own break and its mend is
+    /// counted in the round by name, and said once for the serial line; none
+    /// other.
+    ///
+    /// Verifies: REQ-SEC-255. Technique: scenario (QA's keeper on 530af43f048:
+    /// the hub met the backup's endpoint while its breaker held it as root, and
+    /// its sshd-auth was refused `chroot`; beside an administrators' OpenSSH
+    /// whose filter refuses the call; and with no window). Oracle:
+    /// specification (the coordinator's ruling of 2027-01-01).
     #[test]
     fn a_unit_s_own_refusal_in_its_breaker_s_window_is_counted_there_and_said_once() {
         let record = "audit: type=1326 audit(1798763406.765:4): auid=4294967295 uid=0 gid=0 \
