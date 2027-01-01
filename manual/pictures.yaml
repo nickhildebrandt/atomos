@@ -111,7 +111,7 @@ pictures:
     caption: "The sample under Appearance shows at once how the font and colours you choose look."
   - id: settings-desktop
     source: crates/atomos-cli/tests/golden/desktop/atomos-system-settings.ppm.gz
-    alt: "The Settings window on the atomos Desktop: the panels in a sidebar, and Sound chosen, its output and input device Built-in Audio, each with a volume."
+    alt: "The Settings window on the atomos Desktop: the panels in a sidebar, and Sound chosen, its output Line Out and its input Line In, each with a volume."
     caption: "On a running machine Settings is one window: the panels in the sidebar, the chosen one at the right."
   - id: settings-dark
     source: crates/atomos-system-settings/tests/golden/dark/window.png
