@@ -18,8 +18,8 @@
 //! counting on (the security review of decision 0097, finding 3).
 
 use atomos_cryptography::tpm::{NvWriter, Tpm};
+use atomos_cryptography::tpm_policy::nv::{Counter, Record};
 use atomos_ledger::anchor::{Asked, First, Reading};
-use atomos_tpm_model::{Counter, Record};
 
 use crate::Error;
 use crate::nv::{self, Held};

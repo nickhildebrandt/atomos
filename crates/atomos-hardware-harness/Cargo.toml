@@ -52,7 +52,9 @@ atomos-attestation = { workspace = true }
 # has (decision 0001, M19.28's `capture kdf`): the harness links OpenSSL's
 # libcrypto and libssl for it (decision 0263, amended 2026-12-23). And the
 # harness's one SHA-256, OpenSSL's: the claims' digests, the TPM Names
-# and the firmware capture's file digests, where the kernel's was before.
+# and the firmware capture's file digests, where the kernel's was before;
+# and the one arithmetic of a TPM's policies, which a build signs by and
+# the claim `unlock-policy` holds the TPM to (`tpm_policy`, roadmap M9.81).
 atomos-cryptography = { workspace = true }
 # wpa_supplicant asked over the system bus what it agreed with its
 # network, as the configuration's expectations ask it (decision 0150's
@@ -93,12 +95,11 @@ atomos-hardware = { workspace = true }
 # rule 28).
 atomos-hexadecimal = { workspace = true }
 # The signature lists of the `db` the boot authority is judged against, by
-# their one reader (§5d rule 28), and the one arithmetic of a TPM's
-# policies, which a build signs by and the claim `unlock-policy` holds the
-# TPM to (roadmap M9.81); an edge from the test domain to the build
-# domain, named in atomos-conformance's domain table;
-# and the `default` atomos writes into loader.conf on an ESP it owns, the
-# one the rollback's trial accepts (roadmap M8.32).
+# their one reader (§5d rule 28; roadmap M9.81), and the `default` atomos
+# writes into loader.conf on an ESP it owns, the one the rollback's trial
+# accepts (roadmap M8.32): an edge from the test domain to the build
+# domain, named in atomos-conformance's domain table. Its tests extend a
+# PCR by the one extend a build measures by.
 atomos-image = { workspace = true }
 # Each record said to the machine's journal as an entry of the one
 # standard (decision 0256): its catalogue's message, its fields, journald's

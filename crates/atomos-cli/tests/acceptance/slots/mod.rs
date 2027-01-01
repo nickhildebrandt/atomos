@@ -2229,7 +2229,10 @@ pub(crate) fn with_a_counter_ahead(at: &Path) -> Updated {
 fn counter_ran_ahead(at: &Path, version: &str) {
     let ahead = atomos_update::floor::day_of(version).expect("a day");
     let other = "0x1800200";
-    let attributes = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.attributes());
+    let attributes = format!(
+        "{:#x}",
+        atomos_cryptography::tpm_policy::nv::NvIndex::Minimum.attributes()
+    );
     let define = [other, "-C", "o", "-s", "8", "-a", attributes.as_str()];
     let (increment, undefine) = (["-C", other, other], [other, "-C", "o"]);
     let mut seed: Vec<(&str, &[&str])> = vec![("tpm2_nvdefine", &define)];

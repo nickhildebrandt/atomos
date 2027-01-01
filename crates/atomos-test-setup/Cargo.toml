@@ -16,7 +16,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
-# The TPM, through the one binding (decision 0074); its device.
+# The TPM, through the one binding (decision 0074); its device; and
+# atomos's NV indices by their one definition (`tpm_policy::nv`, decision
+# 0094).
 atomos-cryptography = { features = ["tpm"], workspace = true }
 atomos-error = { workspace = true }
 # The journal it says its entries to, each a message of the catalogue
@@ -33,8 +35,6 @@ atomos-test-world = { workspace = true }
 # kept and sealed (D-20261224-0120); and Setup's one provisioning of
 # atomos's NV indices.
 atomos-tpm = { workspace = true }
-# atomos's NV indices, by their one definition (decision 0094).
-atomos-tpm-model = { workspace = true }
 # The image's unlock key, and the project's recovery key the image carries,
 # by the vault's one reader of it.
 atomos-vault = { workspace = true }

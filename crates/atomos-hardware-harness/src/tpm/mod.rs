@@ -698,7 +698,7 @@ pub(crate) mod tests {
         use std::collections::BTreeMap;
 
         use atomos_cryptography::digest::Framed;
-        use atomos_image::pcr::Pcr;
+        use atomos_cryptography::tpm_policy::Pcr;
 
         use crate::tpm::Reader;
         use crate::tpm::commands::{LOCKOUT_COUNTER, NULL_HIERARCHY, rsa_asked};
@@ -1038,7 +1038,7 @@ pub(crate) mod tests {
                 let mut reader = Reader { bytes: parameters };
                 reader.sized("digest").map_err(|_| COMMAND_CODE)?;
                 let bitmap = reader.take(10, "selection").map_err(|_| COMMAND_CODE)?;
-                let values: BTreeMap<Pcr, [u8; 32]> = (0..atomos_image::pcr::PCRS)
+                let values: BTreeMap<Pcr, [u8; 32]> = (0..atomos_cryptography::tpm_policy::PCRS)
                     .filter(|pcr| bitmap[7 + usize::from(pcr / 8)] & (1 << (pcr % 8)) != 0)
                     .map(|pcr| {
                         (
@@ -1049,8 +1049,10 @@ pub(crate) mod tests {
                     .collect();
                 self.selected
                     .push(values.keys().map(|pcr| pcr.index()).collect());
-                self.sessions
-                    .insert(handles[0], atomos_image::pcr::policy_pcrs(&old, &values));
+                self.sessions.insert(
+                    handles[0],
+                    atomos_cryptography::tpm_policy::pcr(&old, &values),
+                );
                 Ok(plain(&[]))
             }
 
@@ -1066,7 +1068,7 @@ pub(crate) mod tests {
                 let reference = field("reference").map_err(|_| COMMAND_CODE)?;
                 let key = field("name").map_err(|_| COMMAND_CODE)?;
                 let ticket = reader.bytes;
-                let approval = atomos_image::pcr::approval(
+                let approval = atomos_cryptography::tpm_policy::approval(
                     &<[u8; 32]>::try_from(approved.as_slice()).map_err(|_| COMMAND_CODE)?,
                     &reference,
                 );
@@ -1085,7 +1087,7 @@ pub(crate) mod tests {
                 }
                 self.sessions.insert(
                     handles[0],
-                    atomos_image::pcr::policy_authorised(&key, &reference),
+                    atomos_cryptography::tpm_policy::authorise(&key, &reference),
                 );
                 self.authorised.push(handles[0]);
                 Ok(plain(&[]))

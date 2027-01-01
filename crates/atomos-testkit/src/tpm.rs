@@ -303,7 +303,8 @@ impl PolicyKey {
     ///
     /// # Panics
     ///
-    /// Where `directory` cannot be written, or OpenSSL does not sign.
+    /// Where `directory` cannot be written, OpenSSL does not sign, or the
+    /// JSON writer refuses the `.pcrsig`, saying its error whole.
     #[must_use]
     pub fn signed(&self, approved: &[u8; 32], fingerprint: &[u8; 32], directory: &Path) -> Vec<u8> {
         self.signed_under(approved, b"", fingerprint, directory)
@@ -326,13 +327,13 @@ impl PolicyKey {
         directory: &Path,
     ) -> Vec<u8> {
         let signature = self.signature_under(approved, reference, directory);
-        format!(
-            "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"{}\"}}]}}",
-            atomos_hexadecimal::encode(fingerprint),
-            atomos_hexadecimal::encode(approved),
-            atomos_cryptography::base64::encode(&signature)
-        )
-        .into_bytes()
+        let signed = atomos_image::pcr::Signed {
+            fingerprint: *fingerprint,
+            policy: *approved,
+            signature,
+        };
+        atomos_image::pcr::written(&[signed])
+            .unwrap_or_else(|why| panic!(".pcrsig written: {}", atomos_error::said(&why)))
     }
 
     /// The signature [`Self::signed_under`] writes, as it is:

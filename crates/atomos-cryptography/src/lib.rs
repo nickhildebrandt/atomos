@@ -33,8 +33,9 @@
 //! one-time passwords a person's authenticator shows ([`one_time`]), QUIC's
 //! packet protection and TLS handshake for the link between two atomos
 //! devices ([`quic`]), the TPM -- built with the feature `tpm` alone
-//! (`tpm`) -- and the credential a verifier challenges a TPM with, made
-//! without one ([`tpm_credential`]), a
+//! (`tpm`) --, the TPM as data without one -- atomos's NV indices, its
+//! policy digests and `.pcrsig` ([`tpm_policy`]) -- and the credential a
+//! verifier challenges a TPM with, made without one ([`tpm_credential`]), a
 //! [`tls`] client -- or the TLS server a test stands up for one to ask --
 //! and the socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -95,6 +96,7 @@ pub mod tls;
 #[cfg(feature = "tpm")]
 pub mod tpm;
 pub mod tpm_credential;
+pub mod tpm_policy;
 
 /// What OpenSSL said when it refused, as its words -- or what this crate
 /// refused before asking it, as the policy's: the one form an error of the

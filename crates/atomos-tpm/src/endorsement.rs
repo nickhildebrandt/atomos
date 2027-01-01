@@ -84,7 +84,7 @@ use atomos_cryptography::digest::{self, Sha2, TpmDigest};
 use atomos_cryptography::tpm::{
     self as binding, Endorsement as Place, EndorsementRole, NvFound, Tpm,
 };
-use atomos_tpm_model::attribute::{
+use atomos_cryptography::tpm_policy::nv::attribute::{
     AUTHREAD, AUTHWRITE, CLEAR_STCLEAR, GLOBALLOCK, NO_DA, ORDERLY, OWNERREAD, OWNERWRITE,
     PLATFORMCREATE, READ_STCLEAR, TYPE, WRITTEN,
 };
@@ -336,7 +336,7 @@ fn makers(
     (index, what): (u32, &'static str),
     departures: &mut Vec<Departure>,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let Some(found) = tpm.nv_found(index)? else {
+    let Some(found) = tpm.nv_makers(index)? else {
         return Ok(None);
     };
     if let Some(departure) = judged(&found, index, what)?
@@ -602,11 +602,12 @@ fn taken(
 mod tests {
     use atomos_attestation::endorsement::Template;
     use atomos_cryptography::tpm::{self as binding, NvFound};
-    use atomos_tpm_model::attribute::{
+    use atomos_cryptography::tpm_policy::SHA256;
+    use atomos_cryptography::tpm_policy::nv::NvPublic;
+    use atomos_cryptography::tpm_policy::nv::attribute::{
         AUTHREAD, AUTHWRITE, COUNTER, NO_DA, OWNERREAD, OWNERWRITE, PLATFORMCREATE, POLICYWRITE,
         PPREAD, PPWRITE, WRITTEN,
     };
-    use atomos_tpm_model::{NvPublic, SHA256};
 
     use super::{
         DEPARTURES, Departure, NoCertificate, REFUSED, USER_WITH_AUTH, Unreadable, judged, name_of,
@@ -625,10 +626,11 @@ mod tests {
     /// Verifies: REQ-TPM-24. Technique: fault-injection. Oracle:
     /// specification (TPM 2.0 Part 1, §16: an index's Name is its name
     /// algorithm and that algorithm's digest of its public area, as
-    /// `atomos_tpm_model::NvPublic::name` works it out apart). Breakers: the
-    /// owner's area answered under the maker's Name -- which would have
-    /// attributes not the index's judged --, the owner's area under its own
-    /// Name, and an area that ends before its attributes.
+    /// `atomos_cryptography::tpm_policy::nv::NvPublic::name` works it out
+    /// apart). Breakers: the owner's area answered under the maker's Name
+    /// -- which would have attributes not the index's judged --, the
+    /// owner's area under its own Name, and an area that ends before its
+    /// attributes.
     #[test]
     fn an_index_is_judged_by_the_area_its_name_is_the_digest_of() {
         let area = |attributes| NvPublic {
