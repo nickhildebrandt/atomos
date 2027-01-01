@@ -7334,7 +7334,7 @@ Read NetworkManager's entries. Where the provider refuses the password, set the 
 
 ## keyring-watch-timers-failed
 
-**The expiry watch's timers failed, and are made anew.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=576145a9751744eeaec7daf2e9c6b21b`
+**The expiry watch's timers failed, and are made anew.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=576145a9751744eeaec7daf2e9c6b21b`
 
 ### What it says
 
@@ -7346,7 +7346,7 @@ Nothing, where no `keyring-watch-ended` follows; where this is said again and ag
 
 ## keyring-watch-ended
 
-**The expiry watch ended, and looks again only when the keyring starts.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=73473b26d8e246d0bef60c74ec5aa012`
+**The expiry watch ended, and looks again only when the keyring starts.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=73473b26d8e246d0bef60c74ec5aa012`
 
 ### What it says
 

@@ -36,9 +36,9 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             pool,
             properties,
             planned,
-        } => create::Held::off().and_then(|held| {
+        } => create::Held::off().and_then(|mut held| {
             let creating = (pool, properties.as_slice(), planned.as_slice());
-            opened().and_then(|zfs| create::created(&zfs, &held, machine, creating, &mut told))
+            opened().and_then(|zfs| create::created(&zfs, &mut held, machine, creating, &mut told))
         }),
         Act::Import {
             pool,
