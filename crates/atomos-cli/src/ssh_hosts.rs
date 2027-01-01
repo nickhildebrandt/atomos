@@ -268,6 +268,28 @@ fn unrenewed(config: &Config, kept: Option<&HostCertificate>, now: u64) -> Vec<W
     )]
 }
 
+/// Whether the build of `config` -- given the keys `keys`, its machine's
+/// own in `machine_keys` -- opens the administrator's key to issue its
+/// certificate, as [`issued`] would: worked out before a command's first
+/// step, so that it says then whether the passphrase can be had
+/// (REQ-VAULT-241). `config` is told the authority as the build tells it
+/// ([`bound`]).
+///
+/// # Errors
+///
+/// As [`bound`], and no home to find the administrator's key in where one
+/// is wanted.
+pub(crate) fn opens_the_key(
+    config: &mut Config,
+    keys: &[&Path],
+    machine_keys: &Path,
+) -> Result<bool, Error> {
+    bound(config, keys, machine_keys)?;
+    let at = now();
+    let kept = kept(config, machine_keys, at)?;
+    Ok(wanted(config, kept.as_ref(), at).is_some() && crate::vault::key_file()?.is_file())
+}
+
 /// What the build of `place`, whose machine `config` describes and whose
 /// own keys are `machine_keys`, issues: its certificate, where [`wanted`]
 /// -- the authority opened from the project's vault by an owner's key, the
@@ -300,7 +322,7 @@ pub(crate) fn issued(
     if !crate::vault::key_file()?.is_file() {
         return Ok(unrenewed(config, kept.as_ref(), at));
     }
-    crate::vault::asked_for_opening(project.file(), asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let line = route.step(
         format!(
             "Certify {}'s SSH host key {}",

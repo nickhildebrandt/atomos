@@ -248,7 +248,8 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     let at = directory.path();
     let desk = a_machine_beside(&at.join("desk"), &at.join("keys"), "desk");
     let beside = std::slice::from_ref(&desk);
-    let asking = crate::vault::Asking::new(true);
+    let asking =
+        crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
     let proofs = atomos_modulekit::proofs::Kept::new();
     let mebibytes = |count: u64| count << 20;
     // No wire: no prober. Every disturbance but the clock's applies to
@@ -309,7 +310,8 @@ fn a_test_is_planned_at_what_its_boot_reserves() {
     let at = directory.path();
     let desk = a_machine_beside(&at.join("desk"), &at.join("keys"), "desk");
     let beside = std::slice::from_ref(&desk);
-    let asking = crate::vault::Asking::new(true);
+    let asking =
+        crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
     let proofs = atomos_modulekit::proofs::Kept::new();
     let asked = asked_plainly(&asking, &proofs);
     for (image, prober) in [
@@ -357,7 +359,8 @@ fn a_test_of_one_machine_says_what_it_needs_and_is_refused_where_it_does_not_fit
     let at = directory.path();
     let gw = a_machine_beside(&at.join("gw"), &at.join("keys"), "gw");
     let beside = std::slice::from_ref(&gw);
-    let asking = crate::vault::Asking::new(true);
+    let asking =
+        crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
     let proofs = atomos_modulekit::proofs::Kept::new();
     let files = wired("", "a:1\n", vec![wire("52:54:00:00:00:02", "lan")]);
     let ran = std::sync::atomic::AtomicUsize::new(0);
@@ -1340,7 +1343,8 @@ fn a_coverage_run_of_an_image_is_refused_before_anything_is_asked_of_this_machin
     // `--coverage`. Oracle: the refusal's documented sentence (the
     // manual's "How a machine is tested", "A coverage run"), said
     // before QEMU is looked for.
-    let asking = crate::vault::Asking::new(true);
+    let asking =
+        crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
     let proofs = atomos_modulekit::proofs::Kept::new();
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let image = directory.path().join("gw.efi");
@@ -1372,7 +1376,8 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
     // `--vault` names an image's, and is refused, naming both -- the
     // command's own error, and the cache left as it was: no build of it
     // opened it, so none is made (decision 0091 as amended 2026-12-22).
-    let asking = crate::vault::Asking::new(true);
+    let asking =
+        crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
     let proofs = atomos_modulekit::proofs::Kept::new();
     let named = Path::new("/srv/vaults/other.vault");
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1410,7 +1415,8 @@ fn an_image_tested_with_the_network_manager_s_preview_is_refused_and_a_plain_one
     // and asking it of one is refused, naming it. Technique: partition
     // -- the same image with and without the preview. Oracle: the
     // decision's words.
-    let asking = crate::vault::Asking::new(true);
+    let asking =
+        crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
     let proofs = atomos_modulekit::proofs::Kept::new();
     let image = Path::new("/srv/images/gw.efi");
     assert!(super::built_already(image, &asked_plainly(&asking, &proofs)).is_ok());
@@ -1720,7 +1726,8 @@ fn a_build_s_test_reads_its_requests_beside_the_configuration_first() {
     let (uki_of, _) = an_image_carrying(directory.path(), claims);
     std::fs::write(&path, uki_of("")).expect("written");
     let configuration = directory.path().join("gw.atomos.yaml");
-    let asking = crate::vault::Asking::new(true);
+    let asking =
+        crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
     let proofs = atomos_modulekit::proofs::Kept::new();
     let asked = super::Asked {
         breaking: false,
@@ -2446,7 +2453,8 @@ fn the_test_of_a_machine_at_its_field_version_is_asked_its_project_s_own_keys() 
     // project's keys, the tests' sources or the vault: its project's own
     // keys, the keys named, its root, the vault beside its configuration,
     // where it is described, and no sources.
-    let asking = crate::vault::Asking::new(true);
+    let asking =
+        crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
     let proofs = atomos_modulekit::proofs::Kept::new();
     let above = super::image_s_project_keys(Some(&named)).expect("the one above");
     let said = super::Asked {
