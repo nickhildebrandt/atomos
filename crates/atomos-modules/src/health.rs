@@ -273,6 +273,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             alone: atomos_program_manifest::Alone {
                 runtime: false,
                 state: false,
+                withheld: false,
             },
             state: None,
             configuration_mode: None,

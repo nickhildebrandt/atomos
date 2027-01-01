@@ -169,6 +169,7 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     alone: atomos_program_manifest::Alone {
         runtime: false,
         state: false,
+        withheld: false,
     },
     state: None,
     configuration_mode: None,

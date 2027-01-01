@@ -9,7 +9,7 @@
 use atomos_desktop_entry::keyfile::{Unwritable, Value};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
-use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
+use atomos_program_manifest::{Kind, PersonsOwn, Preserved, Restart, Slice, User};
 
 use super::{
     BUS, BUS_ADDRESS, ENVIRONMENT, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, app_unit,
@@ -258,6 +258,107 @@ fn each_component_of_the_shell_is_a_unit_of_the_person_s_session_bound_to_it() {
             .iter()
             .all(|part| part.program.slice == Slice::Layer)
     );
+}
+
+/// Verifies: M22.802. Technique: partition over the shell's parts -- the
+/// overview, whose first picture is drawn unseen at its start, and every
+/// other. Oracle: measurement 0588: the overview's start without its
+/// compiled shaders spends 1.47 times the processor time, and a place
+/// another program of the person's may write is a way into it; the
+/// other parts keep none, as the compositor keeps none (measurement
+/// 0237); the coordinator's ruling of 2027-01-01: its runtime directory,
+/// kept past its run, under `/run/private`, no new state directory.
+#[test]
+fn the_overview_alone_keeps_its_shaders_in_a_place_withheld_from_the_person_s_programs() {
+    for part in shell_units("ada", Some(1000)) {
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        crate::systemd::install(&mut rootfs, crate::systemd::ID, &part)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let file = format!("/etc/systemd/system/{}.service", part.program.name);
+        let text = String::from_utf8_lossy(rootfs.read(&file).expect("its unit")).into_owned();
+        let directories = &part.program.directories;
+        if part.program.start == [atomos_programs::SHELL.path, "overview"] {
+            // In its own runtime directory, kept past each run, withheld.
+            assert_eq!(
+                directories.runtime,
+                [part.program.name.as_str(), "atomos-overview-shaders-ada"]
+            );
+            assert_eq!(directories.runtime_preserved, Preserved::Yes);
+            assert!(directories.alone.runtime && directories.alone.withheld);
+            assert_eq!(directories.state.len(), 0, "{directories:?}");
+            assert_eq!(
+                part.program.environment["MESA_SHADER_CACHE_DIR"],
+                "/run/atomos-overview-shaders-ada"
+            );
+            assert_eq!(
+                part.program.environment["MESA_SHADER_CACHE_MAX_SIZE"],
+                "16M"
+            );
+            for said in [
+                "User=ada\n",
+                "DynamicUser=yes\n",
+                "RuntimeDirectory=atomos-shell-overview atomos-overview-shaders-ada\n",
+                "RuntimeDirectoryMode=0700\n",
+                "RuntimeDirectoryPreserve=yes\n",
+            ] {
+                assert!(text.contains(said), "{said} in {text}");
+            }
+            assert!(!text.contains("StateDirectory="), "{text}");
+        } else {
+            assert_eq!(directories.runtime_preserved, Preserved::No);
+            assert!(!directories.alone.withheld, "{directories:?}");
+            for unsaid in [
+                "MESA_SHADER_CACHE",
+                "DynamicUser=",
+                "StateDirectory=",
+                "RuntimeDirectoryPreserve=",
+            ] {
+                assert!(!text.contains(unsaid), "{unsaid} in {text}");
+            }
+        }
+    }
+    assert!(
+        atomos_programs::SHELL_PARTS.contains(&"overview"),
+        "{:?}",
+        atomos_programs::SHELL_PARTS
+    );
+}
+
+/// Verifies: M22.802, two persons in one boot: the overview of the second
+/// person's session keeps its shaders in a runtime directory of its own,
+/// which systemd makes and gives to that person alone, and Mesa is told it
+/// alone -- what the first person's overview compiled is never named to the
+/// second's, nor given to the second's account by systemd. Technique:
+/// example (two persons, a name that begins another's). Oracle: the
+/// coordinator's ruling of 2027-01-01 (compiled shaders run on the next
+/// person's graphics unasked); systemd.exec(5), `RuntimeDirectory=`: the
+/// directories a unit names are the ones it makes and gives to its user.
+#[test]
+fn a_second_person_s_overview_is_given_nothing_of_the_first_s_shaders() {
+    let kept = |person: &str| {
+        let parts = shell_units(person, Some(1000));
+        let overview = parts
+            .iter()
+            .find(|part| part.program.start == [atomos_programs::SHELL.path, "overview"])
+            .expect("the overview's unit");
+        let directories = &overview.program.directories;
+        assert_eq!(directories.runtime_preserved, Preserved::Yes);
+        (
+            directories.runtime.clone(),
+            overview.program.environment["MESA_SHADER_CACHE_DIR"].clone(),
+        )
+    };
+    let (ada, adam, bob) = (kept("ada"), kept("adam"), kept("bob"));
+    assert_eq!(ada.0[1], "atomos-overview-shaders-ada");
+    assert_eq!(bob.1, "/run/atomos-overview-shaders-bob");
+    for (first, second) in [(&ada, &bob), (&ada, &adam), (&adam, &ada)] {
+        // The first's own directory is none the second's unit names.
+        assert!(!second.0.contains(&first.0[1]), "{second:?}");
+        assert!(
+            !second.1.starts_with(&format!("{}/", first.1)) && second.1 != first.1,
+            "{second:?} in {first:?}"
+        );
+    }
 }
 
 /// Verifies: REQ-COMPOSITOR-24. Technique: partition (the person's
