@@ -15,6 +15,9 @@ domain = "network"
 kind = "own"
 
 [dependencies]
+# The workspace's one FNV-1a, which the server draws a client's place in
+# its range by (roadmap M0.296).
+atomos-checksum = { workspace = true }
 # DNS's names and the one reader of a compressed one, which option 119's
 # search list is (decision 0271).
 atomos-dns = { workspace = true }
