@@ -18,10 +18,10 @@ use crate::object::ObjectIdentifier;
 /// Each is a bound on a walk or a size a document chooses, so that no
 /// document makes the syntax recurse, loop or allocate past it.
 /// [`Limits::DEFAULT`] is the one source of them, and its bounds are
-/// ceilings: a reader may tighten each (`with_*`), and none can lift one
-/// past the default, which is measured to hold on the smallest stack the
-/// engine runs on (a helper thread's 256 KiB, where a nesting lifted to
-/// `usize::MAX` aborted on a 10,000-deep array).
+/// ceilings: a reader may tighten each a `with_*` method names, and none
+/// can lift one past the default, which is measured to hold on the
+/// smallest stack the engine runs on (a helper thread's 256 KiB, where a
+/// nesting lifted to `usize::MAX` aborted on a 10,000-deep array).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     stream_bytes: u64,
@@ -78,16 +78,6 @@ impl Limits {
     #[must_use]
     pub const fn sections(&self) -> usize {
         self.sections
-    }
-
-    /// The same limits, a stream decoding to at most `bytes`, where that
-    /// is fewer than these allow.
-    #[must_use]
-    pub const fn with_stream_bytes(self, bytes: u64) -> Self {
-        Self {
-            stream_bytes: smaller(self.stream_bytes, bytes),
-            ..self
-        }
     }
 
     /// The same limits, a stream decoding to at most `ratio` bytes per

@@ -172,21 +172,13 @@ pub struct Delivered {
 impl Delivered {
     /// The holders run the images `images` say, one each: none for a holder
     /// whose image is not known -- never published, or published an image
-    /// whose record says nothing of the entry.
+    /// whose record says nothing of the entry. With no holder at all,
+    /// whatever is staged reaches no counterpart, and no copy presents what
+    /// is retired, so every phase is delivered.
     #[must_use]
     pub fn of(images: impl IntoIterator<Item = Option<Built>>) -> Self {
         Self {
             images: images.into_iter().collect(),
-        }
-    }
-
-    /// No machine holds the entry: whatever is staged reaches no
-    /// counterpart, and no copy presents what is retired, so every phase
-    /// is delivered.
-    #[must_use]
-    pub const fn to_no_holder() -> Self {
-        Self {
-            images: Some(Vec::new()),
         }
     }
 
@@ -620,7 +612,6 @@ mod tests {
             unpublished
         );
         assert!(staged.activated(&run(&[staged, staged]), 300).is_ok());
-        assert!(staged.activated(&Delivered::to_no_holder(), 300).is_ok());
         assert!(staged.activated(&Delivered::of([]), 300).is_ok());
         // A clock behind the one that staged it changes nothing: the
         // evidence is the generations, never an instant.
@@ -645,7 +636,7 @@ mod tests {
         assert_eq!(active.retired(&run(&[active, staged])), unretirable);
         assert_eq!(active.retired(&Delivered::of([None])), unretirable);
         assert!(active.retired(&run(&[active, active])).is_ok());
-        assert!(active.retired(&Delivered::to_no_holder()).is_ok());
+        assert!(active.retired(&Delivered::of([])).is_ok());
     }
 
     /// Verifies: REQ-CLUSTER-141.
@@ -654,7 +645,7 @@ mod tests {
     /// place while a rotation is under way.
     #[test]
     fn every_step_out_of_order_is_refused() {
-        let none = Delivered::to_no_holder();
+        let none = Delivered::of([]);
         let settled = Generations::first(Some(0));
         let staged = settled.staging(1).expect("phase 1");
         let superseding = staged.activated(&none, 2).expect("phase 2");
@@ -782,14 +773,17 @@ mod tests {
     }
 
     fn delivered(holders: Holders) -> Delivered {
-        holders.map_or_else(Delivered::to_no_holder, |images| {
-            Delivered::of(images.into_iter().map(|image| {
-                image.map(|(active, kept)| Built {
-                    active: generation(active),
-                    kept: kept.into_iter().map(generation).collect(),
-                })
-            }))
-        })
+        holders.map_or_else(
+            || Delivered::of([]),
+            |images| {
+                Delivered::of(images.into_iter().map(|image| {
+                    image.map(|(active, kept)| Built {
+                        active: generation(active),
+                        kept: kept.into_iter().map(generation).collect(),
+                    })
+                }))
+            },
+        )
     }
 
     fn step() -> impl Strategy<Value = Step> {

@@ -8,9 +8,12 @@
 //! start (§7).
 
 use atomos_ip_address::{Family, LOCAL_NETWORK, blocks};
-use atomos_printd::serving::{CONNECTIONS, SERVICE_UNIT, SOCKET, SOCKET_UNIT};
+use atomos_printd::serving::{CONNECTIONS, SOCKET, SOCKET_UNIT};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+
+/// The service unit the socket starts, as the crate ships it.
+const SERVICE_UNIT: &str = include_str!("../data/atomos-printd.service");
 
 /// The value of `directive` in `unit`, its one line.
 fn value<'a>(unit: &'a str, directive: &str) -> &'a str {

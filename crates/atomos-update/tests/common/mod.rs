@@ -455,26 +455,6 @@ impl Update {
         self
     }
 
-    /// The same, its image and its manifest declaring `more`
-    /// administrators besides the machine's, each of a key of its own,
-    /// named after `named`: as many grants, as the velocity brake counts
-    /// them (decision 0097).
-    pub(crate) fn granting(self, named: &str, more: usize) -> Self {
-        let mut declared = self.manifest.declared.clone();
-        for number in 0..more {
-            declared.administrators.push(Administrator {
-                name: format!("admin-{}-{number}", named.to_ascii_lowercase()),
-                key: PrivateKey::generate()
-                    .expect("a key")
-                    .public()
-                    .expect("public"),
-                created: "2026-12-01".parse().expect("a day"),
-                expires: "2027-12-01".parse().expect("a day"),
-            });
-        }
-        self.declaring(declared)
-    }
-
     /// The files an administrator's command hands over for it to
     /// `machine`, by the names the writer asks for, the manifest signed by
     /// the machine's administrator following the publication the machine

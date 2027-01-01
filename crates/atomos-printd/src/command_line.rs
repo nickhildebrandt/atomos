@@ -5,8 +5,8 @@
 //! (the owner, 2026-12-23, D-20261223-0659-4), so that `--help` and
 //! `--version` are answered as every program of atomos answers them and
 //! any other word is refused in GNU's words with the usage status. systemd
-//! starts it for its socket as its unit says
-//! ([`crate::serving::SERVICE_UNIT`]), with no word.
+//! starts it for its socket as its unit says (`data/atomos-printd.service`),
+//! with no word.
 
 use atomos_arguments::{Command, Exit, FAILURE, Program, SUCCESS, USAGE};
 
@@ -39,7 +39,9 @@ mod tests {
     use atomos_testkit::command_line::{started, unit_started};
 
     use super::COMMAND_LINE;
-    use crate::serving::SERVICE_UNIT;
+
+    /// The service unit its socket starts.
+    const SERVICE_UNIT: &str = include_str!("../data/atomos-printd.service");
 
     /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
     /// Oracle: specification (`faults` names no fault).

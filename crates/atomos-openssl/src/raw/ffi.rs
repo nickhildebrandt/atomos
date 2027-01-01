@@ -1489,8 +1489,6 @@ unsafe extern "C" {
     pub fn BN_bn2dec(a: *const BIGNUM) -> *mut ::core::ffi::c_char;
     /// OpenSSL's `BN_hex2bn`, declared in `<openssl/bn.h>`.
     pub fn BN_hex2bn(a: *mut *mut BIGNUM, str_: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
-    /// OpenSSL's `BN_dec2bn`, declared in `<openssl/bn.h>`.
-    pub fn BN_dec2bn(a: *mut *mut BIGNUM, str_: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_mod_inverse`, declared in `<openssl/bn.h>`.
     pub fn BN_mod_inverse(
         ret: *mut BIGNUM,

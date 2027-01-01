@@ -44,11 +44,11 @@ fn an_endpoint_takes_udp_payload_sizes_from_1200_to_65527_bytes_alone() {
             ),
             "{refused}"
         );
-        assert_eq!(config.get_max_udp_payload_size(), 1_472);
+        assert_eq!(config.max_udp_payload_size.into_inner(), 1_472);
     }
     for taken in [1_200, 65_527] {
         assert!(config.max_udp_payload_size(taken).is_ok(), "{taken}");
-        assert_eq!(config.get_max_udp_payload_size(), u64::from(taken));
+        assert_eq!(config.max_udp_payload_size.into_inner(), u64::from(taken));
     }
 }
 

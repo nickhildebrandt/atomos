@@ -92,16 +92,6 @@ impl FormatModifiers {
     pub fn formats(&self) -> &[(u32, Vec<u64>)] {
         &self.formats
     }
-
-    /// The modifiers `format` is scanned out in: none where the plane
-    /// does not scan it out.
-    #[must_use]
-    pub fn modifiers_of(&self, format: u32) -> &[u64] {
-        self.formats
-            .iter()
-            .find(|(each, _)| *each == format)
-            .map_or(&[], |(_, modifiers)| modifiers.as_slice())
-    }
 }
 
 /// The `count` items of `size` bytes each from `offset` in `bytes`.
@@ -251,8 +241,6 @@ mod tests {
                 (NV12, vec![LINEAR]),
             ]
         );
-        assert_eq!(read.modifiers_of(NV12), [LINEAR]);
-        assert_eq!(read.modifiers_of(u32::from_le_bytes(*b"YUYV")), [0_u64; 0]);
     }
 
     #[test]
@@ -264,9 +252,9 @@ mod tests {
             &[(u64::MAX, 0, TILE_4), (0b10_0000, 64, TILE_4)],
         ))
         .expect("read");
-        assert_eq!(read.modifiers_of(63), [TILE_4]);
-        assert_eq!(read.modifiers_of(64), [0_u64; 0]);
-        assert_eq!(read.modifiers_of(69), [TILE_4]);
+        assert_eq!(read.formats()[63], (63, vec![TILE_4]));
+        assert_eq!(read.formats()[64], (64, Vec::new()));
+        assert_eq!(read.formats()[69], (69, vec![TILE_4]));
     }
 
     #[test]

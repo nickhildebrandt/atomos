@@ -40,9 +40,6 @@ fn exercise(data: &[u8]) {
             );
         }
     }
-    if let Some((format, modifiers)) = read.formats().first() {
-        assert_eq!(read.modifiers_of(*format), modifiers.as_slice());
-    }
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

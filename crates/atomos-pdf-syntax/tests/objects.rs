@@ -398,7 +398,7 @@ fn numbers_convert_to_each_type_within_its_range() {
     assert_eq!(f32::from_bytes(b"0.5"), Some(0.5));
     assert_eq!(f32::from_bytes(b"3"), Some(3.0));
     assert_eq!(f64::from_bytes(b"3"), Some(3.0));
-    assert_eq!(Number::from_i32(-4).as_i64(), -4);
+    assert_eq!(Number::ONE.as_i64(), 1);
     assert_eq!(Number::from_f32(0.25).as_f64(), 0.25);
     assert_eq!(Number::ONE.as_f32(), 1.0);
     assert_eq!(Number::ZERO.to_string(), "0");
@@ -860,7 +860,7 @@ fn an_inline_image_dictionary_ends_at_its_id_operator() {
     assert_eq!(
         decode.items().collect::<Vec<_>>(),
         [
-            MaybeReference::Direct(Object::Number(Number::from_i32(1))),
+            MaybeReference::Direct(Object::Number(Number::ONE)),
             MaybeReference::Direct(Object::Number(Number::ZERO)),
             MaybeReference::Direct(Object::Null(Null)),
         ],

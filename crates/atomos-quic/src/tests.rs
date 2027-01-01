@@ -89,6 +89,13 @@ pub(crate) mod pair {
         link_of(CONTACT_KEY).version().number()
     }
 
+    /// A buffer as large as the datagrams of `config`'s endpoint.
+    pub(crate) fn datagram_buffer(config: &EndpointConfig) -> Vec<u8> {
+        let capacity = usize::try_from(config.max_udp_payload_size.into_inner())
+            .expect("a UDP payload size fits in memory");
+        Vec::with_capacity(capacity)
+    }
+
     /// An endpoint's configuration speaking the version of [`CONTACT_KEY`]'s
     /// link, its keys drawn.
     pub(crate) fn endpoint_config() -> EndpointConfig {
@@ -486,9 +493,7 @@ pub(crate) mod pair {
 
         /// Takes in every datagram that arrived by `now`, as from `remote`.
         pub(crate) fn drive_incoming(&mut self, now: Instant, remote: SocketAddr) {
-            let capacity = usize::try_from(self.endpoint.config().get_max_udp_payload_size())
-                .expect("a UDP payload size fits in memory");
-            let mut buffer = Vec::with_capacity(capacity);
+            let mut buffer = datagram_buffer(self.endpoint.config());
             while self.inbound.front().is_some_and(|arrived| arrived.0 <= now) {
                 let Some((received, ecn, datagram)) = self.inbound.pop_front() else {
                     break;
@@ -535,9 +540,7 @@ pub(crate) mod pair {
         /// Runs every connection at `now`: its timer where it is due, the
         /// events that came for it, its endpoint's answers, and what it sends.
         pub(crate) fn drive_outgoing(&mut self, now: Instant) {
-            let capacity = usize::try_from(self.endpoint.config().get_max_udp_payload_size())
-                .expect("a UDP payload size fits in memory");
-            let mut buffer = Vec::with_capacity(capacity);
+            let mut buffer = datagram_buffer(self.endpoint.config());
             loop {
                 let mut endpoint_events: Vec<(ConnectionHandle, EndpointEvent)> = vec![];
                 for (handle, connection) in &mut self.connections {
@@ -729,8 +732,8 @@ mod handshake {
 
     use super::pair::{
         CONTACT_KEY, IncomingConnectionBehaviour, OTHER_CONTACT_KEY, Pair,
-        assert_handshake_completed, client_config, endpoint_config, link_of, server_config,
-        server_config_with, version,
+        assert_handshake_completed, client_config, datagram_buffer, endpoint_config, link_of,
+        server_config, server_config_with, version,
     };
     use crate::{
         ClientConfig, Connection, DatagramEvent, Dir, Duration, Endpoint, EndpointConfig, Event,
@@ -937,9 +940,7 @@ mod handshake {
      {
         let mut server = lone_server();
         let now = Instant::now();
-        let capacity = usize::try_from(server.config().get_max_udp_payload_size())
-            .expect("a UDP payload size fits in memory");
-        let mut buffer = Vec::with_capacity(capacity);
+        let mut buffer = datagram_buffer(server.config());
         // A long header of the reserved version 0x0a1a2a3a, both IDs four zero
         // bytes long.
         let header = [
@@ -1289,9 +1290,7 @@ mod handshake {
     #[test]
     fn a_server_survives_an_initial_with_a_malformed_token_length() {
         let mut server = lone_server();
-        let capacity = usize::try_from(server.config().get_max_udp_payload_size())
-            .expect("a UDP payload size fits in memory");
-        let mut buffer = Vec::with_capacity(capacity);
+        let mut buffer = datagram_buffer(server.config());
         let mut datagram = vec![0x89];
         datagram.extend_from_slice(&version().to_be_bytes());
         // One-byte destination ID, empty source ID, then a token said to be 27
@@ -1308,7 +1307,7 @@ mod handshake {
             &mut buffer,
         );
         assert!(event.is_none(), "{event:?}");
-        assert_eq!(server.open_connections(), 0);
+        assert_eq!(server.known_connections(), 0);
     }
 
     /// Verifies: REQ-QUIC-5, REQ-QUIC-13. Technique: scenario. Oracle: specification.
@@ -1387,9 +1386,7 @@ mod handshake {
     #[test]
     fn a_server_answers_an_initial_with_a_too_short_destination_connection_id_with_a_close() {
         let mut server = lone_server();
-        let capacity = usize::try_from(server.config().get_max_udp_payload_size())
-            .expect("a UDP payload size fits in memory");
-        let mut buffer = Vec::with_capacity(capacity);
+        let mut buffer = datagram_buffer(server.config());
         // An Initial with empty IDs and an empty token, otherwise well formed.
         let mut initial = BytesMut::from(&[0xc4][..]);
         initial.extend_from_slice(&version().to_be_bytes());
@@ -2986,14 +2983,14 @@ mod errors_values_and_events {
     fn an_endpoint_told_a_connection_is_drained_frees_its_state() {
         let mut pair = Pair::default();
         let (client_handle, _) = pair.connect();
-        assert_eq!(pair.client.open_connections(), 1);
+        assert_eq!(pair.client.known_connections(), 1);
         for _ in 0..2 {
             assert!(
                 pair.client
                     .handle_event(client_handle, EndpointEvent::drained())
                     .is_none()
             );
-            assert_eq!(pair.client.open_connections(), 0);
+            assert_eq!(pair.client.known_connections(), 0);
         }
     }
 }

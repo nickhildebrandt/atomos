@@ -1399,7 +1399,9 @@ mod tests {
         // the source behind its items is stale is this table alone.
         let items = std::fs::read_to_string(published.join(super::published::ITEMS)).expect("read");
         assert_eq!(
-            super::published::read_items(&items).expect("read").stamp,
+            super::published::read(&items, &super::published::ITEM_FORM)
+                .expect("read")
+                .stamp,
             table.stamp
         );
     }
@@ -1793,7 +1795,7 @@ mod tests {
                 .join(super::published::ITEMS),
         )
         .expect("published");
-        let table = super::published::read_items(&published).expect("read");
+        let table = super::published::read(&published, &super::published::ITEM_FORM).expect("read");
         assert_eq!(table.rows.len(), second.published);
         let mode = |path: &Path| {
             std::os::unix::fs::PermissionsExt::mode(

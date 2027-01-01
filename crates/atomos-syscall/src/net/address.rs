@@ -490,17 +490,6 @@ pub struct SocketAddrVsock {
 }
 
 impl SocketAddrVsock {
-    /// `VMADDR_CID_ANY`: every context ID of this machine, as a listener
-    /// binds.
-    pub const ANY_CID: u32 = u32::MAX;
-    /// `VMADDR_CID_LOCAL`: this machine itself, over the loopback transport
-    /// -- the context ID a caller on the listener's own machine has.
-    pub const LOCAL_CID: u32 = 1;
-    /// `VMADDR_CID_HOST`: the host, as a virtual machine names it.
-    pub const HOST_CID: u32 = 2;
-    /// `VMADDR_PORT_ANY`: a port the kernel chooses, as a bind takes it.
-    pub const ANY_PORT: u32 = u32::MAX;
-
     /// The port `port` of the machine whose context ID is `cid`.
     #[must_use]
     pub const fn new(cid: u32, port: u32) -> Self {
@@ -715,11 +704,6 @@ mod tests {
         assert_eq!(SocketAddrVsock::try_from(round_trip(&address)), Ok(address));
         assert_eq!(address.cid(), 0x0102_0304);
         assert_eq!(address.port(), 0x0a0b_0c0d);
-        // The kernel's own numbers for the context IDs and the port.
-        assert_eq!(SocketAddrVsock::ANY_CID, libc::VMADDR_CID_ANY);
-        assert_eq!(SocketAddrVsock::LOCAL_CID, libc::VMADDR_CID_LOCAL);
-        assert_eq!(SocketAddrVsock::HOST_CID, libc::VMADDR_CID_HOST);
-        assert_eq!(SocketAddrVsock::ANY_PORT, libc::VMADDR_PORT_ANY);
         assert_eq!(
             AddressFamily::VSOCK.raw(),
             u16::try_from(libc::AF_VSOCK).expect("small")

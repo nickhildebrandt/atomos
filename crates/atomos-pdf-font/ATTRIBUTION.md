@@ -519,7 +519,7 @@ them apart as PDFBox's `MacOSRomanEncoding.java` does.
 - `hayro-font` pull request 2036, commit `9f5c48db4605b07fa78bdd42aad39e2b9e863306` -> `src/descriptor.rs` -- reserved bits of a descriptor's `/Flags` are ignored rather than dropping the flags
 - `hayro-font` pull request 2053, commit `340e549f11a7efa5e9982024b256ba848acd4db1` -> `src/standard.rs`, `src/true_type.rs`, `src/outline.rs` -- standard-font metadata nothing reads is removed
 - `hayro-cmap` pull request 2071, commit `00c4d422196cc5d97a56ff694f3ddaecc1a03c14` -> `src/cmap/mod.rs`, `src/cmap/parse.rs`, `src/cmap/binary/mod.rs`, `src/composite.rs` -- one `BfString` constructor (`BfString::from_string`) is shared and the resolver taken by reference
-- `hayro-cmap` pull request 2072, commit `ede68d9ec058134f8b7f3ed4b7ca8ed6a8efea4e` -> `src/cmap/mod.rs`, `src/cmap/binary/predefined.rs` -- the predefined `CMap` names are defined in one list (`CMapName::PREDEFINED`), which orders the compiled-in set
+- `hayro-cmap` pull request 2072, commit `ede68d9ec058134f8b7f3ed4b7ca8ed6a8efea4e` -> `src/cmap/mod.rs`, `src/cmap/binary/predefined.rs` -- the predefined `CMap` names are defined in one list, which orders the compiled-in set; atomos keeps it as the crate's own table of spellings (`SPELLINGS` in `src/cmap/mod.rs`) without the commit's public list (`CMapName::PREDEFINED`), which only tests read (decision 0254; the coordinator's ruling that code comes with what calls it)
 - `hayro-cmap` pull request 2073, commit `2e27031fc805426ea394275eb9333b900107546f` -> `src/cmap/binary/huffman.rs` -- the compiled-in set's Huffman codes are decoded canonically instead of through a tree
 - `hayro-cmap` pull request 2074, commit `66e9dd705e8052bb8e1d9895be2edc74f353e8ab` -> `src/cmap/mod.rs`, `src/cmap/parse.rs`, `src/cmap/binary/mod.rs`, `src/cmap/binary/predefined.rs` -- text and binary `CMap`s are built through one accumulator (`CMap::empty`, `CMap::finish`)
 - `hayro-font` pull request 2078, commit `3671b25f1917aff21a37726bd9c647df9a4e9d50` -> `src/simple.rs`, `src/outline.rs`, `src/type1.rs`, `src/true_type.rs`, `src/type3.rs`, `src/standard.rs`, `src/font.rs` -- one simple-font encoding is shared and outline fonts are dispatched once
@@ -612,8 +612,8 @@ of the class are nine files of pdf.js's test suite, in
 - `hayro-cmap:hayro-cmap/src/lib.rs` `bfrange_incrementing` -> `tests/cmap.rs` `a_bfrange_counts_its_text_up_code_by_code`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `bfrange_array` -> `tests/cmap.rs` `a_bfrange_array_gives_each_code_its_own_text`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `unicode_lookup_miss` -> `tests/cmap.rs` `a_code_without_a_bf_mapping_has_no_text`
-- `hayro-cmap:hayro-cmap/src/lib.rs` `identity_h` -> `tests/cmap.rs` `identity_h_maps_every_two_byte_code_to_itself_horizontally`
-- `hayro-cmap:hayro-cmap/src/lib.rs` `identity_v` -> `tests/cmap.rs` `identity_v_maps_every_two_byte_code_to_itself_vertically`
+- `hayro-cmap:hayro-cmap/src/lib.rs` `identity_h` -- not ported: it tests upstream's identity constructor, which atomos does not keep (no caller; the coordinator's ruling that code comes with what calls it); `Identity-H` is the compiled-in predefined `CMap`, tested by `tests/cmap.rs` `the_predefined_identity_cmaps_map_every_two_byte_code_to_itself`
+- `hayro-cmap:hayro-cmap/src/lib.rs` `identity_v` -- not ported: it tests upstream's identity constructor, which atomos does not keep (no caller; the coordinator's ruling that code comes with what calls it); `Identity-V` is the compiled-in predefined `CMap`, tested by `tests/cmap.rs` `the_predefined_identity_cmaps_map_every_two_byte_code_to_itself`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `minimal_cmap_no_name_no_wmode` -> `tests/cmap.rs` `a_cmap_without_name_collection_or_writing_mode_still_maps`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `registry_as_name` -> `tests/cmap.rs` `a_registry_written_as_a_name_is_read`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `single_byte_bfrange_destination` -> `tests/cmap.rs` `a_bfrange_of_one_byte_destinations_counts_up`
@@ -632,7 +632,7 @@ of the class are nine files of pdf.js's test suite, in
 - `hayro-cmap:hayro-cmap/src/lib.rs` `embedded_adobe_japan1_ucs2` -> `tests/cmap.rs` `the_ucs2_cmaps_give_each_collection_s_cids_their_text`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `embedded_adobe_korea1_ucs2` -> `tests/cmap.rs` `the_ucs2_cmaps_give_each_collection_s_cids_their_text`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `embedded_adobe_cns1_ucs2` -> `tests/cmap.rs` `the_ucs2_cmaps_give_each_collection_s_cids_their_text`
-- `hayro-cmap:hayro-cmap/src/lib.rs` `embedded_cmaps_follow_predefined_order` -> `tests/cmap.rs` `every_predefined_cmap_is_read_under_its_own_name` -- the commit's (pull request 2072)
+- `hayro-cmap:hayro-cmap/src/lib.rs` `embedded_cmaps_follow_predefined_order` -> `src/cmap/mod.rs` `every_predefined_cmap_is_read_under_its_own_name` -- the commit's (pull request 2072)
 - `hayro-cmap:hayro-cmap/src/lib.rs` `bcmap_usecmap_cycle` -> `src/cmap/binary/mod.rs` `a_binary_cmap_that_is_its_own_base_is_read_as_none` -- the commit's (pull request 2029)
 - `hayro-font` documentation examples: 0 -- hayro-font's documentation carries no example, in 0.6.0 or at the commit
 - `hayro-cmap` documentation examples: 0 -- hayro-cmap's documentation carries no example, in 0.1.2 or at the commit

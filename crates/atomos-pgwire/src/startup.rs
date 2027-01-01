@@ -301,14 +301,6 @@ pub fn write_cancel(cancel: &Cancel) -> Vec<u8> {
     packet(&writer.into_body())
 }
 
-/// A request for TLS written.
-#[must_use]
-pub fn write_tls() -> Vec<u8> {
-    let mut writer = Writer::default();
-    writer.u32(TLS);
-    packet(&writer.into_body())
-}
-
 /// A packet: its length, which counts itself, then its body.
 fn packet(body: &[u8]) -> Vec<u8> {
     let mut packet = Vec::with_capacity(4 + body.len());
@@ -323,7 +315,7 @@ mod tests {
 
     use super::{
         Cancel, CancelKey, Error, LONGEST, Packet, Startup, Version, length, read, write,
-        write_cancel, write_tls,
+        write_cancel,
     };
 
     fn startup(parameters: &[(&str, &str)]) -> Startup {
@@ -355,7 +347,7 @@ mod tests {
 
     #[test]
     fn requests_for_encryption_are_read() {
-        assert_eq!(read(&write_tls()), Ok(Packet::Tls));
+        assert_eq!(read(b"\0\0\0\x08\x04\xd2\x16\x2f"), Ok(Packet::Tls));
         assert_eq!(read(b"\0\0\0\x08\x04\xd2\x16\x30"), Ok(Packet::Gssapi));
         assert_eq!(read(b"\0\0\0\x09\x04\xd2\x16\x2f\0"), Err(Error::Trailing));
     }

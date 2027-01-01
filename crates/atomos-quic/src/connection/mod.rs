@@ -696,46 +696,6 @@ impl Connection {
         self.state.is_drained()
     }
 
-    /// The latest socket address for this connection's peer
-    pub fn remote_address(&self) -> SocketAddr {
-        self.path.remote
-    }
-
-    /// Resets path-specific settings.
-    ///
-    /// This will force-reset several subsystems related to a specific network path.
-    /// Currently this is the congestion controller, round-trip estimator, pacer, and MTU
-    /// discovery.
-    ///
-    /// This is useful when it is known the underlying network path has changed and the old
-    /// state of these subsystems is no longer valid or optimal. In this case it might be
-    /// faster or reduce loss to settle on optimal values by restarting from the initial
-    /// configuration in the [`TransportConfig`].
-    pub fn path_changed(&mut self, now: Instant) {
-        self.path.reset(now, &self.config);
-    }
-
-    /// Modify the number of remotely initiated streams that may be concurrently open
-    ///
-    /// No streams may be opened by the peer unless fewer than `count` are already open. Large
-    /// `count`s increase both minimum and worst-case memory consumption.
-    pub fn set_max_concurrent_streams(&mut self, dir: Dir, count: VarInt) {
-        self.streams.set_max_concurrent(dir, count);
-        // If the limit was reduced, then a flow control update previously deemed insignificant may
-        // now be significant.
-        let pending = &mut self.spaces[SpaceId::Data].pending;
-        self.streams.queue_max_stream_id(pending);
-    }
-
-    /// Current number of remotely initiated streams that may be concurrently open
-    ///
-    /// If the target for this limit is reduced using [`set_max_concurrent_streams`](Self::set_max_concurrent_streams),
-    /// it will not change immediately, even if fewer streams are open. Instead, it will
-    /// decrement by one for each time a remotely initiated stream of matching directionality is closed.
-    pub fn max_concurrent_streams(&self, dir: Dir) -> u64 {
-        self.streams.max_concurrent(dir)
-    }
-
     /// See [`TransportConfig::send_window()`]
     pub fn set_send_window(&mut self, send_window: u64) {
         self.streams.set_send_window(send_window);
@@ -857,6 +817,12 @@ impl Connection {
         )
         .ok()?;
         Some(packet.payload.to_vec())
+    }
+
+    /// The peer's address on the current path; the tests' view of migration.
+    #[cfg(test)]
+    pub(crate) fn remote_address(&self) -> SocketAddr {
+        self.path.remote
     }
 
     /// Bytes of retransmittable packets neither acknowledged nor declared lost.

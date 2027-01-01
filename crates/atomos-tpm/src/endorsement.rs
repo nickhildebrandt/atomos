@@ -606,7 +606,7 @@ mod tests {
     use atomos_cryptography::tpm_policy::nv::NvPublic;
     use atomos_cryptography::tpm_policy::nv::attribute::{
         AUTHREAD, AUTHWRITE, COUNTER, NO_DA, OWNERREAD, OWNERWRITE, PLATFORMCREATE, POLICYWRITE,
-        PPREAD, PPWRITE, WRITTEN,
+        WRITTEN,
     };
 
     use super::{
@@ -618,10 +618,19 @@ mod tests {
     /// L-2's template index.
     const L2_TEMPLATE: u32 = 0x01c0_000c;
 
+    /// `TPMA_NV_PPWRITE` (TPM 2.0 Part 2, section 13.4): written by the
+    /// platform's authorization, a bit the judgment reads in no table.
+    const TPMA_NV_PPWRITE: u32 = 1 << 0;
+
+    /// `TPMA_NV_PPREAD` (TPM 2.0 Part 2, section 13.4): read by the
+    /// platform's authorization, a bit the judgment reads in no table.
+    const TPMA_NV_PPREAD: u32 = 1 << 16;
+
     /// A certificate's index as a maker defines it -- `swtpm_setup`, and
     /// the PC Client Platform TPM Profile 1.07, §4.6.3.1, items 2 to 6 --,
     /// written.
-    const MAKER_S: u32 = PPWRITE | PPREAD | OWNERREAD | AUTHREAD | NO_DA | PLATFORMCREATE | WRITTEN;
+    const MAKER_S: u32 =
+        TPMA_NV_PPWRITE | TPMA_NV_PPREAD | OWNERREAD | AUTHREAD | NO_DA | PLATFORMCREATE | WRITTEN;
 
     /// Verifies: REQ-TPM-24. Technique: fault-injection. Oracle:
     /// specification (TPM 2.0 Part 1, §16: an index's Name is its name
@@ -716,7 +725,7 @@ mod tests {
             ["a type other than TPM_NT_ORDINARY, which a maker's index is"]
         );
         // The vendor's index the profile's informative text names.
-        let policed = (MAKER_S & !PPWRITE) | POLICYWRITE;
+        let policed = (MAKER_S & !TPMA_NV_PPWRITE) | POLICYWRITE;
         assert_eq!(unmet(policed, &REFUSED), Vec::<&str>::new());
         assert_eq!(unmet(policed, &DEPARTURES), Vec::<&str>::new());
         // As the owner defines an index it writes by its own authorization

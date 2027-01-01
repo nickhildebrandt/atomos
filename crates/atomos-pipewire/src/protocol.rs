@@ -327,8 +327,6 @@ pub enum MetadataMethod {
         /// The value, or none to take the key away.
         value: Option<Text>,
     },
-    /// `Metadata::Clear`: every key taken away.
-    Clear,
 }
 
 impl MetadataMethod {
@@ -350,7 +348,6 @@ impl MetadataMethod {
                     optional(value.as_ref()),
                 ],
             ),
-            Self::Clear => (2, vec![Value::None]),
         };
         message(id, opcode, sequence, fields)
     }
@@ -2120,7 +2117,7 @@ mod tests {
 
     /// Verifies: REQ-PIPEWIRE-12. Technique: partition. Oracle: specification.
     #[test]
-    fn every_method_of_a_metadata_object_is_written_as_module_metadata_writes_it() {
+    fn a_metadata_property_set_or_taken_away_is_written_as_module_metadata_writes_it() {
         let metadata = |method: MetadataMethod| {
             let message = method.message(6, 10);
             assert_eq!((message.id, message.sequence), (6, 10));
@@ -2160,7 +2157,6 @@ mod tests {
                 ]
             )
         );
-        assert_eq!(metadata(MetadataMethod::Clear), (2, vec![Value::None]));
     }
 
     /// Verifies: REQ-PIPEWIRE-8. Technique: partition. Oracle: specification.

@@ -82,12 +82,6 @@ impl Mode {
             Self::Compare
         }
     }
-
-    /// Whether the run writes its golden files.
-    #[must_use]
-    pub const fn blesses(self) -> bool {
-        matches!(self, Self::Bless)
-    }
 }
 
 /// How a test judges an output that is not its golden byte for byte.
@@ -400,11 +394,9 @@ mod tests {
         // Partitions of the variable's values: `1`, another value, the
         // empty value and none (rule 32's specification).
         assert_eq!(Mode::of(Some(OsStr::new("1"))), Mode::Bless);
-        assert!(Mode::of(Some(OsStr::new("1"))).blesses());
         for other in ["0", "", "yes", "11", " 1"] {
             let mode = Mode::of(Some(OsStr::new(other)));
             assert_eq!(mode, Mode::Compare, "{other:?}");
-            assert!(!mode.blesses(), "{other:?}");
         }
         assert_eq!(Mode::of(None), Mode::Compare);
     }

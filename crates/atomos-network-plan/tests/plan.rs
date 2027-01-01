@@ -1479,9 +1479,9 @@ fn a_vlan_on_a_bond_in_a_bridge_is_made_as_the_kernel_needs_it() {
     // Nothing else of the plan moves.
     assert_eq!(ordered.links.len(), plan.links.len());
     assert_eq!(ordered.machine, plan.machine);
-    // Taken out to be changed, it is the plan in that order, and ordered
-    // again it is the same.
-    let taken = ordered.clone().into_plan();
+    // The plan it holds, copied to be changed, is in that order, and
+    // ordered again it is the same.
+    let taken = (*ordered).clone();
     assert_eq!(taken.links, ordered.links);
     assert_eq!(taken.ordered().expect("an order"), ordered);
 }
