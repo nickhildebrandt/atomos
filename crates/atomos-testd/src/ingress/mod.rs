@@ -860,6 +860,8 @@ fn verdicts(asked: &mut dyn Kernel, clock: &dyn atomos_monotonic::Clock) -> Answ
         });
         let ran = match asked.verdicts(&scenario.known, scenario.untagged, &mut frames) {
             Ok(ran) => ran,
+            // A failure, not a claim unasked: the kernel refusing the
+            // image's object is what its breaker plants.
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
         drop(frames);

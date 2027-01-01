@@ -266,7 +266,9 @@ fn asked(
 /// The answer to what `ask-from-vlan` said, asked on `from` for `served`'s
 /// server, whose identifier is `identifier`: held where that server
 /// answered the untagged discovery and nothing tagged, and `from`'s own
-/// server what was sent tagged.
+/// server what was sent tagged. Only an answer that crossed fails as the
+/// breaker makes it fail: a probe that was not asked, or a server that said
+/// nothing, is answered as what it is.
 fn judged(
     said: Result<String, String>,
     (from, served): (&str, &str),
@@ -274,14 +276,14 @@ fn judged(
 ) -> Answer {
     let said = match said {
         Ok(said) => said,
-        Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        Err(why) => return Answer::Unasked(format!("not asked: {why}")),
     };
     let mut heard = Vec::new();
     for line in said.lines().filter(|line| !line.trim().is_empty()) {
         match Heard::read(line) {
             Some(one) => heard.push(one),
             None => {
-                return Answer::Failed(format!(
+                return Answer::Unasked(format!(
                     "not asked: ask-from-vlan said {line:?}, which is no answer heard"
                 ));
             }
@@ -310,7 +312,7 @@ fn judged(
         ));
     }
     if own.is_empty() {
-        return Answer::Failed(format!(
+        return Answer::Silent(format!(
             "{served}'s DHCP server at {identifier} answered no discovery of its own network's \
              from the card that carries {from} too: its silence to what was sent on {from} is \
              not told from a frame lost"
@@ -318,7 +320,7 @@ fn judged(
     }
     let vlan_s: Vec<&Heard> = heard.iter().filter(|heard| !heard.untagged).collect();
     if vlan_s.is_empty() {
-        return Answer::Failed(format!(
+        return Answer::Silent(format!(
             "no server answered what was sent on {from}: whether it reached the machine -- past \
              the ingress program, which holds {from}'s newcomers to their budget -- is not told"
         ));
@@ -344,7 +346,7 @@ impl Prober {
         let asked = self.asked_on_the_port((from, served));
         let (namespace, vlan, identifier, address, program) = match asked {
             Ok(asked) => asked,
-            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+            Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
         let said = runner(&[
             "ip",
@@ -540,7 +542,7 @@ mod tests {
         assert_eq!(prober.asked_from(&claim), Some("voice"));
         assert_eq!(
             prober.answered(&claim, false),
-            Some(Answer::Failed(
+            Some(Answer::Unasked(
                 "not asked: private's server is not known".to_owned()
             ))
         );
@@ -555,7 +557,7 @@ mod tests {
         let apart = on_the_trunk("52:54:00:00:31:09");
         assert_eq!(
             apart.heard_alone(("voice", "private"), &never),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: no card of the prober's carries private untagged and voice tagged"
                     .to_owned()
             )
@@ -584,7 +586,7 @@ mod tests {
         ] {
             assert_eq!(
                 prober.heard_alone((from, served), &never),
-                Answer::Failed(format!("not asked: {said}")),
+                Answer::Unasked(format!("not asked: {said}")),
                 "{from} {served}"
             );
         }
@@ -592,7 +594,7 @@ mod tests {
         unknown.leased.clear();
         assert_eq!(
             unknown.heard_alone(("voice", "private"), &never),
-            Answer::Failed("not asked: private's server is not known".to_owned())
+            Answer::Unasked("not asked: private's server is not known".to_owned())
         );
         // The machine's address there stands for the server it did not name.
         unknown.targets.insert("private".to_owned(), PRIVATE_S);
@@ -603,7 +605,7 @@ mod tests {
         };
         assert_eq!(
             unknown.heard_alone(("voice", "private"), &runner),
-            Answer::Failed("not asked: ask-from-vlan: no right".to_owned())
+            Answer::Unasked("not asked: ask-from-vlan: no right".to_owned())
         );
         assert!(
             asked
@@ -658,7 +660,7 @@ mod tests {
         // or by the ingress program -- is no silence of the network's.
         assert_eq!(
             judged(Ok(own), ("voice", "private"), PRIVATE_S),
-            Answer::Failed(
+            Answer::Silent(
                 "no server answered what was sent on voice: whether it reached the machine -- \
                  past the ingress program, which holds voice's newcomers to their budget -- is \
                  not told"
@@ -672,7 +674,7 @@ mod tests {
         ] {
             assert_eq!(
                 judged(Ok(said), ("voice", "private"), PRIVATE_S),
-                Answer::Failed(
+                Answer::Silent(
                     "private's DHCP server at 192.168.10.1 answered no discovery of its own \
                      network's from the card that carries voice too: its silence to what was \
                      sent on voice is not told from a frame lost"
@@ -682,7 +684,7 @@ mod tests {
         }
         assert_eq!(
             judged(Ok("offer\n".to_owned()), ("voice", "private"), PRIVATE_S),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: ask-from-vlan said \"offer\", which is no answer heard".to_owned()
             )
         );

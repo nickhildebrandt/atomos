@@ -864,6 +864,9 @@ pub(crate) struct OneByOne<'a> {
     /// with the mark its window opened at -- the kernel's next serial and
     /// the journal's monotonic time --, where it declares one.
     mending: BTreeMap<String, (Undo, Option<(Mark, Provoked)>)>,
+    /// Each claim broken by its kind's first fault whose other one
+    /// ([`network::another`]) is the next to plant.
+    another: std::collections::BTreeSet<String>,
     /// Whether this server's voter may be taken now.
     kept: Kept,
     /// The manager it asks.
@@ -883,8 +886,34 @@ impl<'a> OneByOne<'a> {
         Self {
             declared: declared(breakers),
             mending: BTreeMap::new(),
+            another: std::collections::BTreeSet::new(),
             kept,
             machine,
+        }
+    }
+
+    /// Whether the claim `id`, just broken, has another fault, which the
+    /// next [`OneByOne::broke`] of it plants.
+    pub(crate) fn another(&self, id: &str) -> bool {
+        self.another.contains(id)
+    }
+
+    /// How `claim` is broken by its kind: by the first of its faults, and
+    /// after that by the other, where it has one.
+    fn by_kind(&self, claim: &Claim) -> Result<(ByItsKind, Outcome), String> {
+        let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+        match network::another(&claim.kind, &fields) {
+            Some(another) if self.another(&claim.id) => another,
+            _ => by_its_kind(&claim.kind, &fields),
+        }
+    }
+
+    /// `claim` broken by its kind: its other fault the next to plant where
+    /// this was the first, and the first again where it was the other.
+    fn planted_by_kind(&mut self, claim: &Claim) {
+        let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+        if !self.another.remove(&claim.id) && network::another(&claim.kind, &fields).is_some() {
+            self.another.insert(claim.id.clone());
         }
     }
 
@@ -931,14 +960,12 @@ impl<'a> OneByOne<'a> {
                 *outcome,
             ),
             None => {
-                let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-                let (planned, outcome) = by_its_kind(&claim.kind, &fields)?;
-                (
-                    systemd::forget(self.machine)
-                        .and_then(|()| applied(planned, self.machine.units))
-                        .map_err(|why| format!("it could not be broken: {why}"))?,
-                    outcome,
-                )
+                let (planned, outcome) = self.by_kind(claim)?;
+                let undo = systemd::forget(self.machine)
+                    .and_then(|()| applied(planned, self.machine.units))
+                    .map_err(|why| format!("it could not be broken: {why}"))?;
+                self.planted_by_kind(claim);
+                (undo, outcome)
             }
         };
         self.mending.insert(claim.id.clone(), (undo, window));
