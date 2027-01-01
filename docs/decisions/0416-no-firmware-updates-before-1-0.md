@@ -5,7 +5,9 @@
 itself replacing D-20261227-1912-5 of the evening before); what atomos says
 about firmware until then, the carriers of a BIOS updated by hand and the
 fwupd rows the coordinator's (2026-12-28), recorded by the block
-firmwarerecord · **Paragraphs:** §6a, §11e, §12 · **Evidence:** the
+firmwarerecord; the note of 2027-01-01 on `old_microcode` the
+coordinator's (decisions-r22 N2 (4), ruled 2026-12-30), recorded by the
+block microcodefloor · **Paragraphs:** §6a, §11e, §12 · **Evidence:** the
 studies firmwareupdates (2026-12-27) and firmwareregistry (2026-12-28),
 kept outside the repository · roadmap M9.9, M17.3, M9.64 · **Amends:**
 [0308](0308-the-hardware-s-parts-read-from-the-kernel.md) (its open
@@ -73,6 +75,34 @@ is not 1.0's.
    they are measured facts of the archive, never edited by hand, and go
    with the Debian path. The authority model's hand-written right for
    fwupd's actions goes: no image carries the program.
+
+## Note of 2027-01-01: the kernel's `old_microcode`, kept true at the build
+
+Since Linux 6.15 the kernel says `Vulnerable` in
+`/sys/devices/system/cpu/vulnerabilities/old_microcode` where an Intel
+processor runs microcode older than the kernel's own table names for it
+(`arch/x86/kernel/cpu/microcode/intel-ucode-defs.h`). Said by fitness's
+`processor-vulnerable` (M8.45), which reads that directory whole, it
+would amount to saying a firmware is old, which point 2 rules out. It
+never is said: the kernel's step holds the Intel microcode every real
+machine takes to the table of the line's kernel at the build, and an
+image whose microcode that kernel would call old is not built (roadmap
+M8.45, `atomos_kernel_firmware::minimum`). So `old_microcode` stays one
+of the kernel's lines like any other, with no exception, and it is kept
+true by the build -- never reported as an old firmware. What is judged is
+what can run an image (decision 0301): an Intel processor of family 6
+from Haswell on, or of a family above 15. The kernel keeps no such table
+for AMD's processors. A virtual machine's host loads the microcode, and
+the kernel judges none there.
+
+The bound by the processor level is kept as the review of microcodefloor
+recommended (2027-01-01, its decision 1, option a), the coordinator's
+ruling pending: the brief's words would judge every processor the table
+names, and Linux 7.3.10's table holds eleven of them -- Prescott's
+0f-04-07 and 0f-04-0a by its family-15 model wildcard, the Pentium II's
+06-03-02 to an update carrying the OverDrive processor's signature -- to
+what no release of Intel's meets; none of them can run an image (decision
+0301), so none reads `old_microcode` on one.
 
 ## Alternatives
 
