@@ -43,7 +43,17 @@
 //! - `cargo xtask build golden [--ignored] --package <CRATE> --test <TEST>
 //!   ...`: that test, run with `ATOMOS_BLESS=1` to write its files
 //!   ([`crate::bless`]), or without it under `validate`, where it fails on
-//!   a file it would write otherwise.
+//!   a file it would write otherwise. Every such test of a run is built in
+//!   one `cargo test` of their packages, under one resolution of features,
+//!   and recorded, not started ([`bless::built`]); each is then run out of
+//!   that build, in the registry's order, as cargo would have started it
+//!   ([`bless::Test`]) -- never one `cargo test` a package, which would
+//!   compile the crates they share again under another hash for each.
+//!   `atomos-manual-build`'s run is not among them: a program's build
+//!   resolves the features of its one package without any test's
+//!   dev-dependencies, and to join the tests' build its package would be
+//!   taken among theirs, moving every test's resolution, and its program
+//!   would be started out of a test build, as no stage starts one.
 //!
 //! Generators named run alone, each one some row names; with none named,
 //! every row's command runs, and a row written from outside the tree -- an
@@ -73,10 +83,11 @@ use atomos_conformance::pins;
 use atomos_output::{Outcome, Output};
 use atomos_task_grammar::generate::{BUILD_GENERATED, SETTLED, VALIDATE_GENERATED};
 
-use crate::bless::{self, Test};
+use crate::bless::{self, Ran, Selection, Test};
 use crate::deps::metadata;
 use crate::development_machine::{self, Malformed};
 use crate::process::Program;
+use crate::programs::recorded::Recorded;
 use crate::task::grammar::{NAME, PROGRAM};
 use crate::task::{Misread, operands};
 use crate::tools;
@@ -396,8 +407,9 @@ pub struct Plan {
     /// names, where it is run at all: the generators named, or none for
     /// every one.
     pub product: Option<Vec<String>>,
-    /// The tests that write files, each once, in the registry's order.
-    pub tests: Vec<Test>,
+    /// The tests that write files, each once, in the registry's order: one
+    /// build of them all ([`Selection`]).
+    pub tests: Selection,
     /// The rows written from outside the tree: each path, and its command.
     pub outside: Vec<(String, String)>,
     /// The rows derived where a tree is put together, `derived:`: each
@@ -516,7 +528,7 @@ pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
             .filter(|driver| every || asked.names.iter().any(|named| named == driver.word()))
             .collect(),
         product: (every || !product.is_empty()).then_some(product),
-        tests: Vec::new(),
+        tests: Selection::default(),
         outside: Vec::new(),
         derived: Vec::new(),
     };
@@ -527,15 +539,23 @@ pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
         match command {
             Some(Writer::Generators(_)) => {}
             _ if row.derived => plan.derived.push(row.path.clone()),
-            Some(Writer::Test(test)) if !row.held => {
-                if !plan.tests.contains(&test) {
-                    plan.tests.push(test);
-                }
-            }
+            Some(Writer::Test(test)) if !row.held => plan.tests = plan.tests.with(test),
             _ => plan.outside.push((row.path.clone(), row.generator.clone())),
         }
     }
     Ok(plan)
+}
+
+/// The tests that write files of the repository at `root`, as a run of
+/// every row's command builds them ([`Plan::tests`]): the selection `cargo
+/// xtask build golden` builds a test of too.
+///
+/// # Errors
+///
+/// The registry not read, or not in agreement with itself ([`plan`]).
+pub fn selection(root: &Path) -> Result<Selection, Error> {
+    let text = std::fs::read_to_string(root.join(REGISTRY)).map_err(Error::Unread)?;
+    Ok(plan(&registered(&text), &Asked::default())?.tests)
 }
 
 /// The file `page` of the repository at `root` held against `text`, what
@@ -854,13 +874,22 @@ pub fn pinned(root: &Path, write: bool) -> Result<Compared, Error> {
     held_or_written(root, pins::LIST, &text, write, lines_differ)
 }
 
+/// The tests' programs, built together and recorded: none where the build
+/// failed ([`bless::built`]).
+pub(crate) type Built = Option<Vec<Recorded>>;
+
 /// What runs the parts of a plan that start programs: the product's
-/// generators, handed their words, and a test, written or held.
+/// generators, handed their words, the one build of the tests, and a test,
+/// written or held.
 pub(crate) struct Runners<'a> {
     /// `atomos-manual-build` with these words: whether it passed.
     pub(crate) product: &'a dyn Fn(&[OsString]) -> Result<bool, Error>,
-    /// The test, with its files written where `true`: whether it passed.
-    pub(crate) test: &'a dyn Fn(&Test, bool) -> Result<bool, Error>,
+    /// The tests' programs, built together and recorded: none where the
+    /// build failed ([`bless::built`]).
+    pub(crate) built: &'a dyn Fn(&Selection) -> Result<Built, Error>,
+    /// The test, run as its program was recorded, with its files written
+    /// where `true`: how it came out.
+    pub(crate) test: &'a dyn Fn(&Test, &Recorded, bool) -> Result<Ran, Error>,
     /// The licences Cargo's metadata says, which the page of the
     /// dependency tables is written with.
     pub(crate) licences: &'a dyn Fn() -> Result<Licences, Error>,
@@ -921,18 +950,35 @@ pub(crate) fn generated(
     if let Some(names) = &plan.product {
         held &= (runners.product)(&handed(asked.check, names))?;
     }
-    for test in &plan.tests {
-        let passed = (runners.test)(test, !asked.check)?;
-        held &= passed;
-        output.outcome(
-            if passed {
-                Outcome::Held
-            } else {
-                Outcome::Failed
-            },
-            &test.command(),
-            if passed { "" } else { "the test failed" },
-        );
+    let built = if plan.tests.tests().is_empty() {
+        Some(Vec::new())
+    } else {
+        output.note(&format!(
+            "the tests that write files built together: cargo test {}",
+            plan.tests.words().join(" ")
+        ));
+        (runners.built)(&plan.tests)?
+    };
+    // Each test's program found before any runs: a test the build holds
+    // none of stops the run before a file is written.
+    let programs = built
+        .as_deref()
+        .map(|programs| {
+            plan.tests
+                .tests()
+                .iter()
+                .map(|test| bless::picked(programs, test))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
+    for (at, test) in plan.tests.tests().iter().enumerate() {
+        let ran = match programs.as_ref().and_then(|programs| programs.get(at)) {
+            Some(program) => (runners.test)(test, program, !asked.check)?,
+            None => Ran::Unbuilt,
+        };
+        held &= ran.passed();
+        let (outcome, said) = ran.said();
+        output.outcome(outcome, &test.command(), &said);
     }
     for (path, generator) in &plan.outside {
         output.note(&format!(
@@ -999,6 +1045,40 @@ fn listed_around(
     Ok(again && rewritten.is_empty())
 }
 
+/// `test`'s program, `program` as the one build recorded it, run as
+/// [`bless::Test::started`] starts it where no binary it starts was built
+/// again since ([`bless::unreplaced`]), with its files written where
+/// `write`, said to `output` before it runs, its output and its errors the
+/// caller's, and held to `within`: how it came out. A binary built again,
+/// or a run past `within`, is the test's failure, said with its reason
+/// ([`Ran::stopped`]), never the run's: the tests after it still run, and
+/// what the run wrote is still listed.
+///
+/// # Errors
+///
+/// It could not be started or waited for, or the driver was asked to end.
+fn ran(
+    test: &Test,
+    program: &Recorded,
+    write: bool,
+    within: std::time::Duration,
+    output: &Output,
+) -> Result<Ran, Error> {
+    let program = match bless::unreplaced(program, test) {
+        Ok(program) => test.started(program, write),
+        Err(error) => return Ok(Ran::stopped(error)?),
+    };
+    output.note(&format!(
+        "{}{}",
+        if write { "ATOMOS_BLESS=1 " } else { "" },
+        program.said()
+    ));
+    match program.run_in_place_within(within) {
+        Ok(exit) => Ok(Ran::of(exit.success())),
+        Err(error) => Ok(Ran::stopped(bless::Error::Program(error))?),
+    }
+}
+
 /// `cargo xtask build generated` and `validate generated`, run in the
 /// repository the working directory is in: 0 where every part held, 1
 /// otherwise.
@@ -1015,12 +1095,17 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
     let product = |words: &[OsString]| -> Result<bool, Error> {
         Ok(crate::task::manual::handed(words, output) == ExitCode::SUCCESS)
     };
-    let test = |test: &Test, write: bool| -> Result<bool, Error> {
-        Ok(test.program(&root, write).run_in_place()?.status() == 0)
+    let built = |selection: &Selection| -> Result<Built, Error> {
+        let driver = crate::programs::recorded::own_program().map_err(bless::Error::from)?;
+        Ok(bless::built(Program::cargo(), &root, selection, &driver)?)
+    };
+    let test = |test: &Test, program: &Recorded, write: bool| -> Result<Ran, Error> {
+        ran(test, program, write, bless::RUNNING, output)
     };
     let metadata = || licences(&root, &Program::cargo());
     let runners = Runners {
         product: &product,
+        built: &built,
         test: &test,
         licences: &metadata,
     };
@@ -1050,7 +1135,8 @@ mod tests {
         Runners, Writer, asked, dependencies, development_machine, generated, handed, host_tools,
         listed_on, metadata, oracles_asked, pinned, plan, row_command,
     };
-    use crate::bless::Test;
+    use crate::bless::{Ran, Selection, Test};
+    use crate::programs::recorded::Recorded;
 
     /// The registry of a test's own: a row of each kind.
     const ROWS: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
@@ -1262,7 +1348,7 @@ mod tests {
             Plan {
                 driver: Driver::ALL.to_vec(),
                 product: Some(Vec::new()),
-                tests: vec![translations(), oracle()],
+                tests: Selection::of([translations(), oracle()]),
                 outside: vec![
                     (
                         "crates/p/data/u.tsv".to_owned(),
@@ -1294,7 +1380,7 @@ mod tests {
             Plan {
                 driver: vec![Driver::HostTools],
                 product: None,
-                tests: Vec::new(),
+                tests: Selection::default(),
                 outside: Vec::new(),
                 derived: Vec::new(),
             }
@@ -1304,7 +1390,7 @@ mod tests {
             Plan {
                 driver: Vec::new(),
                 product: Some(names(&["vocabulary"])),
-                tests: Vec::new(),
+                tests: Selection::default(),
                 outside: Vec::new(),
                 derived: Vec::new(),
             }
@@ -1448,9 +1534,16 @@ mod tests {
         .expect("written");
     }
 
-    /// State transition of a run: the page missing, written, held; a link
-    /// in its place replaced; the product handed the driver's names and
-    /// `--check`; each test written or held; a failure of either the run's.
+    /// Verifies: REQ-CI-727, REQ-CI-726, REQ-CI-6272. Technique:
+    /// state-transition -- a run with the pages missing, written, held; a
+    /// link in a page's place; the product passing and failing, a test
+    /// passing and failing; every generator, and one named alone. Oracle:
+    /// specification -- `validate` writes nothing and fails where a page
+    /// differs; a write makes each page as its sources write it, in a
+    /// link's place, never through it; the product is handed the driver's
+    /// names and its verb; the tests are built once a run and each written
+    /// or held; a failure of either is the run's; a generator named alone
+    /// runs no test.
     #[test]
     #[expect(
         clippy::too_many_lines,
@@ -1473,13 +1566,27 @@ mod tests {
             handed.borrow_mut().push(words.join(" "));
             Ok(*product_passes.borrow())
         };
-        let test = |test: &Test, write: bool| -> Result<bool, Error> {
-            tested.borrow_mut().push((test.package.clone(), write));
-            Ok(*test_passes.borrow())
+        let builds = RefCell::new(Vec::new());
+        let built = |selection: &Selection| -> Result<Option<Vec<Recorded>>, Error> {
+            builds.borrow_mut().push(selection.words().join(" "));
+            Ok(Some(built_programs()))
+        };
+        let test = |test: &Test, program: &Recorded, write: bool| -> Result<Ran, Error> {
+            assert!(
+                test.is(program),
+                "{} handed {}",
+                test.command(),
+                program.program
+            );
+            tested
+                .borrow_mut()
+                .push(format!("{} {write}", test.package));
+            Ok(Ran::of(*test_passes.borrow()))
         };
         let none = || -> Result<Licences, Error> { Ok(Licences::new()) };
         let runners = Runners {
             product: &product,
+            built: &built,
             test: &test,
             licences: &none,
         };
@@ -1525,14 +1632,12 @@ mod tests {
         assert_eq!(
             tested.borrow().as_slice(),
             [
-                ("a".to_owned(), false),
-                ("p".to_owned(), false),
-                ("a".to_owned(), true),
-                ("p".to_owned(), true),
-                ("a".to_owned(), false),
-                ("p".to_owned(), false),
+                "a false", "p false", "a true", "p true", "a false", "p false"
             ]
         );
+        // One build a run, of every test: each test's program picked from
+        // it.
+        assert_eq!(builds.borrow().as_slice(), [ONE_BUILD; 3]);
         // A link in the page's place: found, and replaced, never written
         // through.
         let elsewhere = root.join("elsewhere");
@@ -1566,6 +1671,308 @@ mod tests {
             [format!("__generate verify {DRIVERS} vocabulary")]
         );
         assert!(tested.borrow().is_empty());
+        assert_eq!(builds.borrow().len(), 5, "no build where no test runs");
+    }
+
+    /// The words of the one build of [`ROWS`]' tests: both packages, and
+    /// both test targets.
+    const ONE_BUILD: &str = "--all-features --message-format=json-render-diagnostics --package a \
+                             --package p --test translations --test oracle";
+
+    /// A program of `package` built from `target`, as the one build
+    /// records it.
+    fn built_of(package: &str, target: &str) -> Recorded {
+        let mut program = Recorded::new(
+            format!("/t/{package}/{}", target.replace('/', "-")),
+            Vec::new(),
+            format!("/t/{package}"),
+            std::collections::BTreeMap::from([("CARGO_PKG_NAME".to_owned(), package.to_owned())]),
+        );
+        program.target = atomos_conformance::lists::identity::Target::of(target);
+        program
+    }
+
+    /// The programs the one build of [`ROWS`]' tests records: each test's,
+    /// and one no test names -- a library's unit tests cargo built as it
+    /// builds `--lib` of every package.
+    fn built_programs() -> Vec<Recorded> {
+        vec![
+            built_of("p", "lib/p"),
+            built_of("a", "test/translations"),
+            built_of("p", "test/oracle"),
+        ]
+    }
+
+    /// Verifies: REQ-CI-6272. Technique: state-transition -- over the one
+    /// build -- failed, and holding no program of a test. Oracle:
+    /// specification -- a build that failed fails every test, none run,
+    /// each said; a test whose program the build does not hold is refused
+    /// by its name, before any is run.
+    #[test]
+    fn a_failed_build_fails_every_test_and_a_program_not_built_is_refused_by_its_test() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        let (output, kept) = Output::kept(false);
+        let passing = |_: &[OsString]| -> Result<bool, Error> { Ok(true) };
+        let tested = RefCell::new(0);
+        let test = |_: &Test, _: &Recorded, _: bool| -> Result<Ran, Error> {
+            *tested.borrow_mut() += 1;
+            Ok(Ran::Passed)
+        };
+        let none = || -> Result<Licences, Error> { Ok(Licences::new()) };
+        let failed = |_: &Selection| -> Result<Option<Vec<Recorded>>, Error> { Ok(None) };
+        let runners = Runners {
+            product: &passing,
+            built: &failed,
+            test: &test,
+            licences: &none,
+        };
+        assert!(!generated(root, &Asked::default(), &output, &runners).expect("ran"));
+        assert_eq!(*tested.borrow(), 0);
+        assert!(
+            kept.status().contains(
+                "\u{2717} cargo xtask build golden --package a --test translations: not run: the \
+                 build of the tests failed\n"
+            ),
+            "{}",
+            kept.status()
+        );
+        let without = |_: &Selection| -> Result<Option<Vec<Recorded>>, Error> {
+            Ok(Some(vec![
+                built_of("a", "test/translations"),
+                built_of("p", "test/window"),
+            ]))
+        };
+        let runners = Runners {
+            built: &without,
+            ..runners
+        };
+        // The second test's program missing: the first is not run either.
+        let refused = generated(root, &Asked::default(), &output, &runners).expect_err("refused");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the build of the tests that write files holds no program of `cargo xtask build \
+             golden --ignored --package p --test oracle --only the_table`: cargo built its \
+             package's test target of that name, or its library's unit tests for lib, from none"
+        );
+        assert_eq!(*tested.borrow(), 0);
+    }
+
+    /// Verifies: REQ-CI-6272. Technique: partition -- the registry of
+    /// [`ROWS`], and none. Oracle: specification -- the tests `cargo xtask
+    /// build golden` builds beside its own are the rows' tests a run of
+    /// every row builds, each once, the held one and the generators not
+    /// among them.
+    #[test]
+    fn the_selection_a_bless_builds_is_the_registry_s_tests() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        assert!(matches!(super::selection(root), Err(Error::Unread(_))));
+        workspace(root);
+        assert_eq!(
+            super::selection(root).expect("read"),
+            Selection::of([translations(), oracle()])
+        );
+    }
+
+    /// A program of `package`'s target `target` as the one build recorded
+    /// it: `/bin/sh` running `script` in `directory`, with `more` beside
+    /// the package cargo names.
+    fn planted_in(
+        package: &str,
+        target: &str,
+        script: &str,
+        directory: &std::path::Path,
+        more: &[(String, String)],
+    ) -> Recorded {
+        let mut environment =
+            std::collections::BTreeMap::from([("CARGO_PKG_NAME".to_owned(), package.to_owned())]);
+        environment.extend(more.iter().cloned());
+        let mut program = Recorded::new(
+            "/bin/sh".to_owned(),
+            vec!["-c".to_owned(), script.to_owned(), "sh".to_owned()],
+            directory.display().to_string(),
+            environment,
+        );
+        program.target = atomos_conformance::lists::identity::Target::of(target);
+        program
+    }
+
+    /// The binary at `binary` replaced by another build's, a file of its
+    /// own at the same path, as cargo links every build of a crate's
+    /// binary to one path.
+    fn built_again(binary: &std::path::Path) {
+        let next = binary.with_extension("next");
+        std::fs::write(&next, "another build").expect("written");
+        atomos_syscall_process::replacement::moved(
+            atomos_syscall_process::replacement::Name::path(&next),
+            atomos_syscall_process::replacement::Name::path(binary),
+            atomos_syscall_process::replacement::Existing::Replaced,
+        )
+        .expect("moved");
+    }
+
+    /// Verifies: REQ-CI-6272. Technique: state-transition -- a planted
+    /// program that passes, one that fails, one whose binary was built
+    /// again since it was recorded, one that runs past its bound, each run
+    /// by `build generated`, in place, and by `build golden`, its output
+    /// kept. Oracle: specification -- each run as it was recorded, its exit
+    /// its verdict; the one whose binary was built again not started, and
+    /// the one past its bound ended, each the test's failure with its
+    /// reason, never the run's error; `build golden` relays what a failing
+    /// test said; both runs come out alike.
+    #[test]
+    fn a_test_s_program_runs_as_recorded_and_its_own_stop_is_its_failure() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (output, kept) = Output::kept(false);
+        let within = atomos_testkit::timeout::Timeout::Start.duration();
+        let shell =
+            |script: &str| planted_in("a", "test/translations", script, directory.path(), &[]);
+        let test = translations();
+        assert_eq!(
+            super::ran(&test, &shell("exit 1"), false, within, &output).expect("ran"),
+            Ran::Failed
+        );
+        assert!(
+            !kept.status().contains("ATOMOS_BLESS=1"),
+            "{}",
+            kept.status()
+        );
+        let in_place = |program: &Recorded, within: std::time::Duration| {
+            super::ran(&test, program, true, within, &output).expect("ran")
+        };
+        let by_hand = |program: &Recorded, within: std::time::Duration| {
+            crate::bless::blessed(&test, program, within, &output).expect("ran")
+        };
+        let binary = directory.path().join("atomos");
+        for run in [
+            &in_place as &dyn Fn(&Recorded, std::time::Duration) -> Ran,
+            &by_hand,
+        ] {
+            assert_eq!(run(&shell("exit 0"), within), Ran::Passed);
+            assert_eq!(
+                run(
+                    &shell("printf 'said %s\\n' out; printf 'said %s\\n' err >&2; exit 1"),
+                    within
+                ),
+                Ran::Failed
+            );
+            std::fs::write(&binary, "the build recorded").expect("written");
+            let started = planted_in(
+                "a",
+                "test/translations",
+                "exit 0",
+                directory.path(),
+                &[(
+                    "CARGO_BIN_EXE_atomos".to_owned(),
+                    binary.display().to_string(),
+                )],
+            );
+            built_again(&binary);
+            assert_eq!(
+                run(&started, within),
+                Ran::Stopped(format!(
+                    "`cargo xtask build golden --package a --test translations` is not started: \
+                     {} was built again since the build of the tests recorded it",
+                    binary.display()
+                ))
+            );
+            let overran = run(
+                &shell("exec sleep 600"),
+                std::time::Duration::from_millis(200),
+            );
+            assert!(
+                matches!(&overran, Ran::Stopped(why) if why.ends_with("ran past its deadline of 0 s and was ended")),
+                "{overran:?}"
+            );
+        }
+        let status = kept.status();
+        assert!(
+            status.contains("ATOMOS_BLESS=1 /bin/sh -c exit 0 sh"),
+            "{status}"
+        );
+        // What the failing test said, relayed by `build golden` alone (its
+        // command, noted, does not say it whole): `build generated` ran it
+        // in place, where it said it itself.
+        for said in ["said out", "said err"] {
+            assert_eq!(status.matches(said).count(), 1, "{status}");
+        }
+    }
+
+    /// Verifies: REQ-CI-6272, REQ-CI-796. Technique: state-transition -- a
+    /// run whose first test's binary was built again since the build, the
+    /// second test writing a file. Oracle: specification -- the first test
+    /// fails with its reason, the second still runs, and what it wrote is
+    /// listed in `target/bless/written.tsv`, the list a build machine's
+    /// files are brought back by (decision 0252).
+    #[test]
+    fn a_test_stopped_mid_run_leaves_the_others_run_and_the_list_written() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        let (output, kept) = Output::kept(false);
+        let binary = root.join("target/atomos");
+        std::fs::create_dir_all(root.join("target")).expect("made");
+        std::fs::write(&binary, "the build recorded").expect("written");
+        let programs = vec![
+            planted_in(
+                "a",
+                "test/translations",
+                "exit 0",
+                root,
+                &[(
+                    "CARGO_BIN_EXE_atomos".to_owned(),
+                    binary.display().to_string(),
+                )],
+            ),
+            planted_in(
+                "p",
+                "test/oracle",
+                "printf 'the oracle' > written-by-the-oracle.txt",
+                root,
+                &[],
+            ),
+        ];
+        built_again(&binary);
+        let passing = |_: &[OsString]| -> Result<bool, Error> { Ok(true) };
+        let built =
+            |_: &Selection| -> Result<Option<Vec<Recorded>>, Error> { Ok(Some(programs.clone())) };
+        let test = |test: &Test, program: &Recorded, write: bool| -> Result<Ran, Error> {
+            super::ran(
+                test,
+                program,
+                write,
+                atomos_testkit::timeout::Timeout::Start.duration(),
+                &output,
+            )
+        };
+        let none = || -> Result<Licences, Error> { Ok(Licences::new()) };
+        let runners = Runners {
+            product: &passing,
+            built: &built,
+            test: &test,
+            licences: &none,
+        };
+        assert!(!super::listed_around(root, &Asked::default(), &output, &runners).expect("ran"));
+        assert!(
+            kept.status().contains(
+                "\u{2717} cargo xtask build golden --package a --test translations: `cargo xtask \
+                 build golden --package a --test translations` is not started: "
+            ),
+            "{}",
+            kept.status()
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("written-by-the-oracle.txt")).expect("written"),
+            "the oracle"
+        );
+        let list = std::fs::read_to_string(root.join(crate::bless::LIST)).expect("listed");
+        assert!(
+            list.lines()
+                .any(|line| line.ends_with("\twritten-by-the-oracle.txt")),
+            "{list}"
+        );
     }
 
     /// Verifies: STD-STRUCT-15. Technique: partition (a page of no table:
@@ -1599,10 +2006,12 @@ mod tests {
         let root = directory.path();
         let (output, _kept) = Output::kept(false);
         let never = |_: &[OsString]| -> Result<bool, Error> { Ok(true) };
-        let untested = |_: &Test, _: bool| -> Result<bool, Error> { Ok(true) };
+        let unbuilt = |_: &Selection| -> Result<Option<Vec<Recorded>>, Error> { Ok(None) };
+        let untested = |_: &Test, _: &Recorded, _: bool| -> Result<Ran, Error> { Ok(Ran::Passed) };
         let none = || -> Result<Licences, Error> { Ok(Licences::new()) };
         let runners = Runners {
             product: &never,
+            built: &unbuilt,
             test: &untested,
             licences: &none,
         };
