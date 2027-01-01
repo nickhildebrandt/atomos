@@ -91,8 +91,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE, SessionService, WIREPLUMBER};
 use atomos_program_manifest::{
-    BluetoothAccess, Device, Kind, Network, PersonsOwn, ProgramManifest, Realtime, Restart, Slice,
-    SystemCalls, User,
+    BluetoothAccess, Device, Kind, Limits, Network, PersonsOwn, ProgramManifest, Realtime, Restart,
+    Slice, SystemCalls, User,
 };
 use atomos_programs::HomePlace;
 
@@ -276,6 +276,14 @@ pub struct SoundProgram {
     pub client_of: Option<SessionService>,
 }
 
+/// The tasks of each of the person's sound services -- the server, the
+/// session manager, the Pulse server: the program's threads, a data loop
+/// realtime among them, one for each client it serves at once, and room --
+/// as a part of the person's session is bounded (decision 0411 item 8).
+/// From what they do; the claim `memory:within-bounds` reads their peaks
+/// on every run.
+const SOUND_TASKS: u32 = 64;
+
 /// What the server and its session manager open: the sound cards and the
 /// cameras, as the device vocabulary's `audio` and `camera` rows admit them
 /// -- the one spelling of each (Q-193): libcamera opens a camera's media
@@ -366,6 +374,9 @@ pub fn sound_units(person: &str, uid: u32, bluetooth: bool) -> Vec<Service> {
             program.kind = sound.kind;
             program.user = User::Fixed(person.to_owned());
             program.slice = Slice::Session(uid);
+            // Its memory the person's session's, bounded with it (Q-229);
+            // its tasks bounded (decision 0411 item 8).
+            program.limits = Limits::persons(SOUND_TASKS);
             program.restart = Restart::Always;
             // Its own runtime directory, which the person's is bound into
             // (`atomos_config::media::own_runtime`), and the person's own

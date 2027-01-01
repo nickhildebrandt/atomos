@@ -402,6 +402,18 @@ fn of_a_machine_s_blocks(out: &mut Defaults) {
         block("name: data\ndisks: 1\ndatasets:\n  - name: srv\n    path: /srv\n");
     default_of(out, m, "pools.encrypted", pool.is_encrypted().to_string());
     default_of(out, m, "pools.external", pool.is_external().to_string());
+    // A service's memory, where it says none: what its unit is throttled
+    // above, written as the field takes a size.
+    let service: schema::services::Service = block("name: web\ncommand: [/usr/bin/web]\n");
+    default_of(
+        out,
+        m,
+        "services.memory_needed",
+        std::num::NonZeroU64::new(service.bounds().0)
+            .map(schema::units::Size::of_bytes)
+            .expect("a service's memory is some")
+            .to_string(),
+    );
     // A session's renewal, where its block writes none: the span the
     // machine learns, as the plan says it (Q-588).
     let session: schema::networks::Pppoe = block("username: isp\npassword: vault:isp\n");

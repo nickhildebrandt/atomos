@@ -59,8 +59,8 @@ use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_node::sites::{self, Peer, Settings, TLS};
 use atomos_program_manifest::{
-    Backoff, Directories, Kind, Network, Patience, Preserved, ProgramManifest, Recovery, Restart,
-    User,
+    Backoff, Directories, Kind, Limits, Network, Patience, Preserved, ProgramManifest, Recovery,
+    Restart, User,
 };
 
 use crate::account::{self, Account};
@@ -115,6 +115,35 @@ const RECOVERY: Recovery = Recovery {
     steps: 4,
     last: "1min",
 };
+
+/// What the promotion's run ([`promote`]) needs at most, in bytes: an etcd
+/// client over TLS asking each member of the group what it applied, and the
+/// answers -- what its unit is throttled above with a quarter to spare
+/// (decision 0411 item 8). From what it does; the claim
+/// `memory:within-bounds` reads its peak against it on every run of an
+/// image that lays the seat.
+const PROMOTE_HELD: u64 = 16 << 20;
+
+/// The tasks of the promotion's run: its thread, one for each member it
+/// asks at once, and room.
+const PROMOTE_TASKS: u32 = 8;
+
+/// What the member, etcd ([`member`]), needs at most, in bytes: a Go
+/// server holding the group's few keys, its raft log between snapshots and
+/// its connections to the other members and to its clients -- what its
+/// unit is throttled above with a quarter to spare, and never ended for
+/// it: every other seat waits for its votes (decision 0411 item 8). From
+/// what it does, as no run measured a member of the sites' group (k3s's
+/// etcd shares k3s's unit, measurement 0136); the claim
+/// `memory:within-bounds` reads its peak against it on every run of an
+/// image that lays the seat.
+const MEMBER_HELD: u64 = 256 << 20;
+
+/// The tasks of the member: Go's threads, one for each of the machine's
+/// processors that runs it and those its system calls block, as many as
+/// the build cannot know -- the fixed ceiling of a program with a thread
+/// for each processor (Kea's and the kiosk's, decision 0411 item 8).
+const MEMBER_TASKS: u32 = 1024;
 
 /// How the promotion is started again where the group held it or etcd
 /// refused it -- the learner not caught up with the leader yet, another
@@ -354,6 +383,7 @@ fn promote() -> systemd::Service {
     let mut service = systemd::Service::declared(ProgramManifest {
         kind: Kind::Batch,
         restart: Restart::Backing(PROMOTION),
+        limits: Limits::throttled(PROMOTE_HELD, PROMOTE_TASKS),
         user: User::Fixed(MEMBER_ACCOUNT.to_owned()),
         readable: vec![sites::RUNTIME.to_owned(), sites::SETTINGS.to_owned()],
         ..ProgramManifest::new(
@@ -385,6 +415,7 @@ fn member(settings: &Settings) -> systemd::Service {
     let mut service = systemd::Service::declared(ProgramManifest {
         kind: Kind::Notify,
         restart: Restart::Recovering(RECOVERY),
+        limits: Limits::throttled(MEMBER_HELD, MEMBER_TASKS),
         user: User::Fixed(MEMBER_ACCOUNT.to_owned()),
         directories: Directories {
             state: vec![MEMBER_DATA.trim_start_matches("/var/lib/").to_owned()],

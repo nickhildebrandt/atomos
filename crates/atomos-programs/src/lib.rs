@@ -427,7 +427,7 @@ impl Datum {
 /// crate's manifest declares it.
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "a program's declared facts, each said in its manifest or not: the desktop's, the Management Plane's, undumpable, opening beneath its root"
+    reason = "a program's declared facts, each said in its manifest or not: the desktop's, the Management Plane's, undumpable, opening beneath its root, holding secrets"
 )]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Program {
@@ -534,6 +534,14 @@ pub struct Program {
     /// The other kinds of change of persistent state its code holds beside
     /// creation ([`Change`]), in [`Change::ALL`]'s order.
     pub changes: &'static [Change],
+    /// Whether its memory holds a secret by what it is, whatever it is
+    /// handed: the keyring's every key of the vault, what a person copied,
+    /// a person's secrets. Declared as `holds_secrets`; the unit builders
+    /// read it, so that no page of its memory leaves it for a swap device
+    /// and no core of it is dumped
+    /// (`atomos_program_manifest::ProgramManifest::holds_a_secret`, decision
+    /// 0411 item 8).
+    pub holds_secrets: bool,
 }
 
 /// The one command that builds every program as a release builds it
@@ -1105,6 +1113,7 @@ mod tests {
         session: None,
         acts: &[],
         changes: &[],
+        holds_secrets: false,
     };
 
     /// A helper of the test's own, which a command and a service start.

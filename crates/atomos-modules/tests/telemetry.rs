@@ -197,8 +197,11 @@ fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
             "ConditionPathExists=/run/atomos-keyring/give".to_owned(),
             "ProtectSystem=strict".to_owned(),
             "CapabilityBoundingSet=".to_owned(),
-            // Its memory held to a round's at its largest, in the
+            // Its memory throttled above a round of ordinary lines and a
+            // quarter, and ended at a round's at its largest -- it parses
+            // the fields any process writes to the journal --, in the
             // mebibytes systemd's own suffix writes, as every unit's.
+            "MemoryHigh=120M".to_owned(),
             format!("MemoryMax={}M", MEMORY >> 20),
             "MemoryMax=352M".to_owned(),
             // In the base's agent layer (decision 0152).

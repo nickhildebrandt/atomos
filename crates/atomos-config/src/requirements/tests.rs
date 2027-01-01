@@ -1336,6 +1336,74 @@ fn the_workload_s_declared_need_is_held_beside_what_the_slices_keep() {
     );
 }
 
+/// Requirement: Q-505 and decision 0411 item 8, the coordinator's rulings
+/// of 2026-12-31 -- what an image's services ask counts into the memory it
+/// needs: its least memory is one whose workload is throttled above the
+/// largest service's own throttle and the room its siblings take
+/// (`SERVICE_SIBLINGS_ROOM`), an operator's service at its default among
+/// them, and a machine without services is held to nothing more.
+/// Technique: boundary values -- the least memory and the step below it,
+/// of a machine with one service at its default, a need of nothing and one
+/// no machine holds. Oracle: `atomos_layer_memory::of`'s throttle at the
+/// `MemTotal` of each.
+#[test]
+fn an_image_is_held_to_the_least_memory_whose_workload_throttle_is_above_its_services() {
+    use super::mem_total;
+    use crate::memory::Shares;
+    use crate::schema::services::{SERVICE_MEMORY, SERVICE_SIBLINGS_ROOM};
+    let bare = config("");
+    let kept = Shares::of(&bare).kept();
+    let own = super::own(&bare);
+    let high = |memory: u64| {
+        let total = mem_total(memory);
+        atomos_layer_memory::of(total, kept, own.within(total)).high
+    };
+    let serving = config("services:\n  - name: web\n    command: [/usr/sbin/nginx]\n");
+    assert_eq!(
+        super::services_held_above(&serving),
+        SERVICE_MEMORY + SERVICE_SIBLINGS_ROOM
+    );
+    assert_eq!(super::services_held_above(&bare), 0);
+    let least = super::least_memory_throttling_above(
+        super::services_held_above(&serving),
+        Shares::of(&serving).kept(),
+        &super::own(&serving),
+    );
+    let served = super::held_to(&serving).memory;
+    assert!(served >= least, "{served} against {least}");
+    let room = |memory: u64| {
+        let total = mem_total(memory);
+        atomos_layer_memory::of(
+            total,
+            Shares::of(&serving).kept(),
+            super::own(&serving).within(total),
+        )
+        .high
+    };
+    assert!(
+        room(served) > SERVICE_MEMORY + SERVICE_SIBLINGS_ROOM,
+        "{served}"
+    );
+    assert!(
+        room(least - MEMORY_STEP) <= SERVICE_MEMORY + SERVICE_SIBLINGS_ROOM,
+        "{least}"
+    );
+    let strict = super::least_memory_throttling_above(SERVICE_MEMORY, kept, &own);
+    assert!(high(strict) > SERVICE_MEMORY, "{strict}");
+    assert!(high(strict - MEMORY_STEP) <= SERVICE_MEMORY, "{strict}");
+    assert_eq!(super::least_memory_throttling_above(0, kept, &own), 0);
+    assert_eq!(
+        super::least_memory_throttling_above(u64::MAX, kept, &own),
+        u64::MAX
+    );
+    assert_eq!(
+        super::held_to(&bare).memory,
+        super::floor(&bare)
+            .memory
+            .max(super::least_memory_holding(0, kept, &own))
+    );
+}
+
 /// Verifies: REQ-BOOT-220. Requirement: decision 0152 §5 as amended
 /// 2026-12-27 -- the workload's bound leaves the machine what its own
 /// services, system and kernel

@@ -1249,6 +1249,9 @@ PrivatePIDs=yes
 LoadCredential=kernel-command-line:/proc/cmdline
 RuntimeDirectory=atomos-update-hardware
 RuntimeDirectoryPreserve=yes
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
@@ -1305,7 +1308,8 @@ ExecStart=/usr/lib/atomos/atomos-update networks held lan:6f1d2c3b-4a59-5e6f-8a7
 Restart=no
 User=atomos-networks
 Group=atomos-networks
-MemoryMax=64M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=4M
 TasksMax=4
 TimeoutStartSec=2min
 
@@ -1681,9 +1685,14 @@ RuntimeDirectory=atomos-update-receiving
 RuntimeDirectoryPreserve=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/atomos-update
+# Its memory throttled above its need, and ended above its bound, a security property: it parses what any client of the update network sends before it is authenticated (decision 0411 item 8).
+MemoryHigh=5M
 MemoryMax=64M
 TasksMax=4
 RuntimeMaxSec=1d
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes

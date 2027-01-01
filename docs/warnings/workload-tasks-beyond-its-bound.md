@@ -22,9 +22,13 @@ a template. Where the sum is more than the bound, the build is refused. It
 names each unit with its ceiling, the bound, the least memory, and the
 least memory at which the sum fits.
 
-A unit that declares no ceiling -- an operator's service, k3s, a unit
-whose `TasksMax=` is `infinity` or a share of the machine's -- is not
-counted and never refused: it shares what the units with a ceiling leave
+An operator's service declares as many tasks as an eighth of the memory
+it says it needs holds processes of 280 KiB (`services.memory_needed`, 256 MiB
+and 117 tasks where it says none) -- the rule the workload's own bound is
+reckoned by, for one of four such services -- and is counted as any unit
+is. A unit that declares no
+ceiling -- k3s, a unit whose `TasksMax=` is `infinity` or a share of the
+machine's -- is not counted and never refused: it shares what the units with a ceiling leave
 of the bound, and the finding names it as doing so. Only the build sees
 the units the image carries, so only the build raises it.
 

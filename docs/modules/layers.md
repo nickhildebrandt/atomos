@@ -29,7 +29,9 @@ layer's slice; a package's daemon it confines names its layer in its
 `Daemon`; and a package's service run as shipped -- sshd, nftables,
 NetworkManager's wait -- is placed by a drop-in that says
 nothing but its layer, `40-atomos-layer.conf` (`systemd::place`, a `Changed` of
-`slice` alone, written by `systemd::change`). There is no other way to name a slice: a template
+`slice` alone, written by `systemd::change`), and for one that runs beyond
+its start -- sshd -- its bounds of tasks and memory beside it (decision 0411
+item 8). There is no other way to name a slice: a template
 whose instances are held together to one bound -- the update receiver's, decision 0098's total --
 runs them in a slice of their own below its layer's, `<layer>-<template>.slice` (a dash is a step
 down systemd's tree), named by the unit builder from the layer and the template, so that the bound

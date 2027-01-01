@@ -1645,6 +1645,13 @@
           },
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: it is started on its own, after nothing of the project's"
+        },
+        "memory_needed": {
+          "description": "The memory it needs at most, a size, `1GiB`: its unit is throttled above it, never ended for it, and runs as many tasks as an eighth of it holds processes of 280 KiB each (decision 0411 item 8). Refused below 16MiB. It counts into the image's least memory, which is one whose workload is throttled above it and 83MiB more, the room its siblings take.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "256MiB: its unit is throttled above it, and runs as many tasks as an eighth of it holds processes"
         }
       },
       "required": [

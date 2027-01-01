@@ -1479,7 +1479,17 @@ whose profile's loader runs only when the unit starts (roadmap M19.76,
 went — `CAP_SYS_ADMIN`, which reading the pools' events takes, `/dev/zfs` and
 the disks, and a runtime directory `/run/zfs-zed`. `systemd-analyze security`
 scores OpenZFS's unit 9.4 and the drop-in 2.0; the machine holds it under 2.5
-(`hardening:confined/zfs-zed.service`).
+(`hardening:confined/zfs-zed.service`). The same drop-in bounds it ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)
+item 8), each bound with why: `TasksMax=66` -- its own two threads, and the
+scripts it runs for the pools' events, sixteen at once at most (zed(8),
+`-j`), each a shell and up to three commands of a pipeline -- and
+`MemoryHigh=7M`, a throttle and never an end: what it held at most in the
+acceptance runs, 5,640,192 bytes ([measurement
+0240](../measurements/0240-the-memory-each-built-part-holds.md)), with a
+quarter to spare in whole mebibytes -- the share the image's requirements
+count it by (`requirements::ZED`), taken from there, so that what an image
+is required to have for it is what it may hold before it is throttled.
 
 **There is no `/etc/fstab`** (master prompt D-30). Each mount is a unit named
 as systemd names its path — `/srv/my-data` is `srv-my\x2ddata.mount` —

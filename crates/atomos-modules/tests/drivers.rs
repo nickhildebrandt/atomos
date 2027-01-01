@@ -918,6 +918,12 @@ fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_de
         ),
         "{unit}"
     );
+    // The link keys of every device it paired are in its memory: none of it
+    // swapped, none of it dumped (decision 0411 item 8; the unitbounds
+    // interdiff review's second finding).
+    for line in ["MemorySwapMax=0", "MemoryZSwapMax=0", "LimitCORE=0"] {
+        assert!(unit.lines().any(|said| said == line), "{line}: {unit}");
+    }
     let policy = text_of(&image, BLUEZ_POLICY);
     assert!(policy.starts_with("<?xml version=\"1.0\"?>\n"), "{policy}");
     assert!(

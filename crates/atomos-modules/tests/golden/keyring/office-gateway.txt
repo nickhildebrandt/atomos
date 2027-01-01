@@ -341,6 +341,9 @@ PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-keyring/device
 TimeoutStartSec=10s
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -413,6 +416,9 @@ PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-keyring/device
 TimeoutStartSec=1min
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -523,6 +529,8 @@ BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
 BindReadOnlyPaths=-/run/atomos-init/vault
+# Its memory neither throttled nor ended: what needs a secret of the vault waits for it, and its derivation of the vault's key takes the memory the vault was made with, up to Cost::CEILING's, one derivation at a time: it never stands still at a bound while they wait (decision 0411 item 8).
+TasksMax=69
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0
@@ -599,6 +607,8 @@ BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
 BindReadOnlyPaths=-/run/atomos-init/vault
 BindReadOnlyPaths=-/run/atomos-early
 ReadWritePaths=-/var/lib/atomos-keyring/vault
+# Its memory neither throttled nor ended: what needs a secret of the vault waits for it, and its derivation of the vault's key takes the memory the vault was made with, up to Cost::CEILING's, one derivation at a time: it never stands still at a bound while they wait (decision 0411 item 8).
+TasksMax=69
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0
@@ -737,6 +747,9 @@ User=root
 Group=root
 PrivatePIDs=yes
 TimeoutStartSec=10s
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes

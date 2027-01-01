@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-24; amended 2026-12-25 (the rest of a machine by its
 memory, below), 2026-12-26 (a template's instances; the pooled machine
-read on a start without the attack round, below) and 2026-12-27 (a slot
-written past the page cache, below)
+read on a start without the attack round, below), 2026-12-27 (a slot
+written past the page cache, below) and 2026-12-30 (the keyring's peak
+read again over 86 runs, measurement 0570)
 **Question:** Until 2026-12-23 four parts atomos builds and ships counted
 nothing in an image's hardware requirements, each waiting for "a
 measurement" (decision 0099): the services of the networks a machine

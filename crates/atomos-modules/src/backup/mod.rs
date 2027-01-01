@@ -940,6 +940,17 @@ fn server_settings() -> String {
     out
 }
 
+/// What the backup's endpoint needs at most, in bytes: sshd's process for
+/// each connection it holds, each a few mebibytes, and `zfs receive`'s
+/// buffers, what its unit is throttled above with a quarter to spare
+/// (decision 0411 item 8). From what it does; the claim
+/// `memory:within-bounds` reads its peak against it on every run.
+const ENDPOINT_HELD: u64 = 64 << 20;
+
+/// The endpoint's tasks: sshd's process for each connection it holds
+/// unauthenticated at most, each session's, and room.
+const ENDPOINT_TASKS: u32 = 256;
+
 /// The endpoint: its SSH server, as its account, given its host key by the
 /// keyring, reaching the network, holding no capability -- what it may do
 /// to ZFS is what the account was granted -- and the one device it opens,
@@ -959,6 +970,11 @@ fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
     // What a remote asks reaches it: it can never mount anything.
     program.refused_calls = vec![SystemCalls::Mount];
     program.credentials = vec![(HOST.to_owned(), GIVE.to_owned())];
+    // Throttled above what it held at most with a quarter to spare, never
+    // ended for it: a backup it receives would end with it. Its tasks: a
+    // process for each connection sshd holds unauthenticated at most
+    // (`MaxStartups`'s 100) and each session's, and room.
+    program.limits = atomos_program_manifest::Limits::throttled(ENDPOINT_HELD, ENDPOINT_TASKS);
     let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
         Stage::MultiUser,
         "the hub, or a machine fetching its backups back, connects when its own schedule says",

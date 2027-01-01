@@ -404,6 +404,63 @@ pub(super) fn first_login(config: &Config) -> Option<(String, String)> {
     Some((network.value.clone(), granted.user.value.clone()))
 }
 
+/// The claims of the greeting of a login (roadmap M18.55), of `origin`:
+/// what a login shows, and the version its last line names.
+pub(super) fn greeted(config: &Config, origin: &Origin) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    // What an SSH login is greeted with, asked as a person logs in -- on a
+    // terminal, as the first account with a key the build made it, from the
+    // first network SSH answers on -- where no copy replaces the greeting
+    // (roadmap M18.55). A machine nobody logs in to that way is greeted by
+    // nobody the test could stand for.
+    let greeting = crate::os_release::greeting(
+        &config.name.value.to_string(),
+        config
+            .description
+            .as_ref()
+            .map(|description| description.value.as_str()),
+    );
+    let replaced = super::greets_with_its_own(config);
+    if let (false, Some((network, account))) = (replaced, first_login(config)) {
+        out.push(Expectation {
+            breaker: Breaker::Commands {
+                breaks: super::UNGREETED.to_owned(),
+                mends: super::GREETED_AGAIN.to_owned(),
+                outcome: Outcome::Otherwise,
+            },
+            id: "identity:greeting".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::Greets {
+                network,
+                account,
+                greeting: greeting.clone(),
+            },
+        });
+    }
+    // And the greeting's last line says the system as the image's own
+    // `os-release` does, the version the build stamped there: the file
+    // read against the file, on the machine, whoever logs in to it.
+    if !replaced {
+        out.push(Expectation {
+            breaker: Breaker::Commands {
+                breaks: super::unversioned_greeting(),
+                mends: super::GREETED_AGAIN.to_owned(),
+                outcome: Outcome::Otherwise,
+            },
+            id: "identity:greeting_version".to_owned(),
+            level: Level::Two,
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: ["sh", "-c", &super::greeting_versioned(&greeting)]
+                    .map(str::to_owned)
+                    .to_vec(),
+            },
+        });
+    }
+    out
+}
+
 /// What the image claims of the project's SSH host authority (decision
 /// 0268), where it trusts one: the machine taken by its certificate, or --
 /// its key not certified yet -- refused; and every key the project revoked

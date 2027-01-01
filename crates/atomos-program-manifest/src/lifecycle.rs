@@ -361,6 +361,28 @@ impl Kind {
             | Self::Forking => false,
         }
     }
+
+    /// Whether its program runs beyond its start: every kind but a
+    /// oneshot's, whose start is its run and is bounded in time by its
+    /// start's own limit. A batch run among them, standing or not, which
+    /// ends by itself but long after its start -- what such a run holds is
+    /// held while nothing waits for it. Each of them has a bound of its
+    /// tasks and of its memory (decision 0411 item 8,
+    /// [`crate::ProgramManifest::unbounded`]).
+    #[must_use]
+    pub const fn runs_beyond_its_start(self) -> bool {
+        match self {
+            Self::Oneshot | Self::Standing | Self::Held | Self::Act => false,
+            Self::Simple
+            | Self::Exec
+            | Self::Batch
+            | Self::StandingBatch
+            | Self::Notify
+            | Self::NotifyReload
+            | Self::Holding
+            | Self::Forking => true,
+        }
+    }
 }
 
 impl Restart {

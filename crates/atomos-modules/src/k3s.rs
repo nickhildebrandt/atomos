@@ -111,8 +111,8 @@ use atomos_modulekit::step::Step;
 use atomos_node::cluster::{CREDENTIAL, DROP_INS, ETCD_MEMBER, RUNTIME, TOKEN};
 use atomos_pools_model::datasets::things::founding;
 use atomos_program_manifest::{
-    Capability, Device, Directories, Enforcement, Exception, Kind, Limits, Network, Patience,
-    ProgramManifest, Recovery, Restart, Root, User,
+    Capability, Device, Directories, Enforcement, Exception, Kind, Limits, Memory, Network,
+    Patience, ProgramManifest, Recovery, Restart, Root, User,
 };
 
 use crate::account;
@@ -596,6 +596,7 @@ fn pods_group() -> String {
 /// it does.
 fn tasks() -> systemd::Service {
     systemd::Service::declared(ProgramManifest {
+        limits: Limits::throttled(TASKS_WATCH_HELD, TASKS_WATCH_TASKS),
         own: Some(&atomos_programs::NODE),
         start: vec![
             "cluster-tasks".to_owned(),
@@ -625,6 +626,16 @@ fn tasks() -> systemd::Service {
         "each pod that reaches its bound of tasks is said as it does, which nothing asks for",
     )
 }
+
+/// What the watch of the pods' tasks ([`tasks`]) needs at most, in bytes:
+/// one process reading the pods' groups' counters and the names of their
+/// logs, and the journal's lines it writes -- what its unit is throttled
+/// above with a quarter to spare (decision 0411 item 8). From what it does;
+/// the claim `memory:within-bounds` reads its peak against it on every run.
+const TASKS_WATCH_HELD: u64 = 8 << 20;
+
+/// The tasks of the watch of the pods' tasks: its one thread, and room.
+const TASKS_WATCH_TASKS: u32 = 4;
 
 /// How long a start of [`founding_record`] may take: a connection taken,
 /// a record read and, once, written.
@@ -762,8 +773,12 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
         // Its start ends once its cluster answers (decision 0148).
         start_patience: Some(Patience::ItsReadiness),
         // A file for every container's every socket and log it holds open,
-        // as k3s's own unit says.
+        // as k3s's own unit says. Its memory and its tasks are the
+        // workload's it divides among the operator's pods (decision 0152
+        // item 4): no bound of its own holds them to less than they
+        // declare.
         limits: Limits {
+            memory: Some(Memory::Delegated),
             files: Some(CONTAINER_HOST_FILES),
             ..Limits::default()
         },

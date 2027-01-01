@@ -1133,6 +1133,54 @@ pub(crate) fn workload_tasking(image: &Rootfs) -> Vec<atomos_config::requirement
         .collect()
 }
 
+/// Each service of the image's workload -- its `Slice=` the workload's, or a
+/// slice beneath it -- that is throttled above a size (`MemoryHigh=`, as
+/// systemd reads a size: bytes, or a whole number of `K`, `M`, `G` or `T`
+/// of 1024 each), with it (decision 0411 item 8): none for one whose
+/// throttle is no size, `infinity` or a share of the machine's, or which
+/// says none.
+pub(crate) fn workload_throttles(image: &Rootfs) -> Vec<atomos_config::requirements::Throttled> {
+    services(image)
+        .iter()
+        .filter(|unit| {
+            unit.service.last("Slice").is_some_and(|slice| {
+                slice
+                    .strip_suffix(".slice")
+                    .is_some_and(|name| name == "workload" || name.starts_with("workload-"))
+            })
+        })
+        .filter_map(|unit| {
+            Some(atomos_config::requirements::Throttled {
+                unit: unit.name().to_owned(),
+                high: size(unit.service.last("MemoryHigh")?)?,
+            })
+        })
+        .collect()
+}
+
+/// What the image's workload's units declare of tasks
+/// ([`workload_tasking`]) and the memory they are throttled above
+/// ([`workload_throttles`]): what the build holds to the workload's bounds.
+pub(crate) fn workload_bounds(
+    image: &Rootfs,
+) -> (
+    Vec<atomos_config::requirements::Tasking>,
+    Vec<atomos_config::requirements::Throttled>,
+) {
+    (workload_tasking(image), workload_throttles(image))
+}
+
+/// A size as systemd reads one in a unit's bound of memory: bytes, or a
+/// whole number and `K`, `M`, `G` or `T`, each 1024 times the one before;
+/// none for anything else -- `infinity`, a share, a fraction.
+fn size(value: &str) -> Option<u64> {
+    let (digits, factor) = [('K', 10), ('M', 20), ('G', 30), ('T', 40)]
+        .into_iter()
+        .find_map(|(unit, shift)| Some((value.strip_suffix(unit)?, 1_u64 << shift)))
+        .unwrap_or((value, 1));
+    digits.parse::<u64>().ok()?.checked_mul(factor)
+}
+
 /// Each service of the image whose `TasksMax=` is a number below the tasks
 /// its start holds before its program runs, as its settings say
 /// ([`atomos_config::layers::start_tasks`]): the start fails at every
@@ -1204,7 +1252,7 @@ pub(crate) mod tests {
     use atomos_config::requirements::Tasking;
     use atomos_modulekit::rootfs::{Entry, Rootfs};
 
-    use super::{Line, Loaded, Manager, Section, workload_tasking};
+    use super::{Line, Loaded, Manager, Section, size, workload_tasking, workload_throttles};
 
     /// Lay `entry` at `path` of `image` as a package lays its units: for
     /// the tests of the units' readers beside these too.
@@ -1480,6 +1528,82 @@ pub(crate) mod tests {
                 unit("web.service", None),
             ]
         );
+    }
+
+    /// Requirement: decision 0411 item 8 -- each unit of the workload is
+    /// found with the size it is throttled above, as systemd reads it, so
+    /// that the build holds it below the workload's own. Technique:
+    /// partition -- a size in bytes and in each suffix, the workload's
+    /// slice and one beneath it, another layer's, a slice of a like name,
+    /// none said, `infinity` and a share. Oracle: systemd.resource-control(5),
+    /// sizes in bytes or with `K`, `M`, `G` or `T` of 1024 each.
+    #[test]
+    fn the_workload_s_units_are_found_with_the_size_they_are_throttled_above() {
+        let mut image = Rootfs::new();
+        let systemd = "/usr/lib/systemd/system";
+        for (path, contents) in [
+            (
+                "a.service",
+                "[Service]\nSlice=workload.slice\nMemoryHigh=4743168\n",
+            ),
+            (
+                "b.service",
+                "[Service]\nSlice=workload-web.slice\nMemoryHigh=64M\n",
+            ),
+            (
+                "c.service",
+                "[Service]\nSlice=workload.slice\nMemoryHigh=2G\n",
+            ),
+            (
+                "d.service",
+                "[Service]\nSlice=workload.slice\nMemoryHigh=512K\n",
+            ),
+            (
+                "e.service",
+                "[Service]\nSlice=workload.slice\nMemoryHigh=1T\n",
+            ),
+            (
+                "open.service",
+                "[Service]\nSlice=workload.slice\nMemoryHigh=infinity\n",
+            ),
+            (
+                "share.service",
+                "[Service]\nSlice=workload.slice\nMemoryHigh=15%\n",
+            ),
+            ("none.service", "[Service]\nSlice=workload.slice\n"),
+            (
+                "agent.service",
+                "[Service]\nSlice=base-agent.slice\nMemoryHigh=8M\n",
+            ),
+            (
+                "alike.service",
+                "[Service]\nSlice=workloads.slice\nMemoryHigh=8M\n",
+            ),
+        ] {
+            packaged(
+                &mut image,
+                &format!("{systemd}/{path}"),
+                Entry::file(contents, 0o644),
+            );
+        }
+        let unit = |unit: &str, high: u64| atomos_config::requirements::Throttled {
+            unit: unit.to_owned(),
+            high,
+        };
+        assert_eq!(
+            workload_throttles(&image),
+            [
+                unit("a.service", 4_743_168),
+                unit("b.service", 64 << 20),
+                unit("c.service", 2 << 30),
+                unit("d.service", 512 << 10),
+                unit("e.service", 1 << 40),
+            ]
+        );
+        // A size too large to count is none.
+        assert_eq!(size("18446744073709551615"), Some(u64::MAX));
+        assert_eq!(size("17179869184T"), None);
+        assert_eq!(size("M"), None);
     }
 
     /// Verifies: REQ-BOOT-212. Technique: partition. Oracle: systemd 257
