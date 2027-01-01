@@ -26,6 +26,20 @@
 //! `/proc/<pid>/mem` (`proc_mem.force_override=never`, measurement 0063
 //! and its amendment of 2026-12-30), which the run's log keeps.
 //!
+//! **The holders' condition** (finding attack-r48-1; `docs/modules/hardening.md`,
+//! "Who may trace a process"): the kernel judges an undumpable process by
+//! the user namespace its program was executed in, and the person holds
+//! every capability in a namespace she makes. So a holder is safe from her
+//! where it was executed in the machine's user namespace, or in one root
+//! owns: the compositor and the clipboard history, which PID 1 executes,
+//! are each asserted to be in PID 1's. Without a desktop session, her
+//! `strace` and `gdb` of a program started in a user namespace of her own,
+//! root in it, are tried beside the refused ones: measured 2026-12-31, her
+//! `strace` traces there, and her `gdb` runs the program and writes no
+//! breakpoint, as root's under `never` (`MEASURED attack-r48`). The
+//! workflow suite holds the breaker: her holder executed in a namespace of
+//! hers.
+//!
 //! The oracles: each program's documented output, and the kernel's
 //! `Documentation/admin-guide/LSM/Yama.rst` for what scope 1 refuses.
 //!
@@ -48,7 +62,7 @@ const DEBUGGERS: &str = "packages: [gdb, strace]\n";
 
 /// `gdb` as a script runs it: in batch mode, no question asked, and no
 /// debug information fetched from outside the machine.
-const GDB: &str = "gdb -q -batch -iex \"set debuginfod enabled off\"";
+pub(crate) const GDB: &str = "gdb -q -batch -iex \"set debuginfod enabled off\"";
 
 /// Another person of the machine beside `ada`, an account of its own
 /// with no desktop session: the line of the configuration's `users` list
@@ -305,30 +319,70 @@ fn nothing_else_is_hers_to_trace(desktop: &Desktop) {
             pid.parse::<u32>().is_ok_and(|pid| pid > 0),
             "{holder}: {pid}"
         );
-        let refused = desktop.as_ada(&in_her_terminal(&format!(
-            "{GDB} -p {pid} -ex bt; \
-             echo \"environment $( (cat /proc/{pid}/environ > /dev/null) 2>&1)\""
-        )));
+        let refused = her_attach(desktop, pid);
         println!("ada's gdb -p of {holder}, {pid}:\n{refused}");
-        assert!(refused.contains(ATTACH_REFUSED), "{holder}: {refused}");
-        assert!(!refused.contains("#0 "), "{holder}: {refused}");
-        assert!(
-            way_said(&refused, "environment").ends_with("Permission denied"),
-            "{holder}: {refused}"
-        );
+        assert!(attach_refused(&refused), "{holder}: {refused}");
+        assert!(environment_refused(&refused), "{holder}: {refused}");
     }
     desktop.as_root("systemctl stop atomos-traced-another-person.service");
+    // Their condition: each secret holder PID 1 executes runs in the
+    // machine's user namespace, PID 1's, and makes none -- where its
+    // undumpability keeps every process of hers out.
+    for unit in ["atomos-desktop.service", "atomos-clipboard-history.service"] {
+        let namespaces = desktop.as_root(&format!(
+            "readlink /proc/1/ns/user /proc/$(systemctl show -P MainPID {unit})/ns/user"
+        ));
+        println!("the user namespaces of PID 1 and of {unit}:\n{namespaces}");
+        let namespaces: Vec<&str> = namespaces.lines().collect();
+        assert!(
+            namespaces.len() == 2 && namespaces.first() == namespaces.last(),
+            "{unit}: {namespaces:?}"
+        );
+    }
+}
+
+/// What `ada`'s `gdb -p` of the process `pid` said, from a terminal of her
+/// session, and after it how her read of the process's environment ended:
+/// `environment ` and what `cat` said of it, nothing where it read it.
+pub(crate) fn her_attach(desktop: &Desktop, pid: &str) -> String {
+    desktop.as_ada(&in_her_terminal(&format!(
+        "{GDB} -p {pid} -ex bt; \
+         echo \"environment $( (cat /proc/{pid}/environ > /dev/null) 2>&1)\""
+    )))
+}
+
+/// Whether `said`, what [`her_attach`] printed, shows the kernel refusing
+/// her debugger the trace (`ptrace(2)`, `EPERM`) and no frame printed.
+pub(crate) fn attach_refused(said: &str) -> bool {
+    said.contains(ATTACH_REFUSED) && !said.contains("#0 ")
+}
+
+/// Whether `said`, what [`her_attach`] printed, shows her read of the
+/// process's environment refused: the kernel's answer where the process is
+/// undumpable or another person's (`proc(5)`, `/proc/<pid>/environ`).
+pub(crate) fn environment_refused(said: &str) -> bool {
+    way_said(said, "environment").ends_with("Permission denied")
+}
+
+/// Whether `said`, what [`her_attach`] printed, shows her read of the
+/// process's environment done: `cat` said nothing.
+pub(crate) fn environment_read(said: &str) -> bool {
+    way_said(said, "environment").is_empty()
 }
 
 /// Verifies: REQ-SEC-132. Technique: scenario. Oracle: specification
-/// (Q-577), gdb's and strace's documented output, and measurement 0063's
-/// amendment of 2026-12-30.
+/// (Q-577), gdb's and strace's documented output, measurement 0063's
+/// amendment of 2026-12-30, and the kernel's `Yama.rst` for a tracer's
+/// capability in a user namespace (finding attack-r48-1).
 #[test]
-fn without_a_desktop_session_nothing_of_a_person_s_traces_and_nobody_forces_a_write() {
+fn without_a_desktop_session_a_person_traces_only_in_a_namespace_of_her_own_and_nobody_forces_a_write()
+ {
     // The same packages on a machine without a desktop session: Yama's
     // scope is 2 and its claim holds; ada's gdb and strace of a program
-    // they start are refused (`PTRACE_TRACEME`). Root traces -- it holds
-    // CAP_SYS_PTRACE -- and its gdb writes nothing into its code: under
+    // they start are refused (`PTRACE_TRACEME`) -- in the machine's user
+    // namespace: in one of hers, root in it, her strace traces. Root
+    // traces -- it holds CAP_SYS_PTRACE -- and its gdb writes nothing into
+    // its code: under
     // `proc_mem.force_override=never` nobody, the tracer included, forces
     // a write through /proc/<pid>/mem (measured: the run's log keeps it).
     let at = workspace();
@@ -365,6 +419,35 @@ fn without_a_desktop_session_nothing_of_a_person_s_traces_and_nobody_forces_a_wr
     assert!(traced.contains("Operation not permitted"), "{traced}");
     assert!(!traced_the_write(&traced, "traced-by-strace"), "{traced}");
     assert_ne!(way_said(&traced, "strace"), "0", "{traced}");
+
+    // The same, started in a user namespace of hers, root in it
+    // (util-linux's `unshare --user --map-root-user`): she holds
+    // CAP_SYS_PTRACE over what she starts there, which scope 2 asks of a
+    // tracer (finding attack-r48-1). Measured 2026-12-31: her strace
+    // prints the calls; her gdb runs the program and, under `never`,
+    // writes no breakpoint into it, as root's below.
+    let in_her_namespace = |script: &str| {
+        as_ada(&format!(
+            "unshare --user --map-root-user bash -c '{script}'"
+        ))
+    };
+    let traced = in_her_namespace(&traced_calls("traced-in-her-namespace"));
+    println!("MEASURED attack-r48 ada's strace in a user namespace of hers, scope 2:\n{traced}");
+    assert!(
+        traced_the_write(&traced, "traced-in-her-namespace"),
+        "{traced}"
+    );
+    assert_eq!(way_said(&traced, "strace"), "0", "{traced}");
+    let debugged = in_her_namespace(&a_breakpoint("debugged-in-her-namespace"));
+    println!("MEASURED attack-r48 ada's gdb in a user namespace of hers, scope 2:\n{debugged}");
+    assert!(!debugged.contains("Operation not permitted"), "{debugged}");
+    assert!(!debugged.contains("Breakpoint 1, "), "{debugged}");
+    assert!(debugged.contains("exited normally]"), "{debugged}");
+    assert_eq!(
+        way_said(&debugged, "wrote"),
+        "debugged-in-her-namespace",
+        "{debugged}"
+    );
 
     // Measurement 0063's amendment: root's gdb starts the program -- it
     // holds CAP_SYS_PTRACE -- and under `never` writes no breakpoint into

@@ -84,7 +84,11 @@ pub enum Error {
 /// capabilities only `CAP_SYS_ADMIN` there, no new privilege from any
 /// program it executes, and not dumpable: no other process of the
 /// person's traces it, reads its memory or reaches, through its
-/// `/proc/<pid>/fd`, the directories it holds open.
+/// `/proc/<pid>/fd`, the directories it holds open. That holds though the
+/// person owns the namespace this makes: the kernel asks a tracer of an
+/// undumpable process for `CAP_SYS_PTRACE` in the namespace its program was
+/// executed in (`mm->user_ns`, set at the exec), and this one is made after
+/// the exec, so its memory stays the machine's.
 ///
 /// # Errors
 ///

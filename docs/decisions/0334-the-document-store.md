@@ -214,7 +214,12 @@ nothing but its own namespace, and every other capability it lets go, so
 that it reads and writes the person's files as the person, never past
 their permission bits; it sets `no_new_privs`, and makes itself not
 dumpable, so that no other process of the person's traces it or reaches,
-through its `/proc/<pid>/fd`, the directories it holds open. For each view it opens
+through its `/proc/<pid>/fd`, the directories it holds open. That holds
+though the namespace it entered is the person's: the kernel asks the
+capability for an undumpable process in the namespace its program was
+executed in, and the store's is the machine's, its own made after its exec
+([who may trace a process](../modules/hardening.md#who-may-trace-a-process)).
+For each view it opens
 `/dev/fuse` and makes the file system with the kernel's mount interface
 (`fsopen`, `fsconfig`, `fsmount`) as a mount attached nowhere -- nosuid,
 nodev, noexec, `default_permissions`, no `allow_other` -- and hands its

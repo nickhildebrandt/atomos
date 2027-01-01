@@ -88,6 +88,7 @@ static ROOT: Command = Command {
         &READ_COST,
         &ATTACH_PPP,
         &HOLD_THREADS,
+        &HOLD_UNDUMPABLE,
         &FILL_MEMORY,
         &FLOOD_SYNS,
         &MARK_UNSYNCHRONISED,
@@ -965,6 +966,22 @@ pub static HOLD_THREADS: Command = Command {
     ..Command::named("hold-threads", "Hold threads")
 };
 
+/// `hold-undumpable --own-namespace`.
+pub static OWN_NAMESPACE: Flag = Flag::long(
+    "own-namespace",
+    "make a user namespace of its own after its exec first, as the document store does",
+);
+
+/// `hold-undumpable [--own-namespace]`.
+pub static HOLD_UNDUMPABLE: Command = Command {
+    description: "Makes itself undumpable, as a secret holder of class T does, says its process \
+                  and its user namespace, and holds until stopped: the secret holder of the \
+                  person's own of the QEMU test of a developer's workflows.",
+    flags: &[&OWN_NAMESPACE],
+    exits: &EXITS,
+    ..Command::named("hold-undumpable", "Hold undumpable")
+};
+
 /// `fill-memory --held`.
 pub static HELD: Flag = Flag::long(
     "held",
@@ -1548,6 +1565,11 @@ mod tests {
         ),
         (&["attach-ppp", "lo"], &["attach-ppp"]),
         (&["hold-threads", "20"], &["hold-threads"]),
+        (&["hold-undumpable"], &["hold-undumpable"]),
+        (
+            &["hold-undumpable", "--own-namespace"],
+            &["hold-undumpable"],
+        ),
         (&["fill-memory"], &["fill-memory"]),
         (&["fill-memory", "/dev/shm/x"], &["fill-memory"]),
         (&["fill-memory", "--held", "64"], &["fill-memory"]),

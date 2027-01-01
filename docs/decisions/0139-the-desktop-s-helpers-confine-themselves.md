@@ -28,7 +28,9 @@ and SC-12's one answer of a value, a recipe's machine); [0350](0350-where-a-func
 [below](#amended-2026-12-29-the-parents-side-of-a-helper-decision-0350));
 amended 2026-12-30
 in its paragraph on the hosts' tests (tracescope: Yama's scope 1 where a
-desktop session is configured, Q-577); amended 2026-12-31
+desktop session is configured, Q-577), and 2026-12-31 in the same
+paragraph (attack-r48-1: undumpable holds of a helper executed in the
+machine's user namespace, or in one root owns); amended 2026-12-31
 [below](#amended-2026-12-31-the-thumbnailer-speaks-through-a-crate-of-its-own)
 (Files's thumbnailer links nothing of Files's model)
 
@@ -221,7 +223,15 @@ configuration has a desktop session runs Yama's scope 1, Q-577, so there
 the second holds; the first and the third still do not, and the tests
 stay on the hosts. A helper is undumpable from its confinement on, before
 it reads a byte of its work: from then on no process of the person's
-attaches to it, the app that started it included.)
+attaches to it, the app that started it included.) (**Amended
+2026-12-31**, attack-r48-1: that holds of a helper executed in the
+machine's user namespace, or in one root owns, as every app the session
+starts executes its helpers. In a user namespace the person made she holds
+`CAP_SYS_PTRACE`, which the kernel's undumpable check asks in the namespace
+the program was executed in, so a helper of an app she started inside one
+of hers is hers to trace; the conclusion stands for atomos's own, and
+[the hardening module](../modules/hardening.md#who-may-trace-a-process)
+states the kernel's rule.)
 
 **A confined helper does not end by itself.** It says it is done on its
 channel and waits; its parent ends it. Whatever runs at a process's exit

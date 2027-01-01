@@ -211,8 +211,9 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
     // No process of hers may reach into a part's memory to act as it: the
     // grant by unit rests on it. Yama's scope is 1 on a machine with a
     // desktop session (Q-577), under which a process traces only what it
-    // started -- and PID 1 started every part, none of her processes,
-    // which the loop above read of each.
+    // started, or what runs in a user namespace it holds `CAP_SYS_PTRACE`
+    // in -- and PID 1 started every part, none of her processes, which the
+    // loop above read of each, and started it in the machine's namespace.
     let traced = as_root(port, root, "cat /proc/sys/kernel/yama/ptrace_scope");
     println!("{READ} Yama's ptrace scope: {}", traced.trim());
     assert_eq!(traced.trim(), "1");
