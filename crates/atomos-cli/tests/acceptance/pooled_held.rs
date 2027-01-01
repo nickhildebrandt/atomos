@@ -16,22 +16,22 @@ use super::{AT_ERROR_LEVEL, as_root};
 
 /// The pool `data` of the machine reached through `port` as root by
 /// `root`'s key let go while the machine runs, as a start whose pool is not
-/// imported has it: the test's own hand-over of the journal to its harness
-/// stopped -- a `journalctl --follow` that holds the journal's files on the
-/// pool open, so that its dataset could not be unmounted (measured
-/// 2026-12-29, folds3-p2b-q5); not started again, which would hand the
-/// boot's journal over again from its first entry, and nothing of this
-/// start reads it after --, the journal moved off the pool to `/run`
+/// imported has it: the journal moved off the pool to `/run`
 /// (`journalctl --relinquish-var`), the import stopped, and with it what
-/// is mounted of the pool, and the pool exported. The SSH server, started
-/// with its host key, serves on. Where it is not let go, what holds a mount
-/// of it is said.
+/// is mounted of the pool, and the pool exported. The test's own hand-over
+/// of the journal to its harness runs on: its copier
+/// (`atomos_test_world::JOURNAL_COPIED`) read the boot's head from the
+/// journal's files once, as its connection began, and holds none of them
+/// after -- it copies what journald forwards on its socket -- so it keeps
+/// no dataset of the pool mounted, where the `journalctl --follow` before
+/// it held the files open (measured 2026-12-29, folds3-p2b-q5). The SSH
+/// server, started with its host key, serves on. Where it is not let go,
+/// what holds a mount of it is said.
 pub(crate) fn its_pool_let_go(port: u16, root: &Path) {
     let said = as_root(
         port,
         root,
-        "cd / && systemctl stop atomos-test-journal.service && \
-         journalctl --relinquish-var && \
+        "cd / && journalctl --relinquish-var && \
          systemctl stop atomos-pool-import-data.service && zpool export data && \
          echo 'LET GO'; findmnt --raw --noheadings --types zfs --output SOURCE,TARGET; \
          zpool list -H -o name; \
