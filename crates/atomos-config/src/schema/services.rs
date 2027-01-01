@@ -251,7 +251,8 @@ pub const SERVICE_MEMORY: u64 = 256 << 20;
 /// The room the workload's throttle keeps above the throttle of the
 /// largest service of the operator's, for the units beside it: 83 MiB. It
 /// is what the sibling of `exhaustion:runaway_service` -- a claim made about
-/// every image -- holds at its most beside a service at its bound: the
+/// every image until it was taken off untyped (ordersheld-r27-4; roadmap
+/// M4.331) -- held at its most beside a service at its bound: the
 /// 64 MiB `atomos-testd listen` takes for each request it answers
 /// (`held/`), and what the workload held beside the runaway between
 /// requests, its runaway at its own throttle -- both read in measurement

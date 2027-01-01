@@ -466,7 +466,8 @@ pub enum Listened {
     },
     /// A UDP echo that answers as a server does, out of memory of its own
     /// taken for each request: `held/<port>`, the sibling of
-    /// `exhaustion:runaway_service`.
+    /// `exhaustion:runaway_service` (taken off until it is typed: roadmap
+    /// M4.331).
     Held {
         /// How it was written: `held/5353`.
         written: String,
