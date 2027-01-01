@@ -360,7 +360,8 @@ struct Came {
     /// Its name.
     name: String,
     /// What its `.done` says: status, seconds, mebibytes, seconds waited,
-    /// seconds of the processor.
+    /// seconds of the processor; then `kernel-peak` and the kernel's most in
+    /// mebibytes, or `-`.
     done: Vec<String>,
 }
 
