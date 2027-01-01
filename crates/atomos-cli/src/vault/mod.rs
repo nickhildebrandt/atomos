@@ -2198,7 +2198,7 @@ pub(crate) fn set(
 /// # Errors
 ///
 /// What `reader` failed with.
-fn read_secret(reader: &mut impl std::io::Read) -> Result<Buffer, std::io::Error> {
+pub(crate) fn read_secret(reader: &mut impl std::io::Read) -> Result<Buffer, std::io::Error> {
     atomos_secret::whole(reader, usize::MAX).map(Buffer::from)
 }
 
@@ -2887,7 +2887,7 @@ pub(crate) fn existing(config: &Path) -> Result<PathBuf, Error> {
 /// # Errors
 ///
 /// As [`administrator_key`], [`Guard::taken`] and [`Guard::opened_with`].
-fn guarded(config: &Path, asking: &Asking) -> Result<(Guard, project::Vault), Error> {
+pub(crate) fn guarded(config: &Path, asking: &Asking) -> Result<(Guard, project::Vault), Error> {
     let key = administrator_key(asking)?;
     let guard = Guard::taken(config)?;
     let vault = guard.opened_with(&key)?;

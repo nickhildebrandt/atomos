@@ -1170,7 +1170,7 @@ mod tests {
     #[test]
     fn only_the_networks_a_switch_carries_are_counted() {
         let blocks = "domain: hall.example\nnetworks:\n  - name: wan\n    internet: exposed\n  \
-                      - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        \
+                      - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        \
                       - name: phone\n          address: 10.99.0.2\n          key: \
                       AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
         let tunnel = "networks:\n  - network: wan\n    socket: pci-0000:03:00.0\n    tagged: \

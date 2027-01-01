@@ -238,6 +238,7 @@ pub(crate) fn linked() -> Vec<Declared> {
                 allowed: vec!["192.168.20.0/24".to_owned(), "192.168.30.0/24".to_owned()],
                 endpoint: Some("198.51.100.20:51820".to_owned()),
                 keepalive: true,
+                preshared: None,
             }],
             to: Some("gw-hamburg".to_owned()),
             carries: vec![prefix("192.168.20.0/24"), prefix("192.168.30.0/24")],

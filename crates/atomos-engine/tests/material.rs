@@ -341,69 +341,40 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
 
 // --- a WireGuard peer's ------------------------------------------------
 
-/// A machine reached at its domain, whose VPN has a device whose pair the
-/// build makes, and one whose key is written.
+/// A machine reached at its domain, whose VPN lets two devices in, each by
+/// the public half written in the project.
 const PEERED: (&str, &str) = (
     "domain: office.example.com\nnetworks:\n  - name: external\n    internet: exposed\n  \
-     - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        \
-     - name: sensor-hall\n          address: 10.99.0.2\n          key: generate\n        \
+     - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        \
+     - name: sensor-hall\n          address: 10.99.0.2\n          key: \
+     xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\n        \
      - name: camera\n          address: 10.99.0.3\n          key: \
      AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
     "networks:\n  - network: external\n  - network: vpn\n    role: provider\ndns:\n  \
      upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
 );
 
+/// Verifies: D-20261229-2152-19, Q-487, Q-489 (a foreign device's private
+/// half is never the build's). Technique: partition -- a machine whose
+/// devices are let in, with an account that asks for a key and without.
+/// Oracle: decision 0013 (the build's material is an account's alone).
 #[test]
-fn a_device_whose_key_is_generate_gets_a_wireguard_pair_and_one_written_none() {
-    // Q-158: named by its network and its name, as the operator finds it.
-    let wants = wanted(PEERED);
-    assert_eq!(wants.len(), 1, "{wants:?}");
-    assert_eq!(wants[0].name, "wireguard-vpn-sensor-hall");
+fn a_device_a_project_lets_in_is_no_material_of_the_build_s() {
+    assert_eq!(wanted(PEERED), Vec::<Want>::new());
+    assert!(produced(PEERED).is_empty());
+    let with_an_account = (
+        PEERED.0,
+        &*format!(
+            "{}users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [vpn]\n  \
+             users:\n    - user: nick\n      keys: [generate]\n",
+            PEERED.1
+        ),
+    );
     assert_eq!(
-        wants[0].kind,
-        atomos_cryptography::policy::keys::KeyKind::WireGuardPeer
+        wanted(with_an_account)
+            .iter()
+            .map(|want| want.name.as_str())
+            .collect::<Vec<_>>(),
+        ["ssh-nick"]
     );
-    let material = produced(PEERED);
-    let (name, pair) = material.pairs().next().expect("one pair");
-    assert_eq!(name, "wireguard-vpn-sensor-hall");
-    // Each half as `wg` writes it: 32 bytes of base64, the private one on a
-    // line of its own.
-    assert_eq!(pair.public().len(), 44, "{}", pair.public());
-    assert!(pair.private().ends_with("=\n"), "a line of its own");
-    assert_eq!(pair.private().trim().len(), 44);
-    assert_eq!(material.fresh(), ["wireguard-vpn-sensor-hall"]);
-}
-
-#[test]
-fn a_device_s_key_handed_in_comes_back_and_its_public_half_is_derived_again() {
-    let first = produced(PEERED);
-    let (_, pair) = first.pairs().next().expect("one pair");
-    let mut given: Given = BTreeMap::new();
-    given.insert(
-        "wireguard-vpn-sensor-hall".to_owned(),
-        SecretString::from(pair.private()),
-    );
-    let again = Material::produced(&wanted(PEERED), &given).expect("kept");
-    let (_, kept) = again.pairs().next().expect("one pair");
-    assert_eq!(kept.private(), pair.private());
-    assert_eq!(kept.public(), pair.public());
-    assert_eq!(again.fresh(), [] as [String; 0]);
-    // A file there that is no key stops the build, naming it.
-    given.insert(
-        "wireguard-vpn-sensor-hall".to_owned(),
-        SecretString::from("not a key\n"),
-    );
-    let Err(Error::NotAKey { name, why }) = Material::produced(&wanted(PEERED), &given) else {
-        panic!("a file that is no key is not taken for one");
-    };
-    assert_eq!(name, "wireguard-vpn-sensor-hall");
-    assert!(why.contains("base64"), "{why}");
-    given.insert(
-        "wireguard-vpn-sensor-hall".to_owned(),
-        SecretString::from("AAEC\n"),
-    );
-    let Err(Error::NotAKey { why, .. }) = Material::produced(&wanted(PEERED), &given) else {
-        panic!("a key cut short is not taken for one");
-    };
-    assert!(why.contains("32 bytes"), "{why}");
 }

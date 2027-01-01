@@ -48,8 +48,10 @@ prober becomes a peer to ask what only a peer can (Q-159).
    tunnel and the wire let through to each other. Whether peers reach each
    other through the tunnel is Q-160; until it is answered they do not.
 5. **The peers' files** — built
-   ([`wireguard`](../modules/wireguard.md#a-device-whose-key-is-generate)).
-   For a peer whose key is `generate`, a pair in the keys directory, made
+   ([`wireguard`](../modules/wireguard.md#a-foreign-devices-configuration)).
+   **Amended 2026-12-31** (01-wireguardpeers, D-20261229-2152-19): `generate`
+   is refused and no build writes a device's pair or its file; `atomos vpn
+   add` shows the file once. Built until then: for a peer whose key is `generate`, a pair in the keys directory, made
    before the configuration is bound so that the profile and the claims name
    its public half, and the file it is handed, `wireguard/<peer>/<network>.conf`:
    the machine at its `domain`, else its fixed public address, else refused;

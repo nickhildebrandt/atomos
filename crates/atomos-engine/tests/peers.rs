@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The file a generated `WireGuard` peer is handed (Q-158), read by the
-//! programs that are going to read it: `wg-quick`, which takes the file as it
+//! The configuration a foreign `WireGuard` device is shown once (Q-158,
+//! D-20261229-2152-19), read by the programs that are going to read it: `wg-quick`, which takes the file as it
 //! is written, and `wg`, which gives what it strips to the kernel -- in a
 //! network namespace of the test's own, on an interface made for it, and
 //! asked back what the kernel now holds.
 //!
 //! §7: generated configuration is validated by the tool that reads it. That
-//! the device's key and the server's are the ones the file names, that the
+//! the device's key, its preshared key and the server's are the ones the file
+//! names, that the
 //! machine is where it says and the network what goes through it -- all asked
 //! of the kernel's own interface rather than of the text.
 //!
@@ -16,15 +17,16 @@
 
 mod common;
 
-use atomos_engine::material::{Given, Material, WireGuardPair};
+use atomos_cryptography::policy::keys::KeyKind;
+use atomos_cryptography::wireguard::{Pair, PresharedKey};
 
-/// A machine whose VPN has a device whose pair the build makes, reached at
-/// its public network's fixed address: an address the test's namespace needs
-/// no resolver for.
+/// A machine whose VPN lets a device in by the public half `{key}` stands
+/// for, reached at its public network's fixed address: an address the
+/// test's namespace needs no resolver for.
 const PEERED: (&str, &str) = (
     "domain: home.arpa\nnetworks:\n  - name: external\n    internet: exposed\n  - name: vpn\n    \
-     range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        - name: \
-     sensor-hall\n          address: 10.99.0.2\n          key: generate\n",
+     range: 10.99.0.0/24\n    vpn:\n      port: 51821\n      peers:\n        - name: \
+     sensor-hall\n          address: 10.99.0.2\n          key: {key}\n",
     "networks:\n  - network: external\n    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n  \
      - network: vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
      unlock: passphrase\n",
@@ -33,27 +35,30 @@ const PEERED: (&str, &str) = (
 #[test]
 #[ignore = "an oracle: needs wg, wg-quick, ip and unshare, and the mechanism stage runs it"]
 fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
-    let config = common::on(PEERED.0, PEERED.1);
-    let material = Material::produced(&Material::wanted(&config), &Given::new()).expect("a key");
-    let (_, device) = material.pairs().next().expect("the device's pair");
-    let server = WireGuardPair::made(atomos_cryptography::policy::keys::KeyKind::WireGuardAccess)
-        .expect("the server's");
+    let device = Pair::made(KeyKind::WireGuardPeer).expect("the device's pair");
+    let preshared = PresharedKey::made().expect("the pair's preshared key");
+    let config = common::on(&PEERED.0.replace("{key}", device.public()), PEERED.1);
+    let server = Pair::made(KeyKind::WireGuardAccess).expect("the server's");
     let access = &config.wireguard[0];
-    let file = atomos_engine::peers::file(
+    let shown = atomos_engine::peers::file(
         &config,
         access,
         &access.peers.value[0],
-        device.private(),
+        (
+            device.private().expose_secret(),
+            preshared.text().expose_secret(),
+        ),
         server.public(),
     )
     .expect("a file");
+    let file = shown.expose_secret();
 
     // As the build keeps it: named after the network, which is what
     // `wg-quick` names the tunnel on the device.
     let temporary = common::directory("handed");
     let at = temporary.path();
     let written = at.join("vpn.conf");
-    std::fs::write(&written, &file).expect("written");
+    std::fs::write(&written, file).expect("written");
     std::fs::set_permissions(
         &written,
         std::os::unix::fs::PermissionsExt::from_mode(0o600),
@@ -92,16 +97,21 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     let interface: Vec<&str> = lines.next().expect("the interface").split('\t').collect();
     assert_eq!(
         interface[0],
-        device.private().trim(),
+        device.private().expose_secret(),
         "the device's own key"
     );
     assert_eq!(
         interface[1],
         device.public(),
-        "and the public half the build kept"
+        "and the public half the project writes"
     );
     let peer: Vec<&str> = lines.next().expect("the machine").split('\t').collect();
     assert_eq!(peer[0], server.public(), "the server's key");
+    assert_eq!(
+        peer[1],
+        preshared.text().expose_secret(),
+        "the pair's preshared key"
+    );
     assert_eq!(peer[2], "203.0.113.7:51821", "where it is reached");
     assert_eq!(peer[3], "10.99.0.0/24", "the network alone");
     assert_eq!(peer[7], "25", "kept open");

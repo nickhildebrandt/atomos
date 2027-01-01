@@ -815,7 +815,7 @@ mod tests {
 
         let tunnelled = assess(&machine(
             &format!(
-                "{network}    wireguard:\n      peers:\n        - name: phone\n          \
+                "{network}    vpn:\n      peers:\n        - name: phone\n          \
                  address: 192.168.1.30\n          key: \
                  AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\ndomain: home.arpa\n"
             ),
@@ -1134,7 +1134,7 @@ mod tests {
     #[test]
     fn a_machine_reached_through_wireguard_alone_is_depended_on_by_nobody() {
         let blocks = "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  \
-                      - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        \
+                      - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        \
                       - name: phone\n          address: 10.99.0.2\n          key: \
                       AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
         let source = "networks:\n  - network: wan\n  - network: vpn\n    role: provider\ndns:\n  \

@@ -68,6 +68,9 @@ pub enum SecretField {
     /// A `WireGuard` access, whose server key the vault keeps under its
     /// network's name.
     WireguardNetwork,
+    /// A foreign device a `WireGuard` access lets in, whose preshared key
+    /// the vault keeps under its name and its network's.
+    WireguardPeersName,
     /// A link between sites, whose end's key the vault keeps.
     LinksName,
     /// The providing network's role, for which the internal CA's root is
@@ -106,6 +109,7 @@ impl SecretField {
         Self::ThreatsKey,
         Self::LocationKey,
         Self::WireguardNetwork,
+        Self::WireguardPeersName,
         Self::LinksName,
         Self::NetworksRole,
         Self::MachinesInstances,
@@ -143,6 +147,7 @@ impl SecretField {
             Self::WorkloadsEnvironmentSecretFile => "workloads.environment.secret_file",
             Self::WorkloadsEnvironmentSecret => "workloads.environment.secret",
             Self::WorkloadsSecretFiles => "workloads.secret_files",
+            Self::WireguardPeersName => "wireguard.peers.name",
         }
     }
 }
@@ -171,7 +176,8 @@ impl SecretField {
             | Self::SitesCluster
             | Self::WorkloadsEnvironmentSecretFile
             | Self::WorkloadsEnvironmentSecret
-            | Self::WorkloadsSecretFiles => None,
+            | Self::WorkloadsSecretFiles
+            | Self::WireguardPeersName => None,
         }
     }
 }
