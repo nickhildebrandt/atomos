@@ -10,7 +10,7 @@
 //!   without a panic, and the same each time;
 //! - of a list read, each build carries every component a smaller build
 //!   does, and its set, as a record says it, names each component it
-//!   carries once.
+//!   carries once and none the list leaves out.
 //!
 //! Its seed is the line's FFmpeg list, a test holding it equal.
 //!
@@ -48,6 +48,13 @@ fn exercise(data: &[u8]) {
             said.split(", ").count()
         };
         assert_eq!(named, carried, "each component said once");
+        for off in list.left_out() {
+            let component = format!("{} {}", off.class, off.name);
+            assert!(
+                !said.split(", ").any(|one| one == component),
+                "a component left out is carried by no build"
+            );
+        }
     }
 }
 

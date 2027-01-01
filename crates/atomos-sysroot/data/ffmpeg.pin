@@ -2,7 +2,7 @@
 # SHA-256, and every link. Written by `cargo xtask sysroot update` from the
 # build facility's result; not edited by hand.
 component ffmpeg 9.1
-key 8f001c5115e723d93ec73b02486512a752f667f1ad678b2c1411280c1c83ad71
+key cfc1fd3a0bb5d45fb855b14c8c59bbad53c9d14c7a35cb42d94fd8bbc666ca5b
 file usr/include/dav1d/common.h 0644 ad1524155895b430df57b1b418564995999af8c1712fadd3b9708c3672413937
 file usr/include/dav1d/data.h 0644 d40977c77b35808a35af01577b2fbc79f3c701e73c6464f05310c8e0df774025
 file usr/include/dav1d/dav1d.h 0644 9ac666df32793553c89fbe8ae08048bc9b239411079b80d620176067fc15483d
@@ -236,16 +236,16 @@ link usr/lib/libSvtAv1Enc.so.4 libSvtAv1Enc.so.4.3.0
 file usr/lib/libSvtAv1Enc.so.4.3.0 0644 324387d80943ee296fa005c3913da0fb45a77652988c935eeac125279e16b067
 link usr/lib/libavcodec.so libavcodec.so.63.24.100
 link usr/lib/libavcodec.so.63 libavcodec.so.63.24.100
-file usr/lib/libavcodec.so.63.24.100 0755 c17d3a9c7f672c818839613b7bc36ca5931ec04d73b11b93312af86624bdc4fa
+file usr/lib/libavcodec.so.63.24.100 0755 6e363f836403a7c5fb2b6741a2a4007eaed9eb43f193a58c4183acac20d83d43
 link usr/lib/libavfilter.so libavfilter.so.12.8.100
 link usr/lib/libavfilter.so.12 libavfilter.so.12.8.100
-file usr/lib/libavfilter.so.12.8.100 0755 3a6079779eb460dc732259f4c412fa17df8e8d02002ae66cd2e433640a41c321
+file usr/lib/libavfilter.so.12.8.100 0755 1570af509503c1b902a2727ebeb64ce064b93c924a18ad25375276069fd59262
 link usr/lib/libavformat.so libavformat.so.63.16.100
 link usr/lib/libavformat.so.63 libavformat.so.63.16.100
-file usr/lib/libavformat.so.63.16.100 0755 9719578cb3a8f29bacd6a3984f2cdf92305a6b69d5bd819e7a36e948b6f32330
+file usr/lib/libavformat.so.63.16.100 0755 ce4167569b5afe3ad26cf1deb2227236e6c5bb288e2f6f500cdace83f39de238
 link usr/lib/libavutil.so libavutil.so.61.19.100
 link usr/lib/libavutil.so.61 libavutil.so.61.19.100
-file usr/lib/libavutil.so.61.19.100 0755 ed42120474a41a55389218f1f89f38df377146bdbc561b7e12e35808ba06e55a
+file usr/lib/libavutil.so.61.19.100 0755 d64629210f91779b0db9a2c562c74ad2a34f036ab2cdb02470b28bd4c97b5ffc
 link usr/lib/libdav1d.so libdav1d.so.7
 link usr/lib/libdav1d.so.7 libdav1d.so.7.0.0
 file usr/lib/libdav1d.so.7.0.0 0755 306460f2fe80ec2849b3c84613649f6f989420c5a47826546c5f624c197b37b8
@@ -266,7 +266,7 @@ link usr/lib/libopus.so.0 libopus.so.0.11.1
 file usr/lib/libopus.so.0.11.1 0755 ee3cde39533767b6b41c7233b8034285b4b6ac4e20d0912120077eddfdefc60b
 link usr/lib/libswresample.so libswresample.so.7.6.100
 link usr/lib/libswresample.so.7 libswresample.so.7.6.100
-file usr/lib/libswresample.so.7.6.100 0755 671e8b39a95ae2c7acfbfffcfd93a591505ddf561b5c6bf57947d05796271d37
+file usr/lib/libswresample.so.7.6.100 0755 f1504d8b4ce15c0158724167f72e98af094eca410400841c54432cd43835fb20
 link usr/lib/libva-drm.so libva-drm.so.2
 link usr/lib/libva-drm.so.2 libva-drm.so.2.2400.0
 file usr/lib/libva-drm.so.2.2400.0 0755 b80fdb679e6862aeddf976803d7c6669ecccfa441b838f165e486c6e8322a310
@@ -291,7 +291,7 @@ file usr/lib/libz.so.1 0644 a54e7443b6f8fa3c0cd157fb969a607c238e316647eb1eb38e24
 file usr/lib/pkgconfig/SvtAv1Enc.pc 0644 65b465d3545a2720f2f2a0f8c65e1e13f60f4c0e69ce77d9f8b31a7e2a8eb52d
 file usr/lib/pkgconfig/dav1d.pc 0644 ddc0432402018db4f29fb01907eafa73d8a848be5ab7e1b9fbee25a53aedb0a0
 file usr/lib/pkgconfig/lame.pc 0644 670d95d76c7eb6be9796178b1f142da66ab7d8b61251421b2c05581852580e5b
-file usr/lib/pkgconfig/libavcodec.pc 0644 fc8b0fa27f71eb8348abecc05fa1a8dac82986b4db0a9d7979572b77838a4f1a
+file usr/lib/pkgconfig/libavcodec.pc 0644 780618001e30ca0cb03e14a034896988d548ce111ce216930fb3641ae6e2427a
 file usr/lib/pkgconfig/libavfilter.pc 0644 a6a53ffdff0f1e4f5da053becb44846299b5c5d134875e463926e38bbe1063e0
 file usr/lib/pkgconfig/libavformat.pc 0644 b2808074a392ff548b5dbecefe7fe6d46ca0ecc68f430913aba95c1ffc38797d
 file usr/lib/pkgconfig/libavutil.pc 0644 a6c224b4f2e8cff4c1334ca60156fd4859f6587a8b02a25d3c6322cff0bbe807
