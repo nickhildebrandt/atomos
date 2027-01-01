@@ -1503,6 +1503,19 @@ pub enum Check {
         claim: Box<Check>,
     },
 
+    /// A claim asked once `unit`'s start is over -- no job queued for it,
+    /// not activating -- as its manager's signals say, `within` seconds at
+    /// most: what the boot holds back behind the wait for the clock is
+    /// judged once, on the event it needs (docs/boot/testd.md).
+    OnceStarted {
+        /// The unit, by its whole name.
+        unit: String,
+        /// How long its start is waited for, in seconds.
+        within: u32,
+        /// The claim itself.
+        claim: Box<Check>,
+    },
+
     /// What this start wrote beside the image lies where the state model
     /// says a start writes: every path the root's writable layer held when
     /// the test's daemon started in this boot, before it asked anything --

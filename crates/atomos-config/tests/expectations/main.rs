@@ -97,6 +97,27 @@ const COHERENT: &str = indoc! {"
       unlock: passphrase
 "};
 
+/// The claim inside `check`, asked once the start of each of `units` is
+/// over, one around the next, each waited for the boot's wait for the
+/// clock at most ([`atomos_config::schema::time::WAITER_AT_MOST`]).
+fn once_started<'a>(check: &'a Check, units: &[&str]) -> &'a Check {
+    units.iter().fold(check, |inside, unit| {
+        let Check::OnceStarted {
+            unit: waited,
+            within,
+            claim,
+        } = inside
+        else {
+            panic!("asked once the start of {unit} is over: {inside:?}");
+        };
+        assert_eq!(
+            (waited.as_str(), *within),
+            (*unit, atomos_config::schema::time::WAITER_AT_MOST)
+        );
+        claim
+    })
+}
+
 fn check_of(expectations: &[atomos_config::expectations::Expectation], id: &str) -> Check {
     expectations
         .iter()

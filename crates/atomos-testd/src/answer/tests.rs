@@ -1991,6 +1991,24 @@ fn a_provoking_claim_without_a_refusal_or_a_claim_inside_it_fails() {
     );
 }
 
+/// Verifies: a claim asked once a unit's start is over, which holds no
+/// claim inside it, fails before anything is waited for. Technique:
+/// example. Oracle: docs/boot/testd.md's `once-started`.
+#[test]
+fn a_claim_asked_once_a_unit_s_start_is_over_with_no_claim_inside_it_fails() {
+    assert_eq!(
+        about(&claim(
+            atomos_test_world::patience::ONCE_STARTED,
+            &["a.timer", "200"]
+        )),
+        Answer::Failed(
+            "once-started takes a unit, its seconds and a claim inside it, not [\"a.timer\", \
+             \"200\"]"
+                .to_owned()
+        )
+    );
+}
+
 #[test]
 fn a_kind_this_daemon_has_never_heard_of_is_not_quietly_ignored() {
     // Which is what the two halves disagreeing about the format looks

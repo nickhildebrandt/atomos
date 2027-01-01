@@ -30,7 +30,7 @@ fn scripts(check: &Check) -> Vec<String> {
                 vec![argv.join(" ")]
             }
         }
-        Check::Unbuilt { claim, .. } => scripts(claim),
+        Check::Unbuilt { claim, .. } | Check::OnceStarted { claim, .. } => scripts(claim),
         _ => Vec::new(),
     }
 }

@@ -527,15 +527,27 @@ impl Said {
     /// among them by its length and the digest `sha256` makes of it alone,
     /// whatever its length, since it is content and may be a password
     /// (roadmap M0.268). An unbuilt claim's fields are its reason and its
-    /// claim's kind before that claim's own. The one way both the test
+    /// claim's kind before that claim's own, and a claim asked once a
+    /// unit's start is over its unit, its seconds and its claim's kind. The
+    /// one way both the test
     /// daemon and `atomos test` say what a claim asked, so that neither
     /// says a request's content the other keeps back.
     #[must_use]
     pub fn asked(kind: &str, fields: &[String], sha256: impl Fn(&[u8]) -> [u8; DIGEST]) -> Self {
-        let (kind, before) = match (kind, fields.get(1)) {
-            (UNBUILT, Some(inner)) => (inner.as_str(), 2),
-            (kind, _) => (kind, 0),
-        };
+        // The claim a wrapper holds, however deep: the kind at `at` past
+        // the fields before it, and the wrapper's fields besides.
+        let (mut kind, mut before) = (kind, 0);
+        while let Some((at, wrapper)) = match kind {
+            UNBUILT => Some((1, 2)),
+            crate::patience::ONCE_STARTED => Some((2, 3)),
+            _ => None,
+        } {
+            let Some(inner) = fields.get(before + at) else {
+                break;
+            };
+            kind = inner;
+            before += wrapper;
+        }
         let content = PAGES.contains(&kind).then_some(before + REQUEST_CONTENT);
         let said: Vec<String> = fields
             .iter()
@@ -1230,6 +1242,16 @@ mod tests {
             !asked.contains(secret) && asked.ends_with(&digest),
             "{asked}"
         );
+        // Asked once a unit's start is over, around an unbuilt claim too.
+        for (kind, inside) in [("http", fields(secret)), ("unbuilt", unbuilt.clone())] {
+            let mut started = vec!["pages.service".to_owned(), "60".to_owned(), kind.to_owned()];
+            started.extend(inside);
+            let asked = said("once-started", &started);
+            assert!(
+                !asked.contains(secret) && asked.ends_with(&digest),
+                "{asked}"
+            );
+        }
         assert_eq!(said("http", &fields("-")), fields("-").join("\t"));
         // Another kind's fields are what was asked, whole.
         assert_eq!(

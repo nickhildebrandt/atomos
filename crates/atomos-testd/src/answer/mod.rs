@@ -510,6 +510,16 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
         return unbuilt(claim, asking);
     }
 
+    // A claim asked once its unit's start is over: the claim inside it,
+    // asked after the wait.
+    if kind == atomos_test_world::patience::ONCE_STARTED {
+        return crate::started::asked(
+            claim,
+            atomos_dbus::address::SYSTEM_BUS,
+            &|inside: &Claim| asked(inside, asking),
+        );
+    }
+
     // A claim whose probe an enforcer refuses on purpose: asked like the
     // claim inside it, the refusal it says excused where it holds -- and
     // what the claim inside has said, a `provoking` inside it its records.

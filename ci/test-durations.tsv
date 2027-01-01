@@ -281,7 +281,10 @@ crates/atomos-testd/src/profiles.rs	Duration::from_millis(7)	how long the parser
 crates/atomos-testd/src/profiles.rs	Duration::from_millis(1234)	how long the parser's run took, which its line says
 crates/atomos-test-harness/src/report.rs	Duration::from_millis(1_234)	how long a run took, which its summary says in seconds to two places
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(130)	a value the code under test answers
+crates/atomos-test-world/src/patience.rs	Duration::from_secs(260)	a value the code under test answers: PATIENCE and the 200 s a claim waits for its unit's start
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(310)	a value the code under test answers
+crates/atomos-test-world/src/patience.rs	Duration::from_secs(460)	a value the code under test answers: PATIENCE and two waits of 200 s for units' starts, one around the other
+crates/atomos-test-world/src/patience.rs	Duration::from_secs(510)	a value the code under test answers: a command timeout(1) gives 300 s, ten more, and a wait of 200 s for a unit's start
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(612)	a value the code under test answers: a command timeout(1) kills twenty seconds after its 582, given both
 crates/atomos-testd/src/breaking/tests.rs	Duration::from_millis(100)	a time handed to the code under test
 crates/atomos-testd/src/breaking/tests.rs	Duration::from_secs(10)	the breaking's patience handed to the code under test, within which a claim is asked again
