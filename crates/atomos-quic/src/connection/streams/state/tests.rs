@@ -1257,6 +1257,7 @@ fn a_smaller_send_window_takes_effect_once_outstanding_data_is_acknowledged() {
 }
 
 /// Verifies: REQ-QUIC-3. Technique: boundary. Oracle: specification.
+/// Regression: RUSTSEC-2026-0523.
 #[test]
 fn max_stream_data_for_a_stream_beyond_the_limit_is_a_stream_limit_error() {
     let mut server = make(Side::Server);
@@ -1742,6 +1743,7 @@ fn a_stop_sending_for_a_stream_without_a_send_half_changes_nothing() {
 }
 
 /// Verifies: REQ-QUIC-3. Technique: boundary. Oracle: specification.
+/// Regression: RUSTSEC-2026-0523.
 ///
 /// A `STOP_SENDING` for the peer's stream past the limit this end gave is a
 /// `STREAM_LIMIT_ERROR` (RFC 9000 section 4.6); the last stream within the
@@ -2310,4 +2312,48 @@ fn stopping_a_reset_stream_returns_no_credit_a_second_time() {
         .is_ok()
     );
     assert_eq!(client.local_max_data - initial_max, 48);
+}
+
+/// Verifies: REQ-QUIC-4. Technique: fault-injection. Oracle: invariant.
+///
+/// What the streams hold holds each receiving half to its own bound: one
+/// half past it -- as only a broken flow control would let it, so filled
+/// here past its window directly -- counts as over, though the two halves'
+/// bounds summed still cover it, and what they hold is then not within.
+#[test]
+fn a_receiving_half_past_its_own_bound_is_over_though_the_sum_is_within() {
+    let mut client = make(Side::Client);
+    let ids = [0, 1].map(|index| StreamId::new(Side::Server, Dir::Uni, index));
+    for id in ids {
+        let frame = frame::Stream {
+            id,
+            offset: 0,
+            fin: false,
+            data: Bytes::from_static(&[1]),
+        };
+        assert!(client.received(frame).is_ok(), "{id:?} opens");
+    }
+    let held = client.held();
+    assert_eq!(held.over, 0, "{held:?}");
+    assert!(held.within(), "{held:?}");
+
+    let window = client.stream_receive_window;
+    let recv = client
+        .recv
+        .get_mut(&ids[0])
+        .and_then(Option::as_mut)
+        .and_then(StreamRecv::as_open_recv_mut)
+        .expect("the first stream is open");
+    let mut offset = window;
+    while recv.assembler.held() <= recv.assembler.bound(window) {
+        recv.assembler.insert(offset, &[7]);
+        offset += 4_096;
+    }
+    let held = client.held();
+    assert!(
+        held.bytes <= held.bytes_bound,
+        "{held:?}: the sums alone pass"
+    );
+    assert_eq!(held.over, 1, "{held:?}");
+    assert!(!held.within(), "{held:?}");
 }

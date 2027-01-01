@@ -92,8 +92,32 @@ impl Endpoint {
         server_config: Option<Arc<ServerConfig>>,
         allow_mtud: bool,
     ) -> Result<Self, random::Unavailable> {
-        let seed = u64::from_le_bytes(random::public_array()?);
-        Ok(Self {
+        Ok(Self::seeded(
+            config,
+            server_config,
+            allow_mtud,
+            Self::drawn_seed()?,
+        ))
+    }
+
+    /// A seed of the machine's randomness for an endpoint's draws.
+    ///
+    /// # Errors
+    ///
+    /// [`random::Unavailable`], where the machine produced none.
+    pub(crate) fn drawn_seed() -> Result<u64, random::Unavailable> {
+        Ok(u64::from_le_bytes(random::public_array()?))
+    }
+
+    /// [`Endpoint::new`] whose draws -- where nothing needs to be
+    /// unpredictable -- are made from `seed`.
+    pub(crate) fn seeded(
+        config: Arc<EndpointConfig>,
+        server_config: Option<Arc<ServerConfig>>,
+        allow_mtud: bool,
+        seed: u64,
+    ) -> Self {
+        Self {
             rng: Seeded::new(seed),
             index: ConnectionIndex::default(),
             connections: Slab::new(),
@@ -107,7 +131,7 @@ impl Endpoint {
             last_stateless_reset: None,
             incoming_buffers: Slab::new(),
             all_incoming_buffers_total_bytes: 0,
-        })
+        }
     }
 
     /// How long a Retry token of this end stays valid, where it answers

@@ -12209,9 +12209,15 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    test's function inside `proptest!`, an oracle test, a measurement, an
    acceptance test, the function a `harness = false` target's test
    calls, and, as `//!`, at the top of each fuzz target. A test whose
-   input is a found defect adds `Escape: ESC-<n>.` The planted cases of
-   the CI's own checks verify the CONTRIBUTING rule each check holds,
-   and are traced through the rule registry (roadmap M0.2), not here.
+   input is a found defect adds `Escape: ESC-<n>.` A test that holds an
+   adopted crate to the fix of a published advisory against its upstream
+   names it on the next line of the same paragraph, `Regression:
+   RUSTSEC-<year>-<n>.` -- several separated by `, ` -- so that every
+   advisory of an adopted upstream is found at its test by its id
+   (roadmap M4.339, 2027-01-01: no test of `atomos-quic` named one of
+   quinn-proto's twelve). The planted cases of the CI's own checks verify
+   the CONTRIBUTING rule each check holds, and are traced through the
+   rule registry (roadmap M0.2), not here.
 5. **The kinds of test, and when each is required:**
 
    | Kind | What it establishes | Required |

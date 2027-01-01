@@ -53,10 +53,10 @@ mod support {
     use bytes::BytesMut;
 
     use crate::{
-        ConnectionHandle, Event, FixedLengthConnectionIdParser, Instant, Lost, MIN_INITIAL_SIZE,
-        PartialDecode, TransportErrorCode, VarInt, cid_generator,
+        ConnectionHandle, Event, FixedLengthConnectionIdParser, Instant, Lost, PartialDecode,
+        TransportErrorCode, VarInt, cid_generator,
         coding::WriteCoded,
-        connection::{Connection, packet_builder::PacketBuilder, timer::Timer},
+        connection::{Connection, timer::Timer},
         frame::FrameType,
         packet::SpaceId,
         tests::pair::{Pair, TestEndpoint, version},
@@ -108,29 +108,9 @@ mod support {
         frames: &[u8],
         first_byte: u8,
     ) -> Vec<u8> {
-        let mut buffer = Vec::new();
-        let destination = connection.rem_cids.active();
-        let capacity = usize::from(connection.path.current_mtu());
-        let mut builder = PacketBuilder::new(
-            now,
-            space,
-            destination,
-            &mut buffer,
-            capacity,
-            0,
-            true,
-            connection,
-        )
-        .expect("the packet is begun");
-        buffer[builder.partial_encode.start] |= first_byte;
-        buffer.extend_from_slice(frames);
-        if space == SpaceId::Initial {
-            builder.pad_to(MIN_INITIAL_SIZE);
-        }
-        builder
-            .finish(connection, &mut buffer)
-            .expect("the packet is protected");
-        buffer
+        connection
+            .forged(now, space, frames, first_byte)
+            .expect("the packet is protected")
     }
 
     /// One packet of `space` from `connection` carrying `frames`.
@@ -287,11 +267,12 @@ mod support {
 mod frames {
     use super::support::{
         assert_client_refuses, assert_lost_for, assert_server_refuses, connected, deliver,
-        followed, frame, from_client, from_server, new_connection_id, packet, take_in,
+        followed, frame, from_client, from_server, new_connection_id, packet, server_answered,
+        take_in,
     };
     use crate::{
         Dir, Side, StreamId, TransportErrorCode, cid_queue::CidQueue, connection::State,
-        frame::FrameType, packet::SpaceId, shared::ConnectionId,
+        frame::FrameType, packet::SpaceId, shared::ConnectionId, tests::pair::Pair,
     };
 
     /// The number of a stream, as a frame carries it.
@@ -398,6 +379,86 @@ mod frames {
         );
     }
 
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-6. Technique: decision-table. Oracle: specification.
+    ///
+    /// The ranges of an ACK in the 1-RTT space (RFC 9000 sections 13.1 and
+    /// 19.3.1), against a server that skips no packet number: one naming
+    /// every packet sent, from the first to the last, is taken and the
+    /// connection goes on; one whose largest is the next number, never
+    /// sent, is a `PROTOCOL_VIOLATION`; one whose first range reaches below
+    /// packet number 0 is a `FRAME_ENCODING_ERROR` (quiche's CVE-2025-4821
+    /// class, ranges never validated).
+    #[test]
+    fn an_acknowledgement_of_a_range_never_sent_in_the_data_space_is_refused() {
+        for (past_the_last, below_nought, refused) in [
+            (false, false, None),
+            (true, false, Some(TransportErrorCode::PROTOCOL_VIOLATION)),
+            (false, true, Some(TransportErrorCode::FRAME_ENCODING_ERROR)),
+        ] {
+            let mut pair = Pair::default_with_deterministic_packet_numbers();
+            let (client, server) = pair.connect();
+            pair.drive();
+            let next = pair.server_connection(server).spaces[SpaceId::Data].next_packet_number;
+            let largest = if past_the_last { next } else { next - 1 };
+            let first_range = if below_nought { largest + 1 } else { largest };
+            let now = pair.time;
+            let ack = frame(FrameType::ACK, &[largest, 0, 0, first_range]);
+            let datagram = packet(pair.client_connection(client), now, SpaceId::Data, &ack);
+            deliver(&mut pair.server, now, &datagram);
+            pair.drive();
+            let connection = pair.server_connection(server);
+            match refused {
+                Some(code) => assert_lost_for(connection, code),
+                None => assert!(!connection.is_closed(), "every packet sent acknowledged"),
+            }
+        }
+    }
+
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-6. Technique: boundary. Oracle: specification.
+    ///
+    /// Across spaces: during the handshake the server has sent two packets
+    /// in the Initial space -- it acknowledges the two Initials the link's
+    /// `ClientHello` fills -- and one in the Handshake space. A client's ACK
+    /// in a Handshake packet of that one is taken; one of number 1, which
+    /// the server sent in the Initial space alone, never in the Handshake
+    /// space, is a `PROTOCOL_VIOLATION` (RFC 9000 sections 12.3 and 13.1;
+    /// quiche's CVE-2025-4821 class: an acknowledgement held against the
+    /// numbers sent in any space takes it).
+    #[test]
+    fn an_acknowledgement_of_a_number_sent_in_another_space_alone_is_a_protocol_violation() {
+        for in_another_space in [false, true] {
+            let (mut pair, client, server) = server_answered();
+            // The client takes the server's flight, so that it holds the
+            // Handshake keys; what it answers is held back.
+            pair.drive_client();
+            pair.server.inbound.clear();
+            let now = pair.time;
+            let spaces = &pair.server_connection(server).spaces;
+            let initial = spaces[SpaceId::Initial].next_packet_number;
+            let handshake = spaces[SpaceId::Handshake].next_packet_number;
+            assert_eq!((initial, handshake), (2, 1), "the numbers the server sent");
+            let largest = u64::from(in_another_space);
+            let ack = frame(FrameType::ACK, &[largest, 0, 0, 0]);
+            let datagram = packet(
+                pair.client_connection(client),
+                now,
+                SpaceId::Handshake,
+                &ack,
+            );
+            deliver(&mut pair.server, now, &datagram);
+            take_in(&mut pair.server, now, pair.client.address);
+            let connection = pair.server_connection(server);
+            if in_another_space {
+                assert_lost_for(connection, TransportErrorCode::PROTOCOL_VIOLATION);
+            } else {
+                assert!(
+                    !connection.is_closed(),
+                    "the Handshake packet sent acknowledged"
+                );
+            }
+        }
+    }
+
     /// Verifies: REQ-QUIC-1, REQ-QUIC-7. Technique: boundary. Oracle: specification.
     ///
     /// RFC 9000 section 19.16: retiring a connection ID of a sequence number
@@ -482,6 +543,7 @@ mod frames {
     }
 
     /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
+    /// Regression: RUSTSEC-2026-0340, RUSTSEC-2026-0342, RUSTSEC-2026-0343.
     ///
     /// The frames of extensions no end of atomos offers -- RFC 9221's
     /// DATAGRAM (types 0x30 and 0x31), the acknowledgement frequency
@@ -646,6 +708,63 @@ mod handshake {
             received
         };
         assert_eq!(received(8), received(0) + 8);
+    }
+
+    /// Verifies: REQ-QUIC-4. Technique: boundary. Oracle: invariant.
+    ///
+    /// A client's Initial whose CRYPTO data lies past a gap, within the
+    /// cryptographic buffer, leaves it held in the Initial space; what the
+    /// server holds of what its peer sent counts it, within its bound --
+    /// each space's CRYPTO data, not the 1-RTT space's alone
+    /// (`Connection::held`, the fuzz targets' oracle) -- and holds each
+    /// space to its own bound: the Initial space filled past it is over,
+    /// though the sum of the three spaces' bounds covers it.
+    #[test]
+    fn what_a_connection_holds_counts_the_initial_spaces_crypto_data() {
+        let mut pair = Pair::default();
+        let client = pair.begin_connect(client_config());
+        pair.drive_client();
+        pair.server.inbound.clear();
+        let now = pair.time;
+        let gapped = followed(frame(FrameType::CRYPTO, &[8_000, 100]), &[0x16; 100]);
+        let datagram = packet(
+            pair.client_connection(client),
+            now,
+            SpaceId::Initial,
+            &gapped,
+        );
+        deliver(&mut pair.server, now, &datagram);
+        take_in(&mut pair.server, now, pair.client.address);
+        let server = pair.server.assert_accept();
+        let connection = pair.server_connection(server);
+        let initial = connection.spaces[SpaceId::Initial].crypto_stream.held();
+        assert!(initial >= 100, "the Initial space holds {initial} bytes");
+        let held = connection.held();
+        assert!(
+            held.bytes >= initial,
+            "{held:?} counts the Initial space's {initial} bytes"
+        );
+        assert_eq!(held.over, 0, "{held:?}");
+        assert!(held.within(), "{held:?}");
+
+        // Past the buffer, as only a broken check would let it, so filled
+        // here directly: a byte in each next block until the Initial space
+        // holds more than its own bound, which the three spaces' bounds
+        // summed still cover.
+        let window = u64::try_from(connection.config.crypto_buffer_size).expect("a buffer's size");
+        let crypto = &mut connection.spaces[SpaceId::Initial].crypto_stream;
+        let mut offset = window;
+        while crypto.held() <= crypto.bound(window) {
+            crypto.insert(offset, &[0x16]);
+            offset += 4_096;
+        }
+        let held = connection.held();
+        assert!(
+            held.bytes <= held.bytes_bound,
+            "{held:?}: the sums alone pass"
+        );
+        assert_eq!(held.over, 1, "{held:?}");
+        assert!(!held.within(), "{held:?}");
     }
 
     /// Verifies: REQ-QUIC-5, REQ-QUIC-14. Technique: fault-injection. Oracle: specification.
@@ -2351,5 +2470,231 @@ mod texts {
         for (said, expected) in texts {
             assert_eq!(said, expected);
         }
+    }
+}
+
+/// The link's transport profile (`link::profile`) held at its bounds by a
+/// peer holding the link's keys: a stream past the count it grants, and
+/// data past its window, each closed with the code RFC 9000 names.
+mod link_profile {
+    use crate::{
+        Dir, Lost, Side, StreamId, TransportErrorCode,
+        harness::{self, Linked, Role},
+        link::WINDOW,
+    };
+
+    /// A STREAM frame of the stream `id` carrying `data` from `offset` on.
+    fn stream_frame(id: StreamId, offset: u64, data: &[u8]) -> Vec<u8> {
+        harness::stream_frame(id, offset, data, false)
+    }
+
+    /// Holds that the end of `role` closed its connection with `code`.
+    fn assert_closed_with(linked: &Linked, role: Role, code: TransportErrorCode) {
+        match linked.lost(role) {
+            Some(Lost::TransportError(error)) => {
+                assert_eq!(error.code, code, "{}", atomos_error::said(error));
+            }
+            other => panic!("{role:?} lost for {other:?}, not {code:?}"),
+        }
+    }
+
+    /// Verifies: REQ-QUIC-19, REQ-QUIC-3. Technique: boundary. Oracle: specification.
+    ///
+    /// The answering end takes the one bidirectional stream the starting
+    /// end opened, and closes with `STREAM_LIMIT_ERROR` at a second one or
+    /// at any unidirectional stream (RFC 9000 section 4.6).
+    #[test]
+    fn the_answering_end_takes_one_bidirectional_stream_and_no_other() {
+        let mut linked = Linked::connected(10).expect("the pair connects");
+        linked.deliver(
+            Role::Answering,
+            &stream_frame(StreamId::new(Side::Client, Dir::Bi, 0), 0, b"evidence"),
+        );
+        assert!(linked.lost(Role::Answering).is_none());
+        for beyond in [
+            StreamId::new(Side::Client, Dir::Bi, 1),
+            StreamId::new(Side::Client, Dir::Uni, 0),
+        ] {
+            let mut linked = Linked::connected(11).expect("the pair connects");
+            linked.deliver(Role::Answering, &stream_frame(beyond, 0, b"more"));
+            assert_closed_with(
+                &linked,
+                Role::Answering,
+                TransportErrorCode::STREAM_LIMIT_ERROR,
+            );
+        }
+    }
+
+    /// Verifies: REQ-QUIC-19, REQ-QUIC-3. Technique: partition. Oracle: specification.
+    ///
+    /// The starting end grants its peer no stream: a stream the answering
+    /// end opens, of either kind, is a `STREAM_LIMIT_ERROR`.
+    #[test]
+    fn the_starting_end_takes_no_stream_of_its_peer() {
+        for opened in [
+            StreamId::new(Side::Server, Dir::Bi, 0),
+            StreamId::new(Side::Server, Dir::Uni, 0),
+        ] {
+            let mut linked = Linked::connected(12).expect("the pair connects");
+            linked.deliver(Role::Starting, &stream_frame(opened, 0, b"unasked"));
+            assert_closed_with(
+                &linked,
+                Role::Starting,
+                TransportErrorCode::STREAM_LIMIT_ERROR,
+            );
+        }
+    }
+
+    /// Verifies: REQ-QUIC-19, REQ-QUIC-3, REQ-QUIC-4. Technique: boundary. Oracle: specification.
+    ///
+    /// Data up to the end of the window, 16 KiB, is taken on the one
+    /// stream; one byte past it is a `FLOW_CONTROL_ERROR` (RFC 9000
+    /// section 4.1), so that a keyholder that never lets the stream be read
+    /// holds at most the window of the answering end.
+    #[test]
+    fn stream_data_past_the_window_of_16_kibibytes_is_a_flow_control_error() {
+        let stream = StreamId::new(Side::Client, Dir::Bi, 0);
+        let window = u64::from(WINDOW);
+        for (offset, past) in [(window - 1, false), (window, true)] {
+            let mut linked = Linked::connected(13).expect("the pair connects");
+            linked.deliver(Role::Answering, &stream_frame(stream, offset, &[7]));
+            if past {
+                assert_closed_with(
+                    &linked,
+                    Role::Answering,
+                    TransportErrorCode::FLOW_CONTROL_ERROR,
+                );
+            } else {
+                assert!(linked.lost(Role::Answering).is_none());
+                let held = linked.held(Role::Answering);
+                assert!(held.within(), "{held:?}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-QUIC-19. Technique: partition. Oracle: specification.
+    ///
+    /// Each end's profile holds what REQ-QUIC-19 names, where the pair
+    /// cannot show it apart: the connection's window beside the stream's,
+    /// which one stream never passes first, and the window of its own data
+    /// unacknowledged, which the peer's stream window bounds before it --
+    /// each 16 KiB -- with path MTU discovery and the spin bit off.
+    #[test]
+    fn each_profile_sets_its_windows_to_16_kibibytes_and_discovery_and_the_spin_bit_off() {
+        for (side, streams) in [(Side::Server, 1_u32), (Side::Client, 0)] {
+            let profile = crate::link::profile(side);
+            let windows = (
+                profile.stream_receive_window,
+                profile.receive_window,
+                profile.send_window,
+            );
+            assert_eq!(
+                windows,
+                (WINDOW.into(), WINDOW.into(), u64::from(WINDOW)),
+                "{side:?}"
+            );
+            assert_eq!(profile.max_concurrent_bidi_streams, streams.into());
+            assert_eq!(profile.max_concurrent_uni_streams, 0_u32.into());
+            assert!(profile.mtu_discovery_config.is_none());
+            assert!(!profile.allow_spin);
+        }
+    }
+}
+
+/// The latency spin bit (RFC 9000 section 17.4): switched off by the link's
+/// profile, so that it follows no round trip, and, where allowed, kept off
+/// at random on one connection in eight.
+mod spin {
+    use std::sync::Arc;
+
+    use super::support::{deliver, frame, packet_with};
+    use crate::{
+        ClientConfig, Endpoint, Instant, Side,
+        frame::FrameType,
+        link,
+        packet::SpaceId,
+        tests::pair::{Pair, client_config, cryptography, endpoint_config, server_config},
+    };
+
+    /// The bit of a short header that spins.
+    const SPIN_BIT: u8 = 0x20;
+
+    /// Verifies: REQ-QUIC-19, REQ-QUIC-20. Technique: scenario. Oracle: specification.
+    ///
+    /// Under the link's profile an answering end's short headers carry a
+    /// bit that follows no round trip: its peer's packets all spin the bit
+    /// on, which an end that spins echoes in every packet, and the end's
+    /// 32 packets after them carry it both on and off -- on each of eight
+    /// connections of eight endpoints' draws.
+    #[test]
+    fn under_the_links_profile_the_spin_bit_follows_no_round_trip() {
+        for seed in 0..8 {
+            let mut server = server_config();
+            server.transport_config(Arc::new(link::profile(Side::Server)));
+            let mut client = ClientConfig::new(cryptography());
+            client.transport_config(Arc::new(link::profile(Side::Client)));
+            let config = Arc::new(endpoint_config());
+            let mut pair = Pair::new_from_endpoint(
+                Endpoint::seeded(config.clone(), None, true, seed),
+                Endpoint::seeded(config, Some(Arc::new(server)), true, seed),
+            );
+            let (client_handle, server_handle) = pair.connect_with(client);
+            pair.drive();
+            let mut spins = Vec::new();
+            for _ in 0..32 {
+                let now = pair.time;
+                let ping = frame(FrameType::PING, &[]);
+                let datagram = packet_with(
+                    pair.client_connection(client_handle),
+                    now,
+                    SpaceId::Data,
+                    &ping,
+                    SPIN_BIT,
+                );
+                deliver(&mut pair.server, now, &datagram);
+                let client_address = pair.client.address;
+                pair.server.drive_incoming(now, client_address);
+                pair.server_connection(server_handle).ping();
+                pair.server.drive_outgoing(now);
+                spins.extend(
+                    pair.server
+                        .outbound
+                        .drain(..)
+                        .filter_map(|(_, datagram)| datagram.first().copied())
+                        .filter(|first| first & 0x80 == 0)
+                        .map(|first| first & SPIN_BIT != 0),
+                );
+            }
+            assert!(
+                spins.contains(&true) && spins.contains(&false),
+                "seed {seed}: the spin bits {spins:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-QUIC-20. Technique: property. Oracle: specification.
+    ///
+    /// Where the spin bit is allowed -- the transport's default -- a
+    /// connection keeps it off at random: over the connections of a
+    /// thousand endpoints' draws, one in sixteen at least, as RFC 9000
+    /// section 17.4 asks, and not all of them.
+    #[test]
+    fn where_the_spin_bit_is_allowed_one_connection_in_sixteen_keeps_it_off() {
+        let config = Arc::new(endpoint_config());
+        let address = "[::1]:4433".parse().expect("an address");
+        let now = Instant::now();
+        let kept_off = (0..1_000)
+            .filter(|seed| {
+                let mut endpoint = Endpoint::seeded(config.clone(), None, true, *seed);
+                let (_, connection) = endpoint
+                    .connect(now, client_config(), address)
+                    .expect("the client starts its connection");
+                !connection.spin_enabled
+            })
+            .count();
+        assert!(
+            (1_000 / 16..1_000).contains(&kept_off),
+            "{kept_off} of 1,000"
+        );
     }
 }

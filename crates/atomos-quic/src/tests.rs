@@ -1906,6 +1906,7 @@ mod retry {
     }
 
     /// Verifies: REQ-QUIC-9. Technique: boundary. Oracle: specification.
+    /// Regression: RUSTSEC-2026-0524.
     ///
     /// A client takes a Retry whose token leaves room for its frames in the
     /// 1,200 bytes of its next Initial, and sends that Initial with CRYPTO in
