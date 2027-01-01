@@ -92,9 +92,6 @@ const NAME: &str = "first-answer";
 /// whole workspace's from nothing, as the flakes stage bounds its own.
 const BUILT_WITHIN: Duration = crate::flakes::BUILT_WITHIN;
 
-/// How long `rustc -vV` and `git` may take.
-const ASKED_WITHIN: Duration = Duration::from_mins(1);
-
 /// The variable that sets how many test programs run at once.
 const JOBS: &str = "ATOMOS_TEST_PROGRAMS_JOBS";
 
@@ -352,26 +349,6 @@ pub fn words(members: &[Member], selected: &[String]) -> Vec<String> {
     }
     words.extend(["--bins".to_owned(), "--tests".to_owned()]);
     words
-}
-
-/// `text` as a basic string of TOML, its quotes and backslashes escaped.
-fn toml_string(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-/// The configuration that makes the driver's `__programs record` cargo's
-/// runner of the host `host`, writing to `recording`: cargo then starts
-/// none of the programs, and the runner learns how it would have.
-#[must_use]
-pub fn runner(host: &str, driver: &Path, recording: &Path) -> String {
-    let words = [
-        driver.display().to_string(),
-        "__programs".to_owned(),
-        "record".to_owned(),
-        recording.display().to_string(),
-    ]
-    .map(|word| toml_string(&word));
-    format!("target.{host}.runner = [{}]", words.join(", "))
 }
 
 /// How many programs run at once: `named` -- `ATOMOS_TEST_PROGRAMS_JOBS` --
@@ -720,11 +697,6 @@ fn file(path: &Path, what: &'static str) -> impl FnOnce(std::io::Error) -> Error
     move |source| Error::File { path, what, source }
 }
 
-/// The driver's own program, which records and runs the test programs.
-fn own_program() -> Result<PathBuf, Error> {
-    std::env::current_exe().map_err(file(Path::new("/proc/self/exe"), "read"))
-}
-
 /// `cargo xtask test --first`.
 pub fn main(output: &Output) -> ExitCode {
     // Noted, so that a signal ends cargo, the helper, the programs or a
@@ -814,7 +786,7 @@ fn answered(output: &Output) -> Result<Answer, Error> {
     }
     let recording = starts.join(format!("{NAME}.recorded"));
     recorded::write(&recording, &[])?;
-    let host = host(&root)?;
+    let host = recorded::host(&root)?.ok_or(Error::Hostless)?;
     let left = crate::obsolete::left_out(&root, named.as_deref(), verdict::today())?;
     let left_out: Vec<String> = crate::obsolete::handed(&left)
         .lines()
@@ -825,7 +797,10 @@ fn answered(output: &Output) -> Result<Answer, Error> {
         Program::cargo(),
         &[stated.as_slice(), &crate::task::placing(&directory)].concat(),
     )
-    .args(["--config", &runner(&host, &own_program()?, &recording)])
+    .args([
+        "--config",
+        &recorded::runner(&host, &recorded::own_program()?, &recording),
+    ])
     .args(["test", "--message-format=json-render-diagnostics"])
     .args(&words)
     .args(left_out.first().map(|_| "--"))
@@ -861,22 +836,6 @@ fn isolated(program: Program, more: &[(String, String)]) -> Program {
         .fold(program, |program, (name, value)| program.env(name, value))
 }
 
-/// The host's target, as `rustc -vV` in `root` names it.
-fn host(root: &Path) -> Result<String, Error> {
-    let said = Program::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
-        .arg("-vV")
-        .current_dir(root)
-        .output(ASKED_WITHIN)?;
-    hosted(&String::from_utf8_lossy(&said.output)).ok_or(Error::Hostless)
-}
-
-/// The host `rustc -vV` names in what it `said`.
-fn hosted(said: &str) -> Option<String> {
-    said.lines()
-        .find_map(|line| line.strip_prefix("host: "))
-        .map(str::to_owned)
-}
-
 /// The runner's setting of a first answer in the repository at `root`, its
 /// files in `results`: the machine measured, its history and the tree's --
 /// stage 2's, read for the order and the deadlines and never written, so
@@ -903,7 +862,7 @@ fn setting(
         tier: TIER.word().to_owned(),
         kept_with: None,
         results: results.to_owned(),
-        driver: own_program()?,
+        driver: recorded::own_program()?,
         bound: MachineBound::read(&root.join(crate::flakes::bound::LIST))?,
         forking: Forking::read(&root.join(forking::LIST))?,
         order: Order::Nearest(distances),
@@ -1102,8 +1061,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Answer, Class, Error, Judged, Member, Ran, Tally, distances, file, hosted, jobs, owner,
-        rings, runner, sections, words,
+        Answer, Class, Error, Judged, Member, Ran, Tally, distances, file, jobs, owner, rings,
+        sections, words,
     };
 
     /// A crate `name` in `crates/<name>`, using `uses`.
@@ -1296,21 +1255,6 @@ mod tests {
         assert_eq!(
             words(&members, &names(&["a", "b", "c"])),
             names(&["--workspace", "--lib", "--bins", "--tests"])
-        );
-    }
-
-    /// Verifies: REQ-CI-6128. Technique: syntax -- a path with a quote and
-    /// a backslash. Oracle: TOML's basic string, as cargo reads `--config`.
-    #[test]
-    fn the_runner_is_written_as_toml_cargo_reads() {
-        assert_eq!(
-            runner(
-                "x86_64-unknown-linux-gnu",
-                Path::new("/t/atomos-xtask"),
-                Path::new("/r/a\"b\\c.recorded")
-            ),
-            "target.x86_64-unknown-linux-gnu.runner = [\"/t/atomos-xtask\", \"__programs\", \
-             \"record\", \"/r/a\\\"b\\\\c.recorded\"]"
         );
     }
 
@@ -1742,16 +1686,10 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-CI-6128. Technique: partition -- the host `rustc -vV`
-    /// names, none, and the error of a file. Oracle: rustc's own output
-    /// and the error's text.
+    /// Verifies: REQ-CI-6128. Technique: partition -- a file that could not
+    /// be read. Oracle: specification -- the error's text.
     #[test]
-    fn the_host_and_a_file_s_error_are_said() {
-        assert_eq!(
-            hosted("rustc 1.101.0\nhost: x86_64-unknown-linux-gnu\nrelease: 1.101.0\n"),
-            Some("x86_64-unknown-linux-gnu".to_owned())
-        );
-        assert_eq!(hosted("rustc 1.101.0\n"), None);
+    fn a_file_s_error_is_said() {
         let error = file(Path::new("/r/x"), "read")(std::io::Error::other("gone"));
         assert_eq!(atomos_error::said(&error), "/r/x could not be read: gone");
     }
