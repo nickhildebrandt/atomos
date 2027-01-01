@@ -381,9 +381,9 @@ is stated here as decided.
       while it stays in the confined media helper and in the images for
       foreign programs: open, the owner's (F8).
     - **F8 (d)** the licences of point 5: open, the owner's (F8).
-    - **F9 (a)** real hardware after 2027-01-04, and **F9 (b)** the weeks
-      without a lock screen until the lock view is on the library: open,
-      the owner's (F9).
+    - **F9 (a)** real hardware after 2027-01-02 (the laptop's last day,
+      D-20261229-0241), and **F9 (b)** the weeks without a lock screen
+      until the lock view is on the library: open, the owner's (F9).
 
 ## The plan's rows
 

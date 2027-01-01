@@ -263,9 +263,13 @@ tests' QMP keys, polled screens, programs started in a person's session
 and apps opened over the person's bus go with 03-qemudrive; the fixtures
 written onto a booted machine over SSH (scripts and drop-ins in `/run`, a
 stand-in laid over a unit) become declared fittings with
-04-fixtureunits. The laptop is atomos's for certain until
-2027-01-04 (D-20261224-1452-3); the lab job has a device after that only
-where one is given. CONTRIBUTING §7 ("One system for tests on machines")
-and §7a rule 20 hold the rules every test keeps from now on; no exception
-of §15 is added. What it costs to reverse: a second agent and its
-records again, which is what this record ends.
+04-fixtureunits. The laptop is atomos's for certain until 2027-01-04
+(D-20261224-1452-3); the lab job has a device after that only where one
+is given. **Amended 2027-01-01** (the owner's answer D-20261229-0241,
+2026-12-29): the test laptop is atomos's until 2027-01-02, not
+2027-01-04; after that the lab job has a device only where one is given.
+The sentence above stays as the record of what was said. CONTRIBUTING §7
+("One system for tests on machines") and §7a rule 20 hold the rules
+every test keeps from now on; no exception of §15 is added. What it
+costs to reverse: a second agent and its records again, which is what
+this record ends.

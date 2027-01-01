@@ -776,11 +776,13 @@ condition rests on (ms-own-keys §6.2) -- is not answered by it: Secure
 Boot is off on the laptop in December (dezember.md item 6), so
 `boot-authority` is unmet there and proves only that the firmware's log
 is the boot's. The one way to answer L2 on this firmware before the
-laptop goes on 2027-01-04 is the owner's question Q1 of the firmwareproof report, one
-boot with Secure Boot on under the factory keys; L1, L3's firmware half
-and L4 wait for the project's keys in `db`. L6 is struck (M9.67 as
-amended 2026-12-24: modules are signed by the release's module key,
-M24.14).
+laptop goes on 2027-01-02 is the owner's question Q1 of the
+firmwareproof report, one boot with Secure Boot on under the factory
+keys; L1, L3's firmware half and L4 wait for the project's keys in `db`.
+L6 is struck (M9.67 as amended 2026-12-24: modules are signed by the
+release's module key, M24.14). **Amended 2027-01-01** (the owner's
+answer D-20261229-0241, 2026-12-29): the laptop goes on 2027-01-02, not
+2027-01-04; his earlier word D-20261224-1452-3 is replaced by it.
 
 ## Amended 2026-12-24: the thermal claim counts what it says and records what decides it; sleep and lid split every resume
 
