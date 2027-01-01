@@ -276,6 +276,15 @@ where GNOME has it.
     which starts after settingsscope): a row there matches a row of
     GNOME Settings' panel over the service that owns it, which no pin of
     GNOME's keys can name. The table holds the Settings' own schema.
+  - *Added 2027-01-01* (roadmap M22.617): a person's setting declared
+    on atomos-preferences-model's `Person` -- the desktop's, and each
+    app's as its port moves its keys there -- is its own row: it names
+    what it serves (`Serves`: a word of this list, whose one home is the
+    model's `Way`, or the record that allows it) and what admits it
+    (`Admission`: the GNOME key it matches, pinned as above, or the
+    record), and the rule R1.8 reads both from the declaration's source,
+    each finding at its line. `settings.tsv` keeps the schemas' rows
+    alone, and a row goes as its key leaves its schema.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |

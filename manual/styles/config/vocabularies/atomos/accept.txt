@@ -150,6 +150,7 @@ nftables
 [Rr]outing table
 [Ss]alt
 [Ss]cratch
+[Ss]creen lock
 [Ss]crub
 [Ss]ealing
 [Ss]ecret sharing

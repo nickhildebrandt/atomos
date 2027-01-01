@@ -1483,7 +1483,7 @@ pub const SHELL: Program = Program {
     profile: "release",
     undumpable: false,
     opens_beneath: false,
-    session: None,
+    session: Some(crate::Session::Persons),
     acts: &[],
     changes: &[],
 };

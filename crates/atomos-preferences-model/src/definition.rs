@@ -5,15 +5,19 @@
 //! deciding level, one of four, each its own type, so that what a level
 //! forbids has no field to be written in (decision 0410).
 //!
-//! A person's setting says whether it travels, and every standard and
-//! initial value its source; one left out is no declaration:
+//! A person's setting says whether it travels, every standard and initial
+//! value its source, and a person's setting what it serves and what admits
+//! it beneath GNOME's bound (the desktop's rulebook, R1.8; CONTRIBUTING
+//! §11b); one left out is no declaration:
 //!
 //! ```compile_fail,E0063
-//! use atomos_preferences_model::{Constant, Evidence, Person};
+//! use atomos_preferences_model::{Admission, Constant, Evidence, Person, Serves, Way};
 //!
 //! const UNSAID: Person = Person {
 //!     initial: Constant::Boolean(false),
 //!     source: Evidence::gnome("50"),
+//!     serves: Serves::Way(Way::Hardware),
+//!     admitted_by: Admission::Record("0340"),
 //!     private: false,
 //!     executes: false,
 //!     command_only: None,
@@ -22,11 +26,43 @@
 //! ```
 //!
 //! ```compile_fail,E0063
-//! use atomos_preferences_model::{Constant, Person, Travels};
+//! use atomos_preferences_model::{Admission, Constant, Person, Serves, Travels, Way};
 //!
 //! const UNSOURCED: Person = Person {
 //!     initial: Constant::Boolean(false),
 //!     travels: Travels::Yes,
+//!     serves: Serves::Way(Way::Hardware),
+//!     admitted_by: Admission::Record("0340"),
+//!     private: false,
+//!     executes: false,
+//!     command_only: None,
+//!     offer: None,
+//! };
+//! ```
+//!
+//! ```compile_fail,E0063
+//! use atomos_preferences_model::{Admission, Constant, Evidence, Person, Travels};
+//!
+//! const UNSERVING: Person = Person {
+//!     initial: Constant::Boolean(false),
+//!     source: Evidence::gnome("50"),
+//!     travels: Travels::Yes,
+//!     admitted_by: Admission::Record("0340"),
+//!     private: false,
+//!     executes: false,
+//!     command_only: None,
+//!     offer: None,
+//! };
+//! ```
+//!
+//! ```compile_fail,E0063
+//! use atomos_preferences_model::{Constant, Evidence, Person, Serves, Travels, Way};
+//!
+//! const UNADMITTED: Person = Person {
+//!     initial: Constant::Boolean(false),
+//!     source: Evidence::gnome("50"),
+//!     travels: Travels::Yes,
+//!     serves: Serves::Way(Way::Hardware),
 //!     private: false,
 //!     executes: false,
 //!     command_only: None,
@@ -46,12 +82,19 @@
 //! Their compiling twins:
 //!
 //! ```
-//! use atomos_preferences_model::{Constant, Evidence, Person, Product, Stays, Travels};
+//! use atomos_preferences_model::{
+//!     Admission, Constant, Evidence, Person, Product, Serves, Stays, Travels, Way,
+//! };
 //!
 //! const SAID: Person = Person {
 //!     initial: Constant::Boolean(false),
 //!     source: Evidence::gnome("50"),
 //!     travels: Travels::No(Stays::DeviceFact("The panel's own brightness.")),
+//!     serves: Serves::Way(Way::Hardware),
+//!     admitted_by: Admission::Gnome {
+//!         schema: "org.gnome.settings-daemon.plugins.power",
+//!         key: "idle-dim",
+//!     },
 //!     private: false,
 //!     executes: false,
 //!     command_only: None,
@@ -63,6 +106,7 @@
 //!     reason: "Every peer has it.",
 //! };
 //! assert_eq!(SAID.travels, Travels::No(Stays::DeviceFact("The panel's own brightness.")));
+//! assert_eq!(SAID.serves, Serves::Way(Way::Hardware));
 //! assert_eq!(SOURCED.reason, "Every peer has it.");
 //! ```
 
@@ -271,6 +315,14 @@ pub struct Person {
     /// Whether it travels with the person's settings to their other
     /// devices, and why not where it does not (the owner, 2026-12-29 22:01).
     pub travels: Travels,
+    /// What it serves: a way people differ, or the record that allows it
+    /// (the desktop's rulebook, R1.8).
+    pub serves: Serves,
+    /// What admits it beneath GNOME's bound: the GNOME setting it matches,
+    /// or the record that allows one GNOME lacks (R1.8; D-20261223-0251-3).
+    /// A fact of its own beside [`Person::source`]: a setting may match
+    /// GNOME's while its initial value comes from elsewhere.
+    pub admitted_by: Admission,
     /// Whether it is private: the project may neither preset nor lock it
     /// (D-20261222-2231).
     pub private: bool,
@@ -282,6 +334,87 @@ pub struct Person {
     pub command_only: Option<&'static str>,
     /// The project's list its values are bounded by, where they are.
     pub offer: Option<&'static str>,
+}
+
+/// What a person's setting serves: a way people differ, or the record
+/// that allows a setting for another reason, as `docs/desktop/settings.tsv`
+/// says it of a schema's key (the desktop's rulebook, R1.8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Serves {
+    /// A way of R1.8's list.
+    Way(Way),
+    /// The record that allows it: an accepted decision by its number
+    /// (`0340`), a roadmap row (`M22.18`) or a settled question (`Q-544`).
+    Record(&'static str),
+}
+
+/// A way people differ: the list of the desktop's rulebook, R1.8, in its
+/// order -- the owner's language, keyboard, accessibility and hardware;
+/// privacy and work, proposed by settingsbound (roadmap M22.406) -- and
+/// `state`, what an app keeps rather than a person chooses. This is the
+/// list's one home: the conformance rule R1.8 reads its words from here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Way {
+    /// The person's language.
+    Language,
+    /// The person's keyboard.
+    Keyboard,
+    /// Accessibility: since 2026-12-26 (D-20261226-1638) only the text
+    /// size of the look, a font, its scale or a line's height.
+    Accessibility,
+    /// The person's hardware and how they use it.
+    Hardware,
+    /// The person's privacy.
+    Privacy,
+    /// How the person works.
+    Work,
+    /// What an app keeps rather than a person chooses.
+    State,
+}
+
+impl Way {
+    /// Every way, in R1.8's order.
+    pub const ALL: [Self; 7] = [
+        Self::Language,
+        Self::Keyboard,
+        Self::Accessibility,
+        Self::Hardware,
+        Self::Privacy,
+        Self::Work,
+        Self::State,
+    ];
+
+    /// Its word, as R1.8 and `docs/desktop/settings.tsv` write it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Language => "language",
+            Self::Keyboard => "keyboard",
+            Self::Accessibility => "accessibility",
+            Self::Hardware => "hardware",
+            Self::Privacy => "privacy",
+            Self::Work => "work",
+            Self::State => "state",
+        }
+    }
+}
+
+/// What admits a person's setting beneath GNOME's bound (R1.8): the
+/// conformance rule R1.8 holds a GNOME setting to a key
+/// `docs/desktop/gnome-keys.tsv` pins, and a record to one the tree holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Admission {
+    /// The GNOME setting it matches, by its schema's id and its key.
+    Gnome {
+        /// The schema's id.
+        schema: &'static str,
+        /// The key.
+        key: &'static str,
+    },
+    /// The record that allows a setting GNOME does not have: an accepted
+    /// decision by its number (`0143`), a roadmap row (`M12.22`) or a
+    /// settled question (`Q-544`).
+    Record(&'static str),
 }
 
 /// Whether a person's setting travels to the person's other devices
@@ -366,8 +499,8 @@ pub enum Unsound {
     /// bounds.
     #[error("its {0} is not a value of its kind")]
     Value(&'static str),
-    /// A reason, a sentence of a stay or of `command_only`, or the
-    /// admitting decision is empty.
+    /// A reason, a sentence of a stay or of `command_only`, the admitting
+    /// decision, or a part of a person's setting's admission is empty.
     #[error("its {0} is empty")]
     Empty(&'static str),
     /// A setting a program executes is declared to travel, or a reason of
@@ -425,6 +558,12 @@ impl Definition {
                 {
                     faults.push(Unsound::Empty("reason of being command only"));
                 }
+                if matches!(person.serves, Serves::Record(record) if record.trim().is_empty()) {
+                    faults.push(Unsound::Empty("record it serves"));
+                }
+                if person.admitted_by.is_empty() {
+                    faults.push(Unsound::Empty("admission"));
+                }
                 faults.extend(person.travel_fault());
             }
         }
@@ -436,6 +575,16 @@ impl Definition {
     fn holds(&self, constant: &Constant) -> bool {
         crate::value::Value::of(constant)
             .is_some_and(|value| crate::value::refusal(&self.kind, &value).is_none())
+    }
+}
+
+impl Admission {
+    /// Whether a part of it is empty.
+    fn is_empty(self) -> bool {
+        match self {
+            Self::Gnome { schema, key } => schema.trim().is_empty() || key.trim().is_empty(),
+            Self::Record(record) => record.trim().is_empty(),
+        }
     }
 }
 
@@ -527,8 +676,8 @@ mod tests {
     use atomos_gettext::Message;
 
     use super::{
-        Constant, DecidedBy, Definition, Field, Kind, LIST_BOUND, Machine, Person, Product,
-        Project, Stays, TEXT_BOUND, Travels, Type, Unsound, is_word,
+        Admission, Constant, DecidedBy, Definition, Field, Kind, LIST_BOUND, Machine, Person,
+        Product, Project, Serves, Stays, TEXT_BOUND, Travels, Type, Unsound, Way, is_word,
     };
     use crate::Evidence;
     use crate::tests::{definition, person};
@@ -549,7 +698,7 @@ mod tests {
     #[test]
     fn each_fault_of_a_declaration_is_found() {
         let dark = definition("dark");
-        let cases: [(Definition, Unsound); 6] = [
+        let cases: [(Definition, Unsound); 10] = [
             (
                 Definition {
                     name: "Dark",
@@ -579,6 +728,32 @@ mod tests {
             (
                 changed(dark, |person| person.command_only = Some(" ")),
                 Unsound::Empty("reason of being command only"),
+            ),
+            (
+                changed(dark, |person| person.admitted_by = Admission::Record(" ")),
+                Unsound::Empty("admission"),
+            ),
+            (
+                changed(dark, |person| person.serves = Serves::Record("")),
+                Unsound::Empty("record it serves"),
+            ),
+            (
+                changed(dark, |person| {
+                    person.admitted_by = Admission::Gnome {
+                        schema: "org.gnome.desktop.interface",
+                        key: "",
+                    };
+                }),
+                Unsound::Empty("admission"),
+            ),
+            (
+                changed(dark, |person| {
+                    person.admitted_by = Admission::Gnome {
+                        schema: "",
+                        key: "color-scheme",
+                    };
+                }),
+                Unsound::Empty("admission"),
             ),
         ];
         for (declared, fault) in cases {
@@ -822,5 +997,34 @@ mod tests {
             ..*definition("offset")
         };
         assert!(unsound.faults().contains(&Unsound::Bounds));
+    }
+
+    /// Verifies: REQ-PREFERENCES-20. Technique: exhaustive. Oracle: specification (the desktop's rulebook, R1.8's list, read whole).
+    ///
+    /// Each way a setting serves says its word, R1.8's, once and in R1.8's
+    /// order: the rulebook's list in full is the words of [`Way::ALL`].
+    #[test]
+    fn each_way_says_r1_8_s_word_in_its_order() {
+        assert_eq!(
+            Way::ALL.map(Way::word),
+            [
+                "language",
+                "keyboard",
+                "accessibility",
+                "hardware",
+                "privacy",
+                "work",
+                "state"
+            ]
+        );
+        let rulebook = include_str!("../../../docs/desktop/rules.md")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let list = Way::ALL.map(|way| format!("`{}`", way.word())).join(", ");
+        assert!(
+            rulebook.contains(&format!("The list in full: {list}.")),
+            "R1.8 names {list} in full"
+        );
     }
 }

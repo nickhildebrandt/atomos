@@ -30,7 +30,9 @@
 //!   atomos-event-loop on the file; told a change, [`Preferences::changed`]
 //!   reads the file again where another wrote it, and names the settings
 //!   whose value in force changed. The program's own writes are told apart
-//!   by the file's identity.
+//!   by the file's identity. A program whose preferences could not be
+//!   opened watches the file all the same ([`Places::watch`]) and opens
+//!   them again on its word.
 //! - **A lock holds below every writer**: a locked setting is refused for
 //!   change, and a value written round the library changes nothing any
 //!   reader gets.
@@ -39,8 +41,8 @@
 //! use atomos_gettext::Message;
 //! use atomos_preferences::{Change, Places, Preferences};
 //! use atomos_preferences_model::{
-//!     Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Preference, Setting,
-//!     Source, Travels,
+//!     Admission, Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Preference,
+//!     Serves, Setting, Source, Travels, Way,
 //! };
 //!
 //! static DEFINITIONS: [Definition; 1] = [Definition {
@@ -51,6 +53,8 @@
 //!         initial: Constant::Boolean(false),
 //!         source: Evidence::gnome("50"),
 //!         travels: Travels::Yes,
+//!         serves: Serves::Way(Way::Work),
+//!         admitted_by: Admission::Record("0410"),
 //!         private: false,
 //!         executes: false,
 //!         command_only: None,
@@ -139,6 +143,28 @@ impl Places {
             config_home: config_home.into(),
             image_settings: image_settings.into(),
         }
+    }
+
+    /// The watch on the person's file of the program `identifier`, as
+    /// [`Preferences::watch`] makes it, for a program whose preferences
+    /// could not be opened -- the image's settings file refused, say -- and
+    /// that opens them again on the watch's word. The program's directory
+    /// is made where it is not.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Identifier`] where the identifier names no directory;
+    /// [`Error::Unwritten`] where the directory cannot be made; and what
+    /// the watch answered, as [`Error::Unread`].
+    pub fn watch(&self, identifier: &str) -> Result<FileWatch, Error> {
+        named(identifier)?;
+        let directory = self.config_home.join(identifier);
+        let path = directory.join(FILE);
+        made(&directory).map_err(|source| Error::Unwritten {
+            path: path.clone(),
+            source,
+        })?;
+        watched(path)
     }
 }
 
@@ -377,14 +403,7 @@ impl Preferences {
         places: &Places,
         journal: Box<dyn Journal + Send>,
     ) -> Result<Opened, Error> {
-        if identifier.is_empty()
-            || identifier.starts_with('.')
-            || !identifier
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-        {
-            return Err(Error::Identifier(identifier.to_owned()));
-        }
+        named(identifier)?;
         let image = image_read(&places.image_settings.join(identifier), definitions)?;
         let mut preferences = Self {
             identifier: identifier.to_owned(),
@@ -835,11 +854,7 @@ impl Preferences {
     /// the watch answered, as [`Error::Unread`].
     pub fn watch(&mut self) -> Result<FileWatch, Error> {
         made(&self.directory).map_err(|source| self.unwritten(source))?;
-        let path = self.path();
-        FileWatch::file(&path).map_err(|error| Error::Unread {
-            path,
-            source: io::Error::other(error),
-        })
+        watched(self.path())
     }
 
     /// What changed since the program last asked, after the watch told
@@ -869,6 +884,27 @@ impl Preferences {
             set_aside: self.set_aside.take(),
         })
     }
+}
+
+/// `identifier`, where it names a program's directory.
+fn named(identifier: &str) -> Result<(), Error> {
+    if identifier.is_empty()
+        || identifier.starts_with('.')
+        || !identifier
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+    {
+        return Err(Error::Identifier(identifier.to_owned()));
+    }
+    Ok(())
+}
+
+/// The watch on the person's file at `path`, or what it answered.
+fn watched(path: PathBuf) -> Result<FileWatch, Error> {
+    FileWatch::file(&path).map_err(|error| Error::Unread {
+        path,
+        source: io::Error::other(error),
+    })
 }
 
 /// The image's settings file at `path` read against `definitions`: no
@@ -910,8 +946,9 @@ mod tests {
     use atomos_journal::{Recorded, Sending};
     use atomos_preferences_model::image_file::{self, Entry, Holder, Image, Layer};
     use atomos_preferences_model::{
-        Applies, Bound, Constant, DecidedBy, Definition, Evidence, Kind, Machine, Person, Picture,
-        Preference, Product, Refused, Source, Travels, Unread, Value, Word,
+        Admission, Applies, Bound, Constant, DecidedBy, Definition, Evidence, Kind, Machine,
+        Person, Picture, Preference, Product, Refused, Serves, Source, Travels, Unread, Value, Way,
+        Word,
     };
     use atomos_syscall_process::locked::Locked;
     use atomos_syscall_process::replacement::{Step, injected};
@@ -931,6 +968,8 @@ mod tests {
                 initial,
                 source: Evidence::gnome("50"),
                 travels: Travels::Yes,
+                serves: Serves::Way(Way::Work),
+                admitted_by: Admission::Record("0410"),
                 private: false,
                 executes: false,
                 command_only: None,
@@ -964,6 +1003,8 @@ mod tests {
                 initial: Constant::Text("us"),
                 source: Evidence::gnome("50"),
                 travels: Travels::Yes,
+                serves: Serves::Way(Way::Work),
+                admitted_by: Admission::Record("0410"),
                 private: false,
                 executes: false,
                 command_only: None,
@@ -1644,6 +1685,83 @@ mod tests {
             places.ok(),
             Some(Places::at("/home/ada/.config", image_file::DIRECTORY))
         );
+    }
+
+    /// A program whose preferences could not be opened -- the image's
+    /// settings file refused -- watches the person's file all the same,
+    /// its directory made, and hears another writer's change, the
+    /// preferences opening after with it; an identifier that names no
+    /// directory, and a directory that cannot be made, are refused.
+    ///
+    /// Verifies: REQ-PREFERENCES-14. Technique: scenario on the event loop, a file where the directory goes. Oracle: specification.
+    #[test]
+    fn preferences_not_opened_are_watched_to_be_opened_again() {
+        let world = World::new();
+        let image = world.directory.path().join("image").join(IDENTIFIER);
+        std::fs::create_dir_all(world.directory.path().join("image"))
+            .and_then(|()| std::fs::write(&image, b"\x80"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let refused = Preferences::open(
+            IDENTIFIER,
+            &DEFINITIONS,
+            &world.places,
+            Box::new(atomos_journal::Recording::default()),
+        );
+        assert!(
+            matches!(refused, Err(Error::ImageRefused { .. })),
+            "{refused:?}"
+        );
+        let watch = world
+            .places
+            .watch(IDENTIFIER)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(
+            world.file().parent().is_some_and(Path::is_dir),
+            "its directory made"
+        );
+        let mut event_loop = EventLoop::<Vec<FileChange>>::new()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        event_loop
+            .handle()
+            .insert_source(watch, |change, told: &mut Vec<FileChange>| {
+                told.push(change);
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        std::fs::remove_file(&image)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut other = world.opened().0.preferences;
+        assert_eq!(other.set(DARK, true).ok(), Some(Change::Written));
+        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+        let mut told = Vec::new();
+        while told.is_empty() && std::time::Instant::now() < deadline {
+            event_loop
+                .dispatch(Some(Timeout::Answer.duration()), &mut told)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        assert!(!told.is_empty(), "the watch told of the write");
+        assert_eq!(
+            world.opened().0.preferences.get(DARK.setting()),
+            Ok((true, Source::Person))
+        );
+        for wrong in ["", "..", "a/b"] {
+            let watched = world.places.watch(wrong);
+            assert!(
+                matches!(watched, Err(Error::Identifier(_))),
+                "{wrong:?}: {watched:?}"
+            );
+        }
+        // A file where the program's directory goes: nothing made there.
+        std::fs::write(
+            world
+                .directory
+                .path()
+                .join("config")
+                .join("de.ts13.atomos.File"),
+            b"",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let unmade = world.places.watch("de.ts13.atomos.File");
+        assert!(matches!(unmade, Err(Error::Unwritten { .. })), "{unmade:?}");
     }
 
     /// A write that fails leaves the old file, keeps the change in force,

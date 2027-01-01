@@ -256,7 +256,8 @@ pub enum Change {
     },
 }
 
-/// The list, Do Not Disturb and the next number.
+/// The list and the next number, and Do Not Disturb as the person's
+/// setting holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Store {
     notifications: Vec<Notification>,
@@ -275,19 +276,19 @@ impl Default for Store {
 }
 
 impl Store {
-    /// A store of what was kept: `notifications` oldest first, the next
-    /// number, and Do Not Disturb -- held to the bounds [`Store::add`]
+    /// A store of what was kept: `notifications` oldest first and the next
+    /// number -- held to the bounds [`Store::add`]
     /// holds a store to, whatever the file said: each one's fields cut and
     /// its markup reduced, past [`PER_APP`] of an application or [`KEPT`]
     /// in all the oldest left out, and a next number at or below one kept
     /// moved past it. Each number is one notification's: a reader refuses
     /// a number twice.
     #[must_use]
-    pub fn of(notifications: Vec<Notification>, next: u32, do_not_disturb: bool) -> Self {
+    pub fn of(notifications: Vec<Notification>, next: u32) -> Self {
         let mut store = Self {
             notifications: Vec::new(),
             next,
-            do_not_disturb,
+            do_not_disturb: false,
         };
         for mut notification in notifications {
             bound(&mut notification);
@@ -436,7 +437,9 @@ impl Store {
         Some((notification, known, changes))
     }
 
-    /// Do Not Disturb on or off.
+    /// Do Not Disturb on or off, as the person's setting of the desktop's
+    /// holds it ([`crate::desktop`]): the store follows it, and keeps it
+    /// nowhere.
     pub fn set_do_not_disturb(&mut self, on: bool) -> Vec<Change> {
         if self.do_not_disturb == on {
             return Vec::new();
@@ -659,7 +662,6 @@ mod tests {
                 ..sent("mail", ":1.5")
             }],
             2,
-            false,
         );
         let mut orphan = sent("mail", ":1.5");
         orphan.origin = Origin::Freedesktop { sender: None };
@@ -797,11 +799,10 @@ mod tests {
                 ..sent(&format!("app {id}"), ":1.5")
             })
             .collect();
-        let store = Store::of(many, 5, true);
+        let store = Store::of(many, 5);
         assert_eq!(store.notifications().len(), KEPT);
         assert_eq!(store.notifications()[0].id, 3);
         assert_eq!(store.next(), u32::try_from(KEPT).expect("a count") + 3);
-        assert!(store.do_not_disturb());
         // All of one application's, its fields past their bounds: past
         // PER_APP of it, and each cut and reduced as one added is.
         let mine: Vec<Notification> = (1..=u32::try_from(PER_APP).expect("a count") + 1)
@@ -812,12 +813,12 @@ mod tests {
                 ..sent("a", ":1.5")
             })
             .collect();
-        let store = Store::of(mine, 1, false);
+        let store = Store::of(mine, 1);
         assert_eq!(store.notifications().len(), PER_APP);
         assert_eq!(store.notifications()[0].id, 2);
         assert_eq!(store.notifications()[0].summary.len(), SUMMARY_BYTES);
         assert_eq!(store.notifications()[0].body, "a &amp; b");
-        let store = Store::of(Vec::new(), 40, false);
+        let store = Store::of(Vec::new(), 40);
         assert_eq!(store.next(), 40);
         // A number past the last wraps round to 1, never 0.
         let top = Store::of(
@@ -826,7 +827,6 @@ mod tests {
                 ..sent("a", ":1.5")
             }],
             0,
-            false,
         );
         assert_eq!(top.next(), 1);
     }
@@ -839,7 +839,6 @@ mod tests {
                 ..sent("a", ":1.5")
             }],
             1,
-            false,
         );
         store.next = 2;
         let (id, _) = store.add(sent("b", ":1.5"), 0, 0);
@@ -885,7 +884,7 @@ mod tests {
             format!("xxx{}", "&amp;".repeat(818))
         );
         // Held to the bounds again, as a store read from disk is: the same.
-        let again = Store::of(store.notifications().to_vec(), store.next(), false);
+        let again = Store::of(store.notifications().to_vec(), store.next());
         assert_eq!(again, store);
         // Past what is read, a body is not looked at: tags that reduce to
         // nothing, the text after them beyond it, and the bound cutting the

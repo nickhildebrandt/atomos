@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The atomos Desktop's notification daemon: a process without GTK that
-//! holds every notification, Do Not Disturb and the unread count, so that
+//! holds every notification and the unread count, and follows Do Not
+//! Disturb, the person's setting of the desktop's ([`desktop`]), so that
 //! the shell's UI shows them and a crash of the UI loses none of them (the
 //! rulebook's R21.2 and R21.3, desktop-quality ST-4).
 //!
@@ -34,6 +35,7 @@
 
 pub mod caller;
 pub mod command_line;
+pub mod desktop;
 pub mod markup;
 pub mod pacing;
 pub mod record;
