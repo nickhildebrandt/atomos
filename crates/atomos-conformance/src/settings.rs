@@ -85,6 +85,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 16,
     declarations: 8,
     text: 1 << 16,
+    namespaces: 8,
+    definitions: 0,
 };
 
 /// The namespace a schema's names are read in: whether a name is in one.
@@ -183,14 +185,21 @@ fn declared(tree: &Tree, findings: &mut Vec<Finding>) -> BTreeMap<Key, Place> {
         }
         let root: Element<Namespaced> = match atomos_xml::read(bytes, &BOUNDS) {
             Ok(root) => root,
+            // At the reader's place, with its reason.
             Err(error) => {
-                findings.push(finding(
-                    (path.to_owned(), 0),
-                    format!(
-                        "the schema cannot be read, so its keys cannot be held to {TABLE}: {}",
-                        atomos_error::said(&error)
-                    ),
-                ));
+                findings.push(Finding {
+                    column: usize::try_from(error.at.column()).unwrap_or(usize::MAX),
+                    ..finding(
+                        (
+                            path.to_owned(),
+                            usize::try_from(error.at.line()).unwrap_or(usize::MAX),
+                        ),
+                        format!(
+                            "the schema cannot be read, so its keys cannot be held to {TABLE}: {}",
+                            atomos_error::said(&error.why)
+                        ),
+                    )
+                });
                 continue;
             }
         };
@@ -864,11 +873,11 @@ mod tests {
     fn a_schema_that_cannot_be_read_and_a_short_pinned_row_are_said() {
         let said = said(&RULE, 5);
         assert_eq!(said.len(), 3, "{said:?}");
-        assert!(
-            said[0].starts_with(
-                "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml:0:0: the schema \
-                 cannot be read, so its keys cannot be held to docs/desktop/settings.tsv: "
-            ),
+        assert_eq!(
+            said[0],
+            "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml:2:1: the schema cannot \
+             be read, so its keys cannot be held to docs/desktop/settings.tsv: the document has \
+             no root element, or leaves one open (R1.8)",
             "{said:?}"
         );
         for (row, line) in [(1, 1), (2, 2)] {

@@ -44,12 +44,14 @@ mod xml;
 
 /// Why a scanner's document, or a job's address, could not be read: one
 /// type for every reader of the crate, since they share the one XML reader
-/// and its bounds.
+/// and its bounds. Whose document it was -- a scanner's answer -- is its
+/// caller's to say, once.
 #[derive(Debug, thiserror::Error)]
 pub enum Malformed {
     /// A document the one XML reader refuses: beyond its bounds, or no
-    /// XML it takes.
-    #[error("a document the XML reader refuses")]
+    /// well-formed XML. Said as the reader says it, the place and then
+    /// the reason, with no frame of its own.
+    #[error(transparent)]
     Document(#[from] atomos_xml::Error),
     /// The root element is not the document's kind.
     #[error("the document is no {expected}")]

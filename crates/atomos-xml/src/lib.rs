@@ -14,12 +14,15 @@
 //! A document comes from anyone: a scanner on the network, a project file
 //! from a message. So the reader is bounded before it is anything else,
 //! each bound the caller's ([`Bounds`]): the bytes, how deep elements
-//! nest and how many there are, an element's attributes and its text, and
-//! the namespace declarations in scope -- each a lookup's cost, since a
-//! prefix is resolved by going through them. A namespace's URI is at most
+//! nest and how many there are, an element's attributes and its text, the
+//! namespace declarations in scope -- each a lookup's cost, since a prefix
+//! is resolved by going through them -- and the distinct namespaces the
+//! whole document declares. A namespace's URI is at most
 //! [`LONGEST_NAMESPACE`] bytes, and an element or an attribute holds the
 //! caller's namespace, never a copy of the URI: a document of many
 //! elements in a long namespace costs its reader no more than its bytes.
+//! Telling an element's attributes apart costs comparisons in proportion
+//! to `n log n` of its `n` names, whatever bound its caller sets.
 //!
 //! A format that keeps every namespace a document uses, those it does not
 //! know among them -- XMP, whose packets carry any schema anyone wrote --
@@ -29,7 +32,8 @@
 //! with the first prefix the document bound to it. Every entry comes from
 //! a declaration of the document's, at most [`LONGEST_NAMESPACE`] bytes
 //! and written in its bytes, or is XML's own namespace, which needs none:
-//! so the table, too, costs no more than the document's bytes.
+//! so the table holds no more than the distinct namespaces
+//! [`Bounds::namespaces`] allows, and XML's own.
 //!
 //! A document type declaration is refused: it is how a document declares
 //! entities of its own, an entity that expands into others the oldest way
@@ -44,24 +48,38 @@
 //! where one is refused with the whole document, or in the external DTD,
 //! which is never fetched, so that no entity of its own reaches the reader
 //! either way. The declarations of an internal subset are held to their
-//! productions and their defaults are not applied: a format whose
-//! documents declare them states its own defaults. An attribute's type is:
-//! the value of one declared of a type other than CDATA loses its outer
-//! spaces and its runs of them (XML 1.0, section 3.3.3), a namespace's
-//! too. Every reference but
-//! XML's five predefined entities and a character's is refused, and so is
-//! an encoding other than UTF-8, a byte that is no UTF-8 wherever it
-//! stands, a character XML 1.0 cannot hold, a prefix no declaration binds,
-//! an attribute given twice under one expanded name (Namespaces in XML,
-//! section 6.3) and text outside the root element. So is every fatal error
-//! XML 1.0 names and every constraint of Namespaces in XML 1.0 a document
-//! without a document type can break: a name its production does not allow,
-//! an attribute not set apart by whitespace or with a `<` in its value,
-//! `]]>` in text, an end tag of another element, a comment holding `--`
-//! (section 2.5), an XML declaration anywhere but at the document's start,
-//! of a version other than 1.0 or not written as its production says
-//! (section 2.8), a processing instruction's target `xml` in another case,
-//! a reserved prefix or namespace declared, a prefix bound to no namespace.
+//! productions, their attribute definitions to [`Bounds::definitions`],
+//! and their defaults are not applied: a format whose documents declare
+//! them states its own defaults. An element that leaves a namespace
+//! declaration to a default the subset gives it is refused, since the
+//! namespace it would declare is one the reader would not see; one that
+//! makes the declaration itself -- shared-mime-info's root under its
+//! `#FIXED` `xmlns` -- is read as every reader reads it. An attribute's
+//! type is applied: the value of one declared of a type other than CDATA
+//! loses its outer spaces and its runs of them (XML 1.0, section 3.3.3), a
+//! namespace's too.
+//!
+//! What the reader refuses is of two kinds, as XML 1.0 draws the line
+//! between a fatal error and what a processor need not read (sections 1.2
+//! and 5.1). A document that is no well-formed XML is [`Malformed`]: every
+//! fatal error XML 1.0 names and every constraint of Namespaces in XML 1.0
+//! a document without a document type can break -- a byte that is no
+//! UTF-8 and a character XML 1.0 cannot hold wherever they stand, a name
+//! its production does not allow, an attribute not set apart by whitespace
+//! or with a `<` in its value, an attribute given twice under one name or
+//! one expanded name (Namespaces in XML, section 6.3), `]]>` in text, an
+//! end tag of another element, a comment holding `--` (section 2.5), an
+//! XML declaration anywhere but at the document's start or not written as
+//! its production says (section 2.8) -- a version that is no `1.` and
+//! digits among it --, a processing instruction's target `xml` in another
+//! case, text outside the root element, a reserved prefix or namespace
+//! declared, a prefix bound to no namespace or bound by no declaration. A
+//! well-formed document this reader does not read is [`Unread`]: one past
+//! a bound, a document type where none is read or of another type than
+//! the one taken, what an internal subset declares but element types and
+//! attribute lists, a reference to an entity but XML's five predefined
+//! ones and a character's, an encoding other than UTF-8. A document of a
+//! version 1.x is read as one of 1.0, as XML 1.0's fifth edition reads it.
 //! The tokeniser that cuts a document into its constructs is adopted from
 //! quick-xml (`ATTRIBUTION.md`). Processing instructions are passed over in
 //! the resolved tree, and kept in the document as written, counted among
@@ -74,7 +92,13 @@
 //! its column ([`Location`], the one place type of every text format atomos
 //! reads), and so does every element read ([`Element::at`]): a reader
 //! above this one names the place of what it refuses in a document's
-//! terms, never by a byte.
+//! terms, never by a byte. An [`Error`] holds the place and the reason
+//! apart, so that a caller says the place once -- beside the file it knows,
+//! or as it is -- and adds only whose document it was, never that it is no
+//! XML again. Every name or text of the document a refusal shows is shown
+//! as another's text, escaped and between double quotes
+//! ([`atomos_terminal_text::Foreign::quoted`]): what a scanner wrote into
+//! its answer never reaches a journal's line as its bytes.
 //!
 //! A feed's title, read in the namespace the caller tells apart:
 //!
@@ -103,6 +127,8 @@
 //!     attributes: 8,
 //!     declarations: 4,
 //!     text: 256,
+//!     namespaces: 4,
+//!     definitions: 0,
 //! };
 //!
 //! let feed = read::<Space>(
@@ -131,7 +157,7 @@ use std::fmt::Debug;
 use atomos_text_location::Location;
 
 pub use characters::{escaped, escaped_spaces, holds};
-pub use error::{Construct, Error, Invalid, Malformed};
+pub use error::{Construct, Error, Malformed, Refused, Unread};
 pub use read::{read, read_declared, read_open, reference};
 
 /// The longest a namespace's name, its URI, may be: 256 bytes. The
@@ -156,6 +182,15 @@ pub struct Bounds {
     pub declarations: usize,
     /// The most bytes an element's text may have, and its comment.
     pub text: usize,
+    /// The most distinct namespaces the document's declarations may bind,
+    /// counted over the whole document: what the table of a document read
+    /// with its namespaces open ([`read_open`]) or as written
+    /// ([`document`]) holds, with XML's own beside them.
+    pub namespaces: usize,
+    /// The most attributes a document type's internal subset may define,
+    /// each by its element's name and its own, as [`read_declared`] keeps
+    /// their types; 0 for a reader that takes no document type.
+    pub definitions: usize,
 }
 
 /// The namespaces a reader tells apart: what an element's or an

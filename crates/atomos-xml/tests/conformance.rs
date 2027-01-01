@@ -46,7 +46,7 @@ use std::path::Path;
 
 use atomos_archive_decoder::{Bounds as Decoded, Decoder};
 use atomos_archive_methods::Gzip;
-use atomos_xml::{Bounds, Element, Error, Invalid, Spaces, read, read_declared};
+use atomos_xml::{Bounds, Element, Error, Malformed, Refused, Spaces, Unread, read, read_declared};
 
 /// The Edinburgh cases of the suite, as the repository keeps them.
 const KEPT: &str = "tests/fixtures/xmlconf/eduni.tar.gz";
@@ -70,7 +70,8 @@ const KEPT_CATALOGUES: [&str; 5] = [
 /// design, refused for another reason. The four valid cases refused are
 /// the fourth edition's names with a colon where Namespaces in XML allows
 /// none (errata-4e's ibm04v01, ibm05v01 to ibm05v03): XML 1.0 reads them,
-/// a reader of namespaces refuses them.
+/// a reader of namespaces refuses them. A version 1.x is read as 1.0
+/// (section 2.8), as the fifth edition's x-rmt-008b, of version 1.7, is.
 const KEPT_ENDINGS: [(&str, Ending); 4] = [
     (
         "error",
@@ -99,8 +100,8 @@ const KEPT_ENDINGS: [(&str, Ending); 4] = [
     (
         "valid",
         Ending {
-            read: 21,
-            designed: 307,
+            read: 22,
+            designed: 306,
             refused: 4,
         },
     ),
@@ -144,6 +145,8 @@ const ROOMY: Bounds = Bounds {
     attributes: 64,
     declarations: 64,
     text: 1 << 20,
+    namespaces: 1 << 10,
+    definitions: 1 << 16,
 };
 
 /// How the cases of the whole release end, by the suite's type, in that
@@ -305,22 +308,29 @@ fn catalogue(files: &HashMap<String, Vec<u8>>, path: &str) -> Vec<Case> {
 fn reading(document: &[u8]) -> Result<Element<Any>, Error> {
     match read_declared(document, &ROOMY, "\u{0}") {
         Err(Error {
-            why: Invalid::Typed { found, .. },
+            why: Refused::Unread(Unread::Typed { found, .. }),
             ..
         }) => read_declared(document, &ROOMY, &found),
         ended => ended,
     }
 }
 
-/// Whether `why` is what the reader refuses by design.
-fn designed(why: &Invalid) -> bool {
+/// Whether `why` is what the reader refuses by design: what a document
+/// type declares but element types and attribute lists, a reference to an
+/// entity of its own, and an encoding but UTF-8, declared or not.
+fn designed(why: &Refused) -> bool {
     matches!(
         why,
-        Invalid::Declared
-            | Invalid::Entity(_)
-            | Invalid::Encoding(_)
-            | Invalid::Unicode
-            | Invalid::Version(_)
+        Refused::Unread(
+            Unread::DocumentType
+                | Unread::EntityDeclaration
+                | Unread::NotationDeclaration
+                | Unread::SubsetInstruction
+                | Unread::ParameterEntity
+                | Unread::Defaulted { .. }
+                | Unread::Entity(_)
+                | Unread::Encoding(_)
+        ) | Refused::Malformed(Malformed::Undecodable)
     )
 }
 

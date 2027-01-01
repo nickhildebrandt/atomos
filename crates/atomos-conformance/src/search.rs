@@ -77,6 +77,8 @@ const DEFINITION: Bounds = Bounds {
     attributes: 64,
     declarations: 16,
     text: 64 * 1024,
+    namespaces: 16,
+    definitions: 0,
 };
 
 /// The namespaces of an interface definition the rule tells apart: none,
@@ -348,14 +350,15 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         } else if syntax::has_extension(path, "ui") && within_crate(path).starts_with("data/") {
             match atomos_xml::read::<Space>(bytes, &DEFINITION) {
-                Err(why) => findings.push(finding(
+                // At the reader's place, with its reason.
+                Err(refused) => findings.push(finding(
                     path,
                     (
-                        0,
-                        0,
+                        usize::try_from(refused.at.line()).unwrap_or(usize::MAX),
+                        usize::try_from(refused.at.column()).unwrap_or(usize::MAX),
                         format!(
                             "is no interface definition the rule can read: {}",
-                            atomos_error::said(&why)
+                            atomos_error::said(&refused.why)
                         ),
                     ),
                 )),
@@ -605,9 +608,12 @@ mod tests {
                  acts, in code (R23.4)"
             ]
         );
-        assert!(said(7)[0].starts_with(
-            "crates/atomos-alpha/data/ui/window.ui:0:0: is no interface definition the rule \
-             can read: "
-        ));
+        assert_eq!(
+            said(7),
+            [
+                "crates/atomos-alpha/data/ui/window.ui:1:20: is no interface definition the rule \
+                 can read: the document has no root element, or leaves one open (R23.4)"
+            ]
+        );
     }
 }

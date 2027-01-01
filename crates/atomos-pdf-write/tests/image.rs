@@ -547,6 +547,8 @@ fn the_metadata_and_the_document_information_say_the_same() {
             attributes: 16,
             declarations: 16,
             text: 1 << 12,
+            namespaces: 16,
+            definitions: 0,
         };
         let root = atomos_xml::read::<Space>(&packet, &bounds).expect("the packet reads");
         assert_eq!(

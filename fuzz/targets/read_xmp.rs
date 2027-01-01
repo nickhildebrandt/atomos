@@ -11,8 +11,10 @@
 //! every model anew -- and reads back as the same data model, and that
 //! file stripped again is written as the same bytes. Its seeds are a packet
 //! in the canonical form, one of every shorthand form, one wrapped and
-//! padded as a JPEG carries it, and one of arrays nested to the reader's
-//! depth bound.
+//! padded as a JPEG carries it, one of arrays nested to the reader's depth
+//! bound, and the XML reader's refusals past its bounds: 1,025 distinct
+//! namespaces, an element of 4,097 attributes, and one of 4,096 whose last
+//! is named as its first.
 //!
 //! Checksums: none.
 

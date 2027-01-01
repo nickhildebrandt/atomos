@@ -826,7 +826,8 @@ fn a_text_past_the_bound_is_refused_unread() {
     assert!(
         matches!(
             *refused.why,
-            Invalid::Malformed(atomos_xml::Invalid::Large { limit }) if limit == MOST_BYTES
+            Invalid::Malformed(atomos_xml::Refused::Unread(atomos_xml::Unread::Bytes { limit }))
+                if limit == MOST_BYTES
         ),
         "{refused:?}"
     );
@@ -869,7 +870,7 @@ fn what_is_no_protocol_is_refused() {
 }
 
 /// Whether a refusal of atomos-xml's is of the kind a case asks for.
-type Malformation = fn(&atomos_xml::Invalid) -> bool;
+type Malformation = fn(&atomos_xml::Refused) -> bool;
 
 #[test]
 fn xml_that_is_not_well_formed_is_refused_at_its_place_by_the_one_xml_reader() {
@@ -878,32 +879,62 @@ fn xml_that_is_not_well_formed_is_refused_at_its_place_by_the_one_xml_reader() {
     let cases: [(&str, Malformation, (u64, u64)); 6] = [
         (
             "<protocol name=\"p\">\n<interface name=\"i\" version=\"1\"></protocol>",
-            |why| matches!(why, atomos_xml::Invalid::Syntax(_)),
+            |why| {
+                matches!(
+                    why,
+                    atomos_xml::Refused::Malformed(atomos_xml::Malformed::Mismatched { .. })
+                )
+            },
             (2, 33),
         ),
         (
             "<protocol name=\"p\" name=\"q\">",
-            |why| matches!(why, atomos_xml::Invalid::Repeated(_)),
+            |why| {
+                matches!(
+                    why,
+                    atomos_xml::Refused::Malformed(atomos_xml::Malformed::Repeated(_))
+                )
+            },
             (1, 1),
         ),
         (
             "<protocol name=\"p\"><copyright>&unknown;</copyright></protocol>",
-            |why| matches!(why, atomos_xml::Invalid::Entity(_)),
+            |why| {
+                matches!(
+                    why,
+                    atomos_xml::Refused::Unread(atomos_xml::Unread::Entity(_))
+                )
+            },
             (1, 31),
         ),
         (
             "<!DOCTYPE protocol SYSTEM \"wayland.dtd\">\n<protocol name=\"p\"/>",
-            |why| matches!(why, atomos_xml::Invalid::Declared),
+            |why| {
+                matches!(
+                    why,
+                    atomos_xml::Refused::Unread(atomos_xml::Unread::DocumentType)
+                )
+            },
             (1, 1),
         ),
         (
             "<protocol name=\"p\"><!-- a -- b --></protocol>",
-            |why| matches!(why, atomos_xml::Invalid::Comment),
+            |why| {
+                matches!(
+                    why,
+                    atomos_xml::Refused::Malformed(atomos_xml::Malformed::DoubleHyphen)
+                )
+            },
             (1, 27),
         ),
         (
             "\n<?xml version=\"1.0\"?><protocol name=\"p\"/>",
-            |why| matches!(why, atomos_xml::Invalid::Placed),
+            |why| {
+                matches!(
+                    why,
+                    atomos_xml::Refused::Malformed(atomos_xml::Malformed::Placed)
+                )
+            },
             (2, 1),
         ),
     ];
@@ -920,6 +951,12 @@ fn xml_that_is_not_well_formed_is_refused_at_its_place_by_the_one_xml_reader() {
         );
         assert_eq!(refused.within, "/");
     }
+    // The place is said once, the scanner's, and the reader's reason after
+    // it, the name it quotes as another's text.
+    assert_eq!(
+        atomos_error::said(&refusal("<protocol name=\"p\" name=\"q\">")),
+        "probe.xml:1:1: in /: an element is given its attribute \"name\" twice"
+    );
 }
 
 #[test]

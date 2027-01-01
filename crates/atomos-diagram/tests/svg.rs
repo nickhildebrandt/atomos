@@ -127,6 +127,8 @@ fn read(svg: &str) -> Element<Space> {
         attributes: 16,
         declarations: 4,
         text: 1 << 16,
+        namespaces: 4,
+        definitions: 0,
     };
     atomos_xml::read(svg.as_bytes(), &bounds)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))

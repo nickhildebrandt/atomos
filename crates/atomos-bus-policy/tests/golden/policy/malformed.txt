@@ -1,8 +1,8 @@
 <busconfig>
-  /f.conf, line 1, column 12: it is no XML document atomos reads: the document has no root element, or leaves one open
+  /f.conf, line 1, column 12: the document has no root element, or leaves one open
 
 <!DOCTYPE busconfig [<!ENTITY a "b">]><busconfig/>
-  /f.conf, line 1, column 1: it is no XML document atomos reads: the document declares a document type, and so entities of its own, which are not read
+  /f.conf, line 1, column 22: the document type declares an entity of the document's own, which is not read
 
 <busconfig xmlns:o="urn:o"><o:policy/></busconfig>
   /f.conf, line 1, column 28: the element <policy> is not allowed inside <busconfig>
