@@ -47,6 +47,7 @@ use atomos_syscall::net::{RecvFlags, accept, recv, send};
 use atomos_syscall_process::Errno;
 use atomos_time_record::waiting::{self, Waited};
 use atomos_time_record::{BootMoment, Status};
+use atomos_user_database::Database;
 
 use crate::command_line::{self, Role};
 use crate::configuration::{self, Configuration};
@@ -95,26 +96,31 @@ pub enum Error {
         /// Why.
         source: atomos_time_record::Malformed,
     },
+    /// The machine's user database did not answer for the steerer's
+    /// account (decision 0317).
+    #[error(transparent)]
+    Accounts(#[from] atomos_user_database::Error),
     /// The machine's accounts name no steerer, whose number the time
     /// service's records are taken by (decision 0295).
     #[error(
-        "{path} has no account {}, whose number the time service's records are taken by",
+        "the user database at {path} has no account {}, whose number the time service's records \
+         are taken by",
         retention::STEERER_ACCOUNT
     )]
     NoSteerer {
-        /// The accounts' file.
+        /// The multiplexer's socket.
         path: PathBuf,
     },
     /// The machine's accounts give the steerer another number than the one
     /// older boots' records were taken by (decision 0295).
     #[error(
-        "{path} gives the account {} the number {id}, not {}, the number its name leads to and \
-         older boots' records were taken by",
+        "the user database at {path} gives the account {} the number {id}, not {}, the number its \
+         name leads to and older boots' records were taken by",
         retention::STEERER_ACCOUNT,
         retention::STEERER_NUMBER
     )]
     RenumberedSteerer {
-        /// The accounts' file.
+        /// The multiplexer's socket.
         path: PathBuf,
         /// The number it gives.
         id: u32,
@@ -694,9 +700,10 @@ pub struct Retained {
     pub directories: Vec<Directory>,
     /// Where the machine's ID is: `/etc/machine-id` on the machine.
     pub machine: PathBuf,
-    /// Where the machine's accounts are, which number the steerer's
-    /// ([`retention::Steerer`]): `/etc/passwd` on the machine.
-    pub accounts: PathBuf,
+    /// The machine's accounts, which number the steerer's
+    /// ([`retention::Steerer`]): systemd's user database, asked over its
+    /// multiplexer (decision 0317).
+    pub accounts: Database,
     /// journald's namespaces kept beside the journal, each for its own
     /// days: the diagnostic record's (decision 0352).
     pub namespaces: Vec<Namespace>,
@@ -1220,27 +1227,22 @@ fn whose_journal(
     Some((machine, steerer))
 }
 
-/// The steerer as the machine's accounts at `accounts` number it: a
+/// The steerer as the machine's user database, `accounts`, numbers it: a
 /// record is the steerer's by its number alone (decision 0295).
 ///
 /// # Errors
 ///
-/// [`Error::Unread`] where the accounts cannot be read,
-/// [`Error::NoSteerer`] where they name no steerer, and
-/// [`Error::RenumberedSteerer`] where they give it another number.
-fn steerer(accounts: &Path) -> Result<retention::Steerer, Error> {
-    let passwd = std::fs::read_to_string(accounts).map_err(|source| Error::Unread {
-        path: accounts.to_owned(),
-        source,
-    })?;
-    retention::Steerer::in_passwd(&passwd).map_err(|unnumbered| match unnumbered {
-        retention::Unnumbered::Absent => Error::NoSteerer {
-            path: accounts.to_owned(),
-        },
-        retention::Unnumbered::Renumbered(id) => Error::RenumberedSteerer {
-            path: accounts.to_owned(),
-            id,
-        },
+/// [`Error::Accounts`] where the database does not answer,
+/// [`Error::NoSteerer`] where it names no steerer, and
+/// [`Error::RenumberedSteerer`] where it gives it another number.
+fn steerer(accounts: &Database) -> Result<retention::Steerer, Error> {
+    let user = accounts.user_by_name(retention::STEERER_ACCOUNT)?;
+    retention::Steerer::numbered_as(user.map(|user| user.uid)).map_err(|unnumbered| {
+        let path = accounts.socket().to_owned();
+        match unnumbered {
+            retention::Unnumbered::Absent => Error::NoSteerer { path },
+            retention::Unnumbered::Renumbered(id) => Error::RenumberedSteerer { path, id },
+        }
     })
 }
 
