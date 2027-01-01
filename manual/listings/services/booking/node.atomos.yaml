@@ -4,7 +4,6 @@
 target: vm
 keyboard: gb
 locale: en_GB.UTF-8
-sleep: never  # a server of the cluster works through the night
 file_cache: 50%  # of the memory left once what the machine runs has its share
 
 # A member of a cluster stands at an address of its own, which the others
