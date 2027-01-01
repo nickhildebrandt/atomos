@@ -718,6 +718,22 @@ fn writer(
 /// does not know refuses nothing: it is said on `output`
 /// ([`said_unknown`]).
 fn read(project: &Path, read: &Project, output: &Output) -> Result<Option<kept::Read>, Error> {
+    Ok(read_with(project, read, output, false)?.map(|(known, _)| known))
+}
+
+/// As [`read`]; `each` the log read entry by entry
+/// ([`kept::read_each`]): every entry that does not read or that the
+/// register's rule refuses passed over, granting nothing, and returned.
+///
+/// # Errors
+///
+/// As [`read`], but for such an entry where `each`.
+fn read_with(
+    project: &Path,
+    read: &Project,
+    output: &Output,
+    each: bool,
+) -> Result<Option<(kept::Read, Vec<kept::Refused>)>, Error> {
     let root = directory(project);
     let seeded = seeded(project)?;
     let lost = |missing| Lost::of(project, &read.name, missing);
@@ -741,13 +757,18 @@ fn read(project: &Path, read: &Project, output: &Output) -> Result<Option<kept::
     };
     let verifier = key::read(written.trim_end())
         .with_context(|| format!("{} is no verifier key", file.display()))?;
-    match kept::read(&root, &read.name, &[verifier]) {
+    let known = if each {
+        kept::read_each(&root, &read.name, &[verifier])
+    } else {
+        kept::read(&root, &read.name, &[verifier]).map(|known| (known, Vec::new()))
+    };
+    match known {
         Err(kept::Error::Absent { .. }) if seeded != Seeded::Unbegun => absent(Missing::Log),
         known => {
-            let known =
+            let (known, refused) =
                 known.with_context(|| format!("reading the register in {}", root.display()))?;
             said_unknown(&known, output);
-            Ok(Some(known))
+            Ok(Some((known, refused)))
         }
     }
 }
@@ -1442,6 +1463,103 @@ pub(crate) fn pushable(project: &Path, machine: &str, output: &Output) -> Result
         read.name,
         held.standing
     )
+}
+
+/// The table of standing of the project whose file is `project`, as an
+/// image of its machines carries it (decision 0379 item 15, as amended on
+/// 2026-12-31): compiled from every entry its register logged -- each one
+/// connected, as a project without a plane has no register to be cut off
+/// from -- in the form `atomos-revocation-project` writes. The table, never
+/// the register's log, whose grants name the administrators' keys
+/// (D-20261230-0023). None where the project has a plane, keeps no
+/// register, or its register stands no key and locks none -- a table is
+/// never shortened to nothing, and the machine keeps the one it has.
+///
+/// Compiled entry by entry (the coordinator's ruling 1 on
+/// 47-registeranswer's review, 2026-12-31): an entry that does not read or
+/// that the register's rule refuses grants nothing and locks its subject's
+/// keys, and is said on `output` as an alert by its place in the log,
+/// counted from one, and why -- one entry never refuses every build. Beside each device's keys,
+/// the key its update receiver is taken by, where the build made one
+/// (simpler-r53's finding 7): a row where the register stands the device,
+/// locked where it withdrew it.
+///
+/// # Errors
+///
+/// A register whose log does not read, or [`Lost`]: a build is refused, as
+/// a push is.
+pub(crate) fn standing(project: &Path, output: &Output) -> Result<Option<Vec<u8>>, Error> {
+    let read = Project::read(project)?;
+    if read.read.plane.is_some() {
+        return Ok(None);
+    }
+    let Some((known, refused)) = read_with(project, &read, output, true)? else {
+        return Ok(None);
+    };
+    for one in &refused {
+        // Counted from one, as a person counts the log's entries.
+        let why = refused_cause(&one.why);
+        output.alert(&format!(
+            "entry {} of the admission register of {}, counted from one, counts for nothing, \
+             and the table of standing its images carry locks the keys of its subject: {why}",
+            one.index.saturating_add(1),
+            read.name,
+        ));
+    }
+    let receivers = receivers(project, &known.register)?;
+    Ok(atomos_register::answer::compile_beside(
+        &known,
+        atomos_register::answer::Beside {
+            refused: &refused,
+            receivers: &receivers,
+        },
+        u64::MAX,
+    )
+    .ok()
+    .map(|compiled| compiled.table.write()))
+}
+
+/// The cause an entry of the register's log counts for nothing by, of
+/// `why`: the entry's reader's words, or the register's rule's -- never the
+/// register's error, which names the entry's place from nought.
+fn refused_cause(why: &kept::Error) -> String {
+    match why {
+        kept::Error::Entry { why, .. } => atomos_error::said(why),
+        kept::Error::Unruled { why, .. } => atomos_error::said(why),
+        other => atomos_error::said(other),
+    }
+}
+
+/// The key each device `register` names is taken by as its update
+/// receiver, by its name: the SHA-256 of the public half's DER
+/// `SubjectPublicKeyInfo` its build wrote beside the project's file
+/// (decision 0098), where it wrote one.
+///
+/// # Errors
+///
+/// A receiver's public key that is there and does not read.
+fn receivers(project: &Path, register: &Register) -> Result<Vec<(String, [u8; 32])>, Error> {
+    let beside = crate::material::beside(project);
+    let mut keys = Vec::new();
+    for (_, held) in register.subjects() {
+        let Some(name) = &held.admission.name else {
+            continue;
+        };
+        let file = beside.join(atomos_config::schema::vault::receiver_public_file(name));
+        let written = match std::fs::read_to_string(&file) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            written => written.with_context(|| format!("reading {}", file.display()))?,
+        };
+        let pin = atomos_cryptography::tls::Pin::read(&written).with_context(|| {
+            format!(
+                "{} is not the one public key the build writes: `atomos key rotate receiver \
+                 --of {name}` makes the key anew",
+                file.display()
+            )
+        })?;
+        keys.push((name.clone(), pin.digest()));
+    }
+    Ok(keys)
 }
 
 /// The administrator whose key is `key` in `register`, where it lists the
@@ -2245,6 +2363,240 @@ mod tests {
             assert!(text.ends_with("Nothing was written"), "{text}");
         }
         super::untouched("wlan-office").expect("anyone's");
+    }
+
+    /// Verifies: REQ-REVOCATION-34. Technique: partition. Oracle:
+    /// specification (0379 item 15 as amended on 2026-12-31: a project
+    /// without a plane carries the table of standing its command line
+    /// compiles, never the register's log or a list of administrators; a
+    /// project with a plane carries none).
+    ///
+    /// A project that keeps no register carries no table, nor one whose
+    /// register stands no key and locks none; one whose register locked a
+    /// key carries the table that locks it, of the moment it was logged,
+    /// and no administrator's key in it; an entry of its log that does not
+    /// read refuses no build and is said by its place (the coordinator's
+    /// ruling 1 on the block's review: compiled per entry); the same
+    /// project with a plane carries none.
+    #[test]
+    fn the_image_carries_the_table_of_standing_of_a_project_without_a_plane() {
+        let at = tempfile::tempdir().expect("a directory");
+        let file = project(at.path());
+        let output = Output::new(false);
+        assert_eq!(super::standing(&file, &output).expect("read"), None);
+        let root = directory(&file);
+        std::fs::create_dir(&root).expect("made");
+        let (key, verifier) = signer("office", &seed(7)).expect("the key");
+        std::fs::write(root.join(VERIFIER), format!("{verifier}\n")).expect("written");
+        let mut kept = Kept::open(&root, key, "office").expect("begun");
+        let anna = PrivateKey::generate().expect("a key");
+        let public = anna.public().expect("public");
+        let act = |kind, subject, about, body| atomos_register::act::Act {
+            project: "office".to_owned(),
+            kind,
+            id: atomos_register::act::ActId::new().expect("an id"),
+            subject,
+            about,
+            body,
+        };
+        let founding = act(
+            atomos_register::act::Kind::Grant,
+            atomos_register::identity::Subject::Administrator,
+            kept.register().key_id(&public),
+            atomos_register::act::Body::Grant {
+                person: atomos_register::act::Person([1; 16]),
+                key: public.clone(),
+                seeded: atomos_vault::administrator::seed::Seed::generate()
+                    .expect("a seed")
+                    .identity()
+                    .and_then(|identity| identity.public())
+                    .expect("its keys"),
+                expires: "2027-12-25".parse().expect("a day"),
+                rights: atomos_vault::administrator::rights::Grants::full().into(),
+            },
+        );
+        let limits = atomos_brake::limits::Limits::default();
+        kept.offer(founding.signed(&anna).expect("signed"), 1_000, &limits)
+            .expect("logged");
+        drop(kept);
+        assert_eq!(
+            super::standing(&file, &output).expect("read"),
+            None,
+            "nothing stands"
+        );
+        let mut kept = reopened(&file, "office", &seed(7)).expect("opened");
+        let digest = [0x70; 32];
+        let key_subject = atomos_register::identity::Subject::Key;
+        let lock = act(
+            atomos_register::act::Kind::Lock,
+            key_subject,
+            atomos_register::identity::Id::of("office", key_subject, &digest),
+            atomos_register::act::Body::Digest(digest),
+        );
+        kept.offer(lock.signed(&anna).expect("signed"), 2_000, &limits)
+            .expect("logged");
+        let table = atomos_register::answer::compile(kept.read(), u64::MAX)
+            .expect("a table")
+            .table;
+        drop(kept);
+        let carried = super::standing(&file, &output)
+            .expect("read")
+            .expect("a table");
+        assert_eq!(carried, table.write());
+        assert_eq!(table.moment().0, 2_000);
+        assert_eq!(table.rows(), []);
+        let locked: Vec<[u8; 32]> = table.locked().iter().map(|locked| locked.digest).collect();
+        assert_eq!(locked, [digest]);
+        // An entry that does not read, appended past the writer's rule.
+        let (key, _) = signer("office", &seed(7)).expect("the key");
+        let mut log = atomos_ledger::log::Log::open(
+            atomos_ledger::store::Directory::open(&root).expect("the store"),
+            key,
+            &super::origin("office"),
+        )
+        .expect("the log");
+        log.append(&[b"atomos-register-entry\nlogged now\n".as_slice()], None)
+            .expect("appended");
+        drop(log);
+        let (said, kept) = Output::kept(false);
+        assert_eq!(
+            super::standing(&file, &said).expect("read"),
+            Some(table.write())
+        );
+        let said = kept.status();
+        assert!(
+            said.contains(
+                "entry 3 of the admission register of office, counted from one, counts for \
+                 nothing"
+            ) && !said.contains("entry 2"),
+            "{said}"
+        );
+        let planed = std::fs::read_to_string(&file).expect("read") + "plane: gw\n";
+        std::fs::write(&file, planed).expect("written");
+        assert_eq!(super::standing(&file, &output).expect("read"), None);
+    }
+
+    /// Verifies: REQ-REVOCATION-34. Technique: equivalence. Oracle:
+    /// specification (the review's finding 4 of 2026-12-31: an entry is
+    /// said by its place counted from one, and the register's error, which
+    /// counts from nought, is never said beside it).
+    ///
+    /// An entry the register's rule refuses is said by the rule's words
+    /// alone; any other error by its own. A cause said by the register's
+    /// error whole would name the entry's place a second time, from nought.
+    #[test]
+    fn a_refused_entry_is_said_by_its_cause_alone() {
+        use atomos_register::kept;
+        let refusal = atomos_register::standing::Refusal::Inapplicable {
+            kind: "revoke".to_owned(),
+            subject: atomos_register::identity::Subject::Key,
+        };
+        let rule = atomos_error::said(&refusal);
+        let unruled = kept::Error::Unruled {
+            index: 2,
+            why: refusal,
+        };
+        assert_eq!(super::refused_cause(&unruled), rule);
+        assert!(!rule.contains("entry 2"), "{rule}");
+        let absent = kept::Error::Absent {
+            path: "/nowhere".to_owned(),
+        };
+        assert_eq!(super::refused_cause(&absent), atomos_error::said(&absent));
+    }
+
+    /// Verifies: REQ-REVOCATION-34. Technique: partition. Oracle:
+    /// specification (0415 item 6 as amended 2026-12-29: the pinned key of
+    /// each machine's update receiver is a row of the table; simpler-r53-7:
+    /// for each machine without a plane whose receiver stands).
+    ///
+    /// A named device whose build wrote its receiver's public key beside the
+    /// project is taken by the digest of that key; a device whose build
+    /// wrote none, and a subject without a name, by none; a file there that
+    /// is no public key refuses the build, naming how the key is made anew.
+    /// A reading that skipped a key it could not read would compile a table
+    /// without the receiver's row, and every push to it would be refused.
+    #[test]
+    fn each_device_s_receiver_is_taken_by_the_key_its_build_wrote() {
+        use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role};
+        use atomos_register::identity::{Id, Subject};
+        let at = tempfile::tempdir().expect("a directory");
+        let file = project(at.path());
+        let root = directory(&file);
+        std::fs::create_dir(&root).expect("made");
+        let (key, _) = signer("office", &seed(7)).expect("the key");
+        let mut kept = Kept::open(&root, key, "office").expect("begun");
+        let anna = PrivateKey::generate().expect("a key");
+        let public = anna.public().expect("public");
+        let act = |kind, subject, about, body| Act {
+            project: "office".to_owned(),
+            kind,
+            id: ActId::new().expect("an id"),
+            subject,
+            about,
+            body,
+        };
+        let limits = atomos_brake::limits::Limits::default();
+        let founding = act(
+            Kind::Grant,
+            Subject::Administrator,
+            kept.register().key_id(&public),
+            Body::Grant {
+                person: Person([1; 16]),
+                key: public.clone(),
+                seeded: atomos_vault::administrator::seed::Seed::generate()
+                    .expect("a seed")
+                    .identity()
+                    .and_then(|identity| identity.public())
+                    .expect("its keys"),
+                expires: "2027-12-25".parse().expect("a day"),
+                rights: atomos_vault::administrator::rights::Grants::full().into(),
+            },
+        );
+        kept.offer(founding.signed(&anna).expect("signed"), 1_000, &limits)
+            .expect("logged");
+        for (logged, name) in [(2_000, Some("gw")), (3_000, Some("laptop")), (4_000, None)] {
+            let identity = format!("identity of {name:?}").into_bytes();
+            let admission = Admission {
+                identity: identity.clone(),
+                name: name.map(str::to_owned),
+                site: None,
+                class: None,
+                owner: None,
+                role: Role::Endpoint,
+                checkpoint: None,
+                device: None,
+                keys: Vec::new(),
+            };
+            let admit = act(
+                Kind::Admit,
+                Subject::Device,
+                Id::of("office", Subject::Device, &identity),
+                Body::Admission(admission),
+            );
+            kept.offer(admit.signed(&anna).expect("signed"), logged, &limits)
+                .expect("logged");
+        }
+        let keys = crate::material::beside(&file);
+        std::fs::create_dir_all(&keys).expect("the project's keys");
+        let written = keys.join(atomos_config::schema::vault::receiver_public_file("gw"));
+        let (_, made) = atomos_cryptography::tls::Identity::generated().expect("a key");
+        std::fs::write(&written, &made).expect("written");
+        let pin = atomos_cryptography::tls::Pin::read(&made).expect("a pin");
+        assert_eq!(
+            super::receivers(&file, kept.register()).expect("read"),
+            [("gw".to_owned(), pin.digest())]
+        );
+        std::fs::write(&written, "ssh-ed25519 AAAAkey gw\n").expect("written");
+        let refused = super::receivers(&file, kept.register()).expect_err("no public key");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "{} is not the one public key the build writes: `atomos key rotate receiver --of \
+                 gw` makes the key anew",
+                written.display()
+            )),
+            "{said}"
+        );
     }
 
     mod pending {

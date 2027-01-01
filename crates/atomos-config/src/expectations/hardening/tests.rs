@@ -464,6 +464,7 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     let enforced = enforced_on(&signed);
     assert_eq!(enforced, [crate::schema::update::RESTARTER]);
