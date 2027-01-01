@@ -460,3 +460,15 @@ and the replacement keeps what the finding asked for; none is open.
   recommended against a §14 exception (R-62). The three questions of the
   first version -- the cluster layout, the extensions, a person's access
   -- were decided by the owner on 2026-12-18.
+
+> **Amended 2026-12-31** (block libpqbinding, by decision 0422 and
+> D-20261227-1953-5): Diesel's connection is `atomos-db`'s own, on
+> atomos's binding of libpq, `atomos-libpq`, with Diesel's feature for a
+> third party's backend; `pq-sys` stays banned. It starts under a
+> deadline -- `establish` asks the URL for its `connect_timeout` -- and
+> bounds every command, a command past its bound closing the connection,
+> in UTF-8 and UTC, prepares a statement once where Diesel's cache keeps it,
+> keeps Diesel's transactions to the status the server reports, and says
+> every notice in the journal as `database-notice` (one of `DEBUG` as a
+> debug line, decision 0352). libpq is a component
+> of the project's sysroot, Debian's libpq5 of PostgreSQL 17.
