@@ -2531,6 +2531,8 @@ fn admitting(at: &Path, braking: &Braking<'_>) {
                 name.as_ref(),
                 "--key".as_ref(),
                 public.to_string().as_ref(),
+                "--fingerprint".as_ref(),
+                public.fingerprint().as_ref(),
                 "--mail".as_ref(),
                 format!("{name}@example.org").as_ref(),
                 "--right".as_ref(),

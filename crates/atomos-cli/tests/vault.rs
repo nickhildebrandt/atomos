@@ -1838,6 +1838,7 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
             "--mail=bert@example.org",
             "--key",
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk",
+            "--fingerprint=SHA256:08lqAB+AvvpQgj1Y+zzYkfiN9L8mrn/GOW6d5mvArj8",
         ],
         &[PHRASE],
     );
@@ -2705,6 +2706,7 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
             "--mail=bert@example.org",
             "--key",
             BERT,
+            "--fingerprint=SHA256:08lqAB+AvvpQgj1Y+zzYkfiN9L8mrn/GOW6d5mvArj8",
         ],
         &[PHRASE],
     );
@@ -2725,6 +2727,7 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
             "--mail=bert@example.org",
             "--key",
             BERT,
+            "--fingerprint=SHA256:08lqAB+AvvpQgj1Y+zzYkfiN9L8mrn/GOW6d5mvArj8",
         ],
         &[PHRASE],
     );
@@ -2757,6 +2760,7 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
             "--mail=eve@example.org",
             "--key",
             eve_s.trim(),
+            &format!("--fingerprint={}", fingerprint_of(&eve)),
         ][..],
         &["admin", "remove", "bert"][..],
     ] {
