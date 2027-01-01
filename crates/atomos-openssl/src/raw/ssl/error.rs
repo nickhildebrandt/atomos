@@ -29,6 +29,15 @@ pub enum Error {
     /// the operation is repeated once the stream is writable.
     #[error("the TLS session waits to write to its stream")]
     WantWrite(#[source] Option<io::Error>),
+    /// The session's asynchronous job waits for a forwarded key's holder
+    /// (`SSL_ERROR_WANT_ASYNC`): the operation is repeated once a
+    /// descriptor of `SslRef::asynchronous_descriptors` is readable.
+    #[error("the TLS session waits for the holder of its key")]
+    WantAsync,
+    /// The session's asynchronous job is paused on another thread, the one
+    /// thread it can be resumed on (OS-13): the step is made there.
+    #[error("the TLS session's job is paused on another thread, the one it is resumed on")]
+    Moved,
     /// The stream ended before the session did: no `close_notify` came
     /// from the peer, so what was read may be cut short -- RFC 9846 section
     /// 6.1's truncation. OpenSSL's errors say it
@@ -129,6 +138,7 @@ pub(super) fn outcome(code: c_int, stream: Option<io::Error>, queued: ErrorStack
         ffi::SSL_ERROR_ZERO_RETURN => Error::Closed,
         ffi::SSL_ERROR_WANT_READ => Error::WantRead(stream),
         ffi::SSL_ERROR_WANT_WRITE => Error::WantWrite(stream),
+        ffi::SSL_ERROR_WANT_ASYNC => Error::WantAsync,
         ffi::SSL_ERROR_SSL if truncation(&queued) => Error::Truncated(queued),
         ffi::SSL_ERROR_SSL => Error::Refused(queued),
         // A failure of the system: the stream's, where the BIO kept it;

@@ -23,6 +23,14 @@
 //! | 1 | `journal-anchor` | the journal's anchor key, signing in decision 0065's moment alone |
 //! | 2 | `brake-checkpoint` | the velocity brake log's checkpoint key, signing the log's checkpoints alone |
 //! | 3 | `attestation` | the attestation key, quoting the TPM's PCRs |
+//! | 7 | `tls-server` | a TLS server's key, signing its TLS 1.3 `CertificateVerify` alone |
+//! | 8 | `tls-client` | a TLS client's key, signing its TLS 1.3 `CertificateVerify` alone |
+//! | 9 | `eap-tls-client` | an EAP-TLS client's key, signing TLS 1.2's client `CertificateVerify` alone, under a declared exception of its server |
+//!
+//! The three TLS purposes are the one forwarding key object's
+//! (`atomos_cryptography::tls::forwarding`): every holder of a TLS key --
+//! this signer, the edge's key process -- reads them, and builds what its
+//! key signs itself ([`crate::tls`]).
 //!
 //! The layout, every integer big-endian, every variable field a two-byte
 //! length and its bytes:
@@ -37,6 +45,8 @@
 //! | `brake-checkpoint.sign-checkpoint` | the kept key, the tree's size (8), its root (32), which extensions follow (1: bit 0 `anchored`, bit 1 `pruned`), each one's count (8) |
 //! | `attestation.create` | none |
 //! | `attestation.quote` | the kept key, the PCRs of the SHA-256 bank (3: PCR `n` bit `n % 8` of byte `n / 8`), the qualifying data |
+//! | `tls-server.sign-certificate-verify`, `tls-client.sign-certificate-verify` | the key, as its holder keeps it, the transcript hash's algorithm (1: 0 SHA-256, 1 SHA-384), the transcript hash |
+//! | `eap-tls-client.sign-certificate-verify-1-2` | the key, the server the exception names (a host name), the signature's digest (1: 0 SHA-256, 1 SHA-384), the handshake messages |
 //! | answer | version (1), whether done (1: 0 done, 1 refused), then the operation's or the refusal's fields |
 //! | created | the kept key, the curve (1: 0 P-256, 1 P-384), the public key (DER), its TPM name |
 //! | attesting | the kept key, its public area (`TPM2B_PUBLIC`) |
@@ -45,12 +55,24 @@
 //! | quoted | the attestation (`TPM2B_ATTEST`), its signature (`TPMT_SIGNATURE`) |
 //! | refused | why, UTF-8 |
 
+use atomos_cryptography::tls::forwarding::{Role, SignatureDigest, TranscriptHash};
+
 /// The protocol's version, the first byte of every record.
 pub const VERSION: u8 = 1;
 
-/// The largest record either side reads: a kept key of two halves of at
-/// most two kibibytes each and the fields around it.
-pub const LARGEST: usize = 8 << 10;
+/// The largest record either side reads: TLS 1.2's handshake messages and
+/// the fields around them, the largest record either side writes; a kept
+/// key of two halves of at most two kibibytes each, and the fields around
+/// it, is less. No record written is larger, by the bounds of its fields.
+pub const LARGEST: usize = 40 << 10;
+
+/// The largest handshake messages TLS 1.2's client `CertificateVerify` is
+/// asked over: two hellos and two certificate chains of a few certificates
+/// each, with room.
+pub const LARGEST_MESSAGES: usize = 32 << 10;
+
+/// The longest host name an exception names (RFC 1035 section 2.3.4).
+const LARGEST_SERVER: usize = 253;
 
 /// The largest variable field: a kept key, a key's public half, a
 /// signature, a reason.
@@ -84,14 +106,25 @@ pub enum Purpose {
     /// The attestation key (roadmap M18.4): quotes the TPM's PCRs over the
     /// qualifying data a verifier gave.
     Attestation,
+    /// A TLS server's key: signs its TLS 1.3 `CertificateVerify` alone.
+    TlsServer,
+    /// A TLS client's key: signs its TLS 1.3 `CertificateVerify` alone.
+    TlsClient,
+    /// An EAP-TLS client's key (47-dot1x's own): signs TLS 1.2's client
+    /// `CertificateVerify` alone, under a declared exception of its server
+    /// (Q-412), and never a TLS 1.3 input.
+    EapTlsClient,
 }
 
 impl Purpose {
     /// Every purpose, in the order of their bytes.
-    pub const ALL: [Self; 3] = [
+    pub const ALL: [Self; 6] = [
         Self::JournalAnchor,
         Self::BrakeCheckpoint,
         Self::Attestation,
+        Self::TlsServer,
+        Self::TlsClient,
+        Self::EapTlsClient,
     ];
 
     /// Its row of the one table: its byte on the socket and its word, as an
@@ -102,6 +135,9 @@ impl Purpose {
             Self::JournalAnchor => (1, "journal-anchor"),
             Self::BrakeCheckpoint => (2, "brake-checkpoint"),
             Self::Attestation => (3, "attestation"),
+            Self::TlsServer => (7, "tls-server"),
+            Self::TlsClient => (8, "tls-client"),
+            Self::EapTlsClient => (9, "eap-tls-client"),
         }
     }
 
@@ -147,11 +183,17 @@ pub enum Operation {
     CreateAttestation,
     /// PCRs quoted by the attestation key.
     Quote,
+    /// A TLS 1.3 server's `CertificateVerify` signed by its key.
+    SignServerCertificateVerify,
+    /// A TLS 1.3 client's `CertificateVerify` signed by its key.
+    SignClientCertificateVerify,
+    /// TLS 1.2's client `CertificateVerify` signed by an EAP-TLS client's key.
+    SignEapTlsCertificateVerify12,
 }
 
 impl Operation {
     /// Every operation.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::CreateJournalAnchor,
         Self::CheckJournalAnchor,
         Self::SignBootStart,
@@ -159,6 +201,9 @@ impl Operation {
         Self::SignCheckpoint,
         Self::CreateAttestation,
         Self::Quote,
+        Self::SignServerCertificateVerify,
+        Self::SignClientCertificateVerify,
+        Self::SignEapTlsCertificateVerify12,
     ];
 
     /// Its row of the one table: its purpose, its byte on the socket within
@@ -174,6 +219,11 @@ impl Operation {
             Self::SignCheckpoint => (Purpose::BrakeCheckpoint, 2, "sign-checkpoint"),
             Self::CreateAttestation => (Purpose::Attestation, 1, "create"),
             Self::Quote => (Purpose::Attestation, 2, "quote"),
+            Self::SignServerCertificateVerify => (Purpose::TlsServer, 1, "sign-certificate-verify"),
+            Self::SignClientCertificateVerify => (Purpose::TlsClient, 1, "sign-certificate-verify"),
+            Self::SignEapTlsCertificateVerify12 => {
+                (Purpose::EapTlsClient, 1, "sign-certificate-verify-1-2")
+            }
         }
     }
 
@@ -267,6 +317,16 @@ impl CheckpointHead {
     }
 }
 
+/// A hash's byte: SHA-256.
+const SHA_256: u8 = 0;
+
+/// A hash's byte: SHA-384.
+const SHA_384: u8 = 1;
+
+/// The longest transcript hash the reader takes, so that one of a wrong
+/// length is refused by its length, by name: SHA-512's.
+const LARGEST_TRANSCRIPT: usize = 64;
+
 /// Which extension lines a checkpoint carries, as one byte: bit 0
 /// `anchored`, bit 1 `pruned`, every other bit clear.
 const ANCHORED: u8 = 1;
@@ -359,6 +419,31 @@ pub enum Request {
         /// [`LARGEST_QUALIFYING`] bytes.
         qualifying: Vec<u8>,
     },
+    /// Sign a TLS 1.3 `CertificateVerify` of `role` over `transcript` by the
+    /// key of that role's purpose: the holder builds what is signed (RFC
+    /// 8446 section 4.4.3).
+    SignCertificateVerify {
+        /// Whose: the purpose `tls-server` or `tls-client`.
+        role: Role,
+        /// The key, as its holder keeps it: a TPM's kept key, or the name
+        /// the holder knows it by; no secret.
+        kept: Vec<u8>,
+        /// The transcript hash, of its suite's hash's length.
+        transcript: TranscriptHash,
+    },
+    /// Sign TLS 1.2's client `CertificateVerify` (RFC 5246 section 7.4.8) by
+    /// an EAP-TLS client's key, toward `server`.
+    SignCertificateVerify12 {
+        /// The key, as its holder keeps it: a TPM's kept key, or the name
+        /// the holder knows it by; no secret.
+        kept: Vec<u8>,
+        /// The authentication server the declared exception names.
+        server: String,
+        /// The digest of the signature scheme.
+        digest: SignatureDigest,
+        /// The handshake messages, at most [`LARGEST_MESSAGES`] bytes.
+        messages: Vec<u8>,
+    },
 }
 
 impl Request {
@@ -373,6 +458,13 @@ impl Request {
             Self::SignCheckpoint { .. } => Operation::SignCheckpoint,
             Self::CreateAttestation => Operation::CreateAttestation,
             Self::Quote { .. } => Operation::Quote,
+            Self::SignCertificateVerify {
+                role: Role::Server, ..
+            } => Operation::SignServerCertificateVerify,
+            Self::SignCertificateVerify {
+                role: Role::Client, ..
+            } => Operation::SignClientCertificateVerify,
+            Self::SignCertificateVerify12 { .. } => Operation::SignEapTlsCertificateVerify12,
         }
     }
 
@@ -419,8 +511,32 @@ impl Request {
                 record.extend_from_slice(&[low, middle, high]);
                 field(&mut record, qualifying, LARGEST_QUALIFYING)?;
             }
+            Self::SignCertificateVerify {
+                kept, transcript, ..
+            } => {
+                field(&mut record, kept, LARGEST_FIELD)?;
+                record.push(match transcript {
+                    TranscriptHash::Sha256(_) => SHA_256,
+                    TranscriptHash::Sha384(_) => SHA_384,
+                });
+                field(&mut record, transcript.bytes(), LARGEST_TRANSCRIPT)?;
+            }
+            Self::SignCertificateVerify12 {
+                kept,
+                server,
+                digest,
+                messages,
+            } => {
+                field(&mut record, kept, LARGEST_FIELD)?;
+                field(&mut record, server.as_bytes(), LARGEST_SERVER)?;
+                record.push(match digest {
+                    SignatureDigest::Sha256 => SHA_256,
+                    SignatureDigest::Sha384 => SHA_384,
+                });
+                field(&mut record, messages, LARGEST_MESSAGES)?;
+            }
         }
-        bounded(record)
+        Ok(record)
     }
 
     /// The request `record` holds, and nothing else.
@@ -459,6 +575,23 @@ impl Request {
                 kept: at.field(LARGEST_FIELD)?.to_vec(),
                 pcrs: at.pcrs()?,
                 qualifying: at.field(LARGEST_QUALIFYING)?.to_vec(),
+            },
+            Operation::SignServerCertificateVerify | Operation::SignClientCertificateVerify => {
+                Self::SignCertificateVerify {
+                    role: if operation == Operation::SignServerCertificateVerify {
+                        Role::Server
+                    } else {
+                        Role::Client
+                    },
+                    kept: at.field(LARGEST_FIELD)?.to_vec(),
+                    transcript: at.transcript()?,
+                }
+            }
+            Operation::SignEapTlsCertificateVerify12 => Self::SignCertificateVerify12 {
+                kept: at.field(LARGEST_FIELD)?.to_vec(),
+                server: at.server()?,
+                digest: at.digest()?,
+                messages: at.field(LARGEST_MESSAGES)?.to_vec(),
             },
         };
         at.end()?;
@@ -563,7 +696,7 @@ impl Answer {
                 field(&mut record, &why.as_bytes()[..end], LARGEST_FIELD)?;
             }
         }
-        bounded(record)
+        Ok(record)
     }
 
     /// The answer `record` holds to a request for `operation`.
@@ -586,7 +719,11 @@ impl Answer {
                     area: at.field(LARGEST_FIELD)?.to_vec(),
                 },
                 Operation::CheckJournalAnchor => Self::Checked(at.public()?),
-                Operation::SignBootStart | Operation::SignCheckpoint => {
+                Operation::SignBootStart
+                | Operation::SignCheckpoint
+                | Operation::SignServerCertificateVerify
+                | Operation::SignClientCertificateVerify
+                | Operation::SignEapTlsCertificateVerify12 => {
                     Self::Signed(at.field(LARGEST_FIELD)?.to_vec())
                 }
                 Operation::Quote => Self::Quoted {
@@ -602,14 +739,6 @@ impl Answer {
         at.end()?;
         Ok(answer)
     }
-}
-
-/// `record`, where it is no longer than [`LARGEST`].
-fn bounded(record: Vec<u8>) -> Result<Vec<u8>, Unread> {
-    if record.len() > LARGEST {
-        return Err(Unread::Large(record.len()));
-    }
-    Ok(record)
 }
 
 /// `public` written after `record`: the curve, the key, the name.
@@ -691,6 +820,25 @@ pub enum Unread {
         /// The tree's size.
         size: u64,
     },
+    /// A transcript hash's algorithm is none of the two.
+    #[error("a hash marked {0}, neither SHA-256 (0) nor SHA-384 (1)")]
+    Hash(u8),
+    /// A transcript hash's length is not its algorithm's: no suite's hash.
+    #[error(
+        "a transcript hash of {length} bytes under {algorithm}, whose hash is {expected}: the \
+         suite's hash, RFC 8446 section 4.4.1"
+    )]
+    Transcript {
+        /// Its algorithm's name.
+        algorithm: &'static str,
+        /// Its length.
+        length: usize,
+        /// The algorithm's.
+        expected: usize,
+    },
+    /// The server an exception names is no host name.
+    #[error("a server that is no host name an exception can name")]
+    Server,
     /// A quote's selection names no PCR, or one beyond the highest.
     #[error(
         "a selection of PCRs that names none, or one beyond PCR {}",
@@ -791,6 +939,47 @@ impl<'r> Reader<'r> {
         .checked()
     }
 
+    /// A transcript hash: its algorithm's byte, then the hash, of that
+    /// algorithm's length.
+    fn transcript(&mut self) -> Result<TranscriptHash, Unread> {
+        let (algorithm, expected) = match self.byte()? {
+            SHA_256 => ("SHA-256", 32),
+            SHA_384 => ("SHA-384", 48),
+            other => return Err(Unread::Hash(other)),
+        };
+        let hash = self.field(LARGEST_TRANSCRIPT)?;
+        TranscriptHash::of(hash)
+            .filter(|read| read.bytes().len() == expected)
+            .ok_or(Unread::Transcript {
+                algorithm,
+                length: hash.len(),
+                expected,
+            })
+    }
+
+    /// A digest's byte.
+    fn digest(&mut self) -> Result<SignatureDigest, Unread> {
+        match self.byte()? {
+            SHA_256 => Ok(SignatureDigest::Sha256),
+            SHA_384 => Ok(SignatureDigest::Sha384),
+            other => Err(Unread::Hash(other)),
+        }
+    }
+
+    /// The host name an exception names: lower case, as
+    /// `atomos_cryptography::tls::Exceptions` names a server.
+    fn server(&mut self) -> Result<String, Unread> {
+        let name = std::str::from_utf8(self.field(LARGEST_SERVER)?).map_err(|_| Unread::Server)?;
+        let named = !name.is_empty()
+            && name.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b".-".contains(&byte)
+            });
+        if !named {
+            return Err(Unread::Server);
+        }
+        Ok(name.to_owned())
+    }
+
     /// A selection of PCRs, three bytes of bits.
     fn pcrs(&mut self) -> Result<Pcrs, Unread> {
         let [low, middle, high] = self.array()?;
@@ -812,8 +1001,8 @@ mod tests {
 
     use super::{
         Answer, BootStart, CheckpointHead, Curve, KeyPublic, LARGEST, LARGEST_EPOCH_KEY,
-        LARGEST_QUALIFYING, Operation, Pcrs, Purpose, RETIRED_OPERATIONS, RETIRED_PURPOSES,
-        Request, Unread,
+        LARGEST_MESSAGES, LARGEST_QUALIFYING, Operation, Pcrs, Purpose, RETIRED_OPERATIONS,
+        RETIRED_PURPOSES, Request, Role, SignatureDigest, TranscriptHash, Unread,
     };
 
     /// Verifies: REQ-TPM-7, REQ-TPM-30. Technique: exhaustive. Oracle:
@@ -831,6 +1020,9 @@ mod tests {
                 "brake-checkpoint.sign-checkpoint",
                 "attestation.create",
                 "attestation.quote",
+                "tls-server.sign-certificate-verify",
+                "tls-client.sign-certificate-verify",
+                "eap-tls-client.sign-certificate-verify-1-2",
             ]
         );
         for operation in Operation::ALL {
@@ -855,7 +1047,10 @@ mod tests {
             [
                 (1, "journal-anchor"),
                 (2, "brake-checkpoint"),
-                (3, "attestation")
+                (3, "attestation"),
+                (7, "tls-server"),
+                (8, "tls-client"),
+                (9, "eap-tls-client"),
             ]
         );
         let operations: Vec<(u8, u8)> = Operation::ALL
@@ -864,7 +1059,18 @@ mod tests {
             .collect();
         assert_eq!(
             operations,
-            [(1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (3, 1), (3, 2)]
+            [
+                (1, 1),
+                (1, 2),
+                (1, 3),
+                (2, 1),
+                (2, 2),
+                (3, 1),
+                (3, 2),
+                (7, 1),
+                (8, 1),
+                (9, 1)
+            ]
         );
     }
 
@@ -955,6 +1161,35 @@ mod tests {
                     kept,
                     pcrs: Pcrs::of(&pcrs).expect("a selection"),
                     qualifying
+                }),
+            (
+                any::<bool>(),
+                proptest::collection::vec(any::<u8>(), 0..64),
+                proptest::collection::vec(any::<u8>(), 48)
+            )
+                .prop_map(|(server, kept, hash)| Request::SignCertificateVerify {
+                    role: if server { Role::Server } else { Role::Client },
+                    kept,
+                    transcript: TranscriptHash::of(&hash[..if hash[0] % 2 == 0 { 32 } else { 48 }])
+                        .expect("a hash"),
+                }),
+            (
+                proptest::collection::vec(any::<u8>(), 0..64),
+                "[a-z0-9][a-z0-9.-]{0,40}",
+                any::<bool>(),
+                proptest::collection::vec(any::<u8>(), 0..256)
+            )
+                .prop_map(|(kept, server, long, messages)| {
+                    Request::SignCertificateVerify12 {
+                        kept,
+                        server,
+                        digest: if long {
+                            SignatureDigest::Sha384
+                        } else {
+                            SignatureDigest::Sha256
+                        },
+                        messages,
+                    }
                 }),
         ]
     }
@@ -1244,19 +1479,138 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-TPM-7. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-TPM-7, REQ-TPM-36. Technique: boundary. Oracle:
+    /// specification. The largest request and the largest answer the
+    /// fields allow are records the reader takes, by construction: no
+    /// record written is larger than [`LARGEST`].
     #[test]
-    fn an_answer_larger_than_a_record_is_refused_as_such() {
-        let large = vec![7; super::LARGEST_FIELD];
+    fn the_largest_request_and_answer_fit_a_record() {
+        let largest = super::LARGEST_FIELD;
+        let request = Request::SignCertificateVerify12 {
+            kept: vec![7; largest],
+            server: "a".repeat(super::LARGEST_SERVER),
+            digest: SignatureDigest::Sha384,
+            messages: vec![1; LARGEST_MESSAGES],
+        };
+        let record = request.encoded().expect("encoded");
+        assert!(record.len() <= LARGEST, "{}", record.len());
+        assert_eq!(Request::read(&record), Ok(request));
         let answer = Answer::Created {
-            kept: large.clone(),
+            kept: vec![7; largest],
             public: KeyPublic {
                 curve: Curve::P384,
-                spki: large.clone(),
-                name: large,
+                spki: vec![7; largest],
+                name: vec![7; largest],
             },
         };
-        assert!(matches!(answer.encoded(), Err(Unread::Large(length)) if length > LARGEST));
+        let record = answer.encoded().expect("encoded");
+        assert!(record.len() <= LARGEST, "{}", record.len());
+        let long = Request::SignCertificateVerify12 {
+            kept: Vec::new(),
+            server: "a".to_owned(),
+            digest: SignatureDigest::Sha256,
+            messages: vec![1; LARGEST_MESSAGES + 1],
+        };
+        assert_eq!(
+            long.encoded(),
+            Err(Unread::Long {
+                length: LARGEST_MESSAGES + 1,
+                largest: LARGEST_MESSAGES
+            })
+        );
+    }
+
+    /// Verifies: REQ-TPM-30. Technique: partition. Oracle: specification
+    /// (the coordinator's ruling of 2026-12-31: the bytes 4 to 6 are the
+    /// engine's signing keys', the TLS purposes 7 to 9). A request of the
+    /// byte 4, 5 or 6 is of no purpose this table has: refused, naming the
+    /// purpose and the operation, never read as a TLS key's.
+    #[test]
+    fn the_bytes_4_to_6_are_no_tls_purpose_s_and_are_refused() {
+        for purpose in 4..=6 {
+            assert_eq!(
+                Request::read(&[1, purpose, 1]),
+                Err(Unread::Operation {
+                    purpose,
+                    operation: 1
+                })
+            );
+        }
+    }
+
+    /// Verifies: REQ-TPM-35, REQ-TPM-36. Technique: syntax, boundary.
+    /// Oracle: specification (RFC 8446 section 4.4.1: the transcript hash
+    /// is the suite's hash). A transcript hash of another length than its
+    /// algorithm's, an algorithm or a digest of neither byte, and a server
+    /// that is no host name are refused by name as the request is read.
+    #[test]
+    fn a_tls_request_that_is_not_one_is_refused_naming_why() {
+        let certificate_verify = |purpose: u8, algorithm: u8, length: usize| {
+            let mut record = vec![1, purpose, 1, 0, 1, 9, algorithm];
+            record.extend_from_slice(&u16::try_from(length).expect("short").to_be_bytes());
+            record.extend(std::iter::repeat_n(5, length));
+            Request::read(&record)
+        };
+        assert_eq!(
+            certificate_verify(7, 0, 32),
+            Ok(Request::SignCertificateVerify {
+                role: Role::Server,
+                kept: vec![9],
+                transcript: TranscriptHash::Sha256([5; 32])
+            })
+        );
+        assert_eq!(
+            certificate_verify(8, 1, 48),
+            Ok(Request::SignCertificateVerify {
+                role: Role::Client,
+                kept: vec![9],
+                transcript: TranscriptHash::Sha384([5; 48])
+            })
+        );
+        for (algorithm, length, name, expected) in [
+            (0, 48, "SHA-256", 32),
+            (1, 32, "SHA-384", 48),
+            (1, 40, "SHA-384", 48),
+        ] {
+            let refused = certificate_verify(7, algorithm, length).expect_err("refused");
+            assert_eq!(
+                refused,
+                Unread::Transcript {
+                    algorithm: name,
+                    length,
+                    expected
+                }
+            );
+            assert!(refused.to_string().contains("RFC 8446 section 4.4.1"));
+        }
+        assert_eq!(certificate_verify(7, 2, 32), Err(Unread::Hash(2)));
+        assert!(matches!(
+            certificate_verify(7, 0, 65),
+            Err(Unread::Long {
+                length: 65,
+                largest: 64
+            })
+        ));
+        let twelve = |server: &[u8], digest: u8| {
+            let mut record = vec![1, 9, 1, 0, 0];
+            record.extend_from_slice(&u16::try_from(server.len()).expect("short").to_be_bytes());
+            record.extend_from_slice(server);
+            record.extend_from_slice(&[digest, 0, 0]);
+            Request::read(&record)
+        };
+        assert_eq!(
+            twelve(b"radius.example", 1),
+            Ok(Request::SignCertificateVerify12 {
+                kept: Vec::new(),
+                server: "radius.example".to_owned(),
+                digest: SignatureDigest::Sha384,
+                messages: Vec::new()
+            })
+        );
+        for server in [&b""[..], b"Radius.example", b"radius example", b"\xff"] {
+            assert_eq!(twelve(server, 0), Err(Unread::Server), "{server:?}");
+        }
+        assert_eq!(twelve(b"radius.example", 3), Err(Unread::Hash(3)));
     }
 
     /// Verifies: REQ-TPM-7. Technique: boundary. Oracle: specification.
