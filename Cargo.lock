@@ -1636,6 +1636,7 @@ dependencies = [
  "atomos-init-interface",
  "atomos-journal",
  "atomos-ledger",
+ "atomos-monotonic",
  "atomos-output",
  "atomos-peer",
  "atomos-serving",

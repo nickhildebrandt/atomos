@@ -313,6 +313,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`device-signer-caller-refused`](#device-signer-caller-refused) | `atomos-device-signer` | A caller of the device signer was refused |
 | [`device-signer-operation-done`](#device-signer-operation-done) | `atomos-device-signer` | The device signer did an operation for a caller |
 | [`device-signer-operation-refused`](#device-signer-operation-refused) | `atomos-device-signer` | The device signer could not do an admitted operation |
+| [`device-signer-answer-lost`](#device-signer-answer-lost) | `atomos-device-signer` | An answer of the device signer's did not reach its caller |
 | [`document-scanner-scan-refused`](#document-scanner-scan-refused) | `atomos-document-scanner` | The scan service refused the Document Scanner |
 | [`document-scanner-document-not-saved`](#document-scanner-document-not-saved) | `atomos-document-scanner` | A scanned document could not be saved |
 | [`document-scanner-draft-not-kept`](#document-scanner-draft-not-kept) | `atomos-document-scanner` | The Document Scanner's draft could not be kept |
@@ -4795,7 +4796,7 @@ An admissions file that does not read, or a socket that is not handed on, is a f
 
 ### What it says
 
-A process connected to the device signer and was refused before the TPM was asked anything: who it is could not be told from its process and unit, its unit is admitted to no operation, it sent no request in time, or it asked for an operation its unit is not admitted to. The entry names the unit and the process where they are known, and why. The caller is told the same.
+A process connected to the device signer and was refused before the TPM was asked anything: who it is could not be told from its process and unit, its unit is admitted to no operation, it sent no request in time, or it asked for an operation its unit is not admitted to. The entry names the unit and the process where they are known, and why. The caller is told the same; a refusal it could not be told is said as `device-signer-answer-lost` instead.
 
 ### What to do
 
@@ -4807,7 +4808,7 @@ Where the caller is a unit of the image that should be served, the image's admis
 
 ### What it says
 
-A unit admitted to an operation asked the device signer for it, and it was done with the key the TPM keeps: the entry names the unit, its process and the operation. Every use of the machine's keys is said this way, so that the journal holds who used them and when.
+A unit admitted to an operation asked the device signer for it, and it was done with the key the TPM keeps: the entry names the unit, its process and the operation, once the answer was given. Every use of the machine's keys is said this way, or as `device-signer-answer-lost` where its answer could not be given, so that the journal holds who used them and when.
 
 ### What to do
 
@@ -4824,6 +4825,18 @@ A unit admitted to an operation asked the device signer for it, and it could not
 ### What to do
 
 Read the cause. A TPM that cannot be reached, or a key that is not there, is the machine's: see `atomos doctor`. Any other cause is a defect of atomos: report it with the entry.
+
+## device-signer-answer-lost
+
+**An answer of the device signer's did not reach its caller.** · Said by `atomos-device-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0afa47814d1e4d88997505abddb9a0fe`
+
+### What it says
+
+The device signer answered a caller -- with what an operation the TPM did gave, or with a refusal -- and the answer could not be written: the caller had gone, or took nothing within the signer's patience, or the answer was no record of the protocol. The entry names the caller, the operation and what came of it, and why the answer was not given; an operation is said done only where its answer was. Nothing of the lost answer stays: a key it made is kept by no one, and a caller that asks again is answered anew.
+
+### What to do
+
+Where the caller is a unit of the image, read its own entries: it ended, or was stopped, before its answer came. Where it gave up waiting, the machine was too busy for the TPM's work: report it with both entries. An answer that was no record of the protocol is a defect of atomos: report it with the entry.
 
 ## document-scanner-scan-refused
 
