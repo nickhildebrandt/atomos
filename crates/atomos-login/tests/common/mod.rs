@@ -414,7 +414,7 @@ impl Bed {
             clock: || NOW,
             store_keys: Keys::new(
                 root.join(PERSONS),
-                Offline::new(Throttle::open(&root.join(OFFLINE), NOW).0),
+                Offline::open(&root.join(OFFLINE), NOW).0,
                 Box::new(Sealer(Arc::clone(&sealed))),
             ),
             stores: Box::new(Stores(Arc::clone(&handed))),
