@@ -50,14 +50,17 @@ messages! {
         subject: "The instance channel's socket accepts no connection any more, and the listener ended",
         explanation: "The vsock socket systemd handed the node's listener \
                       of the instance channel accepts no connection any \
-                      more -- it was shut for reading --, and the listener \
-                      ended. A failure to accept, for want of a descriptor \
-                      or of memory or any other, is no such thing: the \
+                      more -- it was shut, or the kernel says it listens no \
+                      more; the entry says which --, and the listener \
+                      ended. A failure to accept one connection, for want \
+                      of a descriptor or of memory, is no such thing: the \
                       listener waits it out and goes on. Its socket unit \
                       starts it again with the next connection an instance \
                       makes.",
         remedy: "Read the entries just before this one for what shut the \
-                 socket, and report them with this one.",
+                 socket or what the kernel answered. Where it ends again at \
+                 once, see that the vhost-vsock module is loaded and the \
+                 host's context ID is the one the kernel gave.",
         finding: None,
     };
 

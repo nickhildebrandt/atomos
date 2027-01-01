@@ -726,29 +726,47 @@ impl std::io::Write for Stamped {
     }
 }
 
-/// A connection the loop cannot accept is waited out and said at each
-/// doubling. Its oracle for the pause is the test's own stamps around the
-/// loop's journal writes ([`Stamped`]), not a wait the program reports of
-/// itself, which a loop that never slept could report all the same.
+/// Set in a run of one test alone ([`ran_alone`]).
+const ALONE: &str = "ATOMOS_LOCATION_TEST_ALONE";
+
+/// Whether the test `name` was run again alone, in a process of its own --
+/// one whose table of descriptors it may hold full -- and passed there:
+/// `false` in that run itself, which then goes on with the test.
+fn ran_alone(name: &str) -> bool {
+    if std::env::var_os(ALONE).is_some() {
+        return false;
+    }
+    let output = atomos_testkit::run::Run::new(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", name, "--test-threads=1"])
+        .env(ALONE, "1")
+        .timeout(Timeout::Start)
+        .stderr_to_stdout()
+        .output()
+        .expect("the test again");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    true
+}
+
+/// A connection the loop cannot accept for want of a descriptor is waited
+/// out and said at each doubling. Its oracle for the pause is the test's
+/// own stamps around the loop's journal writes ([`Stamped`]), not a wait
+/// the program reports of itself, which a loop that never slept could
+/// report all the same. The want is the process's table of descriptors
+/// held full (`EMFILE`), in a run of the test of its own: a socket that
+/// does not listen is no such failure, but one no pause mends
+/// (`atomos_serving::accepting::BROKEN`), which ends the loop.
 #[test]
 fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
+    if ran_alone("a_connection_that_cannot_be_accepted_is_waited_out_and_said") {
+        return;
+    }
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("socket");
-    // Bound and not listening: ready to poll(2) and refused by accept(2),
-    // until it listens.
-    let listener = UnixListener::from(
-        atomos_syscall::net::socket(
-            atomos_syscall::net::AddressFamily::UNIX,
-            atomos_syscall::net::SocketType::STREAM,
-            None,
-        )
-        .expect("a socket"),
-    );
-    atomos_syscall::net::bind(
-        &listener,
-        &atomos_syscall::net::SocketAddrUnix::new(&path).expect("an address"),
-    )
-    .expect("bound");
+    let listener = UnixListener::bind(&path).expect("listening");
     let running = Running {
         offset: directory.path().join("offset"),
         look: None,
@@ -756,10 +774,8 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
         callers: vec![caller(CALLER, &[Method::Watch, Method::Uses])],
         peers: peers(directory.path(), Some("active")),
     };
-    let serving = listener.try_clone().expect("the socket twice");
-    // The journal is a pipe, read as the loop says it: the socket listens
-    // once the first failure is said, not after a guessed while. Each write
-    // is stamped as the loop begins and ends it, so the pause between two
+    // The journal is a pipe, read as the loop says it. Each write is
+    // stamped as the loop begins and ends it, so the pause between two
     // lines is the loop's: a reader that finds both in the pipe at once, as
     // under coverage, reads them a moment apart however far apart they were
     // said. The stamps are the test's, taken around the loop's writes, not
@@ -773,13 +789,42 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
     };
     let thread = std::thread::spawn(move || {
         serve(
-            serving,
+            listener,
             Service::new(offset()),
             &running,
             None,
             &mut written,
         )
     });
+    let info = |client: &mut Client| {
+        let info = asked(
+            client,
+            &Call {
+                method: "org.varlink.service.GetInfo".to_owned(),
+                ..Call::default()
+            },
+        );
+        assert_eq!(info.parameters["product"], json!("atomos-location"));
+    };
+    // Answered once: the loop and every descriptor it keeps are made. The
+    // client stays connected while the table is held full: one the loop
+    // closed then would free a descriptor its next accept takes.
+    let mut first = Client::connect(&path, 1 << 16, Timeout::Answer.duration()).expect("a client");
+    info(&mut first);
+    // The next caller's socket made, then the table held full: its
+    // connection waits, and the loop has no descriptor to take it with.
+    let waiting = atomos_syscall::net::socket(
+        atomos_syscall::net::AddressFamily::UNIX,
+        atomos_syscall::net::SocketType::STREAM,
+        None,
+    )
+    .expect("a socket");
+    let full = atomos_testkit::descriptors::Full::held();
+    atomos_syscall::net::connect(
+        &waiting,
+        &atomos_syscall::net::SocketAddrUnix::new(&path).expect("an address"),
+    )
+    .expect("connected");
     let mut journal = std::io::BufReader::new(journal);
     let mut said = String::new();
     let mut read_until = |words: &str| {
@@ -806,31 +851,20 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
     read_until("4 time(s) in a row");
     assert!(!said.contains("3 time(s) in a row"), "{said}");
     let (mut journal, mut said) = (journal, said);
-    atomos_syscall::net::listen(&listener, 8).expect("listening");
+    // The table as it was: the connection that waited is taken, and a new
+    // caller answered.
+    drop(full);
     let mut client = Client::connect(&path, 1 << 16, Timeout::Answer.duration()).expect("a client");
-    let info = asked(
-        &mut client,
-        &Call {
-            method: "org.varlink.service.GetInfo".to_owned(),
-            ..Call::default()
-        },
-    );
-    assert_eq!(info.parameters["product"], json!("atomos-location"));
-    drop(client);
+    info(&mut client);
+    drop((client, waiting, first));
     let code = thread.join().expect("the loop");
     std::io::Read::read_to_string(&mut journal, &mut said).expect("the journal");
     assert_eq!(code, 0, "{said}");
     // On a stream an entry is its priority and its message's name, then the
-    // text, which names the socket: the first failure a warning -- a socket
-    // that does not listen wants nothing of the machine's -- and the run's
-    // end said.
-    let failed = format!("<4>[{}] {SOCKET}: ", CONNECTION_NOT_ACCEPTED.name);
-    assert!(
-        said.lines()
-            .next()
-            .is_some_and(|line| line.starts_with(&failed)),
-        "{said}"
-    );
+    // text, which names the socket: the first failure an error -- the
+    // process's want of a descriptor -- and the run's end said.
+    let failed = format!("<3>[{}] {SOCKET}: ", CONNECTION_NOT_ACCEPTED.name);
+    assert!(said.lines().any(|line| line.starts_with(&failed)), "{said}");
     let again = format!("<6>[{}] {SOCKET}: ", ACCEPTING_AGAIN.name);
     assert!(said.lines().any(|line| line.starts_with(&again)), "{said}");
 }
