@@ -2764,11 +2764,21 @@ mod quitting {
         Killed,
         /// It answers, and runs on.
         Ignored,
+        /// Its machine halted before: it answers, writes out [`HELD`]
+        /// bytes as QEMU writes what it holds of its disks, and ends with
+        /// its status 0.
+        Halted,
     }
+
+    /// How many bytes a QEMU whose machine halted writes out before it
+    /// ends: many times what its pipe holds, so that it still runs as its
+    /// quit is answered.
+    const HELD: usize = 64 << 20;
 
     /// A machine whose QEMU is played: its process `cat`, which ends with
     /// its status 0 when its input is closed, its serial line a file that
-    /// says one line, and its monitor a thread that takes the quit as
+    /// says one line -- and the kernel's halt after it, where it halted --,
+    /// and its monitor a thread that takes the quit as
     /// `taken` says, and joins with the input where it was not closed.
     #[expect(
         clippy::disallowed_methods,
@@ -2784,14 +2794,19 @@ mod quitting {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let socket = directory.path().join("qmp.sock");
         let serial = directory.path().join("serial.log");
-        std::fs::write(&serial, "said\n").expect("its serial line");
+        let halt = if taken == Taken::Halted {
+            "reboot: System halted\n"
+        } else {
+            ""
+        };
+        std::fs::write(&serial, format!("said\n{halt}")).expect("its serial line");
         let listener = UnixListener::bind(&socket).expect("bound");
         let mut qemu = crate::run::command("cat")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()
             .expect("cat runs");
-        let input = qemu.stdin.take();
+        let mut input = qemu.stdin.take();
         let pid = Pid::from_child(qemu.id()).expect("a process's ID");
         let monitor = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("connected");
@@ -2815,6 +2830,10 @@ mod quitting {
             assert_eq!(line, "{\"execute\":\"quit\"}\n");
             writer.write_all(b"{\"return\": {}}\n").expect("answered");
             writer.shutdown(Shutdown::Both).expect("ended");
+            if taken == Taken::Halted {
+                let disks = input.as_mut().expect("its input");
+                disks.write_all(&vec![0; HELD]).expect("written out");
+            }
             (taken == Taken::Ignored).then_some(input).flatten()
         });
         let launched = atomos_qemu::launch::Launched::adopted(
@@ -2859,6 +2878,14 @@ mod quitting {
         // Answered, and ended with 0: quit, and what it said.
         let (_directory, mut machine, monitor) = played(Taken::Answered);
         assert_eq!(machine.quit(patience).expect("quit").console(), "said\n");
+        assert!(monitor.join().expect("its monitor").is_none());
+        // Its machine halted, which no end of QEMU is: quit once QEMU has
+        // written out what it held, and ended with 0.
+        let (_directory, mut machine, monitor) = played(Taken::Halted);
+        assert_eq!(
+            machine.quit(patience).expect("quit").console(),
+            "said\nreboot: System halted\n"
+        );
         assert!(monitor.join().expect("its monitor").is_none());
         // Killed as it read the command: its monitor's end is its leave
         // taken, and its status says it failed.
