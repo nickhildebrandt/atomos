@@ -369,6 +369,8 @@ pub const TPM_CC_NV_INCREMENT: u32 = 0x0000_0134;
 pub const TPM_CC_NV_WRITE: u32 = 0x0000_0137;
 /// `TPM_CC_NV_Read`.
 pub const TPM_CC_NV_READ: u32 = 0x0000_014e;
+/// `TPM_CC_Sign`.
+pub const TPM_CC_SIGN: u32 = 0x0000_015d;
 /// `TPM_CC_NV_ReadPublic`.
 pub const TPM_CC_NV_READ_PUBLIC: u32 = 0x0000_0169;
 /// `TPM_CC_StartAuthSession`.
@@ -379,6 +381,9 @@ pub const TPM_CC_GET_CAPABILITY: u32 = 0x0000_017a;
 pub const TPM_CC_PCR_EXTEND: u32 = 0x0000_0182;
 /// `TPM_RC_FAILURE`: the TPM is in failure mode (TPM 2.0 Part 2, §6.6.3).
 pub const TPM_RC_FAILURE: u32 = 0x0000_0101;
+/// `TPM_RC_PCR_CHANGED`: a PCR was measured while the policy session was
+/// open, which the session's caller starts again.
+pub const TPM_RC_PCR_CHANGED: u32 = 0x0000_0128;
 /// `TPM_RC_TESTING`: the TPM is testing itself and cannot do the command
 /// yet -- a warning the TPM stack sends the command again on, some times.
 pub const TPM_RC_TESTING: u32 = 0x0000_090a;
