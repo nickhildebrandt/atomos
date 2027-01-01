@@ -21,7 +21,7 @@ use atomos_json::{Map, Value, json};
 use atomos_search_feed::Error;
 use atomos_search_feed_interface::client::requested;
 use atomos_search_feed_interface::refusal::Refusal;
-use atomos_search_feed_interface::{DESCRIPTION, GRANT, INTERFACE, LIMIT, PATIENCE};
+use atomos_search_feed_interface::{DEFINITION, GRANT, INTERFACE, LIMIT, PATIENCE};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection;
@@ -78,7 +78,7 @@ fn the_service_says_what_it_is_and_refuses_what_it_does_not_answer() {
         json!({ "interface": INTERFACE }),
     );
     assert_eq!(error, None);
-    assert_eq!(described["description"], DESCRIPTION);
+    assert_eq!(described["description"], DEFINITION.description());
     // A method the interface does not declare ends the connection.
     let (error, _) = asked("de.ts13.atomos.SearchFeed.Watch", json!({}));
     assert_eq!(error.as_deref(), Some("org.varlink.service.MethodNotFound"));

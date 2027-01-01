@@ -380,7 +380,7 @@ fn the_service_interface_is_answered_and_a_call_that_wants_no_reply_is_given_non
     );
     assert_eq!(
         description.parameters["description"],
-        json!(atomos_location::interface::DESCRIPTION)
+        json!(atomos_location::interface::DEFINITION.description())
     );
     // The connection still calls: the oneway Watch opened no session.
     let refused = asked(&mut client, &call("Watch", &json!({}), false));

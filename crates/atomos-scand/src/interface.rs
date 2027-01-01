@@ -34,9 +34,6 @@ pub const DEFINITION: Interface = Interface::new(
 /// The interface's name.
 pub const INTERFACE: &str = DEFINITION.name().word();
 
-/// Its description, as `varlinkctl introspect` shows it.
-pub const DESCRIPTION: &str = DEFINITION.description();
-
 /// The longest id of a scanner an app may name.
 pub const MOST_ID: usize = 128;
 

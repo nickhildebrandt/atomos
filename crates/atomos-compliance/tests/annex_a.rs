@@ -50,12 +50,12 @@ fn annex_a_holds_a_row_for_each_of_its_93_controls_by_its_themes() {
     assert!(by_theme.is_empty(), "{by_theme:?}");
     assert_eq!(ROWS.len(), 93);
     assert_eq!(
-        Theme::ALL.map(Theme::clause),
+        PUBLISHED.map(|(theme, _)| theme.clause()),
         [5, 6, 7, 8],
         "the clauses the themes are numbered under"
     );
     assert_eq!(
-        Theme::ALL.map(Theme::title),
+        PUBLISHED.map(|(theme, _)| theme.title()),
         [
             "Organizational controls",
             "People controls",

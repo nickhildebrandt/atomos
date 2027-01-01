@@ -18,7 +18,10 @@ fn exercise(data: &[u8]) {
     };
     if let Ok(read) = generation::read(text) {
         assert_eq!(read.to_string(), text);
-        assert_eq!(read.next_home().is_none(), read.in_site() == MOST_IN_SITE);
+        let last_in_site = text
+            .split_once('.')
+            .is_some_and(|(_, in_site)| in_site == MOST_IN_SITE.to_string());
+        assert_eq!(read.next_home().is_none(), last_in_site);
         if let Some(next) = read.next_home() {
             assert!(next > read && next.site() == read.site());
         }

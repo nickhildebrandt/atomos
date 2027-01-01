@@ -419,11 +419,11 @@ fn in_person_unit(
 }
 
 /// Whether process `pid` of user `uid`, already of the account `unit` runs
-/// as ([`SystemUnit::runs_as`], asked by [`judge`] before the process), is
-/// of the system unit `unit`: in that user's session slice, in the
-/// system's or in another slice of the system's manager, as the unit's own
-/// group lists its processes. A unit that does not run has no group, and
-/// lists nobody.
+/// as ([`Account::is`](crate::Account::is), asked by [`judge`] before the
+/// process), is of the system unit `unit`: in that user's session slice, in
+/// the system's or in another slice of the system's manager, as the unit's
+/// own group lists its processes. A unit that does not run has no group,
+/// and lists nobody.
 fn in_system_unit(
     uid: u32,
     pid: u32,

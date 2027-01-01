@@ -70,9 +70,6 @@ pub const DEFINITION: Interface = Interface::new(
 /// The interface's name.
 pub const INTERFACE: &str = DEFINITION.name().word();
 
-/// Its description.
-pub const DESCRIPTION: &str = DEFINITION.description();
-
 /// Where the service listens: its socket unit's `ListenStream=`, which
 /// every person's apps may connect to.
 pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-forecasts", "Forecasts");
@@ -89,13 +86,14 @@ pub const TOO_MANY: &str = atomos_namespace::reverse_domain!("Forecasts", "TooMa
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFINITION, DESCRIPTION, INTERFACE, NOT_HELD, SOCKET, TOO_MANY, UNAVAILABLE};
+    use super::{DEFINITION, INTERFACE, NOT_HELD, SOCKET, TOO_MANY, UNAVAILABLE};
 
     /// Technique: example, every member the description declares.
     /// Oracle: specification, decision 0206's interface.
     #[test]
     fn the_description_is_the_interface_s() {
-        assert!(DESCRIPTION.contains(&format!("interface {INTERFACE}\n")));
+        let description = DEFINITION.description();
+        assert!(description.contains(&format!("interface {INTERFACE}\n")));
         for member in [
             "type CellForecast (",
             "method Forecast(latitude: float, longitude: float) -> (forecast: CellForecast)",
@@ -105,7 +103,7 @@ mod tests {
             "error TooMany ()",
             "type Cause (network, throttled, refused, malformed, state)",
         ] {
-            assert!(DESCRIPTION.contains(member), "{member}");
+            assert!(description.contains(member), "{member}");
         }
     }
 

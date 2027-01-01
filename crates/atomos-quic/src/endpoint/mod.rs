@@ -121,10 +121,7 @@ impl Endpoint {
             rng: Seeded::new(seed),
             index: ConnectionIndex::default(),
             connections: Slab::new(),
-            local_cid_generator: ConnectionIdGenerator::new(
-                config.cid_key.clone(),
-                config.cid_lifetime,
-            ),
+            local_cid_generator: ConnectionIdGenerator::new(config.cid_key.clone()),
             config,
             server_config,
             allow_mtud,
@@ -160,8 +157,8 @@ impl Endpoint {
         event: EndpointEvent,
     ) -> Option<ConnectionEvent> {
         match event.0 {
-            EndpointEventInner::NeedIdentifiers(now, count) => {
-                return Some(self.send_new_identifiers(now, ch, count));
+            EndpointEventInner::NeedIdentifiers(count) => {
+                return Some(self.send_new_identifiers(ch, count));
             }
             EndpointEventInner::ResetToken(remote, token) => {
                 let meta = self.connections.get_mut(ch.0)?;
@@ -170,12 +167,12 @@ impl Endpoint {
                 }
                 self.index.reset_tokens.insert(remote, token, ch);
             }
-            EndpointEventInner::RetireConnectionId(now, sequence, allow_more_cids) => {
+            EndpointEventInner::RetireConnectionId(sequence, allow_more_cids) => {
                 let meta = self.connections.get_mut(ch.0)?;
                 if let Some(cid) = meta.loc_cids.remove(&sequence) {
                     self.index.retire(cid);
                     if allow_more_cids {
-                        return Some(self.send_new_identifiers(now, ch, 1));
+                        return Some(self.send_new_identifiers(ch, 1));
                     }
                 }
             }
@@ -473,12 +470,7 @@ impl Endpoint {
     /// reset token; one that cannot be made is not issued, nor any after
     /// it, and the connection asks again when it needs one. A connection
     /// the endpoint holds no longer is issued none.
-    fn send_new_identifiers(
-        &mut self,
-        now: Instant,
-        ch: ConnectionHandle,
-        num: u64,
-    ) -> ConnectionEvent {
+    fn send_new_identifiers(&mut self, ch: ConnectionHandle, num: u64) -> ConnectionEvent {
         let made: Vec<_> = std::iter::repeat_with(|| self.identifier())
             .take(usize::try_from(num).unwrap_or(usize::MAX))
             .map_while(Result::ok)
@@ -500,7 +492,7 @@ impl Endpoint {
                 .collect(),
             None => Vec::new(),
         };
-        ConnectionEvent(ConnectionEventInner::NewIdentifiers(ids, now))
+        ConnectionEvent(ConnectionEventInner::NewIdentifiers(ids))
     }
 
     /// A new connection ID and its reset token.
@@ -524,8 +516,8 @@ impl Endpoint {
     }
 
     /// Takes in the first Initial of no connection: answers an attempt for
-    /// the program to accept, refuse or retry, or a close of an Initial it
-    /// refuses at once, or nothing.
+    /// the program to accept or retry, or a close of an Initial it refuses
+    /// at once, or nothing.
     fn handle_first_packet(
         &mut self,
         datagram_len: usize,
@@ -775,24 +767,6 @@ impl Endpoint {
             return Err(TransportError::PROTOCOL_VIOLATION(reason::SHORT_FIRST_ID));
         }
         Ok(())
-    }
-
-    /// Refuses attempt `incoming` with `CONNECTION_REFUSED`, written into
-    /// `buffer`; nothing where no close could be protected.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "the attempt is given up: its caller holds it no longer"
-    )]
-    pub fn refuse(&mut self, incoming: Incoming, buffer: &mut Vec<u8>) -> Option<Transmit> {
-        self.clean_up_incoming(&incoming);
-        self.initial_close(
-            incoming.packet.header.version,
-            incoming.addresses,
-            &incoming.crypto,
-            &incoming.packet.header.src_cid,
-            TransportError::CONNECTION_REFUSED(""),
-            buffer,
-        )
     }
 
     /// Answers attempt `incoming` with a Retry (RFC 9000 section 8.1.2),
@@ -1176,13 +1150,13 @@ pub struct ConnectionHandle(pub usize);
 #[derive(Debug)]
 #[expect(
     clippy::large_enum_variant,
-    reason = "an attempt moves on by value to be accepted, retried or refused; a box would be an allocation for every attempt"
+    reason = "an attempt moves on by value to be accepted or retried; a box would be an allocation for every attempt"
 )]
 pub enum DatagramEvent {
     /// It is a connection's, to be handed to it.
     ConnectionEvent(ConnectionHandle, ConnectionEvent),
-    /// It starts a connection attempt, for the program to accept, refuse
-    /// or retry: each frees what the endpoint keeps of it.
+    /// It starts a connection attempt, for the program to accept or retry:
+    /// each frees what the endpoint keeps of it.
     NewConnection(Incoming),
     /// The endpoint answered it by itself.
     Response(Transmit),
@@ -1278,9 +1252,7 @@ pub struct Unaccepted {
 #[derive(Debug, Error)]
 pub enum Unretried {
     /// It answers a Retry already; it is handed back.
-    #[error(
-        "the attempt answers a Retry already, and a server sends one Retry at most; accept or refuse it"
-    )]
+    #[error("the attempt answers a Retry already, and a server sends one Retry at most; accept it")]
     Retried(Box<Incoming>),
     /// No connection ID or token could be made, or the Retry's protection
     /// not laid; nothing is sent, and what the endpoint kept of the

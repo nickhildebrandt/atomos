@@ -106,7 +106,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Method, Position, call, read};
-    use crate::DESCRIPTION;
+    use crate::DEFINITION;
 
     fn asked(method: &str, parameters: Value) -> Call {
         let Value::Object(parameters) = parameters else {
@@ -120,13 +120,14 @@ mod tests {
     /// longitude.
     #[test]
     fn a_call_written_reads_back_as_its_method_and_position() {
+        let description = DEFINITION.description();
         let oslo = Position {
             latitude: 59.913_868,
             longitude: 10.752_245,
         };
         for method in [Method::Forecast, Method::Held] {
             assert!(
-                DESCRIPTION.contains(&format!(
+                description.contains(&format!(
                     "method {}(latitude: float, longitude: float)",
                     method.word()
                 )),

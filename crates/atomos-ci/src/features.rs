@@ -678,8 +678,7 @@ mod tests {
             let found = atomos_cargo_workspace::members::found(root.path(), &read);
             if said.exit.success() {
                 let cargo_s =
-                    members(&crate::deps::metadata::read_members(&said.output).expect("read"))
-                        .expect("within");
+                    members(&atomos_json::from_slice(&said.output).expect("read")).expect("within");
                 assert_eq!(found.ok(), Some(cargo_s), "{manifest}");
             } else {
                 assert!(found.is_err(), "{manifest}: cargo refused, {found:?}");

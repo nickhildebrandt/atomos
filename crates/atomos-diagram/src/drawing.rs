@@ -515,12 +515,6 @@ impl Drawing {
         &self.figure
     }
 
-    /// The id of the page's element that is its caption.
-    #[must_use]
-    pub const fn caption(&self) -> &ElementId {
-        &self.caption
-    }
-
     /// The width it may take at most.
     #[must_use]
     pub const fn bound(&self) -> Length {
@@ -796,8 +790,8 @@ mod tests {
         assert_eq!(drawing.lines().len(), 0);
         // What it was made with, kept as given.
         assert_eq!(
-            (drawing.figure(), drawing.caption(), drawing.bound()),
-            (&id("figure"), &id("figure-caption"), Length::whole(100))
+            (drawing.figure(), drawing.bound()),
+            (&id("figure"), Length::whole(100))
         );
     }
 

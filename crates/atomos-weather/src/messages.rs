@@ -325,7 +325,7 @@ mod tests {
             text(&Text::counted(
                 atomos_gettext::Message::counted("%d hour", "%d hours"),
                 2,
-                vec![Text::literal("2")]
+                vec![Text::Literal("2".to_owned())]
             )),
             "2 hours"
         );

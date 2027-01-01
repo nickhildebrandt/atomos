@@ -10,7 +10,7 @@ use std::time::Duration;
 use atomos_json::json;
 use atomos_power::gauge::Gauged;
 use atomos_power::interface::{
-    APPLICATION, Called, DESCRIPTION, Error, INTERFACE, REASON, Request, State, read,
+    APPLICATION, Called, DEFINITION, Error, INTERFACE, REASON, Request, State, read,
 };
 use atomos_power::machine::Degraded;
 use atomos_power::policy::Policy;
@@ -142,15 +142,16 @@ fn every_other_message_is_refused_with_the_protocol_s_error() {
 
 #[test]
 fn the_description_names_the_interface_and_every_method_it_answers() {
-    assert!(DESCRIPTION.contains(&format!("interface {INTERFACE}\n")));
+    let description = DEFINITION.description();
+    assert!(description.contains(&format!("interface {INTERFACE}\n")));
     for method in ["GetState", "Subscribe", "SetProfile", "HoldProfile"] {
         assert!(
-            DESCRIPTION.contains(&format!("method {method}(")),
+            description.contains(&format!("method {method}(")),
             "{method}"
         );
     }
     for name in ["ProfileNotOffered", "ProfileNotHeld"] {
-        assert!(DESCRIPTION.contains(&format!("error {name} (")), "{name}");
+        assert!(description.contains(&format!("error {name} (")), "{name}");
     }
 }
 
@@ -260,8 +261,9 @@ fn the_gauge_s_limit_and_times_are_carried_in_seconds_and_only_where_known() {
     // A machine without a battery carries none, whatever a gauge says.
     let mains = Policy::new(Profile::Balanced, Vec::new(), Supply::MAINS);
     assert_eq!(wired(&mains, &Gauged::UNKNOWN), atomos_json::Value::Null);
+    let description = DEFINITION.description();
     for field in ["held: bool", "limit: ?int", "toEmpty: ?int", "toFull: ?int"] {
-        assert!(DESCRIPTION.contains(field), "{field}");
+        assert!(description.contains(field), "{field}");
     }
 }
 

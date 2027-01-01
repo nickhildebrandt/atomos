@@ -23,8 +23,6 @@ pub(super) struct Send {
     pub(super) state: SendState,
     /// The data written and not yet acknowledged.
     pub(super) pending: SendBuffer,
-    /// The stream's priority: a higher one sends first.
-    pub(super) priority: i32,
     /// Whether a frame with the FIN bit is due, even with no new data.
     pub(super) fin_pending: bool,
     /// Whether the stream is on the connection's list of blocked streams.
@@ -43,7 +41,6 @@ impl Send {
             max_data: max_data.into(),
             state: SendState::Ready,
             pending: SendBuffer::new(),
-            priority: 0,
             fin_pending: false,
             connection_blocked: false,
             data_blocked_limit: None,

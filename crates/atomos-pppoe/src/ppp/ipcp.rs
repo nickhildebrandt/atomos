@@ -3,10 +3,6 @@
 //! IPCP's configuration options, named once for both ends (RFC 1332
 //! section 3, RFC 1877 section 1): their types.
 
-/// IP-Compression-Protocol (RFC 1332 section 3.2): Van Jacobson's, which
-/// neither end of atomos's speaks.
-pub const COMPRESSION: u8 = 2;
-
 /// IP-Address (RFC 1332 section 3.3).
 pub const ADDRESS: u8 = 3;
 

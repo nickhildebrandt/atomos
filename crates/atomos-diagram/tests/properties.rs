@@ -141,12 +141,8 @@ fn with_node(drawing: &Drawing, moved: &Node) -> Drawing {
     figure
 }
 
-fn drawing_like(drawing: &Drawing) -> Drawing {
-    Drawing::new(
-        drawing.figure().clone(),
-        drawing.caption().clone(),
-        drawing.bound(),
-    )
+fn drawing_like(like: &Drawing) -> Drawing {
+    drawing(like.figure().word())
 }
 
 proptest::proptest! {

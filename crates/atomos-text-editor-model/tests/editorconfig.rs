@@ -178,12 +178,19 @@ fn read_file(text: &str) -> File {
 }
 
 /// The pairs that apply, as the core prints them: sorted, `key=value`,
-/// divided by ` | `, or `-`.
-fn printed(properties: &Properties) -> String {
-    let mut pairs: Vec<String> = properties
-        .pairs()
-        .iter()
-        .map(|pair| format!("{}={}", pair.key, pair.value))
+/// divided by ` | `, or `-`. Each key a section of `files` names, and the
+/// two the indentation's defaults fill in, is asked of `properties` as the
+/// program asks, by [`Properties::get`].
+fn printed(properties: &Properties, files: &[&File]) -> String {
+    let mut keys = vec!["indent_size", "tab_width"];
+    for section in files.iter().flat_map(|file| file.sections()) {
+        keys.extend(section.pairs().iter().map(|pair| pair.key.as_str()));
+    }
+    keys.sort_unstable();
+    keys.dedup();
+    let mut pairs: Vec<String> = keys
+        .into_iter()
+        .filter_map(|key| Some(format!("{key}={}", properties.get(key)?)))
         .collect();
     pairs.sort();
     if pairs.is_empty() {
@@ -232,12 +239,19 @@ fn fields(line: &str, count: usize) -> Vec<&str> {
 
 #[test]
 fn every_case_of_the_core_test_suite_passes() {
+    let core: Vec<File> = CORE_FILES
+        .iter()
+        .filter_map(|(_, text)| read(text).ok())
+        .collect();
+    let files: Vec<&File> = core.iter().collect();
     let mut failures = Vec::new();
     let mut rows = 0;
     for line in CORE_ROWS.lines().filter(|line| !line.starts_with('#')) {
         let fields = fields(line, 4);
-        let said = suite_properties(fields[0], fields[1])
-            .map_or_else(|error| atomos_error::said(&error), |found| printed(&found));
+        let said = match suite_properties(fields[0], fields[1]) {
+            Ok(found) => printed(&found, &files),
+            Err(error) => atomos_error::said(&error),
+        };
         if said != fields[2] {
             failures.push(format!(
                 "{}\t{}\t{said}\t{}",
@@ -266,7 +280,7 @@ fn a_name_of_letters_beyond_ascii_is_matched_as_written() {
         &AtomicBool::new(false),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(printed(&found), "key=value");
+    assert_eq!(printed(&found, &[&file]), "key=value");
 }
 
 #[test]
@@ -410,7 +424,6 @@ fn a_file_is_read_into_its_root_and_sections() {
     assert_eq!(file.sections().len(), 2);
     let section = &file.sections()[0];
     assert_eq!(section.name(), "*.c");
-    assert!(section.glob().matches("a.c"));
     let pairs: Vec<(&str, &str)> = section
         .pairs()
         .iter()
@@ -418,7 +431,16 @@ fn a_file_is_read_into_its_root_and_sections() {
         .collect();
     assert_eq!(pairs, [("key", "Value ; kept"), ("root", "false")]);
     assert_eq!(file.sections()[1].name(), "");
-    assert!(!file.sections()[1].glob().matches("a"));
+    // A section of no name applies to no file: the later `[]` would
+    // otherwise override `[*]`'s value.
+    let unnamed = read_file("root = true\n[*]\nkey = every\n[]\nkey = none\n");
+    let found = properties(
+        Path::new("/p/a"),
+        &[(Path::new("/p/.editorconfig"), &unnamed)],
+        &AtomicBool::new(false),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(found.get("key"), Some("every"));
     assert!(!read_file("root = yes\n").is_root());
     assert!(!read_file("").is_root());
     assert!(read_file("ROOT=true").is_root());
@@ -741,7 +763,7 @@ fn the_nearer_file_wins_and_a_root_ends_the_search() {
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
-        printed(&found),
+        printed(&found, &[&near, &middle, &far]),
         "charset=utf-8 | end_of_line=lf | indent_size=4 | tab_width=4"
     );
     let unset = read_file("[*]\nindent_size = UNSET\n");
@@ -769,14 +791,14 @@ fn a_glob_with_a_slash_is_matched_from_its_files_directory() {
         &AtomicBool::new(false),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(printed(&found), "anchored=yes | anywhere=yes");
+    assert_eq!(printed(&found, &[&file]), "anchored=yes | anywhere=yes");
     let found = properties(
         Path::new("/p/src/a.c"),
         &[(Path::new("/p/src/.editorconfig"), &file)],
         &AtomicBool::new(false),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(printed(&found), "anywhere=yes");
+    assert_eq!(printed(&found, &[&file]), "anywhere=yes");
 }
 
 /// A path's characters, each a glob's special one escaped.
@@ -806,7 +828,6 @@ proptest! {
         if let Ok(file) = read(&text) {
             prop_assert!(file.sections().len() <= MAXIMUM_SECTIONS);
             for section in file.sections() {
-                let _ = section.glob().matches("a/b.c");
                 for pair in section.pairs() {
                     prop_assert_eq!(pair.key.to_ascii_lowercase(), pair.key.clone());
                 }
