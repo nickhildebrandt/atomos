@@ -1410,6 +1410,13 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-trim-<pool>.service"),
     unprofiled("atomos-device-errors-<pool>.service"),
     unprofiled("atomos-early-key.service"),
+    // journald written to the pool again once the journal's mount is back
+    // (ESC-57): built after D-20270101-0213, so with no profile of its own
+    // until SELinux confines it (07-selinuxmanifest1, 09-selinuxenforce).
+    Debt {
+        granted: Some("Q-748"),
+        ..unprofiled(crate::schema::journal::BACK)
+    },
     // The next to profit from a profile's rule for what no mount of its
     // namespace holds (atomos_program_manifest::Disconnected): its seal's
     // systemd-creds is refused so as it ends, as the barrier before the

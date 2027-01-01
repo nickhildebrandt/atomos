@@ -115,7 +115,8 @@ pub enum GroupAccess {
 /// directory ([`PASSWORD_QUESTIONS`]) and, to read, the image's signed PCR
 /// policy ([`PCR_POLICY`]) and logind's records ([`SESSION_RECORDS`]) --
 /// and, by the unit module alone, the measuring service
-/// ([`PCR_EXTENSION`]) --, and never the bus's directory: what of them a
+/// ([`PCR_EXTENSION`]) and journald's Varlink service
+/// ([`JOURNAL_CONTROL`]) --, and never the bus's directory: what of them a
 /// program reaches is the unit module's to show, by the program's
 /// kind and case (the unit module refuses any other). The manager's own
 /// sockets -- `/run/systemd/private`, its Varlink services -- take a process
@@ -185,6 +186,17 @@ pub const PCR_POLICY: [&str; 2] = [
 /// (`Root::asks_for_a_measurement`), the barrier before the pools (decision
 /// 0065 as amended 2026-12-29).
 pub const PCR_EXTENSION: &str = "/run/systemd/io.systemd.PCRExtend";
+
+/// journald's Varlink service (systemd 257, `io.systemd.Journal`): it
+/// flushes the journal from memory to `/var/log/journal`, synchronises, and
+/// leaves `/var` for memory (`journalctl --flush`, `--sync`,
+/// `--smart-relinquish-var`), for root alone -- the socket is root's, and
+/// the service answers no other. journald's own, never the manager's: it
+/// starts nothing, and reads no entry out. Shown by the unit module, never
+/// by a caller, to the one case of root's that asks journald
+/// (`Root::asks_journald`), what has the journal written to the pool again
+/// once its mount is back (ESC-57).
+pub const JOURNAL_CONTROL: &str = "/run/systemd/journal/io.systemd.journal";
 
 /// logind's records of the sessions and of the users
 /// (`/run/systemd/sessions/<id>`, `/run/systemd/users/<uid>`): files, no

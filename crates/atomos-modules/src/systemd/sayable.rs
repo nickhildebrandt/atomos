@@ -432,9 +432,10 @@ pub(super) fn not_by_its_path<W: AsRef<str> + std::fmt::Debug>(words: &[W]) -> O
 /// logind's records ([`atomos_program_manifest::SESSION_RECORDS`]), each
 /// itself and nothing above it, alone. The manager's sockets, and each
 /// user manager's, are never a caller's to show, and the notify socket, the
-/// bus and systemd's measuring service
-/// ([`atomos_program_manifest::PCR_EXTENSION`]) are the unit module's
-/// (`run_shown`).
+/// bus, systemd's measuring service
+/// ([`atomos_program_manifest::PCR_EXTENSION`]) and journald's Varlink
+/// service ([`atomos_program_manifest::JOURNAL_CONTROL`]) are the unit
+/// module's (`run_shown`).
 fn shown_by_its_caller(shown: &Shown) -> bool {
     let path = shown.path.as_str();
     let within = |directory: &str| {

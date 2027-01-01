@@ -69,9 +69,10 @@ use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
-    AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Input, Kind,
-    Limits, NOTIFY_SOCKET, Output, PCR_EXTENSION, Patience, Pids, Preserved, ProgramManifest,
-    Restart, Root, Screen, Session, Shown, Slice, Stopped, Succeeding, User, facts,
+    AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Input,
+    JOURNAL_CONTROL, Kind, Limits, NOTIFY_SOCKET, Output, PCR_EXTENSION, Patience, Pids, Preserved,
+    ProgramManifest, Restart, Root, Screen, Session, Shown, Slice, Stopped, Succeeding, User,
+    facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
 use atomos_unit_file::written::{Line, Part, Unit, command_line, listed, literal, quoted};
@@ -1962,7 +1963,9 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
 /// by its module, and waits for that (decision 0327 as amended
 /// 2026-12-28); systemd's measuring service where its case asks for a
 /// measurement (`Root::asks_for_a_measurement`), after whose socket its
-/// module orders it; and what its caller shows.
+/// module orders it; journald's Varlink service where its case asks
+/// journald (`Root::asks_journald`), after journald, which makes that
+/// socket itself; and what its caller shows.
 pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
     let program = &service.program;
     let case = match program.user {
@@ -1989,11 +1992,16 @@ pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
             needed: true,
             ..Shown::read(PCR_EXTENSION)
         });
+    let journald = case.filter(|case| case.asks_journald()).map(|_| Shown {
+        needed: true,
+        ..Shown::read(JOURNAL_CONTROL)
+    });
     Some(
         notify
             .into_iter()
             .chain(bus)
             .chain(measuring)
+            .chain(journald)
             .chain(program.own_run.iter().flatten().cloned())
             .collect(),
     )
