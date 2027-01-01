@@ -67,19 +67,21 @@ pub struct Latency {
     pub unmet: Vec<Unmet>,
 }
 
-/// Why a recording of inputs is not measured: its scene.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unmet {
-    /// New frames were latched while motions were measured: the first
-    /// commit after a motion may then be a frame that does not carry it.
-    #[error(
-        "{new_frames} new frames were latched while the pointer moved: a motion is measured in an \
-         idle scene until the recorder probes the cursor's position (roadmap M22.102)"
-    )]
-    Busy {
-        /// The new frames.
-        new_frames: u32,
-    },
+atomos_error::error! {
+    /// Why a recording of inputs is not measured: its scene.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unmet {
+        /// New frames were latched while motions were measured: the first
+        /// commit after a motion may then be a frame that does not carry it.
+        #[error(
+            "{new_frames} new frames were latched while the pointer moved: a motion is measured in an \
+             idle scene until the recorder probes the cursor's position (roadmap M22.102)"
+        )]
+        Busy {
+            /// The new frames.
+            new_frames: u32,
+        },
+    }
 }
 
 /// The inputs of kind `input` marked in `trace`, each with its answer's

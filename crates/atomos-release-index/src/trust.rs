@@ -33,27 +33,29 @@ const TEXT: &str = include_str!("../../../docs/release-key.pem");
 /// What opens a PEM block (RFC 7468 section 2).
 const BLOCK: &str = "-----BEGIN ";
 
-/// Why the release key's file gives no key.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// It holds more than one block: a tree trusts one release key.
-    #[error("{FILE} holds {blocks} PEM blocks, and a tree trusts one release key")]
-    Blocks {
-        /// How many it holds.
-        blocks: usize,
-    },
-    /// Its block is no public half of the composite.
-    #[error("{FILE} holds no public half of a composite key")]
-    Key(#[from] Unreadable),
-    /// The key could not be named `name`.
-    #[error("the release key cannot be named {name:?}")]
-    Named {
-        /// The name.
-        name: String,
-        /// Why.
-        #[source]
-        cause: key::Error,
-    },
+atomos_error::error! {
+    /// Why the release key's file gives no key.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// It holds more than one block: a tree trusts one release key.
+        #[error("{FILE} holds {blocks} PEM blocks, and a tree trusts one release key")]
+        Blocks {
+            /// How many it holds.
+            blocks: usize,
+        },
+        /// Its block is no public half of the composite.
+        #[error("{FILE} holds no public half of a composite key")]
+        Key(#[from] Unreadable),
+        /// The key could not be named `name`.
+        #[error("the release key cannot be named {name:?}")]
+        Named {
+            /// The name.
+            name: String,
+            /// Why.
+            #[source]
+            cause: key::Error,
+        },
+    }
 }
 
 /// The release key this tree's programs trust: none where its file holds

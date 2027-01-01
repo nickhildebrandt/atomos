@@ -171,11 +171,13 @@ struct Decoding<R> {
     fault: Option<io::Error>,
 }
 
-/// The decoder's word where a cell was refused, told apart from a stream
-/// it refuses by [`Library::want`].
-#[derive(Debug, thiserror::Error)]
-#[error("the Brotli decoder's memory went past its bound")]
-struct MemoryRefused;
+atomos_error::error! {
+    /// The decoder's word where a cell was refused, told apart from a stream
+    /// it refuses by [`Library::want`].
+    #[error("the Brotli decoder's memory went past its bound")]
+    #[derive(Debug)]
+    struct MemoryRefused;
+}
 
 impl<R: Read> Read for Decoding<R> {
     #[expect(

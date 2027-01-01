@@ -131,19 +131,21 @@ pub enum Link {
     Address(String),
 }
 
-/// Why a link is not opened.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// It is longer than [`MAX_LENGTH`], holds white space or a control
-    /// character, or is no address.
-    #[error("the link is malformed")]
-    Malformed,
-    /// It names a file on another machine.
-    #[error("the link names a file on {0}")]
-    OtherHost(String),
-    /// A program marked it with a scheme no pattern finds.
-    #[error("the link's scheme {0:?} is not one the Console opens")]
-    Scheme(String),
+atomos_error::error! {
+    /// Why a link is not opened.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// It is longer than [`MAX_LENGTH`], holds white space or a control
+        /// character, or is no address.
+        #[error("the link is malformed")]
+        Malformed,
+        /// It names a file on another machine.
+        #[error("the link names a file on {0}")]
+        OtherHost(String),
+        /// A program marked it with a scheme no pattern finds.
+        #[error("the link's scheme {0:?} is not one the Console opens")]
+        Scheme(String),
+    }
 }
 
 impl Link {

@@ -46,31 +46,33 @@ pub(crate) fn listed(text: &str) -> BTreeMap<usize, Listed> {
     )
 }
 
-/// How a row's debt is not one the grant of the doubles gives. A last day
-/// or a roadmap row out of its form is C-LISTS-1's to say, as of every
-/// list's debt (`Debt::of`); this says what the grant alone requires.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misdated {
-    /// Some of the debt's columns, not all three.
-    #[error(
-        "carries a part of a double's debt: write until: <YYYY-MM-DD>, row: \
-         M<milestone>.<item> and granted: {DOUBLES}, all three, in that order, between \
-         resolves and why"
-    )]
-    Partial,
-    /// Another grant than the doubles'.
-    #[error(
-        "dates its grants by {0}: a row of this table is a debt by the owner's grant of the \
-         doubles that stood on develop alone, {DOUBLES} (D-20261226-2249); any other refusal \
-         stands, or its files are a ledger's"
-    )]
-    Grant(String),
-    /// A last day later than the grant gives.
-    #[error(
-        "dates a double to {0}, past {LAST_DOUBLE}, the last day {DOUBLES} grants \
-         (D-20261226-2249): a later day is the owner's to grant anew"
-    )]
-    Late(String),
+atomos_error::error! {
+    /// How a row's debt is not one the grant of the doubles gives. A last day
+    /// or a roadmap row out of its form is C-LISTS-1's to say, as of every
+    /// list's debt (`Debt::of`); this says what the grant alone requires.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misdated {
+        /// Some of the debt's columns, not all three.
+        #[error(
+            "carries a part of a double's debt: write until: <YYYY-MM-DD>, row: \
+             M<milestone>.<item> and granted: {DOUBLES}, all three, in that order, between \
+             resolves and why"
+        )]
+        Partial,
+        /// Another grant than the doubles'.
+        #[error(
+            "dates its grants by {0}: a row of this table is a debt by the owner's grant of the \
+             doubles that stood on develop alone, {DOUBLES} (D-20261226-2249); any other refusal \
+             stands, or its files are a ledger's"
+        )]
+        Grant(String),
+        /// A last day later than the grant gives.
+        #[error(
+            "dates a double to {0}, past {LAST_DOUBLE}, the last day {DOUBLES} grants \
+             (D-20261226-2249): a later day is the owner's to grant anew"
+        )]
+        Late(String),
+    }
 }
 
 /// The debt of `row`, a row of the owner table as the lists read it

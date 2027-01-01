@@ -58,6 +58,7 @@ atomos-cryptography = { workspace = true }
 # A domain the service answers virtual-hosted requests under, read by DNS's
 # one rule of a host name's text (decision 0271): a leaf.
 atomos-dns = { workspace = true }
+atomos-error = { workspace = true }
 # A signature and a digest written as SigV4 writes them, in lower-case
 # hexadecimal (§5d rule 28).
 atomos-hexadecimal = { workspace = true }
@@ -78,11 +79,8 @@ atomos-xml = { workspace = true }
 # A request's time and a presigned URL's expiry, counted as the workspace
 # counts time (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said with every cause under it, as every test says one.
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

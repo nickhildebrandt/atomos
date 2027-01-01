@@ -82,39 +82,41 @@ pub struct Setting<'a> {
     pub cargo: &'a Program,
 }
 
-/// Why the groups could not be chosen.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The list could not be read.
-    #[error("{LIST}, the oracle groups, could not be read: restore it, the stages run its groups")]
-    Unread(#[source] std::io::Error),
-    /// The list is out of its form.
-    #[error("{LIST} is no list of oracle groups: {0}")]
-    Malformed(String),
-    /// A program could not list its tests.
-    #[error("{program} could not list its ignored tests: {why}")]
-    Unlisted {
-        /// The program.
-        program: String,
-        /// Why.
-        why: String,
-    },
-    /// A crate's file is no Rust the compiler lexes.
-    #[error("{path} is no Rust the compiler lexes: {why}")]
-    Unlexed {
-        /// The file.
-        path: String,
-        /// Why.
-        why: String,
-    },
-    /// A manifest could not be read.
-    #[error("{} could not be read", path.display())]
-    Manifest {
-        /// The manifest.
-        path: PathBuf,
-        /// Why.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why the groups could not be chosen.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The list could not be read.
+        #[error("{LIST}, the oracle groups, could not be read: restore it, the stages run its groups")]
+        Unread(#[source] std::io::Error),
+        /// The list is out of its form.
+        #[error("{LIST} is no list of oracle groups: {0}")]
+        Malformed(String),
+        /// A program could not list its tests.
+        #[error("{program} could not list its ignored tests: {why}")]
+        Unlisted {
+            /// The program.
+            program: String,
+            /// Why.
+            why: String,
+        },
+        /// A crate's file is no Rust the compiler lexes.
+        #[error("{path} is no Rust the compiler lexes: {why}")]
+        Unlexed {
+            /// The file.
+            path: String,
+            /// Why.
+            why: String,
+        },
+        /// A manifest could not be read.
+        #[error("{} could not be read", path.display())]
+        Manifest {
+            /// The manifest.
+            path: PathBuf,
+            /// Why.
+            why: String,
+        },
+    }
 }
 
 /// The groups of the list's `text` -- each a row of its own -- or why it is

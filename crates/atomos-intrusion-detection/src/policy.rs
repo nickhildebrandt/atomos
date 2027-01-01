@@ -110,12 +110,14 @@ impl fmt::Display for Policy {
     }
 }
 
-/// A word no policy is named by.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{0:?} names no policy of overlap: write first, last, bsd, bsd-right, linux, windows or solaris"
-)]
-pub struct UnknownPolicy(pub String);
+atomos_error::error! {
+    /// A word no policy is named by.
+    #[error(
+        "{0:?} names no policy of overlap: write first, last, bsd, bsd-right, linux, windows or solaris"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UnknownPolicy(pub String);
+}
 
 impl FromStr for Policy {
     type Err = UnknownPolicy;

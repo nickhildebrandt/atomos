@@ -86,36 +86,38 @@ const CHECKSUM: usize = BLOCK - 1;
 /// The letters of a PNP ID, the five bits `1` to `26`.
 const LETTERS: &[u8; 26] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-/// Why bytes are not an EDID, or not one that may be scrubbed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than its base block.
-    #[error("an EDID of {0} bytes is shorter than its base block of 128")]
-    Short(usize),
-    /// Not the fixed header.
-    #[error("the EDID does not begin with its fixed header")]
-    Header,
-    /// The base block's bytes do not sum to nought.
-    #[error(
-        "the bytes of the EDID's base block do not sum to nought, as its checksum must make them"
-    )]
-    Checksum,
-    /// Not whole blocks, or fewer than the base block counts.
-    #[error(
-        "the EDID is {length} bytes: not whole blocks of 128, or fewer than its base block and the {extensions} extensions it counts"
-    )]
-    Length {
-        /// Its length.
-        length: usize,
-        /// The extension blocks its base block counts.
-        extensions: u8,
-    },
-    /// A `DisplayID` extension block, whose serial a scrub does not take
-    /// out ([`Edid::scrubbed`] alone).
-    #[error(
-        "the EDID's extension block {0} is DisplayID's, whose own serial is not taken out: it is not kept"
-    )]
-    DisplayId(usize),
+atomos_error::error! {
+    /// Why bytes are not an EDID, or not one that may be scrubbed.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than its base block.
+        #[error("an EDID of {0} bytes is shorter than its base block of 128")]
+        Short(usize),
+        /// Not the fixed header.
+        #[error("the EDID does not begin with its fixed header")]
+        Header,
+        /// The base block's bytes do not sum to nought.
+        #[error(
+            "the bytes of the EDID's base block do not sum to nought, as its checksum must make them"
+        )]
+        Checksum,
+        /// Not whole blocks, or fewer than the base block counts.
+        #[error(
+            "the EDID is {length} bytes: not whole blocks of 128, or fewer than its base block and the {extensions} extensions it counts"
+        )]
+        Length {
+            /// Its length.
+            length: usize,
+            /// The extension blocks its base block counts.
+            extensions: u8,
+        },
+        /// A `DisplayID` extension block, whose serial a scrub does not take
+        /// out ([`Edid::scrubbed`] alone).
+        #[error(
+            "the EDID's extension block {0} is DisplayID's, whose own serial is not taken out: it is not kept"
+        )]
+        DisplayId(usize),
+    }
 }
 
 /// An EDID that [`read`] took: its base block and its extension blocks,

@@ -92,38 +92,40 @@ pub enum Entered {
 /// gives two budgets is kept a row each, and its second may be the younger.
 pub type Entry<'a> = dyn Fn(&str, &str, usize) -> Result<Entered, Untold> + 'a;
 
-/// Why where a budget entered the table cannot be told.
-#[derive(Debug, thiserror::Error)]
-pub enum Untold {
-    /// Git cannot read the table at a revision: the run's tree is no tree
-    /// of the checkout's history, or a commit cannot be read.
-    #[error("{revision} cannot be read")]
-    Unread {
-        /// The revision, the run's tree or a commit.
-        revision: String,
-        /// Why.
-        #[source]
-        source: crate::repository::Error,
-    },
-    /// The table at a revision is out of its form.
-    #[error("{} of {revision} is out of its form", super::LIST)]
-    Unformed {
-        /// The revision.
-        revision: String,
-        /// Why.
-        #[source]
-        source: super::Error,
-    },
-    /// Git cannot list the commits that changed the table.
-    #[error("the commits that changed {} cannot be listed", super::LIST)]
-    Unlisted(#[source] crate::repository::Error),
-    /// No commit of the checkout's history lists the budget: the
-    /// checkout's own change alone does.
-    #[error(
-        "no commit of the checkout's history lists it in {}: it is the checkout's own change",
-        super::LIST
-    )]
-    Uncommitted,
+atomos_error::error! {
+    /// Why where a budget entered the table cannot be told.
+    #[derive(Debug)]
+    pub enum Untold {
+        /// Git cannot read the table at a revision: the run's tree is no tree
+        /// of the checkout's history, or a commit cannot be read.
+        #[error("{revision} cannot be read")]
+        Unread {
+            /// The revision, the run's tree or a commit.
+            revision: String,
+            /// Why.
+            #[source]
+            source: crate::repository::Error,
+        },
+        /// The table at a revision is out of its form.
+        #[error("{} of {revision} is out of its form", super::LIST)]
+        Unformed {
+            /// The revision.
+            revision: String,
+            /// Why.
+            #[source]
+            source: super::Error,
+        },
+        /// Git cannot list the commits that changed the table.
+        #[error("the commits that changed {} cannot be listed", super::LIST)]
+        Unlisted(#[source] crate::repository::Error),
+        /// No commit of the checkout's history lists the budget: the
+        /// checkout's own change alone does.
+        #[error(
+            "no commit of the checkout's history lists it in {}: it is the checkout's own change",
+            super::LIST
+        )]
+        Uncommitted,
+    }
 }
 
 /// A budget younger than the last run, waiting for its first.
@@ -250,55 +252,57 @@ pub fn kept(path: &Path, run: &Run<'_>) -> Result<(), history::Error> {
     history::append(path, &row(STEP.to_owned(), run.took, result))
 }
 
-/// Why the absolute budgets are not found judged: each a red of the check.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unfound {
-    /// The table of budgets could not be read, or a row of it is out of its
-    /// form.
-    #[error("{0}")]
-    Unlisted(String),
-    /// Nothing says where the machine's history is.
-    #[error("the machine's history cannot be found: {0}")]
-    Unplaced(String),
-    /// The record holds no run of the step: there is none, or no row of it
-    /// is the step's.
-    #[error(
-        "{} holds no run of the budgets step: no absolute budget is known judged on a machine \
-         reserved for it; run stage 3's budgets step on the release machine",
-        path.display()
-    )]
-    Unrecorded {
-        /// The record.
-        path: PathBuf,
-    },
-    /// The record cannot be read.
-    #[error("{} cannot be read: {why}", path.display())]
-    Unread {
-        /// The record.
-        path: PathBuf,
-        /// Why, said whole.
-        why: String,
-    },
-    /// The last run of the step ended more than [`WITHIN`] ago.
-    #[error(
-        "the last run of the budgets step ended {} h ago, at {ended} s since the epoch: more \
-         than a day, so a day passed without the absolute budgets judged",
-        age.as_secs() / 3600
-    )]
-    Stale {
-        /// When it ended, in seconds since the epoch.
-        ended: u64,
-        /// How long ago.
-        age: Duration,
-    },
-    /// An absolute budget the last run did not judge within its bound.
-    #[error("{scope} was not judged within its bound in the last run of the budgets step: {why}")]
-    Unjudged {
-        /// Its scope, as the table writes it.
-        scope: String,
-        /// What the run kept of it, said.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why the absolute budgets are not found judged: each a red of the check.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unfound {
+        /// The table of budgets could not be read, or a row of it is out of its
+        /// form.
+        #[error("{0}")]
+        Unlisted(String),
+        /// Nothing says where the machine's history is.
+        #[error("the machine's history cannot be found: {0}")]
+        Unplaced(String),
+        /// The record holds no run of the step: there is none, or no row of it
+        /// is the step's.
+        #[error(
+            "{} holds no run of the budgets step: no absolute budget is known judged on a machine \
+             reserved for it; run stage 3's budgets step on the release machine",
+            path.display()
+        )]
+        Unrecorded {
+            /// The record.
+            path: PathBuf,
+        },
+        /// The record cannot be read.
+        #[error("{} cannot be read: {why}", path.display())]
+        Unread {
+            /// The record.
+            path: PathBuf,
+            /// Why, said whole.
+            why: String,
+        },
+        /// The last run of the step ended more than [`WITHIN`] ago.
+        #[error(
+            "the last run of the budgets step ended {} h ago, at {ended} s since the epoch: more \
+             than a day, so a day passed without the absolute budgets judged",
+            age.as_secs() / 3600
+        )]
+        Stale {
+            /// When it ended, in seconds since the epoch.
+            ended: u64,
+            /// How long ago.
+            age: Duration,
+        },
+        /// An absolute budget the last run did not judge within its bound.
+        #[error("{scope} was not judged within its bound in the last run of the budgets step: {why}")]
+        Unjudged {
+            /// Its scope, as the table writes it.
+            scope: String,
+            /// What the run kept of it, said.
+            why: String,
+        },
+    }
 }
 
 /// The last run of the step, found to have judged every absolute budget.

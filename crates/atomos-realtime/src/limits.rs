@@ -35,20 +35,22 @@ pub struct RealtimeTimeout {
     pub hard: Option<u64>,
 }
 
-/// Why the file does not say the limit.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No `Max realtime timeout` line.
-    #[error("the process's limits say no realtime timeout")]
-    Missing,
-    /// A line that does not read as the kernel writes it.
-    #[error(
-        "the process's limits say {line:?} of the realtime timeout, which the kernel does not write"
-    )]
-    Malformed {
-        /// The line after its name, its first characters.
-        line: String,
-    },
+atomos_error::error! {
+    /// Why the file does not say the limit.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No `Max realtime timeout` line.
+        #[error("the process's limits say no realtime timeout")]
+        Missing,
+        /// A line that does not read as the kernel writes it.
+        #[error(
+            "the process's limits say {line:?} of the realtime timeout, which the kernel does not write"
+        )]
+        Malformed {
+            /// The line after its name, its first characters.
+            line: String,
+        },
+    }
 }
 
 /// One limit as the kernel writes it: a number, or `unlimited`; `None`

@@ -95,29 +95,31 @@ impl Lock {
     }
 }
 
-/// Why a lock does not read: each says its line, counting from one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A lock of a form this does not read.
-    #[error("line {line} names a lock of version {found}, and this reads 3 and 4")]
-    Version {
-        /// The line.
-        line: usize,
-        /// The version it names.
-        found: String,
-    },
-    /// A lock that does not say its form before its first package.
-    #[error("it says no version of its form before its first package, as cargo writes it")]
-    Unversioned,
-    /// A line that is not one cargo writes into a lock of these forms.
-    #[error("line {0} is not one cargo writes into a lock")]
-    Line(usize),
-    /// A list of dependencies the file does not close.
-    #[error("the list of dependencies at line {0} is not closed")]
-    Unclosed(usize),
-    /// A package without its name or version, or with one that is no name.
-    #[error("the package ending at line {0} has no name and version that read as such")]
-    Unnamed(usize),
+atomos_error::error! {
+    /// Why a lock does not read: each says its line, counting from one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A lock of a form this does not read.
+        #[error("line {line} names a lock of version {found}, and this reads 3 and 4")]
+        Version {
+            /// The line.
+            line: usize,
+            /// The version it names.
+            found: String,
+        },
+        /// A lock that does not say its form before its first package.
+        #[error("it says no version of its form before its first package, as cargo writes it")]
+        Unversioned,
+        /// A line that is not one cargo writes into a lock of these forms.
+        #[error("line {0} is not one cargo writes into a lock")]
+        Line(usize),
+        /// A list of dependencies the file does not close.
+        #[error("the list of dependencies at line {0} is not closed")]
+        Unclosed(usize),
+        /// A package without its name or version, or with one that is no name.
+        #[error("the package ending at line {0} has no name and version that read as such")]
+        Unnamed(usize),
+    }
 }
 
 impl Malformed {

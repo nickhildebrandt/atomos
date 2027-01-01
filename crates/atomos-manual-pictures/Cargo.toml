@@ -20,13 +20,13 @@ kind = "own"
 # A source's bytes named by the one SHA-256 of the workspace (decision
 # 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # The digest written in lower-case hexadecimal, by the one codec (decision
 # 0053, amended 2026-12-27).
 atomos-hexadecimal = { workspace = true }
 # The list read as every YAML file of the project is (decision 0126).
 atomos-yaml = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [lints]
 workspace = true

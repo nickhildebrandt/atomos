@@ -37,16 +37,18 @@ const BIDI_CONTROLS: [char; 12] = [
     '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
 ];
 
-/// Why a text is no name or text of its kind.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{text:?} is no {what}: expected {expected}")]
-pub struct Malformed {
-    /// What it was read as: "account name", "mail address".
-    pub what: &'static str,
-    /// The text, as it was given.
-    pub text: String,
-    /// What a text of that kind is.
-    pub expected: String,
+atomos_error::error! {
+    /// Why a text is no name or text of its kind.
+    #[error("{text:?} is no {what}: expected {expected}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// What it was read as: "account name", "mail address".
+        pub what: &'static str,
+        /// The text, as it was given.
+        pub text: String,
+        /// What a text of that kind is.
+        pub expected: String,
+    }
 }
 
 impl Malformed {

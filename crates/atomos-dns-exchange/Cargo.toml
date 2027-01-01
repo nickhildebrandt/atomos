@@ -21,7 +21,7 @@ atomos-cryptography = { workspace = true }
 # The query and the answer read and written, and a message on a stream
 # after its length, by DNS's one codec (decision 0271).
 atomos-dns = { workspace = true }
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # A test's own time on its thread (§5d rule 45).

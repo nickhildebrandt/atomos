@@ -98,16 +98,18 @@ impl fmt::Display for Pair {
     }
 }
 
-/// Pairs not apart that no valid row holds: each pair apart is kept out of
-/// every row, and these then fit in none, so no rows hold every pair not
-/// apart. The pairs apart imply them (implicit constraints); said apart
-/// too, they leave the valid rows as they are and imply no other, so that
-/// the pairs apart then have rows.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the pairs apart leave no row for {}", said(.implied))]
-pub struct Unfitted {
-    /// Every such pair, in their order.
-    pub implied: Vec<Pair>,
+atomos_error::error! {
+    /// Pairs not apart that no valid row holds: each pair apart is kept out of
+    /// every row, and these then fit in none, so no rows hold every pair not
+    /// apart. The pairs apart imply them (implicit constraints); said apart
+    /// too, they leave the valid rows as they are and imply no other, so that
+    /// the pairs apart then have rows.
+    #[error("the pairs apart leave no row for {}", said(implied))]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unfitted {
+        /// Every such pair, in their order.
+        pub implied: Vec<Pair>,
+    }
 }
 
 /// Pairs as their levels, a comma between.

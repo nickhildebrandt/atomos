@@ -37,30 +37,32 @@ use crate::node::{File, Interface, Node, Tree};
 use crate::reason::{Derivation, Reason};
 use crate::record::Builder;
 
-/// Why a kernel's modules are not drawn. The refusal names the place or
-/// the module it refused, which it holds as a field: the kernel tree's
-/// own, never a declaration's text.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Undrawn {
-    /// A module's place below the directory makes no path of the tree.
-    #[error("a module's place in the kernel's tree, {place:?}, makes no path of the tree")]
-    Place {
-        /// The place, as the tree names it.
-        place: String,
-        /// Why it is no path.
-        #[source]
-        cause: Unspelled,
-    },
-    /// A module the tree names is no kernel module's name: one the kernel
-    /// would not load by it.
-    #[error("the module {module:?} the kernel's tree names is no kernel module's name")]
-    Module {
-        /// The module, as the tree names it.
-        module: String,
-        /// Why it is no kernel module's name.
-        #[source]
-        cause: Invalid,
-    },
+atomos_error::error! {
+    /// Why a kernel's modules are not drawn. The refusal names the place or
+    /// the module it refused, which it holds as a field: the kernel tree's
+    /// own, never a declaration's text.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Undrawn {
+        /// A module's place below the directory makes no path of the tree.
+        #[error("a module's place in the kernel's tree, {place:?}, makes no path of the tree")]
+        Place {
+            /// The place, as the tree names it.
+            place: String,
+            /// Why it is no path.
+            #[source]
+            cause: Unspelled,
+        },
+        /// A module the tree names is no kernel module's name: one the kernel
+        /// would not load by it.
+        #[error("the module {module:?} the kernel's tree names is no kernel module's name")]
+        Module {
+            /// The module, as the tree names it.
+            module: String,
+            /// Why it is no kernel module's name.
+            #[source]
+            cause: Invalid,
+        },
+    }
 }
 
 /// A kernel's module tree in a tree of files.

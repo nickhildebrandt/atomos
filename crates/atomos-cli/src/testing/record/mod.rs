@@ -33,8 +33,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
-use anyhow::{Context as _, Error, bail};
 use atomos_config::coverage::record::{self as surface, Connection};
+use atomos_error::{Context as _, Error};
 use atomos_hardware::free;
 use atomos_syscall_process::processor_ticks::Ticks;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -968,7 +968,7 @@ struct Made {
     ended: BTreeSet<String>,
     /// Why the stream could not be written as a line was heard, where it
     /// could not.
-    unwritten: Option<anyhow::Error>,
+    unwritten: Option<atomos_error::Error>,
     /// What the run's host had accounted as the run began, where its kernel
     /// said it.
     host_began: Option<HostAccounted>,
@@ -1017,10 +1017,10 @@ impl Recording {
             .iter()
             .find(|report| !files.insert(entry_of(&report.file)))
         {
-            bail!(
+            return Err(Error::message(format!(
                 "two reports are asked for in {}: each would write over the other",
                 twice.file.display()
-            );
+            )));
         }
         let started = milliseconds(now);
         let run = run_id(started, std::process::id());

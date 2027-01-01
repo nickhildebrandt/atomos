@@ -111,36 +111,38 @@ pub fn attachment_name(sha256: &[u8; 32]) -> String {
     format!("{}.attachment", atomos_hexadecimal::encode(&sha256[..16]))
 }
 
-/// Why CRLite's changeset names no filters to take.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unchained {
-    /// No full filter of the channel.
-    #[error("CRLite's changeset holds no full filter of the channel {CHANNEL:?}")]
-    NoFull,
-    /// A filter of the channel whose description is not read.
-    #[error(
-        "CRLite's record {id:?} of the channel {CHANNEL:?} does not say {member} as Firefox reads it"
-    )]
-    Member {
-        /// The record's id.
-        id: String,
-        /// The member.
-        member: &'static str,
-    },
-    /// Two full filters of one moment, or two deltas of one parent: which is
-    /// the chain is not said.
-    #[error(
-        "CRLite's records {first:?} and {second:?} of the channel {CHANNEL:?} both follow \
-         {after}: the chain of filters forks"
-    )]
-    Fork {
-        /// The first record.
-        first: String,
-        /// The second.
-        second: String,
-        /// What both follow: a moment or a record.
-        after: String,
-    },
+atomos_error::error! {
+    /// Why CRLite's changeset names no filters to take.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unchained {
+        /// No full filter of the channel.
+        #[error("CRLite's changeset holds no full filter of the channel {CHANNEL:?}")]
+        NoFull,
+        /// A filter of the channel whose description is not read.
+        #[error(
+            "CRLite's record {id:?} of the channel {CHANNEL:?} does not say {member} as Firefox reads it"
+        )]
+        Member {
+            /// The record's id.
+            id: String,
+            /// The member.
+            member: &'static str,
+        },
+        /// Two full filters of one moment, or two deltas of one parent: which is
+        /// the chain is not said.
+        #[error(
+            "CRLite's records {first:?} and {second:?} of the channel {CHANNEL:?} both follow \
+             {after}: the chain of filters forks"
+        )]
+        Fork {
+            /// The first record.
+            first: String,
+            /// The second.
+            second: String,
+            /// What both follow: a moment or a record.
+            after: String,
+        },
+    }
 }
 
 /// A filter taken: its signed record, and the attachment the record names.
@@ -313,32 +315,34 @@ pub fn onecrl(changeset: &Verified) -> OneCrl {
     taken
 }
 
-/// Why no list is written of two changesets taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Uncompiled {
-    /// CRLite's filters are not chained.
-    #[error(transparent)]
-    Unchained(#[from] Unchained),
-    /// A filter's attachment is not at hand.
-    #[error("the attachment of CRLite's record {id:?} is not at hand")]
-    Missing {
-        /// The record's id.
-        id: String,
-    },
-    /// A filter's attachment did not arrive.
-    #[error("the attachment of CRLite's record {id:?} did not arrive: {why}")]
-    Unfetched {
-        /// The record's id.
-        id: String,
-        /// Why not.
-        why: String,
-    },
-    /// A filter's attachment is not the file its record names.
-    #[error(transparent)]
-    Unmatched(#[from] Unmatched),
-    /// The filters do not read as a list.
-    #[error("the list of the filters does not read")]
-    Unread(#[from] atomos_revocation::Unread),
+atomos_error::error! {
+    /// Why no list is written of two changesets taken.
+    #[derive(Debug)]
+    pub enum Uncompiled {
+        /// CRLite's filters are not chained.
+        #[error(transparent)]
+        Unchained(#[from] Unchained),
+        /// A filter's attachment is not at hand.
+        #[error("the attachment of CRLite's record {id:?} is not at hand")]
+        Missing {
+            /// The record's id.
+            id: String,
+        },
+        /// A filter's attachment did not arrive.
+        #[error("the attachment of CRLite's record {id:?} did not arrive: {why}")]
+        Unfetched {
+            /// The record's id.
+            id: String,
+            /// Why not.
+            why: String,
+        },
+        /// A filter's attachment is not the file its record names.
+        #[error(transparent)]
+        Unmatched(#[from] Unmatched),
+        /// The filters do not read as a list.
+        #[error("the list of the filters does not read")]
+        Unread(#[from] atomos_revocation::Unread),
+    }
 }
 
 /// The machine's list of OneCRL's changeset and CRLite's, both taken, with

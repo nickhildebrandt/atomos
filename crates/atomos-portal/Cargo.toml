@@ -79,7 +79,6 @@ atomos-version = { workspace = true }
 # The local time a trashed file's record says it was deleted at, as the
 # Trash specification asks.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Every wait of a test bounded by its category (§7, §5d rule 35).

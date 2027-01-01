@@ -188,23 +188,25 @@ fn in_front(facts: &Facts) -> Decision {
     }
 }
 
-/// Why what a restart is decided by does not read: the settings, the
-/// reason of the version written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The update's settings.
-    #[error("the update's settings do not read")]
-    Settings(#[source] crate::machine::Error),
-    /// No `restart` line in them.
-    #[error("the update's settings say no `restart`")]
-    NoPolicy,
-    /// The reason of the version written, which carries its deadline
-    /// ([`crate::machine::Machine::waiting`]).
-    #[error("the reason to start the machine again into the version written does not read")]
-    Waiting(#[source] crate::machine::Error),
-    /// No reason of a version written left: only the trial's, or none.
-    #[error("no reason of a version written is left")]
-    Unwritten,
+atomos_error::error! {
+    /// Why what a restart is decided by does not read: the settings, the
+    /// reason of the version written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The update's settings.
+        #[error("the update's settings do not read")]
+        Settings(#[source] crate::machine::Error),
+        /// No `restart` line in them.
+        #[error("the update's settings say no `restart`")]
+        NoPolicy,
+        /// The reason of the version written, which carries its deadline
+        /// ([`crate::machine::Machine::waiting`]).
+        #[error("the reason to start the machine again into the version written does not read")]
+        Waiting(#[source] crate::machine::Error),
+        /// No reason of a version written left: only the trial's, or none.
+        #[error("no reason of a version written is left")]
+        Unwritten,
+    }
 }
 
 #[cfg(test)]

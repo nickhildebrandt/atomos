@@ -54,7 +54,6 @@ atomos-syscall = { workspace = true }
 # The error number, the signals, and the limits a confined program is
 # lowered to (decision 0200).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The one definition of a quantile the measured starts' percentiles are

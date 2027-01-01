@@ -23,12 +23,14 @@
 //! two characters swapped and the padding left off: [`encode_url`] and
 //! [`decode_url`] translate, and the unpadded writer and reader do the rest.
 
-/// Not base64 as RFC 4648 writes it: a character outside its alphabet, a
-/// length no group of it has, padding where none belongs, or bits set that
-/// the writing leaves zero.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("not base64")]
-pub struct Malformed;
+atomos_error::error! {
+    /// Not base64 as RFC 4648 writes it: a character outside its alphabet, a
+    /// length no group of it has, padding where none belongs, or bits set that
+    /// the writing leaves zero.
+    #[error("not base64")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed;
+}
 
 /// The padding character (RFC 4648 section 4).
 const PAD: u8 = b'=';

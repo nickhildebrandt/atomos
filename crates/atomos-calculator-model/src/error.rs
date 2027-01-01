@@ -72,18 +72,20 @@ impl Kind {
     }
 }
 
-/// An evaluation's failure: its kind, the status line's message, and the
-/// characters of the expression it is about, where it is about some.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{text}")]
-pub struct Error {
-    /// What kind of failure it is.
-    pub kind: Kind,
-    /// What the status line says.
-    pub text: Text,
-    /// The characters of the expression the failure is about, counted in
-    /// Unicode scalar values from the start of the input.
-    pub span: Option<Range<usize>>,
+atomos_error::error! {
+    /// An evaluation's failure: its kind, the status line's message, and the
+    /// characters of the expression it is about, where it is about some.
+    #[error("{text}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What kind of failure it is.
+        pub kind: Kind,
+        /// What the status line says.
+        pub text: Text,
+        /// The characters of the expression the failure is about, counted in
+        /// Unicode scalar values from the start of the input.
+        pub span: Option<Range<usize>>,
+    }
 }
 
 impl Error {

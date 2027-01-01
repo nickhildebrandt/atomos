@@ -18,18 +18,20 @@ use atomos_syscall_process::Errno;
 /// device.
 pub const BUS: Matcher<'static> = Matcher::Subsystem(&[b"usb", b"thunderbolt"]);
 
-/// Why the announcements cannot be heard.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The kernel refused the socket.
-    #[error("the kernel's announcements of its devices cannot be listened to")]
-    Listen(#[source] Errno),
-    /// The socket failed while it was read.
-    #[error("the kernel's announcements of its devices could not be read")]
-    Read(#[source] Errno),
-    /// The socket ended, which a netlink socket never does.
-    #[error("the kernel's announcements of its devices ended")]
-    Ended,
+atomos_error::error! {
+    /// Why the announcements cannot be heard.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The kernel refused the socket.
+        #[error("the kernel's announcements of its devices cannot be listened to")]
+        Listen(#[source] Errno),
+        /// The socket failed while it was read.
+        #[error("the kernel's announcements of its devices could not be read")]
+        Read(#[source] Errno),
+        /// The socket ended, which a netlink socket never does.
+        #[error("the kernel's announcements of its devices ended")]
+        Ended,
+    }
 }
 
 /// The socket the kernel announces its devices on.

@@ -66,12 +66,14 @@ fn card_read(word: &str, malformed: Malformed) -> Result<Option<Hardware>, Malfo
     }
 }
 
-/// Why the file does not read: the first line that does not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} is no line of what the program told")]
-pub struct Malformed {
-    /// The line, counted from one.
-    pub line: usize,
+atomos_error::error! {
+    /// Why the file does not read: the first line that does not.
+    #[error("line {line} is no line of what the program told")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The line, counted from one.
+        pub line: usize,
+    }
 }
 
 /// `text`, the file, read.

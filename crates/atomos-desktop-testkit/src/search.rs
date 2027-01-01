@@ -181,35 +181,37 @@ impl Shell {
     }
 }
 
-/// Why a [`Service`] could not be started, asked or ended as the test
-/// asked: each says what the program said on its standard error where that
-/// tells why.
-#[derive(Debug, thiserror::Error)]
-pub enum Unserved {
-    /// The program could not be started.
-    #[error("the program could not be started")]
-    Started(#[source] std::io::Error),
-    /// Its standard error could not be read.
-    #[error("its standard error could not be read")]
-    Unread,
-    /// Its bus could not be had.
-    #[error("its bus could not be had")]
-    Bus(#[source] glib::Error),
-    /// It ended before it owned its name, or before it showed a window.
-    #[error("it ended first, saying: {0}")]
-    Ended(String),
-    /// Its objects on the bus could not be read.
-    #[error("its objects could not be read")]
-    Objects(#[source] glib::Error),
-    /// Its objects' description is no description.
-    #[error("its objects' description is no description: {0}")]
-    Described(String),
-    /// It refused to quit.
-    #[error("it refused to quit")]
-    Quit(#[source] glib::Error),
-    /// Its end could not be waited for.
-    #[error("its end could not be waited for")]
-    Waited(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a [`Service`] could not be started, asked or ended as the test
+    /// asked: each says what the program said on its standard error where that
+    /// tells why.
+    #[derive(Debug)]
+    pub enum Unserved {
+        /// The program could not be started.
+        #[error("the program could not be started")]
+        Started(#[source] std::io::Error),
+        /// Its standard error could not be read.
+        #[error("its standard error could not be read")]
+        Unread,
+        /// Its bus could not be had.
+        #[error("its bus could not be had")]
+        Bus(#[source] glib::Error),
+        /// It ended before it owned its name, or before it showed a window.
+        #[error("it ended first, saying: {0}")]
+        Ended(String),
+        /// Its objects on the bus could not be read.
+        #[error("its objects could not be read")]
+        Objects(#[source] glib::Error),
+        /// Its objects' description is no description.
+        #[error("its objects' description is no description: {0}")]
+        Described(String),
+        /// It refused to quit.
+        #[error("it refused to quit")]
+        Quit(#[source] glib::Error),
+        /// Its end could not be waited for.
+        #[error("its end could not be waited for")]
+        Waited(#[source] std::io::Error),
+    }
 }
 
 /// An app's program started as the bus starts it for a search: a

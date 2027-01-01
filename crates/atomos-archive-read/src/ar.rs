@@ -109,69 +109,71 @@ pub struct Member<'a> {
     pub contents: &'a [u8],
 }
 
-/// Why an archive does not read. Each refusal but the first two names the
-/// byte its member's header begins at.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It does not begin with the magic.
-    #[error("not an ar archive: it does not begin with !<arch> and a line feed")]
-    Magic,
-    /// A thin archive, whose members are not in it, read as a static
-    /// library.
-    #[error("a thin ar archive: its members are files outside it, which it only names")]
-    Thin,
-    /// A header cut short by the archive's end.
-    #[error("the ar archive ends inside the header at byte {at}")]
-    CutHeader {
-        /// Where the header begins.
-        at: usize,
-    },
-    /// A header that does not end with a grave accent and a line feed.
-    #[error("the ar archive's header at byte {at} does not end as a header does")]
-    HeaderEnd {
-        /// Where the header begins.
-        at: usize,
-    },
-    /// A number that is not its field's digits and then spaces.
-    #[error("the ar archive's header at byte {at} has a {field} that is not a number")]
-    Number {
-        /// Where the header begins.
-        at: usize,
-        /// The field: `modification time`, `owner`, `group`, `mode` or
-        /// `size`.
-        field: &'static str,
-    },
-    /// A name that is empty, or one its dialect does not hold: in a Debian
-    /// package any long-name extension, in a static library one other than
-    /// GNU's.
-    #[error(
-        "the ar archive's header at byte {at} names its member {name:?}: empty, or a long-name \
-         extension its dialect has none of"
-    )]
-    Name {
-        /// Where the header begins.
-        at: usize,
-        /// The name, as the header writes it without its padding.
-        name: String,
-    },
-    /// Contents that reach past the archive's end.
-    #[error(
-        "the ar archive's member at byte {at} says it has {size} bytes, past the archive's end"
-    )]
-    PastTheEnd {
-        /// Where the member's header begins.
-        at: usize,
-        /// The size its header says.
-        size: u64,
-    },
-    /// Contents of an odd length not followed by a line feed.
-    #[error(
-        "the ar archive's member at byte {at} is of an odd length and not padded by a line feed"
-    )]
-    Padding {
-        /// Where the member's header begins.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why an archive does not read. Each refusal but the first two names the
+    /// byte its member's header begins at.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It does not begin with the magic.
+        #[error("not an ar archive: it does not begin with !<arch> and a line feed")]
+        Magic,
+        /// A thin archive, whose members are not in it, read as a static
+        /// library.
+        #[error("a thin ar archive: its members are files outside it, which it only names")]
+        Thin,
+        /// A header cut short by the archive's end.
+        #[error("the ar archive ends inside the header at byte {at}")]
+        CutHeader {
+            /// Where the header begins.
+            at: usize,
+        },
+        /// A header that does not end with a grave accent and a line feed.
+        #[error("the ar archive's header at byte {at} does not end as a header does")]
+        HeaderEnd {
+            /// Where the header begins.
+            at: usize,
+        },
+        /// A number that is not its field's digits and then spaces.
+        #[error("the ar archive's header at byte {at} has a {field} that is not a number")]
+        Number {
+            /// Where the header begins.
+            at: usize,
+            /// The field: `modification time`, `owner`, `group`, `mode` or
+            /// `size`.
+            field: &'static str,
+        },
+        /// A name that is empty, or one its dialect does not hold: in a Debian
+        /// package any long-name extension, in a static library one other than
+        /// GNU's.
+        #[error(
+            "the ar archive's header at byte {at} names its member {name:?}: empty, or a long-name \
+             extension its dialect has none of"
+        )]
+        Name {
+            /// Where the header begins.
+            at: usize,
+            /// The name, as the header writes it without its padding.
+            name: String,
+        },
+        /// Contents that reach past the archive's end.
+        #[error(
+            "the ar archive's member at byte {at} says it has {size} bytes, past the archive's end"
+        )]
+        PastTheEnd {
+            /// Where the member's header begins.
+            at: usize,
+            /// The size its header says.
+            size: u64,
+        },
+        /// Contents of an odd length not followed by a line feed.
+        #[error(
+            "the ar archive's member at byte {at} is of an odd length and not padded by a line feed"
+        )]
+        Padding {
+            /// Where the member's header begins.
+            at: usize,
+        },
+    }
 }
 
 /// Every member of `archive`, read in `dialect`, in its order.

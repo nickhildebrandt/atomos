@@ -174,13 +174,15 @@ impl Report {
     }
 }
 
-/// Why a report's feeds cannot be read: it is no report of `atomos scan
-/// --json`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("it is no report of `atomos scan --json`: {why}")]
-pub struct Error {
-    /// What the reader said.
-    pub why: String,
+atomos_error::error! {
+    /// Why a report's feeds cannot be read: it is no report of `atomos scan
+    /// --json`.
+    #[error("it is no report of `atomos scan --json`: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What the reader said.
+        pub why: String,
+    }
 }
 
 #[derive(Deserialize)]

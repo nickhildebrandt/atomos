@@ -51,35 +51,37 @@ enum Case {
     Either,
 }
 
-/// Why text is not the bytes it was read as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// An odd number of digits: no whole number of bytes.
-    #[error("{digits} hexadecimal digits are no whole number of bytes")]
-    Odd {
-        /// How many digits the text holds.
-        digits: usize,
-    },
-    /// A whole number of bytes, but not as many as the reading asks for.
-    #[error("{found} bytes in hexadecimal where {expected} are read")]
-    Length {
-        /// How many bytes the text holds.
-        found: usize,
-        /// How many the reading asks for.
-        expected: usize,
-    },
-    /// A digit in upper case, where lower case alone is read.
-    #[error("the character at byte {at} is a digit in upper case, where lower case alone is read")]
-    UpperCase {
-        /// Its offset in the text.
-        at: usize,
-    },
-    /// A character that is no hexadecimal digit in either case.
-    #[error("the character at byte {at} is no hexadecimal digit")]
-    NotDigit {
-        /// Its offset in the text.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why text is not the bytes it was read as.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// An odd number of digits: no whole number of bytes.
+        #[error("{digits} hexadecimal digits are no whole number of bytes")]
+        Odd {
+            /// How many digits the text holds.
+            digits: usize,
+        },
+        /// A whole number of bytes, but not as many as the reading asks for.
+        #[error("{found} bytes in hexadecimal where {expected} are read")]
+        Length {
+            /// How many bytes the text holds.
+            found: usize,
+            /// How many the reading asks for.
+            expected: usize,
+        },
+        /// A digit in upper case, where lower case alone is read.
+        #[error("the character at byte {at} is a digit in upper case, where lower case alone is read")]
+        UpperCase {
+            /// Its offset in the text.
+            at: usize,
+        },
+        /// A character that is no hexadecimal digit in either case.
+        #[error("the character at byte {at} is no hexadecimal digit")]
+        NotDigit {
+            /// Its offset in the text.
+            at: usize,
+        },
+    }
 }
 
 /// What a reading puts its bytes into: a [`Vec<u8>`] of any whole number

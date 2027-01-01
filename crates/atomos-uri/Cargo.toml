@@ -17,12 +17,9 @@ kind = "own"
 [dependencies]
 # A reference that does not read, said as every library's error is (§5d
 # rule 22).
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# A refusal said as every program says one, with every cause under it
-# (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

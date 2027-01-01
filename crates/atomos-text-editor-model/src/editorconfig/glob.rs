@@ -69,23 +69,25 @@ pub struct Glob {
     program: Vec<Instruction>,
 }
 
-/// Why a section name is no glob this reader takes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is longer than [`MAXIMUM_LENGTH`].
-    #[error("the glob is {length} characters long, longer than the {maximum} a glob may be")]
-    TooLong {
-        /// Its length.
-        length: usize,
-        /// The longest a glob may be.
-        maximum: usize,
-    },
-    /// Its braces nest deeper than [`MAXIMUM_NESTING`].
-    #[error("the glob's braces nest deeper than {maximum}")]
-    TooDeep {
-        /// The deepest they may nest.
-        maximum: usize,
-    },
+atomos_error::error! {
+    /// Why a section name is no glob this reader takes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is longer than [`MAXIMUM_LENGTH`].
+        #[error("the glob is {length} characters long, longer than the {maximum} a glob may be")]
+        TooLong {
+            /// Its length.
+            length: usize,
+            /// The longest a glob may be.
+            maximum: usize,
+        },
+        /// Its braces nest deeper than [`MAXIMUM_NESTING`].
+        #[error("the glob's braces nest deeper than {maximum}")]
+        TooDeep {
+            /// The deepest they may nest.
+            maximum: usize,
+        },
+    }
 }
 
 /// A section name read as a glob.

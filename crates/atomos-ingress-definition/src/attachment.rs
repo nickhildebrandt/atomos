@@ -133,49 +133,51 @@ impl fmt::Display for Attachment {
 /// nought (netdevice(7)).
 pub const NAME_MOST: usize = 15;
 
-/// An attachment that is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No `=` between the interface and its protections, or no `:` between
-    /// the number and the interface.
-    #[error("`{0}` is no attachment: it is written <number>:<interface>=<protection>,...")]
-    Unseparated(String),
-    /// A network's number that is none: one from 1.
-    #[error("`{0}` is no network's number: one from 1 to 4294967295")]
-    Number(String),
-    /// A name the kernel would not give an interface.
-    #[error(
-        "`{0}` is no interface's name: one to {NAME_MOST} letters, digits, `-`, `_` or `.`, \
-         never `.` or `..`"
-    )]
-    Interface(String),
-    /// A protection the program does not have.
-    #[error("`{0}` is no protection: early, dhcp or storm")]
-    Protection(String),
-    /// A protection written twice.
-    #[error("`{0}` is written twice")]
-    Repeated(String),
-    /// A VLAN no tag can carry.
-    #[error("`{0}` is no VLAN: one from 1 to 4094")]
-    Vlan(String),
-    /// A socket the machine's binding cannot name, or one named twice.
-    #[error(
-        "`{0}` is no socket: a hardware address as six lowercase hex pairs, \
-         a4:bb:6d:00:1f:01, or a PCI slot as udev writes it, pci-0000:03:00.0 -- each once"
-    )]
-    Socket(String),
-    /// None at all.
-    #[error("the interface `{0}` is given no protection")]
-    Unprotected(String),
-    /// A subnet that is no IPv4 address.
-    #[error("`{0}` is no subnet: it is written as its first address, `192.168.10.0`")]
-    Subnet(String),
-    /// DHCP limited, and no subnet to know its clients by.
-    #[error("`{0}` limits DHCP and names no subnet: it is written `{0}=...,dhcp@<subnet>`")]
-    Unserved(String),
-    /// A subnet where DHCP is not limited.
-    #[error("`{0}` names a subnet and limits no DHCP")]
-    Unasked(String),
+atomos_error::error! {
+    /// An attachment that is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No `=` between the interface and its protections, or no `:` between
+        /// the number and the interface.
+        #[error("`{0}` is no attachment: it is written <number>:<interface>=<protection>,...")]
+        Unseparated(String),
+        /// A network's number that is none: one from 1.
+        #[error("`{0}` is no network's number: one from 1 to 4294967295")]
+        Number(String),
+        /// A name the kernel would not give an interface.
+        #[error(
+            "`{0}` is no interface's name: one to {NAME_MOST} letters, digits, `-`, `_` or `.`, \
+             never `.` or `..`"
+        )]
+        Interface(String),
+        /// A protection the program does not have.
+        #[error("`{0}` is no protection: early, dhcp or storm")]
+        Protection(String),
+        /// A protection written twice.
+        #[error("`{0}` is written twice")]
+        Repeated(String),
+        /// A VLAN no tag can carry.
+        #[error("`{0}` is no VLAN: one from 1 to 4094")]
+        Vlan(String),
+        /// A socket the machine's binding cannot name, or one named twice.
+        #[error(
+            "`{0}` is no socket: a hardware address as six lowercase hex pairs, \
+             a4:bb:6d:00:1f:01, or a PCI slot as udev writes it, pci-0000:03:00.0 -- each once"
+        )]
+        Socket(String),
+        /// None at all.
+        #[error("the interface `{0}` is given no protection")]
+        Unprotected(String),
+        /// A subnet that is no IPv4 address.
+        #[error("`{0}` is no subnet: it is written as its first address, `192.168.10.0`")]
+        Subnet(String),
+        /// DHCP limited, and no subnet to know its clients by.
+        #[error("`{0}` limits DHCP and names no subnet: it is written `{0}=...,dhcp@<subnet>`")]
+        Unserved(String),
+        /// A subnet where DHCP is not limited.
+        #[error("`{0}` names a subnet and limits no DHCP")]
+        Unasked(String),
+    }
 }
 
 /// One attachment, as the unit writes it:

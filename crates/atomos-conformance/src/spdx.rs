@@ -25,30 +25,32 @@ pub const DEPTH: usize = 16;
 /// The words of an expression that are its operators, never a licence.
 const OPERATORS: [&str; 3] = ["AND", "OR", "WITH"];
 
-/// An expression that is no SPDX expression a crate writes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// It ends where a licence or a parenthesis is still to come.
-    #[error("{0:?} ends before its end")]
-    Ended(String),
-    /// A parenthesis is never closed.
-    #[error("an unclosed parenthesis in {0:?}")]
-    Unclosed(String),
-    /// Tokens are left after a whole expression.
-    #[error("{0:?} is no SPDX expression")]
-    Left(String),
-    /// An operator or a parenthesis stands where a licence is to come.
-    #[error("{0:?} names an operator where a licence is to come")]
-    Operator(String),
-    /// A character no SPDX expression is written in.
-    #[error("{0:?} holds a character no SPDX expression is written in")]
-    Character(String),
-    /// Its parentheses nest deeper than [`DEPTH`].
-    #[error("{0:?} nests its parentheses deeper than {depth}", depth = DEPTH)]
-    Deep(String),
-    /// Multiplied out, it has more alternatives than [`ALTERNATIVES`].
-    #[error("{0:?} has more alternatives than {most}", most = ALTERNATIVES)]
-    Many(String),
+atomos_error::error! {
+    /// An expression that is no SPDX expression a crate writes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// It ends where a licence or a parenthesis is still to come.
+        #[error("{0:?} ends before its end")]
+        Ended(String),
+        /// A parenthesis is never closed.
+        #[error("an unclosed parenthesis in {0:?}")]
+        Unclosed(String),
+        /// Tokens are left after a whole expression.
+        #[error("{0:?} is no SPDX expression")]
+        Left(String),
+        /// An operator or a parenthesis stands where a licence is to come.
+        #[error("{0:?} names an operator where a licence is to come")]
+        Operator(String),
+        /// A character no SPDX expression is written in.
+        #[error("{0:?} holds a character no SPDX expression is written in")]
+        Character(String),
+        /// Its parentheses nest deeper than [`DEPTH`].
+        #[error("{0:?} nests its parentheses deeper than {depth}", .0, depth = DEPTH)]
+        Deep(String),
+        /// Multiplied out, it has more alternatives than [`ALTERNATIVES`].
+        #[error("{0:?} has more alternatives than {most}", .0, most = ALTERNATIVES)]
+        Many(String),
+    }
 }
 
 /// An SPDX expression's tokens: parentheses, and each run of the

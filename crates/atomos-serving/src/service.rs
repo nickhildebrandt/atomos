@@ -12,13 +12,15 @@ use atomos_event_loop::{EventLoop, LoopHandle, Signals, Stop, TimeoutAction, Tim
 use atomos_journal::notify::{Supervisor, last_words};
 use atomos_syscall_process::process::Signal;
 
-/// Why a service's loop could not be made, or ended in a failure.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The loop, or a source of it, failed: its kernel's refusal or a
-    /// source's own failure, as the loop says it.
-    #[error("the service's loop failed")]
-    Loop(#[from] atomos_event_loop::Error),
+atomos_error::error! {
+    /// Why a service's loop could not be made, or ended in a failure.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The loop, or a source of it, failed: its kernel's refusal or a
+        /// source's own failure, as the loop says it.
+        #[error("the service's loop failed")]
+        Loop(#[from] atomos_event_loop::Error),
+    }
 }
 
 /// How a service's run ended.

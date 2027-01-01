@@ -280,23 +280,25 @@ impl std::fmt::Display for Waited {
     }
 }
 
-/// Why a wait for the clock failed: never taken for a clock synchronised.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The kernel would not say how the clock stands.
-    #[error("the kernel would not say how the clock stands")]
-    Unread(#[source] Errno),
-    /// The clock's changes could not be watched ([`Watched::of`]).
-    #[error("the clock's changes could not be watched")]
-    Unwatched(#[source] Errno),
-    /// The clock's changes could not be waited for ([`Woken::woken`]).
-    #[error("the clock's changes could not be waited for")]
-    Unwaited(#[source] Errno),
-    /// What the clock's changes told could not be read
-    /// ([`Woken::woken`]): the kernel's answer to the read, or events it
-    /// told that are not whole.
-    #[error("what the clock's changes told could not be read")]
-    Unheard(#[source] Unreadable),
+atomos_error::error! {
+    /// Why a wait for the clock failed: never taken for a clock synchronised.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The kernel would not say how the clock stands.
+        #[error("the kernel would not say how the clock stands")]
+        Unread(#[source] Errno),
+        /// The clock's changes could not be watched ([`Watched::of`]).
+        #[error("the clock's changes could not be watched")]
+        Unwatched(#[source] Errno),
+        /// The clock's changes could not be waited for ([`Woken::woken`]).
+        #[error("the clock's changes could not be waited for")]
+        Unwaited(#[source] Errno),
+        /// What the clock's changes told could not be read
+        /// ([`Woken::woken`]): the kernel's answer to the read, or events it
+        /// told that are not whole.
+        #[error("what the clock's changes told could not be read")]
+        Unheard(#[source] Unreadable),
+    }
 }
 
 /// The kernel asked by `read` -- whether the clock is marked

@@ -166,89 +166,91 @@ pub(crate) fn item(value: &Value) -> Vec<u8> {
     atomos_cbor::write(value, Form::Deterministic).unwrap_or_default()
 }
 
-/// Why a file of the model's could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read or written. Its text names the file by
-    /// its format alone: a path under a person's home is the caller's to
-    /// read, never said (decision 0122).
-    #[error("the {format} file could not be {action}")]
-    Io {
-        /// The format.
-        format: String,
-        /// The file.
-        path: PathBuf,
-        /// What was done: "read" or "written".
-        action: &'static str,
-        /// What the kernel answered.
-        #[source]
-        source: io::Error,
-    },
-    /// Larger than the format allows.
-    #[error("the {format} file is {length} bytes long, more than the {most} it may take")]
-    TooLarge {
-        /// The format.
-        format: String,
-        /// Its length.
-        length: usize,
-        /// The most its format takes.
-        most: usize,
-    },
-    /// Its first line is not the format's name.
-    #[error("the file is no {format} file: its first line is not that name")]
-    NotThisFormat {
-        /// The format.
-        format: String,
-    },
-    /// Its CBOR was refused.
-    #[error("the {format} file's CBOR is refused at byte {at}")]
-    Cbor {
-        /// The format.
-        format: String,
-        /// The byte, counted from the file's first.
-        at: usize,
-        /// The codec's refusal.
-        #[source]
-        source: atomos_cbor::Error,
-    },
-    /// A record of a log's is refused by its framing (`atomos-append`): a
-    /// fault no crash leaves.
-    #[error("the {format} file's record at byte {at} is refused")]
-    Record {
-        /// The format.
-        format: String,
-        /// The byte the record begins at, counted from the file's first.
-        at: usize,
-        /// The framing's refusal.
-        #[source]
-        source: atomos_append::Fault,
-    },
-    /// A record is larger than a log's record may hold, and is not written.
-    #[error("a record of the {format} file is larger than a record may hold")]
-    RecordTooLarge {
-        /// The format.
-        format: String,
-        /// The framing's refusal.
-        #[source]
-        source: atomos_append::TooLarge,
-    },
-    /// A value is not of the form its place asks.
-    #[error("{place} is not {expected}")]
-    Malformed {
-        /// Where the value stands, `bookmark.title`.
-        place: String,
-        /// What it should be.
-        expected: &'static str,
-    },
-    /// An address, an origin or a host the model does not keep.
-    #[error("{place} is refused")]
-    Address {
-        /// Where it stands.
-        place: String,
-        /// Why.
-        #[source]
-        source: address::Error,
-    },
+atomos_error::error! {
+    /// Why a file of the model's could not be read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read or written. Its text names the file by
+        /// its format alone: a path under a person's home is the caller's to
+        /// read, never said (decision 0122).
+        #[error("the {format} file could not be {action}")]
+        Io {
+            /// The format.
+            format: String,
+            /// The file.
+            path: PathBuf,
+            /// What was done: "read" or "written".
+            action: &'static str,
+            /// What the kernel answered.
+            #[source]
+            source: io::Error,
+        },
+        /// Larger than the format allows.
+        #[error("the {format} file is {length} bytes long, more than the {most} it may take")]
+        TooLarge {
+            /// The format.
+            format: String,
+            /// Its length.
+            length: usize,
+            /// The most its format takes.
+            most: usize,
+        },
+        /// Its first line is not the format's name.
+        #[error("the file is no {format} file: its first line is not that name")]
+        NotThisFormat {
+            /// The format.
+            format: String,
+        },
+        /// Its CBOR was refused.
+        #[error("the {format} file's CBOR is refused at byte {at}")]
+        Cbor {
+            /// The format.
+            format: String,
+            /// The byte, counted from the file's first.
+            at: usize,
+            /// The codec's refusal.
+            #[source]
+            source: atomos_cbor::Error,
+        },
+        /// A record of a log's is refused by its framing (`atomos-append`): a
+        /// fault no crash leaves.
+        #[error("the {format} file's record at byte {at} is refused")]
+        Record {
+            /// The format.
+            format: String,
+            /// The byte the record begins at, counted from the file's first.
+            at: usize,
+            /// The framing's refusal.
+            #[source]
+            source: atomos_append::Fault,
+        },
+        /// A record is larger than a log's record may hold, and is not written.
+        #[error("a record of the {format} file is larger than a record may hold")]
+        RecordTooLarge {
+            /// The format.
+            format: String,
+            /// The framing's refusal.
+            #[source]
+            source: atomos_append::TooLarge,
+        },
+        /// A value is not of the form its place asks.
+        #[error("{place} is not {expected}")]
+        Malformed {
+            /// Where the value stands, `bookmark.title`.
+            place: String,
+            /// What it should be.
+            expected: &'static str,
+        },
+        /// An address, an origin or a host the model does not keep.
+        #[error("{place} is refused")]
+        Address {
+            /// Where it stands.
+            place: String,
+            /// Why.
+            #[source]
+            source: address::Error,
+        },
+    }
 }
 
 impl Error {

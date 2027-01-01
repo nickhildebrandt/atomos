@@ -58,42 +58,44 @@ fn number(value: Option<&atomos_json::Value>) -> Option<u64> {
     }
 }
 
-/// Why an answer is none etcd's gateway writes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is no JSON: where it stops being JSON, and never what it holds,
-    /// which serde's message may quote.
-    #[error("not JSON at line {line}, column {column}")]
-    NotJson {
-        /// The line.
-        line: usize,
-        /// The column.
-        column: usize,
-    },
-    /// Its header names no member that answered.
-    #[error("no member said it answered")]
-    NoneAnswered,
-    /// It lists no members.
-    #[error("no members")]
-    NoMembers,
-    /// A member it lists has no ID.
-    #[error("a member without its ID")]
-    WithoutId,
-    /// An answer without etcd's header: none of a member's.
-    #[error("no header")]
-    Unheaded,
-    /// A lease granted without its ID.
-    #[error("a lease without its ID")]
-    LeaseWithoutId,
-    /// A key's value that is no base64, as the gateway writes bytes.
-    #[error("a value that is no base64")]
-    Value,
-    /// A member's addresses that are no list of strings.
-    #[error("the member {0:x} with addresses that are no list of strings")]
-    Addresses(u64),
-    /// An index or an ID of a status that is no number.
-    #[error("a status whose {0} is no number")]
-    Index(&'static str),
+atomos_error::error! {
+    /// Why an answer is none etcd's gateway writes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is no JSON: where it stops being JSON, and never what it holds,
+        /// which serde's message may quote.
+        #[error("not JSON at line {line}, column {column}")]
+        NotJson {
+            /// The line.
+            line: usize,
+            /// The column.
+            column: usize,
+        },
+        /// Its header names no member that answered.
+        #[error("no member said it answered")]
+        NoneAnswered,
+        /// It lists no members.
+        #[error("no members")]
+        NoMembers,
+        /// A member it lists has no ID.
+        #[error("a member without its ID")]
+        WithoutId,
+        /// An answer without etcd's header: none of a member's.
+        #[error("no header")]
+        Unheaded,
+        /// A lease granted without its ID.
+        #[error("a lease without its ID")]
+        LeaseWithoutId,
+        /// A key's value that is no base64, as the gateway writes bytes.
+        #[error("a value that is no base64")]
+        Value,
+        /// A member's addresses that are no list of strings.
+        #[error("the member {0:x} with addresses that are no list of strings")]
+        Addresses(u64),
+        /// An index or an ID of a status that is no number.
+        #[error("a status whose {0} is no number")]
+        Index(&'static str),
+    }
 }
 
 /// The JSON `body` holds.

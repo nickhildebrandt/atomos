@@ -244,21 +244,23 @@ pub(crate) struct Options {
     pub(crate) help: bool,
 }
 
-/// What is wrong with a command line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Error {
-    /// A word the scanner refused, as glibc's getopt says it.
-    #[error("{0}")]
-    Refused(Refused),
-    /// A two-word option without its second word.
-    #[error("option '--{0}' requires two arguments")]
-    Second(&'static str),
-    /// `--indent` with no number from 0 to 7.
-    #[error("cannot indent by '{0}': the indent is a number from 0 to 7")]
-    Indent(String),
-    /// A word that is not UTF-8 where jq takes text.
-    #[error("'{0}' is not UTF-8")]
-    Text(String),
+atomos_error::error! {
+    /// What is wrong with a command line.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) enum Error {
+        /// A word the scanner refused, as glibc's getopt says it.
+        #[error("{0}")]
+        Refused(Refused),
+        /// A two-word option without its second word.
+        #[error("option '--{0}' requires two arguments")]
+        Second(&'static str),
+        /// `--indent` with no number from 0 to 7.
+        #[error("cannot indent by '{0}': the indent is a number from 0 to 7")]
+        Indent(String),
+        /// A word that is not UTF-8 where jq takes text.
+        #[error("'{0}' is not UTF-8")]
+        Text(String),
+    }
 }
 
 /// The text of `word`, which jq takes as text.

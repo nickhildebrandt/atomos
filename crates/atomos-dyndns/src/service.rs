@@ -8,51 +8,53 @@
 
 use std::net::Ipv4Addr;
 
-/// Why the address could not be had from where it is asked. Each says
-/// where once -- by the host and port the client's failure names, or by
-/// the address without its query, which may carry a token
-/// ([`crate::without_query`], §6).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be asked: the client's failure beneath names the host
-    /// and port it concerns.
-    #[error("asking the address service")]
-    Unasked {
-        /// What the client said.
-        #[source]
-        why: atomos_http_agent::Failure,
-    },
-    /// It answered with a status that is no address: anything but a
-    /// success (`2xx`).
-    #[error("{url} answered HTTP {status}")]
-    Status {
-        /// Where.
-        url: String,
-        /// The status.
-        status: u16,
-    },
-    /// The answer could not be read: the client's refusal beneath names
-    /// the host and port it came from.
-    #[error("reading what the address service answered")]
-    Unread {
-        /// Why it was not read.
-        #[source]
-        why: atomos_http_agent::Unread,
-    },
-    /// The answer is no text: an address is written in ASCII.
-    #[error("{url} answered something that is no UTF-8 text")]
-    NotText {
-        /// Where.
-        url: String,
-    },
-    /// The answer is no address.
-    #[error("{url} answered {body:?}, which is no IPv4 address")]
-    NotAddress {
-        /// Where.
-        url: String,
-        /// What it answered, trimmed.
-        body: String,
-    },
+atomos_error::error! {
+    /// Why the address could not be had from where it is asked. Each says
+    /// where once -- by the host and port the client's failure names, or by
+    /// the address without its query, which may carry a token
+    /// ([`crate::without_query`], §6).
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be asked: the client's failure beneath names the host
+        /// and port it concerns.
+        #[error("asking the address service")]
+        Unasked {
+            /// What the client said.
+            #[source]
+            why: atomos_http_agent::Failure,
+        },
+        /// It answered with a status that is no address: anything but a
+        /// success (`2xx`).
+        #[error("{url} answered HTTP {status}")]
+        Status {
+            /// Where.
+            url: String,
+            /// The status.
+            status: u16,
+        },
+        /// The answer could not be read: the client's refusal beneath names
+        /// the host and port it came from.
+        #[error("reading what the address service answered")]
+        Unread {
+            /// Why it was not read.
+            #[source]
+            why: atomos_http_agent::Unread,
+        },
+        /// The answer is no text: an address is written in ASCII.
+        #[error("{url} answered something that is no UTF-8 text")]
+        NotText {
+            /// Where.
+            url: String,
+        },
+        /// The answer is no address.
+        #[error("{url} answered {body:?}, which is no IPv4 address")]
+        NotAddress {
+            /// Where.
+            url: String,
+            /// What it answered, trimmed.
+            body: String,
+        },
+    }
 }
 
 /// The most of an answer read where the address is asked, and the time it

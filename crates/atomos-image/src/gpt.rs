@@ -288,81 +288,83 @@ pub struct Table {
     pub partitions: Vec<Partition>,
 }
 
-/// Why a table's partitions are not ones a disk can hold: what [`write()`]
-/// and [`Found::with`] refuse to write, and what [`read`] refuses of a
-/// table it is given ([`Malformed::Partition`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A disk too small to hold a table, let alone anything else.
-    #[error(
-        "a disk of {sectors} sectors cannot hold a partition table: the two copies and the \
-         first usable sector need {needed}"
-    )]
-    TooSmall {
-        /// What was asked for.
-        sectors: u64,
-        /// What a table needs before anything is on it.
-        needed: u64,
-    },
+atomos_error::error! {
+    /// Why a table's partitions are not ones a disk can hold: what [`write()`]
+    /// and [`Found::with`] refuse to write, and what [`read`] refuses of a
+    /// table it is given ([`Malformed::Partition`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A disk too small to hold a table, let alone anything else.
+        #[error(
+            "a disk of {sectors} sectors cannot hold a partition table: the two copies and the \
+             first usable sector need {needed}"
+        )]
+        TooSmall {
+            /// What was asked for.
+            sectors: u64,
+            /// What a table needs before anything is on it.
+            needed: u64,
+        },
 
-    /// A partition that does not fit where it was put.
-    #[error(
-        "the partition {name:?} runs from sector {first} to {last}, and the disk's last usable \
-         sector is {usable}. A table that says a partition is where it is not is a disk every \
-         tool reads differently"
-    )]
-    OutOfRange {
-        /// Which one.
-        name: String,
-        /// Its first sector.
-        first: u64,
-        /// Its last.
-        last: u64,
-        /// The last sector a partition may end on.
-        usable: u64,
-    },
+        /// A partition that does not fit where it was put.
+        #[error(
+            "the partition {name:?} runs from sector {first} to {last}, and the disk's last usable \
+             sector is {usable}. A table that says a partition is where it is not is a disk every \
+             tool reads differently"
+        )]
+        OutOfRange {
+            /// Which one.
+            name: String,
+            /// Its first sector.
+            first: u64,
+            /// Its last.
+            last: u64,
+            /// The last sector a partition may end on.
+            usable: u64,
+        },
 
-    /// Two partitions on the same sectors.
-    #[error(
-        "the partitions {first:?} and {second:?} overlap. Two partitions on one sector is a \
-         disk whose contents depend on which one something wrote last"
-    )]
-    Overlap {
-        /// The earlier one.
-        first: String,
-        /// The one that starts inside it.
-        second: String,
-    },
+        /// Two partitions on the same sectors.
+        #[error(
+            "the partitions {first:?} and {second:?} overlap. Two partitions on one sector is a \
+             disk whose contents depend on which one something wrote last"
+        )]
+        Overlap {
+            /// The earlier one.
+            first: String,
+            /// The one that starts inside it.
+            second: String,
+        },
 
-    /// A partition before the first usable sector, of no size, ending
-    /// before it begins, or ending past the last sector a number of 64 bits
-    /// counts.
-    #[error("the partition {name:?} {why}")]
-    Impossible {
-        /// Which one.
-        name: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+        /// A partition before the first usable sector, of no size, ending
+        /// before it begins, or ending past the last sector a number of 64 bits
+        /// counts.
+        #[error("the partition {name:?} {why}")]
+        Impossible {
+            /// Which one.
+            name: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// A name the entry cannot hold.
-    #[error(
-        "the partition name {name:?} is {length} UTF-16 units long, and an entry holds 36. \
-         A name that was quietly cut is a partition somebody looks for and does not find"
-    )]
-    Name {
-        /// The name.
-        name: String,
-        /// How long it is, in the units an entry counts.
-        length: usize,
-    },
+        /// A name the entry cannot hold.
+        #[error(
+            "the partition name {name:?} is {length} UTF-16 units long, and an entry holds 36. \
+             A name that was quietly cut is a partition somebody looks for and does not find"
+        )]
+        Name {
+            /// The name.
+            name: String,
+            /// How long it is, in the units an entry counts.
+            length: usize,
+        },
 
-    /// More partitions than the array holds.
-    #[error("{asked} partitions, and the entry array holds {ENTRIES}")]
-    TooMany {
-        /// How many were asked for.
-        asked: usize,
-    },
+        /// More partitions than the array holds.
+        #[error("{asked} partitions, and the entry array holds {ENTRIES}")]
+        TooMany {
+            /// How many were asked for.
+            asked: usize,
+        },
+    }
 }
 
 /// The bytes at the front of the disk, and the bytes at the end.
@@ -721,38 +723,40 @@ fn crc32(bytes: &[u8]) -> u32 {
     atomos_checksum::IEEE.checksum(bytes)
 }
 
-/// Why a disk's table is not one atomos edits ([`read`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// No GPT where one begins.
-    #[error("the disk has no GUID partition table at its second sector")]
-    Unpartitioned,
-    /// A header or an entry array whose checksum does not hold.
-    #[error("the partition table's {what} fails its checksum")]
-    Checksum {
-        /// Which: the header, or the entry array.
-        what: &'static str,
-    },
-    /// A table laid out as no common tool lays one out.
-    #[error(
-        "the partition table is laid out as no common tool lays one out -- {why} -- and atomos \
-         edits only the usual one, rather than one it might misread"
-    )]
-    Unusual {
-        /// What is unusual about it.
-        why: &'static str,
-    },
-    /// An entry whose partition is none a disk can hold: outside the
-    /// table's usable sectors, ending before it begins, or on another's
-    /// sectors.
-    #[error("the partition table's entry {number} is no partition a disk can hold")]
-    Partition {
-        /// Its number, as the kernel numbers a partition.
-        number: u32,
-        /// What is wrong with it.
-        #[source]
-        error: Error,
-    },
+atomos_error::error! {
+    /// Why a disk's table is not one atomos edits ([`read`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// No GPT where one begins.
+        #[error("the disk has no GUID partition table at its second sector")]
+        Unpartitioned,
+        /// A header or an entry array whose checksum does not hold.
+        #[error("the partition table's {what} fails its checksum")]
+        Checksum {
+            /// Which: the header, or the entry array.
+            what: &'static str,
+        },
+        /// A table laid out as no common tool lays one out.
+        #[error(
+            "the partition table is laid out as no common tool lays one out -- {why} -- and atomos \
+             edits only the usual one, rather than one it might misread"
+        )]
+        Unusual {
+            /// What is unusual about it.
+            why: &'static str,
+        },
+        /// An entry whose partition is none a disk can hold: outside the
+        /// table's usable sectors, ending before it begins, or on another's
+        /// sectors.
+        #[error("the partition table's entry {number} is no partition a disk can hold")]
+        Partition {
+            /// Its number, as the kernel numbers a partition.
+            number: u32,
+            /// What is wrong with it.
+            #[source]
+            error: Error,
+        },
+    }
 }
 
 /// A disk's table as it was found, for partitions to be added to it beside

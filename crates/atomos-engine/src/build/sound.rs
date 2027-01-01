@@ -54,11 +54,13 @@ pub struct Refused {
     pub chosen_only: bool,
 }
 
-/// Every sound server other than PipeWire an image was to hold.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub struct Refusal {
-    /// Each server, in the order of their packages' names.
-    pub refused: Vec<Refused>,
+atomos_error::error! {
+    /// Every sound server other than PipeWire an image was to hold.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refusal {
+        /// Each server, in the order of their packages' names.
+        pub refused: Vec<Refused>,
+    }
 }
 
 impl fmt::Display for Refusal {

@@ -90,33 +90,35 @@ const FINGER_TOOLS: [u16; TOUCHPAD_FINGERS] = [
     BUTTON_TOOL_QUADTAP,
 ];
 
-/// Why a device was not made or did not send.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `/dev/uinput` could not be opened: not root, or no uinput.
-    #[error("{} could not be opened", path.display())]
-    Opened {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The kernel refused to make the device.
-    #[error("the virtual device {name:?} was not made")]
-    Made {
-        /// Its name.
-        name: String,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
-    /// The kernel refused an event.
-    #[error("an event was not sent")]
-    Sent(#[source] Errno),
-    /// The device's name under `/sys/class/input` was not read.
-    #[error("the virtual device's name in sysfs was not read")]
-    Named(#[source] Errno),
+atomos_error::error! {
+    /// Why a device was not made or did not send.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `/dev/uinput` could not be opened: not root, or no uinput.
+        #[error("{} could not be opened", path.display())]
+        Opened {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The kernel refused to make the device.
+        #[error("the virtual device {name:?} was not made")]
+        Made {
+            /// Its name.
+            name: String,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// The kernel refused an event.
+        #[error("an event was not sent")]
+        Sent(#[source] Errno),
+        /// The device's name under `/sys/class/input` was not read.
+        #[error("the virtual device's name in sysfs was not read")]
+        Named(#[source] Errno),
+    }
 }
 
 /// What makes a device.

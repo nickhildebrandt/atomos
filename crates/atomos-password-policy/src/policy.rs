@@ -71,72 +71,76 @@ impl Default for Policy {
     }
 }
 
-/// Why a minimum is no policy's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a minimum of {minimum} characters is outside {FLOOR} to {HIGHEST_MINIMUM}: below {FLOOR} \
-     no second factor makes a password strong enough, above {HIGHEST_MINIMUM} a person has fewer \
-     than the 64 characters NIST asks to be allowed"
-)]
-pub struct OutOfRange {
-    /// The minimum asked for.
-    pub minimum: u16,
+atomos_error::error! {
+    /// Why a minimum is no policy's.
+    #[error(
+        "a minimum of {minimum} characters is outside {FLOOR} to {HIGHEST_MINIMUM}: below {FLOOR} \
+         no second factor makes a password strong enough, above {HIGHEST_MINIMUM} a person has fewer \
+         than the 64 characters NIST asks to be allowed"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct OutOfRange {
+        /// The minimum asked for.
+        pub minimum: u16,
+    }
 }
 
-/// Why a password is not taken.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// Fewer characters than the policy's minimum.
-    #[error(
-        "the password has {length} characters, and needs at least {minimum}: a longer one -- a \
-         few unrelated words -- is easier to remember than a short one with symbols"
-    )]
-    Short {
-        /// How many it has.
-        length: usize,
-        /// How many it needs.
-        minimum: u16,
-    },
-    /// More than [`LONGEST`] characters.
-    #[error("the password has {length} characters, and may have at most {LONGEST}")]
-    Long {
-        /// How many it has.
-        length: usize,
-    },
-    /// A control character in it.
-    #[error(
-        "the password holds a control character, which no keyboard types: every letter, digit, \
-         space and symbol is allowed, of every script"
-    )]
-    Control,
-    /// A word of its context made into a password.
-    #[error(
-        "the password is made of \"{word}\", which anybody who knows the account can guess: \
-         choose words that have nothing to do with it"
-    )]
-    Context {
-        /// The word, as the context gave it.
-        word: String,
-    },
-    /// Shorter than every password on the list judged by: the list cannot
-    /// say whether it is compromised, so it is not taken.
-    #[error(
-        "the password has {length} characters, and the list of compromised passwords it is \
-         judged by holds none shorter than {shortest}, so it cannot be judged: choose one of at \
-         least {shortest}"
-    )]
-    Unjudged {
-        /// How many it has.
-        length: usize,
-        /// The fewest characters of a password on the list.
-        shortest: u16,
-    },
-    /// On the list of compromised passwords.
-    #[error(
-        "the password is on the list of passwords known from breaches, which are guessed first: \
-         choose another"
-    )]
-    Compromised,
+atomos_error::error! {
+    /// Why a password is not taken.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// Fewer characters than the policy's minimum.
+        #[error(
+            "the password has {length} characters, and needs at least {minimum}: a longer one -- a \
+             few unrelated words -- is easier to remember than a short one with symbols"
+        )]
+        Short {
+            /// How many it has.
+            length: usize,
+            /// How many it needs.
+            minimum: u16,
+        },
+        /// More than [`LONGEST`] characters.
+        #[error("the password has {length} characters, and may have at most {LONGEST}")]
+        Long {
+            /// How many it has.
+            length: usize,
+        },
+        /// A control character in it.
+        #[error(
+            "the password holds a control character, which no keyboard types: every letter, digit, \
+             space and symbol is allowed, of every script"
+        )]
+        Control,
+        /// A word of its context made into a password.
+        #[error(
+            "the password is made of \"{word}\", which anybody who knows the account can guess: \
+             choose words that have nothing to do with it"
+        )]
+        Context {
+            /// The word, as the context gave it.
+            word: String,
+        },
+        /// Shorter than every password on the list judged by: the list cannot
+        /// say whether it is compromised, so it is not taken.
+        #[error(
+            "the password has {length} characters, and the list of compromised passwords it is \
+             judged by holds none shorter than {shortest}, so it cannot be judged: choose one of at \
+             least {shortest}"
+        )]
+        Unjudged {
+            /// How many it has.
+            length: usize,
+            /// The fewest characters of a password on the list.
+            shortest: u16,
+        },
+        /// On the list of compromised passwords.
+        #[error(
+            "the password is on the list of passwords known from breaches, which are guessed first: \
+             choose another"
+        )]
+        Compromised,
+    }
 }
 
 /// The words a password is judged against beside the list: what anybody

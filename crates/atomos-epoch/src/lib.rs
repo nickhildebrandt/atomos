@@ -71,118 +71,120 @@ use crate::workspace::Workspace;
 /// built with.
 pub const TOOLCHAIN: &str = "rust-toolchain.toml";
 
-/// Why an epoch cannot be worked out.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or a directory that cannot be read.
-    #[error(transparent)]
-    Unread(#[from] Unread),
-    /// An include no epoch can follow to a file.
-    #[error("{} includes {form}, which names no file an epoch can follow", path.display())]
-    Unfollowed {
-        /// The file that includes it.
-        path: PathBuf,
-        /// The include, as written.
-        form: String,
-    },
-    /// An entry that is no module of its crate.
-    #[error("{entry} is no module of the crate at {}", place.display())]
-    NoSuchModule {
-        /// The crate's directory.
-        place: PathBuf,
-        /// The entry.
-        entry: String,
-    },
-    /// A manifest the readings refuse.
-    #[error("{}", path.display())]
-    Cargo {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: atomos_cargo_workspace::Error,
-    },
-    /// The resolved features, which their reading refuses.
-    #[error("{}", path.display())]
-    Resolved {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: atomos_cargo::Error,
-    },
-    /// A module of one kind of result that reaches a module of another
-    /// kind's ([`Epochs::apart`]): a change to either would move both
-    /// kinds' epochs.
-    #[error(
-        "{module} reaches {}, each of which makes another kind of result: a change to one would \
-         move the other's epoch, so a module of one kind reaches no module of another (§13)",
-        listed(reached)
-    )]
-    Reaches {
-        /// The module that reaches.
-        module: String,
-        /// The modules of other kinds it reaches, in their names' order.
-        reached: BTreeSet<String>,
-    },
-    /// A lock the one reader of a lock refuses.
-    #[error("{}", path.display())]
-    Locked {
-        /// The lock.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: atomos_cargo::lock::Malformed,
-    },
-    /// The workspace's members, which cannot be found as Cargo finds them.
-    #[error("the members {} names cannot be found as Cargo finds them", path.display())]
-    Members {
-        /// The workspace's manifest.
-        path: PathBuf,
-        /// Why not.
-        #[source]
-        why: atomos_cargo_workspace::members::Error,
-    },
-    /// A dependency the lock does not pin exactly once.
-    #[error("the lock has {package} depend on {dependency}, which it does not pin exactly once")]
-    Unpinned {
-        /// The package that depends on it.
-        package: String,
-        /// The dependency, as the lock names it.
-        dependency: String,
-    },
-    /// A crate the lock builds from a path that the workspace does not give
-    /// one.
-    #[error(
-        "the lock builds {package} from a path that the workspace's manifest does not give in \
-         [workspace.dependencies]"
-    )]
-    NotOurs {
-        /// The package.
-        package: String,
-    },
-    /// A graph the one dependency model's engine refuses.
-    #[error("what reaches what in {} makes no graph: {why}", place.display())]
-    Graph {
-        /// Whose.
-        place: PathBuf,
-        /// The engine's refusal.
-        why: String,
-    },
-    /// No output directory, which cargo gives every build script as
-    /// `OUT_DIR`: the build script was run by something else.
-    #[error("cargo gave the build script no OUT_DIR to write the epochs' code in")]
-    NoOutputDirectory,
-    /// The epochs' code, which cannot be written where the crate includes
-    /// it.
-    #[error("{} cannot be written", path.display())]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why an epoch cannot be worked out.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or a directory that cannot be read.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+        /// An include no epoch can follow to a file.
+        #[error("{} includes {form}, which names no file an epoch can follow", path.display())]
+        Unfollowed {
+            /// The file that includes it.
+            path: PathBuf,
+            /// The include, as written.
+            form: String,
+        },
+        /// An entry that is no module of its crate.
+        #[error("{entry} is no module of the crate at {}", place.display())]
+        NoSuchModule {
+            /// The crate's directory.
+            place: PathBuf,
+            /// The entry.
+            entry: String,
+        },
+        /// A manifest the readings refuse.
+        #[error("{}", path.display())]
+        Cargo {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: atomos_cargo_workspace::Error,
+        },
+        /// The resolved features, which their reading refuses.
+        #[error("{}", path.display())]
+        Resolved {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: atomos_cargo::Error,
+        },
+        /// A module of one kind of result that reaches a module of another
+        /// kind's ([`Epochs::apart`]): a change to either would move both
+        /// kinds' epochs.
+        #[error(
+            "{module} reaches {}, each of which makes another kind of result: a change to one would \
+             move the other's epoch, so a module of one kind reaches no module of another (§13)",
+            listed(reached)
+        )]
+        Reaches {
+            /// The module that reaches.
+            module: String,
+            /// The modules of other kinds it reaches, in their names' order.
+            reached: BTreeSet<String>,
+        },
+        /// A lock the one reader of a lock refuses.
+        #[error("{}", path.display())]
+        Locked {
+            /// The lock.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: atomos_cargo::lock::Malformed,
+        },
+        /// The workspace's members, which cannot be found as Cargo finds them.
+        #[error("the members {} names cannot be found as Cargo finds them", path.display())]
+        Members {
+            /// The workspace's manifest.
+            path: PathBuf,
+            /// Why not.
+            #[source]
+            why: atomos_cargo_workspace::members::Error,
+        },
+        /// A dependency the lock does not pin exactly once.
+        #[error("the lock has {package} depend on {dependency}, which it does not pin exactly once")]
+        Unpinned {
+            /// The package that depends on it.
+            package: String,
+            /// The dependency, as the lock names it.
+            dependency: String,
+        },
+        /// A crate the lock builds from a path that the workspace does not give
+        /// one.
+        #[error(
+            "the lock builds {package} from a path that the workspace's manifest does not give in \
+             [workspace.dependencies]"
+        )]
+        NotOurs {
+            /// The package.
+            package: String,
+        },
+        /// A graph the one dependency model's engine refuses.
+        #[error("what reaches what in {} makes no graph: {why}", place.display())]
+        Graph {
+            /// Whose.
+            place: PathBuf,
+            /// The engine's refusal.
+            why: String,
+        },
+        /// No output directory, which cargo gives every build script as
+        /// `OUT_DIR`: the build script was run by something else.
+        #[error("cargo gave the build script no OUT_DIR to write the epochs' code in")]
+        NoOutputDirectory,
+        /// The epochs' code, which cannot be written where the crate includes
+        /// it.
+        #[error("{} cannot be written", path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: std::io::Error,
+        },
+    }
 }
 
 /// An epoch: a SHA-256 (decision 0007), since it is part of every key a

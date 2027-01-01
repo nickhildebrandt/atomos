@@ -24,7 +24,6 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::{Context as _, Error, bail};
 use atomos_catalogue::Kind;
 use atomos_config::expectations::{Breaker, Claimed, Guarded, Level};
 use atomos_config::project::{EmergencyContact, Entry, Instances, Project};
@@ -39,6 +38,7 @@ use atomos_doc_model::{
     ProtectionLayer, ProtectionMatrix, Reach, RiskAnalysis, Scale, Severity, Sha512, Site,
     SoftwareInventory, SystemContext, TestEvidence, Text, Tier,
 };
+use atomos_error::{Context as _, Error};
 use atomos_json::canonical::Integer;
 
 use crate::claiming::Bindable;
@@ -148,7 +148,9 @@ fn count(value: u64) -> Result<Count, Error> {
 /// without them -- no project a command reaches here.
 fn fact(value: Option<&str>, field: &str) -> Result<Text, Error> {
     let Some(value) = value else {
-        bail!("the project writes no `{field}`, which its document needs (Q-504)");
+        return Err(Error::message(format!(
+            "the project writes no `{field}`, which its document needs (Q-504)"
+        )));
     };
     text(value, &format!("the project's `{field}`"))
 }
@@ -181,7 +183,10 @@ fn system_context(project: &Project) -> Result<Part, Error> {
     let mut sites = Vec::new();
     for site in &project.sites {
         let Some(people) = &site.people else {
-            bail!("the site {} writes no `people`", site.name.value);
+            return Err(Error::message(format!(
+                "the site {} writes no `people`",
+                site.name.value
+            )));
         };
         sites.push(Site {
             name: text(&site.name.value, "a site's name")?,
@@ -209,7 +214,10 @@ fn system_context(project: &Project) -> Result<Part, Error> {
 fn machine(entry: &Entry, only_site: Option<&str>) -> Result<Machine, Error> {
     let site = entry.site.as_ref().map(|site| site.value.as_str());
     let Some(site) = site.or(only_site) else {
-        bail!("the machine {} is at no site", entry.name.value);
+        return Err(Error::message(format!(
+            "the machine {} is at no site",
+            entry.name.value
+        )));
     };
     Ok(Machine {
         name: text(entry.name.value.as_reference(), "a machine's name")?,
@@ -335,10 +343,10 @@ fn protection_layer(layer: Layer) -> Result<ProtectionLayer, Error> {
         Layer::RateLimit => ProtectionLayer::RateLimits,
         Layer::Host => ProtectionLayer::DestinationHost,
         Layer::Encryption | Layer::DnsValidation | Layer::Nts | Layer::MandatoryAccessControl => {
-            bail!(
+            return Err(Error::message(format!(
                 "{} holds the machine as a whole, no flow of it",
                 layer.named()
-            )
+            )));
         }
     })
 }
@@ -348,7 +356,7 @@ fn protection_layer(layer: Layer) -> Result<ProtectionLayer, Error> {
 /// configuration's answer to each (ANA, decision 0154).
 fn risk_analysis(machines: &[(Assembled, Matrix)], administrators: &[&str]) -> Result<Part, Error> {
     let Some((Assembled { config: first, .. }, _)) = machines.first() else {
-        bail!("the project has no machine to analyse");
+        return Err(Error::message("the project has no machine to analyse"));
     };
     let scale = Scale {
         people: count(first.scale.people)?,
@@ -434,10 +442,10 @@ fn acknowledged(
     let mut signers = Vec::new();
     for signer in &given.signers {
         let Some(place) = administrators.iter().position(|name| name == signer) else {
-            bail!(
+            return Err(Error::message(format!(
                 "an acknowledgement of {} is signed by one who is no administrator of the project",
                 given.warning.value
-            );
+            )));
         };
         signers.push(text(&format!("Admin #{}", place + 1), "a signer")?);
     }
@@ -510,17 +518,23 @@ fn software_inventory(
     let mut by_machine = BTreeMap::new();
     for bill in bills {
         let Some(subject) = &bill.document.subject else {
-            bail!("{}: the bill names no image", bill.file);
+            return Err(Error::message(format!(
+                "{}: the bill names no image",
+                bill.file
+            )));
         };
         let subject = subject.name.as_str();
         if !machines.iter().any(|(machine, _)| machine.name == subject) {
-            bail!(
+            return Err(Error::message(format!(
                 "{}: the bill is of {subject}, no machine of the project",
                 bill.file
-            );
+            )));
         }
         if by_machine.insert(subject, bill).is_some() {
-            bail!("{}: a second bill of {subject}", bill.file);
+            return Err(Error::message(format!(
+                "{}: a second bill of {subject}",
+                bill.file
+            )));
         }
     }
     let mut collected = Vec::new();
@@ -679,7 +693,10 @@ fn emergency_contact(contact: &EmergencyContact) -> Result<Contact, Error> {
         reach.push(Reach::Mail(text(&mail.value, "a mail address")?));
     }
     let Ok(reach) = List::new(reach) else {
-        bail!("the contact {} has no way to reach it", contact.duty.value);
+        return Err(Error::message(format!(
+            "the contact {} has no way to reach it",
+            contact.duty.value
+        )));
     };
     Ok(Contact {
         duty: text(&contact.duty.value, "a contact's duty")?,
@@ -736,7 +753,7 @@ machines:
     }
 
     /// What `collected` was refused with.
-    fn refusal<T: std::fmt::Debug>(collected: Result<T, anyhow::Error>) -> String {
+    fn refusal<T: std::fmt::Debug>(collected: Result<T, atomos_error::Error>) -> String {
         format!("{:#}", collected.expect_err("refused"))
     }
 

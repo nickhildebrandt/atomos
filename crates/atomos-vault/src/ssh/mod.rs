@@ -53,42 +53,44 @@ pub use revocation::revocation_list;
 /// The vault entry the authority's key is: its private half, as PKCS#8.
 pub const ENTRY: &str = "ssh_host_authority";
 
-/// What an SSH host key, certificate or revocation list is refused for.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not a host key atomos takes.
-    #[error("this is not an SSH host key atomos takes: {why}")]
-    Key {
-        /// What about it.
-        why: String,
-    },
+atomos_error::error! {
+    /// What an SSH host key, certificate or revocation list is refused for.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not a host key atomos takes.
+        #[error("this is not an SSH host key atomos takes: {why}")]
+        Key {
+            /// What about it.
+            why: String,
+        },
 
-    /// Not a host certificate, or not one its authority signed.
-    #[error("this is not a host certificate of the project's authority: {why}")]
-    Certificate {
-        /// What about it.
-        why: String,
-    },
+        /// Not a host certificate, or not one its authority signed.
+        #[error("this is not a host certificate of the project's authority: {why}")]
+        Certificate {
+            /// What about it.
+            why: String,
+        },
 
-    /// Not the authority's key.
-    #[error("the vault's {ENTRY} is not the SSH host authority's key: {why}")]
-    Authority {
-        /// What about it.
-        why: String,
-    },
+        /// Not the authority's key.
+        #[error("the vault's {ENTRY} is not the SSH host authority's key: {why}")]
+        Authority {
+            /// What about it.
+            why: String,
+        },
 
-    /// Something the cryptography or the machine could not do.
-    #[error("{what}: {why}")]
-    Unusable {
-        /// What could not be done.
-        what: &'static str,
-        /// What OpenSSL said.
-        why: Refused,
-    },
+        /// Something the cryptography or the machine could not do.
+        #[error("{what}: {why}")]
+        Unusable {
+            /// What could not be done.
+            what: &'static str,
+            /// What OpenSSL said.
+            why: Refused,
+        },
 
-    /// A field longer than SSH's wire encoding holds.
-    #[error(transparent)]
-    TooLong(#[from] TooLong),
+        /// A field longer than SSH's wire encoding holds.
+        #[error(transparent)]
+        TooLong(#[from] TooLong),
+    }
 }
 
 /// What OpenSSL could not do, as an [`Error::Unusable`] saying `what`.

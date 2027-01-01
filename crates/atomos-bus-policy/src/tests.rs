@@ -626,11 +626,11 @@ fn every_refused_form_is_refused_at_its_line_with_why() {
         ),
         (
             "<busconfig><policy context=\"default\"><allow own_prefix=\"a\"/></policy></busconfig>",
-            "the own_prefix \"a\" is no name a message can carry",
+            "the own_prefix is no name a message can carry",
         ),
         (
             "<busconfig><policy context=\"default\"><allow send_interface=\"not an interface\"/></policy></busconfig>",
-            "the send_interface \"not an interface\" is no name a message can carry",
+            "the send_interface is no name a message can carry",
         ),
         (
             "<busconfig><policy context=\"default\"><allow own=\":1.5\"/></policy></busconfig>",
@@ -638,11 +638,11 @@ fn every_refused_form_is_refused_at_its_line_with_why() {
         ),
         (
             "<busconfig><policy context=\"default\"><allow send_type=\"call\"/></policy></busconfig>",
-            "the send_type \"call\" is no kind of message",
+            "the send_type is no kind of message",
         ),
         (
             "<busconfig><include ignore_missing=\"maybe\">x</include></busconfig>",
-            "the ignore_missing \"maybe\" is neither",
+            "the ignore_missing is neither",
         ),
         (
             "<busconfig><includedir/></busconfig>",
@@ -660,6 +660,31 @@ fn every_refused_form_is_refused_at_its_line_with_why() {
         written.push_str(&refusal_entry(text, &refused));
     }
     held_to_golden("refused-forms", &written);
+}
+
+/// Verifies: REQ-PERM-115. Technique: partition over a name's three
+/// refusals -- empty, too long, malformed -- each in a value a reader
+/// could take for a secret. Oracle: specification (composequiet,
+/// coretech-r68 S-A1) -- a refusal says the attribute and what of the
+/// grammar its value breaks, never the value, nor any cause under it.
+#[test]
+fn a_refused_name_is_said_without_its_value_at_every_layer() {
+    let long = format!("a.{}", "s".repeat(300));
+    for (attribute, value, said) in [
+        ("send_interface", "secret-token", "it is no interface name"),
+        ("own", "", "an empty bus name is none"),
+        (
+            "send_member",
+            long.as_str(),
+            "member name of 302 bytes is longer",
+        ),
+    ] {
+        let refused = refusal(&format!(
+            "<busconfig><policy context=\"default\"><allow {attribute}=\"{value}\"/></policy></busconfig>"
+        ));
+        assert!(refused.contains(said), "{refused}");
+        assert!(value.is_empty() || !refused.contains(value), "{refused}");
+    }
 }
 
 /// One refusal as the golden files of refusals hold it: the file's text,

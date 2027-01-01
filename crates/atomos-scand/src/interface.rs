@@ -88,18 +88,20 @@ pub struct Called {
     pub oneway: bool,
 }
 
-/// Why a message is no call the interface answers.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is no Varlink message.
-    #[error("the message could not be read")]
-    Message(#[source] message::Error),
-    /// It is a reply, where calls are answered.
-    #[error("a reply came where calls are answered")]
-    Reply,
-    /// It is a call the interface refuses, with the protocol's error.
-    #[error("the call is refused: {0}")]
-    Refused(Failure),
+atomos_error::error! {
+    /// Why a message is no call the interface answers.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is no Varlink message.
+        #[error("the message could not be read")]
+        Message(#[source] message::Error),
+        /// It is a reply, where calls are answered.
+        #[error("a reply came where calls are answered")]
+        Reply,
+        /// It is a call the interface refuses, with the protocol's error.
+        #[error("the call is refused: {0}")]
+        Refused(Failure),
+    }
 }
 
 /// One message, without its NUL, read into the call it is.

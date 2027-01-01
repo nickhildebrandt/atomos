@@ -70,51 +70,53 @@ pub struct Judgement {
     pub findings: Vec<Finding>,
 }
 
-/// What fails a batch.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Finding {
-    /// Too few runs were valid: an infrastructure failure, which says
-    /// nothing of the compositor.
-    #[error(
-        "{valid} of {runs} runs were valid, and nine tenths must be for the frames to be judged"
-    )]
-    TooFewValid {
-        /// The valid runs.
-        valid: usize,
-        /// The runs.
-        runs: usize,
-    },
-    /// A run's scene failed.
-    #[error("{0} runs' scenes failed")]
-    ScenesFailed(usize),
-    /// Frames were dropped in a gated batch.
-    #[error("{dropped} frames were dropped in {runs} runs")]
-    Dropped {
-        /// The frames.
-        dropped: u64,
-        /// The runs they were dropped in.
-        runs: usize,
-    },
-    /// The first frame came late.
-    #[error(
-        "the first frame came {p95_ns} ns after the trigger at the 95th percentile, above two refreshes ({budget_ns} ns)"
-    )]
-    FirstFrameLate {
-        /// Its 95th percentile.
-        p95_ns: i64,
-        /// Two refreshes.
-        budget_ns: i64,
-    },
-    /// The slack rose above the last release's.
-    #[error(
-        "the slack's median is {median_ns} ns, more than a millisecond above the last release's {baseline_ns} ns"
-    )]
-    SlackRegressed {
-        /// The batch's.
-        median_ns: i64,
-        /// The last release's.
-        baseline_ns: i64,
-    },
+atomos_error::error! {
+    /// What fails a batch.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Finding {
+        /// Too few runs were valid: an infrastructure failure, which says
+        /// nothing of the compositor.
+        #[error(
+            "{valid} of {runs} runs were valid, and nine tenths must be for the frames to be judged"
+        )]
+        TooFewValid {
+            /// The valid runs.
+            valid: usize,
+            /// The runs.
+            runs: usize,
+        },
+        /// A run's scene failed.
+        #[error("{0} runs' scenes failed")]
+        ScenesFailed(usize),
+        /// Frames were dropped in a gated batch.
+        #[error("{dropped} frames were dropped in {runs} runs")]
+        Dropped {
+            /// The frames.
+            dropped: u64,
+            /// The runs they were dropped in.
+            runs: usize,
+        },
+        /// The first frame came late.
+        #[error(
+            "the first frame came {p95_ns} ns after the trigger at the 95th percentile, above two refreshes ({budget_ns} ns)"
+        )]
+        FirstFrameLate {
+            /// Its 95th percentile.
+            p95_ns: i64,
+            /// Two refreshes.
+            budget_ns: i64,
+        },
+        /// The slack rose above the last release's.
+        #[error(
+            "the slack's median is {median_ns} ns, more than a millisecond above the last release's {baseline_ns} ns"
+        )]
+        SlackRegressed {
+            /// The batch's.
+            median_ns: i64,
+            /// The last release's.
+            baseline_ns: i64,
+        },
+    }
 }
 
 impl Judgement {

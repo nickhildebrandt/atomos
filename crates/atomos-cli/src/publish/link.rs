@@ -8,7 +8,7 @@
 
 use std::io::{Read, Seek as _};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::Output;
 use atomos_update::manifest::Part;
 use atomos_update::push::{Files, OnQuorum, Verdict};

@@ -90,7 +90,6 @@ atomos-uri = { workspace = true }
 # at any offset and to any fraction of a second, and HTTP's date.
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The archives the tests read, written by atomos's own ZIP writer (decision

@@ -137,27 +137,29 @@ pub const GUID_SIGNATURE: u8 = 0x02;
 /// and the length of the device paths.
 const HEADER: usize = 6;
 
-/// Why bytes are no load option, or one cannot be written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The bytes are not a load option as UEFI lays one out.
-    #[error("not a UEFI load option: at byte {at}, {what}")]
-    Malformed {
-        /// Where, from its start.
-        at: usize,
-        /// What is wrong there.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// Why bytes are no load option, or one cannot be written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The bytes are not a load option as UEFI lays one out.
+        #[error("not a UEFI load option: at byte {at}, {what}")]
+        Malformed {
+            /// Where, from its start.
+            at: usize,
+            /// What is wrong there.
+            what: &'static str,
+        },
 
-    /// A node, or the device paths together, longer than the sixteen bits
-    /// their length is written in.
-    #[error("a load option's {what} takes {length} bytes, more than its length can say")]
-    Oversized {
-        /// Which: a node, or the device paths.
-        what: &'static str,
-        /// How many bytes it takes.
-        length: usize,
-    },
+        /// A node, or the device paths together, longer than the sixteen bits
+        /// their length is written in.
+        #[error("a load option's {what} takes {length} bytes, more than its length can say")]
+        Oversized {
+            /// Which: a node, or the device paths.
+            what: &'static str,
+            /// How many bytes it takes.
+            length: usize,
+        },
+    }
 }
 
 /// A hard drive's partition, as a device path names it (`HD`): what the

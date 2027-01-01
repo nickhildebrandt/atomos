@@ -13,14 +13,16 @@
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-/// A word that spells none of a kind's values, in a plan's text: the kind
-/// alone, never the word, which may be a secret written in the wrong place
-/// (C-SECRET-1, D-20261225-0413-6).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a word that is no {kind}")]
-pub struct Unknown {
-    /// The kind: `presence`, `change`, `profile`.
-    pub kind: &'static str,
+atomos_error::error! {
+    /// A word that spells none of a kind's values, in a plan's text: the kind
+    /// alone, never the word, which may be a secret written in the wrong place
+    /// (C-SECRET-1, D-20261225-0413-6).
+    #[error("a word that is no {kind}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The kind: `presence`, `change`, `profile`.
+        pub kind: &'static str,
+    }
 }
 
 /// A hardware model, as the inventory reads it from the firmware's

@@ -16,6 +16,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The deadlines a transfer and a reset are given, reckoned on the one
 # reading of now (§5d rule 28).
 atomos-monotonic = { workspace = true }
@@ -24,11 +25,8 @@ atomos-monotonic = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number those calls fail with (decision 0200).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

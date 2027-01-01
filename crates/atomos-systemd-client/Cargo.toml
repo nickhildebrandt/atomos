@@ -21,6 +21,7 @@ atomos-app-id = { workspace = true }
 # transports a call is made over: the bus and the manager's private
 # socket (decision 0150).
 atomos-dbus = { workspace = true }
+atomos-error = { workspace = true }
 # An escaped byte of a unit's object path, in the lower-case hexadecimal
 # systemd writes it in (decision 0053).
 atomos-hexadecimal = { workspace = true }
@@ -31,11 +32,8 @@ atomos-namespace = { workspace = true }
 # app's unit, which the one judgement turns into the proof a grant takes
 # where the unit's description agrees (decision 0216, amended 2026-12-27).
 atomos-peer = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # A pidfd of a process the tests start.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }

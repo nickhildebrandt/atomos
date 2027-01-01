@@ -25,13 +25,15 @@ pub struct Link {
     pub reference: String,
 }
 
-/// Why a text is no BOM-Link to an element.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "`{0}` is no BOM-Link to an element: `urn:cdx:`, a lowercase UUID, `/`, a version of one or \
-     more, `#` and a reference"
-)]
-pub struct Malformed(pub String);
+atomos_error::error! {
+    /// Why a text is no BOM-Link to an element.
+    #[error(
+        "`{0}` is no BOM-Link to an element: `urn:cdx:`, a lowercase UUID, `/`, a version of one or \
+         more, `#` and a reference"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed(pub String);
+}
 
 /// Whether `text` is a UUID as the schema's pattern writes one:
 /// lowercase hexadecimal in groups of 8, 4, 4, 4 and 12.

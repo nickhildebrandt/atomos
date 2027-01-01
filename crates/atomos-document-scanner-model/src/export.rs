@@ -153,37 +153,39 @@ pub struct Saving {
     pub created: DateTime,
 }
 
-/// What saving failed with.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A page could not be decoded.
-    #[error("page {page} could not be decoded")]
-    Page {
-        /// The page, from one.
-        page: usize,
-        /// Why.
-        #[source]
-        source: Undecodable,
-    },
-    /// A page could not be encoded.
-    #[error("page {page} could not be encoded")]
-    Encoding {
-        /// The page, from one.
-        page: usize,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// The PDF writer did not write the document: a page PDF/A does not
-    /// allow, or a file that did not read back as it was written.
-    #[error("the PDF could not be made")]
-    Pdf(#[source] Unwritten),
-    /// The file could not be written.
-    #[error("the file could not be written")]
-    Write(#[source] io::Error),
-    /// The document has no pages.
-    #[error("a document of no pages is not saved")]
-    Empty,
+atomos_error::error! {
+    /// What saving failed with.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A page could not be decoded.
+        #[error("page {page} could not be decoded")]
+        Page {
+            /// The page, from one.
+            page: usize,
+            /// Why.
+            #[source]
+            source: Undecodable,
+        },
+        /// A page could not be encoded.
+        #[error("page {page} could not be encoded")]
+        Encoding {
+            /// The page, from one.
+            page: usize,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// The PDF writer did not write the document: a page PDF/A does not
+        /// allow, or a file that did not read back as it was written.
+        #[error("the PDF could not be made")]
+        Pdf(#[source] Unwritten),
+        /// The file could not be written.
+        #[error("the file could not be written")]
+        Write(#[source] io::Error),
+        /// The document has no pages.
+        #[error("a document of no pages is not saved")]
+        Empty,
+    }
 }
 
 /// The name of the file of page `index` (from nought) of `count` saved as

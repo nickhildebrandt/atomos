@@ -1903,7 +1903,7 @@ const THE_MACHINE_S_OWN: &str = "the machine's own passphrase";
     clippy::unnecessary_wraps,
     reason = "an answerer's form, Asking::secret's, whose person can fail to answer"
 )]
-fn answered_as_the_machine_s_owner(what: &str) -> Result<SecretBox<str>, anyhow::Error> {
+fn answered_as_the_machine_s_owner(what: &str) -> Result<SecretBox<str>, atomos_error::Error> {
     ASKED.with_borrow_mut(|asked| asked.push(what.to_owned()));
     Ok(SecretBox::from(THE_MACHINE_S_OWN))
 }
@@ -1952,7 +1952,7 @@ fn a_machine_s_vault_s_passphrase_is_asked_by_the_vault_it_opens() {
     clippy::unnecessary_wraps,
     reason = "an answerer's form, Asking::secret's, whose person can fail to answer"
 )]
-pub(crate) fn answered_with_nothing(what: &str) -> Result<SecretBox<str>, anyhow::Error> {
+pub(crate) fn answered_with_nothing(what: &str) -> Result<SecretBox<str>, atomos_error::Error> {
     ASKED.with_borrow_mut(|asked| asked.push(what.to_owned()));
     Ok(SecretBox::from(""))
 }

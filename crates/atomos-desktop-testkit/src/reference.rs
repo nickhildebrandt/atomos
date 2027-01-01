@@ -285,57 +285,59 @@ pub enum Profile {
     },
 }
 
-/// What went wrong recording.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// [`VARIANT`] names no variant.
-    #[error(
-        "{VARIANT} names {0:?}, which is no variant: software or gpu, 1x or 2x, light or dark, as software-1x-light"
-    )]
-    Unnamed(String),
-    /// [`DIRECTORY`] is set and [`VARIANT`] or [`RUN`] is not, or several
-    /// variants are named without a directory.
-    #[error("{DIRECTORY}, {VARIANT} and {RUN} are asked for together, and one is missing")]
-    Unvaried,
-    /// A widget's picture was drawn in a process [`VARIANT`] names several
-    /// variants for: only a target outside the harness is run so, and the
-    /// harness draws each variant in a process of its own.
-    #[error(
-        "a widget's picture was drawn where {VARIANT} names several variants: run the target under the harness, which draws each variant in a process of its own"
-    )]
-    Undivided,
-    /// A face of the image's is not under the root it is read under.
-    #[error(
-        "the image's face {0} is missing: install its package, or name the root it was unpacked into in {FACES_ROOT}"
-    )]
-    Face(PathBuf),
-    /// The machine has no fontconfig rules where Debian keeps them.
-    #[error("the machine has no font rules at {FONT_RULES}: install fontconfig-config")]
-    Rules,
-    /// A reference's path is not below a crate's `tests/golden`.
-    #[error("{0} is no golden of a crate's tests/golden: its view has no name")]
-    Unplaced(PathBuf),
-    /// A view was drawn by GTK's Cairo renderer, which draws no app of the
-    /// session (R20.1).
-    #[error(
-        "the view of {0} was drawn by {CAIRO}, which draws no app of the session: GTK found no GL to draw with"
-    )]
-    Cairo(PathBuf),
-    /// A schema of the desktop's settings is not installed.
-    #[error("the desktop's schema {0} is not installed: install gsettings-desktop-schemas")]
-    Schema(&'static str),
-    /// A setting could not be set.
-    #[error("{0} could not be set")]
-    Unset(&'static str, #[source] glib::BoolError),
-    /// A file of the record could not be written.
-    #[error("{0} could not be written")]
-    Unwritten(PathBuf, #[source] io::Error),
-    /// A stylesheet is not among libadwaita's resources.
-    #[error("libadwaita's resources hold no {0}")]
-    Stylesheet(&'static str, #[source] glib::Error),
-    /// A file or directory could not be read.
-    #[error("{0} could not be read")]
-    Unread(PathBuf, #[source] io::Error),
+atomos_error::error! {
+    /// What went wrong recording.
+    #[derive(Debug)]
+    pub enum Error {
+        /// [`VARIANT`] names no variant.
+        #[error(
+            "{VARIANT} names {0:?}, which is no variant: software or gpu, 1x or 2x, light or dark, as software-1x-light"
+        )]
+        Unnamed(String),
+        /// [`DIRECTORY`] is set and [`VARIANT`] or [`RUN`] is not, or several
+        /// variants are named without a directory.
+        #[error("{DIRECTORY}, {VARIANT} and {RUN} are asked for together, and one is missing")]
+        Unvaried,
+        /// A widget's picture was drawn in a process [`VARIANT`] names several
+        /// variants for: only a target outside the harness is run so, and the
+        /// harness draws each variant in a process of its own.
+        #[error(
+            "a widget's picture was drawn where {VARIANT} names several variants: run the target under the harness, which draws each variant in a process of its own"
+        )]
+        Undivided,
+        /// A face of the image's is not under the root it is read under.
+        #[error(
+            "the image's face {0} is missing: install its package, or name the root it was unpacked into in {FACES_ROOT}", .0.display()
+        )]
+        Face(PathBuf),
+        /// The machine has no fontconfig rules where Debian keeps them.
+        #[error("the machine has no font rules at {FONT_RULES}: install fontconfig-config")]
+        Rules,
+        /// A reference's path is not below a crate's `tests/golden`.
+        #[error("{0} is no golden of a crate's tests/golden: its view has no name", .0.display())]
+        Unplaced(PathBuf),
+        /// A view was drawn by GTK's Cairo renderer, which draws no app of the
+        /// session (R20.1).
+        #[error(
+            "the view of {0} was drawn by {CAIRO}, which draws no app of the session: GTK found no GL to draw with", .0.display()
+        )]
+        Cairo(PathBuf),
+        /// A schema of the desktop's settings is not installed.
+        #[error("the desktop's schema {0} is not installed: install gsettings-desktop-schemas")]
+        Schema(&'static str),
+        /// A setting could not be set.
+        #[error("{0} could not be set")]
+        Unset(&'static str, #[source] glib::BoolError),
+        /// A file of the record could not be written.
+        #[error("{0} could not be written", .0.display())]
+        Unwritten(PathBuf, #[source] io::Error),
+        /// A stylesheet is not among libadwaita's resources.
+        #[error("libadwaita's resources hold no {0}")]
+        Stylesheet(&'static str, #[source] glib::Error),
+        /// A file or directory could not be read.
+        #[error("{0} could not be read", .0.display())]
+        Unread(PathBuf, #[source] io::Error),
+    }
 }
 
 /// Where a run records, and in which variant.

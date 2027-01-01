@@ -114,20 +114,22 @@ impl Record {
     }
 }
 
-/// Why a session's record does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line it must have is not there.
-    #[error("logind's record of the session has no {0} line")]
-    Missing(&'static str),
-    /// A line that says what logind does not write there.
-    #[error("logind's record of the session says {field}={value:?}, which logind does not write")]
-    Malformed {
-        /// The line's name.
-        field: &'static str,
-        /// What it said, its first characters.
-        value: String,
-    },
+atomos_error::error! {
+    /// Why a session's record does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line it must have is not there.
+        #[error("logind's record of the session has no {0} line")]
+        Missing(&'static str),
+        /// A line that says what logind does not write there.
+        #[error("logind's record of the session says {field}={value:?}, which logind does not write")]
+        Malformed {
+            /// The line's name.
+            field: &'static str,
+            /// What it said, its first characters.
+            value: String,
+        },
+    }
 }
 
 /// The characters of a value an error repeats at most.

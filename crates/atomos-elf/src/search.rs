@@ -86,57 +86,59 @@ pub struct Closure<F> {
     pub objects: Vec<Loaded<F>>,
 }
 
-/// Why the loader cannot start a program out of the tree, or why the tree
-/// does not say what it would load.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unmet {
-    /// A file the loader loads is no object it can read.
-    #[error("{path} is no object the loader reads")]
-    Unreadable {
-        /// Where it is.
-        path: String,
-        /// What is wrong with it.
-        #[source]
-        why: Error,
-    },
-    /// The interpreter a program names is not in the tree.
-    #[error("{path} names the interpreter {interpreter}, which is not there")]
-    Interpreter {
-        /// The program.
-        path: String,
-        /// The interpreter, as it names it.
-        interpreter: String,
-    },
-    /// A library an object needs is nowhere the loader looks.
-    #[error("{path} needs {library}, which is in none of {}", searched.join(", "))]
-    Library {
-        /// The object that needs it.
-        path: String,
-        /// The library, as its `DT_NEEDED` names it.
-        library: String,
-        /// Every directory the loader looked in, in its order.
-        searched: Vec<String>,
-    },
-    /// A directory of an object's search path that only the machine
-    /// decides: one relative to the working directory, or one that names
-    /// `$LIB` or `$PLATFORM`.
-    #[error(
-        "{path} searches {directory}, which the machine decides rather than the tree: a \
-         directory relative to where the program is started, or one with $LIB or $PLATFORM"
-    )]
-    Undetermined {
-        /// The object.
-        path: String,
-        /// The directory, as its search path writes it.
-        directory: String,
-    },
-    /// A library the tree holds a copy of for some processors, which the
-    /// loader chooses on the machine.
-    #[error("{path} is a copy of a library for some processors, which the machine chooses")]
-    Levelled {
-        /// The copy.
-        path: String,
-    },
+atomos_error::error! {
+    /// Why the loader cannot start a program out of the tree, or why the tree
+    /// does not say what it would load.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unmet {
+        /// A file the loader loads is no object it can read.
+        #[error("{path} is no object the loader reads")]
+        Unreadable {
+            /// Where it is.
+            path: String,
+            /// What is wrong with it.
+            #[source]
+            why: Error,
+        },
+        /// The interpreter a program names is not in the tree.
+        #[error("{path} names the interpreter {interpreter}, which is not there")]
+        Interpreter {
+            /// The program.
+            path: String,
+            /// The interpreter, as it names it.
+            interpreter: String,
+        },
+        /// A library an object needs is nowhere the loader looks.
+        #[error("{path} needs {library}, which is in none of {}", searched.join(", "))]
+        Library {
+            /// The object that needs it.
+            path: String,
+            /// The library, as its `DT_NEEDED` names it.
+            library: String,
+            /// Every directory the loader looked in, in its order.
+            searched: Vec<String>,
+        },
+        /// A directory of an object's search path that only the machine
+        /// decides: one relative to the working directory, or one that names
+        /// `$LIB` or `$PLATFORM`.
+        #[error(
+            "{path} searches {directory}, which the machine decides rather than the tree: a \
+             directory relative to where the program is started, or one with $LIB or $PLATFORM"
+        )]
+        Undetermined {
+            /// The object.
+            path: String,
+            /// The directory, as its search path writes it.
+            directory: String,
+        },
+        /// A library the tree holds a copy of for some processors, which the
+        /// loader chooses on the machine.
+        #[error("{path} is a copy of a library for some processors, which the machine chooses")]
+        Levelled {
+            /// The copy.
+            path: String,
+        },
+    }
 }
 
 /// What the loader loads to start the program at `path` -- where it really

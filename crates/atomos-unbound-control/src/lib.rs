@@ -72,33 +72,35 @@ pub const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
 /// names it where Unbound could not read what it was told to read again.
 pub const FRAGMENTS: &str = "/etc/unbound/atomos.d";
 
-/// Why a command was not given, or its answer not read. A refusal of
-/// Unbound's is no error here, but the [`Reply`] it gave.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket could not be connected to: Unbound not running, or the
-    /// caller in no group that may reach it.
-    #[error("Unbound's control socket {} could not be reached", socket.display())]
-    Unreachable {
-        /// The socket.
-        socket: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The command could not be written, or the answer not read, through
-    /// to its end.
-    #[error("the exchange with Unbound broke off")]
-    Broken(#[source] std::io::Error),
-    /// Unbound did not end its answer within the time given.
-    #[error("Unbound did not answer within {} ms", within.as_millis())]
-    Unanswered {
-        /// The time given.
-        within: Duration,
-    },
-    /// Unbound's answer is none it gives.
-    #[error("Unbound's answer could not be read")]
-    Malformed(#[from] Malformed),
+atomos_error::error! {
+    /// Why a command was not given, or its answer not read. A refusal of
+    /// Unbound's is no error here, but the [`Reply`] it gave.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket could not be connected to: Unbound not running, or the
+        /// caller in no group that may reach it.
+        #[error("Unbound's control socket {} could not be reached", socket.display())]
+        Unreachable {
+            /// The socket.
+            socket: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The command could not be written, or the answer not read, through
+        /// to its end.
+        #[error("the exchange with Unbound broke off")]
+        Broken(#[source] std::io::Error),
+        /// Unbound did not end its answer within the time given.
+        #[error("Unbound did not answer within {} ms", within.as_millis())]
+        Unanswered {
+            /// The time given.
+            within: Duration,
+        },
+        /// Unbound's answer is none it gives.
+        #[error("Unbound's answer could not be read")]
+        Malformed(#[from] Malformed),
+    }
 }
 
 /// `command` given to the Unbound listening on `socket`, and its answer

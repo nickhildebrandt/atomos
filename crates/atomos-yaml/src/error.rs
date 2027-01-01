@@ -43,15 +43,17 @@ pub const LONGEST_KEY: usize = 1024;
 /// kind alone.
 pub const LONGEST_NAMED_WORD: usize = 8;
 
-/// A text refused, and where.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-#[error("{location}: {kind}")]
-pub struct Error {
-    location: Location,
-    /// Boxed, so that every `Result` the reader returns stays small.
-    kind: Box<Kind>,
-    field: String,
-    key: Option<Location>,
+atomos_error::error! {
+    /// A text refused, and where.
+    #[error("{location}: {kind}")]
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Error {
+        location: Location,
+        /// Boxed, so that every `Result` the reader returns stays small.
+        kind: Box<Kind>,
+        field: String,
+        key: Option<Location>,
+    }
 }
 
 impl Error {

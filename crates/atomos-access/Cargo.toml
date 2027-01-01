@@ -21,7 +21,6 @@ atomos-error = { workspace = true }
 # A record said as an entry of the journal's one standard (decision 0256):
 # the catalogue's access-decision, written by the journal's one encoder.
 atomos-journal = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The datagram the authority's journal says, read back as the one entry it

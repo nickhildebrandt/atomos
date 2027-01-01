@@ -8,8 +8,8 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use anyhow::{Error, anyhow};
 use atomos_cryptography::tls::revocation::Checked;
+use atomos_error::Error;
 use atomos_revocation::machine::Machine;
 
 /// The one source, once a command made it: made under the lock, so that
@@ -28,10 +28,10 @@ pub(crate) fn checked() -> Result<Checked, Error> {
         Arc::clone(machine)
     } else {
         let machine = Machine::open().map_err(|error| {
-            anyhow!(
+            Error::message(format!(
                 "the machine's revocation source: {}",
                 atomos_error::said(&error)
-            )
+            ))
         })?;
         *source = Some(Arc::clone(&machine));
         machine

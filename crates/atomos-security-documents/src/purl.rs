@@ -45,33 +45,35 @@ pub struct Purl {
     pub subpath: Option<String>,
 }
 
-/// Why a text is no package URL.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It does not begin with the scheme `pkg:`.
-    #[error("a package URL begins with `pkg:`")]
-    Scheme,
-    /// Its type is missing, or not letters, digits, `.`, `+` and `-`
-    /// beginning with a letter.
-    #[error("a package URL's type is letters, digits, `.`, `+` and `-`, beginning with a letter")]
-    Kind,
-    /// It names no package.
-    #[error("a package URL names a package after its type")]
-    Name,
-    /// A `%` that is not followed by two hexadecimal digits, or what they
-    /// make is not UTF-8.
-    #[error("a package URL's `%` is followed by two hexadecimal digits of UTF-8")]
-    Escape,
-    /// A qualifier that is not `key=value`, a key out of the specification's
-    /// grammar, or a key given twice.
-    #[error("the qualifier `{0}` is not a lowercase key, `=` and a value, each key once")]
-    Qualifier(String),
-    /// More namespace segments than [`SEGMENTS`].
-    #[error("a package URL's namespace is {SEGMENTS} segments at most")]
-    Segments,
-    /// More qualifiers than [`QUALIFIERS`].
-    #[error("a package URL names {QUALIFIERS} qualifiers at most")]
-    Qualifiers,
+atomos_error::error! {
+    /// Why a text is no package URL.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It does not begin with the scheme `pkg:`.
+        #[error("a package URL begins with `pkg:`")]
+        Scheme,
+        /// Its type is missing, or not letters, digits, `.`, `+` and `-`
+        /// beginning with a letter.
+        #[error("a package URL's type is letters, digits, `.`, `+` and `-`, beginning with a letter")]
+        Kind,
+        /// It names no package.
+        #[error("a package URL names a package after its type")]
+        Name,
+        /// A `%` that is not followed by two hexadecimal digits, or what they
+        /// make is not UTF-8.
+        #[error("a package URL's `%` is followed by two hexadecimal digits of UTF-8")]
+        Escape,
+        /// A qualifier that is not `key=value`, a key out of the specification's
+        /// grammar, or a key given twice.
+        #[error("the qualifier `{0}` is not a lowercase key, `=` and a value, each key once")]
+        Qualifier(String),
+        /// More namespace segments than [`SEGMENTS`].
+        #[error("a package URL's namespace is {SEGMENTS} segments at most")]
+        Segments,
+        /// More qualifiers than [`QUALIFIERS`].
+        #[error("a package URL names {QUALIFIERS} qualifiers at most")]
+        Qualifiers,
+    }
 }
 
 /// The package URL `text` names.

@@ -52,10 +52,12 @@ pub enum Service {
     Google,
 }
 
-/// A word that names no service.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no service: beacondb or google")]
-pub struct UnknownService(pub String);
+atomos_error::error! {
+    /// A word that names no service.
+    #[error("{0:?} is no service: beacondb or google")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UnknownService(pub String);
+}
 
 impl Service {
     /// The word the project and the file write.
@@ -138,78 +140,82 @@ pub struct Settings {
     pub callers: Vec<Caller>,
 }
 
-/// A file that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A file that is no file of settings, or says a setting twice or one
-    /// it does not have: `service`, `url` or `caller`.
-    #[error(transparent)]
-    Lines(#[from] atomos_setting_lines::Error),
-    /// A caller written twice.
-    #[error("line {line}: {unit} is a caller already")]
-    Twice {
-        /// The line of the second, from 1.
-        line: usize,
-        /// The unit.
-        unit: String,
-    },
-    /// A service that is none.
-    #[error("line {line}")]
-    Service {
-        /// The line, from 1.
-        line: usize,
-        /// Why.
-        #[source]
-        source: UnknownService,
-    },
-    /// An address that is no `https://` address without a query, of
-    /// printable ASCII alone.
-    #[error("line {line}: {found:?} is no https address without a query")]
-    Url {
-        /// The line, from 1.
-        line: usize,
-        /// What it says.
-        found: String,
-    },
-    /// A caller that is no unit's name.
-    #[error("line {line}: {found:?} is no service unit's name")]
-    Caller {
-        /// The line, from 1.
-        line: usize,
-        /// What it says.
-        found: String,
-    },
-    /// A caller's methods that are not one or both of `watch` and `uses`,
-    /// each once.
-    #[error("line {line}: {found:?} is no list of what a caller may call: watch, uses, each once")]
-    Methods {
-        /// The line, from 1.
-        line: usize,
-        /// What it says.
-        found: String,
-    },
-    /// No service or no address: a file names both, as no project
-    /// chooses that nobody is asked where the machine is.
-    #[error(
-        "service and url are both written: no project chooses that nobody is asked where the \
-         machine is (decision 0274, D-20261222-2231)"
-    )]
-    Unlooked,
+atomos_error::error! {
+    /// A file that does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A file that is no file of settings, or says a setting twice or one
+        /// it does not have: `service`, `url` or `caller`.
+        #[error(transparent)]
+        Lines(#[from] atomos_setting_lines::Error),
+        /// A caller written twice.
+        #[error("line {line}: {unit} is a caller already")]
+        Twice {
+            /// The line of the second, from 1.
+            line: usize,
+            /// The unit.
+            unit: String,
+        },
+        /// A service that is none.
+        #[error("line {line}")]
+        Service {
+            /// The line, from 1.
+            line: usize,
+            /// Why.
+            #[source]
+            source: UnknownService,
+        },
+        /// An address that is no `https://` address without a query, of
+        /// printable ASCII alone.
+        #[error("line {line}: {found:?} is no https address without a query")]
+        Url {
+            /// The line, from 1.
+            line: usize,
+            /// What it says.
+            found: String,
+        },
+        /// A caller that is no unit's name.
+        #[error("line {line}: {found:?} is no service unit's name")]
+        Caller {
+            /// The line, from 1.
+            line: usize,
+            /// What it says.
+            found: String,
+        },
+        /// A caller's methods that are not one or both of `watch` and `uses`,
+        /// each once.
+        #[error("line {line}: {found:?} is no list of what a caller may call: watch, uses, each once")]
+        Methods {
+            /// The line, from 1.
+            line: usize,
+            /// What it says.
+            found: String,
+        },
+        /// No service or no address: a file names both, as no project
+        /// chooses that nobody is asked where the machine is.
+        #[error(
+            "service and url are both written: no project chooses that nobody is asked where the \
+             machine is (decision 0274, D-20261222-2231)"
+        )]
+        Unlooked,
+    }
 }
 
-/// What the writer refuses: settings [`Settings::read`] would refuse, or
-/// read as other settings.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A value no line holds.
-    #[error(transparent)]
-    Line(#[from] atomos_setting_lines::Unwritable),
-    /// Settings the service would refuse as it reads them.
-    #[error("the location service would refuse these settings")]
-    Refused(#[source] Error),
-    /// A caller's methods out of the order the service reads them in.
-    #[error("a caller's methods are written in their order, watch before uses")]
-    Unordered,
+atomos_error::error! {
+    /// What the writer refuses: settings [`Settings::read`] would refuse, or
+    /// read as other settings.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A value no line holds.
+        #[error(transparent)]
+        Line(#[from] atomos_setting_lines::Unwritable),
+        /// Settings the service would refuse as it reads them.
+        #[error("the location service would refuse these settings")]
+        Refused(#[source] Error),
+        /// A caller's methods out of the order the service reads them in.
+        #[error("a caller's methods are written in their order, watch before uses")]
+        Unordered,
+    }
 }
 
 impl Settings {

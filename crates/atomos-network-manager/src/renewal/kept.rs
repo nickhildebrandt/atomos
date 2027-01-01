@@ -54,32 +54,34 @@ pub struct Kept {
     pub week: Week,
 }
 
-/// Why a file holds no line's state.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Longer than [`LONGEST`].
-    #[error("the kept renewal state is longer than {LONGEST} bytes")]
-    Long,
-    /// No JSON of its form: where it breaks.
-    #[error("the kept renewal state is no JSON of its form at line {line}, column {column}")]
-    Malformed {
-        /// The line.
-        line: usize,
-        /// The column.
-        column: usize,
-    },
-    /// A value that cannot be.
-    #[error("the kept renewal state does not hold together: {0}")]
-    Unsound(&'static str),
-    /// The file could not be read or written.
-    #[error("the kept renewal state's file {path} failed")]
-    Io {
-        /// Which.
-        path: PathBuf,
-        /// How.
-        #[source]
-        source: io::Error,
-    },
+atomos_error::error! {
+    /// Why a file holds no line's state.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Longer than [`LONGEST`].
+        #[error("the kept renewal state is longer than {LONGEST} bytes")]
+        Long,
+        /// No JSON of its form: where it breaks.
+        #[error("the kept renewal state is no JSON of its form at line {line}, column {column}")]
+        Malformed {
+            /// The line.
+            line: usize,
+            /// The column.
+            column: usize,
+        },
+        /// A value that cannot be.
+        #[error("the kept renewal state does not hold together: {0}")]
+        Unsound(&'static str),
+        /// The file could not be read or written.
+        #[error("the kept renewal state's file {path} failed", path = path.display())]
+        Io {
+            /// Which.
+            path: PathBuf,
+            /// How.
+            #[source]
+            source: io::Error,
+        },
+    }
 }
 
 /// The account's name as a file names it: the SHA-256 of its bytes.

@@ -140,54 +140,58 @@ pub fn asked(invocation: &Invocation) -> Result<Asked, Misread> {
     }))
 }
 
-/// Why a bless could not be made or verified.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Git could not be asked, or refused.
-    #[error(transparent)]
-    Repository(#[from] repository::Error),
-    /// The test could not be run.
-    #[error(transparent)]
-    Program(#[from] crate::process::Error),
-    /// A path Git cannot be handed a line at a time.
-    #[error("{0:?} holds a line's end, which `git hash-object --stdin-paths` cannot be given")]
-    Unhashable(String),
-    /// The list could not be read or written.
-    #[error("{} could not be read or written", path.display())]
-    List {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A path written that no line of the list may hold.
-    #[error("a path written is no line of the list of what a bless wrote")]
-    Unlistable(#[source] atomos_tsv::Unwritable),
-    /// A list that is none.
-    #[error("{} is no list of what a bless wrote", path.display())]
-    Malformed {
-        /// It.
-        path: PathBuf,
-        /// Its first line that is no entry.
-        #[source]
-        source: Unlisted,
-    },
+atomos_error::error! {
+    /// Why a bless could not be made or verified.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Git could not be asked, or refused.
+        #[error(transparent)]
+        Repository(#[from] repository::Error),
+        /// The test could not be run.
+        #[error(transparent)]
+        Program(#[from] crate::process::Error),
+        /// A path Git cannot be handed a line at a time.
+        #[error("{0:?} holds a line's end, which `git hash-object --stdin-paths` cannot be given")]
+        Unhashable(String),
+        /// The list could not be read or written.
+        #[error("{} could not be read or written", path.display())]
+        List {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A path written that no line of the list may hold.
+        #[error("a path written is no line of the list of what a bless wrote")]
+        Unlistable(#[source] atomos_tsv::Unwritable),
+        /// A list that is none.
+        #[error("{} is no list of what a bless wrote", path.display())]
+        Malformed {
+            /// It.
+            path: PathBuf,
+            /// Its first line that is no entry.
+            #[source]
+            source: Unlisted,
+        },
+    }
 }
 
-/// A line of a bless's list that is no entry of one, by its number.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlisted {
-    /// No object and a path, a tab between: a column missing, empty or
-    /// one too many.
-    #[error(transparent)]
-    Row(atomos_tsv::Refused),
-    /// A path that leaves the tree, or names none of its files.
-    #[error("line {0}: a path that is not one of the tree's")]
-    Outside(usize),
-    /// What stands for the object is no object's name and not `deleted`.
-    #[error("line {0}: no object and not deleted")]
-    Unnamed(usize),
+atomos_error::error! {
+    /// A line of a bless's list that is no entry of one, by its number.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unlisted {
+        /// No object and a path, a tab between: a column missing, empty or
+        /// one too many.
+        #[error(transparent)]
+        Row(atomos_tsv::Refused),
+        /// A path that leaves the tree, or names none of its files.
+        #[error("line {0}: a path that is not one of the tree's")]
+        Outside(usize),
+        /// What stands for the object is no object's name and not `deleted`.
+        #[error("line {0}: no object and not deleted")]
+        Unnamed(usize),
+    }
 }
 
 /// Every path of the work tree Git does not call unchanged, with what it

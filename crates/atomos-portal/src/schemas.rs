@@ -38,33 +38,35 @@ use crate::dconf::Databases;
 use crate::gvariant::{self, Kind};
 use crate::gvdb;
 
-/// Why the compiled schemas, or a schema in them, could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file is no GVDB file, or a schema's table is no table.
-    #[error("the compiled schemas are damaged")]
-    Damaged(#[from] gvdb::Error),
-    /// A schema's path that is no text, or a key whose description is no
-    /// `GVariant` the portal can say.
-    #[error("{schema}'s {key} is described by no value the portal reads")]
-    Key {
-        /// The schema.
-        schema: String,
-        /// The key.
-        key: String,
-        /// Why.
-        #[source]
-        source: gvariant::Error,
-    },
-    /// A key whose description is not a tuple of its default and its
-    /// restrictions.
-    #[error("{schema}'s {key} is not described as glib-compile-schemas describes a key")]
-    Shape {
-        /// The schema.
-        schema: String,
-        /// The key.
-        key: String,
-    },
+atomos_error::error! {
+    /// Why the compiled schemas, or a schema in them, could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file is no GVDB file, or a schema's table is no table.
+        #[error("the compiled schemas are damaged")]
+        Damaged(#[from] gvdb::Error),
+        /// A schema's path that is no text, or a key whose description is no
+        /// `GVariant` the portal can say.
+        #[error("{schema}'s {key} is described by no value the portal reads")]
+        Key {
+            /// The schema.
+            schema: String,
+            /// The key.
+            key: String,
+            /// Why.
+            #[source]
+            source: gvariant::Error,
+        },
+        /// A key whose description is not a tuple of its default and its
+        /// restrictions.
+        #[error("{schema}'s {key} is not described as glib-compile-schemas describes a key")]
+        Shape {
+            /// The schema.
+            schema: String,
+            /// The key.
+            key: String,
+        },
+    }
 }
 
 /// A schema: where its keys are in dconf, and the keys.

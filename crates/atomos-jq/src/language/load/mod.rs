@@ -58,15 +58,17 @@ pub(crate) struct File<C, P> {
     pub(crate) path: P,
 }
 
-/// What an `include` or `import` names that cannot be read: reading files is not supported.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Unsupported {
-    /// A module, named by `include` or by `import` as a module.
-    #[error("module loading not supported")]
-    Module,
-    /// A data file, named by `import` as a variable.
-    #[error("file loading not supported")]
-    File,
+atomos_error::error! {
+    /// What an `include` or `import` names that cannot be read: reading files is not supported.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum Unsupported {
+        /// A module, named by `include` or by `import` as a module.
+        #[error("module loading not supported")]
+        Module,
+        /// A data file, named by `import` as a variable.
+        #[error("file loading not supported")]
+        File,
+    }
 }
 
 /// Error occurring during loading of a single module.

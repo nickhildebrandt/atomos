@@ -31,9 +31,6 @@ atomos-programs = { workspace = true }
 # The notification socket's datagram with descriptors beside it (SCM_RIGHTS),
 # and the descriptors systemd handed in, taken.
 atomos-syscall = { workspace = true }
-# Where a journal file is not as its format says, as an error of the
-# crate's own (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A native datagram an entry is said in, read back by the one reader of

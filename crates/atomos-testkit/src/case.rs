@@ -26,14 +26,16 @@ pub const VARIABLE: &str = "ATOMOS_ACCEPTANCE_CASE";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Case(String);
 
-/// A name that is no word a case can be named by.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{name:?} names no case: a case's name is one word of ASCII letters, digits, '-', '_' and '.'"
-)]
-pub struct Unnamed {
-    /// The name.
-    pub name: String,
+atomos_error::error! {
+    /// A name that is no word a case can be named by.
+    #[error(
+        "{name:?} names no case: a case's name is one word of ASCII letters, digits, '-', '_' and '.'"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed {
+        /// The name.
+        pub name: String,
+    }
 }
 
 impl Case {

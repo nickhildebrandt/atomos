@@ -60,6 +60,7 @@
 //! an error of this crate's own: the caller says each in 0154's kinds.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use atomos_objects::{Aggregate, Aspect, Core, Lock, Object, SysctlKey};
 
@@ -142,8 +143,10 @@ pub enum Evidence {
     Bounded,
 }
 
-/// A claim as one holder makes it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// A claim as one holder makes it. Its `Debug` says whether it has a
+/// value, never the value: a resource's canonical text, which may be a
+/// person's content.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Claimed<H> {
     /// Who makes it: the root cause a finding names.
     pub holder: H,
@@ -166,6 +169,22 @@ pub struct Claimed<H> {
     pub takes_over: bool,
     /// How it is known.
     pub evidence: Evidence,
+}
+
+impl<H: fmt::Debug> fmt::Debug for Claimed<H> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Claimed")
+            .field("holder", &self.holder)
+            .field("party", &self.party)
+            .field("claim", &self.claim)
+            .field("liveness", &self.liveness)
+            .field("value", &self.value.as_ref().map(|_| "withheld"))
+            .field("rank", &self.rank)
+            .field("takes_over", &self.takes_over)
+            .field("evidence", &self.evidence)
+            .finish()
+    }
 }
 
 impl<H> Claimed<H> {

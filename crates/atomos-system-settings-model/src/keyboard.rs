@@ -51,18 +51,20 @@ pub(crate) mod messages {
         Message::new("The keyboard layouts are part of the system configuration.");
 }
 
-/// Why a list could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line of a layout's or variant's section that names none.
-    #[error("line {0} of the layout list names no layout")]
-    Malformed(usize),
-    /// A variant whose description names no layout.
-    #[error("line {0} of the layout list names a variant of no layout")]
-    Orphan(usize),
-    /// More lines than a list has.
-    #[error("the layout list has more than {LINES} lines")]
-    TooLong,
+atomos_error::error! {
+    /// Why a list could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line of a layout's or variant's section that names none.
+        #[error("line {0} of the layout list names no layout")]
+        Malformed(usize),
+        /// A variant whose description names no layout.
+        #[error("line {0} of the layout list names a variant of no layout")]
+        Orphan(usize),
+        /// More lines than a list has.
+        #[error("the layout list has more than {LINES} lines")]
+        TooLong,
+    }
 }
 
 /// XKB's names of its layouts and variants.

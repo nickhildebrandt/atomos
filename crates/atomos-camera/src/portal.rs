@@ -71,35 +71,37 @@ thread_local! {
     static REQUESTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
-/// Why the camera could not be reached.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The portal did not answer a call, or refused it.
-    #[error("the Camera portal could not be asked")]
-    Unreachable(#[source] glib::Error),
-    /// The portal answered with a reply of another type.
-    #[error("the Camera portal answered {reply}, which is no reply of its interface")]
-    Malformed {
-        /// The reply, written as a `GVariant`.
-        reply: String,
-    },
-    /// The program has no session bus to ask the portal on.
-    #[error("the program has no session bus to ask the Camera portal on")]
-    Disconnected,
-    /// The person or the stored permission refused the camera.
-    #[error("the camera's use was refused ({response})")]
-    Refused {
-        /// The request's response: 1 cancelled by the person, 2 ended
-        /// otherwise.
-        response: u32,
-    },
-    /// The session bus has no Camera portal: no connection owns the
-    /// portal's name, and the bus lists it as no name it can start.
-    #[error(
-        "the session bus has no Camera portal: no connection owns {BUS_NAME}, and the bus \
-         can start none"
-    )]
-    Unserved(#[source] glib::Error),
+atomos_error::error! {
+    /// Why the camera could not be reached.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The portal did not answer a call, or refused it.
+        #[error("the Camera portal could not be asked")]
+        Unreachable(#[source] glib::Error),
+        /// The portal answered with a reply of another type.
+        #[error("the Camera portal answered {reply}, which is no reply of its interface")]
+        Malformed {
+            /// The reply, written as a `GVariant`.
+            reply: String,
+        },
+        /// The program has no session bus to ask the portal on.
+        #[error("the program has no session bus to ask the Camera portal on")]
+        Disconnected,
+        /// The person or the stored permission refused the camera.
+        #[error("the camera's use was refused ({response})")]
+        Refused {
+            /// The request's response: 1 cancelled by the person, 2 ended
+            /// otherwise.
+            response: u32,
+        },
+        /// The session bus has no Camera portal: no connection owns the
+        /// portal's name, and the bus lists it as no name it can start.
+        #[error(
+            "the session bus has no Camera portal: no connection owns {BUS_NAME}, and the bus \
+             can start none"
+        )]
+        Unserved(#[source] glib::Error),
+    }
 }
 
 impl Error {

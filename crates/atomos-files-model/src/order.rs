@@ -63,12 +63,14 @@ impl fmt::Display for SortKey {
     }
 }
 
-/// A word no [`SortKey`] is written with.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{word:?} names no sort order (name, size, type or date_modified)")]
-pub struct Unknown {
-    /// The word read.
-    pub word: String,
+atomos_error::error! {
+    /// A word no [`SortKey`] is written with.
+    #[error("{word:?} names no sort order (name, size, type or date_modified)")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The word read.
+        pub word: String,
+    }
 }
 
 impl FromStr for SortKey {

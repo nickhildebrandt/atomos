@@ -31,16 +31,18 @@ pub enum Size {
     Bytes4096,
 }
 
-/// A logical sector of a size no disk atomos lays out answers in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a disk of {bytes}-byte logical sectors: atomos lays a disk out in sectors of 512 bytes or \
-     of 4096, the two sizes a disk that boots answers in, and the FAT of an EFI System \
-     Partition holds no sector larger than 4096"
-)]
-pub struct Unsupported {
-    /// The size asked for, in bytes.
-    pub bytes: u64,
+atomos_error::error! {
+    /// A logical sector of a size no disk atomos lays out answers in.
+    #[error(
+        "a disk of {bytes}-byte logical sectors: atomos lays a disk out in sectors of 512 bytes or \
+         of 4096, the two sizes a disk that boots answers in, and the FAT of an EFI System \
+         Partition holds no sector larger than 4096"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unsupported {
+        /// The size asked for, in bytes.
+        pub bytes: u64,
+    }
 }
 
 impl Size {

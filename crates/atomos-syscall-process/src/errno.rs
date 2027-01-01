@@ -7,17 +7,24 @@
 
 use std::io;
 
-/// The error number a system call failed with, as errno(3) names it: one
-/// of 1 to [`Errno::MAX`], never nought, which errno(3) says no call sets.
-///
-/// Its constants are errno(3)'s names without the leading `E`; one is here
-/// when a caller or this crate tells it apart from the others. It becomes a
-/// [`std::io::Error`] by `From`, which keeps the number. Debugged, it says
-/// its name, its number and the C library's message: `EACCES (13):
-/// Permission denied`.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("{}", io::Error::from_raw_os_error(self.0))]
-pub struct Errno(i32);
+atomos_error::error! {
+    /// The error number a system call failed with, as errno(3) names it: one
+    /// of 1 to [`Errno::MAX`], never nought, which errno(3) says no call sets.
+    ///
+    /// Its constants are errno(3)'s names without the leading `E`; one is here
+    /// when a caller or this crate tells it apart from the others. It becomes a
+    /// [`std::io::Error`] by `From`, which keeps the number. Debugged, it says
+    /// its name, its number and the C library's message: `EACCES (13):
+    /// Permission denied`.
+    #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct Errno(i32);
+}
+
+impl std::fmt::Display for Errno {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}", io::Error::from_raw_os_error(self.0))
+    }
+}
 
 impl Errno {
     /// `EACCES`: permission denied.

@@ -17,27 +17,29 @@ pub fn path(name: &Name) -> String {
     format!("/api/v1/nodes/{name}")
 }
 
-/// Why an object is no node this client takes.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is an object of another kind.
-    #[error("the object {name} is a {kind}, no Node")]
-    OtherKind {
-        /// Its name.
-        name: Name,
-        /// Its kind.
-        kind: String,
-    },
-    /// A member is of another type than the API writes.
-    #[error("the node {name}'s {member} is no {expected}")]
-    Malformed {
-        /// Its name.
-        name: Name,
-        /// The member.
-        member: &'static str,
-        /// What it would be.
-        expected: &'static str,
-    },
+atomos_error::error! {
+    /// Why an object is no node this client takes.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is an object of another kind.
+        #[error("the object {name} is a {kind}, no Node")]
+        OtherKind {
+            /// Its name.
+            name: Name,
+            /// Its kind.
+            kind: String,
+        },
+        /// A member is of another type than the API writes.
+        #[error("the node {name}'s {member} is no {expected}")]
+        Malformed {
+            /// Its name.
+            name: Name,
+            /// The member.
+            member: &'static str,
+            /// What it would be.
+            expected: &'static str,
+        },
+    }
 }
 
 /// A node's `Ready` condition.

@@ -93,24 +93,26 @@ pub struct Description {
     pub udev: Vec<String>,
 }
 
-/// Why a device was not described.
-#[derive(Debug, thiserror::Error)]
-pub enum Undescribed {
-    /// A file of its sysfs did not read.
-    #[error("its sysfs did not read")]
-    Sysfs(#[source] machine::Error),
-    /// Its identity in sysfs holds no hexadecimal number.
-    #[error("its {0} in sysfs is no hexadecimal number")]
-    Identity(&'static str),
-    /// An absolute axis it has was not read.
-    #[error("its absolute axis {axis} was not read")]
-    Axis {
-        /// The axis, `ABS_*`.
-        axis: u16,
-        /// What its event node answered.
-        #[source]
-        source: Errno,
-    },
+atomos_error::error! {
+    /// Why a device was not described.
+    #[derive(Debug)]
+    pub enum Undescribed {
+        /// A file of its sysfs did not read.
+        #[error("its sysfs did not read")]
+        Sysfs(#[source] machine::Error),
+        /// Its identity in sysfs holds no hexadecimal number.
+        #[error("its {0} in sysfs is no hexadecimal number")]
+        Identity(&'static str),
+        /// An absolute axis it has was not read.
+        #[error("its absolute axis {axis} was not read")]
+        Axis {
+            /// The axis, `ABS_*`.
+            axis: u16,
+            /// What its event node answered.
+            #[source]
+            source: Errno,
+        },
+    }
 }
 
 impl Description {

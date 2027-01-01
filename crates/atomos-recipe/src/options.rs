@@ -22,14 +22,15 @@
 
 use super::system::Toggle;
 
-/// Each option a script does not take, by its parser's name.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the configure script takes no {}: it says nothing of it, and would build without it as \
-     quietly as with it",
-    .0.join(", ")
-)]
-pub struct Untaken(pub Vec<String>);
+atomos_error::error! {
+    /// Each option a script does not take, by its parser's name.
+    #[error(
+        "the configure script takes no {}: it says nothing of it, and would build without it as \
+         quietly as with it", .0.join(", ")
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Untaken(pub Vec<String>);
+}
 
 /// The option `toggle` is, as the script's parser names it: `--enable-x`
 /// for an enable or a disable, `--with-x` for a with or a without, `--x`

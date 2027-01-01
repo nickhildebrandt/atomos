@@ -65,18 +65,20 @@ fn newest<'a>(entries: &'a [Entry], pinned: &Version) -> Option<(Version, &'a En
         .max_by(|one, other| one.0.cmp(&other.0))
 }
 
-/// Why crates.io's index cannot be read for a crate the locks pin.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// It names no day its newest release was published: no age to hold
-    /// to the rule.
-    #[error("crates.io's index names no day {name} {version} was published")]
-    Undated {
-        /// The crate.
-        name: String,
-        /// Its newest release.
-        version: String,
-    },
+atomos_error::error! {
+    /// Why crates.io's index cannot be read for a crate the locks pin.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// It names no day its newest release was published: no age to hold
+        /// to the rule.
+        #[error("crates.io's index names no day {name} {version} was published")]
+        Undated {
+            /// The crate.
+            name: String,
+            /// Its newest release.
+            version: String,
+        },
+    }
 }
 
 /// A newer release past the rule's grace, and what pins a version before

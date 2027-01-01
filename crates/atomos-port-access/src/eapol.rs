@@ -217,21 +217,23 @@ pub fn write(kind: Kind, body: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(octets)
 }
 
-/// Why octets are no EAPOL PDU, or a body cannot be one's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer octets than a PDU's header.
-    #[error("{0} octets, fewer than an EAPOL header's four")]
-    HeaderCutShort(usize),
-    /// A Packet Body Length past the octets received.
-    #[error("a Packet Body Length of {said} with {held} octets after the header")]
-    BodyCutShort {
-        /// What the length says.
-        said: usize,
-        /// What followed the header.
-        held: usize,
-    },
-    /// A body longer than the 65,535 octets a Packet Body Length counts.
-    #[error("a body of {0} octets, more than a Packet Body Length counts")]
-    BodyTooLong(usize),
+atomos_error::error! {
+    /// Why octets are no EAPOL PDU, or a body cannot be one's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer octets than a PDU's header.
+        #[error("{0} octets, fewer than an EAPOL header's four")]
+        HeaderCutShort(usize),
+        /// A Packet Body Length past the octets received.
+        #[error("a Packet Body Length of {said} with {held} octets after the header")]
+        BodyCutShort {
+            /// What the length says.
+            said: usize,
+            /// What followed the header.
+            held: usize,
+        },
+        /// A body longer than the 65,535 octets a Packet Body Length counts.
+        #[error("a body of {0} octets, more than a Packet Body Length counts")]
+        BodyTooLong(usize),
+    }
 }

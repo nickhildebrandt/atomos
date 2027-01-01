@@ -239,27 +239,29 @@ impl Microphones {
     }
 }
 
-/// Why the microphones cannot be listed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `GStreamer` could not start.
-    #[error("GStreamer could not start")]
-    Started(#[source] glib::Error),
-    /// No plugin has the provider.
-    #[error("GStreamer has no device provider {0}")]
-    Missing(&'static str),
-    /// The worker thread that started it panicked.
-    #[error("the thread that started the device provider panicked")]
-    Panicked,
-    /// The provider would not start: no sound server answered.
-    #[error("the device provider {provider} did not start")]
-    Refused {
-        /// The provider's factory.
-        provider: &'static str,
-        /// What `GStreamer` said.
-        #[source]
-        source: glib::BoolError,
-    },
+atomos_error::error! {
+    /// Why the microphones cannot be listed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `GStreamer` could not start.
+        #[error("GStreamer could not start")]
+        Started(#[source] glib::Error),
+        /// No plugin has the provider.
+        #[error("GStreamer has no device provider {0}")]
+        Missing(&'static str),
+        /// The worker thread that started it panicked.
+        #[error("the thread that started the device provider panicked")]
+        Panicked,
+        /// The provider would not start: no sound server answered.
+        #[error("the device provider {provider} did not start")]
+        Refused {
+            /// The provider's factory.
+            provider: &'static str,
+            /// What `GStreamer` said.
+            #[source]
+            source: glib::BoolError,
+        },
+    }
 }
 
 /// The device provider of the factory `provider`, started.

@@ -73,30 +73,32 @@ impl Algorithm {
     }
 }
 
-/// Why no code was made, or a seed was refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A seed shorter than RFC 4226 allows.
-    #[error("a seed of {0} bytes is shorter than the 16 RFC 4226 section 4 asks for")]
-    Seed(usize),
-    /// A number of digits outside the policy's.
-    #[error("a code of {0} digits is outside the policy's 6 to 8")]
-    Digits(u8),
-    /// A window wider than the policy's.
-    #[error("a window of {0} steps either side is wider than the policy's 1")]
-    Window(u64),
-    /// No seed could be drawn.
-    #[error("no seed could be drawn")]
-    Random(#[source] random::Unavailable),
-    /// OpenSSL would not MAC.
-    #[error("the code could not be computed")]
-    Mac(#[source] mac::Refused),
-    /// The seed could not be sealed.
-    #[error("the seed could not be sealed")]
-    Sealed(#[source] seal::Error),
-    /// A sealed seed did not open under the key, or is no seed sealed here.
-    #[error("the sealed seed did not open")]
-    Shut,
+atomos_error::error! {
+    /// Why no code was made, or a seed was refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A seed shorter than RFC 4226 allows.
+        #[error("a seed of {0} bytes is shorter than the 16 RFC 4226 section 4 asks for")]
+        Seed(usize),
+        /// A number of digits outside the policy's.
+        #[error("a code of {0} digits is outside the policy's 6 to 8")]
+        Digits(u8),
+        /// A window wider than the policy's.
+        #[error("a window of {0} steps either side is wider than the policy's 1")]
+        Window(u64),
+        /// No seed could be drawn.
+        #[error("no seed could be drawn")]
+        Random(#[source] random::Unavailable),
+        /// OpenSSL would not MAC.
+        #[error("the code could not be computed")]
+        Mac(#[source] mac::Refused),
+        /// The seed could not be sealed.
+        #[error("the seed could not be sealed")]
+        Sealed(#[source] seal::Error),
+        /// A sealed seed did not open under the key, or is no seed sealed here.
+        #[error("the sealed seed did not open")]
+        Shut,
+    }
 }
 
 /// The fewest bytes a seed has: RFC 4226 section 4's 128 bits.

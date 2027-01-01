@@ -103,69 +103,71 @@ pub enum Event {
     },
 }
 
-/// Why the drive refuses an act.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// No space of that name was opened.
-    #[error("space {space} is not in the drive")]
-    Unknown {
-        /// The space.
-        space: Space,
-    },
-    /// The space was opened before: a space's name is never given again.
-    #[error("space {space} was opened before")]
-    Opened {
-        /// The space.
-        space: Space,
-    },
-    /// A shared or project space opened with nobody in it.
-    #[error("space {space} is opened with no member")]
-    Unfounded {
-        /// The space.
-        space: Space,
-    },
-    /// The person is deleted: no standing changes, and she founds nothing.
-    #[error("account {account} is deleted")]
-    Gone {
-        /// The person.
-        account: Account,
-    },
-    /// The space is erasing, or erased: it takes no entry.
-    #[error("space {space} takes no entry: nobody is left in it")]
-    Closed {
-        /// The space.
-        space: Space,
-    },
-    /// The space is not erasing: only an erasing space is erased.
-    #[error("space {space} is not erasing")]
-    Live {
-        /// The space.
-        space: Space,
-    },
-    /// The space owes the exclusion of deleted persons, and takes nothing
-    /// but a rotation that excludes one of them at least, and its parts.
-    #[error("the space owes the exclusion of {} deleted persons first", accounts.len())]
-    Owed {
-        /// The persons.
-        accounts: Vec<Account>,
-    },
-    /// The mount's target is no live shared or project space its author is
-    /// a member of.
-    #[error("space {target} is no live shared or project space the entry's author is a member of")]
-    Target {
-        /// The space the mount shows.
-        target: Space,
-    },
-    /// A rotation excludes a deleted person without the name of Identity's
-    /// statement of her deletion, by which the log records her departure.
-    #[error("the rotation excludes deleted account {account} without Identity's statement")]
-    Bare {
-        /// The person.
-        account: Account,
-    },
-    /// The space's fold refuses the entry.
-    #[error("the space's tree refuses the entry")]
-    Fold(#[source] tree::Refused),
+atomos_error::error! {
+    /// Why the drive refuses an act.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// No space of that name was opened.
+        #[error("space {space} is not in the drive")]
+        Unknown {
+            /// The space.
+            space: Space,
+        },
+        /// The space was opened before: a space's name is never given again.
+        #[error("space {space} was opened before")]
+        Opened {
+            /// The space.
+            space: Space,
+        },
+        /// A shared or project space opened with nobody in it.
+        #[error("space {space} is opened with no member")]
+        Unfounded {
+            /// The space.
+            space: Space,
+        },
+        /// The person is deleted: no standing changes, and she founds nothing.
+        #[error("account {account} is deleted")]
+        Gone {
+            /// The person.
+            account: Account,
+        },
+        /// The space is erasing, or erased: it takes no entry.
+        #[error("space {space} takes no entry: nobody is left in it")]
+        Closed {
+            /// The space.
+            space: Space,
+        },
+        /// The space is not erasing: only an erasing space is erased.
+        #[error("space {space} is not erasing")]
+        Live {
+            /// The space.
+            space: Space,
+        },
+        /// The space owes the exclusion of deleted persons, and takes nothing
+        /// but a rotation that excludes one of them at least, and its parts.
+        #[error("the space owes the exclusion of {} deleted persons first", accounts.len())]
+        Owed {
+            /// The persons.
+            accounts: Vec<Account>,
+        },
+        /// The mount's target is no live shared or project space its author is
+        /// a member of.
+        #[error("space {target} is no live shared or project space the entry's author is a member of")]
+        Target {
+            /// The space the mount shows.
+            target: Space,
+        },
+        /// A rotation excludes a deleted person without the name of Identity's
+        /// statement of her deletion, by which the log records her departure.
+        #[error("the rotation excludes deleted account {account} without Identity's statement")]
+        Bare {
+            /// The person.
+            account: Account,
+        },
+        /// The space's fold refuses the entry.
+        #[error("the space's tree refuses the entry")]
+        Fold(#[source] tree::Refused),
+    }
 }
 
 /// A space as the drive keeps it.

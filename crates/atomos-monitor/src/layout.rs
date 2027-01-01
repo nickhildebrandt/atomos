@@ -243,66 +243,68 @@ pub struct Layout {
     primary: Option<usize>,
 }
 
-/// Why a layout or a file of layouts was refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A line that does not read.
-    #[error("line {line} of the monitor layouts: {why}")]
-    Unread {
-        /// The line's number, from 1.
-        line: usize,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// A set's monitors out of their order, or one twice.
-    #[error("the monitors of the set at line {0} are out of their order or one is named twice")]
-    Unordered(usize),
-    /// A layout names a monitor its set does not have.
-    #[error("a layout of {set} shows monitor {monitor}, which the set does not have")]
-    Unknown {
-        /// The set.
-        set: Set,
-        /// The monitor's place.
-        monitor: usize,
-    },
-    /// A layout shows a monitor twice.
-    #[error("a layout shows monitor {0} twice")]
-    Twice(usize),
-    /// A layout's arrangement places another number of monitors than it
-    /// shows.
-    #[error("a layout shows {shown} monitors and arranges {arranged}")]
-    Unmatched {
-        /// How many it shows.
-        shown: usize,
-        /// How many its arrangement places.
-        arranged: usize,
-    },
-    /// A mode of nought pixels or nought hertz.
-    #[error("a layout shows monitor {0} in a mode of nought")]
-    Nought(usize),
-    /// A scale the monitor's mode does not allow.
-    #[error("a layout shows monitor {monitor} at {scale}, which its mode does not allow")]
-    Scale {
-        /// The monitor's place.
-        monitor: usize,
-        /// The scale.
-        scale: Scale,
-    },
-    /// A primary that is not shown.
-    #[error("a layout's primary, monitor {0}, is not shown")]
-    Primary(usize),
-    /// A set remembered twice.
-    #[error("the layouts remember {0} twice")]
-    Repeated(Set),
-    /// More sets than [`MOST_SETS`].
-    #[error("the layouts remember {0} sets, more than {MOST_SETS}")]
-    Many(usize),
-    /// Ranks of arrangement that are not each of 0 to the last once.
-    #[error("the layouts' ranks of arrangement are not each of 0 to {0} once")]
-    Ranks(usize),
-    /// The arrangement does not hold.
-    #[error(transparent)]
-    Unarranged(#[from] Unarranged),
+atomos_error::error! {
+    /// Why a layout or a file of layouts was refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A line that does not read.
+        #[error("line {line} of the monitor layouts: {why}")]
+        Unread {
+            /// The line's number, from 1.
+            line: usize,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// A set's monitors out of their order, or one twice.
+        #[error("the monitors of the set at line {0} are out of their order or one is named twice")]
+        Unordered(usize),
+        /// A layout names a monitor its set does not have.
+        #[error("a layout of {set} shows monitor {monitor}, which the set does not have")]
+        Unknown {
+            /// The set.
+            set: Set,
+            /// The monitor's place.
+            monitor: usize,
+        },
+        /// A layout shows a monitor twice.
+        #[error("a layout shows monitor {0} twice")]
+        Twice(usize),
+        /// A layout's arrangement places another number of monitors than it
+        /// shows.
+        #[error("a layout shows {shown} monitors and arranges {arranged}")]
+        Unmatched {
+            /// How many it shows.
+            shown: usize,
+            /// How many its arrangement places.
+            arranged: usize,
+        },
+        /// A mode of nought pixels or nought hertz.
+        #[error("a layout shows monitor {0} in a mode of nought")]
+        Nought(usize),
+        /// A scale the monitor's mode does not allow.
+        #[error("a layout shows monitor {monitor} at {scale}, which its mode does not allow")]
+        Scale {
+            /// The monitor's place.
+            monitor: usize,
+            /// The scale.
+            scale: Scale,
+        },
+        /// A primary that is not shown.
+        #[error("a layout's primary, monitor {0}, is not shown")]
+        Primary(usize),
+        /// A set remembered twice.
+        #[error("the layouts remember {0} twice")]
+        Repeated(Set),
+        /// More sets than [`MOST_SETS`].
+        #[error("the layouts remember {0} sets, more than {MOST_SETS}")]
+        Many(usize),
+        /// Ranks of arrangement that are not each of 0 to the last once.
+        #[error("the layouts' ranks of arrangement are not each of 0 to {0} once")]
+        Ranks(usize),
+        /// The arrangement does not hold.
+        #[error(transparent)]
+        Unarranged(#[from] Unarranged),
+    }
 }
 
 impl Layout {

@@ -18,6 +18,8 @@ kind = "own"
 # The plan's digest, SHA-256 of its canonical text, by the one place atomos
 # chooses cryptography (decision 0074).
 atomos-cryptography = { workspace = true }
+# A refusal said as every error of atomos is.
+atomos-error = { workspace = true }
 # The plan's graph, its orders and the cycle a contradiction makes, a
 # group's budget by the one structure function, and the list a schedule is
 # laid by (decision 0159, roadmap M3.109).
@@ -28,12 +30,8 @@ atomos-machine-ledger = { workspace = true }
 # A plan's steps are the module kit's declared migrations, its generations
 # and its limits those of decision 0051 (roadmap M16.1).
 atomos-modulekit = { workspace = true }
-# A refusal said as every error of atomos is.
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# What a test says of an error, whole (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

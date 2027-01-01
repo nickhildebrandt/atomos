@@ -44,19 +44,21 @@ pub(crate) const NO_HOME: &str = "/nonexistent";
 /// keeps there, and OpenSSH refuses a wider one anyway.
 pub const HOME: u16 = 0o700;
 
-/// Why a table is none the accounts' owner takes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Untabled {
-    /// A line that is no fixed declaration.
-    #[error("the base's table of accounts does not read")]
-    Read(#[source] sysusers::Refused),
-    /// Declarations that do not make one set of accounts.
-    #[error("the base's table of accounts does not make one set of accounts")]
-    Resolve(#[source] sysusers::Unresolved),
-    /// A line no line of the vocabulary holds, or parameters that are no
-    /// table.
-    #[error("the accounts' owner's parameters are no table of declarations")]
-    Parameters,
+atomos_error::error! {
+    /// Why a table is none the accounts' owner takes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Untabled {
+        /// A line that is no fixed declaration.
+        #[error("the base's table of accounts does not read")]
+        Read(#[source] sysusers::Refused),
+        /// Declarations that do not make one set of accounts.
+        #[error("the base's table of accounts does not make one set of accounts")]
+        Resolve(#[source] sysusers::Unresolved),
+        /// A line no line of the vocabulary holds, or parameters that are no
+        /// table.
+        #[error("the accounts' owner's parameters are no table of declarations")]
+        Parameters,
+    }
 }
 
 /// The owner of the accounts' aggregate, writing the four account

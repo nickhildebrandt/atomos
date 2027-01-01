@@ -325,78 +325,82 @@ impl fmt::Display for Table {
     }
 }
 
-/// Why the manifest does not read, at the line that says it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{table}, line {line}: {why}")]
-pub struct Error {
-    /// The table.
-    pub table: Table,
-    /// The line, counting from one.
-    pub line: usize,
-    /// What is wrong there.
-    pub why: Why,
+atomos_error::error! {
+    /// Why the manifest does not read, at the line that says it.
+    #[error("{table}, line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The table.
+        pub table: Table,
+        /// The line, counting from one.
+        pub line: usize,
+        /// What is wrong there.
+        pub why: Why,
+    }
 }
 
-/// What is wrong with a line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Why {
-    /// A row of another number of columns than its table's.
-    #[error("{found} columns where the table has {expected}")]
-    Columns {
-        /// How many its table has.
-        expected: usize,
-        /// How many the row has.
-        found: usize,
-    },
-    /// A column left empty.
-    #[error("the column {0} is empty")]
-    Empty(&'static str),
-    /// A name of terms or of a source given twice, or a path.
-    #[error("{0:?} is given twice")]
-    Twice(String),
-    /// A name that is not one word of lower-case letters, digits, hyphens
-    /// and full stops, as an SPDX identifier is written lower-case.
-    #[error("{0:?} is not a name: lower-case letters, digits, hyphens and full stops")]
-    Name(String),
-    /// `redistributed` neither `yes` nor `no`.
-    #[error("{0:?} is neither yes nor no")]
-    YesNo(String),
-    /// A URL that is not HTTPS, or for an origin not HTTP either.
-    #[error("{0:?} is not an HTTPS URL, nor for a file's origin an HTTP one")]
-    Url(String),
-    /// A listing the survey does not know.
-    #[error(
-        "{0:?} is no listing: tree <path>, links <path>, archive <url>, hayro <kind> or files <url> ..."
-    )]
-    Listing(String),
-    /// Terms a source names that the terms table does not have.
-    #[error("the terms {0:?} are not in terms.tsv")]
-    UnknownTerms(String),
-    /// A path whose first part names no source.
-    #[error("the path {0:?} names no source of sources.tsv")]
-    UnknownSource(String),
-    /// A path with an empty part, a `.` or `..`, a backslash or a control
-    /// character.
-    #[error("the path {0:?} is not a plain relative path of two parts or more")]
-    Path(String),
-    /// A digest that is not 64 lower-case hexadecimal digits.
-    #[error("{0:?} is not a SHA-256 in 64 lower-case hexadecimal digits")]
-    Digest(String),
-    /// A size that is not a number of bytes above nought.
-    #[error("{0:?} is not a size in bytes above nought")]
-    Size(String),
-    /// A gate the manifest does not know, or none.
-    #[error("{0:?} is not a list of the gates parse, render, signature and seed")]
-    Gates(String),
-    /// A seed of terms that do not let it be committed.
-    #[error("{0:?} is a seed, which is committed, but its terms are not redistributed")]
-    SeedNotRedistributed(String),
-    /// Terms no source names, or a source with no file.
-    #[error("{0:?} is named by nothing")]
-    Unused(String),
-    /// A member of an archive whose URL names no packing the lab reads.
-    #[error("{0:?} is no archive the lab reads: a .zip, .tar.gz or .tgz")]
-    Packing(String),
+atomos_error::error! {
+    /// What is wrong with a line.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Why {
+        /// A row of another number of columns than its table's.
+        #[error("{found} columns where the table has {expected}")]
+        Columns {
+            /// How many its table has.
+            expected: usize,
+            /// How many the row has.
+            found: usize,
+        },
+        /// A column left empty.
+        #[error("the column {0} is empty")]
+        Empty(&'static str),
+        /// A name of terms or of a source given twice, or a path.
+        #[error("{0:?} is given twice")]
+        Twice(String),
+        /// A name that is not one word of lower-case letters, digits, hyphens
+        /// and full stops, as an SPDX identifier is written lower-case.
+        #[error("{0:?} is not a name: lower-case letters, digits, hyphens and full stops")]
+        Name(String),
+        /// `redistributed` neither `yes` nor `no`.
+        #[error("{0:?} is neither yes nor no")]
+        YesNo(String),
+        /// A URL that is not HTTPS, or for an origin not HTTP either.
+        #[error("{0:?} is not an HTTPS URL, nor for a file's origin an HTTP one")]
+        Url(String),
+        /// A listing the survey does not know.
+        #[error(
+            "{0:?} is no listing: tree <path>, links <path>, archive <url>, hayro <kind> or files <url> ..."
+        )]
+        Listing(String),
+        /// Terms a source names that the terms table does not have.
+        #[error("the terms {0:?} are not in terms.tsv")]
+        UnknownTerms(String),
+        /// A path whose first part names no source.
+        #[error("the path {0:?} names no source of sources.tsv")]
+        UnknownSource(String),
+        /// A path with an empty part, a `.` or `..`, a backslash or a control
+        /// character.
+        #[error("the path {0:?} is not a plain relative path of two parts or more")]
+        Path(String),
+        /// A digest that is not 64 lower-case hexadecimal digits.
+        #[error("{0:?} is not a SHA-256 in 64 lower-case hexadecimal digits")]
+        Digest(String),
+        /// A size that is not a number of bytes above nought.
+        #[error("{0:?} is not a size in bytes above nought")]
+        Size(String),
+        /// A gate the manifest does not know, or none.
+        #[error("{0:?} is not a list of the gates parse, render, signature and seed")]
+        Gates(String),
+        /// A seed of terms that do not let it be committed.
+        #[error("{0:?} is a seed, which is committed, but its terms are not redistributed")]
+        SeedNotRedistributed(String),
+        /// Terms no source names, or a source with no file.
+        #[error("{0:?} is named by nothing")]
+        Unused(String),
+        /// A member of an archive whose URL names no packing the lab reads.
+        #[error("{0:?} is no archive the lab reads: a .zip, .tar.gz or .tgz")]
+        Packing(String),
+    }
 }
 
 /// A table's rows: each line that is not empty and not a comment, split at

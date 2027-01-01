@@ -153,97 +153,118 @@ pub enum Change<'c, C> {
     Remove(RecordId),
 }
 
-/// Why a collection was not opened.
-#[derive(Debug, thiserror::Error)]
-pub enum Unopened {
-    /// The device's signing key makes no signer of the log.
-    #[error("the device's key signs no checkpoint")]
-    Key(#[source] atomos_ledger::key::Error),
-    /// A device of the roster has no key a checkpoint is checked by: the
-    /// source names it, by the name its checkpoints are signed under. No
-    /// roster gives it, as [`Collection::open`]'s verifiers say why; it
-    /// stands for the ledger's refusal, should the name or the key's form
-    /// ever change.
-    #[error("a device of the roster has a key that checks no checkpoint")]
-    Roster(#[source] atomos_ledger::key::Error),
-    /// The log or a batch is not what the roster's devices wrote.
-    #[error(transparent)]
-    Refused(#[from] Refused),
+atomos_error::error! {
+    /// Why a collection was not opened.
+    #[derive(Debug)]
+    pub enum Unopened {
+        /// The device's signing key makes no signer of the log.
+        #[error("the device's key signs no checkpoint")]
+        Key(#[source] atomos_ledger::key::Error),
+        /// A device of the roster has no key a checkpoint is checked by: the
+        /// source names it, by the name its checkpoints are signed under. No
+        /// roster gives it, as [`Collection::open`]'s verifiers say why; it
+        /// stands for the ledger's refusal, should the name or the key's form
+        /// ever change.
+        #[error("a device of the roster has a key that checks no checkpoint")]
+        Roster(#[source] atomos_ledger::key::Error),
+        /// The log or a batch is not what the roster's devices wrote.
+        #[error(transparent)]
+        Refused(#[from] Refused),
+    }
 }
 
-/// Why a write was not appended.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// The collection has no key of its newest generation this device
-    /// holds, or none at all.
-    #[error("this device holds no key of the collection's newest generation")]
-    Unheld,
-    /// A record that stands is under a generation whose key this device
-    /// does not hold, so it cannot be sealed anew.
-    #[error("record {record} is under a key this device does not hold, and is not sealed anew")]
-    Unreadable {
-        /// The record.
-        record: RecordId,
-    },
-    /// The device's signing key makes no key.
-    #[error("the device's signing key could not be made")]
-    Key(#[source] atomos_cryptography::signature::Unmade),
-    /// A record could not be sealed.
-    #[error("a record could not be sealed")]
-    Sealed(#[from] record::Unsealed),
-    /// A generation's key could not be made or wrapped.
-    #[error("the collection's key could not be made")]
-    Keys(#[from] keys::Unmade),
-    /// A batch could not be signed, or is too long for one entry.
-    #[error("a batch could not be written")]
-    Batch(#[from] crate::batch::Unwritten),
-    /// Another device appended first: the collection is opened again and
-    /// the write made anew, every record sealed again at its new place.
-    #[error("another device appended to the collection first")]
-    Moved,
-    /// The log did not take the batches.
-    #[error("the collection's log did not take the batches")]
-    Log(#[source] log::Error),
-    /// What was appended is not what the roster's devices wrote: a store
-    /// changed under the writer.
-    #[error(transparent)]
-    Refused(#[from] Refused),
-    /// OpenSSL refused to derive a record's key, to open it to be sealed
-    /// anew: no verdict on the record, which is not removed for it.
-    #[error("a record's key could not be derived")]
-    Derived(#[from] atomos_cryptography::Refused),
+atomos_error::error! {
+    /// Why a write was not appended.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// The collection has no key of its newest generation this device
+        /// holds, or none at all.
+        #[error("this device holds no key of the collection's newest generation")]
+        Unheld,
+        /// A record that stands is under a generation whose key this device
+        /// does not hold, so it cannot be sealed anew.
+        #[error("record {record} is under a key this device does not hold, and is not sealed anew")]
+        Unreadable {
+            /// The record.
+            record: RecordId,
+        },
+        /// The device's signing key makes no key.
+        #[error("the device's signing key could not be made")]
+        Key(#[source] atomos_cryptography::signature::Unmade),
+        /// A record could not be sealed.
+        #[error("a record could not be sealed")]
+        Sealed(#[from] record::Unsealed),
+        /// A generation's key could not be made or wrapped.
+        #[error("the collection's key could not be made")]
+        Keys(#[from] keys::Unmade),
+        /// A batch could not be signed, or is too long for one entry.
+        #[error("a batch could not be written")]
+        Batch(#[from] crate::batch::Unwritten),
+        /// Another device appended first: the collection is opened again and
+        /// the write made anew, every record sealed again at its new place.
+        #[error("another device appended to the collection first")]
+        Moved,
+        /// The log did not take the batches.
+        #[error("the collection's log did not take the batches")]
+        Log(#[source] log::Error),
+        /// What was appended is not what the roster's devices wrote: a store
+        /// changed under the writer.
+        #[error(transparent)]
+        Refused(#[from] Refused),
+        /// OpenSSL refused to derive a record's key, to open it to be sealed
+        /// anew: no verdict on the record, which is not removed for it.
+        #[error("a record's key could not be derived")]
+        Derived(#[from] atomos_cryptography::Refused),
+    }
 }
 
-/// Why a record was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread<E: std::error::Error + 'static> {
-    /// No record of that identifier stands.
-    #[error("no record {record} stands in the collection")]
-    Absent {
-        /// The record.
-        record: RecordId,
-    },
-    /// This device holds no key of the record's generation.
-    #[error("this device holds no key of generation {generation}")]
-    Unheld {
-        /// The generation.
-        generation: Generation,
-    },
-    /// It does not open.
-    #[error(transparent)]
-    Unopened(#[from] record::Unopened),
-    /// OpenSSL refused to derive its key: no verdict on the record.
-    #[error("the record's key could not be derived")]
-    Derived(#[from] atomos_cryptography::Refused),
-    /// Its bytes are no content.
-    #[error("record {record}'s content does not read")]
-    Content {
-        /// The record.
-        record: RecordId,
-        /// Why.
-        #[source]
-        why: E,
-    },
+atomos_error::error! {
+    /// Why a record was not read.
+    #[derive(Debug)]
+    pub enum Unread<E: std::error::Error + 'static> {
+        /// No record of that identifier stands.
+        Absent {
+            /// The record.
+            record: RecordId,
+        },
+        /// This device holds no key of the record's generation.
+        Unheld {
+            /// The generation.
+            generation: Generation,
+        },
+        /// It does not open.
+        #[error(transparent)]
+        Unopened(#[from] record::Unopened),
+        /// OpenSSL refused to derive its key: no verdict on the record.
+        Derived(#[from] atomos_cryptography::Refused),
+        /// Its bytes are no content.
+        Content {
+            /// The record.
+            record: RecordId,
+            /// Why.
+            #[source]
+            why: E,
+        },
+    }
+}
+
+impl<E: std::error::Error + 'static> std::fmt::Display for Unread<E> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Absent { record } => {
+                write!(formatter, "no record {record} stands in the collection")
+            }
+            Self::Unheld { generation } => write!(
+                formatter,
+                "this device holds no key of generation {generation}"
+            ),
+            Self::Unopened(inner) => std::fmt::Display::fmt(inner, formatter),
+            Self::Derived(..) => formatter.write_str("the record's key could not be derived"),
+            Self::Content { record, .. } => {
+                write!(formatter, "record {record}'s content does not read")
+            }
+        }
+    }
 }
 
 /// What a synchronised collection offers the transport: its batches from a

@@ -89,18 +89,20 @@ pub enum Carried {
     Confirm,
 }
 
-/// Why the file of a pool's restore order is read as none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the image's restore order of the pool {pool}, {ORDERS}/{pool}, holds {text:?}, which is \
-     neither `restore <order> <moment|newest>` nor `confirm <order>`, one line: nothing of the \
-     pool's key is loaded while no restore can be told apart from none"
-)]
-pub struct Unordered {
-    /// The pool.
-    pub pool: String,
-    /// What the file holds.
-    pub text: String,
+atomos_error::error! {
+    /// Why the file of a pool's restore order is read as none.
+    #[error(
+        "the image's restore order of the pool {pool}, {ORDERS}/{pool}, holds {text:?}, which is \
+         neither `restore <order> <moment|newest>` nor `confirm <order>`, one line: nothing of the \
+         pool's key is loaded while no restore can be told apart from none"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unordered {
+        /// The pool.
+        pub pool: String,
+        /// What the file holds.
+        pub text: String,
+    }
 }
 
 impl Carried {
@@ -145,20 +147,22 @@ pub fn carried(directory: &Path, pool: &str) -> Result<Option<String>, io::Error
     }
 }
 
-/// A restore order that moved datasets aside and is not carried out: what
-/// keeps the pool's key from being loaded.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the pool {pool}'s restore {order} has moved datasets aside and is not recorded carried \
-     out: nothing of the pool's key is loaded or made, so nothing kept under it is mounted, \
-     until the restore is carried out -- this start's restore ended without it, and the next \
-     start takes it up where it was left"
-)]
-pub struct Due {
-    /// The pool.
-    pub pool: String,
-    /// The order's name.
-    pub order: String,
+atomos_error::error! {
+    /// A restore order that moved datasets aside and is not carried out: what
+    /// keeps the pool's key from being loaded.
+    #[error(
+        "the pool {pool}'s restore {order} has moved datasets aside and is not recorded carried \
+         out: nothing of the pool's key is loaded or made, so nothing kept under it is mounted, \
+         until the restore is carried out -- this start's restore ended without it, and the next \
+         start takes it up where it was left"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Due {
+        /// The pool.
+        pub pool: String,
+        /// The order's name.
+        pub order: String,
+    }
 }
 
 /// Where the restore moves each of `datasets` of the pool `pool` -- named

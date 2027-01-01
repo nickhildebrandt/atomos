@@ -14,24 +14,26 @@ use atomos_image::gpt::Guid;
 /// How many bytes come before the name: the GUID and the two lengths.
 const FIXED: usize = 16 + 8 + 8;
 
-/// Why an event's data is no `UEFI_VARIABLE_DATA`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The data end inside the GUID or the two lengths.
-    #[error("a measured variable ends inside its GUID and lengths")]
-    CutShort,
-    /// The two lengths say more than the data hold after them, or fewer.
-    #[error(
-        "a measured variable's lengths say {said} bytes of name and data, and {held} bytes follow \
-         them"
-    )]
-    Sized {
-        /// What the lengths say, in bytes, or `u64::MAX` where more than
-        /// that.
-        said: u64,
-        /// What follows them.
-        held: usize,
-    },
+atomos_error::error! {
+    /// Why an event's data is no `UEFI_VARIABLE_DATA`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The data end inside the GUID or the two lengths.
+        #[error("a measured variable ends inside its GUID and lengths")]
+        CutShort,
+        /// The two lengths say more than the data hold after them, or fewer.
+        #[error(
+            "a measured variable's lengths say {said} bytes of name and data, and {held} bytes follow \
+             them"
+        )]
+        Sized {
+            /// What the lengths say, in bytes, or `u64::MAX` where more than
+            /// that.
+            said: u64,
+            /// What follows them.
+            held: usize,
+        },
+    }
 }
 
 /// A variable as an event measures it.

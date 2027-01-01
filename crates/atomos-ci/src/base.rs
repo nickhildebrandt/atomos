@@ -142,39 +142,41 @@ impl std::fmt::Display for Base {
     }
 }
 
-/// Why a change has no base.
-#[derive(Debug, thiserror::Error)]
-pub enum Baseless {
-    /// The name given is no commit of the repository.
-    #[error("{VARIABLE} names {0}, which is no commit of the repository")]
-    Unknown(String),
-    /// The commit named is not below HEAD: the commits between would read
-    /// as changes undone.
-    #[error(
-        "{VARIABLE} names {name} ({commit}), which HEAD is not built on: the commits between \
-         would be judged as changes undone"
-    )]
-    Aside {
-        /// The name given.
-        name: String,
-        /// The commit it names.
-        commit: String,
-    },
-    /// No name given, and no `develop` to part from.
-    #[error("{VARIABLE} is not set, and the repository has no branch develop to part from")]
-    Undeveloped,
-    /// No name given, and HEAD shares no history with `develop`.
-    #[error("{VARIABLE} is not set, and HEAD shares no history with develop")]
-    Unrelated,
-    /// HEAD records a parent the repository does not hold.
-    #[error(
-        "HEAD records a parent the repository does not hold: a shallow clone, or a history \
-         that is gone"
-    )]
-    Shallow,
-    /// Git could not answer.
-    #[error("Git could not say where the change begins")]
-    Unasked(#[source] repository::Error),
+atomos_error::error! {
+    /// Why a change has no base.
+    #[derive(Debug)]
+    pub enum Baseless {
+        /// The name given is no commit of the repository.
+        #[error("{VARIABLE} names {0}, which is no commit of the repository")]
+        Unknown(String),
+        /// The commit named is not below HEAD: the commits between would read
+        /// as changes undone.
+        #[error(
+            "{VARIABLE} names {name} ({commit}), which HEAD is not built on: the commits between \
+             would be judged as changes undone"
+        )]
+        Aside {
+            /// The name given.
+            name: String,
+            /// The commit it names.
+            commit: String,
+        },
+        /// No name given, and no `develop` to part from.
+        #[error("{VARIABLE} is not set, and the repository has no branch develop to part from")]
+        Undeveloped,
+        /// No name given, and HEAD shares no history with `develop`.
+        #[error("{VARIABLE} is not set, and HEAD shares no history with develop")]
+        Unrelated,
+        /// HEAD records a parent the repository does not hold.
+        #[error(
+            "HEAD records a parent the repository does not hold: a shallow clone, or a history \
+             that is gone"
+        )]
+        Shallow,
+        /// Git could not answer.
+        #[error("Git could not say where the change begins")]
+        Unasked(#[source] repository::Error),
+    }
 }
 
 impl Baseless {

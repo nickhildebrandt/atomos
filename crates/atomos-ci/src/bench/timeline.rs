@@ -57,24 +57,26 @@ struct Args {
     outcome: Option<String>,
 }
 
-/// Why a timeline does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// It is no JSON array of trace events.
-    #[error("the timeline is no array of trace events")]
-    Json(#[source] crate::json::Unparsed),
-    /// An event began before the command, or took less than nothing.
-    #[error(
-        "the event {name:?} begins at {ts} and lasts {dur} microseconds: neither is below nought"
-    )]
-    Negative {
-        /// The event.
-        name: String,
-        /// Its start.
-        ts: f64,
-        /// Its duration.
-        dur: f64,
-    },
+atomos_error::error! {
+    /// Why a timeline does not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// It is no JSON array of trace events.
+        #[error("the timeline is no array of trace events")]
+        Json(#[source] crate::json::Unparsed),
+        /// An event began before the command, or took less than nothing.
+        #[error(
+            "the event {name:?} begins at {ts} and lasts {dur} microseconds: neither is below nought"
+        )]
+        Negative {
+            /// The event.
+            name: String,
+            /// Its start.
+            ts: f64,
+            /// Its duration.
+            dur: f64,
+        },
+    }
 }
 
 /// The complete events of a timeline's `text`, in the order they ended.

@@ -15,86 +15,88 @@ use atomos_objects::{RecipeName, RecipeVersion};
 use atomos_uri::{Host, Reference};
 use serde::{Deserialize, Serialize};
 
-/// Why a text is not the value it is written as: each a sentence that
-/// names the text and what the type takes, for the reader to place at its
-/// line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// No [`Name`].
-    #[error(
-        "{0:?} is no name: lower-case letters, digits and single hyphens, beginning with a \
-         letter, at most 64 characters"
-    )]
-    Name(String),
-    /// No [`Https`] address, though atomos-uri reads it as a URI reference:
-    /// said as [`Reference::said`] says it, without user information, a
-    /// query or a fragment, any of which can hold a token or a password.
-    #[error(
-        "{text:?} is no HTTPS address: https://, a host's name or an IPv4 address without a \
-         port or a user, and a path of printable ASCII"
-    )]
-    Https {
-        /// The address as [`Reference::said`] says it.
-        text: String,
-    },
-    /// No URI reference at all, so no [`Https`] address: the text is never
-    /// repeated, as any part of it can be a token or a password (the
-    /// coordinator's ruling of 2026-12-30) -- only where atomos-uri stopped
-    /// and why; the reader that holds the text says its place.
-    #[error(
-        "this is no HTTPS address: https://, a host's name or an IPv4 address without a port or \
-         a user, and a path of printable ASCII"
-    )]
-    Unread {
-        /// Why it is no URI reference, and at which byte.
-        #[source]
-        why: atomos_uri::Error,
-    },
-    /// No [`Sha256`].
-    #[error("{0:?} is no SHA-256: sixty-four lower-case hexadecimal digits")]
-    Sha256(String),
-    /// No [`GitObject`].
-    #[error("{0:?} is no git object's name: forty lower-case hexadecimal digits")]
-    GitObject(String),
-    /// No [`Citation`].
-    #[error(
-        "{0:?} is no citation: a path in the release, a colon, and its lines -- one, or a range \
-         a-b, apart by commas, rising"
-    )]
-    Citation(String),
-    /// No [`Citations`]: an empty list.
-    #[error("it says nowhere where the release says it: verified_in names one file:lines at least")]
-    Uncited,
-    /// No [`Licence`].
-    #[error(
-        "{0:?} is no SPDX licence expression: identifiers such as Apache-2.0 or \
-         LGPL-2.1-or-later, joined by AND, OR or WITH, grouped by parentheses"
-    )]
-    Licence(String),
-    /// No [`ImagePath`].
-    #[error("{0:?} is no path of the image: absolute, normalised, of printable ASCII")]
-    ImagePath(String),
-    /// No [`Word`].
-    #[error(
-        "{0:?} is no word a build takes: printable ASCII, at most 256 characters, without a \
-         space, a quote, a backslash, a backquote or a $"
-    )]
-    Word(String),
-    /// No [`Version`].
-    #[error(
-        "{0:?} is no version: ASCII letters, digits and . _ + ~ -, beginning with a letter or a \
-         digit, at most 128 characters"
-    )]
-    Version(String),
-    /// No [`Moment`].
-    #[error(
-        "{0:?} is no moment: RFC 3339 in UTC to the second, as 2026-12-01T14:25:36Z, not \
-         before 1970"
-    )]
-    Moment(String),
-    /// No [`Day`].
-    #[error("{0:?} is no day: ISO 8601's calendar date, as 2026-12-31, not before 1970")]
-    Day(String),
+atomos_error::error! {
+    /// Why a text is not the value it is written as: each a sentence that
+    /// names the text and what the type takes, for the reader to place at its
+    /// line.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// No [`Name`].
+        #[error(
+            "{0:?} is no name: lower-case letters, digits and single hyphens, beginning with a \
+             letter, at most 64 characters"
+        )]
+        Name(String),
+        /// No [`Https`] address, though atomos-uri reads it as a URI reference:
+        /// said as [`Reference::said`] says it, without user information, a
+        /// query or a fragment, any of which can hold a token or a password.
+        #[error(
+            "{text:?} is no HTTPS address: https://, a host's name or an IPv4 address without a \
+             port or a user, and a path of printable ASCII"
+        )]
+        Https {
+            /// The address as [`Reference::said`] says it.
+            text: String,
+        },
+        /// No URI reference at all, so no [`Https`] address: the text is never
+        /// repeated, as any part of it can be a token or a password (the
+        /// coordinator's ruling of 2026-12-30) -- only where atomos-uri stopped
+        /// and why; the reader that holds the text says its place.
+        #[error(
+            "this is no HTTPS address: https://, a host's name or an IPv4 address without a port or \
+             a user, and a path of printable ASCII"
+        )]
+        Unread {
+            /// Why it is no URI reference, and at which byte.
+            #[source]
+            why: atomos_uri::Error,
+        },
+        /// No [`Sha256`].
+        #[error("{0:?} is no SHA-256: sixty-four lower-case hexadecimal digits")]
+        Sha256(String),
+        /// No [`GitObject`].
+        #[error("{0:?} is no git object's name: forty lower-case hexadecimal digits")]
+        GitObject(String),
+        /// No [`Citation`].
+        #[error(
+            "{0:?} is no citation: a path in the release, a colon, and its lines -- one, or a range \
+             a-b, apart by commas, rising"
+        )]
+        Citation(String),
+        /// No [`Citations`]: an empty list.
+        #[error("it says nowhere where the release says it: verified_in names one file:lines at least")]
+        Uncited,
+        /// No [`Licence`].
+        #[error(
+            "{0:?} is no SPDX licence expression: identifiers such as Apache-2.0 or \
+             LGPL-2.1-or-later, joined by AND, OR or WITH, grouped by parentheses"
+        )]
+        Licence(String),
+        /// No [`ImagePath`].
+        #[error("{0:?} is no path of the image: absolute, normalised, of printable ASCII")]
+        ImagePath(String),
+        /// No [`Word`].
+        #[error(
+            "{0:?} is no word a build takes: printable ASCII, at most 256 characters, without a \
+             space, a quote, a backslash, a backquote or a $"
+        )]
+        Word(String),
+        /// No [`Version`].
+        #[error(
+            "{0:?} is no version: ASCII letters, digits and . _ + ~ -, beginning with a letter or a \
+             digit, at most 128 characters"
+        )]
+        Version(String),
+        /// No [`Moment`].
+        #[error(
+            "{0:?} is no moment: RFC 3339 in UTC to the second, as 2026-12-01T14:25:36Z, not \
+             before 1970"
+        )]
+        Moment(String),
+        /// No [`Day`].
+        #[error("{0:?} is no day: ISO 8601's calendar date, as 2026-12-31, not before 1970")]
+        Day(String),
+    }
 }
 
 /// A recipe's name, and so a name another recipe or the watch refers to it

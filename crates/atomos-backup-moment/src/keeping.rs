@@ -157,25 +157,27 @@ pub enum Keeping {
     },
 }
 
-/// Why what the backup keeps could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// A file of the backup's could not be read.
-    #[error("{} could not be read", path.display())]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// The settings name no interval of whole days, one at the least,
-    /// while a pool's list names the dataset.
-    #[error("{} names no interval of whole days (`every=`)", path.display())]
-    NoInterval {
-        /// The settings.
-        path: PathBuf,
-    },
+atomos_error::error! {
+    /// Why what the backup keeps could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// A file of the backup's could not be read.
+        #[error("{} could not be read", path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// The settings name no interval of whole days, one at the least,
+        /// while a pool's list names the dataset.
+        #[error("{} names no interval of whole days (`every=`)", path.display())]
+        NoInterval {
+            /// The settings.
+            path: PathBuf,
+        },
+    }
 }
 
 /// What the backup keeps of the dataset `dataset` -- its whole name, the

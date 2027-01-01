@@ -256,26 +256,28 @@ pub enum Report {
     },
 }
 
-/// A controller message that is none of the set.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A message that is not a signal of the controller's interface and
-    /// object.
-    #[error("the message is no signal of {INTERFACE} on {PATH}")]
-    Foreign,
-    /// A member the set does not have, from the end that sent it.
-    #[error("{0} is no member the controller's set has from that end")]
-    Member(String),
-    /// A member's arguments other than its signature says, or a value out
-    /// of its range.
-    #[error("{0}'s arguments are not the controller's")]
-    Arguments(&'static str),
-    /// A message the controller's codec could not make or read.
-    #[error("the message could not be made or read")]
-    Message(#[source] atomos_dbus::message::Error),
-    /// A value the codec could not make.
-    #[error("a value of the message could not be made")]
-    Value(#[source] atomos_dbus::value::Error),
+atomos_error::error! {
+    /// A controller message that is none of the set.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A message that is not a signal of the controller's interface and
+        /// object.
+        #[error("the message is no signal of {INTERFACE} on {PATH}")]
+        Foreign,
+        /// A member the set does not have, from the end that sent it.
+        #[error("{0} is no member the controller's set has from that end")]
+        Member(String),
+        /// A member's arguments other than its signature says, or a value out
+        /// of its range.
+        #[error("{0}'s arguments are not the controller's")]
+        Arguments(&'static str),
+        /// A message the controller's codec could not make or read.
+        #[error("the message could not be made or read")]
+        Message(#[source] atomos_dbus::message::Error),
+        /// A value the codec could not make.
+        #[error("a value of the message could not be made")]
+        Value(#[source] atomos_dbus::value::Error),
+    }
 }
 
 impl Command {

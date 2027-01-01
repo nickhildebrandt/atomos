@@ -37,63 +37,67 @@ pub struct Loader {
     pub extensions: Vec<String>,
 }
 
-/// Why a text is no cache gdk-pixbuf reads as it is written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Error {
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong there.
-    pub why: Refusal,
+atomos_error::error! {
+    /// Why a text is no cache gdk-pixbuf reads as it is written.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, from 1.
+        pub line: usize,
+        /// What is wrong there.
+        pub why: Refusal,
+    }
 }
 
-/// What is wrong with a line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A token without quotes, which the reader takes as the string before
-    /// it (P13).
-    #[error("a token without quotes")]
-    Unquoted,
-    /// A string whose closing quote is missing (P3, P4, P8, P9).
-    #[error("a string without its closing quote")]
-    Unclosed,
-    /// A string whose escape decodes to a NUL, at which C cuts it.
-    #[error("a string that decodes to a NUL")]
-    Nul,
-    /// The info line's flags or a signature's relevance is no number of at
-    /// most 31 digits (P5, P10).
-    #[error("no number where one belongs")]
-    Number,
-    /// The info line lacks its domain or description (P6, P7), or a
-    /// signature its mask (P9).
-    #[error("a line short of its strings")]
-    Short,
-    /// Text past a line's last string or number, which the reader passes
-    /// by.
-    #[error("text past the line's end")]
-    Trailing,
-    /// A signature's mask is neither empty nor as long as its prefix, or
-    /// holds a character but ` !xzn*` (P15).
-    #[error("a signature's mask that does not fit its prefix")]
-    Mask,
-    /// An entry that ends before its MIME and extension lines (P14).
-    #[error("an entry ended before its MIME types and extensions")]
-    Incomplete,
-    /// The last entry has no blank line after it, so the reader drops it
-    /// (P11).
-    #[error("the last entry has no blank line after it, which the reader drops")]
-    Unended,
-    /// A format named twice, of which the reader takes the later (P16).
-    #[error("the format {0} is named twice")]
-    Twice(String),
-    /// A carriage return, which the writer never writes and at which
-    /// GIO's channel ends a line (`giochannel.c:1811-1845`).
-    #[error("a carriage return")]
-    Return,
-    /// A loader whose module or format's name is empty, which names no
-    /// loader.
-    #[error("a loader without its module or its format's name")]
-    Empty,
+atomos_error::error! {
+    /// What is wrong with a line.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A token without quotes, which the reader takes as the string before
+        /// it (P13).
+        #[error("a token without quotes")]
+        Unquoted,
+        /// A string whose closing quote is missing (P3, P4, P8, P9).
+        #[error("a string without its closing quote")]
+        Unclosed,
+        /// A string whose escape decodes to a NUL, at which C cuts it.
+        #[error("a string that decodes to a NUL")]
+        Nul,
+        /// The info line's flags or a signature's relevance is no number of at
+        /// most 31 digits (P5, P10).
+        #[error("no number where one belongs")]
+        Number,
+        /// The info line lacks its domain or description (P6, P7), or a
+        /// signature its mask (P9).
+        #[error("a line short of its strings")]
+        Short,
+        /// Text past a line's last string or number, which the reader passes
+        /// by.
+        #[error("text past the line's end")]
+        Trailing,
+        /// A signature's mask is neither empty nor as long as its prefix, or
+        /// holds a character but ` !xzn*` (P15).
+        #[error("a signature's mask that does not fit its prefix")]
+        Mask,
+        /// An entry that ends before its MIME and extension lines (P14).
+        #[error("an entry ended before its MIME types and extensions")]
+        Incomplete,
+        /// The last entry has no blank line after it, so the reader drops it
+        /// (P11).
+        #[error("the last entry has no blank line after it, which the reader drops")]
+        Unended,
+        /// A format named twice, of which the reader takes the later (P16).
+        #[error("the format {0} is named twice")]
+        Twice(String),
+        /// A carriage return, which the writer never writes and at which
+        /// GIO's channel ends a line (`giochannel.c:1811-1845`).
+        #[error("a carriage return")]
+        Return,
+        /// A loader whose module or format's name is empty, which names no
+        /// loader.
+        #[error("a loader without its module or its format's name")]
+        Empty,
+    }
 }
 
 /// Whether `character` is a blank as GLib's `g_ascii_isspace` says, which

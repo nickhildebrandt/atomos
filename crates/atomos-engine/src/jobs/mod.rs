@@ -58,64 +58,66 @@ const FIFO: &str = "jobserver";
 /// Who may read and write the pool's own named pipe: its owner alone.
 const OWNER: Mode = Mode::RUSR.union(Mode::WUSR);
 
-/// Why the run has no job server, or a token could not be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The run is handed a jobserver by a pipe's two descriptors.
-    #[error(
-        "the job server this run is handed is a pipe by its descriptors ({read},{write}): a \
-         recipe's build finds the job server by one path, which only a named pipe has -- run it \
-         under a job server of GNU make 4.4's named form (--jobserver-style=fifo), or under none"
-    )]
-    Piped {
-        /// The end tokens are read from.
-        read: i32,
-        /// The end they are given back to.
-        write: i32,
-    },
-    /// What the run is handed by name is no named pipe.
-    #[error("the job server this run is handed, {}, is no named pipe", path.display())]
-    NoFifo {
-        /// What it names.
-        path: PathBuf,
-    },
-    /// The named pipe could not be opened.
-    #[error("the job server's named pipe {} could not be opened", path.display())]
-    Opened {
-        /// The pipe.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: Errno,
-    },
-    /// The pool's own server's named pipe could not be made in its
-    /// directory.
-    #[error("the run's own job server's named pipe could not be made")]
-    Fifo(#[source] Errno),
-    /// The pool's own server could not be made.
-    #[error("the run's own job server could not be made in {}", place.display())]
-    Made {
-        /// Where.
-        place: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The cores the run is told are no count.
-    #[error("the run's job server cannot be counted")]
-    Uncounted(#[from] Uncounted),
-    /// A token could not be read.
-    #[error("no token could be read from the job server {}", path.display())]
-    Read {
-        /// The pipe.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// No wait for a token could be made, or the wait failed.
-    #[error("the wait for a token of the job server failed")]
-    Waited(#[source] Errno),
+atomos_error::error! {
+    /// Why the run has no job server, or a token could not be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The run is handed a jobserver by a pipe's two descriptors.
+        #[error(
+            "the job server this run is handed is a pipe by its descriptors ({read},{write}): a \
+             recipe's build finds the job server by one path, which only a named pipe has -- run it \
+             under a job server of GNU make 4.4's named form (--jobserver-style=fifo), or under none"
+        )]
+        Piped {
+            /// The end tokens are read from.
+            read: i32,
+            /// The end they are given back to.
+            write: i32,
+        },
+        /// What the run is handed by name is no named pipe.
+        #[error("the job server this run is handed, {}, is no named pipe", path.display())]
+        NoFifo {
+            /// What it names.
+            path: PathBuf,
+        },
+        /// The named pipe could not be opened.
+        #[error("the job server's named pipe {} could not be opened", path.display())]
+        Opened {
+            /// The pipe.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: Errno,
+        },
+        /// The pool's own server's named pipe could not be made in its
+        /// directory.
+        #[error("the run's own job server's named pipe could not be made")]
+        Fifo(#[source] Errno),
+        /// The pool's own server could not be made.
+        #[error("the run's own job server could not be made in {}", place.display())]
+        Made {
+            /// Where.
+            place: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The cores the run is told are no count.
+        #[error("the run's job server cannot be counted")]
+        Uncounted(#[from] Uncounted),
+        /// A token could not be read.
+        #[error("no token could be read from the job server {}", path.display())]
+        Read {
+            /// The pipe.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// No wait for a token could be made, or the wait failed.
+        #[error("the wait for a token of the job server failed")]
+        Waited(#[source] Errno),
+    }
 }
 
 /// The run's pool of tokens: a named pipe, the pool's own or the one the

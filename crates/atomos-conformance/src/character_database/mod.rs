@@ -152,100 +152,102 @@ impl Entry<'_> {
     }
 }
 
-/// Why a file of the database does not read, or the files make no table.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line is not a range of code points, a `;` and a value.
-    #[error("line {line} is not a range of code points, a semicolon and a value")]
-    Malformed {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A line's range runs backwards or past the last code point.
-    #[error("line {line} names a range that runs backwards or past U+10FFFF")]
-    Range {
-        /// The line, from one.
-        line: usize,
-    },
-    /// The header names no version of Unicode.
-    #[error(
-        "its header names no version: neither a first line `# <name>-<version>.txt` nor a line \
-         `# Version: <version>`"
-    )]
-    Unversioned,
-    /// A file is not text.
-    #[error("{file} is not UTF-8")]
-    Unreadable {
-        /// The file's name.
-        file: &'static str,
-    },
-    /// A file does not read.
-    #[error("{file}: {why}")]
-    Unread {
-        /// The file's name.
-        file: &'static str,
-        /// Why.
-        why: Box<Error>,
-    },
-    /// A name of a value holds a tab or a line break, which would split the
-    /// table's line it is written in.
-    #[error(
-        "line {line} names a value {value:?}, of a tab or a line break, which no line of the table holds"
-    )]
-    Unwritable {
-        /// The line of `PropertyValueAliases.txt`.
-        line: usize,
-        /// The value.
-        value: String,
-    },
-    /// A value is none of the names `PropertyValueAliases.txt` gives the
-    /// property's values.
-    #[error("{file} gives {property} the value {value}, which PropertyValueAliases.txt names not")]
-    Unaliased {
-        /// The file.
-        file: &'static str,
-        /// The property, by its short name.
-        property: &'static str,
-        /// The value.
-        value: String,
-    },
-    /// A value that should be a code point, or `<none>`, is not.
-    #[error("{file} gives {property} the value {value}, which is no code point")]
-    Uncoded {
-        /// The file.
-        file: &'static str,
-        /// The property, by its short name.
-        property: &'static str,
-        /// The value.
-        value: String,
-    },
-    /// A code point neither a line nor a default gives a value.
-    #[error("{file} gives U+{code:04X} no value: no line names it, and no @missing line")]
-    Uncovered {
-        /// The file.
-        file: &'static str,
-        /// The code point.
-        code: usize,
-    },
-    /// The files are of different versions of Unicode.
-    #[error("{file} is of Unicode {version}, and {first} of {expected}")]
-    Versions {
-        /// The file whose version differs.
-        file: &'static str,
-        /// Its version.
-        version: String,
-        /// The first file.
-        first: &'static str,
-        /// The first file's version.
-        expected: String,
-    },
-    /// No manifest of the tree says the table's licence, and no table there
-    /// names one in its header.
-    #[error(
-        "no manifest says the licence of the table's crate, and the table names none in its \
-         first line: the table carries its crate's licence (C-LICENCE-2)"
-    )]
-    Unlicensed,
+atomos_error::error! {
+    /// Why a file of the database does not read, or the files make no table.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line is not a range of code points, a `;` and a value.
+        #[error("line {line} is not a range of code points, a semicolon and a value")]
+        Malformed {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A line's range runs backwards or past the last code point.
+        #[error("line {line} names a range that runs backwards or past U+10FFFF")]
+        Range {
+            /// The line, from one.
+            line: usize,
+        },
+        /// The header names no version of Unicode.
+        #[error(
+            "its header names no version: neither a first line `# <name>-<version>.txt` nor a line \
+             `# Version: <version>`"
+        )]
+        Unversioned,
+        /// A file is not text.
+        #[error("{file} is not UTF-8")]
+        Unreadable {
+            /// The file's name.
+            file: &'static str,
+        },
+        /// A file does not read.
+        #[error("{file}: {why}")]
+        Unread {
+            /// The file's name.
+            file: &'static str,
+            /// Why.
+            why: Box<Error>,
+        },
+        /// A name of a value holds a tab or a line break, which would split the
+        /// table's line it is written in.
+        #[error(
+            "line {line} names a value {value:?}, of a tab or a line break, which no line of the table holds"
+        )]
+        Unwritable {
+            /// The line of `PropertyValueAliases.txt`.
+            line: usize,
+            /// The value.
+            value: String,
+        },
+        /// A value is none of the names `PropertyValueAliases.txt` gives the
+        /// property's values.
+        #[error("{file} gives {property} the value {value}, which PropertyValueAliases.txt names not")]
+        Unaliased {
+            /// The file.
+            file: &'static str,
+            /// The property, by its short name.
+            property: &'static str,
+            /// The value.
+            value: String,
+        },
+        /// A value that should be a code point, or `<none>`, is not.
+        #[error("{file} gives {property} the value {value}, which is no code point")]
+        Uncoded {
+            /// The file.
+            file: &'static str,
+            /// The property, by its short name.
+            property: &'static str,
+            /// The value.
+            value: String,
+        },
+        /// A code point neither a line nor a default gives a value.
+        #[error("{file} gives U+{code:04X} no value: no line names it, and no @missing line")]
+        Uncovered {
+            /// The file.
+            file: &'static str,
+            /// The code point.
+            code: usize,
+        },
+        /// The files are of different versions of Unicode.
+        #[error("{file} is of Unicode {version}, and {first} of {expected}")]
+        Versions {
+            /// The file whose version differs.
+            file: &'static str,
+            /// Its version.
+            version: String,
+            /// The first file.
+            first: &'static str,
+            /// The first file's version.
+            expected: String,
+        },
+        /// No manifest of the tree says the table's licence, and no table there
+        /// names one in its header.
+        #[error(
+            "no manifest says the licence of the table's crate, and the table names none in its \
+             first line: the table carries its crate's licence (C-LICENCE-2)"
+        )]
+        Unlicensed,
+    }
 }
 
 /// A file of the database read: its version, from its header, and its

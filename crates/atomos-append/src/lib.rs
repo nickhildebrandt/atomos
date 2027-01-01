@@ -67,25 +67,27 @@ pub struct Read<'a> {
     pub torn: Option<usize>,
 }
 
-/// Why bytes of records were refused: a fault no crash leaves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// A record says it is longer than a record may be.
-    #[error(
-        "the record at byte {at} says it holds {length} bytes, more than the {RECORD} a record may"
-    )]
-    Length {
-        /// Where its frame begins.
-        at: usize,
-        /// The length it says.
-        length: usize,
-    },
-    /// A record fails its CRC-32C, and bytes follow it.
-    #[error("the record at byte {at} fails its CRC-32C, and more follows it")]
-    Checksum {
-        /// Where its frame begins.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why bytes of records were refused: a fault no crash leaves.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Fault {
+        /// A record says it is longer than a record may be.
+        #[error(
+            "the record at byte {at} says it holds {length} bytes, more than the {RECORD} a record may"
+        )]
+        Length {
+            /// Where its frame begins.
+            at: usize,
+            /// The length it says.
+            length: usize,
+        },
+        /// A record fails its CRC-32C, and bytes follow it.
+        #[error("the record at byte {at} fails its CRC-32C, and more follows it")]
+        Checksum {
+            /// Where its frame begins.
+            at: usize,
+        },
+    }
 }
 
 impl Fault {
@@ -98,10 +100,12 @@ impl Fault {
     }
 }
 
-/// A payload larger than [`RECORD`], refused before it is framed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a record of {0} bytes is larger than the {RECORD} a record may hold")]
-pub struct TooLarge(pub usize);
+atomos_error::error! {
+    /// A payload larger than [`RECORD`], refused before it is framed.
+    #[error("a record of {0} bytes is larger than the {RECORD} a record may hold")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct TooLarge(pub usize);
+}
 
 /// `payload` framed as a record: its length, its CRC-32C and itself.
 ///

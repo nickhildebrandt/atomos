@@ -87,16 +87,18 @@ impl Pseudonym {
     }
 }
 
-/// Why a request read is not forwarded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unforwardable {
-    /// A `GET`, `HEAD` or `OPTIONS` with content.
-    #[error("a GET, HEAD or OPTIONS request with content is not forwarded")]
-    Content,
-    /// `CONNECT`: a tunnel the proxy opens itself, never a request it
-    /// forwards.
-    #[error("a CONNECT request is a tunnel the proxy opens, not a request it forwards")]
-    Tunnel,
+atomos_error::error! {
+    /// Why a request read is not forwarded.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unforwardable {
+        /// A `GET`, `HEAD` or `OPTIONS` with content.
+        #[error("a GET, HEAD or OPTIONS request with content is not forwarded")]
+        Content,
+        /// `CONNECT`: a tunnel the proxy opens itself, never a request it
+        /// forwards.
+        #[error("a CONNECT request is a tunnel the proxy opens, not a request it forwards")]
+        Tunnel,
+    }
 }
 
 impl Unforwardable {

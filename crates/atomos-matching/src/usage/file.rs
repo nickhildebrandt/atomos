@@ -40,23 +40,25 @@ pub const FORMAT: &str = "atomos-search-usage";
 /// latches take, each at its longest.
 pub const LONGEST_FILE: usize = 2 * 1024 * 1024;
 
-/// Why a text is no store.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The text is longer than [`LONGEST_FILE`] bytes.
-    #[error("the search's usage is {bytes} bytes long, more than the {LONGEST_FILE} it can be")]
-    Long {
-        /// How long it is.
-        bytes: usize,
-    },
-    /// A line of the text is no line of the format.
-    #[error("line {line} of the search's usage is not of its format: {defect}")]
-    Line {
-        /// The line, counted from 1.
-        line: usize,
-        /// What is wrong with it.
-        defect: Defect,
-    },
+atomos_error::error! {
+    /// Why a text is no store.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The text is longer than [`LONGEST_FILE`] bytes.
+        #[error("the search's usage is {bytes} bytes long, more than the {LONGEST_FILE} it can be")]
+        Long {
+            /// How long it is.
+            bytes: usize,
+        },
+        /// A line of the text is no line of the format.
+        #[error("line {line} of the search's usage is not of its format: {defect}")]
+        Line {
+            /// The line, counted from 1.
+            line: usize,
+            /// What is wrong with it.
+            defect: Defect,
+        },
+    }
 }
 
 /// What is wrong with a line of a store's file.

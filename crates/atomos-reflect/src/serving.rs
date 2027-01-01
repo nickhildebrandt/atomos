@@ -330,16 +330,18 @@ impl Counts {
     }
 }
 
-/// Why the reflector's loop failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The loop could not be made, a source not inserted, or a dispatch
-    /// failed.
-    #[error(transparent)]
-    Loop(#[from] atomos_event_loop::Error),
-    /// A network's socket could not be duplicated for the loop.
-    #[error("a network's socket could not be handed to the loop")]
-    Socket(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the reflector's loop failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The loop could not be made, a source not inserted, or a dispatch
+        /// failed.
+        #[error(transparent)]
+        Loop(#[from] atomos_event_loop::Error),
+        /// A network's socket could not be duplicated for the loop.
+        #[error("a network's socket could not be handed to the loop")]
+        Socket(#[source] std::io::Error),
+    }
 }
 
 /// The engine of the protocol served.

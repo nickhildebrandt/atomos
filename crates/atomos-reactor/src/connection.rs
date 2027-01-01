@@ -192,11 +192,13 @@ pub(crate) struct Output {
     queued: usize,
 }
 
-/// A send refused: the connection's bound on what it queues, or the
-/// thread's on its blocks, reached. Nothing of it was queued.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the connection's output is full")]
-pub struct Full;
+atomos_error::error! {
+    /// A send refused: the connection's bound on what it queues, or the
+    /// thread's on its blocks, reached. Nothing of it was queued.
+    #[error("the connection's output is full")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Full;
+}
 
 impl Output {
     /// The bytes queued and not sent.

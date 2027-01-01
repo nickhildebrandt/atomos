@@ -44,6 +44,16 @@ pub(crate) fn networks(wires: &[Wire]) -> usize {
     wires.iter().map(|wire| wire.carries.len()).sum()
 }
 
+/// A machine's networks refused: `why`, said after the machine's name, as
+/// every reader of the networks of a machine under test says it.
+pub(crate) fn networks_refused<M, W>(machine: M) -> impl Fn(W) -> atomos_error::Error
+where
+    M: std::fmt::Display,
+    W: std::fmt::Display,
+{
+    move |why| atomos_error::Error::message(format!("{machine}: its networks, {why}"))
+}
+
 /// What binds a network an image was built without the socket of, as a
 /// refusal of [`wires`] and [`radios`] names it: the machine built again with
 /// its settings file, the one whose `hostname` is its name, whose `networks`
@@ -376,7 +386,7 @@ impl super::Carried {
     pub(super) fn world_beside(
         &self,
         neighbours: &[super::Neighbour],
-    ) -> Result<World, anyhow::Error> {
+    ) -> Result<World, atomos_error::Error> {
         let hub = self.hub.as_ref().map(|pulling| pulling.name.as_str());
         let beside = |name: &String| {
             Some(name.as_str()) != hub && neighbours.iter().any(|it| it.name == *name)
@@ -386,7 +396,7 @@ impl super::Carried {
         let theirs = super::booting::run_beside(neighbours)?;
         let mut networks = String::new();
         for network in Network::all(&self.networks)
-            .map_err(|why| anyhow::anyhow!("its networks, {why}"))?
+            .map_err(|why| atomos_error::Error::message(format!("its networks, {why}")))?
             .into_iter()
             .filter(|network| !theirs.contains(network.name))
         {

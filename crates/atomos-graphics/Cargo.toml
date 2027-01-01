@@ -15,14 +15,12 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A client's DMA-BUF asked what it is, and how long, before it is imported
 # (atomos_syscall::dmabuf::length).
 atomos-syscall = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The one definition of a quantile a read back's measured percentiles are
 # said in (decision 0343).
 atomos-statistics = { workspace = true }

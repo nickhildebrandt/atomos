@@ -109,92 +109,94 @@ pub trait Keys: Etcd {
     fn compared(&self, key: &str, expected: &Expected, then: &Then) -> Result<Transacted, Error>;
 }
 
-/// Why this server's member of etcd was not asked, what it answered not
-/// read, or a wait not done within its bound.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A file of k3s's client of etcd could not be read.
-    #[error("{file} could not be read: {why}")]
-    Unread {
-        /// Its path.
-        file: String,
-        /// What the system said.
-        why: String,
-    },
-    /// Files of k3s's client of etcd that k3s has not made yet, each by
-    /// the path it was read at: each handed as
-    /// [`atomos_secret::credential::NOT_GIVEN`].
-    #[error("k3s has not made {} yet", .0.join(" and "))]
-    NotMadeYet(Vec<String>),
-    /// The client's certificate and key make no client.
-    #[error("etcd's client certificate: {0}")]
-    Certificate(String),
-    /// The cluster's authority makes no client: it holds no certificate,
-    /// or one TLS does not take.
-    #[error("{file}: {why}")]
-    Authority {
-        /// Its path.
-        file: String,
-        /// Why.
-        why: String,
-    },
-    /// etcd was not reached, or its answer not read whole.
-    #[error("{0}")]
-    Unreached(String),
-    /// Nothing answered at the address: no connection was taken there --
-    /// refused, or no route to it --, or none within its time. Unlike
-    /// [`Self::Unreached`], nothing there was heard at all: a TLS refusal,
-    /// a connection broken after it was made, or an answer not read whole
-    /// is no silence.
-    #[error("{0}")]
-    Silent(String),
-    /// etcd answered with a status that is no success (RFC 9110 section
-    /// 15.3: none of 200 to 299).
-    #[error("HTTP {status}: {said}")]
-    Status {
-        /// The status.
-        status: u16,
-        /// What it said with it.
-        said: String,
-    },
-    /// Its listener for HTTP clients refuses while its client port takes a
-    /// connection: etcd runs, and is not asked where it is.
-    #[error("{listener} refuses while etcd's client port {port} takes a connection")]
-    Listener {
-        /// The listener.
-        listener: String,
-        /// The client port.
-        port: String,
-    },
-    /// What it answered is none of its answers.
-    #[error(transparent)]
-    Answer(#[from] answers::Error),
-    /// The turn changed hands while this member took it again.
-    #[error("it changed hands while this member took it again")]
-    ChangedHands,
-    /// A transaction that did not succeed said no value of its key.
-    #[error("etcd said it was neither free nor held")]
-    NeitherFreeNorHeld,
-    /// The other voters did not keep the quorum without this one within
-    /// the bound.
-    #[error(
-        "the other voters did not keep the cluster's quorum without this one within {seconds} s \
-         -- {last}"
-    )]
-    NotKept {
-        /// The bound, in seconds.
-        seconds: u64,
-        /// What the last look said.
-        last: String,
-    },
-    /// A wait not done within its bound.
-    #[error("not within {seconds} s: {last}")]
-    NotWithin {
-        /// The bound, in seconds.
-        seconds: u64,
-        /// What it waited for last.
-        last: String,
-    },
+atomos_error::error! {
+    /// Why this server's member of etcd was not asked, what it answered not
+    /// read, or a wait not done within its bound.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A file of k3s's client of etcd could not be read.
+        #[error("{file} could not be read: {why}")]
+        Unread {
+            /// Its path.
+            file: String,
+            /// What the system said.
+            why: String,
+        },
+        /// Files of k3s's client of etcd that k3s has not made yet, each by
+        /// the path it was read at: each handed as
+        /// [`atomos_secret::credential::NOT_GIVEN`].
+        #[error("k3s has not made {} yet", .0.join(" and "))]
+        NotMadeYet(Vec<String>),
+        /// The client's certificate and key make no client.
+        #[error("etcd's client certificate: {0}")]
+        Certificate(String),
+        /// The cluster's authority makes no client: it holds no certificate,
+        /// or one TLS does not take.
+        #[error("{file}: {why}")]
+        Authority {
+            /// Its path.
+            file: String,
+            /// Why.
+            why: String,
+        },
+        /// etcd was not reached, or its answer not read whole.
+        #[error("{0}")]
+        Unreached(String),
+        /// Nothing answered at the address: no connection was taken there --
+        /// refused, or no route to it --, or none within its time. Unlike
+        /// [`Self::Unreached`], nothing there was heard at all: a TLS refusal,
+        /// a connection broken after it was made, or an answer not read whole
+        /// is no silence.
+        #[error("{0}")]
+        Silent(String),
+        /// etcd answered with a status that is no success (RFC 9110 section
+        /// 15.3: none of 200 to 299).
+        #[error("HTTP {status}: {said}")]
+        Status {
+            /// The status.
+            status: u16,
+            /// What it said with it.
+            said: String,
+        },
+        /// Its listener for HTTP clients refuses while its client port takes a
+        /// connection: etcd runs, and is not asked where it is.
+        #[error("{listener} refuses while etcd's client port {port} takes a connection")]
+        Listener {
+            /// The listener.
+            listener: String,
+            /// The client port.
+            port: String,
+        },
+        /// What it answered is none of its answers.
+        #[error(transparent)]
+        Answer(#[from] answers::Error),
+        /// The turn changed hands while this member took it again.
+        #[error("it changed hands while this member took it again")]
+        ChangedHands,
+        /// A transaction that did not succeed said no value of its key.
+        #[error("etcd said it was neither free nor held")]
+        NeitherFreeNorHeld,
+        /// The other voters did not keep the quorum without this one within
+        /// the bound.
+        #[error(
+            "the other voters did not keep the cluster's quorum without this one within {seconds} s \
+             -- {last}"
+        )]
+        NotKept {
+            /// The bound, in seconds.
+            seconds: u64,
+            /// What the last look said.
+            last: String,
+        },
+        /// A wait not done within its bound.
+        #[error("not within {seconds} s: {last}")]
+        NotWithin {
+            /// The bound, in seconds.
+            seconds: u64,
+            /// What it waited for last.
+            last: String,
+        },
+    }
 }
 
 /// What a transaction compares its key with.

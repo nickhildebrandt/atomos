@@ -48,33 +48,37 @@ pub struct Compiled {
     pub bytes: Vec<u8>,
 }
 
-/// Why a step refuses the lists it was given, as the step says it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Failure {
-    /// The lists do not compile: an engine that does not load them, a
-    /// machine short of what compiling takes.
-    #[error("they do not compile: {why}")]
-    Uncompiled {
-        /// Why, as a person reads it.
-        why: String,
-    },
-    /// The gate refuses what was compiled against the set read now.
-    #[error("its gate refuses what they compile to: {why}")]
-    Refused {
-        /// Why, as a person reads it.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a step refuses the lists it was given, as the step says it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Failure {
+        /// The lists do not compile: an engine that does not load them, a
+        /// machine short of what compiling takes.
+        #[error("they do not compile: {why}")]
+        Uncompiled {
+            /// Why, as a person reads it.
+            why: String,
+        },
+        /// The gate refuses what was compiled against the set read now.
+        #[error("its gate refuses what they compile to: {why}")]
+        Refused {
+            /// Why, as a person reads it.
+            why: String,
+        },
+    }
 }
 
-/// A step that refused the set it was given, named by the run by its
-/// [`Step::word`]: the step gives its failure alone.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the step {step} is red: {failure}")]
-pub struct Red {
-    /// The step's word.
-    pub step: &'static str,
-    /// What failed.
-    pub failure: Failure,
+atomos_error::error! {
+    /// A step that refused the set it was given, named by the run by its
+    /// [`Step::word`]: the step gives its failure alone.
+    #[error("the step {step} is red: {failure}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Red {
+        /// The step's word.
+        pub step: &'static str,
+        /// What failed.
+        pub failure: Failure,
+    }
 }
 
 /// A step of a kind's lists: what it compiles them to, and its gate.
@@ -118,34 +122,36 @@ pub fn of(kind: Kind) -> &'static [&'static dyn Step] {
 /// stand-ins in a test.
 pub type Register = fn(Kind) -> &'static [&'static dyn Step];
 
-/// Why a list is refused before any step reads it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unfit {
-    /// Not in the form its kind is published in: an error page, another
-    /// file.
-    #[error("it is no {form}: it begins {begins:?}")]
-    Form {
-        /// The form its kind is published in.
-        form: &'static str,
-        /// Its first line, cut to 40 characters.
-        begins: String,
-    },
-    /// No entry at all: a list cut to its header, or an empty answer.
-    #[error("it lists nothing")]
-    Empty,
-    /// A list of names of which too many entries are neither a name nor
-    /// an address: another file, a page of text.
-    #[error("{named} of its {entries} entries are names or addresses, fewer than 99 in 100")]
-    Unnamed {
-        /// Its entries that are names or addresses.
-        named: usize,
-        /// Its entries.
-        entries: usize,
-    },
+atomos_error::error! {
+    /// Why a list is refused before any step reads it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unfit {
+        /// Not in the form its kind is published in: an error page, another
+        /// file.
+        #[error("it is no {form}: it begins {begins:?}")]
+        Form {
+            /// The form its kind is published in.
+            form: &'static str,
+            /// Its first line, cut to 40 characters.
+            begins: String,
+        },
+        /// No entry at all: a list cut to its header, or an empty answer.
+        #[error("it lists nothing")]
+        Empty,
+        /// A list of names of which too many entries are neither a name nor
+        /// an address: another file, a page of text.
+        #[error("{named} of its {entries} entries are names or addresses, fewer than 99 in 100")]
+        Unnamed {
+            /// Its entries that are names or addresses.
+            named: usize,
+            /// Its entries.
+            entries: usize,
+        },
 
-    /// More, or fewer, entries than its bounds allow.
-    #[error(transparent)]
-    Bounds(#[from] Refusal),
+        /// More, or fewer, entries than its bounds allow.
+        #[error(transparent)]
+        Bounds(#[from] Refusal),
+    }
 }
 
 /// How many entries `text`, a list of `row`'s, lists, held to the checks

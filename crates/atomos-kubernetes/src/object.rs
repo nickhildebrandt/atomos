@@ -24,31 +24,33 @@ use crate::NotJson;
 /// The most bytes a name of the API's may have (a DNS subdomain's, RFC 1123).
 pub const MOST_NAME: usize = 253;
 
-/// Why an answer is no object of the API's.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is no JSON: where it stops being JSON, never what it holds.
-    #[error(transparent)]
-    NotJson(#[from] NotJson),
-    /// It is no object, or a list whose items are none.
-    #[error("the answer is no object of the API's")]
-    NoObject,
-    /// A member the API always writes is missing or of another type.
-    #[error("the object's {member} is missing or no {expected}")]
-    Malformed {
-        /// The member, as a path of names.
-        member: &'static str,
-        /// What it would be.
-        expected: &'static str,
-    },
-    /// A name or namespace is none the API admits.
-    #[error("the object's {member} {name:?} is no name the API admits")]
-    Unnamed {
-        /// Which.
-        member: &'static str,
-        /// What it says.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why an answer is no object of the API's.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is no JSON: where it stops being JSON, never what it holds.
+        #[error(transparent)]
+        NotJson(#[from] NotJson),
+        /// It is no object, or a list whose items are none.
+        #[error("the answer is no object of the API's")]
+        NoObject,
+        /// A member the API always writes is missing or of another type.
+        #[error("the object's {member} is missing or no {expected}")]
+        Malformed {
+            /// The member, as a path of names.
+            member: &'static str,
+            /// What it would be.
+            expected: &'static str,
+        },
+        /// A name or namespace is none the API admits.
+        #[error("the object's {member} {name:?} is no name the API admits")]
+        Unnamed {
+            /// Which.
+            member: &'static str,
+            /// What it says.
+            name: String,
+        },
+    }
 }
 
 /// An object's name, as the API admits one: a DNS subdomain (RFC 1123) of

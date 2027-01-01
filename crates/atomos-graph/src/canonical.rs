@@ -102,12 +102,14 @@ impl Canonical for String {
     }
 }
 
-/// A word that names no relation.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{word}\" names no relation")]
-pub struct NoRelation {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word that names no relation.
+    #[error("\"{word}\" names no relation")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoRelation {
+        /// The word.
+        pub word: String,
+    }
 }
 
 impl Relation {
@@ -146,125 +148,127 @@ impl FromStr for Relation {
     }
 }
 
-/// Why a text is no graph's canonical form. Each that a line shows says
-/// that line, from 1; a reason no edge uses and a graph the builder
-/// refuses are the whole text's.
-#[derive(Debug, thiserror::Error)]
-pub enum Malformed {
-    /// A first line that is not the form's name.
-    #[error("line 1: {HEADER:?} was expected")]
-    Name,
+atomos_error::error! {
+    /// Why a text is no graph's canonical form. Each that a line shows says
+    /// that line, from 1; a reason no edge uses and a graph the builder
+    /// refuses are the whole text's.
+    #[derive(Debug)]
+    pub enum Malformed {
+        /// A first line that is not the form's name.
+        #[error("line 1: {HEADER:?} was expected")]
+        Name,
 
-    /// A line that is not the one the form has there.
-    #[error("line {line}: {expected} was expected")]
-    Line {
-        /// Where.
-        line: usize,
-        /// What the form has there.
-        expected: &'static str,
-    },
+        /// A line that is not the one the form has there.
+        #[error("line {line}: {expected} was expected")]
+        Line {
+            /// Where.
+            line: usize,
+            /// What the form has there.
+            expected: &'static str,
+        },
 
-    /// A text that does not end where the form does, or ends early.
-    #[error("line {line}: the text {how}")]
-    Length {
-        /// Where.
-        line: usize,
-        /// "ends before its last section", or "goes on after its last
-        /// line".
-        how: &'static str,
-    },
+        /// A text that does not end where the form does, or ends early.
+        #[error("line {line}: the text {how}")]
+        Length {
+            /// Where.
+            line: usize,
+            /// "ends before its last section", or "goes on after its last
+            /// line".
+            how: &'static str,
+        },
 
-    /// A count, a rank or a need that is not a number in its one spelling.
-    #[error("line {line}: \"{text}\" is no number in decimal without a leading zero")]
-    Number {
-        /// Where.
-        line: usize,
-        /// The text.
-        text: String,
-    },
+        /// A count, a rank or a need that is not a number in its one spelling.
+        #[error("line {line}: \"{text}\" is no number in decimal without a leading zero")]
+        Number {
+            /// Where.
+            line: usize,
+            /// The text.
+            text: String,
+        },
 
-    /// An escape the form does not write.
-    #[error("line {line}: \"{text}\" holds an escape other than \\\\, \\t and \\n")]
-    Escape {
-        /// Where.
-        line: usize,
-        /// The field, as written.
-        text: String,
-    },
+        /// An escape the form does not write.
+        #[error("line {line}: \"{text}\" holds an escape other than \\\\, \\t and \\n")]
+        Escape {
+            /// Where.
+            line: usize,
+            /// The field, as written.
+            text: String,
+        },
 
-    /// A node's or a reason's text that its type does not read.
-    #[error("line {line}: \"{text}\" is no {what}")]
-    Value {
-        /// Where.
-        line: usize,
-        /// "node" or "reason".
-        what: &'static str,
-        /// The text, unescaped.
-        text: String,
-        /// Why its type refuses it.
-        #[source]
-        cause: Box<dyn std::error::Error + Send + Sync>,
-    },
+        /// A node's or a reason's text that its type does not read.
+        #[error("line {line}: \"{text}\" is no {what}")]
+        Value {
+            /// Where.
+            line: usize,
+            /// "node" or "reason".
+            what: &'static str,
+            /// The text, unescaped.
+            text: String,
+            /// Why its type refuses it.
+            #[source]
+            cause: Box<dyn std::error::Error + Send + Sync>,
+        },
 
-    /// A node's or a reason's text that reads, but is not the value's own
-    /// spelling.
-    #[error("line {line}: \"{text}\" is spelled \"{canonical}\" in the canonical form")]
-    Spelling {
-        /// Where.
-        line: usize,
-        /// The text, unescaped.
-        text: String,
-        /// The value's own spelling.
-        canonical: String,
-    },
+        /// A node's or a reason's text that reads, but is not the value's own
+        /// spelling.
+        #[error("line {line}: \"{text}\" is spelled \"{canonical}\" in the canonical form")]
+        Spelling {
+            /// Where.
+            line: usize,
+            /// The text, unescaped.
+            text: String,
+            /// The value's own spelling.
+            canonical: String,
+        },
 
-    /// A relation's word the form does not know.
-    #[error("line {line}: the relation cannot be read")]
-    Relation {
-        /// Where.
-        line: usize,
-        /// The word.
-        #[source]
-        cause: NoRelation,
-    },
+        /// A relation's word the form does not know.
+        #[error("line {line}: the relation cannot be read")]
+        Relation {
+            /// Where.
+            line: usize,
+            /// The word.
+            #[source]
+            cause: NoRelation,
+        },
 
-    /// A rank past the end of its table.
-    #[error("line {line}: {what} {rank} is past the {count} the text holds")]
-    Rank {
-        /// Where.
-        line: usize,
-        /// "node" or "reason".
-        what: &'static str,
-        /// The rank.
-        rank: usize,
-        /// How many there are.
-        count: usize,
-    },
+        /// A rank past the end of its table.
+        #[error("line {line}: {what} {rank} is past the {count} the text holds")]
+        Rank {
+            /// Where.
+            line: usize,
+            /// "node" or "reason".
+            what: &'static str,
+            /// The rank.
+            rank: usize,
+            /// How many there are.
+            count: usize,
+        },
 
-    /// A node, a reason or an edge not after the one before it.
-    #[error("line {line}: the {what} is not after the one before it")]
-    Order {
-        /// Where.
-        line: usize,
-        /// "node", "reason" or "edge".
-        what: &'static str,
-    },
+        /// A node, a reason or an edge not after the one before it.
+        #[error("line {line}: the {what} is not after the one before it")]
+        Order {
+            /// Where.
+            line: usize,
+            /// "node", "reason" or "edge".
+            what: &'static str,
+        },
 
-    /// A reason no edge is drawn for.
-    #[error("reason {rank} is drawn for no edge")]
-    Unused {
-        /// Its rank.
-        rank: usize,
-    },
+        /// A reason no edge is drawn for.
+        #[error("reason {rank} is drawn for no edge")]
+        Unused {
+            /// Its rank.
+            rank: usize,
+        },
 
-    /// A text in the form whose graph the builder refuses: a member of a
-    /// node that is no group, a group that needs more than it has.
-    #[error("the text is no graph")]
-    Refused {
-        /// The builder's refusal.
-        #[source]
-        cause: Box<dyn std::error::Error + Send + Sync>,
-    },
+        /// A text in the form whose graph the builder refuses: a member of a
+        /// node that is no group, a group that needs more than it has.
+        #[error("the text is no graph")]
+        Refused {
+            /// The builder's refusal.
+            #[source]
+            cause: Box<dyn std::error::Error + Send + Sync>,
+        },
+    }
 }
 
 /// A text with a backslash, a tab and a line feed escaped.

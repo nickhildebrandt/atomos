@@ -62,29 +62,31 @@ use crate::edit::{self, Edit};
 use crate::geometry::{self, Layout};
 use crate::picture::{self, CHANNELS, Picture, Rectangle};
 
-/// Why a render failed.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum Error {
-    /// The edit is out of its bounds.
-    #[error("the edit cannot be rendered")]
-    Edit(#[from] edit::Error),
-    /// The framing cannot be laid out at the scale.
-    #[error("the framing cannot be laid out")]
-    Layout(#[from] geometry::Error),
-    /// The region is not inside the canvas.
-    #[error("the region is not inside the canvas of {width} by {height}")]
-    Region {
-        /// The canvas's width at the scale.
-        width: u32,
-        /// The canvas's height at the scale.
-        height: u32,
-    },
-    /// The pixels of the region could not be made.
-    #[error("the region's pixels cannot be made")]
-    Picture(#[from] picture::Error),
-    /// The program cancelled the render.
-    #[error("the render was cancelled")]
-    Cancelled,
+atomos_error::error! {
+    /// Why a render failed.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum Error {
+        /// The edit is out of its bounds.
+        #[error("the edit cannot be rendered")]
+        Edit(#[from] edit::Error),
+        /// The framing cannot be laid out at the scale.
+        #[error("the framing cannot be laid out")]
+        Layout(#[from] geometry::Error),
+        /// The region is not inside the canvas.
+        #[error("the region is not inside the canvas of {width} by {height}")]
+        Region {
+            /// The canvas's width at the scale.
+            width: u32,
+            /// The canvas's height at the scale.
+            height: u32,
+        },
+        /// The pixels of the region could not be made.
+        #[error("the region's pixels cannot be made")]
+        Picture(#[from] picture::Error),
+        /// The program cancelled the render.
+        #[error("the render was cancelled")]
+        Cancelled,
+    }
 }
 
 /// A photo as the editor holds it: its decoded pixels, which never

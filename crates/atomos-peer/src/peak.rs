@@ -53,26 +53,28 @@ pub struct Peak {
     pub bytes: u64,
 }
 
-/// Why the peak of the process's own unit could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The process's `cgroup` file could not be read.
-    #[error("{path} could not be read")]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The process's `cgroup` file names no group.
-    #[error("the process's group")]
-    Ungrouped(#[source] unit::Error),
-    /// The group's `memory.peak` could not be read, or says no number of
-    /// bytes as the kernel writes one: its one reader's refusal
-    /// ([`control_group::Group::memory_peak`]).
-    #[error(transparent)]
-    Peak(#[from] control_group::Error),
+atomos_error::error! {
+    /// Why the peak of the process's own unit could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The process's `cgroup` file could not be read.
+        #[error("{path} could not be read", path = path.display())]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The process's `cgroup` file names no group.
+        #[error("the process's group")]
+        Ungrouped(#[source] unit::Error),
+        /// The group's `memory.peak` could not be read, or says no number of
+        /// bytes as the kernel writes one: its one reader's refusal
+        /// ([`control_group::Group::memory_peak`]).
+        #[error(transparent)]
+        Peak(#[from] control_group::Error),
+    }
 }
 
 impl Peak {

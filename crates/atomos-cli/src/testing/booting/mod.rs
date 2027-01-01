@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::expectations::wire::{NETWORKS, Network};
 use atomos_config::schema::networks::Addressing;
+use atomos_error::{Context as _, Error};
 use atomos_gettext::Message;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
@@ -196,7 +196,7 @@ pub(super) fn run_beside(neighbours: &[Neighbour]) -> Result<BTreeSet<&str>, Err
     let mut run = BTreeSet::new();
     for neighbour in neighbours {
         let networks = Network::all(&neighbour.carried.networks)
-            .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
+            .map_err(|why| Error::message(format!("{}: its networks, {why}", neighbour.name)))?;
         run.extend(
             networks
                 .into_iter()
@@ -233,12 +233,14 @@ impl Boot<'_> {
         )];
         for neighbour in self.neighbours {
             let bindings = atomos_config::expectations::wire::bindings(&neighbour.carried.networks)
-                .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
+                .map_err(|why| {
+                    Error::message(format!("{}: its networks, {why}", neighbour.name))
+                })?;
             let wires = plan::wires_beside(&bindings, &mut taken)
-                .map_err(|why| anyhow!("{}: {why}", neighbour.name))?;
+                .map_err(|why| Error::message(format!("{}: {why}", neighbour.name)))?;
             all.push((neighbour.name.as_str(), wires));
         }
-        let segments = plan::segments(&all, &mut taken).map_err(|why| anyhow!(why))?;
+        let segments = plan::segments(&all, &mut taken).map_err(Error::message)?;
         let mut cards: Vec<Vec<Option<Card>>> = all[1..]
             .iter()
             .map(|(_, wires)| vec![None; wires.len()])
@@ -259,13 +261,12 @@ impl Boot<'_> {
             if let Some(wire) = image
                 && providers.iter().any(|(on, _)| *on == wire)
             {
-                bail!(
+                return Err(Error::message(format!(
                     "{}: {} is dialed through a provider the test stands in front of, and \
                      another machine of the project is on it, which the test does not boot \
                      beside a provider yet",
-                    self.display,
-                    segment.name
-                );
+                    self.display, segment.name
+                )));
             }
             let prober = segment.ports.len();
             let stood_on = image.is_some() || world.is_some();
@@ -321,8 +322,9 @@ impl Boot<'_> {
     fn way_out_on(&self, segment: &plan::Segment) -> Result<Option<String>, Error> {
         for (machine, _) in &segment.ports {
             let neighbour = &self.neighbours[machine - 1];
-            let found = way_out(&neighbour.carried.networks, &segment.name)
-                .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
+            let found = way_out(&neighbour.carried.networks, &segment.name).map_err(|why| {
+                Error::message(format!("{}: its networks, {why}", neighbour.name))
+            })?;
             if found.is_some() {
                 return Ok(found);
             }
@@ -519,7 +521,7 @@ impl Boot<'_> {
                 self.capture && !breaking,
             ),
         )
-        .map_err(|why| anyhow!("{}: {why}", self.display))?;
+        .map_err(|why| Error::message(format!("{}: {why}", self.display)))?;
         image.beside = carried.disks(at, "image", self.display)?;
         let dialled: Vec<(&str, &atomos_provider_simulator::Concentrator)> = carried
             .providers
@@ -661,10 +663,12 @@ impl Boot<'_> {
             let files = (installed.as_path(), credential.as_path());
             let vault = match (carried.vault, &neighbour.vault) {
                 (Some(way), Some(copy)) => Some(super::handing::vault_handed(way, copy, files)?),
-                (Some(_), None) => bail!(
-                    "{} opens its vault at boot, and nothing beside it has its passphrase",
-                    neighbour.name
-                ),
+                (Some(_), None) => {
+                    return Err(Error::message(format!(
+                        "{} opens its vault at boot, and nothing beside it has its passphrase",
+                        neighbour.name
+                    )));
+                }
                 (None, _) => None,
             };
             // The disks its pools look for, as the image under test is given
@@ -720,20 +724,22 @@ fn providers(
                 .wires
                 .iter()
                 .position(|wire| wire.carries.iter().any(|(on, _)| on == network))
-                .ok_or_else(|| anyhow!("{network} dials a provider, and is on no wire"))?;
+                .ok_or_else(|| {
+                    Error::message(format!("{network} dials a provider, and is on no wire"))
+                })?;
             let others = carried.wires[wire].carries.len() - 1;
             if others > 0 {
-                bail!(
+                return Err(Error::message(format!(
                     "{network} dials a provider on a wire that carries {}: the provider stands \
                      on a wire of its own",
                     MORE_NETWORKS.english_counted(others as u64)
-                );
+                )));
             }
             let Some(shadow) = shadow else {
-                bail!(
+                return Err(Error::message(format!(
                     "{network} dials a provider whose password is in a vault the test does not \
                      open: the image opens none at boot"
-                );
+                )));
             };
             let password = shadow.vault.get(&provider.entry).with_context(|| {
                 format!(
@@ -809,7 +815,9 @@ fn plugged(
             (
                 started(switch::Port::Patched(provider.card().clone()))?,
                 provider.beyond().cloned().ok_or_else(|| {
-                    anyhow!("the provider on its wire {index} stands for no world")
+                    Error::message(format!(
+                        "the provider on its wire {index} stands for no world"
+                    ))
                 })?,
             )
         } else {
@@ -1163,10 +1171,10 @@ impl super::steps::Boots for Boot<'_> {
     fn room(&self) -> Result<super::admission::Room, Error> {
         let since = self.kept.since.as_ref().map_err(|error| {
             let error: &Error = error;
-            anyhow!(
+            Error::message(format!(
                 "the processors' time as the image's test began: {}",
                 atomos_error::said(error.as_ref())
-            )
+            ))
         })?;
         let brokered = atomos_qemu::reservation::brokered(|variable| std::env::var_os(variable));
         super::admission::Room::of_this_host(*since, brokered)
@@ -1227,7 +1235,9 @@ impl super::steps::Boots for Boot<'_> {
                         &carried.wires,
                         &carried.world,
                     )
-                    .map_err(|why| anyhow!("{}: its networks, {why}", self.display))?,
+                    .map_err(|why| {
+                        Error::message(format!("{}: its networks, {why}", self.display))
+                    })?,
                     links,
                     claims: &carried.claims,
                 };
@@ -1452,7 +1462,7 @@ pub(super) fn asked_by_both(
                 dialled,
                 members,
                 failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world)
-                    .map_err(|why| anyhow!("{display}: its networks, {why}"))?,
+                    .map_err(|why| Error::message(format!("{display}: its networks, {why}")))?,
                 links,
                 claims: &carried.claims,
             },
@@ -1518,10 +1528,10 @@ pub(super) fn refusals(
         .filter_map(|line| answer_told(line, Speaker::Machine))
         .any(|told| told.id == id);
     if !answered {
-        bail!(
+        return Err(Error::message(format!(
             "{id}: the image makes the claim and the run did not leave it out, yet its round \
              did not answer it -- what the enforcers refused in this boot is unknown"
-        );
+        )));
     }
     let line = running.told(&format!("ask {id}"), ANSWERING, &|line| {
         answer_told(line, Speaker::Machine).is_some_and(|told| told.id == id)

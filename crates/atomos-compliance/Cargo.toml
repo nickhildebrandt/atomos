@@ -18,10 +18,10 @@ kind = "own"
 # The digest a release of the Grundschutz++ catalogue is pinned by (decision
 # 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 atomos-hexadecimal = { workspace = true }
 # The catalogue's OSCAL document, read to pin a release of it.
 atomos-oscal = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The velocity brake's limits a machine a project publishes to counts by,
@@ -30,8 +30,6 @@ atomos-brake = { workspace = true }
 # The claims a row names, held to those the reference projects' machines are
 # asked (crates/atomos-config/src/expectations).
 atomos-config = { features = ["recommended"], workspace = true }
-# A refusal said whole in a test's failure (§5d rule 39).
-atomos-error = { workspace = true }
 # A catalogue for the tests of a pin, written as OSCAL's JSON writes one.
 atomos-json = { workspace = true }
 # The SSH host authority and the recovery key a fixture machine binds, as

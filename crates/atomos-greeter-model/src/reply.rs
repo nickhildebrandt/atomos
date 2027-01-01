@@ -220,23 +220,25 @@ pub enum Reply {
     Refused(Refusal),
 }
 
-/// Why a reply is not one its call can be answered with.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// The parameters are not those of the call's reply, or of the error.
-    #[error("the reply to {0} is not the interface's")]
-    Shape(&'static str),
-    /// An error of another interface's -- Varlink's own, which says the
-    /// greeter's call was not the daemon's -- or none the interface has.
-    #[error(
-        "the reply to {asked} is the error {error}, which the interface does not answer it with"
-    )]
-    Error {
-        /// The call.
-        asked: &'static str,
-        /// The error's name.
-        error: String,
-    },
+atomos_error::error! {
+    /// Why a reply is not one its call can be answered with.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// The parameters are not those of the call's reply, or of the error.
+        #[error("the reply to {0} is not the interface's")]
+        Shape(&'static str),
+        /// An error of another interface's -- Varlink's own, which says the
+        /// greeter's call was not the daemon's -- or none the interface has.
+        #[error(
+            "the reply to {asked} is the error {error}, which the interface does not answer it with"
+        )]
+        Error {
+            /// The call.
+            asked: &'static str,
+            /// The error's name.
+            error: String,
+        },
+    }
 }
 
 /// The parameters of `ListPeople`'s reply.
