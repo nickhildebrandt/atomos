@@ -253,7 +253,11 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// (D-20261230-0038-3), and the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
-/// debt row): each runs under its profile,
+/// debt row), and the updater's wait for the moment a machine starts
+/// again (M9.63), which reads logind on the system bus, wherever an
+/// administrator signs versions (the coordinator's ruling of 2027-01-01
+/// that it gets its own profile and no debt row): each runs under its
+/// profile,
 /// loaded into the kernel before it starts by the one loader of every
 /// enforced profile of the machine ([`profiles_loader_unit`]) and attached
 /// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
@@ -273,19 +277,22 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::networks::OVERLAP_UNIT,
     crate::schema::vault::BARRIER_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
+    crate::schema::update::RESTARTER,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
 /// unit comes from -- the device vault's, the observer of overlaps, what
-/// owns the links and the sizing units -- and not the whole list, which
-/// every machine's claims and its hardening module's packages ask this of.
+/// owns the links, the sizing units and the restart's wait -- and not the
+/// whole list, which every machine's claims and its hardening module's
+/// packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
     units.extend(overlap_observer(config));
     units.extend(links_owner(config));
     units.extend(sizing(config));
+    units.extend(restart_wait(config));
     enforced_among(&units)
 }
 
@@ -1350,7 +1357,21 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-early-unlock.service"),
     unprofiled("atomos-vault-*.service"),
     unprofiled("atomos-ask-password-serial.service"),
-    unprofiled("atomos-update-*.service"),
+    unprofiled(crate::schema::update::FLOOR),
+    unprofiled(crate::schema::update::NETWORKS),
+    unprofiled(crate::schema::update::HARDWARE),
+    unprofiled(crate::schema::update::RAISE),
+    unprofiled(crate::schema::update::FALLBACK),
+    unprofiled(crate::schema::update::BRAKE_CLOCK),
+    unprofiled(crate::schema::update::BRAKE_KEEP),
+    unprofiled(crate::schema::update::REBOOT),
+    unprofiled(crate::schema::update::ADMISSION),
+    unprofiled(crate::schema::update::REJOIN),
+    unprofiled(crate::schema::update::RENEWAL),
+    unprofiled("atomos-update-push-a@*.service"),
+    unprofiled("atomos-update-push-b@*.service"),
+    unprofiled("atomos-update-receive@*.service"),
+    unprofiled("atomos-update-report@*.service"),
     unprofiled("atomos-setup*.service"),
 ];
 
@@ -1815,10 +1836,14 @@ const ONCE: [&str; 4] = [
 /// which ask the keyring once a boot and whose verdict is the vault's claim
 /// (`vault:device_vault_kept`); or the loader of the enforced profiles,
 /// which runs once before the units it loads for, whose work is each unit's
-/// claim (`hardening:apparmor/enforced/<profile>`).
+/// claim (`hardening:apparmor/enforced/<profile>`); or the updater's wait
+/// for the moment the machine starts again, which runs from a version
+/// written to that moment alone (M9.63), whose work is the restart's
+/// claims'.
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
         || unit == profiles_loader_unit()
+        || unit == crate::schema::update::RESTARTER
         || unit == crate::schema::vault::RECORD_UNIT
         || unit == crate::schema::vault::KEPT_UNIT
         || unit == crate::project::AUTHORITIES_UNIT
@@ -1999,6 +2024,10 @@ fn confined_daemons(config: &Config) -> Vec<String> {
         daemons.push(crate::schema::storage::ZED.to_owned());
     }
     daemons.extend(sizing(config));
+    // And the updater's wait for the moment the machine starts again,
+    // wherever versions are signed for it (M9.63), under its profile,
+    // enforced.
+    daemons.extend(restart_wait(config));
     // And the scan service, where the machine runs it (decision 0224).
     daemons.extend(scan_service(crate::schema::desktop::scans(config)));
     // And the sound stack of each person it runs for (decision 0220), a
@@ -2048,6 +2077,17 @@ fn overlap_observer(config: &Config) -> Option<String> {
 /// world's preview, with its ceiling.
 fn links_owner(config: &Config) -> Option<String> {
     (!config.networks.is_empty()).then(|| Subsystem::of(config).unit().to_owned())
+}
+
+/// The updater's wait for the moment the machine starts again, where an
+/// administrator signs versions for it (M9.63): the updates module lays
+/// it on every such machine, started by a write's success alone, with
+/// its ceiling.
+fn restart_wait(config: &Config) -> Option<String> {
+    config
+        .published
+        .is_some()
+        .then(|| crate::schema::update::RESTARTER.to_owned())
 }
 
 /// The units of the sound stack of each person it runs for

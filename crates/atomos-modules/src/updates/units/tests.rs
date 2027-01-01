@@ -664,6 +664,51 @@ fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
     );
 }
 
+/// The restart's wait under its own profile, enforced.
+///
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9, M9.63 (the coordinator's ruling
+/// of 2027-01-01). Requirement: the restart's wait runs under its own
+/// `AppArmor` profile, enforced -- attached without `-`, the one loader of
+/// the machine's enforced profiles wanted and ordered before it -- which
+/// grants what it reads beside the bus, each said in its manifest (decision
+/// 0411): the reasons, the update's settings and the peak of its own
+/// memory; the system bus's messages and local sockets; no capability,
+/// and nothing written but its own temporary files. Technique:
+/// specification-based checks. Oracle: the unit builder's rules for an
+/// enforced manifest and `apparmor.d(5)`.
+#[test]
+fn the_restart_s_wait_runs_under_its_own_profile_enforced() {
+    let rootfs = written(true, true);
+    let restarter = unit(&rootfs, RESTARTER);
+    let peak = format!("/sys/fs/cgroup/base.slice/base-agent.slice/{RESTARTER}/memory.peak");
+    for line in [
+        "AppArmorProfile=atomos-update-restart".to_owned(),
+        "Wants=atomos-apparmor-profiles.service".to_owned(),
+        "After=atomos-apparmor-profiles.service".to_owned(),
+        format!("ReadOnlyPaths=/run/atomos-update-restart /etc/atomos/update -{peak}"),
+    ] {
+        assert!(has(&restarter, &line), "{line}:\n{restarter}");
+    }
+    let profile = text(&rootfs, "/etc/apparmor.d/atomos-update-restart");
+    for rule in [
+        "profile \"atomos-update-restart\" {".to_owned(),
+        "  /run/atomos-update-restart/** r,".to_owned(),
+        "  /etc/atomos/update r,".to_owned(),
+        format!("  {peak} r,"),
+        "  dbus,".to_owned(),
+        "  network unix dgram,".to_owned(),
+    ] {
+        assert!(has(&profile, &rule), "{rule}:\n{profile}");
+    }
+    // No capability, and nothing of the machine's written: its own
+    // temporary files alone.
+    assert!(!profile.contains("capability"), "{profile}");
+    for line in profile.lines().filter(|line| line.ends_with(" rwkl,")) {
+        assert!(line.starts_with("  owner "), "{line}:\n{profile}");
+    }
+    assert!(atomos_config::expectations::ENFORCED.contains(&RESTARTER));
+}
+
 /// A server of a site's cluster's restart into a version written.
 ///
 /// Requirement: roadmap M5.244 -- a member restarts into a new version
@@ -2339,6 +2384,9 @@ fn every_unit_the_updater_s_units_require_or_want_is_one_it_writes_or_systemd_s(
         "dev-tpmrm0.device",
         atomos_config::schema::vault::OPENED_UNIT,
     ];
+    // The one loader of profiles, which the profile compiler writes
+    // wherever a unit's profile is enforced: the restart's wait's.
+    let loader = format!("{}.service", atomos_program_manifest::facts::PROFILES_LOADER);
     let pulling = [
         "Requires",
         "Wants",
@@ -2361,7 +2409,9 @@ fn every_unit_the_updater_s_units_require_or_want_is_one_it_writes_or_systemd_s(
             assert!(
                 [needed.as_str(), template.as_str()]
                     .iter()
-                    .any(|file| written.contains(file) || systemd_s.contains(file)),
+                    .any(|file| {
+                        written.contains(file) || systemd_s.contains(file) || *file == loader
+                    }),
                 "{name} needs {needed}, which the image may not carry"
             );
         }
