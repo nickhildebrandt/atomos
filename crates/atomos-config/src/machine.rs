@@ -197,7 +197,7 @@ impl Machine {
 
     /// The socket the settings bind `network` to: a hardware address, a PCI
     /// slot or a bond's name.
-    fn socket_of(&self, network: &str) -> Option<&str> {
+    pub(crate) fn socket_of(&self, network: &str) -> Option<&str> {
         self.sockets
             .iter()
             .find(|(bound, _)| bound == network)

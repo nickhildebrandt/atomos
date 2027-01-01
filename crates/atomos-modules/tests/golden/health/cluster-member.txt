@@ -206,11 +206,6 @@ enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
-# The units the ingress module runs:
-enable atomos-ingress-assessment.service
-enable atomos-ingress.service
-enable run-atomos\x2dingress-bpf.mount
-
 # The units the journal module runs:
 enable atomos-time-retain-journal.timer
 

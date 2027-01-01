@@ -5,12 +5,15 @@ area: networking
 
 # XDP before the network stack
 
-Every atomos machine on a network runs a small program on each frame its
-network interfaces receive, before Linux builds anything of the frame. The
-program drops what the firewall would drop anyway, and it holds DHCP to
+An atomos machine runs a small program on each frame some of its network
+interfaces receive, before Linux builds anything of the frame: on the
+networks where the program guards something the firewall cannot. The
+program drops what the firewall would drop anyway, it holds DHCP to
 budgets, so that a flood of made-up clients cannot take a DHCP server's
-time from the real ones. This page explains where the program runs, what
-it decides, why it never replaces the firewall, and what it cannot do.
+time from the real ones, and it keeps a DHCP message tagged for a VLAN the
+machine does not carry from the machine's own DHCP client. This page
+explains where the program runs, what it decides, why it never replaces
+the firewall, and what it cannot do.
 
 ## Where it runs
 
@@ -22,10 +25,33 @@ it; dropping costs the driver almost nothing, because nothing has been
 built yet.
 
 A driver that has no XDP of its own still offers *generic* XDP, which the
-kernel runs once it has built the socket buffer. Generic XDP costs about
-what nftables costs, but it still runs before the packet sockets, and that
-is what matters for DHCP (below). atomos attaches natively where the driver
-can, and generically where it cannot.
+kernel runs once it has built the socket buffer. It still runs before the
+packet sockets, and that is what matters for DHCP (below). atomos attaches
+natively where the driver can, and generically where it cannot.
+
+A program attached to a card is not free even when it drops nothing. A
+virtual machine's card, virtio, gives up its receive offloads while any
+program is attached: the host hands the guest every segment on its own
+rather than coalesced ones, and a virtual router forwards TCP at a fraction
+of its speed without the program. Generic XDP costs more still. So atomos
+attaches the program only where it guards something the firewall cannot:
+
+- on every network the machine **provides**, where its DHCP server reads
+  the clients through a packet socket that no firewall rule stands before;
+- on every network the machine's own **DHCP client** listens on untagged,
+  wired or wireless, where a host on another VLAN of the same switch port
+  could otherwise hand the client an address, a gateway and name servers;
+- on every **VLAN of a port** the program runs on for one of those, so
+  that the program knows the port carries it.
+
+On every other network -- a server's or a cluster member's at a fixed
+address, an uplink at a fixed address -- the firewall's early chain drops
+the same frames for every packet, and no program is attached. The machine's
+decisions say which networks it left out. A card that carries a network the
+program runs on keeps it for every frame, though: an uplink at a fixed
+address untagged on the card a served VLAN is tagged on loses its receive
+offloads with it, and a virtual router's served networks always pay that
+cost.
 
 The program is written in C, compiled by clang when the image is
 built, and kept in the image's verified system, where dm-verity holds it to
@@ -254,9 +280,12 @@ the verified image and on no running process holding `CAP_BPF`.
 
 - **A flood larger than the line** fills the link before the program sees
   a frame. Only the provider upstream can drop it.
-- **Generic XDP costs about what nftables costs.** On a card whose driver
-  lacks native XDP the early drops save little; the DHCP budgets still
-  work, because they run before the packet sockets.
+- **It costs a virtual router its speed on the networks it serves.** On
+  a virtual card the program takes the receive offloads with it, and
+  generic XDP, on a card whose driver lacks native XDP, costs more still;
+  the DHCP budgets still work either way, because they run before the
+  packet sockets. A served network keeps the program all the same: a DHCP
+  server without a limit is not a state atomos ships.
 - **Budgets bound a flood; they do not identify the attacker.** A port
   that floods with made-up addresses still takes the newcomers' share of
   that port; ending it there takes port security or IEEE 802.1X on the

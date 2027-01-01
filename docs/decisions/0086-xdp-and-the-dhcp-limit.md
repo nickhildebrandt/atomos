@@ -1,7 +1,8 @@
 # 0086 -- XDP, and the limit on a DHCP client
 
-**Date:** 2026-12-14 · **Status:** amended 2026-12-24 (the compiler of
-the XDP programs, below); accepted 2026-12-14, by the owner's voice
+**Date:** 2026-12-14 · **Status:** amended 2027-01-01 (attached only
+where it guards what the ruleset cannot, below); amended 2026-12-24 (the
+compiler of the XDP programs, below); accepted 2026-12-14, by the owner's voice
 (Q-408 answered (c), extended; Q-444); the foundation and the DHCP limit
 built 2026-12-15 on `feat/xdp-foundation` (roadmap M5.49), Kea held behind
 it fail-closed 2026-12-16 (the coordinator's decision on the attach window
@@ -207,6 +208,58 @@ atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 > Until the switch the gap stays open, and the router pair's Kea is
 > 48-dhcppair's to end.
 
+> **Amended 2027-01-01** (block xdpwhere; the coordinator's rulings
+> D-20261230-1022-8, speed-r5's D-A (a), and D-20261230-2010-6 on finding
+> simpler-r37-1; finding speed-r5-1): **the program is attached only where
+> it guards what the ruleset cannot.** Any XDP program attached natively to
+> a virtio card, whatever it does, turns the card's receive offloads off:
+> the host hands the guest each segment of 1,500 bytes, not coalesced ones,
+> and a virtual router forwarded TCP at a sixth of what Debian 13 in the
+> same guest did -- Debian with a program that drops nothing, at what
+> atomos forwarded (speed-r5, measured). On atomos's own router, with the
+> program off its uplink alone, TCP downloads through it ran 6.5 times
+> faster -- 28.3 Gbit/s against 4.6 -- while uploads, received on the
+> served network that keeps it, and saturated UDP stayed within the lab's
+> spread; and the virtio driver of the kernel atomos ships, Linux 6.12.123,
+> clears the guest offloads at the first attach of any program, one
+> declaring fragments support too ([measurement
+> 0599](../measurements/0599-what-a-virtual-router-s-xdp-attach-costs-on-its-uplink.md)).
+> On an uplink the program mostly repeats the ruleset's `early` chain,
+> which drops the same for every packet of every interface and checks the
+> reverse path besides. So `atomos_config::ingress::rule` attaches it, on
+> every class of machine alike -- routers, laptops, desktops, servers,
+> cluster members: for **a network the machine provides** (its DHCP
+> server's packet socket, which no limit but the program's holds, and its
+> storm budgets); for **a network the machine's DHCP client listens on that
+> arrives untagged** -- or may, on a machine not bound yet --, wired or
+> wireless, whose packet socket would read a DHCP message tagged for a VLAN
+> the machine does not carry as its own network's (measurement 0487,
+> roadmap M5.270); and for **a VLAN on a port it runs on for either**,
+> entered so that the port is known to carry it, since the program drops a
+> DHCP message tagged for a VLAN its port has no entry for. No other
+> network: a written address that serves nothing keeps no program -- no
+> packet socket there a tagged frame could mislead, and its
+> `ingress:uncarried` claim goes with the program --, nor a PPPoE session
+> or a tunnel, as before. An LLDP receiver keeps none either: its socket
+> refuses a frame tagged for a VLAN its card does not carry by the kernel's
+> own mark, `PACKET_OTHERHOST` ([measurement
+> 0593](../measurements/0593-which-field-marks-a-frame-of-a-vlan-the-card-does-not-carry.md),
+> the atomos Network Manager's `lldp_filter`). The DHCP client's case goes
+> once the machine's own client refuses such a frame on its socket
+> (46-dhcpengine's filter): whichever of that block and this one lands
+> second takes it out of the rule, with its test. D-20261230-1022-8's
+> question whether an uplink by DHCP needs the program's header checks is
+> answered by reading: no image runs atomos's DHCPv4 client yet, and its
+> reader refuses a datagram whose version is not 4 or whose header is under
+> 20 bytes itself (`atomos-dhcp`'s `datagram`, fuzzed as
+> `read_dhcp4_datagram`); too many tags and a tag inside a tag are its
+> socket filter's to refuse. A served network of a virtual router keeps the
+> program and its cost -- no limit is not a state atomos ships (§12): such
+> a router forwards from its served networks at a fraction of what the
+> virtual card gives without a program (the module's page says how much).
+> Generic mode is no way out (speed-r5: 1.0 Gbit/s against 44.8, and the
+> offloads stay off after a generic program is taken away).
+
 ## Context
 
 CONTRIBUTING §12 says everything has a rate limit, and that one client
@@ -243,6 +296,8 @@ of it that there is", as long as speed and performance do not suffer:
   (storm control in front of the nftables floor), DHCP per MAC on
   unbridged interfaces, and M5.28's drops of what the ruleset would drop
   anyway -- **only ever stricter than the ruleset, never a bypass** (Q-341).
+  **Amended 2027-01-01** (above): only on a network it guards something
+  the ruleset cannot on, and there M5.28's drops come with it.
 - **SYN floods on exposed services**: nftables' synproxy, derived for every
   TCP service an `internet: exposed` network reaches, its MSS from the
   path's MTU; XDP SYN cookies only where stage 3 measures synproxy
@@ -607,11 +662,13 @@ client shapes. It is split by what each part needs:
   `unsafe` block each is the crate's `raw` module's, under SC-19. aya 0.16
   and aya-obj 0.6 loaded it until then.
 - **Native where the driver has XDP, generic otherwise**, on every port
-  and every card of a bond's (above). Each link is made by `bpf(BPF_LINK_CREATE)` and
-  pinned; the loader has no way to attach over netlink -- an attachment no
-  pin governs -- and the units that hold `CAP_NET_ADMIN` open no socket of
-  any family: a bond's card is found in sysfs, by its PCI slot or by the
-  address it came with, never asked of route netlink.
+  and every card of a bond's the rule attaches it for (above; **amended
+  2027-01-01**: until then on every port of Ethernet's frames). Each link
+  is made by `bpf(BPF_LINK_CREATE)` and pinned; the loader has no way to
+  attach over netlink -- an attachment no pin governs -- and the units
+  that hold `CAP_NET_ADMIN` open no socket of any family: a bond's card is
+  found in sysfs, by its PCI slot or by the address it came with, never
+  asked of route netlink.
 - **The DHCP limit** is a theoretical arrival time per budget (the generic
   cell rate algorithm, ITU-T I.371), kept by compare-and-swap; an exchange
   lost to other processors four times drops the frame and is counted as
@@ -997,7 +1054,9 @@ holds for every protection, the XDP program first:
 ## Consequences
 
 - One mechanism for every early drop, with the ruleset still the one
-  place that decides what passes.
+  place that decides what passes. **Amended 2027-01-01** (above): the
+  program makes the early drops first only where it runs; everywhere else
+  the ruleset's `early` chain makes them, as it does for every packet.
 - DHCP on a network depends on that network's unit of the program: where
   it fails, or a card is missing, that network is not handed addresses and
   the journal says why -- the rest are. Where the loader fails, every
@@ -1011,6 +1070,9 @@ holds for every protection, the XDP program first:
   no network's unit and no Kea again: its own unit judges it (amended
   2026-12-25).
 - A card without native XDP gains little: generic XDP costs about what
-  nftables costs, which the documentation says per driver.
+  nftables costs, which the documentation says per driver. **Amended
+  2027-01-01** (above): measured otherwise on virtio -- generic XDP cost
+  TCP forwarding far more than the native program (1.0 Gbit/s against
+  44.8), and the native one costs a virtual card its receive offloads.
 - No setting on a router stops a volumetric attack above its line rate;
   only the provider can, and the documentation says so openly.
