@@ -63,6 +63,11 @@ ada$  atomos admin set anna --right diagnostics                # ada narrows wha
 ada$  atomos admin remove anna                                 # anna leaves
 ```
 
+Anna is admitted where the project writes its plane: a project without one
+has one administrator (the owner, D-20261225-0852 and D-20261229-2152-16),
+and `atomos admin add` refuses a second person there before anything is
+written, as `atomos validate` refuses a file that admits one.
+
 Each administrator holds rights of atomos's fixed catalogue ([decision
 0096](../decisions/0096-the-administrators-rights.md)): `full`, which the
 first administrator holds, or any of `rollout`, `enrol`, `diagnostics` and

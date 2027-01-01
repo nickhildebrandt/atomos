@@ -61,6 +61,7 @@ use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
+use crate::common::founding::plane_written;
 use tpm_record::{
     minimum_counted_to, minimum_kept, minimum_taken_away, record_in, record_taken_away,
     record_written_elsewhere, seeded, why_no_record,
@@ -677,6 +678,7 @@ fn version_built_braked(
 ) -> (Vec<u8>, String) {
     let file = at.join(atomos_config::project::FILE);
     let handed = std::fs::read_to_string(&file).ok();
+    let several = braking.co_signer.is_some() || braking.granted > 0;
     let project = changed_in_its_project(at, slotted.file, |fixture| {
         format!("{}{added}", (slotted.carried)(fixture, fitted))
     });
@@ -687,6 +689,11 @@ fn version_built_braked(
                 fixtures::member_taking_out(&declared, braking.taken_out),
             )
             .expect("the project handed over");
+            // The machine's file is the fixture's again: its plane's
+            // machine, handed over with the project, sleeps no more.
+            if several {
+                plane_written(at, slotted.machine());
+            }
             admitting(
                 at,
                 &Braking {
@@ -702,6 +709,12 @@ fn version_built_braked(
             )
             .expect("the project, wired and braked");
             admitted(at.as_os_str());
+            // Another administrator beside the tests' own: the project
+            // writes its plane, on its one machine, before they are
+            // admitted, as one without has one (D-20261229-2152-16).
+            if several {
+                plane_written(at, slotted.machine());
+            }
             admitting(at, braking);
             if braking.suspended {
                 suspended::in_its_register(at, slotted);

@@ -1221,7 +1221,9 @@ const SOLE_OWNER_FROM: crate::risk::Tier = crate::risk::Tier::Large;
 /// is away or their key is lost. Its own impact is its entry's against the
 /// project's tier ([`crate::risk::severity`]), and no machine's exposure
 /// raises it: it is the project's, said at its line with one severity and
-/// one digest on every machine, and acknowledged once in its file.
+/// one digest on every machine, and acknowledged once in its file. Judged
+/// without a plane too, where one owner is all a project has
+/// (D-20261229-2152-16): there the way to a second is the plane.
 fn sole_owner(config: &Config) -> Option<Warning> {
     let administration = config.administration.as_ref()?;
     let persons = administration.persons();
@@ -1235,8 +1237,16 @@ fn sole_owner(config: &Config) -> Option<Warning> {
         config.scale.said(),
         tier.word()
     );
-    let text = match administration.owners.as_slice() {
-        [only] => {
+    // Without a plane, a project has one administrator (D-20261229-2152-16):
+    // a second who holds `full` is a plane's. A machine's management is
+    // `Image` exactly where its project writes no `plane` (`plane::managed`),
+    // the fact `administration::beyond_the_one` reads off the project.
+    let planeless = matches!(
+        config.management,
+        crate::project::plane::Management::Image(_)
+    );
+    let text = match (administration.owners.as_slice(), planeless) {
+        ([only], false) => {
             let only = &only.name;
             format!(
                 "{only} is the one administrator who holds `full` of {scale}: nobody else \
@@ -1247,12 +1257,34 @@ fn sole_owner(config: &Config) -> Option<Warning> {
                  365 Foundations 1.1.3: two at the least)"
             )
         }
-        _ => format!(
+        ([only], true) => {
+            let only = &only.name;
+            format!(
+                "{only} is the one administrator who holds `full` of {scale}: nobody else \
+                 notices what {only} does, and nobody else can act when {only} is away or \
+                 {only}'s key is lost -- and a project without a Management Plane has one \
+                 administrator (D-20261229-2152-16): a second person who holds `full`, \
+                 somebody who sees and can act, is a plane's, written as the project's \
+                 `plane`, whose atomos Identity admits several (D-20261227-1912; CIS \
+                 Microsoft 365 Foundations 1.1.3: two at the least)"
+            )
+        }
+        (_, false) => format!(
             "no administrator the project admits holds `full` of {scale}: nobody but the \
              recovery key can admit, publish or act for the whole of it -- two persons who \
              hold `full`, `atomos admin init` by each and `atomos admin add --recovery --right \
              full` for the first, are somebody who acts and somebody who sees \
              (D-20261227-1912; CIS Microsoft 365 Foundations 1.1.3: two at the least)"
+        ),
+        (_, true) => format!(
+            "no administrator the project admits holds `full` of {scale}: nobody but the \
+             recovery key can admit, publish or act for the whole of it -- a project without \
+             a Management Plane has one administrator (D-20261229-2152-16): the recovery key \
+             admits one who holds `full`, `atomos admin init` by them and `atomos admin add \
+             --recovery --right full`, who then removes any other, and two who hold `full`, \
+             somebody who acts and somebody who sees, are a plane's, written as the \
+             project's `plane` (D-20261227-1912; CIS Microsoft 365 Foundations 1.1.3: two at \
+             the least)"
         ),
     };
     Some(
@@ -1293,6 +1325,8 @@ fn named(administration: &administration::Administration) -> String {
 /// every owner beyond what continuity needs is one more key whose theft is
 /// the whole administration, where a narrower right would do their work. Weighed
 /// against the project's tier, said at its list's line, acknowledged once.
+/// A plane's alone: without one, a second person is refused before any
+/// finding is weighed ([`administration::beyond_the_one`]).
 fn too_many_owners(config: &Config) -> Option<Warning> {
     let administration = config.administration.as_ref()?;
     let persons = administration.persons();
@@ -1333,7 +1367,8 @@ fn too_many_owners(config: &Config) -> Option<Warning> {
 /// all"): a hint, said as a note and never held -- a project may choose it,
 /// and nothing is wrong with it today -- that a single right does narrower
 /// work and is less to lose. Not said where `too-many-owners` is, which
-/// already asks for narrower rights.
+/// already asks for narrower rights. A plane's alone, as a team of three is
+/// ([`administration::beyond_the_one`]).
 fn every_administrator_an_owner(config: &Config) -> Option<Warning> {
     let administration = config.administration.as_ref()?;
     if !administration.all_owners() || administration.persons() > administration::MOST_OWNERS {
