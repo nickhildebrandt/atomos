@@ -268,10 +268,34 @@ fn within(
     )
 }
 
+/// The program that copies `ids`: GNU coreutils' `install(1)`, at the path
+/// Debian installs it.
+const INSTALL: &str = "/usr/bin/install";
+
 /// `ids` copied to `program`, given to `owner` and made set-user-ID and
 /// set-group-ID -- in that order, as a change of owner takes both bits.
+///
+/// Copied by a process of its own, `install -T`, never through a
+/// descriptor of the daemon's: a program another thread of the daemon
+/// starts carries a copy of each descriptor the daemon holds from its fork
+/// until its exec (rust-lang/rust#114554), and the kernel refuses to run a
+/// file any process holds open for writing -- the copy would then be
+/// refused as busy (ETXTBSY), a failure of the daemon's moment, not the
+/// mount's answer (2 of 6 runs of its test). The writer holds the file
+/// alone and has ended before this runs it, whatever the other threads do
+/// (`atomos_testkit::executable` says the same of a test's files).
 fn laid(ids: &Path, program: &Path, (user, group): (u32, u32)) -> Result<(), std::io::Error> {
-    std::fs::copy(ids, program)?;
+    let copy = [
+        INSTALL,
+        "-T",
+        &ids.to_string_lossy(),
+        &program.to_string_lossy(),
+    ];
+    let copied = crate::answer::ran_once(&copy, PATIENCE)
+        .map_err(|unran| std::io::Error::other(String::from(unran)))?;
+    if !copied.worked {
+        return Err(std::io::Error::other(copied.said.trim().to_owned()));
+    }
     std::os::unix::fs::chown(program, Some(user), Some(group))?;
     std::fs::set_permissions(program, std::fs::Permissions::from_mode(0o6755))
 }
