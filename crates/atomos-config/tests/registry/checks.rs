@@ -22,6 +22,27 @@ pub(crate) fn every_path() -> BTreeSet<String> {
         .collect()
 }
 
+/// Every path of the schema whose field asks for a part nothing builds
+/// yet ([`atomos_config::schema::registry::Registry::not_built`]), and
+/// every path below one: refused wherever a file writes it, so that no
+/// machine has one to claim anything of -- unassertable by construction,
+/// and no row of `docs/unassertable-schema-fields.md`.
+pub(crate) fn not_built_paths() -> BTreeSet<String> {
+    let marked: Vec<String> = File::ALL
+        .into_iter()
+        .flat_map(|file| registry().not_built(file))
+        .map(|(path, _)| path.path)
+        .collect();
+    every_path()
+        .into_iter()
+        .filter(|path| {
+            marked
+                .iter()
+                .any(|outer| path == outer || path.starts_with(&format!("{outer}.")))
+        })
+        .collect()
+}
+
 /// The words the glossary names as the ones not to use
 /// (docs/schema/rules.md, "The glossary"), each where another is the word.
 const NOT_THE_WORD: [&str; 18] = [

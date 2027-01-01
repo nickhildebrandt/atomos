@@ -91,6 +91,12 @@ pub enum Error {
     #[error(transparent)]
     Unacknowledged(#[from] Box<crate::warnings::Unacknowledged>),
 
+    /// A field that asks for a part of atomos nothing builds yet, said at
+    /// its line after every other finding of its file (D-20261226-1701,
+    /// [`crate::unbuilt`]): no acknowledgement answers it.
+    #[error(transparent)]
+    Unbuilt(#[from] Box<crate::unbuilt::Refused>),
+
     /// Every refusal one reading of a project said, independent of each
     /// other, two at least, in the order the files were read
     /// (D-20261225-0413-6): what a person mends in one pass.
@@ -136,6 +142,7 @@ impl Error {
             Self::Contradiction(_) => &crate::warnings::CONTRADICTION,
             Self::Unwritten(_) => &crate::warnings::CHOICE_NOT_WRITTEN,
             Self::Unacknowledged(_) => &crate::warnings::FINDING_NOT_ACKNOWLEDGED,
+            Self::Unbuilt(_) => &crate::warnings::PART_NOT_BUILT,
             Self::Refusals(refusals) => refusals
                 .first()
                 .map_or(&crate::warnings::SCHEMA_MISMATCH, Self::entry),
@@ -262,6 +269,7 @@ impl Error {
                 said.help = Some(invalid.remedy.clone());
                 vec![said]
             }
+            Self::Unbuilt(refused) => vec![refused.diagnostic(self.entry())],
             Self::Contradiction(contradiction) => {
                 let place = |anchor: &Anchor| Place {
                     path: anchor
@@ -352,6 +360,7 @@ impl Error {
         match self {
             Self::Parse { .. } => "syntax",
             Self::Invalid(invalid) => &invalid.field,
+            Self::Unbuilt(refused) => &refused.field,
             Self::Contradiction(contradiction) => &contradiction.primary.field,
             Self::Unwritten(unwritten) => unwritten
                 .missing

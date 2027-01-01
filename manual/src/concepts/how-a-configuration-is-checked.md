@@ -305,51 +305,11 @@ and what the internet reaches there, service by service -- the machine's
 `exposure` decision -- or says that no machine has one. A public service
 is then never found only by reading every machine's summary.
 
-A project with workloads says them once more, after its machines, as none
-of them is a machine's, under the heading **Workloads and the entries
-that keep their data**. For each workload it says how many copies run --
-between its fewest and its most, as its load asks, where they differ -- and
-where, the cluster that runs it and the objects it is given there, its
-identity, and for each of its references the instance and the objects it
-needs, the credential, the network path that opens, what appears in its
-container, what is measured and what is backed up; for each entry its
-placement, protection, observation and upgrade; and the memory each
-machine is asked for, summed -- each with the line of the project file it
-follows from. For each member of a site's cluster on which something
-stands it says one size more, `machine node1  size  holds what stands on
-it from 4 GiB; comfortable from 8 GiB (estimated)`: the least memory, of the sizes
-machines are sold with, on which the member gives its pods what stands
-on it, and the least on which it gives them twice that.
-
-The project holds no record of a machine's hardware, so the size is said
-for a person to compare, not compared. It is reckoned so:
-
-- **What stands on the member** is the memory of the database clusters
-  and key-value stores placed on it and of the workloads that run there
-  at their most copies, and its part of what the scheduler spreads over
-  the members, shared equally; and where a database cluster stands on it,
-  its pod's tasks, about 150 -- an estimate, and the size with it, until
-  a member's margin is measured with a database cluster on it (roadmap
-  M5.292).
-- **What a member gives its pods** is what the kubelet does at every start
-  of k3s: the workload's bound on that memory, as the machine's own
-  services and its other slices leave it, and what the kubelet keeps
-  free, less k3s's own share, 836 MiB; and one pod's bound of tasks, a
-  quarter of what that memory holds of a fork bomb's processes. A member
-  holds what stands on it where both reach it.
-
-What their lines raise is held as a machine's findings are,
-until the project's file acknowledges it naming its subject. A workload's
-image is read as a registry names one, and refused unless it is pinned by
-its digest.
-
 Where the project names a domain, every workload's observation follows,
-**Observation of the workloads**: each native service and each workload of
-the cluster, whether it writes `metrics` and `dashboards` or nothing. It
-says its folder in Grafana, its data sources and the routes that hold them
-to its own series, the scrape where it serves metrics, each section of its
-dashboard and whether it is there, the people's dashboards it names, and
-its row on the Service page, each with the line it follows from.
+**Observation of the workloads**: each native service, its folder in
+Grafana, its data sources and the routes that hold them to its own
+series, each section of its dashboard and whether it is there, and its
+row on the Service page, each with the line it follows from.
 [Observing a workload](../guides/services/observe-a-workload.md) shows how.
 
 ## What a build adds

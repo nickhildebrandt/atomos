@@ -10,8 +10,7 @@ The machine is its site's hub: a pool of it `holds: [backups]`, and it pulls
 every single machine of its site that has a pool
 ([`backup`](../modules/backup.md), [decision
 0058](../decisions/0058-the-backup-role.md), Q-454). The backups it holds are
-the only copy of them: a second copy, at another site, is not built yet. It
-is raised on the hub, once.
+the only copy of them. It is raised on the hub, once.
 
 ## Why it is held
 
@@ -24,12 +23,11 @@ short of the last.
 
 ## What to do
 
-Acknowledge the warning in the hub's file with the reason, while the second
-copy at another site is not built:
+Acknowledge the warning in the hub's file with the reason:
 
 ```yaml
 acknowledge:
   - warning: backups-held-once
     digest: <the digest its refusal says>
-    because: a studio of four whose hub mirrors its disks; the copy at a second site follows once atomos builds it
+    because: a studio of four whose hub mirrors its disks, and which takes the risk of a fire here
 ```

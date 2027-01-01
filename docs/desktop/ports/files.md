@@ -597,10 +597,10 @@ Open: local snapshots are taken only where the machine's backup goes to
 a hub, so a machine without one offers no versions (Q-697); a pool
 dataset at a person's home is given to its person at every start
 (`HOMES_MADE`, block homedataset, 2026-12-26) where its pool is not
-encrypted -- an encrypted pool's dataset is mounted once the vault gives
-its key, after that start's rules, and stays root's, the finding
-`unbuilt-encrypted-home`, until M6.39's open item -- so its versions are
-offered to her;
+encrypted -- a home on an encrypted pool's dataset, mounted once the
+vault gives its key after that start's rules, is refused as not built
+(`part-not-built`) until a person's data is opened at their login (M6.27)
+-- so its versions are offered to her;
 an encrypted home (M6.27) shows its versions only
 while unlocked, which the booted case does not yet build; the apps'
 confinement (M22.3) must leave the snapshot directory's automount

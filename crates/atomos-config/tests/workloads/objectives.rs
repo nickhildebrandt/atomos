@@ -1173,42 +1173,6 @@ fn hours_said(source: &str) -> Vec<String> {
         .collect()
 }
 
-/// Technique: golden, the manual's own quotation. Oracle: decision 0100,
-/// "printed with the line it follows from" -- every line the page on
-/// continuity objectives quotes of `validate` is a line `validate` prints
-/// of the listing the page shows, its line number included.
-#[test]
-fn the_manual_quotes_what_validate_prints_of_its_listing() {
-    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let read = |path: std::path::PathBuf| {
-        std::fs::read_to_string(&path)
-            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
-    };
-    let listing =
-        read(here.join("../../manual/listings/projects/continuity-objectives/atomos.project.yaml"));
-    let page = read(here.join("../../manual/src/concepts/continuity-objectives.md"));
-    let project = taken_as_valid(&listing);
-    let printed: Vec<String> =
-        atomos_config::workload::shown::of(&project, atomos_config::project::FILE, &[])
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-            .said
-            .iter()
-            .map(ToString::to_string)
-            .collect();
-    let quoted = page
-        .split("```text\n")
-        .nth(1)
-        .and_then(|rest| rest.split("```").next())
-        .expect("the page quotes validate");
-    assert!(quoted.lines().count() > 0, "the page quotes no line");
-    for line in quoted.lines() {
-        assert!(
-            printed.iter().any(|printed| printed == line),
-            "{line}\n{printed:#?}"
-        );
-    }
-}
-
 /// Technique: equivalence partitioning, hours written and absent. Oracle:
 /// the research's §2.2 -- `hours` a fact assumed `always` where absent,
 /// said so (rules.md D5); written, printed with its line and the hours of
@@ -1251,17 +1215,16 @@ fn a_site_s_malformed_hours_are_refused_at_their_line() {
 
 /// `source` refused where its `hours` are read, its message saying `said`.
 fn refused_at_the_hours_line(source: &str, said: &str) {
-    match super::read_source(source) {
-        Err(atomos_config::error::Error::Parse {
+    match super::refused_first(source) {
+        atomos_config::error::Error::Parse {
             message,
             location: Some(location),
             ..
-        }) => {
+        } => {
             assert_eq!(location.line, line_of(source, "hours:"));
             assert!(message.contains(said), "{message}");
         }
-        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
-        Ok(_) => panic!("taken"),
+        other => panic!("refused otherwise: {}", atomos_error::said(&other)),
     }
 }
 

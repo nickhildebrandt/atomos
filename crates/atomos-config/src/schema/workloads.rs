@@ -111,11 +111,11 @@ pub struct Workload {
     /// person's ([`super::environment`]).
     #[serde(default)]
     pub generated: Vec<Spanned<VaultRef>>,
-    /// Whether it keeps access rules of its own (per-service restore
-    /// §5.2.5): refused wherever it is written until the per-service restore
-    /// reads it ([`super::removed::OwnAccess`]).
+    /// Whether it keeps access rules of its own inside its application
+    /// (per-service restore §5.2.5): refused wherever it is written until
+    /// the per-service restore reads it ([`crate::unbuilt::OWN_ACCESS`]).
     #[serde(default)]
-    pub own_access: super::removed::Removed<super::removed::OwnAccess>,
+    pub own_access: Option<Spanned<bool>>,
     /// The endpoint it serves its own metrics at, where it serves any
     /// (decision 0278 section 1).
     #[serde(default)]
@@ -502,13 +502,14 @@ impl Described for Workload {
                 Field::of(
                     own_access,
                     "own_access",
-                    Kind::Removed,
+                    Kind::Fact,
                     Absence::Nothing(
-                        "none: refused wherever it is written, as nothing reads it before the \
-                            per-service restore (roadmap M10.30, M10.31)",
+                        "none: its application keeps no access rules of its own, which a \
+                            restore of it alone would have to keep",
                     ),
-                    "Whether it keeps access rules of its own: refused until atomos reads it.",
-                ),
+                    "Whether it keeps access rules of its own inside its application.",
+                )
+                .not_built(&crate::unbuilt::OWN_ACCESS),
                 Field::of(
                     metrics,
                     "metrics",
@@ -518,7 +519,8 @@ impl Described for Workload {
                             (decision 0278 section 1)",
                     ),
                     "The endpoint it serves its own metrics at, where it serves any.",
-                ),
+                )
+                .not_built(&crate::unbuilt::OBSERVATION),
                 Field::of(
                     dashboards,
                     "dashboards",
@@ -526,7 +528,8 @@ impl Described for Workload {
                     Absence::Nothing("none: the dashboard atomos makes for it alone"),
                     "The dashboards people wrote for it, each a file of the project's \
                         repository, by its path from the project's file.",
-                ),
+                )
+                .not_built(&crate::unbuilt::OBSERVATION),
                 Field::of(
                     tolerable_downtime,
                     "tolerable_downtime",

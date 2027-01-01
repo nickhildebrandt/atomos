@@ -62,7 +62,6 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<ServicePorts>(),
     Refusal::of::<LoggedBy>(),
     Refusal::of::<Deduplication>(),
-    Refusal::of::<OwnAccess>(),
     Refusal::of::<Proprietary>(),
     Refusal::of::<VaultPin>(),
     Refusal::of::<PhysicalAccess>(),
@@ -384,22 +383,6 @@ impl Removal for ServicePorts {
     const PATHS: &'static [(&'static str, &'static str)] = &[("image", "services.ports")];
 }
 
-/// A workload's `own_access`, whether it keeps access rules of its own
-/// inside its application: refused on 2026-12-26 (the coordinator's ruling
-/// on block schemaregistry3, rules.md S-CLASS-14) until the per-service
-/// restore reads it (roadmap M10.30, M10.31), as nothing acted on it -- a
-/// key read and ignored says what atomos does not do.
-#[derive(Debug, Clone, Copy)]
-pub enum OwnAccess {}
-
-impl Removal for OwnAccess {
-    const KEY: &'static str = "own_access";
-    const WHY: &'static str = "a workload's own_access is no key yet: nothing reads it before \
-         the per-service restore (roadmap M10.30, M10.31), and a key read and ignored is refused \
-         (rules.md, S-CLASS-14). Take it out";
-    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "workloads.own_access")];
-}
-
 /// `mounts`, a filesystem that exists already mounted at every start by
 /// its UUID or its label -- a subvolume of a btrfs one among them: removed
 /// on 2026-12-30 (D-20261229-1348, the owner's decision of 2026-12-29:
@@ -424,7 +407,6 @@ impl Removal for Mounts {
     const BESIDE: &'static [&'static str] = &["pools"];
     const PATHS: &'static [(&'static str, &'static str)] = &[("image", "mounts")];
 }
-
 /// A command's `logged_by`, the unit whose line after the command a test
 /// waited for: removed on 2026-12-24 with a test's steps (decision 0277
 /// §2-§3, roadmap M3.152), which say the same as two steps -- the command,

@@ -158,7 +158,6 @@
   - [Image-based and stateless](concepts/image-based-and-stateless.md)
   - [Projects, machines and settings](concepts/projects-machines-and-settings.md)
   - [Image projects and the atomos Management Plane](concepts/the-management-plane.md)
-  - [Workloads and the entries that keep their data](concepts/workloads.md)
   - [How a machine is installed](concepts/how-a-machine-is-installed.md)
   - [The configuration language](concepts/the-configuration-language.md)
   - [How a configuration is checked](concepts/how-a-configuration-is-checked.md)

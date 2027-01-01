@@ -390,7 +390,8 @@ impl Described for Pool {
                         `true`, required -- the installation refuses a machine without the disks \
                         for it -- or `false`, never. Refused until the installation's plan is \
                         built.",
-                ),
+                )
+                .not_built(&crate::unbuilt::ACCELERATE),
                 Field::of(
                     encrypted,
                     "encrypted",
@@ -713,13 +714,15 @@ pub struct Dataset {
 
     /// What it holds, where that is not files of every kind: a fact of the
     /// data, which atomos cannot know, its properties following it. Refused
-    /// until the profiles per workload are built (M19.20, `not_built`).
+    /// until the profiles per workload are built (M19.20, the registry's
+    /// not-built attribute).
     #[serde(default)]
     pub holds: Option<Spanned<Workload>>,
 
     /// ZFS's own properties, for a workload atomos has no word for: an
     /// allow-list ([`zfs`]), set on the machine once the profiles per
-    /// workload are built (M19.20) and refused until then (`not_built`).
+    /// workload are built (M19.20) and refused until then (the registry's
+    /// not-built attribute).
     #[serde(default)]
     pub zfs: Option<Spanned<zfs::Properties>>,
 }
@@ -762,7 +765,8 @@ impl Described for Dataset {
                     "What it holds, where that is not files of every kind -- which only its \
                         operator knows of the data, and its properties follow. Refused until the \
                         profiles per workload are built.",
-                ),
+                )
+                .not_built(&crate::unbuilt::DATASET_PROPERTIES),
                 Field::of(
                     zfs,
                     "zfs",
@@ -771,7 +775,8 @@ impl Described for Dataset {
                     "ZFS's own properties, for a workload atomos has no word for: an \
                         allow-list, set on the machine once the profiles per workload are built, \
                         and refused until then.",
-                ),
+                )
+                .not_built(&crate::unbuilt::DATASET_PROPERTIES),
             ],
         }
     };
@@ -1295,8 +1300,9 @@ impl<'a> Owner<'a> {
     /// A person's home's: the person's, in the group of their own every
     /// account has, of the mode every home has ([`super::HOME_MODE`]) --
     /// as the start's rules make it, which a dataset of an encrypted pool,
-    /// mounted after them, does not get: it stays root's until roadmap
-    /// M6.39's open item (`unbuilt-encrypted-home`).
+    /// mounted after them, would not get: such a home is refused until a
+    /// person's data is opened at their login (roadmap M6.27,
+    /// [`crate::unbuilt::of_the_machine`]).
     #[must_use]
     pub const fn person(name: &'a str) -> Self {
         Self {
@@ -2198,115 +2204,6 @@ fn validate_accelerate(path: &str, block: &Spanned<Accelerate>) -> Result<(), Er
         found: found.to_owned(),
         remedy: "write a key only to depart from what the installation's plan decides by the \
                  disks it finds (zfs-tuning §4.2, decision 0100)"
-            .to_owned(),
-    }
-    .at())
-}
-
-/// What no block builds yet, refused where it is written: a pool the
-/// decision table lays out in several top-level devices, a pool's
-/// `accelerate`, and a dataset's `holds` and `zfs` (CONTRIBUTING §6a: what
-/// nothing builds is refused, never accepted with a warning). Their readers
-/// and types stay, each held to its own rules first -- this runs once the
-/// whole file holds -- and each refusal goes with the block that builds
-/// what it refuses: the layouts and `accelerate` with 05-poollayouts
-/// (roadmap M19.17, M19.18), `holds` and `zfs` with 04-poolproperties
-/// (roadmap M19.20).
-///
-/// # Errors
-///
-/// Returns the first [`Error::Invalid`] found.
-pub(crate) fn not_built(path: &str, pools: &[Pool]) -> Result<(), Error> {
-    for pool in pools {
-        a_layout_not_built(path, pool)?;
-        if let Some(accelerate) = &pool.accelerate {
-            return Err(crate::error::Invalid {
-                path: path.to_owned(),
-                location: at(accelerate),
-                field: "pools.accelerate".to_owned(),
-                problem: "`accelerate` is not built yet: nothing lays a special vdev, a log or a \
-                          read cache out until the installation's plan reads each disk's medium \
-                          (roadmap M19.17, M19.18) -- a pool is created today on its members \
-                          alone, as a pool without `accelerate` says"
-                    .to_owned(),
-                expected: "no `accelerate`: the pool on its members alone".to_owned(),
-                found: "accelerate".to_owned(),
-                remedy: "take `accelerate` out until the installation's plan lays faster disks \
-                         out (roadmap M19.18)"
-                    .to_owned(),
-            }
-            .at());
-        }
-        for dataset in &pool.datasets {
-            dataset_properties_not_built(path, dataset)?;
-        }
-    }
-    Ok(())
-}
-
-/// A pool the decision table lays out in several top-level devices for
-/// what it survives ([`redundancy::spread`]), which the machine would
-/// create in one ([`Layout`]).
-fn a_layout_not_built(path: &str, pool: &Pool) -> Result<(), Error> {
-    let disks = pool.disks.value;
-    let survives = pool.survives();
-    let Some((_, standard)) = redundancy::spread(disks, survives) else {
-        return Ok(());
-    };
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(&pool.disks),
-        field: "pools.disks".to_owned(),
-        problem: format!(
-            "`disks: {disks}` surviving {survives} is laid out by the standard as {}, in several \
-             top-level devices, which nothing creates yet: a pool is created today in one \
-             top-level device alone, which the standard is for one to three disks, four \
-             surviving two, five to eight, and eleven surviving three -- or any count written to \
-             survive none",
-            standard.shape
-        ),
-        expected: "a count of disks the standard lays out in one top-level device".to_owned(),
-        found: format!("{disks} disks surviving {survives}"),
-        remedy: "keep the pool to such a count, or its disks to pools of such counts, until the \
-                 installation's plan lays several top-level devices out (roadmap M19.18)"
-            .to_owned(),
-    }
-    .at())
-}
-
-/// A dataset's `holds` or `zfs`, whose properties nothing sets but its
-/// pool root's.
-fn dataset_properties_not_built(path: &str, dataset: &Dataset) -> Result<(), Error> {
-    if let Some(holds) = &dataset.holds {
-        return Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: at(holds),
-            field: "pools.datasets.holds".to_owned(),
-            problem: "a dataset's `holds` is not built yet: nothing sets a workload's properties \
-                      until the profiles per workload are built (roadmap M19.20) -- a dataset \
-                      has its pool root's properties today, as a dataset without `holds` says"
-                .to_owned(),
-            expected: "no `holds`: files of every kind, on the pool root's properties".to_owned(),
-            found: format!("holds: {}", holds.value.word()),
-            remedy: "take `holds` out until the profiles per workload are built (roadmap M19.20)"
-                .to_owned(),
-        }
-        .at());
-    }
-    let Some(properties) = &dataset.zfs else {
-        return Ok(());
-    };
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(properties),
-        field: "pools.datasets.zfs".to_owned(),
-        problem: "a dataset's `zfs` is not built yet: nothing sets a dataset's own properties \
-                  until the profiles per workload are built (roadmap M19.20) -- a dataset has \
-                  its pool root's properties today, as a dataset without `zfs` says"
-            .to_owned(),
-        expected: "no `zfs`: the pool root's properties".to_owned(),
-        found: "zfs".to_owned(),
-        remedy: "take `zfs` out until the profiles per workload are built (roadmap M19.20)"
             .to_owned(),
     }
     .at())

@@ -33,6 +33,7 @@
 //! value in every machine of the run, and a project of many machines is
 //! read once, not once for each of them.
 
+mod not_built;
 mod one;
 mod waits;
 
@@ -50,10 +51,12 @@ use atomos_engine::variables::{Commands, StandIn};
 use atomos_output::{Output, Route, Summary};
 use atomos_syscall_process::bounded;
 
+use self::not_built::findings_before;
 use self::one::Unfilled;
 use self::waits::{not_run, standing_at, standing_in, waited};
 
 pub(crate) use self::waits::{Waiting, Waits, said_waiting, unkept, waiting};
+pub(crate) use not_built::NotBuilt;
 pub(crate) use one::{Beside, Elsewhere};
 
 /// The four steps of reading a configuration, put on a route before they run.
@@ -145,7 +148,7 @@ pub(crate) enum Place {
         /// Whether the command is about every machine of the project: each
         /// machine's file is then its own to refuse, and a refusal of
         /// another's is never a warning of this one's
-        /// ([`Resolution::machine_of_every`]).
+        /// ([`Resolution::machine_beside_unbuilt`]).
         whole: bool,
     },
 }
@@ -898,6 +901,11 @@ struct Assembled {
     machines: Vec<Machine>,
     /// Every entry of the project's vault any of them refers to.
     referred: BTreeSet<String>,
+    /// Each field of the project's files that asks for a part nothing
+    /// builds yet, refused: where there is one, no command builds anything
+    /// of the machines, and each says their findings before these
+    /// ([`atomos_config::project::assemble_beside_unbuilt`]).
+    unbuilt: Vec<atomos_config::unbuilt::Refused>,
 }
 
 /// What a command's reading step gathers of the place it reads.
@@ -1147,7 +1155,8 @@ impl Resolution {
     /// # Errors
     ///
     /// As [`Resolution::written`]; a machine's file is refused, or the
-    /// project's machines together are.
+    /// project's machines together are -- but for a part not built, where
+    /// it is all that is refused: that is kept beside the machines.
     fn assembled(&self) -> Result<&Assembled, Error> {
         once(&self.assembled, || {
             let written = self.written()?;
@@ -1156,8 +1165,8 @@ impl Resolution {
                 .iter()
                 .map(|(_, _, machine)| machine.used.clone())
                 .collect();
-            let assembled =
-                atomos_config::project::assemble_every(&self.project, &self.display, read)
+            let (assembled, unbuilt) =
+                atomos_config::project::assemble_beside_unbuilt(&self.project, &self.display, read)
                     .map_err(|refused| self.waited(refused.into()))?;
             let machines: Vec<Machine> = assembled
                 .into_iter()
@@ -1172,18 +1181,12 @@ impl Resolution {
                 .flat_map(|machine| machine.config.references())
                 .map(|reference| reference.entry.into_owned())
                 .collect();
-            Ok(Assembled { machines, referred })
+            Ok(Assembled {
+                machines,
+                referred,
+                unbuilt,
+            })
         })
-    }
-
-    /// Every machine of the project, assembled ([`Resolution::assembled`]),
-    /// in its order.
-    ///
-    /// # Errors
-    ///
-    /// As [`Resolution::assembled`].
-    pub(crate) fn machines(&self) -> Result<&[Machine], Error> {
-        Ok(&self.assembled()?.machines)
     }
 
     /// The machine of `entry`, assembled as `config` from its file, which
@@ -1322,6 +1325,20 @@ impl Resolution {
                     machine,
                 )),
                 Err(error) => refused.push(error),
+            }
+        }
+        if !refused.is_empty() {
+            // What the files that read and the project's ask for that nothing
+            // builds, said after the refusals of the files that did not: a
+            // part not built is said after every other refusal of the files.
+            refused.extend(
+                self.project
+                    .unbuilt
+                    .iter()
+                    .map(|key| key.refused(&self.display)),
+            );
+            for (_, path, machine) in &read {
+                refused.extend(machine.unbuilt.iter().map(|key| key.refused(path)));
             }
         }
         if let Some(refused) = atomos_config::error::Error::every(refused) {
@@ -1495,9 +1512,12 @@ fn of_the_machines(project: &Resolution) -> Result<Platform, Error> {
         .collect();
     let mut shown = atomos_config::workload::shown::of(&project.project, &project.display, &read)?;
     // From what size each member of a site's cluster holds what stands on
-    // it (roadmap M5.288), by its machine's configuration as assembled.
+    // it (roadmap M5.288), by its machine's configuration as assembled --
+    // beside a part not built too, whose refusal the command says after
+    // the project's findings ([`Resolution::machines`]).
     let members: Vec<(&str, &atomos_config::schema::Config)> = project
-        .machines()?
+        .assembled()?
+        .machines
         .iter()
         .filter(|machine| machine.config.cluster.is_some())
         .map(|machine| (machine.name.as_str(), &*machine.config))
@@ -1609,42 +1629,42 @@ pub(crate) fn checked_with(
     // "would this build run through here and now" rather than "is this text
     // well formed".
     let (config, referred, variables, refused) = route.run(reading.check, || {
-        let (config, referred, variables, refused) = match &read {
+        let (config, referred, variables, refused, unbuilt) = match &read {
             Gathered::Machine(project, name, whole) => {
-                let asked = if *whole {
-                    project.machine_of_every(name)?
-                } else {
-                    project.machine(name)?
-                };
+                let (asked, unbuilt) = project.machine_beside_unbuilt(name, *whole)?;
                 // Said as it is read, whatever the command goes on to do.
                 project.elsewhere(route.output(), &asked.machine.config, &asked.refused);
-                // Judged of the project's machine, whose claims the command
-                // derives once whoever asks first -- its copies share them
-                // -- and taken as it is.
-                sound(&display, &asked.machine.config)
-                    .or_else(|error| went_on(place.waited(error)))?;
                 (
                     asked.machine.config,
                     Some(asked.referred),
                     asked.machine.variables,
                     asked.refused,
+                    unbuilt,
                 )
             }
-            Gathered::Alone(source, variables) => {
-                let config =
-                    atomos_config::expectations::Claimed::new(atomos_config::project::alone_with(
-                        &display,
-                        &named_by_its_file(path),
-                        source,
-                        &atomos_config::substitution::Scope {
-                            own: Some(&variables.values),
-                            project: None,
-                        },
-                    )?);
-                sound(&display, &config).or_else(|error| went_on(place.waited(error)))?;
-                (config, None, variables.how.clone(), Vec::new())
-            }
+            Gathered::Alone(source, variables) => (
+                atomos_config::expectations::Claimed::new(atomos_config::project::alone_with(
+                    &display,
+                    &named_by_its_file(path),
+                    source,
+                    &atomos_config::substitution::Scope {
+                        own: Some(&variables.values),
+                        project: None,
+                    },
+                )?),
+                None,
+                variables.how.clone(),
+                Vec::new(),
+                None,
+            ),
         };
+        if let Some(unbuilt) = unbuilt {
+            return Err(findings_before(&display, config, unbuilt));
+        }
+        // Judged of the machine -- a project's, whose claims the command
+        // derives once whoever asks first, its copies sharing them -- and
+        // taken as it is.
+        sound(&display, &config).or_else(|error| went_on(place.waited(error)))?;
         Ok::<_, anyhow::Error>((config, referred, variables, refused))
     })?;
     route.run(reading.inputs, || {
@@ -2828,8 +2848,17 @@ pub(crate) fn warn(output: &Output, warning: &Warning) {
 /// and how many there were after the last (D-20261225-0413-6); any other
 /// failure whole, every cause once, as an error.
 pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
+    // A machine refused for parts not built: its findings first, then
+    // the refusal it carries, said as any refusal of a configuration. A
+    // context put on it hides it from no downcast.
+    if let Some(not_built) = error.downcast_ref::<NotBuilt>() {
+        warned(output, &not_built.told);
+    }
     let mut above: Vec<String> = Vec::new();
     for cause in error.chain() {
+        if cause.is::<NotBuilt>() {
+            continue;
+        }
         if let Some(refused) = cause.downcast_ref::<atomos_config::error::Error>() {
             let source = |file: &str| READ.with_borrow(|read| read.get(file).cloned());
             let diagnostics = refused.diagnostics();

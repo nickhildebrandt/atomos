@@ -17,9 +17,4 @@ unbuilt-network-sockets	until: 2027-03-22	row: M8.2	A network without a socket d
 unbuilt-tpm-staging	until: 2027-03-22	row: M8.24	Nothing makes the device's own vault key but atomos Setup, which does not make it yet
 unbuilt-receiver	until: 2027-03-22	row: M18.32	Versions an administrator pushes do not reach the machine yet
 unbuilt-journal-sealing	until: 2027-03-22	row: M4.123	The journal is not tamper-evident
-unbuilt-telemetry	until: 2027-03-22	row: M18.10	The machine does not ship its journal to the project's receiver
-unbuilt-password-policy	until: 2027-03-22	row: M6.29	The project's password policy is not held on the machine yet
-unbuilt-workloads	until: 2027-03-22	row: M5.35	What runs the project's workloads and their entries is not all there yet
-unbuilt-observation	until: 2027-03-22	row: M5.168	A service's metrics and dashboards are not observed yet
 unbuilt-roles	until: 2027-03-22	row: M3.34	The project's roles give nobody anything yet
-unbuilt-encrypted-home	until: 2027-03-22	row: M6.39	A person's home on an encrypted pool stays root's

@@ -665,7 +665,7 @@ fn without_backup(config: &Config) -> Option<Warning> {
             format!(
                 "this machine holds its site's backups (pools.holds, line {}), and they are \
                  their one copy: a fire, a theft or a flood here takes them with what they back \
-                 up -- a second copy at another site (3-2-1) is not built yet",
+                 up",
                 holding.defined.line()
             ),
         )

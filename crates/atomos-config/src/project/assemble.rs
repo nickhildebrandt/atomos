@@ -851,6 +851,7 @@ fn attributed(error: Error, (project, machine): (&str, &str), owned: &[FromThePr
         other @ (Error::Parse { .. }
         | Error::Unwritten(_)
         | Error::Unacknowledged(_)
+        | Error::Unbuilt(_)
         | Error::Refusals(_)) => other,
     }
 }
@@ -1267,13 +1268,50 @@ fn dialled(
 /// id on two networks of one site, a subdomain that hides a name of the
 /// project's, a hardware address derived for a virtual machine's card that
 /// another card of the project has, or a name a network would answer for
-/// two things.
+/// two things -- and after every other, each field of the files that asks
+/// for a part nothing builds yet ([`crate::unbuilt`]).
 pub fn assemble_every<'p>(
     project: &'p Project,
     project_path: &str,
     read: Vec<(&'p Entry, String, ImageFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
+    whole(assemble_without(project, project_path, read, &[]))
+}
+
+/// Every machine of a project assembled as [`assemble_every`] assembles
+/// them, and -- where nothing else of the files is refused -- each field
+/// of them that asks for a part nothing builds yet beside them, so that a
+/// command says every finding of the machines before those refusals
+/// (D-20261226-1701; the review of unbuiltfields, finding 1). A command
+/// that is given machines with a refusal beside them builds nothing of
+/// them.
+///
+/// # Errors
+///
+/// As [`assemble_every`], but a part not built where it is all that is
+/// refused: that is beside the machines.
+pub fn assemble_beside_unbuilt<'p>(
+    project: &'p Project,
+    project_path: &str,
+    read: Vec<(&'p Entry, String, ImageFile)>,
+) -> Result<Unbuilt<'p>, Error> {
     assemble_without(project, project_path, read, &[])
+}
+
+/// The machines of a project assembled, and what of their files asks for a
+/// part nothing builds yet, each refused ([`assemble_beside_unbuilt`]).
+pub type Unbuilt<'p> = (
+    Vec<(&'p Entry, String, Config)>,
+    Vec<crate::unbuilt::Refused>,
+);
+
+/// `assembled`, refused where any of its files asks for a part nothing
+/// builds yet ([`assemble_every`]).
+pub(super) fn whole(
+    assembled: Result<Unbuilt<'_>, Error>,
+) -> Result<Vec<(&'_ Entry, String, Config)>, Error> {
+    let (machines, unbuilt) = assembled?;
+    Error::every(unbuilt.into_iter().map(Error::from).collect()).map_or(Ok(machines), Err)
 }
 
 /// A machine whose file is refused, as an assembly of the others has it:
@@ -1294,8 +1332,62 @@ pub(super) type Apart<'a, 'f> = (&'a Entry, &'a str, Option<super::told::Seen<'f
 ///
 /// # Errors
 ///
-/// As [`assemble_every`].
+/// As [`assemble_beside_unbuilt`].
 pub(super) fn assemble_without<'p>(
+    project: &'p Project,
+    project_path: &str,
+    read: Vec<(&'p Entry, String, ImageFile)>,
+    apart: &[Apart<'_, '_>],
+) -> Result<Unbuilt<'p>, Error> {
+    // What the files ask for that nothing builds, refused once every other
+    // finding of them is said (`crate::unbuilt`): each key they write at a
+    // field nothing builds, the project's first and each machine's file
+    // once, and what the assembled machines ask of the parts built but for
+    // their case.
+    let mut written: Vec<crate::unbuilt::Refused> = project
+        .unbuilt
+        .iter()
+        .map(|key| key.refusal(project_path))
+        .collect();
+    for (_, path, machine) in &read {
+        written.extend(machine.unbuilt.iter().map(|key| key.refusal(path)));
+    }
+    let assembled = match assembled_whole(project, project_path, read, apart) {
+        Ok(assembled) => assembled,
+        Err(error) => {
+            let written = written.into_iter().map(Error::from).collect();
+            return Err(Error::several(error, once_each(written)));
+        }
+    };
+    let mut unbuilt: Vec<crate::unbuilt::Refused> =
+        crate::unbuilt::of_the_project((project_path, project.telemetry_at), &assembled)
+            .into_iter()
+            .collect();
+    for (_, path, config) in &assembled {
+        unbuilt.extend(crate::unbuilt::of_the_machine(path, config));
+    }
+    unbuilt.extend(written);
+    Ok((assembled, once_each(unbuilt)))
+}
+
+/// `refusals`, each said once, in their order: a pair's two members are
+/// read from one file, and assembled each.
+fn once_each<T: std::fmt::Display>(refusals: Vec<T>) -> Vec<T> {
+    let mut said: Vec<String> = Vec::with_capacity(refusals.len());
+    refusals
+        .into_iter()
+        .filter(|refusal| {
+            let text = refusal.to_string();
+            let first = !said.contains(&text);
+            said.push(text);
+            first
+        })
+        .collect()
+}
+
+/// The machines of `read` assembled as [`assemble_without`] assembles them,
+/// every finding of the files said but what nothing builds.
+fn assembled_whole<'p>(
     project: &'p Project,
     project_path: &str,
     read: Vec<(&'p Entry, String, ImageFile)>,

@@ -1191,8 +1191,9 @@ fn a_kept_domain_is_a_line_naming_its_provider_and_where_its_secret_is() {
 #[test]
 fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() {
     // Roadmap M7.5: a test's own receiver stands at the receiver's
-    // name -- where the shipper is built at all, which a vault opened
-    // at boot needs -- and M7.2: with `metrics` where a provider is.
+    // name -- the shipper built where a vault opens at boot, and the
+    // receiver refused as not built where none does -- and M7.2: with
+    // `metrics` where a provider is. No receiver named, no line.
     let shipping = |vault: &str| {
         on(
             "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: none\n\
@@ -1275,7 +1276,13 @@ fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() 
         super::world_read(&shipped).map(|read| read.security),
         Ok(None)
     );
-    let unshipped = super::world(&shipping(""));
+    let unshipped = super::world(
+        &on(
+            "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: none\n",
+            "networks:\n  - network: lan\n",
+        )
+        .expect("parses"),
+    );
     assert!(!unshipped.contains("telemetry"), "{unshipped}");
     assert_eq!(
         super::world_read(&unshipped).map(|read| read.telemetry),

@@ -20,10 +20,6 @@
 # - Nobody names where a machine backs up: the intranet's pool holds the
 #   site's backups, so it pulls every machine with a pool.
 # - A test of one machine is asked by another, named here.
-# - The studio's wiki runs on the servers: its pages in a database of its
-#   own, its attachments in a bucket, each an entry written once and named
-#   by the workload -- what follows, from roles to addresses, `atomos
-#   validate` prints with the line it follows from.
 
 name: studio
 description: An architecture studio of four in Hamburg
@@ -81,9 +77,6 @@ networks:
 
 # What this file's lines raise, acknowledged here.
 acknowledge:
-  - warning: unbuilt-workloads
-    digest: 84c18c3d99f5940d50e4c459615c3ccee9226361af1e3213881d87da57058b51
-    because: the wiki's lines are checked now, and run once atomos runs its images and providers
   - warning: unlock-key-without-escrow
     digest: e1feb4749ffac80dc0dc3ed94d54adebe527897f45724461fe89b34ae0e6e1e5
     because: "take it out once `atomos key create recovery` has made the project's recovery key"
@@ -128,31 +121,6 @@ threats:
 backup:
   every: 1d  # the most data a loss may cost
   keep: 90d  # how far back a restore reaches
-
-# The wiki's pages: a database cluster with an instance on each server, so
-# that one serves while the other is maintained.
-database_clusters:
-  - name: wiki-db
-    machines: [files, intranet]  # an instance on each, in no order
-    memory: 1GiB  # one instance's: its settings follow
-    databases:
-      - name: wiki
-
-# Its attachments, on atomos's own object storage.
-buckets:
-  - name: wiki-attachments
-
-# The wiki itself, from its maker's image pinned by digest: two copies at
-# the fewest, spread over the servers, and up to six while many read it.
-workloads:
-  - name: wiki
-    image: registry.example.org/wiki@sha256:3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b
-    minimum_replicas: 2  # one serves while the other restarts
-    maximum_replicas: 6  # the most its load may ask for
-    memory: 512MiB  # one copy's
-    database: wiki
-    migrations: { command: [/app/bin/migrate] }
-    buckets: [wiki-attachments]
 
 # The organisation the project is of, its title and its language: what
 # the release document of every version says first.

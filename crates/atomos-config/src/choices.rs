@@ -1054,7 +1054,7 @@ fn project_choices(
 ) -> Result<Option<BackupDays>, Error> {
     metadata(project, path, missing);
     sites(project, path, missing);
-    retention(project, path, missing)?;
+    retention(project, path, missing);
     time(project, path, read, missing);
     threats(project, path, read, missing)?;
     location(project, path, read, missing)?;
@@ -1303,36 +1303,16 @@ fn kept_classes() -> Vec<Class> {
 /// The project's `retention` (decision 0160): each class's period, a choice
 /// written where the project keeps a kind of data of the class
 /// ([`Class::kept`]) -- the security evidence's in every project, its
-/// machines keeping their journals -- and refused where it keeps none, a
-/// period nothing keeps by doing nothing (§11b). Every kept class the
-/// block leaves out is said in `missing`, the whole block where it is
-/// missing whole ([`Retention::unwritten`]).
-fn retention(project: &Project, path: &str, missing: &mut Vec<Missing>) -> Result<(), Error> {
+/// machines keeping their journals. A period of a class nothing keeps is
+/// refused by its field, which asks for what nothing builds yet
+/// ([`crate::unbuilt::PERSONAL_DETAIL`]). Every kept class the block leaves
+/// out is said in `missing`, the whole block where it is missing whole
+/// ([`Retention::unwritten`]).
+fn retention(project: &Project, path: &str, missing: &mut Vec<Missing>) {
     let kept = kept_classes();
-    if let Some(block) = project.retention.as_ref() {
-        for class in Class::ALL.into_iter().filter(|class| !kept.contains(class)) {
-            if let Some(period) = block.value.written(class) {
-                return Err(refused(
-                    path,
-                    at(period),
-                    &format!("retention.{}", class.key()),
-                    (
-                        &format!(
-                            "a period for {}, which nothing the project keeps",
-                            class.word()
-                        ),
-                        "a period for each class the project keeps a kind of data of",
-                    ),
-                    class.kept_by().to_owned(),
-                    "take it out: a period nothing keeps by does nothing, and the line comes \
-                     back with what keeps the class",
-                ));
-            }
-        }
-    }
     let Some(unwritten) = Retention::unwritten(project.retention.as_ref(), &kept, project.ends)
     else {
-        return Ok(());
+        return;
     };
     let classes = unwritten.classes;
     missing.push(Missing {
@@ -1368,7 +1348,6 @@ fn retention(project: &Project, path: &str, missing: &mut Vec<Missing>) -> Resul
                 .collect(),
         ),
     });
-    Ok(())
 }
 
 /// The project's periods, settled: where its `retention` writes the

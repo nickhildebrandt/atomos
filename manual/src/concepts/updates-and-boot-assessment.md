@@ -524,7 +524,7 @@ aside), a publication from an old clone is taken without a warning.
 
 #### A server of a cluster keeps its quorum
 
-A server of a site's [cluster](workloads.md) starts again into a version
+A server of a site's cluster starts again into a version
 only once it has taken the cluster's one turn and found the other voters of
 the cluster's etcd keeping the quorum without it. Two administrators who
 publish to two servers at the same moment never take both turns: exactly
