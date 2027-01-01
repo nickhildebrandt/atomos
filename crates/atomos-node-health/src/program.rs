@@ -47,7 +47,12 @@ use crate::observation::{self, HELD, Monitors, Observed};
 use crate::verdict::{self, Said};
 
 /// How often the sensors and the memory controllers are read again where
-/// nothing tells of a change: today's minute (roadmap M7.16).
+/// nothing tells of a change: today's minute (roadmap M7.16) -- sampling:
+/// a temperature against its mark and a memory controller's counts raise
+/// no event (a hardware monitor's `_input` and a controller's `ce_count`
+/// are read on request, and `sysfs_notify` comes only of an alarm a driver
+/// notifies, which is waited on apart, [`crate::kernel`]), and a machine
+/// with neither is never woken by it.
 pub const PERIOD: Duration = Duration::from_mins(1);
 
 /// The places the watch reads, and keeps its last moment in.

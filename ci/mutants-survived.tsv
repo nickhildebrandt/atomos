@@ -257,14 +257,7 @@ crates/atomos-cli/src/testing/disturbing/mod.rs	delete ! in filled	1	398:8	2026-
 crates/atomos-cli/src/testing/disturbing/mod.rs	delete ! in once	1	381:27	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace != with == in once	1	354:13	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace != with == in told_early	1	490:89	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing/mod.rs	replace && with || in hung_up	1	459:9	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace && with || in told_early	1	493:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing/mod.rs	replace < with <= in hung_up	1	459:30	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing/mod.rs	replace < with <= in told_where	1	513:43	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing/mod.rs	replace < with == in hung_up	1	459:30	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing/mod.rs	replace < with == in told_where	1	513:43	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing/mod.rs	replace < with > in hung_up	1	459:30	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing/mod.rs	replace < with > in told_where	1	513:43	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace == with != in once	2	311:43 374:86	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace Disturbance::step -> &'static str with ""	1	120:9	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace Disturbance::step -> &'static str with "xyzzy"	1	120:9	2026-12-09	9adf065d
@@ -273,8 +266,6 @@ crates/atomos-cli/src/testing/disturbing/mod.rs	replace disturbed -> Result<Vec<
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace filled -> Result<()> with Ok(())	1	390:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace hung_up with ()	1	447:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace lived -> Result<()> with Ok(())	1	246:5	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing/mod.rs	replace match guard started.elapsed() < A_TEST with false in told_where	1	513:25	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing/mod.rs	replace match guard started.elapsed() < A_TEST with true in told_where	1	513:25	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace served -> Result<()> with Ok(())	1	410:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace told_early -> Result<()> with Ok(())	1	479:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace told_where -> Result<()> with Ok(())	1	508:5	2026-12-09	9adf065d
