@@ -412,7 +412,7 @@ mod tests {
     use super::XTASK;
     use crate::task::grammar::PROGRAM;
 
-    /// Verifies: CLI-001 to CLI-095, the checks of the tree, over `cargo
+    /// It holds CLI-001 to CLI-095, the checks of the tree, over `cargo
     /// xtask`'s own (decision 0285, M3.221). Technique: the whole tree held
     /// to every check. Oracle: the book, by atomos-conformance's checks,
     /// with no exception: a departure is a red until the tree is mended.

@@ -1242,9 +1242,7 @@ fn processes_saying(
     ]
 }
 
-/// Verifies: STD-SEC-38.
-///
-/// The server half. Technique: partition -- a
+/// Verifies: STD-SEC-38. (the server half). Technique: partition -- a
 /// process under an enforcing profile, one unconfined of a unit the
 /// debt row knows, one in complain mode of a unit nobody knows, one with
 /// no `AppArmor` label at all. Oracle: the kernel's label format
@@ -1311,7 +1309,7 @@ fn a_server_s_every_process_is_claimed_under_an_enforcing_profile_or_its_debt_ro
     );
 }
 
-/// Verifies: STD-SEC-38 (any denial fails the test), M4.97, M4.283. Technique:
+/// Verifies: STD-SEC-38. (any denial fails the test), M4.97, M4.283. Technique:
 /// partition -- an image without a desktop, one with. Oracle: the claim is
 /// the test daemon's own reading of the kernel's records
 /// (`Check::NothingRefused`), whose answers atomos-testd's tests hold to

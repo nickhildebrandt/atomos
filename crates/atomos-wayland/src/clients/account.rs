@@ -763,7 +763,7 @@ mod tests {
         );
     }
 
-    /// Verifies: R22.33 (one dispatch path: every handler the display runs
+    /// Verifies: R22.33. (one dispatch path: every handler the display runs
     /// is counted by the meter it is given). Technique: partition -- a
     /// request, a bind, a destruction among the requests and one in the
     /// clean-up, each handed to the accountant as the display hands it.

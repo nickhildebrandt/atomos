@@ -561,7 +561,7 @@ fn on_battery_the_supplies_are_looked_at_without_an_announcement() {
     service.stopped();
 }
 
-/// Verifies: R21.4 -- the time left said as the gauge's distrust of a
+/// Verifies: R21.4. The time left said as the gauge's distrust of a
 /// start, a plug and an unplug ends, by that end alone: the look is an
 /// hour away. Technique: state transitions over the service's own sysfs
 /// tree. Oracle: the times worked out by hand -- 23.75 Wh above 2.5 % at
@@ -631,7 +631,7 @@ fn the_time_left_is_said_as_the_gauge_trusts_the_rate_again() {
     service.stopped();
 }
 
-/// Verifies: R21.4 -- the time to full follows a charge the firmware does
+/// Verifies: R21.4. The time to full follows a charge the firmware does
 /// not announce. Technique: example, the battery's file changed and no
 /// announcement made. Oracle: the time worked out by hand, 15 Wh to full
 /// at 20 W, 0.75 h.

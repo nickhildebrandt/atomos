@@ -97,7 +97,7 @@ mod tests {
         assert_eq!(spent.add(SPANS * 40, tenth), tenth);
     }
 
-    /// Verifies: R22.33 (a holder's window kept for one window after its
+    /// Verifies: R22.33. (a holder's window kept for one window after its
     /// last connection). Technique: boundary. Oracle: specification -- the
     /// window that ends with a span holds the fifteen before it.
     #[test]

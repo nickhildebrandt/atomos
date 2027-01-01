@@ -1218,7 +1218,7 @@ mod tests {
         }
     }
 
-    /// Verifies: STD-SEC-32 (CONTRIBUTING §15, STD-SEC-32.17).
+    /// Verifies: STD-SEC-32. (CONTRIBUTING §15, STD-SEC-32.17).
     ///
     /// The one unit
     /// the unit builder writes with the container host's exception, which

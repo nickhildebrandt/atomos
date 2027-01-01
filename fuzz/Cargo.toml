@@ -990,7 +990,8 @@ atomos-cddl = { path = "../crates/atomos-cddl" }
 atomos-web-protocol = { path = "../crates/atomos-web-protocol" }
 # Each file generated from it parsed again, as rustc would read it: the
 # generator hands on no code that is no Rust (`read_wayland_protocol`,
-# `read_cddl`).
+# `read_cddl`); and a test's documentation written out as attributes, read
+# by the trace's reader both ways in (`read_trace`).
 syn = { version = "3.0.6", default-features = false, features = ["full", "parsing"] }
 # The interfaces `drive_compositor` makes the client's requests of: the
 # compositor's own, the checked-in code of `atomos-wayland-protocols`
@@ -3340,6 +3341,10 @@ path = "targets/read_sound_cards.rs"
 [[bin]]
 name = "read_resume_trace"
 path = "targets/read_resume_trace.rs"
+
+[[bin]]
+name = "read_trace"
+path = "targets/read_trace.rs"
 
 [[bin]]
 name = "read_qr_code"

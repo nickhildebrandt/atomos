@@ -862,7 +862,7 @@ fn the_reference_work_runs_under_the_helper_s_own_list() -> Result<(), Failed> {
     Ok(())
 }
 
-/// Verifies: R18.5, R22.52 (opens no path) for Giac, the coordinator's
+/// Verifies: R18.5, R22.52. (opens no path) for Giac, the coordinator's
 /// ruling of 2026-12-31 on giac's -1 to -7: a refused write to
 /// `/proc/self/clear_refs` and an unreadable `/sys` change none of Giac's
 /// answers. Technique: breaker with control -- the Calculator's commands
@@ -898,7 +898,7 @@ fn giac_answers_the_same_under_landlock_which_refuses_it_proc_and_sys() -> Resul
     Ok(())
 }
 
-/// Verifies: R18.5, R22.52 (opens no path). Technique: breaker with control.
+/// Verifies: R18.5, R22.52. (opens no path). Technique: breaker with control.
 /// Oracle: specification (Landlock: `EACCES`, 13).
 fn landlock_refuses_the_helper_a_file_and_without_it_the_file_opens() -> Result<(), Failed> {
     let (said, _) = run(&["privileges,access", "open"]);
@@ -912,7 +912,7 @@ fn landlock_refuses_the_helper_a_file_and_without_it_the_file_opens() -> Result<
     Ok(())
 }
 
-/// Verifies: R18.5, R22.52 (creates no socket). Technique: breaker with
+/// Verifies: R18.5, R22.52. (creates no socket). Technique: breaker with
 /// control, a partition each of `socket` and `socketpair` -- a socket to
 /// connect, or a pair to hand on. Oracle: specification (the filter's
 /// end: `SIGSYS`).
@@ -941,7 +941,7 @@ fn the_filter_ends_the_helper_at_a_socket_and_without_it_the_socket_is_made() ->
     Ok(())
 }
 
-/// Verifies: R18.5, R22.52 (starts no program). Technique: breaker with control.
+/// Verifies: R18.5, R22.52. (starts no program). Technique: breaker with control.
 /// Oracle: specification (the filter's end: `SIGSYS`; without it Landlock
 /// refuses the program's file, `EACCES`, and the start is tried).
 fn the_filter_ends_the_helper_at_a_program_s_start_and_without_it_the_start_is_tried()
@@ -1059,7 +1059,7 @@ fn the_calculator_s_side_answers_from_the_helper_and_keeps_it_running() -> Resul
     Ok(())
 }
 
-/// Verifies: R21.6 (the shell's deadline). Technique: state transition (a
+/// Verifies: R21.6. (the shell's deadline). Technique: state transition (a
 /// helper at work; a question whose deadline passed before it was asked;
 /// the next). Oracle: specification (the answers; the helper neither asked
 /// nor ended by the late one: its next answer comes from it).
@@ -1086,7 +1086,7 @@ fn a_question_whose_time_ran_out_is_not_asked() -> Result<(), Failed> {
     Ok(())
 }
 
-/// Verifies: R21.6 (an answer that comes a moment late is not thrown
+/// Verifies: R21.6. (an answer that comes a moment late is not thrown
 /// away). Technique: state transition (a question whose whole wait had run
 /// out from when it came, as one that waited for the app's own start; the
 /// helper started for it; its word; the question asked). The lateness is
@@ -1117,7 +1117,7 @@ fn a_question_that_came_while_the_helper_started_is_asked_once_it_is_ready() -> 
     Ok(())
 }
 
-/// Verifies: R21.6 (the shell's deadline; a slow start costs no later
+/// Verifies: R21.6. (the shell's deadline; a slow start costs no later
 /// question; an outdated question's answer is never shown). Technique:
 /// state transition (a helper held at its start; a question with no time
 /// to be asked, and one whose time runs out while it waits; the release;
@@ -1209,7 +1209,7 @@ fn a_first_word_that_is_no_readiness_ends_the_helper() -> Result<(), Failed> {
     Ok(())
 }
 
-/// Verifies: R21.6 (a crashed provider). Technique: partition (a helper
+/// Verifies: R21.6. (a crashed provider). Technique: partition (a helper
 /// that ends at its start, before it says it is ready). Oracle:
 /// specification (its exit status, 4; no helper kept as starting: a start
 /// that ended is no start).
@@ -1232,7 +1232,7 @@ fn linked_helper() -> PathBuf {
     linked(HELPER)
 }
 
-/// Verifies: R21.6 (a hung provider held to the shell's deadline).
+/// Verifies: R21.6. (a hung provider held to the shell's deadline).
 /// Technique: state transition (a silent helper, its deadline, a working
 /// one after it). Oracle: specification (decision 0262 point 6: an answer
 /// past the deadline is none, the deadline's own failure, and the helper
@@ -1260,7 +1260,7 @@ fn a_silent_helper_is_ended_at_the_deadline_and_the_next_question_starts_another
     Ok(())
 }
 
-/// Verifies: R21.6 (a crashed provider). Technique: state transition (a
+/// Verifies: R21.6. (a crashed provider). Technique: state transition (a
 /// helper that answers, ends, and is started again). Oracle:
 /// specification (the answers; the helper's exit status, 3).
 fn a_helper_that_ends_costs_its_question_and_the_next_starts_another() -> Result<(), Failed> {
@@ -1280,7 +1280,7 @@ fn a_helper_that_ends_costs_its_question_and_the_next_starts_another() -> Result
     Ok(())
 }
 
-/// Verifies: R21.6 (a crashed provider). Technique: state transition (a
+/// Verifies: R21.6. (a crashed provider). Technique: state transition (a
 /// helper that answers and ends while no question is asked, as the kernel's
 /// out-of-memory killer ends one between two queries). Oracle:
 /// specification (the answers: the question after its end is answered by
@@ -1337,7 +1337,7 @@ fn child_named(name: &str) -> Option<Pid> {
         })
 }
 
-/// Verifies: R21.6 (a crashed provider). Technique: partition (a helper a
+/// Verifies: R21.6. (a crashed provider). Technique: partition (a helper a
 /// signal ends in the middle of its question). Oracle: specification (the
 /// filter's end, `SIGSYS`; no helper left running).
 fn a_helper_that_crashes_in_its_question_costs_that_question() -> Result<(), Failed> {

@@ -112,7 +112,7 @@ fn second_read() -> Vec<(String, Vec<u8>)> {
     ]
 }
 
-/// Verifies: R22.13; REQ-FILE-1 across the files of one version.
+/// Verifies: R22.13, REQ-FILE-1. Across the files of one version.
 /// Technique: state transition -- a version of a new record, a page kept
 /// and a page new, stopped before each step of its write as a crash stops
 /// it (the replacement module's own crash injection covers each file's
@@ -167,7 +167,7 @@ fn a_crash_at_each_step_of_a_version_leaves_one_version_whole() {
     }
 }
 
-/// Verifies: R22.13; REQ-FILE-2. Technique: scenario -- a whole write
+/// Verifies: R22.13, REQ-FILE-2. . Technique: scenario -- a whole write
 /// watched. Oracle: specification -- the new parts each synced and named
 /// in the version's order, the index last, and only then what no index
 /// names removed; no step that syncs the file system whole.
@@ -305,7 +305,7 @@ fn a_version_the_draft_cannot_take_is_refused_and_the_draft_kept() {
     assert_eq!(met(&store, &name), Some(first_read()));
 }
 
-/// Verifies: R22.13 (nothing lost to the store's own rule). Technique:
+/// Verifies: R22.13. (nothing lost to the store's own rule). Technique:
 /// equivalence partitioning -- every kind of thing a store's directory may
 /// hold. Oracle: specification -- the one rule of retention: the sweep
 /// removes what a stopped write or ending left and says so, and keeps
@@ -501,7 +501,7 @@ fn a_draft_ended_is_gone_and_one_that_cannot_go_is_kept() {
     }
 }
 
-/// Verifies: R22.13; REQ-FILE-1. Technique: fault injection -- a part's
+/// Verifies: R22.13, REQ-FILE-1. . Technique: fault injection -- a part's
 /// number taken by another file just before the part is named, and the
 /// draft's directory refused just before the index is named. Oracle:
 /// specification -- the version is refused as unwritten, and the version
@@ -573,7 +573,7 @@ fn a_sweep_that_cannot_list_or_remove_says_so() {
     assert_eq!(met(&store, &name), Some(first_read()));
 }
 
-/// Verifies: R22.13 -- retention removes what it says. Technique: fault
+/// Verifies: R22.13. Retention removes what it says. Technique: fault
 /// injection -- a draft whose index is a FIFO no one writes, and one whose
 /// index is a directory, each listed before a draft with a leftover part
 /// and before a draft never begun. Oracle: specification -- the sweep
@@ -616,7 +616,7 @@ fn a_draft_the_sweep_cannot_read_is_passed_over_and_the_rest_swept() {
     assert_eq!(met(&store, &name), Some(first_read()));
 }
 
-/// Verifies: R22.13 -- a draft ends only as a newer version holds its work
+/// Verifies: R22.13. A draft ends only as a newer version holds its work
 /// or the person agreed. Technique: equivalence partitioning -- superseded
 /// by a file of no address, by a file, by the person's emptying, and
 /// confirmed. Oracle: specification -- the first is refused and the draft
@@ -695,7 +695,7 @@ fn free(path: &Path, try_take: fn(fs::File) -> Result<Locked, locked::Untaken>) 
     try_take(locked::opened(path, false).expect("a lock")).is_ok()
 }
 
-/// Verifies: R22.13; the coordinator's ruling of 2026-12-28 on the
+/// Verifies: R22.13. The coordinator's ruling of 2026-12-28 on the
 /// store's lock. Technique: scenario -- a write of one draft stopped at
 /// its index, the locks asked and another draft written meanwhile.
 /// Oracle: specification -- the store's lock held with the others (a
@@ -745,7 +745,7 @@ fn locks(store: &Store) -> Vec<String> {
     names
 }
 
-/// Verifies: R22.13 -- retention removes what it says. Technique: state
+/// Verifies: R22.13. Retention removes what it says. Technique: state
 /// transition -- two drafts written, one ended, a file in the locks'
 /// directory that is no draft's lock. Oracle: specification -- the sweep
 /// takes away the ended draft's lock and the stray file, keeps the held
@@ -812,7 +812,7 @@ fn a_lock_the_sweep_cannot_list_or_take_away_is_said() {
     assert_eq!(locks(&store), Vec::<String>::new());
 }
 
-/// Verifies: R22.13 -- retention removes what it says. Technique: fault
+/// Verifies: R22.13. Retention removes what it says. Technique: fault
 /// injection -- what an ending set aside, which cannot be taken away.
 /// Oracle: specification -- the sweep names it, keeps it, and sweeps the
 /// draft never begun after it; once it can be, the next sweep takes it
@@ -845,7 +845,7 @@ fn an_ending_set_aside_that_cannot_go_is_said_and_the_rest_swept() {
     assert_eq!(met(&store, &name), Some(first_read()));
 }
 
-/// Verifies: R22.13; the coordinator's ruling of 2026-12-28 on an app
+/// Verifies: R22.13. The coordinator's ruling of 2026-12-28 on an app
 /// with no state directory. Technique: equivalence partitioning -- the
 /// store of no place, and one whose directory is relative. Oracle:
 /// specification -- each write refused with the words that say unsaved

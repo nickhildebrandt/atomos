@@ -1899,7 +1899,7 @@ fn opened_beyond_the_baseline(texts: &[&str]) -> Vec<&'static str> {
         .collect()
 }
 
-/// Verifies: REQ-SEC-152, STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e); the
+/// Verifies: REQ-SEC-152, STD-SEC-32, STD-SEC-34. (CONTRIBUTING §12b, §12e); the
 /// architecture review's round 4, F-B4; the coordinator's ruling on M4.116
 /// (2026-12-28, 2). Requirement: every unit atomos writes, and every
 /// drop-in it lays over a package's daemon, says the ceiling its walls

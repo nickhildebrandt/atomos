@@ -35,6 +35,7 @@ use crate::inputs::Inputs;
 use crate::machine::Machine;
 use crate::model::{Stage, Tier, kept_under, kept_word};
 use crate::partition::Part;
+use crate::plan_held::holds_of;
 use crate::process::Exit;
 use crate::run::Outcome;
 
@@ -1044,205 +1045,6 @@ pub const DOC_TESTS_RULE: Held = Held {
     class: Class::TestRegistry,
 };
 
-/// The rules the commit messages' job holds.
-const MESSAGES_RULES: &[Held] = &[
-    Held {
-        id: "C-COMMIT-2",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-COMMIT-5",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-COMMIT-9",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-TOOLCHAIN-4",
-        class: Class::Positive,
-    },
-];
-
-/// The rule the secrets' scan holds.
-const SECRETS_RULES: &[Held] = &[Held {
-    id: "C-SECRET-5",
-    class: Class::Security,
-}];
-
-/// The rules the resolved graph's job holds: the toolchain, the linking,
-/// the replacements, the adopted code and the licences, each read over
-/// what Cargo resolved.
-const GRAPH_RULES: &[Held] = &[
-    Held {
-        id: "C-TOOLCHAIN-3",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-LINKING-2",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-REPLACEMENT-3",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-ADOPTED-1",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-LICENCE-3",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-LICENCE-5",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-LICENCE-6",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-LICENCE-7",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-LICENCE-8",
-        class: Class::Positive,
-    },
-];
-
-/// The rule the shipped programs' job holds.
-const SHIPPED_RULES: &[Held] = &[Held {
-    id: "C-OUTPUT-7",
-    class: Class::Construction,
-}];
-
-/// The rule cargo-deny holds by `deny.toml`'s one list of licences, which
-/// takes no reason to name it in.
-const DENY_RULES: &[Held] = &[Held {
-    id: "C-LICENCE-4",
-    class: Class::Positive,
-}];
-
-/// The rule the advisories' audit holds.
-const AUDIT_RULES: &[Held] = &[Held {
-    id: "C-DEPS-6",
-    class: Class::Security,
-}];
-
-/// The rules cargo-machete holds.
-const MACHETE_RULES: &[Held] = &[
-    Held {
-        id: "C-DEPS-4",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-HYGIENE-1",
-        class: Class::Positive,
-    },
-];
-
-/// The rule the derived files' job holds: the resolved features, a file
-/// derived where a tree is put together, held to their derivation.
-const DERIVED_RULES: &[Held] = &[Held {
-    id: "C-CACHE-2",
-    class: Class::Positive,
-}];
-
-/// The rule the generated binding's job holds.
-const BINDING_RULES: &[Held] = &[Held {
-    id: "C-GENERATED-4",
-    class: Class::Positive,
-}];
-
-/// The rule Vale's job holds over the manual.
-const STYLE_RULES: &[Held] = &[Held {
-    id: "C-MANUAL-5",
-    class: Class::Positive,
-}];
-
-/// The rules the audit of cryptography holds.
-const CRYPTOGRAPHY_RULES: &[Held] = &[
-    Held {
-        id: "C-CRYPTO-3",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-CRYPTO-9",
-        class: Class::Positive,
-    },
-];
-
-/// The rules the toolchain's job holds.
-const TOOLCHAIN_RULES: &[Held] = &[
-    Held {
-        id: "C-TOOLCHAIN-1",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-PIPELINE-6",
-        class: Class::Positive,
-    },
-];
-
-/// The rules the job of what is on its way out holds: each row of
-/// `ci/obsolete.tsv` a fact on paper, within its days, and of no class the
-/// list refuses.
-const OBSOLETE_RULES: &[Held] = &[
-    Held {
-        id: "C-OBSOLETE-2",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-OBSOLETE-4",
-        class: Class::Positive,
-    },
-    Held {
-        id: "C-OBSOLETE-5",
-        class: Class::Positive,
-    },
-];
-
-/// The rules the suites' job holds.
-const SUITES_RULES: &[Held] = &[
-    Held {
-        id: "C-TEST-69",
-        class: Class::TestRegistry,
-    },
-    Held {
-        id: "C-TEST-71",
-        class: Class::TestRegistry,
-    },
-];
-
-/// The rules the job `name` of `stage` holds beside its findings', each
-/// with its class (decision 0279, section 1): what the registry reads as
-/// the job's, in its own definition. A job of the script holds the rules of
-/// its stage's checks, which `ci/rules/legacy-checks.tsv` names, a rules
-/// job the rules it runs; they name none here.
-fn holds_of(stage: Stage, name: &str) -> &'static [Held] {
-    match (stage, name) {
-        (Stage::Commit, "messages") => MESSAGES_RULES,
-        (Stage::Secrets, "scan") => SECRETS_RULES,
-        (Stage::Deps, "graph") => GRAPH_RULES,
-        (Stage::Deps, "shipped") => SHIPPED_RULES,
-        (Stage::Deps, "deny") => DENY_RULES,
-        (Stage::Deps, "audit") => AUDIT_RULES,
-        (Stage::Deps, "machete") => MACHETE_RULES,
-        (Stage::Deps, "derived") => DERIVED_RULES,
-        (Stage::Deps, "binding") => BINDING_RULES,
-        (Stage::Docs, "style") => STYLE_RULES,
-        (Stage::Docbuild, "doctests") => &[DOC_TESTS_RULE],
-        (Stage::Replay, "corpus") => &crate::replay::RULES,
-        (Stage::Contract, "cryptography") => CRYPTOGRAPHY_RULES,
-        (Stage::Contract, "toolchain") => TOOLCHAIN_RULES,
-        (Stage::Contract, "suites") => SUITES_RULES,
-        (Stage::Contract, "obsolete") => OBSOLETE_RULES,
-        _ => &[],
-    }
-}
-
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
 /// ported, and the driver's own jobs beside it or in its place.
@@ -2215,10 +2017,13 @@ mod tests {
                 "C-COMMIT-2",
                 "C-COMMIT-5",
                 "C-COMMIT-9",
+                "C-CRATES-5",
                 "C-CRYPTO-3",
                 "C-CRYPTO-9",
                 "C-DEPS-4",
                 "C-DEPS-6",
+                "C-DOCS-10",
+                "C-DOCS-9",
                 "C-DOCTEST-1",
                 "C-FUZZ-11",
                 "C-FUZZ-12",
@@ -2231,14 +2036,30 @@ mod tests {
                 "C-LICENCE-7",
                 "C-LICENCE-8",
                 "C-LINKING-2",
+                "C-MANUAL-1",
+                "C-MANUAL-10",
+                "C-MANUAL-11",
+                "C-MANUAL-2",
+                "C-MANUAL-3",
+                "C-MANUAL-4",
                 "C-MANUAL-5",
+                "C-MANUAL-6",
+                "C-MANUAL-7",
+                "C-MANUAL-8",
+                "C-MANUAL-9",
+                "C-MODULES-5",
                 "C-OBSOLETE-2",
                 "C-OBSOLETE-4",
                 "C-OBSOLETE-5",
+                "C-ORDER-4",
                 "C-OUTPUT-7",
                 "C-PIPELINE-6",
                 "C-REPLACEMENT-3",
+                "C-RESOLUTION-1",
                 "C-SECRET-5",
+                "C-SITE-2",
+                "C-SITE-8",
+                "C-SITE-9",
                 "C-TEST-69",
                 "C-TEST-71",
                 "C-TOOLCHAIN-1",

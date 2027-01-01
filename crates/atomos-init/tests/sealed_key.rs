@@ -124,15 +124,15 @@ fn an_esp_with_the_installation_s_mark_and_no_key_is_one_to_make_a_key_and_says_
     );
 }
 
+/// Verifies: the owner's requirement of 2026-12-30 -- no start makes a
+/// new host key where one was ever kept: an ESP without a sealed key and
+/// without the installation's mark -- the key and record lost, deleted,
+/// or an ESP made anew by hand -- leaves nothing the units that make a
+/// key run on. Technique: partition over what the ESP keeps (nothing, a
+/// record alone). Oracle: the new root empty; the breaker, the mark
+/// laid, leaves the line.
 #[test]
 fn an_esp_that_lost_its_key_and_has_no_mark_leaves_nothing_and_no_key_is_made() {
-    // The owner's requirement of 2026-12-30 -- no start makes a
-    // new host key where one was ever kept: an ESP without a sealed key and
-    // without the installation's mark -- the key and record lost, deleted,
-    // or an ESP made anew by hand -- leaves nothing the units that make a
-    // key run on. Technique: partition over what the ESP keeps (nothing, a
-    // record alone). Oracle: the new root empty; the breaker, the mark
-    // laid, leaves the line.
     for record in [false, true] {
         let (esp, root) = (directory(), directory());
         if record {

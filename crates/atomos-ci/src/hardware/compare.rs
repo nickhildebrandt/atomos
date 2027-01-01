@@ -914,7 +914,7 @@ mod tests {
         }
     }
 
-    /// Verifies: CLI-024 -- both trends named by their flags, the second
+    /// Verifies: CLI-024. Both trends named by their flags, the second
     /// of the candidate's optional. Technique: partition. Oracle:
     /// specification (the tree's relations, and GNU's rule that the last of
     /// a flag given twice counts).

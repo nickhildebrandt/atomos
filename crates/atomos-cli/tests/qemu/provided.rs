@@ -179,16 +179,18 @@ fn lacking(
     format!("  {image}: {}: {}\n", program.name, said.join(", "))
 }
 
+/// Verifies: C-RECIPES-1. Technique: exhaustive (every program the effect
+/// stage builds, read by the one reader of ELF, on each example's image
+/// that carries it, and on an image of no module where no example's does).
+/// Oracle: specification (the recipe list, each library one source's and a
+/// module's laid by its module, and the bound kept beside it).
+///
 /// No library a shipped program of atomos's needs is missed
 /// by the base's recipes on the image that carries it -- a module's only
 /// where the image carries the module -- and the libraries only planned or
-/// awaited from a replacement do not grow in number (M24.8: "the recipe list checked against
-/// the `DT_NEEDED` of atomos's shipped binaries"; C-RECIPES-1; the brief
-/// moduleperimage). Technique: every program the effect stage builds, read
-/// by the one reader of ELF, on each example's image that carries it, and
-/// on an image of no module where no example's does. Oracle: the recipe
-/// list, each library one source's and a module's laid by its module, and
-/// the bound kept beside it.
+/// awaited from a replacement do not grow in number (M24.8: "the recipe
+/// list checked against the `DT_NEEDED` of atomos's shipped binaries"; the
+/// brief moduleperimage).
 #[test]
 fn every_library_a_shipped_program_needs_is_provided_by_the_base() {
     let list =
