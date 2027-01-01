@@ -82,6 +82,7 @@ members = [
     "crates/atomos-monitor",
     "crates/atomos-display-scale",
     "crates/atomos-semantics",
+    "crates/atomos-style",
     "crates/atomos-view",
     "crates/atomos-layout",
     "crates/atomos-xtask",
