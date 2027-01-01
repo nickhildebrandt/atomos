@@ -11,7 +11,9 @@ mod common;
 
 use std::cell::Cell;
 
-use atomos_view::{Checking, Element, Error, Node, Runtime, StateContext, ViewContext, scope};
+use atomos_view::{
+    Checking, Element, Error, NodeElement, Runtime, StateContext, ViewContext, scope,
+};
 
 use common::kinds::{Column, Label, Opacity, Text};
 
@@ -21,30 +23,30 @@ thread_local! {
 }
 
 /// Reads a global and moves it on: no function of its props and reads.
-fn ticking(_: &mut StateContext<'_, u32>) -> Node {
+fn ticking(_: &mut StateContext<'_, u32>) -> NodeElement {
     let tick = TICKS.get();
     TICKS.set(tick + 1);
-    Node::new(Label).set(Text, tick.to_string())
+    NodeElement::new(Label).set(Text, tick.to_string())
 }
 
 /// Reads a global without moving it: stale once the global moves. A
 /// component's scope, which reads no state.
-fn global(_: &mut ViewContext<'_>) -> Node {
-    Node::new(Label).set(Text, TICKS.get().to_string())
+fn global(_: &mut ViewContext<'_>) -> NodeElement {
+    NodeElement::new(Label).set(Text, TICKS.get().to_string())
 }
 
 /// Shows the state's number above a scope that reads the global.
-fn above_global(view: &mut StateContext<'_, u32>) -> Node {
+fn above_global(view: &mut StateContext<'_, u32>) -> NodeElement {
     let number = view.select(|number: &u32| *number);
-    Node::new(Column)
-        .child(Node::new(Label).set(Text, number.to_string()))
+    NodeElement::new(Column)
+        .child(NodeElement::new(Label).set(Text, number.to_string()))
         .child(scope((), global))
 }
 
 /// A node or a scope, by the global's parity.
 fn switching(_: &mut StateContext<'_, u32>) -> Element {
     if TICKS.get() % 2 == 0 {
-        Node::new(Label).into()
+        NodeElement::new(Label).into()
     } else {
         scope((), global)
     }
@@ -84,8 +86,8 @@ fn a_skipped_scope_that_would_show_otherwise_is_refused_with_its_name() {
 }
 
 /// A scope that reads the global, two columns down.
-fn deep_global(_: &mut StateContext<'_, u32>) -> Node {
-    Node::new(Column).child(Node::new(Column).child(scope((), global)))
+fn deep_global(_: &mut StateContext<'_, u32>) -> NodeElement {
+    NodeElement::new(Column).child(NodeElement::new(Column).child(scope((), global)))
 }
 
 /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
@@ -107,8 +109,8 @@ fn every_scope_that_did_not_run_is_checked_though_nothing_around_it_ran() {
 }
 
 /// A column around [`switching`].
-fn around_switching(view: &mut StateContext<'_, u32>) -> Node {
-    Node::new(Column).child(view.scope((), switching))
+fn around_switching(view: &mut StateContext<'_, u32>) -> NodeElement {
+    NodeElement::new(Column).child(view.scope((), switching))
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -135,21 +137,21 @@ struct Shared {
 }
 
 /// Counts its runs into the state: a write no type refuses.
-fn writer(view: &mut StateContext<'_, Shared>) -> Node {
+fn writer(view: &mut StateContext<'_, Shared>) -> NodeElement {
     let seen = &view.state().seen;
     seen.set(seen.get() + 1);
-    Node::new(Label)
+    NodeElement::new(Label)
 }
 
 /// Shows the counter, selected.
-fn reader(view: &mut StateContext<'_, Shared>) -> Node {
+fn reader(view: &mut StateContext<'_, Shared>) -> NodeElement {
     let seen = view.select(|shared: &Shared| shared.seen.get());
-    Node::new(Label).set(Text, seen.to_string())
+    NodeElement::new(Label).set(Text, seen.to_string())
 }
 
 /// The reader, then the writer.
-fn read_then_written(view: &mut StateContext<'_, Shared>) -> Node {
-    Node::new(Column)
+fn read_then_written(view: &mut StateContext<'_, Shared>) -> NodeElement {
+    NodeElement::new(Column)
         .child(view.scope((), reader))
         .child(view.scope((), writer))
 }
@@ -192,9 +194,9 @@ fn a_handler_that_changes_state_through_a_shared_reference_is_refused_and_told_s
 }
 
 /// The state's fraction, which is no number for a state of nothing.
-fn fraction(view: &mut StateContext<'_, (f64, f64)>) -> Node {
+fn fraction(view: &mut StateContext<'_, (f64, f64)>) -> NodeElement {
     let fraction = view.select(|state: &(f64, f64)| state.0 / state.1);
-    Node::new(Label).set(Opacity, fraction)
+    NodeElement::new(Label).set(Opacity, fraction)
 }
 
 /// Verifies: R4.3. Technique: boundary. Oracle: specification.
@@ -220,8 +222,8 @@ fn a_selected_value_unequal_to_itself_is_refused_in_a_check_and_runs_its_scope_a
 }
 
 /// A column around [`ticking`].
-fn around_ticking(view: &mut StateContext<'_, u32>) -> Node {
-    Node::new(Column).child(view.scope((), ticking))
+fn around_ticking(view: &mut StateContext<'_, u32>) -> NodeElement {
+    NodeElement::new(Column).child(view.scope((), ticking))
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.

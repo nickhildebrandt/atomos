@@ -7,44 +7,46 @@
 mod common;
 
 use atomos_view::{
-    Cause, Counts, Model, Node, Origin, Rerun, Runtime, StateContext, ViewContext, scope,
+    Cause, Counts, Error, NodeElement, Origin, Rerun, Runtime, Signal, StateContext, ViewContext,
+    scope,
 };
 
 use common::kinds::{Column, Emphasis, Label, Text};
 use common::line_of;
 
-/// A roster with a title and a list of names in a model.
+/// A roster with a title and a list of names in a signal.
 struct Roster {
     title: String,
-    names: Model<Vec<String>>,
+    names: Signal<Vec<String>>,
 }
 
 /// The title above the list.
-fn roster(view: &mut StateContext<'_, Roster>) -> Node {
+fn roster(view: &mut StateContext<'_, Roster>) -> NodeElement {
     let title = view.select(|roster: &Roster| roster.title.clone());
-    let names = view.select(|roster: &Roster| roster.names.clone());
-    Node::new(Column)
+    let names = view.select(|roster: &Roster| roster.names);
+    NodeElement::new(Column)
         .set(Emphasis, title.is_empty())
-        .child(Node::new(Label).set(Text, title))
+        .child(NodeElement::new(Label).set(Text, title))
         .child(scope(names, list))
 }
 
-/// The list, read whole: a component's scope, given the model it reads.
-fn list(view: &mut ViewContext<'_, Model<Vec<String>>>) -> Node {
-    let names = view.read(view.props());
-    Node::new(Column).keyed(
-        names
-            .iter()
-            .map(|name| (name.clone(), Node::new(Label).set(Text, name.clone()))),
-    )
+/// The list, read whole: a component's scope, given the signal it reads.
+fn list(view: &mut ViewContext<'_, Signal<Vec<String>>>) -> Result<NodeElement, Error> {
+    let names = view.read(*view.props())?;
+    Ok(NodeElement::new(Column).keyed(names.iter().map(|name| {
+        (
+            name.clone(),
+            NodeElement::new(Label).set(Text, name.clone()),
+        )
+    })))
 }
 
 /// Verifies: R4.3. Technique: scenario. Oracle: specification.
 #[test]
 fn each_run_is_recorded_with_the_read_that_caused_it() {
-    let mut runtime = Runtime::new(|models| Roster {
+    let mut runtime = Runtime::new(|signals| Roster {
         title: "names".to_owned(),
-        names: models.add(Vec::new()),
+        names: signals.add(Vec::new()),
     });
     let shown = runtime.mount((), roster).expect("nothing is refused");
     assert!(
@@ -60,10 +62,15 @@ fn each_run_is_recorded_with_the_read_that_caused_it() {
     runtime
         .handle(|roster| roster.title.clear())
         .expect("nothing is refused");
-    let names = runtime.state().names.clone();
+    let names = runtime.state().names;
     runtime
-        .handle(|roster| roster.write(&names).push("ada".to_owned()))
-        .expect("nothing is refused");
+        .handle(|roster| {
+            roster
+                .write(names)
+                .map(|names| names.push("ada".to_owned()))
+        })
+        .expect("nothing is refused")
+        .expect("the names are the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     let [first, second] = flushed.reruns.as_slice() else {
         panic!("two scopes ran, not {:?}", flushed.reruns);
@@ -83,7 +90,7 @@ fn each_run_is_recorded_with_the_read_that_caused_it() {
         )
     );
     let Cause::Read {
-        origin: Origin::Model {
+        origin: Origin::Signal {
             index: 0,
             type_path,
         },
@@ -103,6 +110,7 @@ fn each_run_is_recorded_with_the_read_that_caused_it() {
             ran: 2,
             skipped: 0,
             evaluated: 1,
+            effects: 0,
             paint: 1,
             layout: 2,
             structure: 2
@@ -113,9 +121,9 @@ fn each_run_is_recorded_with_the_read_that_caused_it() {
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
 #[test]
 fn a_scope_run_for_new_props_is_recorded_so() {
-    let mut runtime = Runtime::new(|models| Roster {
+    let mut runtime = Runtime::new(|signals| Roster {
         title: "names".to_owned(),
-        names: models.add(Vec::new()),
+        names: signals.add(Vec::new()),
     });
     runtime.mount((), roster).expect("nothing is refused");
     let other = runtime
