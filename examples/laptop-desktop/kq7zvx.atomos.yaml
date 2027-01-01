@@ -48,11 +48,16 @@ ssh:
 # acknowledged on a machine this low, and the build would only warn; it is
 # acknowledged so that the machine's build record keeps the reason beside
 # it: whoever reads the record of what the machine runs learns why root may
-# log in to it over SSH.
+# log in to it over SSH. The session opens at power-on with nothing asked,
+# so whoever holds the laptop is its person: held until acknowledged, with
+# why that is right here.
 acknowledge:
   - warning: root-over-ssh
     digest: a6f29b861a5333d89d56dfa70325fcd85819eddf9473ac23c8c7e19bc46a7b99
     because: root alone writes the boot entries and the work disk, and opens the sealed release key
+  - warning: session-opens-unasked
+    digest: e945b562f895428fe5dc4fb79a5c14c02e0ee501eebf249298d4a329e632f7f3
+    because: the laptop stays with its one person, and nobody else starts it
 
 # What outlives a start, on the work disk: the work disk itself, which holds
 # the release key's sealed credentials and the hardware tests' results. The

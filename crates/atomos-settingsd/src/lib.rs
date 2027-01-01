@@ -19,6 +19,7 @@
 //! - [`notices`]: its notifications.
 //! - [`interface`]: its object on the session bus.
 //! - [`idling`]: the compositor's count of the person's absence.
+//! - [`lock`]: whether the session is locked, as the compositor says.
 //! - [`bluetooth`]: Bluetooth, hosted for Settings and the shell.
 //! - [`sound`]: the sound server's volumes, for the shell (decision 0241).
 //! - [`program`]: its connections and its loop.
@@ -33,6 +34,7 @@ pub mod command_line;
 pub mod idle;
 pub mod idling;
 pub mod interface;
+pub mod lock;
 pub mod logind;
 pub mod notices;
 pub mod power;

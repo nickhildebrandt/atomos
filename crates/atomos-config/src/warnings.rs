@@ -325,6 +325,13 @@ entries! {
     /// factor.
     PASSWORDS_BELOW_STANDARD = "passwords-below-standard", Security, Held(Medium), Configuration, None,
         "A person's password may be shorter than the standard's fifteen characters";
+    /// A person's desktop session that opens at boot with nothing asked
+    /// (Q-338 as confirmed by Q-479): whoever holds the machine is its
+    /// person, and that person's data is open to anyone who starts it --
+    /// raised on every machine where one opens so, whatever else its
+    /// configuration says.
+    SESSION_OPENS_UNASKED = "session-opens-unasked", Security, Held(High), Configuration, None,
+        "A person's desktop session opens at boot with nothing asked";
     /// The project's Management Plane on a machine the internet reaches or
     /// that serves networks to others, where another single machine of the
     /// project is neither (the perimeter known by facts, never by kinds of

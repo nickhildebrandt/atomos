@@ -50,7 +50,9 @@ pub(super) const A_DESKTOP: &str =
 
 /// The machine of `configuration` -- [`super::SAVED_CONFIGURATION`], or that
 /// machine as a desktop where `desktop` ([`A_DESKTOP`]) -- of a project
-/// that admits an administrator, built in `at`, installed by atomos Setup
+/// that admits an administrator, built in `at` -- a desktop's session,
+/// which opens unasked, acknowledged as the desktop's tests build it --
+/// installed by atomos Setup
 /// with the version before it, two days earlier, so that its minimum is
 /// that version's day ([`installed_with`]), and its version laid on trial
 /// as the writer leaves an update it wrote: its system entry counted with three
@@ -67,6 +69,7 @@ pub(super) fn built_on_trial(
     signing_keys(&at.join("keys"));
     let source = configuration.display().to_string();
     if desktop {
+        crate::common::fixtures::session_acknowledged(at, "saved.atomos.yaml");
         build_from(at, &source);
     } else {
         built_answering(at, &source, (true, None), &[PASSPHRASE]);

@@ -23,10 +23,10 @@ use atomos_journal::message::settingsd::{
     SETTINGSD_BACKLIGHT_PASSED_OVER, SETTINGSD_CALL_REFUSED, SETTINGSD_DELAYS_CHANGED,
     SETTINGSD_DOCKED_UNKNOWN, SETTINGSD_IDLE_PHASE_REACHED, SETTINGSD_IDLENESS_UNWATCHED,
     SETTINGSD_INHIBITORS_CHANGED, SETTINGSD_INHIBITORS_UNKNOWN, SETTINGSD_LID_MOVED,
-    SETTINGSD_LOGIND_MOVED, SETTINGSD_LOGIND_READ_AGAIN, SETTINGSD_LOGIND_UNREAD,
-    SETTINGSD_MACHINE_SUSPENDING, SETTINGSD_MACHINE_WOKE, SETTINGSD_NO_PANEL_BACKLIGHT,
-    SETTINGSD_PANEL_BACKLIGHT_CHOSEN, SETTINGSD_PANEL_LEVEL_NOT_SET,
-    SETTINGSD_POWER_SERVICE_ABSENT, SETTINGSD_POWER_SERVICE_LOST,
+    SETTINGSD_LOCK_HEARD, SETTINGSD_LOCK_UNKNOWN, SETTINGSD_LOGIND_MOVED,
+    SETTINGSD_LOGIND_READ_AGAIN, SETTINGSD_LOGIND_UNREAD, SETTINGSD_MACHINE_SUSPENDING,
+    SETTINGSD_MACHINE_WOKE, SETTINGSD_NO_PANEL_BACKLIGHT, SETTINGSD_PANEL_BACKLIGHT_CHOSEN,
+    SETTINGSD_PANEL_LEVEL_NOT_SET, SETTINGSD_POWER_SERVICE_ABSENT, SETTINGSD_POWER_SERVICE_LOST,
     SETTINGSD_POWER_STATE_PASSED_OVER, SETTINGSD_POWER_SUBSCRIBED_AGAIN, SETTINGSD_SERVING,
     SETTINGSD_SESSION_LOCKING, SETTINGSD_VIRTUALISATION_UNKNOWN,
 };
@@ -38,7 +38,7 @@ use atomos_testkit::timeout::Timeout;
 use common::awaited;
 use common::compositor::{Offered, Order as Compositor};
 use common::logind::{Lost, Said, manager_changed, prepare_for_sleep, session_changed};
-use common::machine::{Machine, Setup, Socket, UID};
+use common::machine::{Holder, Machine, Setup, Socket, UID};
 use common::power::{Order as Power, answered_an_error, laptop, replied, saving};
 
 /// The notifications of the GNOME delays, in milliseconds: dim, lock,
@@ -249,10 +249,9 @@ fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
         .send(manager_changed("LidClosed", true.into()));
     machine.journal.awaited(&SETTINGSD_LID_MOVED, "closed");
     awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
-    // Locked, the blank comes thirty seconds on; inhibited, no suspend.
-    machine
-        .logind
-        .send(session_changed("LockedHint", true.into()));
+    // Locked, as the compositor says, the blank comes thirty seconds on;
+    // inhibited, no suspend.
+    machine.lock_said(true);
     awaited("the blank's alone", || {
         machine.compositor.asked() == [30_000]
     });
@@ -263,9 +262,7 @@ fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
         .send(manager_changed("LidClosed", false.into()));
     machine.journal.awaited(&SETTINGSD_LID_MOVED, "opened");
     // Unlocked and docked, the lid closing is no absence: nothing locks.
-    machine
-        .logind
-        .send(session_changed("LockedHint", false.into()));
+    machine.lock_said(false);
     machine.logind.change(|state| state.docked = true);
     machine
         .logind
@@ -282,6 +279,121 @@ fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
     assert_eq!(machine.logind.bodies("Lock").len(), 1);
 }
 
+/// Verifies: REQ-LOGIN-191. Technique: state-transition (unlocked, the
+/// hint said true; the lid closed; the idle phases reached). Oracle:
+/// D-20261230-1224-2 -- logind's `LockedHint` is an output only, which a
+/// process of the person sets without polkit.
+///
+/// Breaker: the hint read as the lock, which schedules no idle lock and
+/// leaves the closed lid's lock out.
+#[test]
+fn a_hint_set_true_at_an_unlocked_session_stops_neither_lock() {
+    let machine = laptop_serving();
+    machine
+        .logind
+        .send(session_changed("LockedHint", true.into()));
+    machine
+        .logind
+        .send(manager_changed("LidClosed", true.into()));
+    machine.journal.awaited(&SETTINGSD_LID_MOVED, "closed");
+    awaited("the lid's lock", || {
+        machine.logind.bodies("Lock").len() == 1
+    });
+    machine
+        .logind
+        .send(manager_changed("LidClosed", false.into()));
+    machine.journal.awaited(&SETTINGSD_LID_MOVED, "opened");
+    machine.compositor.order(Compositor::Idle(DIM));
+    machine.compositor.order(Compositor::Idle(LOCK));
+    awaited("the idle lock", || machine.logind.bodies("Lock").len() == 2);
+}
+
+/// Verifies: REQ-LOGIN-191. Technique: state-transition (the start; the
+/// compositor's change). Oracle: the module's documentation -- the lock is
+/// the compositor's word, said at the start, and its changes move the
+/// phases.
+///
+/// Breaker: the lock read once at the start, which never hears the change.
+#[test]
+fn the_compositor_s_word_of_the_lock_is_said_and_followed() {
+    let machine = laptop_serving();
+    machine.journal.awaited(
+        &SETTINGSD_LOCK_HEARD,
+        "the session is unlocked as the compositor :",
+    );
+    machine.lock_said(true);
+    awaited("the blank thirty seconds on", || {
+        machine.compositor.asked().contains(&30_000)
+    });
+}
+
+/// Verifies: REQ-LOGIN-191. Technique: state-transition (nobody holds the
+/// compositor's name, then the session's leader takes it). Oracle:
+/// archreview-r145 R145-1 -- the holder is judged as it takes the name.
+///
+/// Breaker: the holder judged at the daemon's start alone, which never
+/// hears the lock of a compositor started after it.
+#[test]
+fn a_compositor_that_takes_its_name_later_is_judged_and_heard() {
+    let mut machine = Machine::serving(Setup {
+        lock: Holder::Absent,
+        ..Setup::laptop()
+    });
+    machine.journal.awaited(
+        &SETTINGSD_LOCK_UNKNOWN,
+        "nobody holds de.ts13.atomos.Compositor",
+    );
+    machine.compositor_appears();
+    machine.journal.awaited(
+        &SETTINGSD_LOCK_HEARD,
+        "the session is unlocked as the compositor :",
+    );
+}
+
+/// Verifies: REQ-LOGIN-191. Technique: error guessing (another connection
+/// of the person's signals the lock's change while the leader holds the
+/// name). Oracle: atomos-dbus's owner rule -- only the holder speaks as
+/// the name -- and archreview-r145 R145-1.
+///
+/// Breaker: the lock's signal taken from any sender, which says unlocked.
+#[test]
+fn a_change_of_the_lock_signalled_by_another_than_its_holder_is_no_word_of_it() {
+    let machine = laptop_serving();
+    machine
+        .journal
+        .awaited(&SETTINGSD_LOCK_HEARD, "the session is unlocked");
+    machine.lock_said(true);
+    machine
+        .journal
+        .awaited(&SETTINGSD_LOCK_HEARD, "the session is locked");
+    let mut stranger = machine.session.connect();
+    let forged = atomos_dbus::message::Message::signal(
+        atomos_settingsd::lock::PATH,
+        atomos_settingsd::lock::INTERFACE,
+        atomos_settingsd::lock::CHANGED,
+    )
+    .and_then(|signal| signal.with_body(vec![false.into()]))
+    .expect("a signal");
+    stranger
+        .send(&forged, Timeout::Answer.duration())
+        .expect("sent");
+    // Once the bus answered the stranger, it has handed the daemon the
+    // signal: what the holder says next comes after it.
+    let _owner = stranger
+        .name_owner("org.freedesktop.DBus", Timeout::Answer.duration())
+        .expect("the bus answers");
+    machine.lock_said(true);
+    machine
+        .journal
+        .heard(&SETTINGSD_LOCK_HEARD, "the session is locked", 2);
+    assert_eq!(
+        machine
+            .journal
+            .count(&SETTINGSD_LOCK_HEARD, "the session is unlocked"),
+        1
+    );
+}
+
 #[test]
 fn a_return_after_the_phases_moved_while_away_is_heard() {
     let mut machine = laptop_serving();
@@ -290,9 +402,7 @@ fn a_return_after_the_phases_moved_while_away_is_heard() {
     awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
     // The session locked: the dim and the lock, gone idle, are let go of
     // and the blank asked thirty seconds on.
-    machine
-        .logind
-        .send(session_changed("LockedHint", true.into()));
+    machine.lock_said(true);
     awaited("the blank thirty seconds on", || {
         machine.compositor.asked().contains(&30_000)
     });
@@ -841,9 +951,9 @@ fn a_signal_sent_to_the_daemon_alone_is_no_word_of_logind_s() {
     let mut machine = laptop_serving();
     let daemon = machine.logind.callers("ListInhibitors")[0].clone();
     // Any peer on the system bus may send the daemon a signal of its own,
-    // saying what logind would: the session locked.
+    // saying what logind would: the session gone to the background.
     let mut peer = machine.system.connect();
-    let spoofed = session_changed("LockedHint", true.into())
+    let spoofed = session_changed("Active", false.into())
         .with_destination(&daemon)
         .expect("addressed");
     peer.send(&spoofed, Timeout::Answer.duration())

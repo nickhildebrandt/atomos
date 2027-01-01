@@ -149,10 +149,14 @@
 //!   there is no login screen yet, so the session opens at boot for the
 //!   machine's **one** person, with nothing asked -- an automatic login.
 //!   The check step refuses a desktop for more than one person until the
-//!   greeter exists. Whoever reaches the machine's keyboard is that person.
-//!   A session that opens at boot with nothing asked is decided to be a
-//!   finding on every machine (D-20261230-0028-4), read from no physical
-//!   fact: atomos keeps none (decision 0080, amended 2026-12-30).
+//!   greeter exists. Whoever holds the machine is that person, and the risk
+//!   analysis says so on every machine where a session opens so, read from
+//!   no physical fact, which atomos keeps none of (D-20261230-0028-4;
+//!   decision 0080, amended 2026-12-30): the finding
+//!   `session-opens-unasked`, held until the configuration acknowledges it
+//!   (Q-338 as confirmed by Q-479), for the one person
+//!   `Desktop::opened_at_boot` names -- the person the session's units
+//!   here are laid for.
 //! - **Apps started on use** (M22.430, rulebook R22.63): no app starts
 //!   at login. The dock, a file opened in an app, or another program starts
 //!   an app by D-Bus activation, its unit running it as a `GApplication`
@@ -646,8 +650,10 @@ impl Legacy for Desktop {
         };
         let programs = atomos_config::schema::desktop::carried(config)
             .map_or_default(|carried| carried.programs());
-        // The one person the session opens for: the check step refused a
-        // desktop for more than one until the login screen exists.
+        // The one person the session opens for at boot (`opened_at_boot`),
+        // whom the finding `session-opens-unasked` names too: the check
+        // step refused a desktop for more than one until the login screen
+        // exists.
         let shares = Shares::of(config);
         // The system bus's policy the grant's step writes, compiled here by
         // the bus's own compiler wherever a desktop is planned -- its text is
@@ -657,9 +663,8 @@ impl Legacy for Desktop {
         let written = written(&programs)?;
         Ok(desktop
             .value
-            .users
-            .iter()
-            .take(1)
+            .opened_at_boot()
+            .into_iter()
             .flat_map(|person| {
                 let declared = at(desktop);
                 // The session's unit and the account's bound last: they wait

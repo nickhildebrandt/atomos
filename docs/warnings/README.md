@@ -215,6 +215,7 @@ Each held entry's own impact:
 | [`external-administrator`](external-administrator.md) | high |
 | [`brake-raised`](brake-raised.md) | medium |
 | [`passwords-below-standard`](passwords-below-standard.md) | medium |
+| [`session-opens-unasked`](session-opens-unasked.md) | high |
 | [`plane-on-the-perimeter`](plane-on-the-perimeter.md) | high |
 | [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | high |
 | [`too-many-owners`](too-many-owners.md) | medium |
@@ -501,6 +502,7 @@ space of the identifiers here.
 | [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | held until acknowledged | administrator |
 | [`brake-raised`](brake-raised.md) | security | A limit of the velocity brake is raised above atomos's default | held until acknowledged | limit, by its field and window -- `brake.deletions per hour` |
 | [`passwords-below-standard`](passwords-below-standard.md) | security | A person's password may be shorter than the standard's fifteen characters | held until acknowledged | -- |
+| [`session-opens-unasked`](session-opens-unasked.md) | security | A person's desktop session opens at boot with nothing asked | held until acknowledged | -- |
 | [`plane-on-the-perimeter`](plane-on-the-perimeter.md) | security | The Management Plane runs on the perimeter, where another machine could carry it | held until acknowledged | -- |
 | [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | security | Fewer than two owners administer a large project | held until acknowledged | -- |
 | [`too-many-owners`](too-many-owners.md) | security | More than four owners administer the project | held until acknowledged | -- |

@@ -35,7 +35,7 @@ use super::desktop::its_hardware;
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in_as, ssh_as, written_as};
 use super::vm::{changed_in_its_project, looked_up_as_recommended};
-use crate::common::fixtures::edited;
+use crate::common::fixtures::{edited, session_acknowledged};
 
 /// What starts every line of a measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0127";
@@ -269,6 +269,7 @@ pub(crate) fn a_desktop_with(
         )
     });
     looked_up_as_recommended(at);
+    session_acknowledged(at, "bounded.atomos.yaml");
     build_from(at, &configuration.display().to_string());
     let (machine, port) = with_ssh_forwarded(|network| {
         let given = hardware(network);

@@ -161,6 +161,42 @@ messages! {
         finding: None,
     };
 
+    /// The compositor said whether the session is locked.
+    SETTINGSD_LOCK_HEARD = Message {
+        id: 0xe50a_6fb9_025f_4bb8_acba_89ed_12fe_5520,
+        name: "settingsd-lock-heard",
+        subject: "The compositor said whether the session is locked",
+        explanation: "The settings daemon takes whether the session is \
+                      locked from the compositor alone -- its interface \
+                      de.ts13.atomos.Compositor.Lock, its holder judged as \
+                      the leader of the person's desktop session -- and \
+                      never from logind's LockedHint, which the session's \
+                      owner may set. It heard the compositor at the start or \
+                      as the compositor's name changed hands; the entry says \
+                      the lock and the compositor's connection.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// Whether the session is locked is not known.
+    SETTINGSD_LOCK_UNKNOWN = Message {
+        id: 0xb4bd_5ed9_4bcd_4b3c_99f3_32d4_4843_75f7,
+        name: "settingsd-lock-unknown",
+        subject: "Whether the session is locked is not known",
+        explanation: "Nobody holds the compositor's name on the session's \
+                      bus, or its holder is not the leader of the person's \
+                      desktop session, or it did not answer: the settings \
+                      daemon does not know whether the session is locked. \
+                      Bluetooth is held as locked until it knows -- nothing \
+                      pairs --, and the idle lock and the lid lock run as \
+                      for an unlocked session. The entry says why.",
+        remedy: "Where the compositor ended, the session ends with it. A \
+                 holder refused is a program of the person's that took the \
+                 compositor's name: `busctl --user status \
+                 de.ts13.atomos.Compositor` names it.",
+        finding: None,
+    };
+
     /// The machine woke from sleep, and the count of the absence starts
     /// again.
     SETTINGSD_MACHINE_WOKE = Message {

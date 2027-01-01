@@ -302,6 +302,17 @@ impl Desktop {
             })
             .collect()
     }
+
+    /// The person whose session opens at boot with nothing asked, where one
+    /// does: the block's one person, as every desktop opens until the login
+    /// screen exists (M22.17). The one place that says it -- what the
+    /// session's units are laid for, what its claims ask and what the
+    /// finding `session-opens-unasked` names each read it here, so that
+    /// they agree by construction.
+    #[must_use]
+    pub fn opened_at_boot(&self) -> Option<&Spanned<String>> {
+        self.users.first()
+    }
 }
 
 /// An application of the atomos Desktop, as a configuration names it

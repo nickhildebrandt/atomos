@@ -700,11 +700,19 @@ pub(crate) fn its_person(key: &str) -> String {
     )
 }
 
-/// What [`flipped_desktop`] raises, and why its tests build it anyway.
-pub(crate) const ROOT_READS_THE_DESKTOP: &[Acknowledged] = &[Acknowledged {
-    warning: "root-over-ssh",
-    because: "the test logs in as root with the key its build made",
-}];
+/// What [`flipped_desktop`] raises, and why its tests build it anyway: root's
+/// SSH, and ada's session opening at boot with nothing asked
+/// ([`SESSION_OPENS_UNASKED`]'s).
+pub(crate) const ROOT_READS_THE_DESKTOP: &[Acknowledged] = &[
+    Acknowledged {
+        warning: "root-over-ssh",
+        because: "the test logs in as root with the key its build made",
+    },
+    Acknowledged {
+        warning: "session-opens-unasked",
+        because: "the test's machine runs in QEMU on the test's host, which nobody else reaches",
+    },
+];
 
 /// [`flipped_desktop`] with [`EXAMPLE_KEY`]: the form validated for the
 /// key a test makes.
@@ -742,6 +750,22 @@ pub(crate) const BY_STICK: &[Acknowledged] = &[Acknowledged {
     warning: "updates-by-stick-alone",
     because: "the test boots the first build and pushes no version to it",
 }];
+
+/// What a machine with a desktop session raises -- its person's session
+/// opens at boot with nothing asked -- and why the desktop's tests build it
+/// anyway: acknowledged by [`acknowledging`] once the machine's file names
+/// the person, as `atomos validate` raises it.
+pub(crate) const SESSION_OPENS_UNASKED: &[Acknowledged] = &[Acknowledged {
+    warning: "session-opens-unasked",
+    because: "the test's machine runs in QEMU on the test's host, which nobody else reaches",
+}];
+
+/// [`SESSION_OPENS_UNASKED`] acknowledged in the machine's file `file` of
+/// the project in `at`: a machine with a desktop session, as the desktop's
+/// tests build it.
+pub(crate) fn session_acknowledged(at: &Path, file: &str) {
+    acknowledging(at, file, SESSION_OPENS_UNASKED);
+}
 
 /// The kiosk example: an installed machine that shows one page, the one
 /// machine of the lobby's project.

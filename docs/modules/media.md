@@ -480,6 +480,11 @@ users:
 desktop:
   users: [ben]
 hardware: [intel_graphics, audio]
+
+acknowledge:
+  - warning: session-opens-unasked
+    digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e
+    because: the workstation stands in ben's own room, which nobody else enters
 ```
 
 ## See also

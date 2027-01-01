@@ -1026,6 +1026,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/lists/ | critical | CONTRIBUTING §10; REQ-CI-600, REQ-CI-6182 | the rules over the lists of ci/; a false pass lets an exception grow without the owner's grant |
 | crates/atomos-conformance/src/cargo_lock.rs | critical | CONTRIBUTING §4; REQ-DEP-21 | the lock's graph the dependency tables count on; a miscounted graph says a dependency brings less than it does |
 | crates/atomos-conformance/src/lock.rs | critical | [0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md); R22.61 | the rule that nothing of atomos names a key that switches the screen lock off; a false pass lets the gate pass a lock a person can turn off |
+| crates/atomos-conformance/src/locked_hint.rs | critical | D-20261230-1224-2; R22.89 | the rule that nothing of atomos reads logind's `LockedHint`, which any process of the person may set; a false pass lets the gate pass a reader a person's own process can tell the screen is unlocked |
 | crates/atomos-conformance/src/macros.rs | critical | CONTRIBUTING §5d; REQ-CI-53 | the rule that a macro is on its list; a false pass lets a macro through unlisted |
 | crates/atomos-conformance/src/manifests/ | critical | CONTRIBUTING §4; REQ-CI-538 | the tests of the rules over the workspace's manifests; a test that passes a false rule lets the gate pass a dependency outside the rules |
 | crates/atomos-conformance/src/manifests/mod.rs | critical | CONTRIBUTING §4; REQ-CI-538 | the rules over the workspace's manifests; a false pass lets the gate pass a dependency outside the rules |
@@ -2918,6 +2919,7 @@ at the rates that measurement assumes.
 | crates/atomos-settingsd/src/idle.rs | critical | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | decides when an absent person's session locks, so an error leaves a session unlocked |
 | crates/atomos-settingsd/src/idling.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | asks the compositor for the idle notifications |
 | crates/atomos-settingsd/src/interface.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | the daemon's interface on the session bus |
+| crates/atomos-settingsd/src/lock.rs | critical | D-20261230-1224-2; [0215](../decisions/0215-the-settings-daemon-without-glib.md) | reads whether the session is locked from the compositor alone, its holder judged as the session's leader; a forged word stops the idle lock or opens pairing |
 | crates/atomos-settingsd/src/lib.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | declares the modules |
 | crates/atomos-settingsd/src/logind.rs | critical | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | makes the session's Lock call and reads the inhibitors, so an error leaves a session unlocked at a lid closed or an absence |
 | crates/atomos-settingsd/src/main.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | starts the daemon |
