@@ -63,6 +63,7 @@
 use std::time::Duration;
 
 use atomos_checksum::fnv;
+use atomos_syscall_process::control_group::Ceiling;
 use atomos_syscall_process::random::Seeded;
 
 /// A round's thread count, as libtest is asked for it.
@@ -371,10 +372,16 @@ pub const OWN_PORTS: atomos_task_grammar::programs::Ports = atomos_task_grammar:
 /// stalled behind a machine's load does (measurement 0133: the desktop's
 /// window tests lost their races with the machine asked four times what
 /// it has).
-pub const STARVED_QUOTA: &str = "1000 100000";
+pub const STARVED_QUOTA: Ceiling = Ceiling {
+    quota: Some(1_000),
+    period: 100_000,
+};
 
 /// `cpu.max` between the windows: no quota.
-pub const UNSTARVED: &str = "max 100000";
+pub const UNSTARVED: Ceiling = Ceiling {
+    quota: None,
+    period: 100_000,
+};
 
 /// The shortest and the longest a starved window lasts.
 pub const WINDOW: (Duration, Duration) = (Duration::from_millis(200), Duration::from_secs(2));
