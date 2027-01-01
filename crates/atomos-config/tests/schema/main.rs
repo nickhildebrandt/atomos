@@ -29,6 +29,7 @@ mod storage;
 mod system;
 mod telemetry;
 mod test_files;
+mod text;
 mod time;
 mod users;
 mod variables;

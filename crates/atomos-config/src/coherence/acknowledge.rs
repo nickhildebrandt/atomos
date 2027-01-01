@@ -6,6 +6,7 @@
 
 use super::{Anchor, Contradiction, Error, location};
 use crate::schema::acknowledge::Acknowledgement;
+use crate::schema::text::{self, TextField};
 use crate::warnings;
 
 /// The fewest words a reason is.
@@ -15,10 +16,12 @@ const A_SENTENCE: usize = 3;
 ///
 /// # Errors
 ///
-/// Returns the first [`Error::Contradiction`] found.
+/// Returns the first [`Error::Contradiction`] found, or the
+/// [`Error::Invalid`] of a reason that holds a secret ([`text::read`]).
 pub(crate) fn validate(path: &str, acknowledge: &[Acknowledgement]) -> Result<(), Error> {
     let mut seen: Vec<(&str, Option<&str>)> = Vec::new();
     for acknowledgement in acknowledge {
+        let because = text::read(path, TextField::Acknowledgement, &acknowledgement.because)?;
         let id = acknowledgement.warning.value.as_str();
         let at = anchor(
             location(&acknowledgement.warning),
@@ -94,7 +97,7 @@ pub(crate) fn validate(path: &str, acknowledge: &[Acknowledgement]) -> Result<()
             );
         }
         seen.push((id, subject));
-        if acknowledgement.because.value.split_whitespace().count() < A_SENTENCE {
+        if because.split_whitespace().count() < A_SENTENCE {
             return Err(Contradiction {
                 path: path.to_owned(),
                 problem: format!(

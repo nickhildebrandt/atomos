@@ -262,7 +262,7 @@ pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), Error> {
         }
         super::once(path, &granted.keys.value, "ssh.users.keys", "key")?;
         for key in granted.declared() {
-            super::users::validate_ssh_key(path, key, "ssh.users.keys")?;
+            super::users::validate_ssh_key(path, key, super::text::SSH_KEYS)?;
         }
     }
     Ok(())

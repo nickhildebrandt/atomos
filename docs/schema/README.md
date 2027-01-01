@@ -1944,9 +1944,14 @@ error[contradiction]: "backups" is a service user and is granted SSH access
 
 Every value in a line shown is asterisks, one a character, the keys as
 written: a secret written where a `vault:` reference belongs is never
-printed (D-20261225-0413-6). It names every line it involves ([S-ERROR-1](rules.md#errors)): pointing
-at one of them and calling it the error sends the reader to a line that is
-very likely correct.
+printed (D-20261225-0413-6). A private key or a token written into a field
+of text -- a `description`, the `organisation`, the `title`, a `duty`, a
+reason (`because`) -- or pasted where an SSH public key belongs is refused
+at its line by its kind, before anything else of the field is checked, and
+nothing of it is said; such a field's value is shown as a fixed run of
+asterisks, whatever its length. It names every line it involves
+([S-ERROR-1](rules.md#errors)): pointing at one of them and calling it the
+error sends the reader to a line that is very likely correct.
 
 Master prompt [section 24](../planning/master-prompt.md) lists the classes that
 are searched for, and the search is expected to be systematic rather than

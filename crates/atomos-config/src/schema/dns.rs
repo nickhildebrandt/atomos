@@ -56,6 +56,7 @@ use serde::Deserialize;
 
 use super::at;
 use super::removed::{ClientGroups, FeedsKey, Removed};
+use super::text::TextField;
 use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
@@ -768,13 +769,14 @@ fn each_allowance(path: &str, allowances: &[Allowance]) -> Result<(), Error> {
             );
         }
         seen.push((name, &allowance.name));
-        if allowance.because.value.trim().is_empty() {
+        let because = super::text::read(path, TextField::Allowance, &allowance.because)?;
+        if because.trim().is_empty() {
             return refuse(
-                &format!("{field}.because"),
+                TextField::Allowance.word(),
                 at(&allowance.because),
                 "no reason".to_owned(),
-                "a sentence saying why the name is safe",
-                format!("{:?}", allowance.because.value),
+                &TextField::Allowance.expected(),
+                format!("{because:?}"),
                 "a name a security list blocks is let through only for a reason somebody can \
                  read later",
             );
