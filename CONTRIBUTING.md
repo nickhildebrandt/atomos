@@ -11644,9 +11644,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   `until: <YYYY-MM-DD>`, its last day, no more than 92 days ahead, and
   `row: M<row>`, the roadmap row whose work removes it, or `granted:
   Q-<n>`, a settled question; the lists' rule C-LISTS-1 (§10, "Lists of data
-  and lists of exceptions") fails every gate once the day has passed or the
-  row is built (90 % or more) while the entry stands (roadmap M0.124,
-  M0.161) -- and holds code that stands for a time only alike:
+  and lists of exceptions") fails every gate once the day has passed (but
+  for a row of `ci/quarantine.tsv`, whose day the landing alone judges,
+  §10) or the row is built (90 % or more) while the entry stands (roadmap
+  M0.124, M0.161) -- and holds code that stands for a time only alike:
   `ci/temporary-code.tsv`, a row a path with its `until:` and `row:`
   columns (the move's program, roadmap M3.251), whose path the lint stage's
   rule C-LISTS-3 holds to code the tree still has;
@@ -15376,17 +15377,16 @@ develop on 0 or 2 alone.
   later. A listed red is run again and named, its run exiting 2, never
   counted silently green; ~~past its last day it stops landings again~~
   past its last day it holds the landings that change its test program's
-  own crate, never its owner's mend nor a revert (amended 2026-12-28,
-  decision 0424 point 5, 01-redcourse; until it lands, a row past its last
-  day fails every run; a landed row past its last day fails every gate,
-  decision 0438 point 5). A
-  test of a security property is never on it, refused by its registry
-  class. No other list of known reds is honoured by a gate. Until 1.0 a
-  long red lands too, known by its dated row in the list of open reds the
-  coordination keeps (§7, §9); a landed row of this list is entered only
-  where the coordinator rules, with that row, that a check of the
-  repository must know the red, cites it, and is never a second record of
-  it (decision 0438 point 5, as amended 2027-01-01): no gate honours it.
+  own crate, never its owner's mend -- its owning lane's landing -- nor a
+  revert, judged at the landing alone by `cargo xtask __overdue`, never in a
+  stage (amended 2026-12-28, decision 0424 points 3 and 5; built by
+  pastdaystop, 2026-12-31). A test of a security property is never on it,
+  refused by its registry class. No other list of known reds is honoured by
+  a gate. Until 1.0 a long red lands too, known by its dated row in the list
+  of open reds the coordination keeps (§7, §9); a landed row of this list is
+  entered only where the coordinator rules, with that row, that a check of
+  the repository must know the red, cites it, and is never a second record
+  of it (decision 0438 point 5, as amended 2027-01-01): no gate honours it.
 
 ### A test that passes now and then is found before it costs a gate
 
@@ -15802,21 +15802,23 @@ A data list whose reasons mark a debt by their first word --
 declaration; a row not of its columns -- an empty column, one too many, a
 key misspelt or out of place; a data row without its reason; an exception
 that is neither a debt nor a grant; a row marked a debt by its reason
-without a debt's columns; a debt past its day or more than 92
-days ahead; a debt whose row no milestone of the roadmap holds (its table
-of what was dropped or changed names a row again, and is not it), whose
-row has no Done column or says no share of it, whose row shows built
--- 90 % or more, where a row built and landed waits for stage 3 -- or
-whose row is closed unbuilt by the roadmap's own mark, a word and a day
-in bold, `**Dropped <YYYY-MM-DD>**`, or `Merged`, `Superseded`,
-`Replaced`, `Folded` or `Absorbed` with the rows its work went to, where
-no work of it is left to end the debt; and a grant that names no settled
-question fail. The driver says
-each debt in its last 14 days. A roadmap row the plan counts no days and
-no share for (Days 0, Done 0) is closed by its mark, so that a debt tied
+without a debt's columns; a debt past its day -- but a row of
+`ci/quarantine.tsv`, whose day the landing judges alone, its row past it
+holding the landings that change its test program's own crate (decision 0424
+points 3 and 5; `cargo xtask __overdue`) -- or more than 92 days ahead (the
+quarantine's seven); a debt whose row no milestone of the roadmap holds (its
+table of what was dropped or changed names a row again, and is not it),
+whose row has no Done column or says no share of it, whose row shows built
+-- 90 % or more, where a row built and landed waits for stage 3 -- or whose
+row is closed unbuilt by the roadmap's own mark, a word and a day in bold,
+`**Dropped <YYYY-MM-DD>**`, or `Merged`, `Superseded`, `Replaced`, `Folded`
+or `Absorbed` with the rows its work went to, where no work of it is left to
+end the debt; and a grant that names no settled question fail. The driver
+says each debt in its last 14 days. A roadmap row the plan counts no days
+and no share for (Days 0, Done 0) is closed by its mark, so that a debt tied
 to it is never read as waiting on open work: the test of the roadmap's
-reader in atomos-conformance names each such row without a mark, but for
-the rows whose own work goes on, each named there with why.
+reader in atomos-conformance names each such row without a mark, but for the
+rows whose own work goes on, each named there with why.
 
 **C-LISTS-3** (class P, stage 1, `atomos-conformance`): a cell of a
 column whose kind its list's header declares that names nothing the tree
@@ -16056,53 +16058,64 @@ only by the owner's grant that the register's row cites.
 ### The quarantine of flaky tests and the reds landed (C-QUARANTINE-1, C-QUARANTINE-2)
 
 `ci/quarantine.tsv` is a list of exceptions in this grammar (§7a rule 15;
-decision 0259 §9, Q-643; decision 0438, Q-723), each row of a kind,
-`kind: flaky` or `kind: landed`. A flaky row is a test -- named in one `test` column by
-the lists' one identity, `<crate>/<lib|bin|test>/<target>/<full name>`
-(`atomos-files/test/window/browser::tests::a_window_opens`, a library's
-unit tests `atomos-files/lib/atomos_files/...`), the target as cargo names
-it -- and its failure's signature in normal form (the panic's file and
-line, its message's first line, numbers as `<n>`, hashes as `<h>`, paths
-as `<path>`), with `failed:` and `runs:` as measured under one
-`condition:`, `captured:` the commit the proof ran on and two captures of
-it that differ in outcome, `owner:` the lane that mends it, `entered:` its
-day, and a debt's `until:` and `row:`, read by the lists' one core as
+decision 0259 §9, Q-643; decision 0438, Q-723), each row of a kind, `kind:
+flaky` or `kind: landed`. A flaky row is a test -- named in one `test`
+column by the lists' one identity, `<crate>/<lib|bin|test>/<target>/<full
+name>` (`atomos-files/test/window/browser::tests::a_window_opens`, a
+library's unit tests `atomos-files/lib/atomos_files/...`), the target as
+cargo names it -- and its failure's signature in normal form (the panic's
+file and line, its message's first line, numbers as `<n>`, hashes as
+`<h>`, paths as `<path>`), with `failed:` and `runs:` as measured under
+one `condition:`, `captured:` the commit the proof ran on and two captures
+of it that differ in outcome, `owner:` the lane that mends it, `entered:`
+its day, and a debt's `until:` and `row:`, read by the lists' one core as
 every list's debt is (archreview-r50 R50-9(a)). The driver knows a failed
 test by the same identity: the runner writes into each step's recording
 the target cargo built each program from, as cargo's artifact messages
 name it, never guessed from the program's file, whose name a crate's
 library and its main binary share. Its bound is seven days, the list's
-own: its last day is the seventh after it entered (decision 0358). It is
-the one list of chance reds: a red a gate is to pass over is on it or is
-red. A landed row (§9; decision 0438 point 5, as amended 2027-01-01,
-D-20270101-1519) is a red landed until 1.0 with the change that brought it,
-entered only where the coordinator rules, with the red's dated row in the
-coordination's list of open reds (§7), that a check of the repository must
-know it -- citing that row, never a second record of it: its test and
-signature, `captured:` the commit it
-was first seen on and the run it failed in there, its owner, entry and
-debt as a flaky row's -- never a flaky row's `failed:`, `runs:` or
-`condition:` -- and its sorter's `class:`, `security` or `other`, with
-one line of reason, and for a test of no trace by its kind -- a QEMU
-test -- `verifies:`, the one requirement it verifies. No gate honours it.
-A landed red of security -- its test traced to a requirement of
-security, or its trace not found or not read whole, whatever its class
-says; its test of no trace by its kind and its row naming no requirement
-of the base's specification outside security; sorted `class: security`;
-or not sorted, its class read in the change and, where the base holds
-the test, in the base, the stricter winning -- holds every release while it stands (`cargo xtask __release
-request`), and stands only as the base's: its row in the base's list
-already, or its commit of the base's history with the run it names there
-showing it, read by the driver (C-QUARANTINE-2) -- a security property a
-change breaks itself never lands, and a row's word alone shows nothing;
-only security holds images. From 1.0 every row of either kind
+own: its last day is the seventh after it entered (decision 0358); past it,
+the row holds the landings that change its test program's own crate, judged
+at the landing alone, never in a stage (decision 0424 points 3 and 5; `cargo
+xtask __overdue`, `docs/ci.md`). It is the one list of chance reds: a red a
+gate is to pass over is on it or is red. A landed row (§9; decision 0438
+point 5, as amended 2027-01-01, D-20270101-1519) is a red landed until 1.0
+with the change that brought it, entered only where the coordinator rules,
+with the red's dated row in the coordination's list of open reds (§7), that
+a check of the repository must know it -- citing that row, never a second
+record of it: its test and signature, `captured:` the commit it was first
+seen on and the run it failed in there, its owner, entry and debt as a flaky
+row's -- never a flaky row's `failed:`, `runs:` or `condition:` -- and its
+sorter's `class:`, `security` or `other`, with one line of reason, and for a
+test of no trace by its kind -- a QEMU test -- `verifies:`, the one
+requirement it verifies. A landed red that is no test's -- a coverage floor,
+a stage's own check, a release measurement -- names the driver's job
+instead, `<stage>/<job>`, and where its red is of one crate's program, that
+crate, `<stage>/<job>/<crate>`
+(`atomos_conformance::lists::identity::JobIdentity`; a test being one kind
+of a row's key), a crate of the workspace; one of the whole workspace names
+the file or directory it measures, `measures: <its path from the
+repository's root>`, which the tree holds, and by which alone the landing
+judges it; no other row names one. Of no trace by its kind, it names the
+requirement it verifies as a QEMU test's row does. A flaky row names a test,
+which a run repeats. No gate honours a landed row. A landed red of security
+-- its test traced to a requirement of security, or its trace not found or
+not read whole, whatever its class says; its test of no trace by its kind
+and its row naming no requirement of the base's specification outside
+security; sorted `class: security`; or not sorted, its class read in the
+change and, where the base holds the test, in the base, the stricter winning
+-- holds every release while it stands (`cargo xtask __release request`),
+and stands only as the base's: its row in the base's list already, or its
+commit of the base's history with the run it names there showing it, read by
+the driver (C-QUARANTINE-2) -- a security property a change breaks itself
+never lands, and a row's word alone shows nothing; only security holds
+images. From 1.0 every row of either kind
 holds every release. A landed test enters once: the ledger holding it, it
 enters again under another signature only by a decision of its own that
 its row's why names (`decision <nnnn>`, recorded on the base, naming the
 test), so that no term is extended by a new signature.
-`ci/quarantine-entries.tsv` is its
-ledger, data that only grows: every row ever entered, of either kind, by
-its test and cause.
+`ci/quarantine-entries.tsv` is its ledger, data that only grows: every row
+ever entered, of either kind, by its test and cause.
 
 **C-QUARANTINE-1** (class P, stage 1, `atomos-conformance`): a row that
 does not read -- a test that is no such identity, or the former columns

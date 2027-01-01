@@ -19,7 +19,7 @@ use std::fs::File;
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_conformance::lists::identity::TestIdentity;
+use atomos_conformance::lists::identity::Identity;
 use atomos_conformance::quarantine::{self, Seen};
 use atomos_conformance::syntax::Ending;
 use atomos_conformance::{CHANGE_RULES, Day, History, Reach, Rule, Scope, Set, Step, Tree};
@@ -462,11 +462,12 @@ impl Unread {
 }
 
 /// The change the rules over a change read, and its `base`
-/// ([`base::resolved`]): every place they read in the base and in the
-/// index of the repository at `root`; the places they compare step by step
-/// in the tree before the change's first commit and in each of its commits
-/// that changes one of them; and `today`. A base where nothing is before
-/// is the start of the history alone.
+/// ([`base::resolved`]): every place they read in the base and in the index
+/// of the repository at `root`; the places they compare step by step in the
+/// tree before the change's first commit and in each of its commits that
+/// changes one of them; every path of the index by name, no blob read
+/// ([`atomos_conformance::History::paths`]); and `today`. A base where
+/// nothing is before is the start of the history alone.
 ///
 /// # Errors
 ///
@@ -515,6 +516,7 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
         }
     };
     let last = repository::index(root, &places).map_err(Unread::Index)?;
+    let paths = repository::paths(root).map_err(Unread::Index)?;
     let based = base
         .commit()
         .map_or_default(|commit| of_the_base(root, &last, commit, &rerun::runs_of(root)));
@@ -533,6 +535,7 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
         steps,
         today,
         based,
+        paths: Some(paths),
     };
     Ok((base, history))
 }
@@ -554,16 +557,17 @@ fn of_the_base(root: &Path, last: &Tree, commit: &str, runs: &Path) -> BTreeSet<
         .collect()
 }
 
-/// Whether the run a landed row names, `seen`'s, shows its test `test` red
-/// on the commit it names: the run by its directory's name alone beneath
-/// the runs' directory `runs`, as `cargo xtask test --record` names a run -- never
-/// a path, nor a directory any file of which the repository at `root`
-/// tracks, so that no change brings its own evidence in its tree -- its
-/// events read whole, opened and closed on that commit's tree as Git
-/// names it, and the verdict of one of its jobs naming the test failed by
-/// its crate, program and name. Evidence that cannot be read here, or says
-/// less, shows nothing, and the red stays the change's.
-fn shown(root: &Path, runs: &Path, test: &TestIdentity, seen: &Seen) -> bool {
+/// Whether the run a landed row names, `seen`'s, shows what it names,
+/// `identity`, red on the commit it names: the run by its directory's name
+/// alone beneath the runs' directory `runs`, as `cargo xtask test --record`
+/// names a run -- never a path, nor a directory any file of which the
+/// repository at `root` tracks, so that no change brings its own evidence
+/// in its tree -- its events read whole, opened and closed on that commit's
+/// tree as Git names it, and, for a test, the verdict of one of its jobs
+/// naming the test failed by its crate, program and name; for a job of the
+/// driver's, the job ended failed. Evidence that cannot be read here, or
+/// says less, shows nothing, and the red stays the change's.
+fn shown(root: &Path, runs: &Path, identity: &Identity, seen: &Seen) -> bool {
     let name = seen.run.as_str();
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) {
         return false;
@@ -599,6 +603,31 @@ fn shown(root: &Path, runs: &Path, test: &TestIdentity, seen: &Seen) -> bool {
     if !reds.is_empty() || run.closed != Some(Closing::Tree(tree)) {
         return false;
     }
+    // A job failed by its own red: a job the driver cancelled, or that
+    // never started, shows nothing of it.
+    let failed = |job: &str| {
+        opening.jobs.iter().any(|ran| ran == job)
+            && run
+                .ended
+                .get(job)
+                .is_some_and(|ended| matches!(ended.outcome.as_str(), "failed" | "overran"))
+    };
+    let test = match identity {
+        Identity::Test(test) => test,
+        Identity::Job(of) => {
+            // A job's row of one crate shows by that crate's failure: where
+            // the job's judgement names the packages of the programs that
+            // failed it, one is the row's; a job failed by no program's
+            // failure -- a floor, a measurement -- shows it by its failure.
+            let job = format!("{}/{}", of.stage, of.job);
+            let named = failed_packages(&place, &job);
+            return failed(&job)
+                && of
+                    .crate_name
+                    .as_ref()
+                    .is_none_or(|own| named.is_empty() || named.contains(own));
+        }
+    };
     opening.jobs.iter().any(|job| {
         std::fs::read_to_string(crate::run::named(&place, job, program::EXTENSION))
             .ok()
@@ -611,6 +640,19 @@ fn shown(root: &Path, runs: &Path, test: &TestIdentity, seen: &Seen) -> bool {
                 })
             })
     })
+}
+
+/// The packages of the programs that failed the job `job` of the run kept
+/// at `place`, as its judgement names them; none where it names none or
+/// keeps no judgement.
+fn failed_packages(place: &Path, job: &str) -> Vec<String> {
+    std::fs::read_to_string(crate::run::named(place, job, program::EXTENSION))
+        .ok()
+        .and_then(|text| atomos_json::from_str::<program::Judgement>(&text).ok())
+        .into_iter()
+        .flat_map(|judgement| judgement.failed)
+        .filter_map(|failed| failed.krate)
+        .collect()
 }
 
 /// Whether the directory `place`, its links resolved, lies in the work
@@ -631,6 +673,7 @@ fn tracked(root: &Path, place: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::fmt::Write as _;
     use std::path::Path;
 
@@ -1787,11 +1830,43 @@ mod tests {
         assert_eq!(base_of(root).expect("the parent as written"), 1);
     }
 
-    /// Verifies: REQ-CI-6175. Technique: decision table over a landed row of
-    /// a commit of the base's history -- its run's evidence not there, there
-    /// and showing the test red on that commit's tree, there but of another
-    /// tree, naming another test failed, named by a path, or tracked by the
-    /// repository -- beside a row whose commit the repository does not hold.
+    /// The known reds' list of landed rows of `one`, a commit: tests of
+    /// atomos-files' `window` -- by the run `run-1`, by a log, by a path, and
+    /// one of a commit the repository does not hold -- and jobs: of
+    /// atomos-files, of the whole workspace, and of atomos-other.
+    fn landed_list(one: &str) -> String {
+        let elsewhere = "0123456789abcdef0123456789abcdef01234567";
+        let landed = |named: &str, commit: &str, run: &str| {
+            format!(
+                "{named}\tsrc/w.rs:1: x\tkind: landed\tcaptured: {commit} {run}\towner: o\t\
+                 entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
+            )
+        };
+        let test = |name: &str| format!("atomos-files/test/window/{name}");
+        [
+            "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t\
+             [measures:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n"
+                .to_owned(),
+            landed(&test("a_window_opens"), one, "run-1"),
+            landed(&test("a_window_shuts"), one, "e.log"),
+            landed(&test("a_window_hides"), one, "kept/run-1"),
+            landed(&test("a_window_waits"), elsewhere, "run-1"),
+            landed("affected/legacy/atomos-files", one, "run-1"),
+            landed("coverage/measured", one, "run-1")
+                .replace("kind: landed\t", "kind: landed\tmeasures: README.md\t"),
+            landed("affected/legacy/atomos-other", one, "run-1"),
+        ]
+        .concat()
+    }
+
+    /// Verifies: REQ-CI-6175, REQ-CI-6231. Technique: decision table over a
+    /// landed row of a commit of the base's history -- its run's evidence
+    /// not there, there and showing the test red on that commit's tree,
+    /// there but of another tree, naming another test failed, named by a
+    /// path, or tracked by the repository -- beside a row whose commit the
+    /// repository does not hold; and a row keyed by a job, its job failed,
+    /// cancelled, or not among the run's; and a job's of the whole workspace
+    /// measuring `README.md`, a file of the index no rule reads, or a typo.
     /// Oracle: decision 0438 as the coordinator ruled it on 2026-12-29 and
     /// 2026-12-30: a landed red of security stands as the base's where its
     /// commit is in the base's history and that commit's own run shows the
@@ -1821,38 +1896,37 @@ mod tests {
         };
         git(root, &["init", "-q", "-b", "develop"]);
         staged(root, "ci/a.tsv", LIST);
+        staged(root, "README.md", "atomos\n");
         commit("one");
         let one = revision(root, "HEAD");
         staged(root, "ci/b.tsv", LIST);
         commit("two");
         let two = revision(root, "HEAD");
-        let elsewhere = "0123456789abcdef0123456789abcdef01234567";
-        let landed = |test: &str, commit: &str, run: &str| {
-            format!(
-                "atomos-files/test/window/{test}\tsrc/w.rs:1: x\tkind: landed\tcaptured: {commit} \
-                 {run}\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
-            )
-        };
         staged(
             root,
             atomos_conformance::quarantine::LIST,
-            &format!(
-                "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t\
-                 [runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n{}{}{}{}",
-                landed("a_window_opens", &one, "run-1"),
-                landed("a_window_shuts", &one, "e.log"),
-                landed("a_window_hides", &one, "kept/run-1"),
-                landed("a_window_waits", elsewhere, "run-1")
-            ),
+            &landed_list(&one),
         );
         // No run's evidence where the driver reads runs: the rows' word
         // alone shows nothing.
         let (_, history) = changed_from(root, Some(&two)).expect("the change read");
-        assert_eq!(history.based, std::collections::BTreeSet::new());
+        assert_eq!(history.based, BTreeSet::new());
+        assert_eq!(unplaced(&history, "README.md"), 0);
+        let typo = landed_list(&one).replace("measures: README.md", "measures: READMe.md");
+        staged(root, atomos_conformance::quarantine::LIST, &typo);
+        let (_, typed) = changed_from(root, Some(&two)).expect("the change read");
+        assert_eq!(unplaced(&typed, "READMe.md"), 1);
         let last = history.last().clone();
-        let kept = |runs: &Path, tree: &str, failed: &[&str]| {
-            a_failed_run_kept(runs, &revision(root, &format!("{tree}^{{tree}}")), failed);
+        let kept_ended = |runs: &Path, tree: &str, failed: &[&str], outcome: &str| {
+            a_run_kept(
+                runs,
+                &revision(root, &format!("{tree}^{{tree}}")),
+                failed,
+                outcome,
+            );
         };
+        let kept =
+            |runs: &Path, tree: &str, failed: &[&str]| kept_ended(runs, tree, failed, "failed");
         let apart = tempfile::tempdir().expect("a directory of the test's own");
         let runs = apart.path();
         let of_the_base = |runs: &Path| super::of_the_base(root, &last, &two, runs);
@@ -1861,38 +1935,72 @@ mod tests {
             &one,
             &["a_window_opens", "a_window_hides", "a_window_waits"],
         );
+        // The job's row by its job's failure in the run; the row of a job
+        // the run did not run shows nothing.
+        let job = ("affected/legacy/atomos-files".to_owned(), one.clone());
         assert_eq!(
             of_the_base(runs),
-            std::collections::BTreeSet::from([(
-                "atomos-files/test/window/a_window_opens".to_owned(),
-                one.clone()
-            )])
+            BTreeSet::from([
+                (
+                    "atomos-files/test/window/a_window_opens".to_owned(),
+                    one.clone()
+                ),
+                job.clone()
+            ])
         );
+        kept_ended(runs, &one, &["a_window_opens"], "overran");
+        assert!(of_the_base(runs).contains(&job));
+        // A job's row of another crate, by a failure of atomos-files' alone:
+        // nothing; by a failure naming no program: its job's.
+        let other = ("affected/legacy/atomos-other".to_owned(), one.clone());
+        assert!(!of_the_base(runs).contains(&other));
+        kept(runs, &one, &[]);
+        assert!(of_the_base(runs).contains(&other));
+        assert!(of_the_base(runs).contains(&job));
+        // A job the driver ended shows nothing of its own red.
+        kept_ended(runs, &one, &["a_window_opens"], "cancelled");
+        assert!(!of_the_base(runs).contains(&job));
         // A run of another tree, or one naming another test failed, shows
         // nothing of the row.
         kept(runs, &two, &["a_window_opens"]);
-        assert_eq!(of_the_base(runs), std::collections::BTreeSet::new());
+        assert_eq!(of_the_base(runs), BTreeSet::new());
         kept(runs, &one, &["a_window_shuts"]);
-        assert_eq!(of_the_base(runs), std::collections::BTreeSet::new());
+        assert_eq!(of_the_base(runs), BTreeSet::from([job.clone()]));
         // Evidence the repository tracks -- a change could bring it in its
         // own tree -- shows nothing.
         let inside = root.join("target/ci");
         kept(&inside, &one, &["a_window_opens"]);
         assert_eq!(
             of_the_base(&inside),
-            std::collections::BTreeSet::from([(
-                "atomos-files/test/window/a_window_opens".to_owned(),
-                one.clone()
-            )])
+            BTreeSet::from([
+                (
+                    "atomos-files/test/window/a_window_opens".to_owned(),
+                    one.clone()
+                ),
+                job
+            ])
         );
         git(root, &["add", "-f", "target/ci/run-1/events.jsonl"]);
-        assert_eq!(of_the_base(&inside), std::collections::BTreeSet::new());
+        assert_eq!(of_the_base(&inside), BTreeSet::new());
+    }
+
+    /// How often C-QUARANTINE-1 refuses `place`, a whole-workspace job's, as
+    /// no path of `history`'s index (pastdaystop's second review, 1 (b)).
+    fn unplaced(history: &atomos_conformance::History, place: &str) -> usize {
+        assert_eq!(history.last().file("README.md"), None);
+        let said = format!("measures {place}, which the tree holds neither");
+        let found = atomos_conformance::check_history(CHANGE_RULES, history).findings;
+        found
+            .iter()
+            .filter(|it| it.to_string().contains(&said))
+            .count()
     }
 
     /// The run `run-1` beneath `runs`, written as the driver writes one:
-    /// opened and closed on the tree Git names `tree`, its one job's
-    /// verdict naming the tests `failed` of atomos-files' `window` failed.
-    fn a_failed_run_kept(runs: &Path, tree: &str, failed: &[&str]) {
+    /// opened and closed on the tree Git names `tree`, its one job ended as
+    /// `outcome` says, its verdict naming the tests `failed` of
+    /// atomos-files' `window` failed.
+    fn a_run_kept(runs: &Path, tree: &str, failed: &[&str], outcome: &str) {
         let run = runs.join("run-1");
         std::fs::create_dir_all(&run).expect("made");
         let opening = crate::evidence::Opening {
@@ -1917,7 +2025,7 @@ mod tests {
         let events = [
             opening.line().expect("a line"),
             r#"{"event":"started","job":"affected/legacy"}"#.to_owned(),
-            r#"{"event":"ended","job":"affected/legacy","outcome":"failed"}"#.to_owned(),
+            format!(r#"{{"event":"ended","job":"affected/legacy","outcome":"{outcome}"}}"#),
             crate::evidence::Closing::Tree(tree.to_owned())
                 .line()
                 .expect("a line"),

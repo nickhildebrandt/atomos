@@ -410,6 +410,39 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
+    // The known reds' list keeps the form of its days: its past days are
+    // the landing's to judge, never a calendar's day it is not (decision
+    // 0424 point 5).
+    Pair {
+        name: "a known red whose last day is no day of the calendar",
+        says: "until: 2026-12-32 is no day of the calendar",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                "# kind: exceptions\n# columns:\ttest\twhy\n\
+                 a\tuntil: 2026-12-32\trow: M0.8\tgranted: Q-643\twhy\n",
+            ),
+            ROADMAP,
+            QUARANTINE_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a known red past the quarantine's horizon",
+        says: "more than 7 days after 2026-12-22",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                "# kind: exceptions\n# columns:\ttest\twhy\n\
+                 a\tuntil: 2026-12-30\trow: M0.8\tgranted: Q-643\twhy\n",
+            ),
+            ROADMAP,
+            QUARANTINE_GRANTED,
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "a debt one day past the horizon",
         says: "more than 92 days after 2026-12-22",
@@ -681,6 +714,25 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
 
 /// The passers of [`super::ROWS`].
 pub(super) const ROWS_PASSERS: &[Pair] = &[
+    // A known red one day past its last day passes the lists' rule: it holds
+    // the landings that change its test program's own crate, judged at the
+    // landing alone, never in a stage (decision 0424 points 3 and 5); a
+    // debt of another list past its day fails (the breaker above).
+    Pair {
+        name: "a known red one day past its last day",
+        says: "",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                "# kind: exceptions\n# columns:\ttest\twhy\n\
+                 a\tuntil: 2026-12-21\trow: M0.8\tgranted: Q-643\twhy\n",
+            ),
+            ROADMAP,
+            QUARANTINE_GRANTED,
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "every crate and level of the survivors carried by an open row, once",
         says: "",

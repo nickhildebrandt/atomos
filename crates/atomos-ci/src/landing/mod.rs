@@ -28,6 +28,11 @@
 //! The exit code: 0 the tree is proven; [`crate::task::CLASSIFIED`] it is
 //! proven, every failure classified and named; 1 it is not, each red named
 //! -- what is missing among them. A landing moves develop on 0 or 2 alone.
+//!
+//! The known reds' last days are judged at the landing too, never in a
+//! stage (decision 0424 points 3 and 5): `cargo xtask __overdue --onto
+//! COMMIT COMMIT`, whether a row of `ci/quarantine.tsv` past its last day
+//! holds the landing ([`past`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -43,6 +48,8 @@ use crate::model::Tier;
 use crate::plan;
 use crate::task::grammar::{ONTO, TREE};
 use crate::task::{Misread, operands, required};
+
+pub mod past;
 
 /// The tier a landing is proven by: stage 2, the feature tier (decision
 /// 0424 point 2: the queue runs the very tier the lane runs).

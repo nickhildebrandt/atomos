@@ -257,6 +257,7 @@ pub const XTASK_WORDS: &[&str] = &[
     "known",
     "laid",
     "landing",
+    "lane",
     "latency",
     "lay",
     "layout",
