@@ -15,7 +15,8 @@
 //!   unsteady by this change; stage 3 repeats every test. The change is
 //!   what changed since the base the driver gives every stage
 //!   ([`crate::base::resolved`], `ATOMOS_AFFECTED_BASE`), or is not
-//!   tracked yet; the crates it touches -- a file of `crates/<crate>/` --
+//!   tracked yet; the crates it touches -- a file of a member's directory,
+//!   as the workspace's manifests lay it ([`crate::touched::members`]) --
 //!   are read as the working tree holds them and as the base did
 //!   ([`crate::repository::working`], [`crate::repository::commit`]), and
 //!   their tests compared by their tokens
@@ -164,6 +165,7 @@ use crate::model::Tier;
 use crate::process::Program;
 use crate::run::Outcome;
 use crate::task::Within;
+use crate::touched::{self, Package};
 
 /// The rounds of a change's repetition in stage 2: one a row, so that each
 /// condition meets each test once: a test that fails every fifth run fails
@@ -244,6 +246,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The workspace's crates could not be read from its manifests.
+    #[error("the workspace's manifests could not be read")]
+    Members(#[source] touched::Error),
     /// The directory of the run's logs, or a file of the run's, could not
     /// be made.
     #[error("{} could not be made", path.display())]
@@ -393,7 +398,8 @@ pub enum Scope {
 ///
 /// # Errors
 ///
-/// [`Error::Baseless`] where the change has no base, and what Git met
+/// [`Error::Baseless`] where the change has no base, [`Error::Members`]
+/// where the workspace's manifests could not be read, and what Git met
 /// saying what changed or reading the crates it touches.
 pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, String), Error> {
     if tier == Tier::Release {
@@ -404,11 +410,13 @@ pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, Str
     }
     let base = crate::base::resolved(root, named)?;
     let changed = crate::repository::changed(root, base.compared()).map_err(Error::Changed)?;
-    let crates: BTreeSet<String> = changed
+    let workspace = workspace(root)?;
+    // Each crate of the workspace the change touched, wherever the
+    // manifests lay it, in the order of their directories.
+    let crates: BTreeSet<&str> = changed
         .iter()
-        .filter_map(|path| path.strip_prefix("crates/")?.split_once('/'))
-        .map(|(krate, _)| krate.to_owned())
-        .filter(|krate| root.join("crates").join(krate).join("Cargo.toml").is_file())
+        .filter_map(|path| touched::home(&workspace, path))
+        .map(|package| package.directory.as_str())
         .collect();
     if crates.is_empty() {
         return Ok((
@@ -423,7 +431,7 @@ pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, Str
     // crates are read, as the working tree holds them and as the base did.
     let places: Vec<String> = crates
         .iter()
-        .map(|krate| format!("crates/{krate}/"))
+        .map(|directory| format!("{directory}/"))
         .collect();
     let places: Vec<&str> = places.iter().map(String::as_str).collect();
     let tree = crate::repository::working(root, &places).map_err(Error::Tests)?;
@@ -592,7 +600,7 @@ fn git(root: &Path, arguments: &[&str]) -> Result<String, Error> {
 /// `--lib` only where a crate of the scope has one, as cargo refuses it
 /// otherwise.
 #[must_use]
-pub fn selection(root: &Path, scope: &Scope, workspace: &[String]) -> Vec<String> {
+pub fn selection(root: &Path, scope: &Scope, workspace: &[Package]) -> Vec<String> {
     let mut words = vec!["--workspace".to_owned()];
     let crates: Option<BTreeSet<&str>> = match scope {
         Scope::Every | Scope::Nothing => None,
@@ -600,15 +608,15 @@ pub fn selection(root: &Path, scope: &Scope, workspace: &[String]) -> Vec<String
         Scope::Tests(programs) => Some(programs.keys().map(|(krate, _)| krate.as_str()).collect()),
     };
     let library = crates.is_none_or(|crates| {
-        for krate in workspace
-            .iter()
-            .filter(|krate| !crates.contains(krate.as_str()))
-        {
-            words.extend(["--exclude".to_owned(), krate.clone()]);
+        let mut library = false;
+        for package in workspace {
+            if crates.contains(package.name.as_str()) {
+                library |= root.join(&package.directory).join("src/lib.rs").is_file();
+            } else {
+                words.extend(["--exclude".to_owned(), package.name.clone()]);
+            }
         }
-        crates
-            .iter()
-            .any(|krate| root.join("crates").join(krate).join("src/lib.rs").is_file())
+        library
     });
     if library {
         words.push("--lib".to_owned());
@@ -617,21 +625,16 @@ pub fn selection(root: &Path, scope: &Scope, workspace: &[String]) -> Vec<String
     words
 }
 
-/// The workspace's crates, by their directories under `crates/`, each with
-/// its manifest.
+/// The workspace's crates, each by its package's name and its directory,
+/// as its manifests lay them ([`touched::members`]): flat or in its place
+/// after the move (roadmap M3.82), in the order of their names.
 ///
 /// # Errors
 ///
-/// [`Error::Read`]: the directory could not be read.
-pub fn workspace(root: &Path) -> Result<Vec<String>, Error> {
-    let path = root.join("crates");
-    let entries = std::fs::read_dir(&path).map_err(|source| Error::Read { path, source })?;
-    let mut crates: Vec<String> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().join("Cargo.toml").is_file())
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect();
-    crates.sort_unstable();
+/// [`Error::Members`]: the workspace's manifests could not be read.
+pub fn workspace(root: &Path) -> Result<Vec<Package>, Error> {
+    let mut crates = touched::members(root).map_err(Error::Members)?;
+    crates.sort_unstable_by(|one, other| one.name.cmp(&other.name));
     Ok(crates)
 }
 
@@ -1189,7 +1192,8 @@ pub struct Built {
 /// # Errors
 ///
 /// cargo failed, its errors said to `say`; the toolchain or the
-/// workspace's packages could not be asked ([`Error::Unplaced`]).
+/// workspace's packages could not be asked ([`Error::Unplaced`]), or its
+/// manifests read ([`Error::Members`]).
 pub fn built(
     cargo: &Program,
     (root, target): (&Path, &Path),

@@ -110,6 +110,7 @@ use syn::parse::Parser as _;
 use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
+use crate::domains;
 use crate::syntax::{self, is_rust, within_crate};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -426,21 +427,20 @@ impl Imports {
     }
 }
 
-/// Where a file's module lies in its crate: the directory of the crate's
-/// `src/`, and the module's path below its root -- none for a file of no
-/// crate's `src/`, whose `crate::`, `self::` and `super::` the rule does not
-/// follow.
+/// Where a file's module lies in its crate, flat or in its place
+/// ([`domains::in_crate`]): the directory of the crate's `src/`, and the
+/// module's path below its root -- none for a file of no crate's `src/`,
+/// whose `crate::`, `self::` and `super::` the rule does not follow.
 fn module_of(path: &str) -> Option<(String, Vec<String>)> {
-    let rest = path.strip_prefix("crates/")?;
-    let (krate, within) = rest.split_once('/')?;
-    let below = within.strip_prefix("src/")?.strip_suffix(".rs")?;
+    let krate = domains::in_crate(path)?;
+    let below = krate.within.strip_prefix("src/")?.strip_suffix(".rs")?;
     let mut segments: Vec<String> = below.split('/').map(str::to_owned).collect();
     if segments.last().is_some_and(|last| last == "mod")
         || (segments.len() == 1 && (segments[0] == "lib" || segments[0] == "main"))
     {
         segments.pop();
     }
-    Some((format!("crates/{krate}/src/"), segments))
+    Some((format!("{}/src/", krate.directory), segments))
 }
 
 /// What the rule reads every file by: the tree, and the constants of each
@@ -448,6 +448,9 @@ fn module_of(path: &str) -> Option<(String, Vec<String>)> {
 struct Resolver<'t> {
     /// The tree.
     tree: &'t Tree,
+    /// Each crate's directory by its folder's name, flat or in its place
+    /// ([`domains::directories`]): where `atomos_alpha::` leads.
+    directories: BTreeMap<&'t str, &'t str>,
     /// Each file's constants, by its path, once read; none where it is no
     /// file of the tree or cannot be read.
     files: std::cell::RefCell<BTreeMap<String, Option<Rc<Constants>>>>,
@@ -458,6 +461,7 @@ impl<'t> Resolver<'t> {
     fn new(tree: &'t Tree) -> Self {
         Self {
             tree,
+            directories: domains::directories(tree),
             files: std::cell::RefCell::new(BTreeMap::new()),
         }
     }
@@ -494,7 +498,10 @@ impl<'t> Resolver<'t> {
                 (source, own)
             }
             krate => (
-                format!("crates/{}/src/", krate.replace('_', "-")),
+                format!(
+                    "{}/src/",
+                    self.directories.get(krate.replace('_', "-").as_str())?
+                ),
                 Vec::new(),
             ),
         };
@@ -1276,9 +1283,21 @@ mod tests {
         assert_eq!(unit("env -u ssh true"), None);
     }
 
+    /// The rule's reading of a path in Rust: beside the flat tree, on one
+    /// laid as the move lays it, in a domain and in a component,
+    /// `crate::`, `super::` and `atomos_beta::` lead to the placed crate's
+    /// files, and the same constants are found.
     #[test]
     fn a_format_s_constant_is_found_by_every_way_a_file_reaches_it_and_no_other() {
-        let tree = super::Case {
+        for place in crate::domains::CASE_PLACES {
+            found_in_a_tree_laid_in(place);
+        }
+    }
+
+    /// [`a_format_s_constant_is_found_by_every_way_a_file_reaches_it_and_no_other`]
+    /// on the tree with its crates in `place`.
+    fn found_in_a_tree_laid_in(place: &str) {
+        let case = super::Case {
             name: "constants reached by their module, the crate, a use, a glob, a rename and \
                    their path, and ways the rule does not follow",
             files: &[
@@ -1339,15 +1358,20 @@ mod tests {
                 ),
             ],
             links: &[],
+        };
+        let laid = |path: &str| crate::domains::laid(place, path);
+        let mut tree = super::Tree::new();
+        for (path, text) in case.files {
+            tree.insert(laid(path), text.as_bytes());
         }
-        .tree();
         let (pstore, ssh, scand) = (
             program("systemd-pstore.service"),
             program("ssh.service"),
             program("atomos-scand.service"),
         );
-        let inner = "crates/atomos-beta/src/net/inner.rs";
-        let read = "crates/atomos-gamma/tests/read.rs";
+        let inner = laid("crates/atomos-beta/src/net/inner.rs");
+        let read = laid("crates/atomos-gamma/tests/read.rs");
+        let (inner, read) = (inner.as_str(), read.as_str());
         assert_eq!(
             (RULE.check)(&tree)
                 .into_iter()
@@ -1365,7 +1389,8 @@ mod tests {
                 (read, 9, &pstore),
                 (read, 12, &ssh),
             ]
-            .map(|(path, line, message)| (path.to_owned(), line, message.clone()))
+            .map(|(path, line, message)| (path.to_owned(), line, message.clone())),
+            "{place}"
         );
     }
 
