@@ -23,7 +23,9 @@ landing); [0427](0427-quality-assurance-and-integration-as-one-whole.md),
 alone); [0438](0438-landing-until-1-0.md), 2026-12-29 (until 1.0,
 coverage and the rest proven on `develop` after a landing; a long red
 lands with a landed row of the list, the kind 0424 calls `time` among
-them, which past its last day fails every gate) · **Paragraphs:** §7, §7a rule 15, §10 ·
+them, which past its last day fails every gate -- as amended 2027-01-01,
+D-20270101-1519, its record the coordination's list of open reds, a
+landed row only where the coordinator rules) · **Paragraphs:** §7, §7a rule 15, §10 ·
 [`docs/ci.md`](../ci.md#what-stops-a-landing) · requirements REQ-CI-778
 to REQ-CI-781
 
