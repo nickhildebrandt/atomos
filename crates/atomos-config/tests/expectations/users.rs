@@ -51,21 +51,20 @@ fn a_person_s_login_is_claimed_to_start_with_the_person_s_mask() {
         .find(|expectation| expectation.id == "users:mask/nick")
         .expect("the person's mask is claimed");
     assert_eq!(claim.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
     assert_eq!(
-        claim.check,
-        Check::CommandSucceeds {
-            argv: [
-                "runuser",
-                "-l",
-                "-s",
-                "/bin/sh",
-                "-c",
-                "[ \"$(umask)\" = 0077 ]",
-                "nick"
-            ]
-            .map(str::to_owned)
-            .to_vec()
-        }
+        *argv,
+        [
+            "runuser",
+            "-l",
+            "-s",
+            "/bin/sh",
+            "-c",
+            "[ \"$(umask)\" = 0077 ]",
+            "nick"
+        ]
     );
     assert!(
         expectations

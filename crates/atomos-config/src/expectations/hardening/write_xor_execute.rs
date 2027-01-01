@@ -14,8 +14,8 @@
 use atomos_program_manifest::{Directories, Network, ProgramManifest, WRITE_XOR_EXECUTE};
 
 use super::super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, Section, a_filter_s_error, dropped_in,
-    quoted, refusing_a_call,
+    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Section, a_filter_s_error,
+    dropped_in, quoted, refusing_a_call,
 };
 use super::helpers::as_a_property;
 use crate::schema::Config;
@@ -198,7 +198,7 @@ pub(super) fn write_xor_execute_held() -> Vec<Expectation> {
                 check: provoking(
                     *way,
                     Check::CommandSucceeds {
-                        argv: run(&unit, &lines, &[way.word, OPEN]),
+                        argv: Argv::new(run(&unit, &lines, &[way.word, OPEN])),
                     },
                 ),
             };
@@ -230,7 +230,7 @@ fn controlled(way: Way, control: &[String]) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: run(&unit, control, &["control", way.word]),
+            argv: Argv::new(run(&unit, control, &["control", way.word])),
         },
     }
 }
@@ -429,7 +429,9 @@ impl Manager {
                 .map(str::to_owned),
         )
         .collect();
-        Check::CommandSucceeds { argv }
+        Check::CommandSucceeds {
+            argv: Argv::new(argv),
+        }
     }
 
     /// A drop-in over `unit` of the person's manager with `lines`, laid at

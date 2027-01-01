@@ -27,8 +27,8 @@ use std::net::Ipv4Addr;
 use atomos_ip_address::Family;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, Why, kernel_setting, quoted,
-    request_taken, setting_written,
+    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Why, kernel_setting,
+    quoted, request_taken, setting_written,
 };
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::machine::Subsystem;
@@ -170,29 +170,31 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
                 opening.limit().nft(),
                 counting.refused()
             );
-            Expectation {
-                breaker: without_rules("input", &rule),
-                id: format!(
-                    "firewall:limit/{}/{}/{}",
+            let (id, argv) = Scripted::FirewallLimit.claim(
+                &format!(
+                    "{}/{}/{}",
                     opening.network(),
                     opening.protocol().word(),
                     opening.port()
                 ),
+                vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "{} | grep -F -- {} | grep -qF -- {}{}",
+                        RULESET.join(" "),
+                        quoted(&rule),
+                        quoted(&limit),
+                        rest_of_the_count(opening)
+                    ),
+                ],
+            );
+            Expectation {
+                breaker: without_rules("input", &rule),
+                id,
                 level: Level::Two,
                 origin: Origin::placed("networks.name", &network.name),
-                check: Check::CommandSucceeds {
-                    argv: vec![
-                        "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "{} | grep -F -- {} | grep -qF -- {}{}",
-                            RULESET.join(" "),
-                            quoted(&rule),
-                            quoted(&limit),
-                            rest_of_the_count(opening)
-                        ),
-                    ],
-                },
+                check: Check::CommandSucceeds { argv },
             }
         })
         .collect();
@@ -532,6 +534,17 @@ fn reputation(config: &Config) -> Vec<Expectation> {
     let left_without =
         !config.firewall.routes.is_empty() && crate::threats::blocking(config).is_empty();
     if let (true, Some(threats)) = (left_without, &config.threats) {
+        let (id, argv) = Scripted::FirewallBlockedOff.claim(
+            "",
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "said=$({}) && ! printf '%s\\n' \"$said\" | grep -qF '@blocked.'",
+                    RULESET.join(" ")
+                ),
+            ],
+        );
         out.push(Expectation {
             // A feed's set and a rule that drops by it, as a version that
             // fetched one would load.
@@ -544,19 +557,10 @@ fn reputation(config: &Config) -> Vec<Expectation> {
                 mends: PUT_BACK.to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "firewall:blocked/off".to_owned(),
+            id,
             level: Level::Two,
             origin: Origin::placed("threats", threats),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "said=$({}) && ! printf '%s\\n' \"$said\" | grep -qF '@blocked.'",
-                        RULESET.join(" ")
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     // A machine drops by a feed where a route crosses it: the first one
@@ -583,7 +587,7 @@ fn reputation(config: &Config) -> Vec<Expectation> {
             level: Level::Four,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(vec![
                     "nft".to_owned(),
                     "get".to_owned(),
                     "element".to_owned(),
@@ -591,7 +595,7 @@ fn reputation(config: &Config) -> Vec<Expectation> {
                     "atomos".to_owned(),
                     set.clone(),
                     format!("{{ {canary} }}"),
-                ],
+                ]),
             },
         });
         // The rule that drops, by its counter: the log rule before it names
@@ -600,25 +604,27 @@ fn reputation(config: &Config) -> Vec<Expectation> {
             "ip daddr @{set} counter name \"dropped.{}\" drop",
             feed.word()
         );
+        let (id, argv) = Scripted::FirewallBlockedDropped.claim(
+            feed.word(),
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "said=$(nft list chain inet atomos forward) && printf '%s\\n' \"$said\" \
+                     | grep -qF -- {}",
+                    quoted(&dropping)
+                ),
+            ],
+        );
         out.push(Expectation {
             breaker: without_rules(
                 "forward",
                 &format!("counter name \"dropped.{}\"", feed.word()),
             ),
-            id: format!("firewall:blocked/{}/dropped", feed.word()),
+            id,
             level: Level::Two,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "said=$(nft list chain inet atomos forward) && printf '%s\\n' \"$said\" \
-                         | grep -qF -- {}",
-                        quoted(&dropping)
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out.extend(narrowed_to_countries(config));
@@ -658,6 +664,17 @@ fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
             continue;
         };
         let set = crate::threats::country_set(&crate::threats::countries_of(service));
+        let (id, argv) = Scripted::FirewallCountries.claim(
+            &service.name.value,
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "nft list set inet atomos {set} | grep -q 'elements = ' && ! nft get \
+                     element inet atomos {set} '{{ 255.255.255.254 }}' 2>/dev/null"
+                ),
+            ],
+        );
         out.push(Expectation {
             // The set opened to the whole internet, as the first build
             // declared it until the loader ran.
@@ -669,21 +686,12 @@ fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
                 mends: format!("systemctl start {}.service", crate::threats::SETS),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("firewall:countries/{}", service.name.value),
+            id,
             level: Level::Four,
             origin: Origin::placed("services.countries", first),
             // Loaded, and narrower than the internet: an address no
             // country has, which the whole internet holds.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "nft list set inet atomos {set} | grep -q 'elements = ' && ! nft get \
-                         element inet atomos {set} '{{ 255.255.255.254 }}' 2>/dev/null"
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
         out.push(floored(
             &set,
@@ -693,22 +701,24 @@ fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
         let name = &service.name.value;
         let counted = format!("counter name \"narrowed.{name}\"");
         let dropping = format!("ip saddr != @{set} {counted} drop");
+        let (id, argv) = Scripted::FirewallCountriesNarrowed.claim(
+            name,
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "said=$(nft list chain inet atomos early) && printf '%s\\n' \"$said\" | \
+                     grep -qF -- {}",
+                    quoted(&dropping)
+                ),
+            ],
+        );
         out.push(Expectation {
             breaker: without_rules("early", &counted),
-            id: format!("firewall:countries/{name}/narrowed"),
+            id,
             level: Level::Two,
             origin: Origin::placed("services.countries", first),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "said=$(nft list chain inet atomos early) && printf '%s\\n' \"$said\" | \
-                         grep -qF -- {}",
-                        quoted(&dropping)
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out
@@ -728,6 +738,20 @@ const OPENED_DECLARATION: &str = "/run/atomos-broken-countries.nft";
 /// the floor's sets.
 fn floored(set: &str, service: &str, origin: Origin) -> Expectation {
     let floor = atomos_feeds::floor::SETS;
+    let (id, argv) = Scripted::FirewallCountriesFloor.claim(
+        service,
+        vec![
+            "unshare".to_owned(),
+            "--net".to_owned(),
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "nft -f {RULESET_FILE} && nft list set inet atomos {set} | grep -q \
+                 'elements = ' && ! nft get element inet atomos {set} '{{ 255.255.255.254 }}' \
+                 2>/dev/null"
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -737,22 +761,10 @@ fn floored(set: &str, service: &str, origin: Origin) -> Expectation {
             mends: format!("umount {floor} && rm {OPENED_DECLARATION}"),
             outcome: Outcome::Otherwise,
         },
-        id: format!("firewall:countries/{service}/floor"),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "unshare".to_owned(),
-                "--net".to_owned(),
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "nft -f {RULESET_FILE} && nft list set inet atomos {set} | grep -q \
-                     'elements = ' && ! nft get element inet atomos {set} '{{ 255.255.255.254 }}' \
-                     2>/dev/null"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -771,23 +783,25 @@ const RECEIVE_BUFFER_MOST: &str = "net/core/rmem_max";
 /// [`super::wireguard`] and [`super::links`].
 pub(super) fn loosely_filtered(tunnel: &str, origin: Origin) -> Expectation {
     let named = quoted(&format!("\"{tunnel}\""));
+    let (id, argv) = Scripted::FirewallReversePath.claim(
+        tunnel,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "rules=$(nft list chain inet atomos early) && printf '%s\\n' \"$rules\" | \
+                 grep -F ' fib saddr oif missing ' | grep -qF {named} && printf '%s\\n' \
+                 \"$rules\" | grep -F ' fib saddr . mark . iif oif missing ' | grep -F 'iifname != ' \
+                 | grep -qF {named}"
+            ),
+        ],
+    );
     Expectation {
         breaker: without_rules("early", " fib saddr oif missing "),
-        id: format!("firewall:reverse_path/{tunnel}"),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "rules=$(nft list chain inet atomos early) && printf '%s\\n' \"$rules\" | \
-                     grep -F ' fib saddr oif missing ' | grep -qF {named} && printf '%s\\n' \
-                     \"$rules\" | grep -F ' fib saddr . mark . iif oif missing ' | grep -F 'iifname != ' \
-                     | grep -qF {named}"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1031,27 +1045,29 @@ fn table(wanted: &str, origin: Origin) -> Expectation {
     use crate::filtering::CONNECTION_BUCKETS_PER_PAGE;
     let table = "/proc/sys/net/netfilter/nf_conntrack_max";
     let buckets = "/proc/sys/net/netfilter/nf_conntrack_buckets";
+    let (id, argv) = Scripted::FirewallConnectionTable.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "{wanted}; test \"$(cat {table})\" = \"$entries\" && test \"$(cat \
+                 {buckets})\" = \"$(( (entries + {}) / {CONNECTION_BUCKETS_PER_PAGE} * \
+                 {CONNECTION_BUCKETS_PER_PAGE} ))\"",
+                CONNECTION_BUCKETS_PER_PAGE - 1
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("echo 65536 > {table}"),
             mends: format!("{wanted}; echo \"$entries\" > {table}"),
             outcome: Outcome::Otherwise,
         },
-        id: "firewall:connection_table".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{wanted}; test \"$(cat {table})\" = \"$entries\" && test \"$(cat \
-                     {buckets})\" = \"$(( (entries + {}) / {CONNECTION_BUCKETS_PER_PAGE} * \
-                     {CONNECTION_BUCKETS_PER_PAGE} ))\"",
-                    CONNECTION_BUCKETS_PER_PAGE - 1
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1073,18 +1089,20 @@ fn accounting(origin: Origin) -> Expectation {
             .map(|key| setting_written(&path(key), value))
             .join(" && ")
     };
+    let (id, argv) = Scripted::FirewallTrackingAccounted.claim(
+        "",
+        vec!["sh".to_owned(), "-c".to_owned(), held.join(" && ")],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: written("0"),
             mends: written("1"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: "firewall:tracking/accounted".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), held.join(" && ")],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1143,23 +1161,25 @@ fn tracking(config: &Config) -> Vec<Expectation> {
         });
     }
     if !translated(config).is_empty() {
+        let (id, argv) = Scripted::FirewallTrackingTranslated.claim(
+            "",
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "nft list ct timeout inet atomos translated | grep -qF 'established : 2h4m' \
+                 && nft list chain inet atomos translation | grep -qF 'ct timeout set \
+                 \"translated\"'"
+                    .to_owned(),
+            ],
+        );
         out.push(Expectation {
             // The timeout set on no connection: each would keep the
             // kernel's five days.
             breaker: without_rules("translation", "ct timeout set"),
-            id: "firewall:tracking/translated".to_owned(),
+            id,
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "nft list ct timeout inet atomos translated | grep -qF 'established : 2h4m' \
-                     && nft list chain inet atomos translation | grep -qF 'ct timeout set \
-                     \"translated\"'"
-                        .to_owned(),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out
@@ -1177,6 +1197,20 @@ fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origi
         .iter()
         .map(|opening| quoted(&opening.limit))
         .collect();
+    let (id, argv) = Scripted::FirewallHandshakeThresholds.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "{wanted}; rate=$(( entries / {FLOOD_SHARE} / {HANDSHAKE_SECONDS} / {} )); [ \
+                 \"$rate\" -ge 1 ] || rate=1; for limit in {}; do nft list limit inet atomos \
+                 \"$limit\" | grep -qF \"rate over $rate/second\" || exit 1; done",
+                proxied.len(),
+                names.join(" ")
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -1185,22 +1219,10 @@ fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origi
             mends: PUT_BACK.to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: "firewall:handshake_thresholds".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{wanted}; rate=$(( entries / {FLOOD_SHARE} / {HANDSHAKE_SECONDS} / {} )); [ \
-                     \"$rate\" -ge 1 ] || rate=1; for limit in {}; do nft list limit inet atomos \
-                     \"$limit\" | grep -qF \"rate over $rate/second\" || exit 1; done",
-                    proxied.len(),
-                    names.join(" ")
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1259,6 +1281,18 @@ fn answering(config: &Config) -> Vec<Expectation> {
 fn before_the_network(config: &Config) -> Expectation {
     let network = Subsystem::of(config).unit();
     let ordered = ordered(network);
+    let (id, argv) = Scripted::FirewallBeforeTheNetwork.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "for property in Requires After; do systemctl show --property=$property \
+                 --value {network} | tr ' ' '\\n' | grep -qx {RULESET_UNIT} || exit 1; \
+                 done"
+            ),
+        ],
+    );
     Expectation {
         // The firewall module's ordering of the network after the ruleset,
         // set aside.
@@ -1271,20 +1305,10 @@ fn before_the_network(config: &Config) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "firewall:before_the_network".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("firewall"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "for property in Requires After; do systemctl show --property=$property \
-                     --value {network} | tr ' ' '\\n' | grep -qx {RULESET_UNIT} || exit 1; \
-                     done"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1399,9 +1423,7 @@ fn limited(
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: ["nft", "list", "limit", "inet", "atomos", name.as_str()]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["nft", "list", "limit", "inet", "atomos", name.as_str()]),
                 needle: limit,
             },
         });
@@ -2044,8 +2066,8 @@ const RULESET: [&str; 4] = ["nft", "-t", "list", "ruleset"];
 /// `RULESET` as a claim's argument vector, without a shell: the one
 /// listing every claim about the loaded rules asks, the egress claims'
 /// containment signals among them.
-pub(super) fn nft_ruleset() -> Vec<String> {
-    RULESET.map(str::to_owned).to_vec()
+pub(super) fn nft_ruleset() -> Argv {
+    Argv::new(RULESET)
 }
 
 /// That the firewall's wall behind the resolver stands and that the
@@ -2071,41 +2093,41 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
     walled(config)?;
     let block = config.forwards_to()?;
     let wall = quoted(&format!("counter name \"{ASKED_IN_THE_CLEAR}\""));
+    // Bounded as a whole, a name at a time by `dig`'s own wait: the
+    // daemon gives the command what its `timeout` gives it.
+    let (id, argv) = Scripted::FirewallResolverWalled.claim(
+        "",
+        [
+            "timeout",
+            "--kill-after=10",
+            "120",
+            "sh",
+            "-c",
+            // The wall's count before and after the names are asked,
+            // and its rule in the chain; said beside the result.
+            &format!(
+                "counted() {{ nft list counter inet atomos {ASKED_IN_THE_CLEAR} | sed -n \
+                 's/.*packets \\([0-9]*\\).*/\\1/p'; }}; nft list chain inet atomos output \
+                 | grep -qF -- {wall} || {{ echo 'the wall behind the resolver is not in \
+                 the output chain' >&2; exit 1; }}; before=$(counted) && [ -n \"$before\" ] && \
+                 zones=$({TESTD} list-auth-zones) && asked=all && for zone in $zones \
+                 {REACHED}.; do dig +time=5 +tries=1 \"{UNHELD}.$zone\" > /dev/null || \
+                 asked=some; done; after=$(counted) && printf 'held at the wall: %s before \
+                 the names were asked, %s after\\n' \"$before\" \"$after\" >&2 && [ \
+                 \"$asked\" = all ] && [ \"$after\" -eq \"$before\" ]"
+            ),
+        ],
+    );
     Some(Expectation {
         breaker: without_rules("output", &format!("counter name \"{ASKED_IN_THE_CLEAR}\"")),
-        id: "firewall:resolver_walled".to_owned(),
+        id,
         level: Level::Four,
         // The block has no line of its own; the list it holds does.
         origin: Origin::written(
             "dns.upstream",
             block.value.upstream.first().map(crate::schema::at),
         ),
-        check: Check::CommandSucceeds {
-            // Bounded as a whole, a name at a time by `dig`'s own wait: the
-            // daemon gives the command what its `timeout` gives it.
-            argv: [
-                "timeout",
-                "--kill-after=10",
-                "120",
-                "sh",
-                "-c",
-                // The wall's count before and after the names are asked,
-                // and its rule in the chain; said beside the result.
-                &format!(
-                    "counted() {{ nft list counter inet atomos {ASKED_IN_THE_CLEAR} | sed -n \
-                     's/.*packets \\([0-9]*\\).*/\\1/p'; }}; nft list chain inet atomos output \
-                     | grep -qF -- {wall} || {{ echo 'the wall behind the resolver is not in \
-                     the output chain' >&2; exit 1; }}; before=$(counted) && [ -n \"$before\" ] && \
-                     zones=$({TESTD} list-auth-zones) && asked=all && for zone in $zones \
-                     {REACHED}.; do dig +time=5 +tries=1 \"{UNHELD}.$zone\" > /dev/null || \
-                     asked=some; done; after=$(counted) && printf 'held at the wall: %s before \
-                     the names were asked, %s after\\n' \"$before\" \"$after\" >&2 && [ \
-                     \"$asked\" = all ] && [ \"$after\" -eq \"$before\" ]"
-                ),
-            ]
-            .map(str::to_owned)
-            .into(),
-        },
+        check: Check::CommandSucceeds { argv },
     })
 }
 

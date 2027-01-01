@@ -13,7 +13,7 @@
 //! machine without a battery that nobody switched says `defaults`, which
 //! the claim does not ask, as the machine it runs on decides it.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin};
 
 /// The power service's socket, `atomos-power.socket`'s (decision 0202),
 /// which the power service's own crate names as its program's; the power
@@ -45,16 +45,13 @@ fn answers() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("power"),
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::new([
                 "varlinkctl",
                 "call",
                 POWER_SOCKET,
                 "de.ts13.atomos.Power.GetState",
                 "{}",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+            ]),
             needle: "\"profile\"".to_owned(),
         },
     }

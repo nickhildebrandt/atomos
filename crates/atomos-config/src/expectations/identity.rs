@@ -7,7 +7,7 @@
 
 use atomos_test_world::answer::Outcome;
 
-use super::{Breaker, Check, Expectation, Level, Origin, ssh};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Scripted, ssh};
 use crate::schema::Config;
 
 /// That the machine runs with the ID `atomos-init` kept on the ESP it booted
@@ -137,20 +137,18 @@ fn greeted(config: &Config, origin: &Origin) -> Vec<Expectation> {
     // `os-release` does, the version the build stamped there: the file
     // read against the file, on the machine, whoever logs in to it.
     if !replaced {
+        let (id, argv) = Scripted::IdentityGreetingVersion
+            .claim("", ["sh", "-c", &greeting_versioned(&greeting)]);
         out.push(Expectation {
             breaker: Breaker::Commands {
                 breaks: unversioned_greeting(),
                 mends: GREETED_AGAIN.to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "identity:greeting_version".to_owned(),
+            id,
             level: Level::Two,
             origin: origin.clone(),
-            check: Check::CommandSucceeds {
-                argv: ["sh", "-c", &greeting_versioned(&greeting)]
-                    .map(str::to_owned)
-                    .to_vec(),
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out
@@ -171,6 +169,7 @@ pub(super) fn derive_identity(config: &Config) -> Vec<Expectation> {
         mends: NAMED_AGAIN.to_owned(),
         outcome: Outcome::Otherwise,
     };
+    let (named, stated) = Scripted::IdentityNamed.claim("", ["sh", "-c", STATED]);
     let mut out = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -188,11 +187,11 @@ pub(super) fn derive_identity(config: &Config) -> Vec<Expectation> {
         // the image's own file, through its link.
         Expectation {
             breaker: unnamed(),
-            id: "identity:named".to_owned(),
+            id: named,
             level: Level::Two,
             origin: name.clone(),
             check: Check::CommandOutputContains {
-                argv: ["sh", "-c", STATED].map(str::to_owned).to_vec(),
+                argv: stated,
                 needle: format!(
                     "NAME={0} ID={0} VERSION_ID={1}",
                     crate::os_release::NAME,
@@ -208,7 +207,7 @@ pub(super) fn derive_identity(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: name.clone(),
             check: Check::CommandOutputContains {
-                argv: vec!["hostnamectl".to_owned()],
+                argv: Argv::new(["hostnamectl"]),
                 needle: format!("Operating System: {pretty}"),
             },
         },

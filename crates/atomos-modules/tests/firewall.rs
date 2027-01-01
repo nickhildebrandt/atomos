@@ -2745,7 +2745,7 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
             "fixture {n}: too few claims to mean anything"
         );
 
-        let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| argv.as_slice()).collect();
+        let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| &argv[..]).collect();
         let answers = answered(&written, &format!("claims{n}"), &commands);
         for ((id, argv, asked), (said, status)) in claims.iter().zip(&answers) {
             let holds = match asked {

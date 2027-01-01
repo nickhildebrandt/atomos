@@ -19,7 +19,7 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::Config;
 use crate::schema::hardware::{Hardware, SUPPLICANT_BUS_NAME};
 
@@ -90,7 +90,7 @@ pub(super) fn derive(
                 level: Level::Three,
                 origin: overridden.cloned().unwrap_or_else(|| origin.clone()),
                 check: Check::CommandOutputContains {
-                    argv: vec!["iw".to_owned(), "reg".to_owned(), "get".to_owned()],
+                    argv: Argv::new(["iw", "reg", "get"]),
                     needle: format!("country {country}:"),
                 },
             });
@@ -138,7 +138,7 @@ fn supplicant_callers(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandRefused {
-            argv: [
+            argv: Argv::new([
                 "setpriv",
                 "--reuid=65534",
                 "--regid=65534",
@@ -154,9 +154,7 @@ fn supplicant_callers(origin: Origin) -> Expectation {
                 "ss",
                 SUPPLICANT_BUS_NAME,
                 "Interfaces",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Call failed: Access denied".to_owned(),
         },
     }
