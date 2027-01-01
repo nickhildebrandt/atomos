@@ -1444,3 +1444,75 @@ fn the_early_unit_started_again_in_a_boot_is_skipped_and_the_machine_stays_up() 
     );
     one.written_on_the_esp(&record, kept.as_bytes());
 }
+
+/// Verifies: REQ-OBSERVE-391. Technique: state-transition. Oracle: what
+/// systemd says of each start, and the claims asked again on the machine's
+/// line. Escape: ESC-57.
+#[test]
+fn a_pool_that_did_not_import_is_not_started_again_by_an_unrelated_start() {
+    // A start whose pool does not import (another identity in the ESP's
+    // record), then, once the daemon summed up, an unrelated unit of
+    // systemd's default dependencies started by hand -- as a socket's
+    // activation starts one: its transaction pulls in `sysinit.target`, and
+    // through it the journal's mount, the pool's import and what they
+    // require, and drops their jobs as garbage once `sysinit.target`'s own
+    // is redundant. The unit the mount wants to have journald write to the
+    // pool again pulls nothing in, so nothing keeps them: no start of the
+    // import, the early key's unit, the early unit or that unit follows,
+    // and the machine stays up and answers. A mount and a flush that each
+    // pulled in the other kept their jobs, and started the early unit again
+    // after the barrier, which halted the machine (ESC-57). That unit's own
+    // flush that fails -- journald not answering -- fails it alone: nothing
+    // requires it, wants it but the mount, or starts it on its failure, so
+    // no later transaction starts it again but the mount's next start. On
+    // a machine whose journal is not on a pool there is no such mount and
+    // no such unit.
+    let at = workspace();
+    let images = sealing_kept_images(&at, &[&starts_again()]);
+    let staged = staged_unlock_key(
+        &at.join("setup.credential"),
+        &machine_vault(&at, "kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
+    );
+    let firmware = enrolled_firmware(&at.join("keys"), &at);
+    let one = Installation::of(&at, "one", &images[0]);
+    let handed = std::slice::from_ref(&staged);
+    one.installed(&firmware, handed, &HELD);
+    let record = Path::new(atomos_config::schema::storage::RECORD)
+        .strip_prefix("/efi")
+        .expect("on the ESP")
+        .display()
+        .to_string();
+    let kept = String::from_utf8(one.read_on_the_esp(&record)).expect("text");
+    one.written_on_the_esp(&record, another_identity(&kept).as_bytes());
+    let unrelated = "systemd-hostnamed.service";
+    let (said, _) = one.started_again(&firmware, handed, unrelated, Timeout::Boot.duration() * 2);
+    let import = atomos_config::schema::storage::import_unit(POOL);
+    assert!(
+        said.contains(&format!("Failed to start {import}")),
+        "the pool imported:\n{}",
+        tail(&said)
+    );
+    let asked = format!("ATOMOS-TEST starting again: {unrelated}");
+    let from = said
+        .find(&asked)
+        .unwrap_or_else(|| panic!("{asked}:\n{}", tail(&said)));
+    let after = &said[from..];
+    assert!(
+        after.contains(&format!("{STARTED_AGAIN} {unrelated} ended 0")),
+        "{}",
+        tail(&said)
+    );
+    for unit in [
+        import.as_str(),
+        atomos_config::schema::storage::EARLY_KEY_UNIT,
+        atomos_config::schema::vault::EARLY_UNIT,
+        atomos_config::schema::journal::BACK,
+    ] {
+        assert!(
+            !after.contains(&format!("Starting {unit}")),
+            "{unit} started again by an unrelated start:\n{after}"
+        );
+    }
+    one.written_on_the_esp(&record, kept.as_bytes());
+}
