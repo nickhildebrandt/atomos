@@ -892,6 +892,7 @@ fn check(check: &Check) -> Vec<String> {
             two("isolation-leak-said", network, provider)
         }
         Check::Resolves(asked) => resolving(asked),
+        Check::ResolvedHere(asked) => looked_up(asked),
         Check::Page(asked) => paged(asked),
         Check::Certified(asked) => certifying(asked),
         Check::Logged(asked) => logged(asked),
@@ -1124,6 +1125,26 @@ fn resolving(asked: &super::NameFrom) -> Vec<String> {
         asked.address.clone().unwrap_or_else(|| "-".to_owned()),
         either(asked.dnssec, "dnssec", "plain"),
     ]
+}
+
+/// A name asked as a program of this machine asks it: `resolved-here`, the
+/// name and the addresses one of which is to answer it, comma-separated --
+/// or `resolved-over-tls`, the resolver's address and the name its
+/// certificate is to prove before them.
+fn looked_up(asked: &super::Lookup) -> Vec<String> {
+    let mut fields = match &asked.of {
+        super::Resolver::Told => vec!["resolved-here".to_owned()],
+        super::Resolver::OverTls { address, name } => {
+            vec![
+                "resolved-over-tls".to_owned(),
+                address.clone(),
+                name.clone(),
+            ]
+        }
+    };
+    fields.push(asked.name.clone());
+    fields.push(asked.among.join(","));
+    fields
 }
 
 /// A route lookup's eight fields: the destination, the link it arrives on

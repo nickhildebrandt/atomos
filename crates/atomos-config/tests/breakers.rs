@@ -143,6 +143,7 @@ fn reachable(check: &Check) -> &'static [Outcome] {
         | Check::AnsweredAfar { .. }
         | Check::Proven { .. }
         | Check::Resolves { .. }
+        | Check::ResolvedHere(..)
         | Check::Page { .. }
         | Check::Certified { .. }
         | Check::Logged { .. }
