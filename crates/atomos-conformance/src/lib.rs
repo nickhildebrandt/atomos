@@ -156,6 +156,7 @@ pub mod technology_register;
 pub mod terminal_tables;
 mod test_code;
 mod testing;
+mod threat_model;
 pub mod tools;
 mod transient;
 mod unsafety;
@@ -798,6 +799,7 @@ pub const RULES: &[Rule] = &[
     blessing::RULE,
     escapes::WORDS_RULE,
     escapes::ENTRIES_RULE,
+    threat_model::RULE,
 ];
 
 impl Rule {
@@ -1342,6 +1344,7 @@ mod tests {
         "C-GOLDEN-1",
         "C-ESCAPES-1",
         "C-ESCAPES-2",
+        "C-THREATS-1",
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
