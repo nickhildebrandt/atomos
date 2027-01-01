@@ -1,0 +1,7 @@
+Generic AdwWrapBox [named]
+  Generic GtkBox
+    Label GtkLabel "Zeichenkodierung der Datei pr\u{fc}fen" [named]
+    Label GtkLabel "Als Westeurop\u{e4}isch (Windows-1252) gelesen: Diese Datei ist nicht in UTF-8 kodiert." [named]
+  Generic AdwWrapBox
+    Button GtkButton [named]
+      Label GtkLabel "Mit _Zeichenkodierung erneut \u{f6}ffnen" [named]

@@ -23,9 +23,11 @@
 //!   names, else in UTF-8 where all of it is UTF-8, else in the legacy set
 //!   of the person's language ([`legacy`]), and only where that set does
 //!   not read it in ISO 8859-1, the set that accepts every byte and writes
-//!   each back as it was ([`after`]), which the page says; a file whose
-//!   mark names an encoding that does not read it is read as UTF-8 with
-//!   the bytes it does not hold shown as their codes;
+//!   each back as it was ([`after`]); a file whose mark names an encoding
+//!   that does not read it is read as UTF-8 with the bytes it does not hold
+//!   shown as their codes. Each choice names its [`Step`] of that order,
+//!   which the page says where the encoding was guessed: the legacy set
+//!   and the last resort;
 //! - bytes are not text ([`sniff`]) where a NUL byte is among the first
 //!   [`HEAD`] without a byte order mark of UTF-16 or UTF-32;
 //! - a text is saved in an encoding only where the encoding holds every
@@ -328,31 +330,72 @@ pub enum Reading {
     Shown,
 }
 
+/// The step of the reading order ([`reading`], [`after`]) that chose how a
+/// file is read: what the page says of the read, which it reads here and
+/// never guesses from the encoding's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// A byte order mark named the encoding.
+    ByteOrderMark,
+    /// The file has no mark, and all of it is UTF-8.
+    Utf8,
+    /// The file is gzip's, which GtkSourceView's loader unpacks and reads
+    /// in the encoding it finds among its own candidates.
+    Unpacked,
+    /// The file has no mark and is not UTF-8: the legacy set of the
+    /// person's language, in which every byte or most are a character, so
+    /// that it may read a file written in another set without a fault.
+    Legacy,
+    /// No set before it read every byte: ISO 8859-1, the last resort.
+    LastResort,
+    /// Bytes no encoding tried reads, shown as their codes.
+    Codes,
+}
+
+/// How a file is read, and the step of the reading order that chose it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Choice {
+    /// How the file is read.
+    pub reading: Reading,
+    /// The step that chose it.
+    pub step: Step,
+}
+
+/// The choice of `reading` made by `step`.
+const fn chosen(reading: Reading, step: Step) -> Choice {
+    Choice { reading, step }
+}
+
 /// How a file whose first bytes are `sniffed`, and whose bytes are UTF-8
-/// throughout where `utf8`, is read; `legacy` is the legacy set of the
-/// person's language ([`legacy`]). `None` for a file that is not text.
+/// throughout where `utf8`, is read, and the step that chose it; `legacy`
+/// is the legacy set of the person's language ([`legacy`]). `None` for a
+/// file that is not text.
 #[must_use]
-pub fn reading(sniffed: Sniffed, utf8: bool, legacy: Encoding) -> Option<Reading> {
+pub fn reading(sniffed: Sniffed, utf8: bool, legacy: Encoding) -> Option<Choice> {
     Some(match sniffed {
         Sniffed::NotText => return None,
-        Sniffed::Compressed => Reading::Loader,
-        Sniffed::Marked(UTF_8) | Sniffed::Unmarked if utf8 => Reading::Loader,
-        Sniffed::Marked(UTF_8) => Reading::Shown,
-        Sniffed::Marked(encoding) => Reading::Converted(encoding),
-        Sniffed::Unmarked => Reading::Converted(legacy),
+        Sniffed::Compressed => chosen(Reading::Loader, Step::Unpacked),
+        Sniffed::Marked(UTF_8) if utf8 => chosen(Reading::Loader, Step::ByteOrderMark),
+        Sniffed::Unmarked if utf8 => chosen(Reading::Loader, Step::Utf8),
+        Sniffed::Marked(UTF_8) => chosen(Reading::Shown, Step::Codes),
+        Sniffed::Marked(encoding) => chosen(Reading::Converted(encoding), Step::ByteOrderMark),
+        Sniffed::Unmarked => chosen(Reading::Converted(legacy), Step::Legacy),
     })
 }
 
 /// How a file whose first bytes are `sniffed` is read where the encoding
-/// [`reading`] converts it from does not read every byte: an unmarked file
-/// in [`ISO_8859_1`], which reads any byte and writes it back as it was,
-/// said as read so; one whose mark names its encoding with its bytes shown
-/// ([`Reading::Shown`]), for the mark says that set and no other.
+/// [`reading`] converts it from does not read every byte, and the step
+/// that chose it: an unmarked file in [`ISO_8859_1`], which reads any byte
+/// and writes it back as it was, the last resort; one whose mark names its
+/// encoding with its bytes shown ([`Reading::Shown`]), for the mark says
+/// that set and no other.
 #[must_use]
-pub fn after(sniffed: Sniffed) -> Reading {
+pub fn after(sniffed: Sniffed) -> Choice {
     match sniffed {
-        Sniffed::Unmarked => Reading::Converted(ISO_8859_1),
-        Sniffed::Marked(_) | Sniffed::Compressed | Sniffed::NotText => Reading::Shown,
+        Sniffed::Unmarked => chosen(Reading::Converted(ISO_8859_1), Step::LastResort),
+        Sniffed::Marked(_) | Sniffed::Compressed | Sniffed::NotText => {
+            chosen(Reading::Shown, Step::Codes)
+        }
     }
 }
 

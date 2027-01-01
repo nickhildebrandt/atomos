@@ -20,11 +20,11 @@ use atomos_journal::message::text_editor::{
     TEXT_EDITOR_DOCUMENT_NOT_PRINTED, TEXT_EDITOR_DOCUMENT_NOT_SAVED,
 };
 use atomos_text_editor_model::arguments::Target;
-use atomos_text_editor_model::{path, position};
+use atomos_text_editor_model::{encoding, path, position};
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
-use crate::consent::{self, Consent};
+use crate::consent;
 use crate::document::{Document, LargeFileMode};
 use crate::messages::{self, filled, translated};
 use crate::page_settings::PageSettings;
@@ -323,7 +323,7 @@ impl Page {
                 self.update_actions();
                 self.update_read_only_banner();
             }
-            "was-restored" | "last-resort" | "overwrite-refused" => {
+            "was-restored" | "encoding-guessed" | "overwrite-refused" | "renamed-to" => {
                 self.update_info_bar();
             }
             "read-only" => self.update_read_only_banner(),
@@ -535,7 +535,6 @@ impl Page {
             zoomed: self.view().font_scale() != 0,
             has_file: !document.is_draft(),
             failed: document.read_failed(),
-            changed: document.externally_modified(),
         };
         for (name, action) in &self.actions().named {
             action.set_enabled(actions::enabled(name, conditions));
@@ -554,14 +553,16 @@ impl Page {
     /// (upstream's flapping guard): a save by hand refused over another
     /// program's change -- the state of a file changed elsewhere, with what
     /// the refusal says and Save a Copy --; a failed load, with Retry only
-    /// where a
-    /// read again may succeed (`document::retriable`); bytes read as their
-    /// codes, in one sentence that says the file is open read-only, with
-    /// Reopen With Encoding -- the encoding read and the whole of it are
-    /// the properties' encoding row's (`messages::BYTES_SHOWN`); a file
-    /// changed elsewhere; a restored draft; a file read in the last resort,
-    /// naming the encoding read. The encoding bar's Save a Copy and its
-    /// read-only line are the read-only banner's to show.
+    /// where a read again may succeed (`document::retriable`); bytes read
+    /// as their codes, in one sentence that says the file is open
+    /// read-only, with Reopen With Encoding -- the encoding read and the
+    /// whole of it are the properties' encoding row's
+    /// (`messages::BYTES_SHOWN`); a file changed elsewhere, or renamed
+    /// within its folder, naming its new name; a restored draft; a file
+    /// whose encoding was guessed, read in the legacy set of the person's
+    /// language or in the last resort, naming the encoding read
+    /// ([`reading_said`]). The encoding bar's Save a Copy and its read-only
+    /// line are the read-only banner's to show.
     fn update_info_bar(&self) {
         let imp = self.imp();
         let document = self.document();
@@ -570,6 +571,15 @@ impl Page {
         let refused = document.overwrite_refused();
         imp.overwrite_refused_label.set_visible(refused);
         imp.save_copy_button.set_visible(refused);
+        let renamed_to = document.renamed_to();
+        imp.changed_said.set_visible(renamed_to.is_none());
+        imp.renamed_said.set_visible(renamed_to.is_some());
+        if let Some(renamed_to) = &renamed_to {
+            imp.renamed_said.set_label(&filled(
+                messages::RENAMED,
+                &[&crate::document::display_name(renamed_to)],
+            ));
+        }
         let shown = if document.busy() {
             None
         } else if refused {
@@ -600,11 +610,8 @@ impl Page {
                     .set_label(&filled(messages::RESTORED_CHANGES_FROM, &[&changed]));
                 "restored-file"
             })
-        } else if document.last_resort() {
-            imp.shown_label.set_label(&filled(
-                messages::LAST_RESORT,
-                &[&crate::encoding_dialog::name_of(&document.charset())],
-            ));
+        } else if let Some(said) = reading_said(&document) {
+            imp.shown_label.set_label(&said);
             Some("encoding")
         } else {
             None
@@ -955,9 +962,14 @@ impl Page {
         }
     }
 
-    /// Discards the document's changes after asking: it is read again from
-    /// its file. A draft has no file to go back to, and its Discard Changes
-    /// is never offered (`actions::enabled`, as upstream).
+    /// Discards the document's changes after asking, the one way for the
+    /// menu's Discard Changes and the changed bar's Discard Changes and
+    /// Reload (R23.8: a command that cannot be undone asks first, whatever
+    /// its label says): it is read again from its file -- where another
+    /// program renamed it, under its new name (`Document::reload`). A text
+    /// with nothing to lose is read again at once (`consent::ask`). A draft
+    /// has no file to go back to, and its Discard Changes is never offered
+    /// (`actions::enabled`, as upstream).
     pub async fn discard_changes(&self) {
         let document = self.document();
         // The document saves itself not while the person is asked, nor
@@ -970,16 +982,6 @@ impl Page {
             let _ = document.reload(consent, None).await;
         }
         self.release_autosave();
-    }
-
-    /// Reads the document again from its file without a further question,
-    /// as the button that says it discards the changes and reloads asks;
-    /// the document refuses it while another read or save runs, and a
-    /// draft has no file to read (`Document::reload`). A failure is the
-    /// document's to show.
-    pub(crate) async fn reload(&self) {
-        let document = self.document();
-        let _ = document.reload(Consent::pressed(&document), None).await;
     }
 
     /// Prints the document; a failure is said in an alert, headed by what
@@ -1012,6 +1014,26 @@ impl Page {
         self.clipboard()
             .set_text(&document.text(&start, &end, false));
     }
+}
+
+/// What the encoding bar says of a file whose encoding was guessed by the
+/// step of the reading order that read it (`Document::reading`), naming
+/// the encoding: read in the legacy set of the person's language, or in
+/// the last resort; `None` for every other step, which guessed nothing.
+fn reading_said(document: &Document) -> Option<String> {
+    let (step, charset) = document.reading()?;
+    let message = match step {
+        encoding::Step::Legacy => messages::LEGACY_READ,
+        encoding::Step::LastResort => messages::LAST_RESORT,
+        encoding::Step::ByteOrderMark
+        | encoding::Step::Utf8
+        | encoding::Step::Unpacked
+        | encoding::Step::Codes => return None,
+    };
+    Some(filled(
+        message,
+        &[&crate::encoding_dialog::name_of(&charset)],
+    ))
 }
 
 /// The name of `document`'s language, or "Plain Text".
