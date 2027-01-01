@@ -1265,6 +1265,12 @@ const AGAIN_ASKED: &str = "EFI/ATOMOS/test-start-again";
 /// What [`STARTS_AGAIN`] says once `systemctl restart` ended.
 const STARTED_AGAIN: &str = "ATOMOS-TEST started again:";
 
+/// What [`STARTS_AGAIN`] says of the early unit's process once the unit
+/// named started again -- before [`STARTED_AGAIN`] -- followed by `alive`
+/// where the unit has a main process the kernel still lists, `none` where
+/// it has none.
+const EARLY_PROCESS: &str = "ATOMOS-TEST early process:";
+
 /// What the test image lays for [`STARTS_AGAIN`]: the unit, and a drop-in
 /// by which the test daemon wants it. It waits for the daemon's summary in
 /// the journal -- followed, never polled, and bounded -- and starts the
@@ -1283,8 +1289,11 @@ fn starts_again() -> Vec<Laid> {
          StandardError=journal+console\n\
          ExecStart=/bin/bash -c \"grep -q -m1 '^TESTD summary' < <(timeout 1800 journalctl \
          --follow --lines=all --output=cat --unit={testd}); read -r unit < /efi/{AGAIN_ASKED}; \
-         echo ATOMOS-TEST starting again: $$unit; systemctl restart $$unit; \
-         echo {STARTED_AGAIN} $$unit ended $$?\"\n",
+         echo ATOMOS-TEST starting again: $$unit; systemctl restart $$unit; ended=$$?; \
+         early=$$(systemctl show -P MainPID {early}); if [ $$early -gt 0 ] && [ -d \
+         /proc/$$early ]; then echo {EARLY_PROCESS} alive; else echo {EARLY_PROCESS} none; fi; \
+         echo {STARTED_AGAIN} $$unit ended $$ended\"\n",
+        early = atomos_config::schema::vault::EARLY_UNIT,
         TEST_SLICE = atomos_test_world::TEST_SLICE,
     );
     let wanted = format!("[Unit]\nWants={STARTS_AGAIN}\n");
@@ -1371,8 +1380,8 @@ fn the_early_unit_started_again_in_a_boot_is_skipped_and_the_machine_stays_up() 
     // barrier's directory, made as it measures, is there from then on and
     // keeps every later start of it from running (the coordinator,
     // 2027-01-01 05:0x). After the daemon summed up, the keyring restarted
-    // as the remedy of `keyring-refusing-ended` says -- the keyring wants
-    // the early unit -- and, on a start whose pool did not import, the early
+    // as the remedy of `keyring-refusing-ended` says -- which restarts the
+    // target that wants the early unit -- and, on a start whose pool did not import, the early
     // key's unit started again by hand -- which requires it -- each skip
     // it: the machine stays up and answers, where a start after PCR 11's
     // moment had the TPM refuse the seal and the early unit's
@@ -1443,4 +1452,334 @@ fn the_early_unit_started_again_in_a_boot_is_skipped_and_the_machine_stays_up() 
         tail(&said)
     );
     one.written_on_the_esp(&record, kept.as_bytes());
+}
+
+/// The unit the test image lays that the keyring requires, and its ESP's
+/// file [`KEYRING_KEPT_FROM`] decides: where the file says `skipped`, it
+/// marks [`KEYRING_SKIPPED`], which skips the keyring's start by the
+/// condition its drop-in adds; where it says `fails`, it fails its first
+/// run of the start -- so that the keyring's start ends as one whose
+/// required unit failed -- and succeeds after; with no file, it succeeds.
+/// A process of its own reads the ESP, after the local filesystems --
+/// never systemd's manager, which a condition on a file there would have
+/// had read it.
+const KEYRING_NEEDS: &str = "atomos-test-keyring-needs.service";
+
+/// The ESP's place whose file says what [`KEYRING_NEEDS`] does.
+const KEYRING_KEPT_FROM: &str = "EFI/ATOMOS/test-keyring";
+
+/// What [`KEYRING_NEEDS`] marks where the keyring's start is to be
+/// skipped, which the keyring's drop-in names in its condition.
+const KEYRING_SKIPPED: &str = "/run/atomos-test-keyring-skipped";
+
+/// What [`KEYRING_NEEDS`] marks as it fails, so that it fails once a start.
+const KEYRING_FAILED: &str = "/run/atomos-test-keyring-failed";
+
+/// The unit the test image lays that reads the early unit's process once
+/// the keyring's hand-over ended, either way: ordered after the two targets
+/// of the hand-over and after the early unit, so that it waits for the
+/// early unit's stop where the ended target's start queued one -- systemd
+/// queues what `OnFailure=` starts before it runs the jobs ordered after
+/// the failed one (`job_finish_and_invalidate`) -- and reads it at once
+/// where nothing stops it. [`KEYRING_NEEDS`] wants it.
+const EARLY_READ: &str = "atomos-test-early-read.service";
+
+/// What [`EARLY_READ`] says, followed by `alive` where the early unit has a
+/// main process the kernel still lists, `none` where it has none. No quote
+/// in it: the shell of [`EARLY_READ`] reads it unquoted.
+const EARLY_AT_HAND_OVER: &str = "ATOMOS-TEST early process as the hand-over ended:";
+
+/// What the test image lays for [`KEYRING_NEEDS`]: the unit, the keyring's
+/// drop-in that requires it, is ordered after it, and is skipped where it
+/// marked [`KEYRING_SKIPPED`], and [`EARLY_READ`].
+fn keyring_kept_from() -> Vec<Laid> {
+    let keyring = atomos_config::schema::vault::KEYRING_UNIT;
+    let unit = format!(
+        "[Unit]\n\
+         Description=Skip or fail the keyring's start as the ESP asks (a test's)\n\
+         DefaultDependencies=no\n\
+         After=local-fs.target\n\
+         Wants={EARLY_READ}\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart=/bin/sh -c \"asked=$$(cat /efi/{KEYRING_KEPT_FROM} 2>/dev/null); \
+         echo ATOMOS-TEST keyring asked: $$asked; case $$asked in skipped) touch \
+         {KEYRING_SKIPPED} ;; fails) test -e {KEYRING_FAILED} || {{ touch {KEYRING_FAILED}; \
+         exit 1; }} ;; esac\"\n"
+    );
+    let dropped = format!(
+        "[Unit]\n\
+         Requires={KEYRING_NEEDS}\n\
+         After={KEYRING_NEEDS}\n\
+         ConditionPathExists=!{KEYRING_SKIPPED}\n"
+    );
+    let read = format!(
+        "[Unit]\n\
+         Description=Read the early unit's process once its hand-over ended (a test's)\n\
+         DefaultDependencies=no\n\
+         After={handed} {ended} {early}\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart=/bin/sh -c \"early=$$(systemctl show -P MainPID {early}); if [ $$early -gt 0 ] \
+         && [ -d /proc/$$early ]; then echo {EARLY_AT_HAND_OVER} alive; else echo \
+         {EARLY_AT_HAND_OVER} none; fi\"\n",
+        handed = atomos_config::schema::vault::EARLY_HANDED_TARGET,
+        ended = atomos_config::schema::vault::EARLY_ENDED_TARGET,
+        early = atomos_config::schema::vault::EARLY_UNIT,
+    );
+    [
+        (format!("/etc/systemd/system/{KEYRING_NEEDS}"), unit),
+        (
+            format!("/etc/systemd/system/{keyring}.d/96-atomos-test-kept-from.conf"),
+            dropped,
+        ),
+        (format!("/etc/systemd/system/{EARLY_READ}"), read),
+    ]
+    .into_iter()
+    .map(|(path, text)| {
+        Laid::file(&path, 0o644, text.into_bytes()).unwrap_or_else(|why| panic!("{path}: {why}"))
+    })
+    .collect()
+}
+
+/// The breaker of the early unit's end: the target a failed hand-over
+/// starts, laid over by one that stops nothing -- the module's without its
+/// `Conflicts=`.
+fn ending_nothing() -> Laid {
+    let ended = atomos_config::schema::vault::EARLY_ENDED_TARGET;
+    let path = format!("/etc/systemd/system/{ended}");
+    Laid::file(
+        &path,
+        0o644,
+        b"[Unit]\nDescription=Ending nothing (a test's breaker)\nDefaultDependencies=no\n".to_vec(),
+    )
+    .unwrap_or_else(|why| panic!("{path}: {why}"))
+}
+
+/// What [`STARTS_AGAIN`] says as it starts a unit again.
+const STARTING_AGAIN: &str = "ATOMOS-TEST starting again:";
+
+/// What `said` says from the start again on: the lines after
+/// [`STARTS_AGAIN`] said it starts the unit again, none where it did not.
+fn from_the_start_again(said: &str) -> &str {
+    said.find(STARTING_AGAIN).map_or("", |at| &said[at..])
+}
+
+impl Installation {
+    /// Started with [`KEYRING_KEPT_FROM`] saying `asked`, and with the unit
+    /// `again` started again once the daemon summed up
+    /// ([`Self::started_again`]): what it said and its journal. The file
+    /// emptied after.
+    fn kept_from_its_keyring(
+        &self,
+        firmware: &atomos_testkit::qemu::Firmware,
+        handed: &[machine::Credential],
+        (asked, again): (&str, &str),
+    ) -> (Said, String) {
+        self.written_on_the_esp(KEYRING_KEPT_FROM, format!("{asked}\n").as_bytes());
+        let started = self.started_again(firmware, handed, again, Timeout::Boot.duration() * 2);
+        self.written_on_the_esp(KEYRING_KEPT_FROM, b"\n");
+        started
+    }
+}
+
+/// That `said` -- a start whose keyring's start ended without a running
+/// keyring, then `again` started again by hand once it was up -- stopped
+/// the early unit before the start again, by the target its hand-over's
+/// failure starts -- its process gone as the hand-over ended, before the
+/// test daemon's round, whose reload of systemd's units would stop it by
+/// `BindsTo=` too --, and started the early unit once and the early key's
+/// unit once: nothing of them again after, nor the keyring but where
+/// `again` is it -- no ring of jobs kept their start alive in the later
+/// transaction -- and the machine did not halt.
+fn ended_before_and_started_nothing_again(said: &str, again: &str) {
+    let early = atomos_config::schema::vault::EARLY_UNIT;
+    let keyring = atomos_config::schema::vault::KEYRING_UNIT;
+    let stopped = format!("Stopped {early}");
+    for line in [
+        stopped.clone(),
+        format!(
+            "Reached target {}",
+            atomos_config::schema::vault::EARLY_ENDED_TARGET
+        ),
+        format!("{EARLY_AT_HAND_OVER} none"),
+        format!("{EARLY_PROCESS} none"),
+        format!("{STARTED_AGAIN} {again} ended 0"),
+    ] {
+        assert!(said.contains(&line), "{line}:\n{}", tail(said));
+    }
+    let before = said.find(STARTING_AGAIN).unwrap_or(said.len());
+    assert!(
+        said.find(&stopped).is_some_and(|at| at < before),
+        "the early unit was not stopped before the start again:\n{}",
+        tail(said)
+    );
+    for unit in [early, atomos_config::schema::storage::EARLY_KEY_UNIT] {
+        assert_eq!(
+            said.matches(&format!("systemd[1]: Starting {unit}"))
+                .count(),
+            1,
+            "{unit}:\n{}",
+            tail(said)
+        );
+    }
+    let after = from_the_start_again(said);
+    for unit in [
+        early,
+        atomos_config::schema::storage::EARLY_KEY_UNIT,
+        keyring,
+    ] {
+        if unit != again {
+            assert!(
+                !after.contains(&format!("Starting {unit}")),
+                "{unit} started again after {again}:\n{}",
+                tail(said)
+            );
+        }
+    }
+    assert!(!said.contains(HALTED), "{}", tail(said));
+}
+
+/// Verifies: R173-7 (c). Technique: state-transition, breaker. Oracle:
+/// what systemd says of the early unit and the two targets of its
+/// hand-over, and the round the machine answers after.
+#[test]
+fn the_early_unit_ends_where_the_keyring_s_start_ends_without_a_running_keyring() {
+    // The early unit holds the vault's unlock key for the keyring, and is
+    // bound to it: a keyring that ran and stops stops it. A keyring whose
+    // start ends without it running never ran, so nothing stopped the early
+    // unit, which held the key all the start (R173-7 (c)). Now the target
+    // reached once the keyring runs fails then, and its failure starts the
+    // target that conflicts with the early unit. Two such starts, each on
+    // the TPM's way: the keyring skipped by a condition -- which systemd's
+    // `Requisite=` counts as failed --, and the keyring cut short by a unit
+    // it requires, which fails; after each, an unrelated unit started
+    // again by hand (the host name's service, with systemd's default
+    // dependencies), which pulls in `sysinit.target`'s closure: nothing of
+    // the vault or the pool starts again -- the keyring no longer wants the
+    // early unit, so no ring keeps their jobs -- and the machine answers.
+    // The breaker: the ending target laid over by one that stops nothing,
+    // and the early unit's process is still there as the hand-over ended.
+    let at = workspace();
+    let laid: Vec<Laid> = starts_again()
+        .into_iter()
+        .chain(keyring_kept_from())
+        .collect();
+    let breaker: Vec<Laid> = laid.iter().cloned().chain([ending_nothing()]).collect();
+    let images = sealing_kept_images(&at, &[&laid, &breaker]);
+    let staged = staged_unlock_key(
+        &at.join("setup.credential"),
+        &machine_vault(&at, "kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
+    );
+    let firmware = enrolled_firmware(&at.join("keys"), &at);
+    let handed = std::slice::from_ref(&staged);
+    let unrelated = "systemd-hostnamed.service";
+
+    let one = Installation::of(&at, "one", &images[0]);
+    one.installed(&firmware, handed, &HELD);
+    for asked in ["skipped", "fails"] {
+        let (said, _) = one.kept_from_its_keyring(&firmware, handed, (asked, unrelated));
+        assert!(
+            said.contains(&format!("ATOMOS-TEST keyring asked: {asked}")),
+            "{asked}:\n{}",
+            tail(&said)
+        );
+        ended_before_and_started_nothing_again(&said, unrelated);
+    }
+
+    let broken = Installation::of(&at, "broken", &images[1]);
+    broken.installed(&firmware, handed, &HELD);
+    let (said, _) = broken.kept_from_its_keyring(&firmware, handed, ("skipped", unrelated));
+    let ended = format!(
+        "Reached target {}",
+        atomos_config::schema::vault::EARLY_ENDED_TARGET
+    );
+    assert!(
+        said.contains(&ended),
+        "{ended}, the breaker's:\n{}",
+        tail(&said)
+    );
+    // Its process, and the keys in its memory with it, still there as the
+    // hand-over ended: the unit's state alone would not say the keys' end.
+    // Read then, not after the test daemon's round: the round reloads
+    // systemd's units, and systemd looks at `BindsTo=` again as it reloads
+    // -- seen on this start, the early unit stopped by the reload --, which
+    // no start need do.
+    assert!(
+        said.contains(&format!("{EARLY_AT_HAND_OVER} alive")),
+        "the early unit's process was gone as the hand-over ended, with the breaker laid:\n{}",
+        tail(&said)
+    );
+}
+
+/// The kept machine's test images whose hypervisor hands the vault's
+/// passphrase, built once in `at` as [`handed_kept_image`] builds it, and
+/// fitted once for each of `laid`: what the test image lays over the root
+/// at boot.
+fn handed_kept_images(at: &Path, laid: &[&[Laid]]) -> Vec<Vec<u8>> {
+    let configuration = kept_in_its_project(at, |fixture| kept_encrypted(&fixture));
+    signing_keys(&at.join("keys"));
+    built_answering(
+        at,
+        &configuration.display().to_string(),
+        (false, None),
+        &[PASSPHRASE],
+    );
+    let uki = std::fs::read(output(at, "efi")).expect("the UKI");
+    laid.iter()
+        .map(|laid| fitted_for_a_test(at, &configuration, &uki, laid))
+        .collect()
+}
+
+/// Verifies: R173-7 (c). Technique: state-transition. Oracle: what systemd
+/// says of the early unit, the keyring's words as it opens the vault, and
+/// the fingerprint of the key it opens it with.
+#[test]
+fn a_keyring_started_by_hand_after_its_start_failed_takes_its_credential_itself_and_opens_the_vault()
+ {
+    // Where the hypervisor hands the vault's passphrase, the early unit
+    // opens the vault with it before the local filesystems and holds the
+    // unlock key for the keyring. The keyring's start cut short by a unit it
+    // requires, which fails once: the early unit is stopped with the key it
+    // held. The keyring started by hand after -- its required unit succeeds
+    // now -- is handed nothing by an early unit that is gone, takes the
+    // hypervisor's credential itself, as without the early window, and
+    // opens the vault with the device's own key; nothing of the early
+    // window starts again.
+    let at = workspace();
+    let laid: Vec<Laid> = starts_again()
+        .into_iter()
+        .chain(keyring_kept_from())
+        .collect();
+    let image = handed_kept_images(&at, &[&laid]).remove(0);
+    let own = vault_secret(&at, "machines/kept/passphrase");
+    let handed = [
+        credential("atomos.vault", &own),
+        staged_unlock_key(
+            &at.join("setup.credential"),
+            &machine_vault(&at, "kept"),
+            &own,
+        ),
+    ];
+    let firmware = enrolled_firmware(&at.join("keys"), &at);
+    let one = Installation::of(&at, "one", &image);
+    let made = one.installed(&firmware, &handed, &HELD_HANDED);
+    let keyring = atomos_config::schema::vault::KEYRING_UNIT;
+    let (said, _) = one.kept_from_its_keyring(&firmware, &handed, ("fails", keyring));
+    ended_before_and_started_nothing_again(&said, keyring);
+    let after = from_the_start_again(&said);
+    let opened = fingerprints(after, OPENED_ON_THE_DEVICE);
+    assert_eq!(
+        opened,
+        [made],
+        "the keyring started by hand did not open the vault with the device's key:\n{}",
+        tail(&said)
+    );
 }
