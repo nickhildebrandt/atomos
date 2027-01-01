@@ -1130,7 +1130,6 @@ mod tests {
     };
     use atomos_journal::{Priority, Recorded, Sending};
     use atomos_serving::accepting::{Accepted, Accepting, Listener};
-    use atomos_syscall::net::{self, Shutdown};
     use atomos_syscall_process::Errno;
     use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
@@ -1651,8 +1650,10 @@ mod tests {
     }
 
     /// Verifies: REQ-SERVING-2. Technique: scenario -- two sockets on one
-    /// loop, one of them shut for reading, whose `accept(2)` fails
-    /// (`EINVAL`) each time it is asked. Oracle: what each socket's accepts
+    /// loop, one of them out of descriptors for the client that waits on
+    /// it, whose `accept(2)` fails (`EMFILE`) each time it is asked; a
+    /// socket that listens no more (`EINVAL`) would leave the loop
+    /// (`atomos_serving::accepting::BROKEN`), no failure waited out. Oracle: what each socket's accepts
     /// answered, the client's handshake under the front's certificate, and
     /// the place given back.
     ///
@@ -1673,9 +1674,9 @@ mod tests {
             ),
             server,
         );
-        let (failing, _) = counted(0);
+        let (failing, failing_at) = counted(usize::MAX);
         let (accepting, at) = counted(0);
-        net::shutdown(&failing.listener, Shutdown::Read).expect("shut for reading");
+        let _waiting = TcpStream::connect(failing_at).expect("connected");
         let refused = Rc::clone(&failing.failed);
         let (failed, taken) = (Rc::clone(&accepting.failed), Rc::clone(&accepting.taken));
         let sockets = vec![
