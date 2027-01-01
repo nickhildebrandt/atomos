@@ -458,8 +458,8 @@ password changes, and whoever holds K opens nothing of the store.
   the daemon asks it with that password once while it runs, and asks for
   the password before it. Each answer is charged to the person's own
   line of tries at the TPM before the TPM is asked, and goes to the TPM
-  only while [the machine's gate and the person's own
-  wait](#the-machines-offline-tries) let it; one that opens nothing -- a
+  only while [the machine's gate, the person's own wait and their
+  share](#the-machines-offline-tries) let it; one that opens nothing -- a
   typo -- changes nothing, is said, and the question is asked again,
   until a wait stops it. The right one opens R, which is sealed anew under the
   current password. A cancel, or a wait, changes nothing: the next login
@@ -503,14 +503,14 @@ password changes, and whoever holds K opens nothing of the store.
 
 Every try the daemon makes at the TPM with a password -- the one PAM took,
 at each sign-in and unlock, and a password before, a guess nothing online
-vetted -- is weighed twice before the TPM sees it, under one lock
-(D-20261230-0240-6 and D-20261230-0939, as amended 2026-12-31;
-REQ-VAULT-356). A person whose password the sign-in vetted is let in
-always; what a held try holds is their store alone. So no try of the
-daemon's reaches the TPM at or past the gate, whatever person or way to
-the machine makes it; a power cut is counted by the TPM and said, and
-cuts alone can still reach the lockout REQ-VAULT-98 sets (below, what it
-does not hold).
+vetted -- is weighed three times before the TPM sees it, under one lock
+(D-20261230-0240-6 and D-20261230-0939, as amended 2026-12-31; decision
+0270 as amended 2026-12-31; REQ-VAULT-356). A person whose password the
+sign-in vetted is let in always; what a held try holds is their store
+alone. So no try of the daemon's reaches the TPM at or past the gate,
+whatever person or way to the machine makes it; a power cut is counted by
+the TPM and said, and cuts alone can still reach the lockout REQ-VAULT-98
+sets (below, what it does not hold).
 
 - **Each person's own wait.** Every try is charged to the person's own
   line of tries at the TPM before the TPM is asked: five wrong ones in a
@@ -527,6 +527,25 @@ does not hold).
   tries do not come back with each sign-in. **One person's wrong tries
   hold that person alone**: while their wait runs, every other person's
   tries go on.
+- **Each person's share of the TPM's count.** Beside the lines, the same
+  file keeps a ledger: every failure a person put into the TPM's count and
+  has not yet seen it forgive, the oldest first, and the count as it was
+  last read -- a line `= <count> <account> <account> ...`. Each try is
+  charged to it with the line and given back with it. A rise of the count
+  the ledger did not charge -- a start after a power cut, another system's
+  tries -- is entered as nobody's, `-`, in its place among the persons'
+  failures. While five of a person's failures stand there (**the share**,
+  one constant beside the gate, no setting), their next try is held,
+  whatever their wait says. Only the TPM's own healing forgives: at each
+  read of its figures, a fall of its count since the last read forgives so
+  many failures, the oldest first, whoever's they are, a cut's in its
+  turn, so that the cuts' failures heal as the count heals and never stand
+  behind a person's. No wall clock, start of the machine, right password
+  or quiet day forgives one. A charge the TPM never counted -- the daemon
+  stopped between the charge and the try -- makes the next read a fall,
+  which forgives the oldest failure on the ledger, whoever's: the total
+  stays the TPM's, and one failure may move from one share to another's,
+  or from a cut's to a person's.
 - **The machine's gate.** Before it asks, the daemon reads the TPM's
   count of failed passwords (`TPM_PT_LOCKOUT_COUNTER`), its lockout
   (`TPM_PT_MAX_AUTH_FAIL`), the time in which it heals one failure
@@ -543,59 +562,67 @@ does not hold).
   TPM out -- a lockout shuts every object under its protection, another
   system's among them.
 - **Held, let in.** A try that is held is not made: the person is let in
-  with their passwords and keys locked, told so and when to sign in
-  again -- in whole minutes, never the TPM or a count --, for their own
-  wait and for the gate alike, and the journal says it
-  (`login-offline-try-waits`, `login-offline-tries-used-up` with the
-  TPM's figures). The gate and the person's wait are read before the
-  password before is asked for, too, so that a person is asked it only
-  where it can be tried (the coordinator's ruling of 2026-12-30 on
-  storekey: a password the sign-in accepted lets the person in, always;
-  what waits is their store alone).
-- **Read and tried under one lock.** The person's wait, the TPM's
-  figures, the charge and the try are taken under one lock of the
-  daemon's, so that two sign-ins at once never both try at the last
-  place below the gate: the second reads the count the first left. The
-  password's derivation is among it, so two persons' sign-ins at once
-  open their stores one after the other, each some part of a second.
-- **What it holds, in figures.** With the wait's figures and the TPM's
-  as atomos sets them -- 32, one healed every 900 s --, one person's
-  wrong tries, at any pace their wait lets them, bring the TPM's count to
-  ten at most while the machine runs -- five free and five more within
-  930 s, after which every wait is longer than the TPM's interval, which
-  heals one in each -- far below the gate of 28 ([decision
+  with their passwords and keys locked, told so and when to sign in again
+  -- in whole minutes, never the TPM or a count --, for their own wait,
+  their share and the gate alike, and the journal says it
+  (`login-offline-try-waits`, with the share where it holds;
+  `login-offline-tries-used-up` with the TPM's figures). Where the share
+  holds, the time told is an interval of the TPM's for each failure to be
+  forgiven until one of the person's is, while the TPM runs and no other
+  failure begins its interval again. The gate, the person's wait and their
+  share are read before the password before is asked for, too, so that a
+  person is asked it only where it can be tried (the coordinator's ruling
+  of 2026-12-30 on storekey: a password the sign-in accepted lets the
+  person in, always; what waits is their store alone).
+- **Read and tried under one lock.** The TPM's figures, the ledger's
+  forgiveness, the person's wait and share, the charge and the try are
+  taken under one lock of the daemon's, so that two sign-ins at once never
+  both try at the last place below the gate: the second reads the count
+  the first left. The password's derivation is among it, so two persons'
+  sign-ins at once open their stores one after the other, each some part
+  of a second.
+- **What it holds, in figures.** One person's wrong tries, at any pace,
+  across any starts of the machine and any time off, bring the TPM's count
+  to five at most above the power cuts' failures it has not yet healed --
+  far below the gate of 28 -- ([decision
   0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md),
-  the throttle's figures). **The price:** a thief who has the machine
-  has 28 tries over several persons' records before the gate, then four
-  an hour as the TPM heals; where the TPM's lockout authorization is
-  clear, four tries for each start of another system (the warning
+  the throttle's figures as amended 2026-12-31): one person's wrong tries
+  hold that person alone, on a laptop shut every evening as on a machine
+  that runs. Five persons' shares together, 25, stay below the gate too; a
+  sixth person's reaches it, and there every person waits for the TPM.
+  Across starts this holds only where the place of attempts outlives them,
+  which the login daemon's own unit keeps (M22.16): until then each start
+  of a machine begins with an empty file, as an older copy put back does
+  (below), and gives each person their share again -- the ledger holds
+  within one start only. Its claim across reboots of the desktop image,
+  roadmap M6.44, is built with 00-greeter2's block, and the login screen
+  ships on no image before it. **The price:** a thief who has the machine
+  has 28 tries over several persons' records before the gate, then four an
+  hour as the TPM heals; where the TPM's lockout authorization is clear,
+  four tries for each start of another system (the warning
   `tpm-shared-with-another-system`), and there one person's wrong tries
-  hold the others again once they bring the count to four. A file of tries put back
-  from an older copy buys a person their own tries back, nothing past the
-  TPM's count.
+  hold the others again once they bring the count to four.
+- **An older copy of the file.** A file of tries put back from an older
+  copy -- a backup restored, a dataset rolled back -- buys a person their
+  own tries back, the share among them: its ledger is older, and what the
+  TPM counted since is a rise it enters as nobody's. It buys nothing past
+  the TPM's count: the gate reads the count itself, which no file holds,
+  so the copy put back again and again brings the count to the gate and no
+  further. A file that cannot be read loses its ledger with its lines;
+  every person then waits the longest wait, an hour, and the gate holds as
+  before.
 - **What it does not hold.** The TPM heals only while it runs, and
-  begins its interval again at each start: starts of the machine between
-  one person's tries, or the machine off, let the waits run while the TPM
-  forgives nothing, so that one person's tries reach the gate after some
-  17 hours of them, and every person's store waits there until the TPM
-  has healed below it. The worst case, in figures: each start loses what
-  had run of the TPM's present interval -- up to 900 s of forgiveness --,
-  each start after a cut counts one failure more, and the person's waits
-  -- 30 s doubling to an hour, after five free tries -- run on the wall
-  clock, off or on; started before each try, the TPM forgives nothing,
-  and her 28th wrong try comes 61,410 s after her first (3,810 s of waits
-  for tries 6 to 12, then 16 an hour apart). **Until a line of each
-  person's that only the TPM's own healing forgives comes, before the
-  login screen ships**, one person's wrong tries hold that person alone
-  only while the machine runs through her waits; on a laptop shut every
-  evening they can hold every person's store within a few days of tries.
-  And a **power cut** is a failure the TPM may count at the next start,
-  which no gate meters: 28 cuts in a row hold every person's store at the
-  gate, a quarter of an hour for each failure at or past it, and cuts
-  alone can reach the TPM's own lockout. The four the gate keeps below
-  the lockout do not bound them. The daemon says every start the TPM
-  signs as following no shutdown, as a security event with the TPM's
-  count (`login-tpm-start-unorderly`).
+  begins its interval again at each start: a person held by their share
+  waits for the TPM's running time, not the wall clock's -- on a laptop
+  shut every evening, an interval of the TPM's for each failure ahead of
+  theirs, a cut's among them, counted only while it is on. A **power cut**
+  is a failure the TPM may count at the next start, which no gate meters:
+  its failure heals in its turn, but 28 cuts before the TPM has healed
+  them hold every person's store at the gate, a quarter of an hour for
+  each failure at or past it, and cuts alone can reach the TPM's own
+  lockout. The four the gate keeps below the lockout do not bound them.
+  The daemon says every start the TPM signs as following no shutdown, as a
+  security event with the TPM's count (`login-tpm-start-unorderly`).
 - **The TPM's figures, whichever they are.** A machine's TPM is set as
   REQ-VAULT-98 sets it -- 32 failures to its lockout, one healed every 900
   seconds of its running, a lockout of a day -- by the device's setup
@@ -733,7 +760,12 @@ the TPM, the password PAM took among them, weighed by the machine's gate
 clear -- and charged to the person's own line of tries, kept in the place
 of attempts; a person held let in, told when their store opens; the naming
 key sealed `noDA`; and a start the TPM signs as following no shutdown said
-as a security event.
+as a security event. Changed 2026-12-31 (personledger; decision 0270 as
+amended that day): beside each person's line, a ledger of the failures
+they put into the TPM's count, forgiven only as that count falls, the
+oldest first, a rise it did not charge entered as nobody's and forgiven
+in its turn; a person's try held while five of theirs stand there --
+within one start until the place of attempts outlives it (M22.16, M6.44).
 
 Waiting, each its own block:
 
