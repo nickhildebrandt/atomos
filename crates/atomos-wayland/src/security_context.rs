@@ -40,7 +40,7 @@
 //! ever with nothing to accept and turn the loop without end -- the
 //! accepting path's own check, said as it ends.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixListener;
@@ -75,7 +75,7 @@ pub const SECURITY_CONTEXT_VERSION: u32 = 1;
 #[derive(Debug, Default)]
 struct Counts {
     total: usize,
-    by_client: HashMap<ClientId, usize>,
+    by_client: BTreeMap<ClientId, usize>,
 }
 
 /// A context's place among the counted: given back when the context stops

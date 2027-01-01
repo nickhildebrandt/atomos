@@ -104,6 +104,10 @@ fn idled_and_resumed_are_heard_by_phase() {
         heard(&mut idling, 2),
         [Heard::Idled(Phase::Dim), Heard::Idled(Phase::Lock)]
     );
+    // The two gone idle are written by their count: an object's
+    // identifier has no order to write them in.
+    let written = format!("{idling:?}");
+    assert!(written.contains("idle: 2,"), "{written}");
     compositor.order(Order::Resume);
     // Said to the two that went idle, as the protocol says it.
     let resumed = heard(&mut idling, 2);
@@ -111,6 +115,8 @@ fn idled_and_resumed_are_heard_by_phase() {
         resumed.iter().all(|heard| *heard == Heard::Resumed),
         "{resumed:?}"
     );
+    let written = format!("{idling:?}");
+    assert!(written.contains("idle: 0,"), "{written}");
 }
 
 #[test]

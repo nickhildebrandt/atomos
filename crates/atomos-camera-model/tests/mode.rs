@@ -5,12 +5,11 @@
 //! the set of offers whatever their order, and the sizes and rates a
 //! person chooses among.
 
-use std::collections::HashSet;
-
 use atomos_camera_model::mode::{
     self, Choice, Encoding, FLUENT_RATE, MAXIMUM_RATE, Offer, PREFERRED_FORMATS, Rate, Wanted,
     chosen, preferred, rates, sizes,
 };
+use atomos_lookup::Members;
 use proptest::prelude::*;
 
 /// A rate of `numerator` frames a second.
@@ -233,7 +232,7 @@ fn a_rate_is_compared_and_hashed_by_its_value() {
     assert!(per_second(31) > MAXIMUM_RATE);
     assert_eq!(Rate::new(0, 1), None);
     assert_eq!(Rate::new(1, 0), None);
-    let set: HashSet<Rate> = [half, MAXIMUM_RATE, per_second(15)].into_iter().collect();
+    let set: Members<Rate> = [half, MAXIMUM_RATE, per_second(15)].into_iter().collect();
     assert_eq!(set.len(), 2);
     // A rate of two zeros, which only a record makes, hashes as one.
     let nothing = Rate {
@@ -243,7 +242,7 @@ fn a_rate_is_compared_and_hashed_by_its_value() {
     assert_eq!(
         [nothing, nothing]
             .into_iter()
-            .collect::<HashSet<Rate>>()
+            .collect::<Members<Rate>>()
             .len(),
         1
     );

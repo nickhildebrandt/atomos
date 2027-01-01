@@ -34,24 +34,38 @@
 //! How many rules a connection may hold is the broker's to say
 //! ([`crate::broker::Limits`]); [`Rules::count`] tells it.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::Message;
 use atomos_dbus::names::BusName;
+use atomos_lookup::Lookup;
 
 use crate::broker::PeerId;
 
 /// One connection's rules: each with how often it was added, in a list a
 /// broadcast runs through, and found in it by the rule.
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Held {
     /// The rules, each with how often it was added, in no order.
     rules: Vec<(MatchRule, usize)>,
-    /// Where each rule is in `rules`.
-    places: HashMap<MatchRule, usize>,
+    /// Where each rule is in `rules`, keyed by the rules a client chose.
+    places: Lookup<MatchRule, usize>,
     /// How many additions the rules make.
     count: usize,
+}
+
+/// The rules and their count; the places, which only say again where
+/// each rule is and have no order of their own (a rule has none), left out.
+impl fmt::Debug for Held {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Held")
+            .field("rules", &self.rules)
+            .field("count", &self.count)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Held {
@@ -96,7 +110,7 @@ pub struct Rules {
     any_sender: BTreeMap<PeerId, usize>,
     /// The connections with a rule of a sender, by that sender, each with
     /// how many.
-    by_sender: HashMap<String, BTreeMap<PeerId, usize>>,
+    by_sender: Lookup<String, BTreeMap<PeerId, usize>>,
 }
 
 impl Rules {
@@ -259,6 +273,19 @@ mod tests {
             [peer(3)]
         );
         assert_eq!(rules.count(peer(3)), 2);
+    }
+
+    /// Verifies: M0.784. Technique: partition. Oracle: specification.
+    /// A connection's rules are written with their count, and never the
+    /// table that finds them, which has no order: a rule has none.
+    #[test]
+    fn the_rules_are_written_without_the_table_that_finds_them() {
+        let mut rules = Rules::new();
+        rules.add(peer(1), rule("member='Changed'"));
+        rules.add(peer(1), rule("member='Changed'"));
+        let written = format!("{rules:?}");
+        assert!(written.contains(", count: 2, .. }"), "{written}");
+        assert!(!written.contains("places"), "{written}");
     }
 
     #[test]

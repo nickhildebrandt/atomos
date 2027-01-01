@@ -30,7 +30,7 @@
 //!   person's choice.
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -393,7 +393,7 @@ impl Kept {
 
     /// Gives each column the width a person last left it at.
     fn widths(&self) {
-        let widths: HashMap<String, i32> = self
+        let widths: BTreeMap<String, i32> = self
             .inner
             .settings
             .value(table::COLUMN_WIDTHS)

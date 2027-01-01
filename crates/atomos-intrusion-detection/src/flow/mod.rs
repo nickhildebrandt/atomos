@@ -12,20 +12,20 @@
 //! reserves all of it from the engine's [`Budget`], so that a flood finds
 //! the bound, never the budget of another part. It allocates as flows come,
 //! never past what it reserved: the slab grows by at most its length and
-//! never past the capacity, and the index -- std's `HashMap` -- grows as
-//! std's table does, to at most the buckets [`cost`] counts. Allocated at
-//! once, the index of a router's 51 MiB spread a few thousand flows over
-//! 20 MiB, each first touch of a page a fault and each lookup a miss of
-//! every cache: a pass over the packet path's corpus took twice its budget
-//! (`tests/budgets.rs`). A flow costs its slot in the slab and its share of
-//! the index: the index holds at most twice the capacity, so that the
-//! tombstones of flows removed are rehashed in place once it is full
-//! (std's table, hashbrown, rehashes in place while it holds at most half
-//! its room, and otherwise grows); its buckets are the next power of two
-//! above eight sevenths of that, each a key, a slot's number and a control
-//! byte ([`cost`]). The index is keyed by std's `RandomState`, `SipHash`
-//! under a key of the process's own, so that no sender can choose tuples
-//! that fall into one bucket.
+//! never past the capacity, and the index -- `atomos_lookup`'s [`Lookup`],
+//! std's hash table -- grows as std's table does, to at most the buckets
+//! [`cost`] counts. Allocated at once, the index of a router's 51 MiB
+//! spread a few thousand flows over 20 MiB, each first touch of a page a
+//! fault and each lookup a miss of every cache: a pass over the packet
+//! path's corpus took twice its budget (`tests/budgets.rs`). A flow costs
+//! its slot in the slab and its share of the index: the index holds at
+//! most twice the capacity, so that the tombstones of flows removed are
+//! rehashed in place once it is full (std's table, hashbrown, rehashes in
+//! place while it holds at most half its room, and otherwise grows); its
+//! buckets are the next power of two above eight sevenths of that, each a
+//! key, a slot's number and a control byte ([`cost`]). The index is std's
+//! table under its keyed `SipHash`, a key of the process's own, so that no
+//! sender can choose tuples that fall into one bucket.
 //!
 //! **Expiry.** A flow idle its timeout or longer is expired, as
 //! Suricata expires one. The timeout
@@ -46,11 +46,10 @@
 //! table leaves emergency once it holds less than seven tenths of its
 //! capacity.
 
-use std::collections::HashMap;
-use std::collections::hash_map::RandomState;
 use std::net::IpAddr;
 
 use atomos_budget::{Budget, Exhausted, Reservation, Resource};
+use atomos_lookup::Lookup;
 
 use crate::decode::{Packet, Tags, TcpFlags, Transport};
 use crate::network::NetworkId;
@@ -531,7 +530,7 @@ fn capacity_of(memory: u64) -> u64 {
 pub struct FlowTable {
     limits: FlowLimits,
     slots: Vec<Slot>,
-    index: HashMap<FlowKey, u32, RandomState>,
+    index: Lookup<FlowKey, u32>,
     lists: [List; LISTS],
     free: u32,
     capacity: usize,
@@ -562,7 +561,7 @@ impl FlowTable {
         Ok(Self {
             limits,
             slots: Vec::new(),
-            index: HashMap::with_hasher(RandomState::new()),
+            index: Lookup::new(),
             lists: [List {
                 newest: NONE,
                 idlest: NONE,

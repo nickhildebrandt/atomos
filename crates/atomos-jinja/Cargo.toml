@@ -35,6 +35,9 @@ atomos-error = { workspace = true }
 # The recorded cases are JSON lines (tests/fixtures/jinja2), and the oracle answers in
 # them. Already in the workspace's build.
 atomos-json = { workspace = true }
+# Values held in std's hashed set, as a hash of what they equal finds
+# them (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }

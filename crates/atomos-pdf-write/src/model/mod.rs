@@ -94,10 +94,11 @@ mod choice;
 mod evaluate;
 mod table;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::{self, Write as _};
 use std::sync::Arc;
 
+use atomos_lookup::Lookup;
 use atomos_pdf_syntax::document::{Document, Version};
 use atomos_pdf_syntax::object::ObjectIdentifier;
 
@@ -336,7 +337,7 @@ struct Walk<'a> {
     /// The objects the save writes, by number.
     written: BTreeMap<u32, (Reference, Arc<Indirect>)>,
     /// The objects reached, each with whether it was visited with a type.
-    reached: HashMap<u32, bool>,
+    reached: Lookup<u32, bool>,
     /// The objects to visit, each with its type where it has one.
     queue: VecDeque<(Reference, Option<Typing>)>,
     /// How many written objects are yet to be visited with a type.
@@ -490,7 +491,7 @@ impl<'a> Walk<'a> {
             nesting: source.base().context().limits().nesting(),
             untyped: written.len(),
             written,
-            reached: HashMap::new(),
+            reached: Lookup::new(),
             queue: VecDeque::new(),
             path: Vec::new(),
         }
@@ -520,7 +521,7 @@ impl<'a> Walk<'a> {
         match self
             .written
             .keys()
-            .find(|number| !self.reached.contains_key(number))
+            .find(|number| !self.reached.contains(number))
         {
             Some(number) => Err(Broken {
                 object: *number,
@@ -988,7 +989,7 @@ impl<'a> Walk<'a> {
         let mut pending = vec![value];
         while let Some(each) = pending.pop() {
             match each {
-                Object::Reference(reference) if !self.reached.contains_key(&reference.number) => {
+                Object::Reference(reference) if !self.reached.contains(&reference.number) => {
                     self.queue.push_back((*reference, None));
                 }
                 Object::Array(items) => pending.extend(items),
@@ -1118,7 +1119,7 @@ impl<'a> Walk<'a> {
     /// Whether a page's ancestor in the page tree -- `/Parent` after
     /// `/Parent` from `dictionary`, none twice -- holds `key`.
     fn inherited(&self, dictionary: &Dictionary, key: &[u8]) -> bool {
-        let mut seen = HashSet::new();
+        let mut seen = BTreeSet::new();
         let mut parent = dictionary.reference(b"Parent");
         while let Some(reference) = parent.filter(|reference| seen.insert(reference.number)) {
             let ancestor = self.source.object(reference);

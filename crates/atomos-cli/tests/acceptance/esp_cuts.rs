@@ -53,7 +53,7 @@
 //! `refs/lanes/esppowercut-espclaim`, and this module's tests hold the
 //! oracle to logs of their own.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::ops::Range;
 use std::os::unix::fs::FileExt as _;
@@ -227,7 +227,7 @@ pub(crate) fn files_the_start_keeps(bytes: &[u8]) -> Result<(Files, Unreadable),
     let held = InMemory(bytes);
     let reader = Reader::open(&held, 0, length).map_err(|error| atomos_error::said(&error))?;
     let (mut files, mut unread) = (Files::new(), Unreadable::new());
-    let mut seen = HashSet::new();
+    let mut seen = BTreeSet::new();
     let mut directories = vec![(String::new(), reader.root())];
     while let Some((path, directory)) = directories.pop() {
         // A directory reached twice is the check's to say; read once.
@@ -410,7 +410,7 @@ pub(crate) fn every_cut_of_the_esp(before: &Path, range: &Range<u64>, logged: &P
     // with Force Unit Access, the end. A point after another's write -- a
     // pool's on the same disk, which flushes every few seconds -- is no
     // sync of the ESP's, and what it finds there is no version.
-    let durable: HashSet<usize> = log.points().iter().map(|point| point.entries).collect();
+    let durable: BTreeSet<usize> = log.points().iter().map(|point| point.entries).collect();
     let (mut last, mut flushed, mut since) = (held.clone(), Versions::new(), false);
     for index in 0..=log.entries.len() {
         if since && durable.contains(&index) {
@@ -477,7 +477,7 @@ fn sound_files(bytes: &[u8]) -> Files {
     ) else {
         return Files::new();
     };
-    let named: HashSet<String> = report
+    let named: BTreeSet<String> = report
         .findings
         .iter()
         .flat_map(places)

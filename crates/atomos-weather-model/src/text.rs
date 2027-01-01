@@ -880,7 +880,7 @@ pub fn note(message: &Message) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
 
     use atomos_gettext::Message;
     use atomos_quantity_notation::{Measurement, Numbers};
@@ -1035,7 +1035,7 @@ mod tests {
     #[test]
     fn every_message_is_listed_once() {
         let all: Vec<Message> = CATALOGUE.iter().map(|(message, _, _)| *message).collect();
-        let unique: HashSet<Message> = all.iter().copied().collect();
+        let unique: BTreeSet<Message> = all.iter().copied().collect();
         assert_eq!(unique.len(), all.len());
         assert_eq!(messages().len() + borrowed().len(), all.len());
         assert_eq!(messages().first(), Some(&CATALOGUE[0].0));

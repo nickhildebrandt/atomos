@@ -24,8 +24,7 @@
 //! (`TabLifecycleUnit::CanDiscard`). The engine says which of these holds
 //! for a tab ([`Activity`]).
 
-use std::collections::HashMap;
-use std::hash::BuildHasher;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::moment::Moment;
@@ -84,9 +83,9 @@ pub enum Action {
 /// with what the engine says each is doing: each tab to freeze or
 /// discard, in the order to do so. A tab not named stays as it is.
 #[must_use]
-pub fn decide<S: BuildHasher>(
+pub fn decide(
     session: &Session,
-    activities: &HashMap<TabId, Activity, S>,
+    activities: &BTreeMap<TabId, Activity>,
     pressure: Pressure,
     now: Moment,
 ) -> Vec<(TabId, Action)> {

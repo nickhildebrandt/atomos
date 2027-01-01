@@ -64,7 +64,7 @@
 //! renames -- the root's `[workspace.dependencies]` alone is read -- and a
 //! macro of another file's.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use proc_macro2::{Ident, Span, TokenStream, TokenTree};
@@ -177,7 +177,7 @@ pub(super) fn covered(
     };
     // What each path names -- for a type, each path cut after each of its
     // words -- once for each way it is written: the rows by their lines.
-    let mut reached: HashMap<&[String], BTreeSet<usize>> = HashMap::new();
+    let mut reached: BTreeMap<&[String], BTreeSet<usize>> = BTreeMap::new();
     // Each row a type's finding names, by the line it is found at: one
     // naming, `<gtk::Stack>::new`, is one finding.
     let mut said: BTreeSet<(usize, usize)> = BTreeSet::new();

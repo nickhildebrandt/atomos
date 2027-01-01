@@ -70,7 +70,7 @@
 //! There `atomos` executed 100 instructions itself and called `memcpy`
 //! four times, which executed 1,000.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -575,7 +575,7 @@ fn copies(function: &str) -> bool {
 /// The kinds of compressed names, each one table of numbers: a call's
 /// names (`cob=`, `cfi=`, `cfn=`) number from the same table as the
 /// names of the cost lines.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Kind {
     /// `ob=`, `cob=`.
     Object,
@@ -651,7 +651,7 @@ struct Reading {
     /// The file's count, its `summary:`.
     summary: u64,
     /// The names its numbers stand for, by kind.
-    names: HashMap<(Kind, u64), String>,
+    names: BTreeMap<(Kind, u64), String>,
     /// What it says so far.
     profile: Profile,
     /// The objects' own instructions together so far.
@@ -847,7 +847,7 @@ pub fn read(text: &str) -> Result<Profile, Unread> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
     use std::fmt::Write as _;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
@@ -1466,7 +1466,7 @@ fn=(11)
     /// and written out where not: the file, each object's own
     /// instructions and each function's calls, summed as they are written.
     fn written(drawn: &[Block], compressed: bool) -> (String, Profile) {
-        let mut said = HashSet::new();
+        let mut said = BTreeSet::new();
         let mut name = |key: &str, kind: &str, id: usize, name: &str| match (
             compressed,
             said.insert(format!("{kind}{id}")),

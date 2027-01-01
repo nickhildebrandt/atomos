@@ -15,7 +15,7 @@
 //! the cache, so a run suspended at the end of a segment keeps that set
 //! and goes on in any cache of the program, emptied or not.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use regex_automata::util::primitives::StateID;
 
@@ -81,7 +81,7 @@ pub struct Cache {
     kernels: Vec<StateID>,
     /// The number of each state by its identity: its side and match flag,
     /// then its automaton states.
-    index: HashMap<Box<[u32]>, u32>,
+    index: BTreeMap<Box<[u32]>, u32>,
     /// The scratch space of a step.
     scratch: Scratch,
     /// The identity of the state being looked up.
@@ -121,7 +121,7 @@ impl Cache {
             table: Vec::new(),
             entries: Vec::new(),
             kernels: Vec::new(),
-            index: HashMap::new(),
+            index: BTreeMap::new(),
             scratch: Scratch::new(&program.nfa),
             // An identity is a state's automaton states and one more; a
             // run is in at most every automaton state.

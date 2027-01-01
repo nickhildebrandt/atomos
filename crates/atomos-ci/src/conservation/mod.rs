@@ -87,7 +87,7 @@
 pub mod mapping;
 pub mod profile;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::ops::Range;
 use std::os::unix::fs::FileExt as _;
@@ -305,9 +305,9 @@ pub struct Programs {
     /// The programs read.
     count: usize,
     /// Each program's file name, by its build ID.
-    named: HashMap<Vec<u8>, String>,
+    named: BTreeMap<Vec<u8>, String>,
     /// The mappings, by name and hash.
-    functions: HashMap<(u64, u64), Vec<Mapping>>,
+    functions: BTreeMap<(u64, u64), Vec<Mapping>>,
 }
 
 impl Programs {
@@ -323,9 +323,9 @@ impl Programs {
         for directory in entries(&run.join(PROGRAMS))? {
             paths.extend(entries(&directory)?);
         }
-        let mut named = HashMap::new();
+        let mut named = BTreeMap::new();
         let mut unnamed = Vec::new();
-        let mut found: HashMap<(u64, u64), HashSet<Mapping>> = HashMap::new();
+        let mut found: BTreeMap<(u64, u64), BTreeSet<Mapping>> = BTreeMap::new();
         for path in &paths {
             let program = mapping::program(path)?;
             match program.build_id {
@@ -665,7 +665,7 @@ impl Settlement {
     /// What the stage says of it, a line each.
     #[must_use]
     pub fn said(&self) -> String {
-        let processes: HashSet<&str> = self
+        let processes: BTreeSet<&str> = self
             .set_aside
             .iter()
             .map(|one| one.profile.as_str())
@@ -707,7 +707,7 @@ impl Settlement {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
@@ -735,7 +735,7 @@ mod tests {
     fn programs(functions: &[(u64, u64, Vec<Mapping>)]) -> Programs {
         Programs {
             count: 1,
-            named: HashMap::from([(BINARY_ID.to_vec(), "program".to_owned())]),
+            named: BTreeMap::from([(BINARY_ID.to_vec(), "program".to_owned())]),
             functions: functions
                 .iter()
                 .map(|(name, hash, mappings)| ((*name, *hash), mappings.clone()))

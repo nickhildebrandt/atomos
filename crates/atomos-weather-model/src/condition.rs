@@ -742,7 +742,7 @@ fn known(code: &str) -> Option<Symbol> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
 
     use super::{
         Condition, Domain, Icon, Intensity, Kind, Malformed, Precipitation, Symbol, Variant,
@@ -751,7 +751,7 @@ mod tests {
 
     #[test]
     fn every_code_of_met_s_reads_and_is_written_back() {
-        let mut codes = HashSet::new();
+        let mut codes = BTreeSet::new();
         for condition in Condition::ALL {
             let variants: Vec<Option<Variant>> = if condition.has_variants() {
                 vec![
@@ -904,7 +904,7 @@ mod tests {
             Some(Intensity::Light)
         );
         assert_eq!(read("fog"), None);
-        let texts: HashSet<String> = Condition::ALL
+        let texts: BTreeSet<String> = Condition::ALL
             .iter()
             .map(|condition| condition.text().to_string())
             .collect();
@@ -945,7 +945,7 @@ mod tests {
 
     #[test]
     fn every_condition_has_a_severity_of_its_own() {
-        let ranks: HashSet<u8> = Condition::ALL.iter().map(|c| c.severity()).collect();
+        let ranks: BTreeSet<u8> = Condition::ALL.iter().map(|c| c.severity()).collect();
         assert_eq!(ranks.len(), 41);
         assert!(Condition::Fog.severity() > Condition::Cloudy.severity());
         assert!(Condition::LightRainShowers.severity() > Condition::Fog.severity());

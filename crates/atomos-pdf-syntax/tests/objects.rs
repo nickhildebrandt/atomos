@@ -9,10 +9,11 @@
 
 mod common;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
+use atomos_lookup::Members;
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::{Code, Diagnostic};
 use atomos_pdf_syntax::document::Document;
@@ -517,7 +518,7 @@ fn strings_compare_and_show_by_their_bytes() {
     let literal = object::String::from_bytes(b"(AB)").expect("a string");
     let hex = object::String::from_bytes(b"<4142>").expect("a string");
     assert_eq!(literal, hex);
-    let set: HashSet<object::String<'_>> = [literal.clone(), hex].into_iter().collect();
+    let set: Members<object::String<'_>> = [literal.clone(), hex].into_iter().collect();
     assert_eq!(set.len(), 1);
     assert!(set.contains(&b"AB"[..]));
     assert_eq!(literal.to_string(), "\"AB\"");
@@ -590,7 +591,7 @@ fn names_compare_by_value_whatever_their_escapes() {
         plain.partial_cmp(&escaped),
         Some(core::cmp::Ordering::Equal)
     );
-    let set: HashSet<Name<'_>> = [escaped.clone(), plain].into_iter().collect();
+    let set: Members<Name<'_>> = [escaped.clone(), plain].into_iter().collect();
     assert_eq!(set.len(), 1);
     assert!(set.contains(&b"AB"[..]));
     assert_eq!(escaped.to_string(), "/AB");

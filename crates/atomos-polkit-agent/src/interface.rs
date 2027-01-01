@@ -14,7 +14,7 @@
 //! A refusal is one of polkit's own errors: [`CANCELLED`] for a dialog
 //! the person dismissed or polkitd withdrew, [`FAILED`] for anything else.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use glib::prelude::*;
 
@@ -88,9 +88,9 @@ type BeginArguments = (
     String,
     String,
     String,
-    HashMap<String, String>,
+    BTreeMap<String, String>,
     String,
-    Vec<(String, HashMap<String, glib::Variant>)>,
+    Vec<(String, BTreeMap<String, glib::Variant>)>,
 );
 
 impl gio::prelude::DBusMethodCall for Call {
@@ -116,13 +116,11 @@ impl gio::prelude::DBusMethodCall for Call {
             "BeginAuthentication" => {
                 let (action, message, icon, details, cookie, identities) =
                     parameters.get::<BeginArguments>().ok_or_else(mistyped)?;
-                let mut details: Vec<(String, String)> = details.into_iter().collect();
-                details.sort();
                 Ok(Self::Begin(Begin {
                     action,
                     message,
                     icon,
-                    details,
+                    details: details.into_iter().collect(),
                     cookie,
                     identities: identities
                         .iter()
@@ -144,7 +142,7 @@ impl gio::prelude::DBusMethodCall for Call {
 
 /// The user an identity names: a `unix-user`'s `uid`, a 32-bit unsigned
 /// number, as polkit writes it.
-fn user(kind: &str, values: &HashMap<String, glib::Variant>) -> Option<u32> {
+fn user(kind: &str, values: &BTreeMap<String, glib::Variant>) -> Option<u32> {
     if kind != "unix-user" {
         return None;
     }
@@ -154,7 +152,7 @@ fn user(kind: &str, values: &HashMap<String, glib::Variant>) -> Option<u32> {
 /// The subject a session's agent is registered for: polkit's
 /// `unix-session` with its ID.
 fn subject(session: &str) -> glib::Variant {
-    let mut values = HashMap::new();
+    let mut values = BTreeMap::new();
     values.insert("session-id".to_owned(), session.to_variant());
     ("unix-session", values).to_variant()
 }

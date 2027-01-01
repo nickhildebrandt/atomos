@@ -27,7 +27,7 @@
 //! wire -- and is held to the model in the same three places, from the
 //! generated side files, by [`crate::attribution`].
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use syn::{Expr, ExprStruct, Item, Lit, Member};
 
@@ -194,7 +194,7 @@ pub enum Unread {
 /// the generator writes them, or a list that is not every table once.
 pub fn generated(text: &str) -> Result<Vec<Table>, Unread> {
     let file = syn::parse_file(text).map_err(Unread::Syntax)?;
-    let mut tables: HashMap<String, ExprStruct> = HashMap::new();
+    let mut tables: BTreeMap<String, ExprStruct> = BTreeMap::new();
     let mut list = None;
     for item in file.items {
         let Item::Static(item) = item else {
@@ -210,7 +210,7 @@ pub fn generated(text: &str) -> Result<Vec<Table>, Unread> {
         }
     }
     let list = list.ok_or(Unread::Shape("the list INTERFACES"))?;
-    let names: HashMap<String, String> = tables
+    let names: BTreeMap<String, String> = tables
         .iter()
         .map(|(constant, table)| Ok((constant.clone(), string(field(table, "name")?)?)))
         .collect::<Result<_, Unread>>()?;
@@ -225,7 +225,7 @@ pub fn generated(text: &str) -> Result<Vec<Table>, Unread> {
             events: entries(field(&table, "events")?, &names)?,
         });
     }
-    match tables.into_keys().min() {
+    match tables.into_keys().next() {
         Some(constant) => Err(Unread::Unlisted(constant)),
         None => Ok(read),
     }
@@ -299,7 +299,7 @@ fn referenced(expression: &Expr) -> Option<String> {
 /// The interface a table's constant is of: the name it holds where the
 /// file has the table, its constant's stem in lower case where another
 /// protocol's file has it.
-fn interface(constant: &str, names: &HashMap<String, String>) -> Result<String, Unread> {
+fn interface(constant: &str, names: &BTreeMap<String, String>) -> Result<String, Unread> {
     if let Some(name) = names.get(constant) {
         return Ok(name.clone());
     }
@@ -310,7 +310,7 @@ fn interface(constant: &str, names: &HashMap<String, String>) -> Result<String, 
 }
 
 /// The entries of a list of `MessageDesc` literals.
-fn entries(expression: &Expr, names: &HashMap<String, String>) -> Result<Vec<Entry>, Unread> {
+fn entries(expression: &Expr, names: &BTreeMap<String, String>) -> Result<Vec<Entry>, Unread> {
     slice(expression)?
         .map(|description| {
             let Expr::Struct(description) = description else {
@@ -341,7 +341,7 @@ fn entries(expression: &Expr, names: &HashMap<String, String>) -> Result<Vec<Ent
 }
 
 /// `None`, or `Some(&TABLE)`'s interface.
-fn child(expression: &Expr, names: &HashMap<String, String>) -> Result<Option<String>, Unread> {
+fn child(expression: &Expr, names: &BTreeMap<String, String>) -> Result<Option<String>, Unread> {
     match expression {
         Expr::Path(path) if path.path.is_ident("None") => Ok(None),
         Expr::Call(call) if matches!(&*call.func, Expr::Path(path) if path.path.is_ident("Some")) =>
