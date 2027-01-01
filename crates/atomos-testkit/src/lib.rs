@@ -140,7 +140,10 @@
 //! seccomp filter's breakers run.
 //! And PostgreSQL as Debian packages it, the one server the pooler's and
 //! `atomos-db`'s tests hold their SQL to, and a connection to it that
-//! reads its protocol message by message: [`postgres`].
+//! reads its protocol message by message: [`postgres`]; and a server the
+//! test plays in its place, speaking the protocol as the test tells it, so
+//! that a client's every branch is reached without one:
+//! [`postgres_stand_in`].
 //! And the message udev sends of a device it has handled, as a test sends
 //! it: [`udev`]; the kernel's own announcement of a device: [`uevent`].
 //! And a binding's header [`probe`]: the C side its generator wrote,
@@ -234,6 +237,7 @@ pub mod pairwise;
 pub mod peers;
 pub mod polled;
 pub mod postgres;
+pub mod postgres_stand_in;
 pub mod prefaced;
 pub mod printer_raster;
 pub mod probe;
