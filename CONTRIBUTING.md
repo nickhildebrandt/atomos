@@ -10617,6 +10617,26 @@ links one, directly or through a crate of its own. Both draw their few lines
 themselves today, so every one is banned outright; the crate that takes one
 is named as its `wrappers` there in the same change.
 
+**A secret is read one way**, `atomos_tui::Secret`: typed on the terminal
+with the echo off, or read from the file its `--<secret>-file` flag names,
+standard input where that says `-`, once in a run (CLI-026, CLI-030) -- and
+checked with `atomos_tui::ready` before a command's first step. Standard
+input is read for a secret through `atomos_secret::standard_input` alone,
+never the standard library's buffered `stdin`, which would keep a copy of
+it: `-` there, and the password PAM hands `atomos-login`. While the
+echo is off the prompt holds the terminal's signals by the event loop's
+one hold of signals for a scope, `atomos_event_loop::ScopedSignals`, so
+that an interrupt, a hang-up or a stop puts the terminal back before it
+acts; a signal reaches its `signalfd` only where every thread blocks it,
+so a program that prompts starts its threads inside `atomos_tui::apart`
+-- `atomos-output`'s clock through `Output::threads_started_by` -- and
+asks on the command's thread, never on a thread that builds one machine
+of several; the hold reads every other thread's mask and refuses the
+prompt where one does not (decision 0149, amended 2026-12-30). The
+terminal's settings are put back at a panic by `atomos-tui`'s one panic
+hook, as the shipped programs abort (REQ-VAULT-362). A secret atomos shows
+is an `atomos_output::Disclosure`, written only to a terminal (CLI-044).
+
 ### Every command runs without a person
 
 **Every command and every interface can be run completely non-interactively.**
@@ -20046,7 +20066,7 @@ entries and no others -- the sixteenth's none since its start of the
 greeter ended (block greeterunit), the nineteenth's two files come
 with the blocks that write them, and the twenty-first's one with
 04-commanddispatch -- and more that are test
-environment, never on a build path: `atomos-testkit/src/run.rs` runs a program a test runs
+environment, never on a build path: `atomos-testkit/src/run/mod.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its
 process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, each
 under `setpriv --pdeathsig KILL` and by that one program, the headless

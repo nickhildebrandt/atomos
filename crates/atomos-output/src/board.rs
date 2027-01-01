@@ -24,7 +24,7 @@
 use std::fmt::Write as _;
 use std::io::Write;
 use std::sync::mpsc::{RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -137,7 +137,16 @@ pub(crate) struct Board {
     /// added or taken off, so that whether one runs follows the lines; taken
     /// before the state, which the ticker takes alone.
     ticker: Mutex<Option<Ticker>>,
+    /// What starts the ticker's thread, where the program handed one
+    /// ([`Board::starting_by`]); the board starts it itself otherwise.
+    starter: OnceLock<Starter>,
 }
+
+/// What starts the board's thread: handed what starts it, it calls that --
+/// in a frame of the program's own, such as the terminal's signals blocked
+/// around it, which the thread inherits -- or, where it cannot start it as
+/// it must, does not, and the board goes on unturned.
+pub(crate) type Starter = Box<dyn Fn(&mut dyn FnMut()) + Send + Sync>;
 
 /// The one thread that turns the board's clock: drawn, the next frame each
 /// [`TICK`]; where nothing is drawn, the line of each step that has run past
@@ -247,7 +256,16 @@ impl Board {
             drawn,
             clock,
             ticker: Mutex::new(None),
+            starter: OnceLock::new(),
         }
+    }
+
+    /// `start` made what starts the board's thread from now on, where
+    /// nothing was handed before: the first holds, so that a thread is
+    /// started one way for the board's whole life.
+    pub(crate) fn starting_by(&self, start: Starter) {
+        // A second is refused and dropped: the first holds.
+        drop(self.starter.set(start));
     }
 
     fn ticker(&self) -> MutexGuard<'_, Option<Ticker>> {
@@ -291,7 +309,13 @@ impl Board {
             id
         };
         match ticker.as_ref() {
-            None if start => *ticker = Ticker::start(Arc::clone(&self.shared)),
+            None if start => {
+                let mut turning = || *ticker = Ticker::start(Arc::clone(&self.shared));
+                match self.starter.get() {
+                    Some(starter) => starter(&mut turning),
+                    None => turning(),
+                }
+            }
             // Its first bound may come before the one waited for.
             Some(running) if start && !self.drawn => running.nudged(),
             _ => {}
@@ -1101,6 +1125,46 @@ pub(crate) mod tests {
         assert!(!board.ticking(), "stopped with the last");
         drop(board);
         assert_eq!(kept.bytes(), b"", "every step ended in time");
+    }
+
+    /// Verifies: REQ-VAULT-360. Technique: state-transition. Oracle:
+    /// specification.
+    ///
+    /// A board handed what starts its thread starts it only through that:
+    /// one that starts it, once, with the first step -- the second handed
+    /// is not asked -- and one that declines, after which the board goes on
+    /// unturned and asks again with its next step.
+    #[test]
+    fn a_board_starts_its_thread_through_what_it_was_handed_or_not_at_all() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let (board, _kept) = logged(Clock::system());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&asked);
+        board.starting_by(Box::new(move |start| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            start();
+        }));
+        board.starting_by(Box::new(|_| panic!("the second is never asked")));
+        let first = board.add(step("Build OpenZFS 2.4.5"), None);
+        assert!(board.ticking(), "started through the first");
+        let second = board.add(step("Build the kernel"), None);
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "a thread runs already");
+        board.remove(first);
+        board.remove(second);
+        assert!(!board.ticking(), "stopped with the last");
+
+        let (declined, _kept) = logged(Clock::system());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&asked);
+        declined.starting_by(Box::new(move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+        }));
+        declined.add(step("Build OpenZFS 2.4.5"), None);
+        assert!(!declined.ticking(), "declined, nothing started");
+        declined.add(step("Build the kernel"), None);
+        assert_eq!(asked.load(Ordering::SeqCst), 2, "asked again");
+        assert!(!declined.ticking());
     }
 
     /// Verifies: REQ-CLI-290. Technique: state-transition. Oracle:

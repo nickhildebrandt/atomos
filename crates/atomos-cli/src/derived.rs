@@ -849,7 +849,7 @@ fn made(
     if lacking.is_empty() {
         return Ok(Vec::new());
     }
-    crate::vault::asked_for_opening(project.file(), asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let entries = lacking
         .iter()
         .map(|key| key.entry.as_str())
@@ -893,6 +893,69 @@ pub(crate) fn by_the_build(
         for_the_build(config),
         (route, asking),
     )
+}
+
+/// What building the machines `places` are opens -- given the keys
+/// directory `keys` where the command is told one -- worked out before a
+/// command's first step so that it says then whether the passphrase can be
+/// had ([`crate::vault::Asking::before_opening`], REQ-VAULT-241): the
+/// administrator's key, where the project's vault is there and a machine's
+/// vault opens at boot -- its image carries a vault of its own, made from
+/// the project's -- or a key a machine needs is one the vault lacks, made
+/// in it, or its SSH host certificate is issued
+/// ([`crate::ssh_hosts::opens_the_key`]). An image built already opens
+/// nothing, and nor does a project with no vault.
+///
+/// # Errors
+///
+/// A vault put back or written apart
+/// ([`crate::vault::written::held_to_written`]), a machine of the project
+/// that does not read, and what [`missing`] and
+/// [`crate::ssh_hosts::opens_the_key`] refuse.
+pub(crate) fn opening(
+    places: &[Place],
+    keys: Option<&Path>,
+) -> Result<Vec<crate::vault::Opening>, Error> {
+    let Some(project) = places.iter().find_map(|place| match place {
+        Place::Machine { project, .. } => Some(project),
+        Place::File(_) => None,
+    }) else {
+        return Ok(Vec::new());
+    };
+    let vault = crate::vault::beside(project.file());
+    if !vault.is_file() {
+        return Ok(Vec::new());
+    }
+    // A vault put back, or written apart, is said before what it lacks:
+    // what it lacks is what its restore gives back (REQ-VAULT-359).
+    crate::vault::written::held_to_written(project.file())
+        .context("the build stops before it writes anything")?;
+    let shared = crate::material::beside(project.file());
+    let given: Vec<&Path> = keys.into_iter().chain([shared.as_path()]).collect();
+    let mut opens = false;
+    let mut wanted: Vec<Key> = Vec::new();
+    for machine in project.machines()? {
+        let Some(place) = places
+            .iter()
+            .find(|place| matches!(place, Place::Machine { name, .. } if *name == machine.name))
+        else {
+            continue;
+        };
+        // Bound to the keys as the build binds it, on a copy: the reading
+        // is the command's, and asking changes nothing of it.
+        let mut config = machine.config.clone();
+        let kept_in = keys.map_or_else(|| place.keys(), Path::to_owned);
+        opens = opens
+            || config.vault_opened_at_boot().is_some()
+            || crate::ssh_hosts::opens_the_key(&mut config, &given, &kept_in)?;
+        wanted.extend(for_the_build(&config));
+    }
+    let lacking = !missing(&vault, &shared, wanted)?.is_empty();
+    Ok(if opens || lacking {
+        vec![crate::vault::Opening::AdministratorKey]
+    } else {
+        Vec::new()
+    })
 }
 
 /// What a command that builds several machines of one project makes before
@@ -1401,7 +1464,7 @@ mod tests {
         let image = crate::reading::Place::File("gw.img".into());
         super::for_the_project(
             &[image],
-            &crate::vault::Asking::new(true),
+            &crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default()),
             &atomos_output::Output::new(false),
         )
         .expect("nothing to make");
@@ -1445,7 +1508,8 @@ mod tests {
                 .expect("the project reads")
                 .places()
         };
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let output = atomos_output::Output::new(false);
         let alone = crate::reading::chosen(every(), &named).expect("a and b");
         super::for_the_project(&alone, &asking, &output).expect("a and b, told nothing of c");
@@ -1478,7 +1542,10 @@ mod tests {
         let made = super::by_the_build(
             &crate::reading::Place::File(image),
             &config,
-            (&route, &Asking::new(true)),
+            (
+                &route,
+                &Asking::new(true, &crate::command_line::arguments::Unlocking::default()),
+            ),
         )
         .expect("nothing to make");
         assert!(made.is_empty());
@@ -2445,7 +2512,7 @@ mod tests {
         atomos_config::recommended::write(&file).expect("its choices written");
         let refused = super::for_the_project(
             &[crate::reading::machine_of(&project, "gw-a")],
-            &crate::vault::Asking::new(true),
+            &crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default()),
             &atomos_output::Output::new(false),
         )
         .expect_err("refused");

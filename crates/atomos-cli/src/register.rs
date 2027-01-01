@@ -979,7 +979,7 @@ fn performed(
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let key = vault::administrator_key(asking)?;
     let signed = signed_by(act, &key)?;
     written(project, (read, known), (&key, signed), machine, output)
@@ -1000,7 +1000,7 @@ fn enacted(
     performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
-    performance.ready(&vault::opening_asks(project))?;
+    performance.before_opening(&[vault::Opening::AdministratorKey])?;
     match performance {
         Performance::Rehearsed { .. } => rehearsed(project, (read, known), (act, machine), output),
         Performance::Performed(asking) => {
