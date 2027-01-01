@@ -1078,7 +1078,8 @@ fn draft_unreadable() {
     let service = ScanService::serving(Script::one_scanner());
     let root = scratch("draft-unreadable-");
     let index = root.path().join(DOCUMENT).join(INDEX);
-    std::fs::create_dir_all(root.path().join(DOCUMENT))
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(root.path().join(DOCUMENT))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::write(&index, b"no draft at all\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let scanning = crate::scanning_at(service.socket())
