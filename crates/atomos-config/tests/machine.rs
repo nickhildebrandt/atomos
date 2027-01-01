@@ -255,13 +255,13 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
     assert_eq!(
         claim("networks:on_port/lan").check,
         atomos_config::expectations::Check::CommandOutputContains {
-            argv: vec![
-                "udevadm".to_owned(),
-                "info".to_owned(),
-                "--query=property".to_owned(),
-                "--property=ID_PATH".to_owned(),
-                "/sys/class/net/lan_port".to_owned()
-            ],
+            argv: atomos_config::expectations::Argv::new([
+                "udevadm",
+                "info",
+                "--query=property",
+                "--property=ID_PATH",
+                "/sys/class/net/lan_port"
+            ]),
             needle: "ID_PATH=pci-0000:03:00.0\n".to_owned(),
         }
     );

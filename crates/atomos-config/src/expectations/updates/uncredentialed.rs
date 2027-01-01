@@ -47,7 +47,7 @@
 
 use atomos_secret::credential::NOT_GIVEN;
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Scripted};
 use crate::expectations::reading::{LATE, TESTD, cursor, read, says};
 use crate::expectations::{BROKEN_DROP_IN, CopiedUnit, DropIn, Section, quoted};
 use crate::schema::update::{CREDENTIALS_ASKED, ETCD_CREDENTIALS, RENEWAL};
@@ -196,21 +196,24 @@ fn breaker() -> Breaker {
 /// The claim `updates:quorum_uncredentialed`, on a server of a site's
 /// cluster that versions are pushed to, under a timeout of its own.
 pub(super) fn quorum_uncredentialed(origin: Origin) -> Expectation {
+    let (id, argv) = Scripted::UpdatesQuorumUncredentialed.claim(
+        "",
+        [
+            "timeout".to_owned(),
+            format!("--kill-after={KILLED_AFTER}"),
+            BOUND.to_string(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            script(),
+        ],
+    );
+    debug_assert_eq!(id, ID);
     Expectation {
         breaker: breaker(),
-        id: ID.to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "timeout".to_owned(),
-                format!("--kill-after={KILLED_AFTER}"),
-                BOUND.to_string(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                script(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 

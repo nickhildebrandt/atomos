@@ -30,7 +30,7 @@
 //! crosses of its `networks`, the rest -- and a port its name leads to --
 //! of its name.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Why};
 use crate::project::LinkEnd;
 use crate::schema::Config;
 use crate::schema::networks::Role;
@@ -270,9 +270,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             // The other end, through the tunnel and back: from this end's
             // address there to its own.
             Check::CommandSucceeds {
-                argv: ["ping", "-c", "1", "-W", "3", "-I", own, theirs]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["ping", "-c", "1", "-W", "3", "-I", own, theirs]),
             },
             super::dropped_on_the_way_out(&format!("oifname '\"{device}\"'")),
         ),

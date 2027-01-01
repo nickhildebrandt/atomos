@@ -1469,6 +1469,34 @@ never by a person's command. 02-tmpfilestyped types the tmpfiles writer,
 and the ports of the pools' and the backup's programs make calls of their
 shell's commands, each then granted by its class, its row taken out.
 
+**A claim's command is never a new script** (the owner's D-20261223-0745
+and D-20261227-1526-3, "New ones are not allowed"; finding
+ordersheld-r12-1). The command kinds of `Check` hold an
+`expectations::Argv`, whose one public constructor refuses an interpreter
+as the program -- `sh`, `bash`, `awk` and their kin, by file name and
+version, written first or behind a runner such as `timeout`, `env`,
+`nohup` or `find -exec` -- and a runner's own line for a shell, `flock -c`
+or `env -S`, with a message naming the decision and the typed kinds that
+ask instead. The claim families whose command was a script at his word of
+2026-12-27 15:26, those written after it that the coordinator's
+rulings put there as debts (D-20261231-1857-3), and nine written after it
+that are breaches of it, no grant, typed by 2027-01-15 by
+02-shellninetyped (D-20270101-1950-2), are the members of
+`expectations::Scripted`, a closed enum, one member a family -- its id's
+pattern and the shape of its variable part -- each naming the block that
+types it; `Scripted::claim` alone writes a script, and makes the claim's
+id with it, refusing a variable part its member does not take, so that a
+member cannot lend its script to another claim. The members' count, which
+only falls, is held by a test; a member no claim uses is named by the
+compiler (`dead_code`, under the clippy stage's `-D warnings`). The family
+file stands on `ci/temporary-code.tsv` until 2027-03-31
+(D-20261223-1500-2 as the coordinator amended it, roadmap M17.44); no
+release goes out while one is left (D-20261223-0745). A person's command in an operator's
+test stays a person's command (Q-186, decision 0277):
+`Scripted::persons_test`, the `tests:{}` family's, runs it as written,
+never refused and never typed. **Enforcement:** by construction, held by
+the compiler and by the members' count test.
+
 ## §4 Dependencies
 
 The criterion is: **maintained, widely used, proven → take it. Otherwise build

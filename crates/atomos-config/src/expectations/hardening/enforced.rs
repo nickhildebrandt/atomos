@@ -15,7 +15,9 @@ use atomos_program_manifest::facts::{
 };
 
 use super::{enforced_on, parser_on, profiles_loader_unit};
-use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
+use crate::expectations::{
+    AddedUnit, Argv, Breaker, Check, Expectation, Level, Origin, Scripted, Section,
+};
 use crate::schema::Config;
 use crate::schema::desktop::CONSOLES_HALTED_UNIT;
 
@@ -143,12 +145,12 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(vec![
                     "systemctl".to_owned(),
                     "show".to_owned(),
                     "--property=After".to_owned(),
                     unit.clone(),
-                ],
+                ]),
                 needle: loader.clone(),
             },
         });
@@ -188,6 +190,7 @@ fn attached(unit: &str, profile: &str) -> Expectation {
          [ \"$said\" = {profile} ] || {{ echo \"{unit} says AppArmorProfile=$said, not {profile} \
          without -\"; exit 1; }}\n"
     );
+    let (id, argv) = Scripted::HardeningApparmorAttached.sh(unit, script);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -197,12 +200,10 @@ fn attached(unit: &str, profile: &str) -> Expectation {
             mends: format!("rm {drop_in} && systemctl daemon-reload"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: format!("hardening:apparmor/attached/{unit}"),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -221,6 +222,7 @@ fn pulls_the_loader(unit: &str, loader: &str) -> Expectation {
          case \"$after\" in *\" {loader} \"*) ;; *) echo '{unit} starts after no {loader}'; \
          exit 1 ;; esac\n"
     );
+    let (id, argv) = Scripted::HardeningApparmorLoadedBefore.sh(unit, script);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -230,12 +232,10 @@ fn pulls_the_loader(unit: &str, loader: &str) -> Expectation {
             mends: format!("rm {CONTROL}/{unit} && systemctl daemon-reload"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: format!("hardening:apparmor/loaded_before/{unit}"),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -258,18 +258,17 @@ fn loaded_enforcing(profile: &str, loader: &str) -> Expectation {
          exit 1 ;;\n\
          esac\n"
     );
+    let (id, argv) = Scripted::HardeningApparmorEnforced.sh(profile, script);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("{PARSER} --replace --complain --skip-cache -- {PROFILES}/{profile}"),
             mends: format!("systemctl restart {loader}"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: format!("hardening:apparmor/enforced/{profile}"),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -332,6 +331,8 @@ fn parser_run_by_the_loader_alone() -> Expectation {
         directories = UNIT_DIRECTORIES.join(" "),
         loader = profiles_loader_unit(),
     );
+    let (id, argv) =
+        Scripted::HardeningApparmorParserRunByLoadersAlone.claim("", ["sh", "-c", script.as_str()]);
     Expectation {
         breaker: Breaker::Commands {
             breaks: PARSING.laid(&[(
@@ -341,12 +342,10 @@ fn parser_run_by_the_loader_alone() -> Expectation {
             mends: format!("rm -f {}", PARSING.file()),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: PARSER_RUN_BY_THE_LOADER_ALONE.to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 

@@ -3,10 +3,9 @@
 //! What a machine whose links the atomos Network Manager owns claims of its
 //! links' engines (roadmap M21.6).
 
-use atomos_config::expectations::{
-    Breaker, Check, ENGINE_UNIT, Expectation, engines, under_its_ceiling,
-};
+use atomos_config::expectations::{Breaker, Check, ENGINE_UNIT, Expectation, engines};
 
+use super::common::claims::held_under_its_ceiling;
 use super::common::projects::on;
 use super::{COHERENT, HOME, check_of};
 
@@ -35,10 +34,10 @@ fn a_link_s_engine_is_claimed_confined_and_its_wire_s_neighbour_heard_there_alon
             "networks:neighbour_apart/private",
         ]
     );
-    assert_eq!(
-        check_of(&claims, ids[0]),
-        under_its_ceiling(&format!("{ENGINE_UNIT}@0.service"))
-    );
+    assert!(held_under_its_ceiling(
+        &check_of(&claims, ids[0]),
+        &format!("{ENGINE_UNIT}@0.service")
+    ));
     assert_eq!(
         check_of(&claims, "networks:neighbour_heard/private"),
         Check::NeighbourTold {

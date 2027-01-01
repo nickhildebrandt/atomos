@@ -14,8 +14,8 @@
 
 use super::hardening::UNCONFINED;
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, Section, answers, dropped_in, installed,
-    off_the_list, quoted,
+    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, answers,
+    dropped_in, installed, off_the_list, quoted,
 };
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
@@ -89,12 +89,12 @@ fn groups(service: &Service) -> Option<Expectation> {
         level: Level::Two,
         origin: Origin::placed("services.devices", first),
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(vec![
                 "systemctl".to_owned(),
                 "show".to_owned(),
                 "--property=SupplementaryGroups".to_owned(),
                 unit,
-            ],
+            ]),
             needle: format!("SupplementaryGroups={}", groups.join(" ")),
         },
     })
@@ -107,6 +107,14 @@ fn unit(service: &Service) -> Vec<Expectation> {
     let unit = service.unit();
     let origin = Origin::placed("services.name", &service.name);
     let program = service.command.value.words();
+    let (enabled, is_enabled) = answers(
+        Scripted::ServicesEnabled,
+        name,
+        &format!("systemctl is-enabled {}", quoted(&unit)),
+        "enabled",
+    );
+    let (confined, under_its_ceiling) =
+        super::hardening::claimed_under_its_ceiling(Scripted::ServicesConfined, name, &unit);
     vec![
         Expectation {
             breaker: Breaker::Commands {
@@ -114,13 +122,10 @@ fn unit(service: &Service) -> Vec<Expectation> {
                 mends: format!("systemctl enable --quiet {}", quoted(&unit)),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("services:enabled/{name}"),
+            id: enabled,
             level: Level::Two,
             origin: origin.clone(),
-            check: answers(
-                &format!("systemctl is-enabled {}", quoted(&unit)),
-                "enabled",
-            ),
+            check: is_enabled,
         },
         Expectation {
             breaker: super::stopped(unit.clone(), Outcome::Otherwise),
@@ -150,12 +155,12 @@ fn unit(service: &Service) -> Vec<Expectation> {
             // As systemd shows a command it has read: the program, then
             // every word of it, a space apart.
             check: Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(vec![
                     "systemctl".to_owned(),
                     "show".to_owned(),
                     "--property=ExecStart".to_owned(),
                     unit.clone(),
-                ],
+                ]),
                 needle: format!(
                     "path={} ; argv[]={} ;",
                     program.first().map_or("", String::as_str),
@@ -165,10 +170,10 @@ fn unit(service: &Service) -> Vec<Expectation> {
         },
         Expectation {
             breaker: dropped_in(&unit, Section::Service, UNCONFINED),
-            id: format!("services:confined/{name}"),
+            id: confined,
             level: Level::Three,
             origin,
-            check: super::hardening::under_its_ceiling(&unit),
+            check: under_its_ceiling,
         },
     ]
 }
@@ -226,12 +231,12 @@ fn devices(service: &Service) -> Vec<Expectation> {
                 level: Level::Two,
                 origin: Origin::placed("services.devices", word),
                 check: Check::CommandOutputContains {
-                    argv: vec![
+                    argv: Argv::new(vec![
                         "systemctl".to_owned(),
                         "show".to_owned(),
                         "--property=DeviceAllow".to_owned(),
                         unit.clone(),
-                    ],
+                    ]),
                     needle: admitted,
                 },
             })
@@ -251,27 +256,12 @@ fn requires(service: &Service) -> Vec<Expectation> {
     service
         .requires
         .iter()
-        .map(|required| Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!(
-                    "mkdir -p /run/systemd/system.control && grep -v '^Requires=' {} > {} && \
-                     systemctl daemon-reload",
-                    quoted(&written),
-                    quoted(&copy)
-                ),
-                mends: format!("rm {} && systemctl daemon-reload", quoted(&copy)),
-                outcome: Outcome::Otherwise,
-            },
-            id: format!(
-                "services:requires/{}/{}",
-                service.name.value, required.value
-            ),
-            level: Level::Two,
-            origin: Origin::placed("services.requires", required),
-            // Each unit of the list a word, matched whole: `web.service`
-            // is no part of `myweb.service`.
-            check: Check::CommandSucceeds {
-                argv: vec![
+        .map(|required| {
+            // Each unit of the list a word, matched whole: `web.service` is
+            // no part of `myweb.service`.
+            let (id, argv) = Scripted::ServicesRequires.claim(
+                &format!("{}/{}", service.name.value, required.value),
+                vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
@@ -281,7 +271,23 @@ fn requires(service: &Service) -> Vec<Expectation> {
                         quoted(&format!("{}.service", required.value))
                     ),
                 ],
-            },
+            );
+            Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "mkdir -p /run/systemd/system.control && grep -v '^Requires=' {} > {} \
+                         && systemctl daemon-reload",
+                        quoted(&written),
+                        quoted(&copy)
+                    ),
+                    mends: format!("rm {} && systemctl daemon-reload", quoted(&copy)),
+                    outcome: Outcome::Otherwise,
+                },
+                id,
+                level: Level::Two,
+                origin: Origin::placed("services.requires", required),
+                check: Check::CommandSucceeds { argv },
+            }
         })
         .collect()
 }
@@ -293,13 +299,10 @@ fn reads(service: &Service) -> Vec<Expectation> {
     service
         .reads
         .iter()
-        .map(|read| Expectation {
-            breaker: dropped_in(&unit, Section::Service, "ReadOnlyPaths=\n"),
-            id: format!("services:reads/{}{}", service.name.value, read.value),
-            level: Level::Two,
-            origin: Origin::placed("services.reads", read),
-            check: Check::CommandSucceeds {
-                argv: vec![
+        .map(|read| {
+            let (id, argv) = Scripted::ServicesReads.claim(
+                &format!("{}{}", service.name.value, read.value),
+                vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
@@ -309,7 +312,14 @@ fn reads(service: &Service) -> Vec<Expectation> {
                         quoted(&read.value)
                     ),
                 ],
-            },
+            );
+            Expectation {
+                breaker: dropped_in(&unit, Section::Service, "ReadOnlyPaths=\n"),
+                id,
+                level: Level::Two,
+                origin: Origin::placed("services.reads", read),
+                check: Check::CommandSucceeds { argv },
+            }
         })
         .collect()
 }
@@ -409,11 +419,11 @@ fn credentials(service: &Service) -> Vec<Expectation> {
                     level: Level::Three,
                     origin: Origin::placed("services.credentials.name", &credential.value.name),
                     check: Check::CommandSucceeds {
-                        argv: vec![
+                        argv: Argv::new(vec![
                             "test".to_owned(),
                             "-s".to_owned(),
                             format!("/run/credentials/{unit}/{name}"),
-                        ],
+                        ]),
                     },
                 },
                 Expectation {
@@ -454,7 +464,7 @@ fn credentials(service: &Service) -> Vec<Expectation> {
                 // `atomos-keyring.service`, so the substring stands for the
                 // whole word.
                 check: Check::CommandOutputContains {
-                    argv: vec![
+                    argv: Argv::new(vec![
                         "timeout".to_owned(),
                         "5".to_owned(),
                         "systemctl".to_owned(),
@@ -462,7 +472,7 @@ fn credentials(service: &Service) -> Vec<Expectation> {
                         "--property=After".to_owned(),
                         "--value".to_owned(),
                         unit.clone(),
-                    ],
+                    ]),
                     needle: crate::schema::vault::KEYRING_UNIT.to_owned(),
                 },
             }
@@ -505,13 +515,10 @@ fn kept(service: &Service) -> Vec<Expectation> {
             service.kept().map(|kept| kept.directory(name)).collect();
         directories.sort();
         directories.dedup();
-        out.extend(directories.into_iter().map(|directory| Expectation {
-            breaker: dropped_in(&unit, Section::Service, "StateDirectory=\n"),
-            id: format!("services:kept_in/{directory}"),
-            level: Level::Two,
-            origin: Origin::placed("services.state", first),
-            check: Check::CommandSucceeds {
-                argv: vec![
+        out.extend(directories.into_iter().map(|directory| {
+            let (id, argv) = Scripted::ServicesKeptIn.claim(
+                &directory,
+                vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
@@ -521,7 +528,14 @@ fn kept(service: &Service) -> Vec<Expectation> {
                         quoted(&directory)
                     ),
                 ],
-            },
+            );
+            Expectation {
+                breaker: dropped_in(&unit, Section::Service, "StateDirectory=\n"),
+                id,
+                level: Level::Two,
+                origin: Origin::placed("services.state", first),
+                check: Check::CommandSucceeds { argv },
+            }
         }));
     }
     out
@@ -549,30 +563,30 @@ fn granted(service: &Service) -> Vec<Expectation> {
             )
             .collect();
         capabilities.sort();
+        // systemd says them in the kernel's order, which the sorted words
+        // compare apart from.
+        let (id, check) = answers(
+            Scripted::ServicesCapabilities,
+            name,
+            &format!(
+                "systemctl show --property=CapabilityBoundingSet --value {} | tr ' ' '\\n' \
+                 | LC_ALL=C sort | paste -sd ' '",
+                quoted(&unit)
+            ),
+            &capabilities.join(" "),
+        );
         out.push(Expectation {
             breaker: dropped_in(&unit, Section::Service, "CapabilityBoundingSet=\n"),
-            id: format!("services:capabilities/{name}"),
+            id,
             level: Level::Two,
             origin: Origin::placed("services.capabilities", first),
-            // systemd says them in the kernel's order, which the sorted
-            // words compare apart from.
-            check: answers(
-                &format!(
-                    "systemctl show --property=CapabilityBoundingSet --value {} | tr ' ' '\\n' \
-                     | LC_ALL=C sort | paste -sd ' '",
-                    quoted(&unit)
-                ),
-                &capabilities.join(" "),
-            ),
+            check,
         });
     }
-    out.extend(service.families.iter().map(|family| Expectation {
-        breaker: dropped_in(&unit, Section::Service, "RestrictAddressFamilies=\n"),
-        id: format!("services:family/{name}/{}", family.value.word()),
-        level: Level::Two,
-        origin: Origin::placed("services.families", family),
-        check: Check::CommandSucceeds {
-            argv: vec![
+    out.extend(service.families.iter().map(|family| {
+        let (id, argv) = Scripted::ServicesFamily.claim(
+            &format!("{name}/{}", family.value.word()),
+            vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
@@ -582,7 +596,14 @@ fn granted(service: &Service) -> Vec<Expectation> {
                     quoted(family.value.word())
                 ),
             ],
-        },
+        );
+        Expectation {
+            breaker: dropped_in(&unit, Section::Service, "RestrictAddressFamilies=\n"),
+            id,
+            level: Level::Two,
+            origin: Origin::placed("services.families", family),
+            check: Check::CommandSucceeds { argv },
+        }
     }));
     if let Some(root) = service.root.as_ref().filter(|root| root.value) {
         out.push(Expectation {
@@ -591,12 +612,7 @@ fn granted(service: &Service) -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::placed("services.root", root),
             check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=User".to_owned(),
-                    unit,
-                ],
+                argv: Argv::new(["systemctl", "show", "--property=User", &unit]),
                 needle: "User=root\n".to_owned(),
             },
         });
@@ -610,22 +626,24 @@ fn granted(service: &Service) -> Vec<Expectation> {
 /// lets every path run code again.
 fn executes(service: &Service) -> Expectation {
     let unit = service.unit();
+    let (id, argv) = Scripted::ServicesExecutes.claim(
+        &service.name.value,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "test \"$(systemctl show --property=NoExecPaths --value {unit})\" = / && \
+                 systemctl show --property=ExecPaths --value {unit} | tr ' ' '\\n' | grep \
+                 -qxF /usr",
+                unit = quoted(&unit)
+            ),
+        ],
+    );
     Expectation {
         breaker: dropped_in(&unit, Section::Service, "NoExecPaths=\n"),
-        id: format!("services:executes/{}", service.name.value),
+        id,
         level: Level::Two,
         origin: Origin::placed("services.command", &service.command),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "test \"$(systemctl show --property=NoExecPaths --value {unit})\" = / && \
-                     systemctl show --property=ExecPaths --value {unit} | tr ' ' '\\n' | grep \
-                     -qxF /usr",
-                    unit = quoted(&unit)
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }

@@ -11,7 +11,7 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
+use atomos_config::expectations::{Argv, Breaker, Check, Level, Stopped, derive};
 use atomos_config::threats::{blocking, country_set, fetched, left_out, narrowings};
 use atomos_feeds::feed::Feed;
 use atomos_test_world::answer::Outcome;
@@ -255,7 +255,7 @@ fn each_feed_s_set_is_claimed_holding_its_canary_and_dropped_by() {
     assert_eq!(
         canary.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::new([
                 "nft",
                 "get",
                 "element",
@@ -263,9 +263,7 @@ fn each_feed_s_set_is_claimed_holding_its_canary_and_dropped_by() {
                 "atomos",
                 "blocked.drop",
                 "{ 192.0.2.4 }"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
         }
     );
     let (breaks, mends, outcome) = common::claims::commands(&canary.breaker);
@@ -611,9 +609,7 @@ fn the_fetcher_s_request_to_fill_the_sets_is_claimed_taken_wherever_they_are_fil
     assert_eq!(
         claimed[0].check,
         Check::CommandSucceeds {
-            argv: ["test", "!", "-e", "/run/atomos-feeds/listed"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::new(["test", "!", "-e", "/run/atomos-feeds/listed"]),
         }
     );
     // Broken by a request made while the path unit sees nothing; mended by

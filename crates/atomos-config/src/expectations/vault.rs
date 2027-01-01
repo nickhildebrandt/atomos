@@ -20,8 +20,8 @@
 
 use super::bus::BUS;
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, answers, covered,
-    dropped_in, quoted,
+    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, Why, answers,
+    covered, dropped_in, quoted,
 };
 use crate::machine::Subsystem;
 use crate::schema::secret_floor::SecretField;
@@ -74,17 +74,18 @@ fn not_opened(
     links: &str,
 ) -> Vec<Expectation> {
     use crate::schema::update::CHECK_FAILED;
-    let claim = |id: &str, breaker: Breaker, script: String| Expectation {
-        breaker,
-        id: format!("vault:{id}/{way}"),
-        level: Level::Two,
-        origin: origin(),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+    let claim = |family: Scripted, breaker: Breaker, script: String| {
+        let (id, argv) = family.claim(way, vec!["sh".to_owned(), "-c".to_owned(), script]);
+        Expectation {
+            breaker,
+            id,
+            level: Level::Two,
+            origin: origin(),
+            check: Check::CommandSucceeds { argv },
+        }
     };
     let mut claims = vec![claim(
-        "not_opened_stops_itself",
+        Scripted::VaultNotOpenedStopsItself,
         dropped_in(KEYRING_UNIT, Section::Unit, "FailureAction=halt\n"),
         format!(
             "action=$(systemctl show -P FailureAction {KEYRING_UNIT}); [ \"$action\" = none ] || \
@@ -94,7 +95,7 @@ fn not_opened(
     )];
     if falls_back {
         claims.push(claim(
-            "not_opened_falls_back",
+            Scripted::VaultNotOpenedFallsBack,
             // A drop-in adds to a unit's dependencies and never takes one
             // away (an empty `OnFailure=` is ignored, as the QEMU run of
             // 2026-12-21 showed): the unit's own line taken out, and the
@@ -116,7 +117,7 @@ fn not_opened(
         ));
     }
     claims.push(claim(
-        "network_never_waits",
+        Scripted::VaultNetworkNeverWaits,
         dropped_in(KEYRING_UNIT, Section::Unit, &format!("Before={links}\n")),
         format!(
             "before=\" $(systemctl show -P Before {KEYRING_UNIT}) \"; for unit in {links} \
@@ -151,12 +152,12 @@ fn ordered_after_the_bus(origin: Origin) -> Expectation {
 /// What systemd shows of the keyring's `property`, holding `needle`.
 fn shows(property: &str, needle: String) -> Check {
     Check::CommandOutputContains {
-        argv: vec![
+        argv: Argv::new(vec![
             "systemctl".to_owned(),
             "show".to_owned(),
             format!("--property={property}"),
             KEYRING_UNIT.to_owned(),
-        ],
+        ]),
         needle,
     }
 }
@@ -177,13 +178,13 @@ fn serves_without(unit: &str, origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandOutputExcludes {
-            argv: vec![
+            argv: Argv::new(vec![
                 "systemctl".to_owned(),
                 "show".to_owned(),
                 "--property=Requires".to_owned(),
                 "--property=After".to_owned(),
                 unit.to_owned(),
-            ],
+            ]),
             needle: OPENED_UNIT.to_owned(),
         },
     }
@@ -228,14 +229,14 @@ fn kept_on_its_pool(config: &Config) -> Vec<Expectation> {
             check: shows("StatusText", "kept on this machine".to_owned()),
         },
         answered(
-            "vault:device_vault_on_pool".to_owned(),
+            (Scripted::VaultDeviceVaultOnPool, ""),
             origin(),
             DEVICE_VAULT_MOUNT,
             "FSTYPE",
             "zfs",
         ),
         answered(
-            "vault:device_vault_dataset".to_owned(),
+            (Scripted::VaultDeviceVaultDataset, ""),
             origin(),
             DEVICE_VAULT_MOUNT,
             "SOURCE",
@@ -246,20 +247,30 @@ fn kept_on_its_pool(config: &Config) -> Vec<Expectation> {
 
 /// The claim that `findmnt` answers exactly this for a column of what is
 /// mounted at `path` -- the whole line, so that a value cannot pass on a
-/// longer one holding it.
-fn answered(id: String, origin: Origin, path: &str, column: &str, value: &str) -> Expectation {
+/// longer one holding it: the claim of `family`, `variable` its id's
+/// variable part.
+fn answered(
+    (family, variable): (Scripted, &str),
+    origin: Origin,
+    path: &str,
+    column: &str,
+    value: &str,
+) -> Expectation {
+    let (id, check) = answers(
+        family,
+        variable,
+        &format!(
+            "findmnt --noheadings --output {column} --mountpoint {}",
+            quoted(path)
+        ),
+        value,
+    );
     Expectation {
         breaker: covered(path),
         id,
         level: Level::Three,
         origin,
-        check: answers(
-            &format!(
-                "findmnt --noheadings --output {column} --mountpoint {}",
-                quoted(path)
-            ),
-            value,
-        ),
+        check,
     }
 }
 
@@ -357,7 +368,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // key's claims ask it where the host key is sealed too.
         if !config.seals_its_host_key() {
             claims.push(super::ssh::moment_closed_claim(
-                "vault:sealed_moment_closed",
+                Scripted::VaultSealedMomentClosed,
                 origin(),
             ));
         }
@@ -388,23 +399,22 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// skipped although the line is there fails. Broken by stopping it.
 fn asked_on_the_serial_line(origin: Origin) -> Expectation {
     let unit = format!("{}.path", super::SERIAL_PASSWORD_AGENT);
+    let (id, argv) = Scripted::VaultAskedOnTheSerialLine.claim(
+        Unlock::Passphrase.word(),
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            asked_on_the_line(&unit),
+            "sh".to_owned(),
+            SERIAL_LINE.to_owned(),
+        ],
+    );
     Expectation {
         breaker: super::stopped(unit.clone(), Outcome::Otherwise),
-        id: format!(
-            "vault:asked_on_the_serial_line/{}",
-            Unlock::Passphrase.word()
-        ),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                asked_on_the_line(&unit),
-                "sh".to_owned(),
-                SERIAL_LINE.to_owned(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -450,7 +460,7 @@ fn sealed(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["test".to_owned(), "-s".to_owned(), SEALED.to_owned()],
+            argv: Argv::new(["test", "-s", SEALED]),
         },
     }
 }
@@ -474,7 +484,7 @@ fn closed_before_the_pools(config: &Config, way: Unlock) -> Option<Expectation> 
         Unlock::Hypervisor | Unlock::Passphrase => Vec::new(),
     };
     Some(super::ssh::barrier_held(
-        "vault:closed_before_the_pools",
+        Scripted::VaultClosedBeforeThePools,
         Origin::placed("pools", &pool.name),
         &super::ssh::Barrier {
             unit: BARRIER_UNIT,
@@ -506,7 +516,7 @@ fn seal_shut(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![PROGRAM.to_owned(), atomos_vault::SEAL_SHUT.to_owned()],
+            argv: Argv::new([PROGRAM, atomos_vault::SEAL_SHUT]),
         },
     }
 }
@@ -544,12 +554,12 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
             origin: origin.clone(),
             // An entry's line is its name and a tab: only an entry has one.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(vec![
                     "grep".to_owned(),
                     "-qP".to_owned(),
                     format!("^{entry}\\t"),
                     CARRIED.to_owned(),
-                ],
+                ]),
             },
             breaker: Breaker::Commands {
                 breaks: format!("{aside} && sed -i '/^{entry}\t/d' {CARRIED}"),
@@ -562,21 +572,23 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
         let mut names: Vec<&str> = wanted.iter().map(|(entry, _)| entry.as_str()).collect();
         names.sort_unstable();
         let listed: String = names.iter().flat_map(|name| [*name, " "]).collect();
+        // Its entries, in the order the file keeps them -- by name -- and no
+        // other.
+        let (id, argv) = Scripted::VaultHoldsOnly.claim(
+            "",
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "test \"$(grep -P '\\t' {CARRIED} | cut -f1 | tr '\\n' ' ')\" = '{listed}'"
+                ),
+            ],
+        );
         claims.push(Expectation {
-            id: "vault:holds_only".to_owned(),
+            id,
             level: Level::One,
             origin: block,
-            // Its entries, in the order the file keeps them -- by name -- and
-            // no other.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "test \"$(grep -P '\\t' {CARRIED} | cut -f1 | tr '\\n' ' ')\" = '{listed}'"
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
             breaker: Breaker::Commands {
                 breaks: format!("{aside} && printf 'stranger\\tAAAA\\n' >> {CARRIED}"),
                 mends: back,

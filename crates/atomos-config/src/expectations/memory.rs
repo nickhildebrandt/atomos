@@ -7,7 +7,7 @@
 //! transparent huge pages only where its program asked for them (decision
 //! 0443), asked of the running kernel.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Stopped, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Stopped, Why};
 use crate::machine::Subsystem;
 use crate::memory::Shares;
 use crate::schema::Config;
@@ -59,6 +59,29 @@ pub const HUGE_PAGES_IN_FORCE: &str = "[madvise]";
 /// What every image claims about its memory, `config`'s logins held to the
 /// shares it leads to.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let (swap, swapped_to) = Scripted::MemoryZramSwap.claim(
+        "",
+        shell(&format!(
+            "swapon --noheadings --raw --show=NAME | grep -qx {DEVICE}"
+        )),
+    );
+    let (half, halved) = Scripted::MemoryZramHalf.claim(
+        "",
+        shell(
+            "size=$(cat /sys/block/zram0/disksize) && total=$(awk '/^MemTotal:/ { print \
+             $2 * 1024 }' /proc/meminfo) && share=$((size * 100 / total)) && [ \"$share\" \
+             -ge 49 ] && [ \"$share\" -le 51 ]",
+        ),
+    );
+    let (upper, layer) = Scripted::MemoryUpper.claim(
+        "",
+        shell(&format!(
+            "[ \"$(stat -f -c %T /)\" = overlayfs ] && share=$(( $(stat -f -c '%b * %S' /) * \
+             100 / $(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) )) && [ \
+             \"$share\" -ge {least} ] && [ \"$share\" -le {UPPER_SHARE} ]",
+            least = UPPER_SHARE - 1,
+        )),
+    );
     let mut out = vec![
         huge_pages_asked(),
         Expectation {
@@ -92,15 +115,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                  /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle",
                 ),
             ),
-            id: "memory:zram/swap".to_owned(),
+            id: swap,
             level: Level::Three,
             origin: Origin::defaulted("memory"),
             // The device whole, as the kernel lists what it swaps to.
-            check: Check::CommandSucceeds {
-                argv: shell(&format!(
-                    "swapon --noheadings --raw --show=NAME | grep -qx {DEVICE}"
-                )),
-            },
+            check: Check::CommandSucceeds { argv: swapped_to },
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::SetAtStart, MADE_AT_BOOT),
@@ -115,36 +134,23 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::SetAtStart, MADE_AT_BOOT),
-            id: "memory:zram/half".to_owned(),
+            id: half,
             level: Level::Three,
             origin: Origin::defaulted("memory"),
             // Half of what the kernel says the machine has, within a percent
             // either way: the generator counts in mebibytes.
-            check: Check::CommandSucceeds {
-                argv: shell(
-                    "size=$(cat /sys/block/zram0/disksize) && total=$(awk '/^MemTotal:/ { print \
-                     $2 * 1024 }' /proc/meminfo) && share=$((size * 100 / total)) && [ \"$share\" \
-                     -ge 49 ] && [ \"$share\" -le 51 ]",
-                ),
-            },
+            check: Check::CommandSucceeds { argv: halved },
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::SetAtStart, LAID_AT_BOOT),
-            id: "memory:upper".to_owned(),
+            id: upper,
             level: Level::Three,
             origin: Origin::defaulted("memory"),
             // The writable layer, as the kernel answers for the root: its
             // share of what the machine has (`state::UPPER_SHARE`, half),
             // within a percent below -- below what it needs to run (Q-229,
             // measurement 0052).
-            check: Check::CommandSucceeds {
-                argv: shell(&format!(
-                    "[ \"$(stat -f -c %T /)\" = overlayfs ] && share=$(( $(stat -f -c '%b * %S' /) * \
-                     100 / $(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) )) && [ \
-                     \"$share\" -ge {least} ] && [ \"$share\" -le {UPPER_SHARE} ]",
-                    least = UPPER_SHARE - 1,
-                )),
-            },
+            check: Check::CommandSucceeds { argv: layer },
         },
     ];
     // What follows from the seat session is said to: the logins' bounds and
@@ -211,6 +217,25 @@ fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expec
             let uid = crate::accounts::id_of(&config.users, &account.value)?;
             let unit = format!("user-{uid}.slice");
             let slice = format!("{SLICE}/{unit}");
+            let (id, argv) = Scripted::MemorySeat.claim(
+                &account.value,
+                shell(&format!(
+                    "max=$(systemctl show --value -p MemoryMax {unit}) && [ \"$max\" != \
+                     infinity ] && {} && {} && swap=$(systemctl show --value -p \
+                     MemorySwapMax {unit}) && [ \"$swap\" != infinity ] && {} && {} && \
+                     low=$(systemctl show --value -p MemoryLow {unit}) && {} && {} && \
+                     {recursive} && {{ [ ! -d {slice} ] || {{ [ \"$(cat {slice}/memory.max)\" \
+                     = \"$max\" ] && [ \"$(cat {slice}/memory.swap.max)\" = \"$swap\" ] && [ \
+                     \"$(cat {slice}/memory.low)\" = \"$low\" ]; }}; }}",
+                    share("$max"),
+                    is_share(shares.logins),
+                    share("$swap"),
+                    is_share(shares.logins_swapped),
+                    share("$low"),
+                    is_share(shares.logins_protected),
+                    recursive = recursive(),
+                )),
+            );
             Some(Expectation {
                 breaker: Breaker::Commands {
                     breaks: format!(
@@ -223,27 +248,10 @@ fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expec
                     ),
                     outcome: Outcome::Otherwise,
                 },
-                id: format!("memory:seat/{}", account.value),
+                id,
                 level: Level::Three,
                 origin: Origin::placed(seat.accounts_field(), account),
-                check: Check::CommandSucceeds {
-                    argv: shell(&format!(
-                        "max=$(systemctl show --value -p MemoryMax {unit}) && [ \"$max\" != \
-                         infinity ] && {} && {} && swap=$(systemctl show --value -p \
-                         MemorySwapMax {unit}) && [ \"$swap\" != infinity ] && {} && {} && \
-                         low=$(systemctl show --value -p MemoryLow {unit}) && {} && {} && \
-                         {recursive} && {{ [ ! -d {slice} ] || {{ [ \"$(cat {slice}/memory.max)\" \
-                         = \"$max\" ] && [ \"$(cat {slice}/memory.swap.max)\" = \"$swap\" ] && [ \
-                         \"$(cat {slice}/memory.low)\" = \"$low\" ]; }}; }}",
-                        share("$max"),
-                        is_share(shares.logins),
-                        share("$swap"),
-                        is_share(shares.logins_swapped),
-                        share("$low"),
-                        is_share(shares.logins_protected),
-                        recursive = recursive(),
-                    )),
-                },
+                check: Check::CommandSucceeds { argv },
             })
         })
         .collect()
@@ -269,6 +277,7 @@ fn survivors(shares: Shares, subsystem: Subsystem, origin: Origin) -> Option<Exp
             )
         })
         .collect();
+    let (id, argv) = Scripted::MemoryServicesSurvivors.claim("", shell(&each.join(" && ")));
     (shares.services_guaranteed > 0).then(|| Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -281,12 +290,10 @@ fn survivors(shares: Shares, subsystem: Subsystem, origin: Origin) -> Option<Exp
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "memory:services/survivors".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: shell(&each.join(" && ")),
-        },
+        check: Check::CommandSucceeds { argv },
     })
 }
 
@@ -333,25 +340,27 @@ fn is_share(whole: u8) -> String {
 /// anything is: on a machine with a seat session.
 fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
     let guaranteed = shares.services_guaranteed;
+    let (id, argv) = Scripted::MemoryServicesGuaranteed.claim(
+        "",
+        shell(&format!(
+            "min=$(cat {SERVICES}/memory.min) && [ \"$min\" != 0 ] && {} && {} && {recursive}",
+            share("$min"),
+            is_share(guaranteed),
+            recursive = recursive(),
+        )),
+    );
     (guaranteed > 0).then(|| Expectation {
         breaker: Breaker::Commands {
             breaks: "systemctl set-property --runtime system.slice MemoryMin=0".to_owned(),
             mends: format!("systemctl set-property --runtime system.slice MemoryMin={guaranteed}%"),
             outcome: Outcome::Otherwise,
         },
-        id: "memory:services/guaranteed".to_owned(),
+        id,
         level: Level::Three,
         origin,
         // The kernel's word for what is not reclaimed from the services, and
         // that it reaches every one of them.
-        check: Check::CommandSucceeds {
-            argv: shell(&format!(
-                "min=$(cat {SERVICES}/memory.min) && [ \"$min\" != 0 ] && {} && {} && {recursive}",
-                share("$min"),
-                is_share(guaranteed),
-                recursive = recursive(),
-            )),
-        },
+        check: Check::CommandSucceeds { argv },
     })
 }
 
@@ -362,22 +371,23 @@ fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
 /// `from` is what the logins' bounds follow from: the seat session, where
 /// there is one.
 fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
-    let claim = |id: &str, breaks: String, mends: String, script: String| Expectation {
-        breaker: Breaker::Commands {
-            breaks,
-            mends,
-            outcome: Outcome::Otherwise,
-        },
-        id: format!("memory:logins/{id}"),
-        level: Level::Three,
-        origin: if matches!(id, "bounded" | "swap" | "protected") {
-            from()
-        } else {
-            Origin::defaulted("memory")
-        },
-        check: Check::CommandSucceeds {
-            argv: in_a_login(LOGIN, script),
-        },
+    let claim = |facet: &str, breaks: String, mends: String, script: String| {
+        let (id, argv) = Scripted::MemoryLogins.claim(facet, in_a_login(LOGIN, script));
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks,
+                mends,
+                outcome: Outcome::Otherwise,
+            },
+            id,
+            level: Level::Three,
+            origin: if matches!(facet, "bounded" | "swap" | "protected") {
+                from()
+            } else {
+                Origin::defaulted("memory")
+            },
+            check: Check::CommandSucceeds { argv },
+        }
     };
     // A tmpfs of the login's own on it, a tenth of the memory: the machine's
     // `/tmp` and `/dev/shm` are tmpfs too, of half of it, under the login's.

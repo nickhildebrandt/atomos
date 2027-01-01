@@ -10,6 +10,7 @@
 # kind: data
 # columns:	path	why
 # subjects:	path: path
+crates/atomos-config/src/expectations/argv/mod.rs	what every claim of a command runs, whichever block asks it: the argument vector that refuses an interpreter, and the claim families whose scripts stood at the owner's word of 2026-12-27 15:26 (D-20261227-1526-3)
 crates/atomos-config/src/expectations/asks.rs	the tests a machine asks of the project's others: the project's derivation, Config::asks, which no block of a machine's file writes
 crates/atomos-config/src/expectations/base.rs	what every image carries for the hardware, whether or not anybody asked
 crates/atomos-config/src/expectations/bus.rs	the system bus every image has (Q-165)
