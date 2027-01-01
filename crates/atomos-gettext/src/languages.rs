@@ -213,7 +213,8 @@ mod tests {
                 "{code}"
             );
             assert!(
-                crate::lookup_order(&format!("{code}.UTF-8")).contains(&code.to_owned()),
+                crate::locale::read(&format!("{code}.UTF-8"))
+                    .is_ok_and(|locale| locale.lookup_order().contains(&code.to_owned())),
                 "{code}"
             );
         }

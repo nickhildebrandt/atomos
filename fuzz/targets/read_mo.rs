@@ -8,11 +8,16 @@
 //! machine is a file any package or person with the right to write there
 //! laid: the reading ends in a catalogue or a refusal, never in a panic, and
 //! a catalogue read is written again as an MO file that reads back as the
-//! same messages, each found by its key.
+//! same messages, each found by its key. The same bytes are taken by the
+//! run-time lookup a program looks its messages up in, in place
+//! ([`mo::Lookup`], decision 0393): it ends in a lookup or a refusal and
+//! reads nothing past the file's end, every message of a file the whole
+//! reader takes is found in place as that reader reads it, and a lookup of
+//! a key made of the input's own bytes ends, found or not.
 //!
 //! Checksums: none.
 
-use atomos_gettext::{Catalogue, Entry, mo};
+use atomos_gettext::{Catalogue, Entry, Message, mo};
 
 /// `entry` as an MO file a catalogue writes holds it: where it is the
 /// header, the line of its first form that starts with `POT-Creation-Date:`
@@ -41,7 +46,25 @@ fn undated_header(mut entry: Entry) -> Entry {
 /// and read back, whole but for a message whose first form is empty, which
 /// no MO file a catalogue writes holds.
 fn exercise(data: &[u8]) {
+    let lookup = mo::Lookup::new(data);
+    if let Ok(lookup) = &lookup {
+        let key = String::from_utf8_lossy(data.get(..data.len().min(16)).unwrap_or_default());
+        let _ = lookup.translation(None, &key);
+        let _ = lookup.translation(Some(&key), "");
+        let _ = lookup.message(&Message::counted("%d file", "%d files"), Some(u64::MAX));
+    }
     if let Ok(catalogue) = mo::read(data) {
+        // What the whole reader takes, the lookup takes, and finds alike.
+        let Ok(lookup) = &lookup else {
+            panic!("a file the whole reader takes is taken by the lookup");
+        };
+        for entry in &catalogue.entries {
+            assert_eq!(
+                lookup.translation(entry.context.as_deref(), &entry.identifier),
+                Some(entry.translations.join("\0").as_str()),
+                "every message is found in place as it is read"
+            );
+        }
         for (before, after) in catalogue
             .entries
             .iter()
