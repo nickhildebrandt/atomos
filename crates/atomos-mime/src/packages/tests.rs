@@ -295,9 +295,10 @@ fn a_match_s_value_and_mask_are_read_as_update_mime_database_reads_them() {
 fn a_definition_that_is_wrong_is_refused_at_its_place() {
     let refused = compiled(&[("broken.xml", b"<mime-info")]).expect_err("refused");
     let said = atomos_error::said(&refused);
-    assert!(
-        said.starts_with("the MIME package broken.xml, at line 1, column "),
-        "{said}"
+    assert_eq!(
+        said,
+        "the MIME package broken.xml, at line 1, column 1: a start tag is not closed before the \
+         document ends"
     );
     assert!(matches!(
         compiled(&[("broken.xml", b"<mime-info")]),

@@ -409,7 +409,7 @@ fn what_a_document_must_hold_and_does_not_is_refused_and_named() {
     assert!(matches!(
         refused("<!DOCTYPE a><a/>"),
         Malformed::Document(atomos_xml::Error {
-            why: atomos_xml::Invalid::Declared,
+            why: atomos_xml::Refused::Unread(atomos_xml::Unread::DocumentType),
             ..
         })
     ));
@@ -442,9 +442,9 @@ fn every_refusal_says_what_it_refuses() {
         (
             Malformed::Document(atomos_xml::Error {
                 at: atomos_text_location::Location::new(1, 5, 4),
-                why: atomos_xml::Invalid::Roots,
+                why: atomos_xml::Malformed::Roots.into(),
             }),
-            "a document the XML reader refuses",
+            "line 1, column 5",
         ),
         (
             Malformed::Unexpected { expected: "x:Y" },
@@ -470,13 +470,11 @@ fn every_refusal_says_what_it_refuses() {
     for (error, expected) in said {
         assert_eq!(error.to_string(), expected);
     }
-    let whole = atomos_error::said(&syntax);
-    assert!(
-        whole.starts_with(
-            "a document the XML reader refuses: the XML document, at line 1, column 4: the \
-             document is no well-formed XML: "
-        ),
-        "its cause said: {whole}"
+    // The reader's place once, then its reason, and no frame of the
+    // crate's own: whose document it was is the caller's to say.
+    assert_eq!(
+        atomos_error::said(&syntax),
+        "line 1, column 4: the end tag of \"b\" stands where that of \"a\" is expected"
     );
 }
 

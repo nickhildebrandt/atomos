@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mime-info [
+  <!ATTLIST mime-info xmlns CDATA #FIXED "http://www.freedesktop.org/standards/shared-mime-info">
+]>
+<mime-info>
+  <mime-type type="text/x-note">
+    <comment>Note</comment>
+  </mime-type>
+</mime-info>

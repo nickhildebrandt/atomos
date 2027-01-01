@@ -34,6 +34,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 32,
     declarations: 32,
     text: 1 << 16,
+    namespaces: 32,
+    definitions: 0,
 };
 
 /// The lab's directory.
@@ -265,15 +267,15 @@ fn the_prefix_xml_is_never_declared() {
 fn the_document_is_refused_where_the_reader_refuses() {
     for (input, refused) in [
         (&b"<!DOCTYPE a><a/>"[..], "declares a document type"),
-        (b"<a>&x;</a>", "&x;"),
-        (b"<p:a/>", "`p:`"),
-        (b"<?pi \xff?><a/>", "no UTF-8"),
+        (b"<a>&x;</a>", "the entity \"x\""),
+        (b"<p:a/>", "the prefix \"p\""),
+        (b"<?pi \xff?><a/>", "no part of a UTF-8 character"),
         (b"<?pi \x01?><a/>", "a character"),
         (b"<a/><b/>", "a second root"),
         (b"<a>", "no root element"),
-        (b"<a v/>", "no well-formed"),
-        (b"<\xff/>", "no UTF-8"),
-        (b"<\xff:a/>", "no UTF-8"),
+        (b"<a v/>", "a start tag is not written as XML writes one"),
+        (b"<\xff/>", "no part of a UTF-8 character"),
+        (b"<\xff:a/>", "no part of a UTF-8 character"),
         (b"<a><!-- a -- b --></a>", "`--`"),
     ] {
         let error: Error = read(input, &BOUNDS).expect_err("refused");
@@ -338,7 +340,7 @@ fn a_prefix_named_twice_in_the_list_renders_as_one_named_once() {
 /// Verifies: REQ-SIGN-157. Technique: boundary value analysis of the
 /// `PrefixList`'s distinct prefixes at the most declarations in scope the
 /// bounds allow, duplicates beyond them. Oracle: the bounds: as many as
-/// they allow read, one more refused by name with both numbers.
+/// they allow read, one more refused, naming the bound.
 #[test]
 fn a_list_of_more_distinct_prefixes_than_the_bounds_hold_in_scope_is_refused() {
     let names: Vec<String> = (0..=BOUNDS.declarations).map(|n| format!("p{n}")).collect();
@@ -346,16 +348,12 @@ fn a_list_of_more_distinct_prefixes_than_the_bounds_hold_in_scope_is_refused() {
     assert!(Inclusive::parsed(&most, &BOUNDS).is_ok());
     assert!(Inclusive::parsed(&format!("{most} {most} p0"), &BOUNDS).is_ok());
     let refused = Inclusive::parsed(&names.join(" "), &BOUNDS).expect_err("one more");
-    assert_eq!(
-        (refused.named, refused.most),
-        (BOUNDS.declarations + 1, BOUNDS.declarations)
-    );
+    assert_eq!(refused.most, BOUNDS.declarations);
     assert_eq!(
         refused.to_string(),
         format!(
-            "the InclusiveNamespaces PrefixList names {} prefixes, more than the {} namespace \
+            "the InclusiveNamespaces PrefixList names more prefixes than the {} namespace \
              declarations a document may hold in scope",
-            BOUNDS.declarations + 1,
             BOUNDS.declarations
         )
     );
