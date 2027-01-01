@@ -69,10 +69,10 @@ use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::Config;
 use crate::schema::update::{
-    BRAKE, BRAKE_CLOCK, FALLBACK, FLOOR, FLOOR_CLAIM, FLOOR_EPOCH_DAY, FLOOR_READ_COUNT,
-    FLOOR_READ_COUNT_REFUSED, FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD, FLOOR_READ_RECORD_REFUSED,
-    FLOOR_READ_RECORD_UNBOUND, FLOOR_READ_RECORD_UNWRITTEN, HARDWARE, RAISE, RAISE_TIMEOUT,
-    RECOVERY,
+    BRAKE, BRAKE_CLOCK, CHECK_FAILED, FALLBACK, FLOOR, FLOOR_CLAIM, FLOOR_EPOCH_DAY,
+    FLOOR_READ_COUNT, FLOOR_READ_COUNT_REFUSED, FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD,
+    FLOOR_READ_RECORD_REFUSED, FLOOR_READ_RECORD_UNBOUND, FLOOR_READ_RECORD_UNWRITTEN, HARDWARE,
+    RAISE, RAISE_TIMEOUT, RECOVERY,
 };
 
 mod pushed;
@@ -809,18 +809,21 @@ const CHECKS_ORDERED: &str = "after=\" $(systemctl show -P After boot-complete.t
 
 /// The command that holds where every service `boot-complete.target`
 /// requires -- each a check of the boot's assessment -- starts [`FALLBACK`]
-/// at its first failure: `OnFailure=` names it, and every failure passes
-/// through the failed state (`RestartMode=normal`), whatever the unit's own
-/// `Restart=` -- so that its first verdict stands. Says the first that does
-/// not, under a timeout.
+/// at its first failure: its `OnFailure=` names [`CHECK_FAILED`], which
+/// wants [`FALLBACK`], and every failure passes through the failed state
+/// (`RestartMode=normal`), whatever the unit's own `Restart=` -- so that
+/// its first verdict stands. Says the first that does not, under a timeout.
 fn checks_fall_back_asked() -> String {
     format!(
-        "required=$(systemctl show -P Requires boot-complete.target); \
+        "case \" $(systemctl show -P Wants {CHECK_FAILED}) \" in *\" {FALLBACK} \"*) ;; \
+         *) echo \"{CHECK_FAILED} does not want {FALLBACK}: a check that fails starts no \
+         fallback\"; exit 1;; esac; \
+         required=$(systemctl show -P Requires boot-complete.target); \
          [ -n \"$required\" ] || {{ echo \"boot-complete.target requires nothing\"; exit 1; }}; \
          for unit in $required; do case \"$unit\" in *.service) ;; *) continue;; esac; \
-         case \" $(systemctl show -P OnFailure \"$unit\") \" in *\" {FALLBACK} \"*) ;; \
-         *) echo \"$unit, a check of the boot's assessment, does not start {FALLBACK} where \
-         it fails: a version on trial whose check failed waits out the trial window\"; \
+         case \" $(systemctl show -P OnFailure \"$unit\") \" in *\" {CHECK_FAILED} \"*) ;; \
+         *) echo \"$unit, a check of the boot's assessment, does not reach {CHECK_FAILED} \
+         where it fails: a version on trial whose check failed waits out the trial window\"; \
          exit 1;; esac; \
          mode=$(systemctl show -P RestartMode \"$unit\"); \
          [ \"$mode\" = normal ] || {{ echo \"$unit, a check of the boot's assessment, \
@@ -2054,15 +2057,24 @@ esac
     }
 
     /// What the claim `updates:checks_fall_back` says where `systemctl`
-    /// answers `requires` for `boot-complete.target`, and for each unit its
-    /// `OnFailure=` and `RestartMode=` from `units`: whether it held, and
-    /// what it said.
-    fn fall_back_asked(requires: &str, units: &[(&str, &str, &str)]) -> (bool, String) {
+    /// answers `wants` for the target a failed check reaches, `requires`
+    /// for `boot-complete.target`, and for each unit its `OnFailure=` and
+    /// `RestartMode=` from `units`: whether it held, and what it said.
+    fn fall_back_asked(
+        wants: &str,
+        requires: &str,
+        units: &[(&str, &str, &str)],
+    ) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let systemctl = directory.path().join("systemctl");
         let mut answers = format!(
             "#!/bin/sh\ncase \"$3 $4\" in \"Requires boot-complete.target\") echo \"{requires}\";;\n"
         );
+        writeln!(
+            answers,
+            "\"Wants atomos-update-check-failed.target\") echo \"{wants}\";;"
+        )
+        .expect("a string");
         for (unit, on_failure, mode) in units {
             for (property, value) in [("OnFailure", on_failure), ("RestartMode", mode)] {
                 writeln!(answers, "\"{property} {unit}\") echo \"{value}\";;").expect("a string");
@@ -2084,34 +2096,55 @@ esac
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_fall_back_claim_holds_where_every_check_starts_the_fallback_at_its_first_failure() {
+        let failed = "atomos-update-check-failed.target";
         let fallback = "atomos-update-fallback.service";
-        let floor = ("atomos-update-floor.service", fallback, "normal");
+        let floor = ("atomos-update-floor.service", failed, "normal");
         let ssh = (
             "ssh.service",
-            "notify-failure.service atomos-update-fallback.service",
+            "notify-failure.service atomos-update-check-failed.target",
             "normal",
         );
         // A target it requires is no check, and asked nothing.
         assert_eq!(
             fall_back_asked(
+                fallback,
                 "sysinit.target atomos-update-floor.service ssh.service",
                 &[floor, ssh]
             ),
             (true, String::new())
         );
-        // A check that starts no fallback, or another's of a longer name.
-        for on_failure in ["", "atomos-update-fallback.service-x"] {
-            let (held, said) =
-                fall_back_asked("ssh.service", &[("ssh.service", on_failure, "normal")]);
+        // A check that reaches no target, or another's of a longer name.
+        for on_failure in ["", "atomos-update-check-failed.target-x", fallback] {
+            let (held, said) = fall_back_asked(
+                fallback,
+                "ssh.service",
+                &[("ssh.service", on_failure, "normal")],
+            );
             assert!(!held);
             assert!(
-                said.contains("ssh.service, a check of the boot's assessment, does not start"),
+                said.contains("ssh.service, a check of the boot's assessment, does not reach"),
+                "{said}"
+            );
+        }
+        // The target wanting no fallback, or another's of a longer name.
+        for wants in ["", "atomos-update-fallback.service-x"] {
+            let (held, said) = fall_back_asked(wants, "ssh.service", &[ssh]);
+            assert!(!held);
+            assert!(
+                said.contains(
+                    "atomos-update-check-failed.target does not want \
+                     atomos-update-fallback.service"
+                ),
                 "{said}"
             );
         }
         // One that restarts past the failed state, its first failure
         // hidden from its fallback.
-        let (held, said) = fall_back_asked("ssh.service", &[("ssh.service", fallback, "direct")]);
+        let (held, said) = fall_back_asked(
+            fallback,
+            "ssh.service",
+            &[("ssh.service", failed, "direct")],
+        );
         assert!(!held);
         assert!(
             said.contains(
@@ -2120,7 +2153,7 @@ esac
             ),
             "{said}"
         );
-        let (held, said) = fall_back_asked("", &[]);
+        let (held, said) = fall_back_asked(fallback, "", &[]);
         assert!(!held && said.contains("requires nothing"), "{said}");
     }
 
@@ -2770,6 +2803,8 @@ esac
         assert_eq!(argv[..4], ["timeout", "30", "bash", "-c"]);
         assert!(
             argv[4].contains("systemctl show -P OnFailure \"$unit\"")
+                && argv[4].contains("*\" atomos-update-check-failed.target \"*")
+                && argv[4].contains("systemctl show -P Wants atomos-update-check-failed.target")
                 && argv[4].contains("*\" atomos-update-fallback.service \"*"),
             "{}",
             argv[4]

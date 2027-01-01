@@ -468,9 +468,10 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
 /// M7.34) -- a vault that does not open never takes the machine down: the
 /// keyring's unit asks systemd for nothing as it fails, nothing of the
 /// network's waits for it, and the vault's gate starts the fallback on a
-/// version on trial. Technique: specification-based, each claim's check
-/// and its breaker. Oracle: systemd.unit(5) -- `none` is `FailureAction=`'s
-/// default -- and the breakers, decision 0031's halt and order.
+/// version on trial, by the target a failed check reaches. Technique:
+/// specification-based, each claim's check and its breaker. Oracle:
+/// systemd.unit(5) -- `none` is `FailureAction=`'s default -- and the
+/// breakers, decision 0031's halt and order.
 #[test]
 fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
     // Each claim one property of the keyring's unit, and each one's breaker
@@ -478,10 +479,10 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
     // systemd's answer stood in for, healthy and as its own breaker leaves
     // it, and the others' breakers leaving it whole.
     use atomos_test_world::answer::Outcome;
-    let fallback = atomos_config::schema::update::FALLBACK;
+    let failed = atomos_config::schema::update::CHECK_FAILED;
     let healthy = [
         ("FailureAction", "none"),
-        ("OnFailure", fallback),
+        ("OnFailure", failed),
         ("Before", "multi-user.target shutdown.target"),
     ];
     let broken: [(&str, &str, (&str, &str), String); 3] = [
@@ -500,7 +501,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
             "sed -i '/^OnFailure=/d' /etc/systemd/system/atomos-vault-opened.service",
             ("OnFailure", ""),
             format!(
-                "atomos-vault-opened.service does not start {fallback} where it fails: a \
+                "atomos-vault-opened.service does not reach {failed} where it fails: a \
                  version on trial whose vault does not open is kept\n"
             ),
         ),

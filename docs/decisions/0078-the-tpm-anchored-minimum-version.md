@@ -993,6 +993,19 @@ window, which is left for a boot that hangs: nothing reached
 where a check fails later -- the fallback's condition does not hold -- and
 the unit failed is the alert.
 
+> **Amended 2026-12-31** (roadmap M22.420, the block quietstart;
+> [measurement 0573](../measurements/0573-several-checks-start-the-fallback-through-a-target.md)):
+> the judgement stands; how a check reaches the fallback changes. Each
+> check's drop-in names `atomos-update-check-failed.target` in its
+> `OnFailure=`, and that target wants `atomos-update-fallback.service`,
+> which no unit names in its `OnFailure=`: systemd 257 said "multiple
+> trigger source candidates for exit status propagation" at each start of
+> the fallback -- its timer's too -- once two checks had failed. A start of
+> the target starts the fallback where it is not active, so its first
+> verdict stands and a run that failed is run again by the next check that
+> fails, as before. `updates:checks_fall_back` holds each check's
+> `OnFailure=` to the target, and the target to want the fallback.
+
 **Amended 2026-12-23 (block `bootchecksfirst`; the owner's rule of
 2026-12-23 07:20 that no makeshift ships): a check's first verdict
 stands.** Each check is ordered on what it needs and judged on its first

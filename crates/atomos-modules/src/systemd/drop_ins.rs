@@ -11,7 +11,7 @@ use atomos_config::expectations::{
     CREDENTIALS_DROP_IN, HARDENING_DROP_IN, STOPPED_DROP_IN, STOPPED_SAYS, VARLINK_DROP_IN,
 };
 use atomos_config::layers::Layer;
-use atomos_config::schema::update::FALLBACK;
+use atomos_config::schema::update::CHECK_FAILED;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
@@ -492,7 +492,8 @@ fn last<'a>(part: &'a Part, key: &str) -> Option<&'a str> {
 /// marked good, would otherwise be reached before the check finished, or
 /// failed. The same drop-in orders the check after its
 /// [`BootCheck::prerequisites`], and has it start the fallback where it
-/// fails, as `failed` says.
+/// fails, as `failed` says: by the target every such check reaches
+/// (`OnFailure=` [`CHECK_FAILED`]), which wants the fallback.
 ///
 /// Its first verdict stands: the drop-in gives it no `Restart=` and no
 /// start limit, and leaves `RestartMode=` at systemd's `normal`, so that
@@ -590,13 +591,13 @@ fn passed_at(unit: &str) -> String {
 
 impl BootCheck<'_> {
     /// Its [`BOOT_CHECK`], where its failure is `failed`: ordered before
-    /// the target, the fallback where it falls back, and its prerequisites
-    /// wanted and ordered after -- and nothing else.
+    /// the target, [`CHECK_FAILED`] reached where it falls back, and its
+    /// prerequisites wanted and ordered after -- and nothing else.
     fn drop_in(&self, failed: Failed) -> Unit {
         let mut ordered = Part::new("Unit");
         ordered.directive("Before", "boot-complete.target");
         if failed == Failed::FallsBack {
-            ordered.directive("OnFailure", FALLBACK);
+            ordered.directive("OnFailure", CHECK_FAILED);
         }
         let needed: Vec<&str> = self
             .prerequisites
@@ -645,9 +646,9 @@ pub enum Failed {
     /// nobody counts, as no administrator signs versions for it.
     Said,
     /// The machine started again at once, a try counted off, where the
-    /// version that runs is on trial (`OnFailure=` the updater's fallback,
-    /// whose own condition leaves a version marked good running): rather
-    /// than wait out the trial window for nothing. A machine an
+    /// version that runs is on trial (`OnFailure=` the target that wants
+    /// the updater's fallback, whose own condition leaves a version marked
+    /// good running): rather than wait out the trial window for nothing. A machine an
     /// administrator signs versions for (decisions 0067, 0078).
     FallsBack,
 }
@@ -2003,7 +2004,7 @@ mod tests {
         for (failed, fallback) in [
             (
                 Failed::FallsBack,
-                "OnFailure=atomos-update-fallback.service\n",
+                "OnFailure=atomos-update-check-failed.target\n",
             ),
             (Failed::Said, ""),
         ] {
@@ -2133,7 +2134,7 @@ mod tests {
         let (required, dropped) = places("atomos-own.service");
         assert_eq!(
             body(&rootfs, &dropped),
-            "[Unit]\nBefore=boot-complete.target\nOnFailure=atomos-update-fallback.service\n\
+            "[Unit]\nBefore=boot-complete.target\nOnFailure=atomos-update-check-failed.target\n\
              Wants=tpm2.target dev-tpmrm0.device\nAfter=tpm2.target dev-tpmrm0.device\n"
         );
         assert_eq!(
@@ -2217,7 +2218,7 @@ mod tests {
             let (required, dropped) = places(&unit);
             let expected = format!(
                 "[Unit]\nBefore=boot-complete.target\n{}{}",
-                if falls_back { "OnFailure=atomos-update-fallback.service\n" } else { "" },
+                if falls_back { "OnFailure=atomos-update-check-failed.target\n" } else { "" },
                 if reads_the_tpm {
                     "Wants=tpm2.target dev-tpmrm0.device\nAfter=tpm2.target dev-tpmrm0.device\n"
                 } else {

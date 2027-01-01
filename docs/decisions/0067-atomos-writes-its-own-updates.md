@@ -503,7 +503,13 @@ roadmap M9.109 (2026-12-31: the manifest a statement of the one form,
 > its timer's by `$TRIGGER_UNIT`, which systemd sets for the timer's and
 > keeps for the unit's later starts in the boot; `$MONITOR_UNIT`, which
 > would name the check, systemd leaves unset where several units name the
-> fallback in their `OnFailure=`, as every check does. So a check that
+> fallback in their `OnFailure=`, as every check does. (Amended 2026-12-31,
+> roadmap M22.420, [measurement 0573](../measurements/0573-several-checks-start-the-fallback-through-a-target.md):
+> every check now names `atomos-update-check-failed.target`, which wants
+> the fallback, and no unit names the fallback itself, so `$MONITOR_UNIT`
+> is unset at every start of it; systemd 257 set it where one check alone
+> had failed, and said "multiple trigger source candidates" where two had.)
+> So a check that
 > fails before the trial window ends is said, once for each such check --
 > one, where one check fails -- and one after it is not. The trial's
 > generator says nothing of it, as the boot is not counted. "Every version

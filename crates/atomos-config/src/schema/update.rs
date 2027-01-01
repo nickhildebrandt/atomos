@@ -364,12 +364,24 @@ pub const SLOT_RULES: &str = "/etc/udev/rules.d/70-atomos-slots.rules";
 /// trial and its boot did not complete: a try of it counted off each time,
 /// until systemd-boot starts the version before -- no person needed.
 /// Started by its timer for a boot that hangs, and at once by a check of
-/// the boot's assessment that failed (the unit module's checks'
-/// `OnFailure=`). It decides, confined (`atomos-update trial`), and leaves
-/// its reason in [`RESTART`], [`TRIAL_REASON`], which reaches
+/// the boot's assessment that failed, through [`CHECK_FAILED`]. It
+/// decides, confined (`atomos-update trial`), and leaves its reason in
+/// [`RESTART`], [`TRIAL_REASON`], which reaches
 /// [`TRIAL_RESTART`]; staying active once it ran, so that its program runs
 /// to its end whatever systemd counted of it (roadmap M9.103).
 pub const FALLBACK: &str = "atomos-update-fallback.service";
+
+/// The target of atomos's own that a check of the boot's assessment that
+/// failed for good reaches (the unit module's checks' `OnFailure=`), and
+/// which wants [`FALLBACK`] alone: so that no unit names [`FALLBACK`] in
+/// its `OnFailure=`, and systemd 257 never weighs which of several failed
+/// checks started it -- it said "multiple trigger source candidates for
+/// exit status propagation" at every start of [`FALLBACK`], its timer's
+/// too, once two checks had failed (measurement 0573). Its every start
+/// starts [`FALLBACK`] where it is not active: a run that ended well
+/// stands, a run that failed is run again by the next check that fails.
+/// Nothing is ordered after it.
+pub const CHECK_FAILED: &str = "atomos-update-check-failed.target";
 
 /// The reason [`FALLBACK`] leaves where the version on trial starts again
 /// (`atomos_update::machine::Restart::Trial`), its last act: in [`RESTART`],
