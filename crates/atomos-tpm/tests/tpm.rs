@@ -19,7 +19,7 @@ mod lockout;
 use std::path::Path;
 
 use atomos_cryptography::public_key::{Curve, ecdsa_verified};
-use atomos_cryptography::tpm::{self, Device, Tpm};
+use atomos_cryptography::tpm::{self, Device, SigningKey, Tpm};
 use atomos_testkit::tpm::{Emulator as SoftwareTpm, Interposed, PARENTS, verified_by_openssl};
 use atomos_tpm::Error;
 use atomos_tpm::checkpoint;
@@ -67,17 +67,26 @@ fn measured(tpm: &SoftwareTpm, image: &ImageKey, directory: &Path) -> Vec<u8> {
     image.signed(&value, b"", directory)
 }
 
-/// `message` signed in the machine's moment by `blob`, as the signer asks.
-fn signed(machine: &Machine, blob: &KeyBlob, message: &[u8]) -> Result<Vec<u8>, Error> {
-    signed_on(&mut opened(&machine.tpm), machine, blob, message)
+/// `message` signed in the machine's moment by the anchor key named
+/// `name`, as the signer asks.
+fn signed(machine: &Machine, name: &[u8], message: &[u8]) -> Result<Vec<u8>, Error> {
+    signed_on(&mut opened(&machine.tpm), machine, name, message)
 }
 
-/// The anchor key made in the machine's moment, with its public half.
-fn made(machine: &Machine) -> (KeyBlob, key::Public) {
+/// The anchor key made in the machine's moment: its public half and area.
+fn made(machine: &Machine) -> key::Anchor {
     let mut tpm = opened(&machine.tpm);
     let parent = parent_of(&mut tpm);
     let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
     key::create(&mut tpm, &parent, &moment).expect("made")
+}
+
+/// The transient objects the TPM holds, as `tpm2_getcap` lists them: none
+/// where every key made was let go of.
+fn transient(tpm: &SoftwareTpm) -> String {
+    let out = tpm.asked("tpm2_getcap", &["handles-transient"]);
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
 /// `signature` verified over `message` by OpenSSL's own verifier, the
@@ -164,37 +173,48 @@ fn credential_policy(file: &[u8]) -> Vec<u8> {
     bytes[at..at + policy].to_vec()
 }
 
-/// Verifies: REQ-TPM-4, REQ-TPM-1. Technique: scenario. Oracle: reference.
+/// Verifies: REQ-TPM-4, REQ-TPM-39, REQ-TPM-1. Technique: scenario.
+/// Oracle: reference (OpenSSL's verifier; TPM 2.0 Part 1, §26: the same
+/// template makes the same key from the hierarchy's seed).
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
-fn an_anchor_key_signs_in_the_moment_and_again_after_a_power_loss_under_either_parent() {
-    // R1, decision 0065: the anchor key made under the moment signs a
-    // boot's start there -- OpenSSL verifies it over the public half it was
-    // answered with --, is held to what it was made as, and signs again
-    // after the power was lost and the same boot measured again: the kept
-    // key outlives the TPM's restart. Under systemd's ECC P-256 parent and
-    // the TCG's RSA-2048 one alike.
+fn an_anchor_key_signs_in_the_moment_and_again_after_a_power_loss_with_nothing_of_it_kept() {
+    // R1, decision 0065: the anchor key made from its template in the moment
+    // signs a boot's start there -- OpenSSL verifies it over the public
+    // half it was answered with --, is checked by its name, and signs again
+    // after the power was lost and the same boot measured again, nothing of
+    // it kept anywhere: the TPM makes the same key from the same template
+    // (TPM 2.0 Part 1, §26). Its sessions salted by systemd's ECC P-256
+    // parent and the TCG's RSA-2048 one alike.
     for template in PARENTS {
         let directory = atomos_testkit::shallow::directory("tpm-anchor").expect("a directory");
         let machine = Machine::in_its_moment(directory.path(), template);
-        let (blob, public) = made(&machine);
+        let key::Anchor { public, area } = made(&machine);
         assert_eq!(public.curve, Curve::P384, "swtpm offers P-384 ({template})");
         let message = b"atomos journal boot start v1\0the first boot";
-        let signature = signed(&machine, &blob, message).expect("signed in the moment");
+        let signature = signed(&machine, &public.name, message).expect("signed in the moment");
         assert!(ecdsa_verified(public.curve, &public.spki, message, &signature).expect("checked"));
         openssl_verifies(&public, message, &signature, directory.path());
 
         let mut tpm = opened(&machine.tpm);
         let parent = parent_of(&mut tpm);
         let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
-        let checked = key::check(&mut tpm, &parent, &blob, &moment).expect("checked");
-        assert_eq!(checked, public);
-        let loaded = tpm
-            .loaded(parent.handle(), &tpm_pair(&blob))
-            .expect("loaded");
-        assert_eq!(loaded.attributes, ATTRIBUTES);
-        assert_eq!(loaded.policy, moment.digest().to_vec());
+        let checked = key::check(&mut tpm, &parent, &moment, &public.name).expect("checked");
+        assert_eq!(
+            checked,
+            key::Anchor {
+                public: public.clone(),
+                area: area.clone()
+            }
+        );
+        // Its public area, read as a verifier reads it: the anchor key's
+        // attributes and the moment's policy, its name the area's digest.
+        let read = atomos_attestation::public::Public::read_sized(&area).expect("an area");
+        assert_eq!(read.attributes, ATTRIBUTES);
+        assert_eq!(read.policy, moment.digest().to_vec());
+        assert_eq!(read.name().expect("its name"), public.name);
         drop(tpm);
+        assert_eq!(transient(&machine.tpm), "", "every key made was let go of");
 
         let Machine { tpm, image, .. } = machine;
         let restarted = SoftwareTpm::on(tpm.lost_power());
@@ -205,8 +225,9 @@ fn an_anchor_key_signs_in_the_moment_and_again_after_a_power_loss_under_either_p
             signature,
         };
         let second = b"atomos journal boot start v1\0the second boot";
-        let again = signed(&machine, &blob, second).expect("signed after the power loss");
+        let again = signed(&machine, &public.name, second).expect("signed after the power loss");
         assert!(ecdsa_verified(public.curve, &public.spki, second, &again).expect("checked"));
+        openssl_verifies(&public, second, &again, directory.path());
     }
 }
 
@@ -279,26 +300,45 @@ fn the_moment_ends_at_sysinit_and_holds_under_no_other_secure_boot_configuration
     let fresh = |name: &str| {
         let directory = atomos_testkit::shallow::directory(name).expect("a directory");
         let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
-        let (blob, _) = made(&machine);
-        signed(&machine, &blob, message).expect("signed in the moment");
-        (directory, machine, blob)
+        let anchor = made(&machine).public.name;
+        signed(&machine, &anchor, message).expect("signed in the moment");
+        (directory, machine, anchor)
     };
 
-    let (_directory, machine, blob) = fresh("tpm-sysinit");
+    let (_directory, machine, anchor) = fresh("tpm-sysinit");
     machine.tpm.extend(11, b"sysinit");
-    let why = refused_by_the_tpm(signed(&machine, &blob, message));
+    let why = refused_by_the_tpm(signed(&machine, &anchor, message));
     assert!(
         why.contains("TPM2_PolicyAuthorize") || why.contains("TPM2_Sign"),
         "{why}"
     );
 
-    let (_directory, machine, blob) = fresh("tpm-secure-boot");
+    // Under another PCR 7 the moment's template makes another key, which is
+    // asked nothing; the key of the PCR 7 it was made under, made again from
+    // its own template, is refused by the TPM.
+    let (_directory, machine, anchor) = fresh("tpm-secure-boot");
+    let mut tpm = opened(&machine.tpm);
+    let before = Moment::new(machine.image.key(), pcr(&mut tpm, 7));
+    drop(tpm);
     machine.tpm.extend(7, b"a db with another key in it");
-    refused_by_the_tpm(signed(&machine, &blob, message));
+    match signed(&machine, &anchor, message) {
+        Err(Error::NotTheKey { why, .. }) => {
+            assert!(why.contains("another Secure Boot state"), "{why}");
+        }
+        other => panic!("the key of another PCR 7 was to be refused: {other:?}"),
+    }
+    let mut tpm = opened(&machine.tpm);
+    let parent = parent_of(&mut tpm);
+    let now = pcr(&mut tpm, 11);
+    let policy = SignedPolicy::read(&machine.signature, before.key(), Some(&now)).expect("read");
+    refused_by_the_tpm(key::sign(
+        &mut tpm, &parent, &before, &policy, &anchor, message,
+    ));
+    drop(tpm);
 
     // PCR 12 is read first by every moment taken from the TPM; held to a
     // moment of PCR 7's value alone, the TPM refuses it too.
-    let (_directory, machine, blob) = fresh("tpm-configured");
+    let (_directory, machine, anchor) = fresh("tpm-configured");
     machine.tpm.extend(12, b"rdinit=/bin/sh");
     let mut tpm = opened(&machine.tpm);
     assert!(matches!(
@@ -310,12 +350,12 @@ fn the_moment_ends_at_sysinit_and_holds_under_no_other_secure_boot_configuration
     let now = pcr(&mut tpm, 11);
     let policy = SignedPolicy::read(&machine.signature, moment.key(), Some(&now)).expect("read");
     refused_by_the_tpm(key::sign(
-        &mut tpm, &parent, &blob, &moment, &policy, message,
+        &mut tpm, &parent, &moment, &policy, &anchor, message,
     ));
     drop(tpm);
 
     // Another key's signature of the same PCR 11, named as the image's.
-    let (directory, machine, blob) = fresh("tpm-other-key");
+    let (directory, machine, anchor) = fresh("tpm-other-key");
     let other = ImageKey::made(directory.path(), "other");
     let now = pcr(&mut opened(&machine.tpm), 11);
     let forged = other.signed(&now, b"", directory.path());
@@ -330,7 +370,7 @@ fn the_moment_ends_at_sysinit_and_holds_under_no_other_secure_boot_configuration
         signature: forged,
         ..machine
     };
-    refused_by_the_tpm(signed(&forged, &blob, message));
+    refused_by_the_tpm(signed(&forged, &anchor, message));
 }
 
 /// Verifies: REQ-TPM-4. Technique: fault-injection. Oracle: observation.
@@ -344,10 +384,10 @@ fn the_anchor_key_signs_where_the_tpm_is_in_dictionary_attack_lockout() {
     // there; the anchor key still signs.
     let directory = atomos_testkit::shallow::directory("tpm-lockout").expect("a directory");
     let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
-    let (blob, public) = made(&machine);
+    let public = made(&machine).public;
     lockout::locked_out(&machine.tpm, directory.path());
     let message = b"atomos journal boot start v1\0in lockout";
-    let signature = signed(&machine, &blob, message).expect("signed in lockout");
+    let signature = signed(&machine, &public.name, message).expect("signed in lockout");
     assert!(ecdsa_verified(public.curve, &public.spki, message, &signature).expect("checked"));
 }
 
@@ -506,7 +546,7 @@ fn what_the_tpm_cannot_take_is_refused_before_it_is_asked_and_a_silent_tpm_by_th
         "{refused}"
     );
     let unfit = |tpm: &mut Tpm, policy: &[tpm::Step], digest: &[u8]| {
-        tpm.sign(HANDLE, &pair, Curve::P256, policy, digest)
+        tpm.sign(HANDLE, SigningKey::Kept(&pair), Curve::P256, policy, digest)
             .err()
             .map(|error| error.to_string())
     };
@@ -577,25 +617,209 @@ fn a_tpm_whose_sha_256_bank_is_not_active_is_refused_naming_the_bank() {
 fn an_anchor_key_checked_under_another_image_s_key_is_not_this_moment_s() {
     let directory = atomos_testkit::shallow::directory("tpm-check").expect("a directory");
     let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
-    let (blob, public) = made(&machine);
+    let anchor = made(&machine);
     let mut tpm = opened(&machine.tpm);
     let parent = parent_of(&mut tpm);
     let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
-    assert_eq!(key::check(&mut tpm, &parent, &blob, &moment), Ok(public));
+    assert_eq!(
+        key::check(&mut tpm, &parent, &moment, &anchor.public.name),
+        Ok(anchor.clone())
+    );
     let other = ImageKey::made(directory.path(), "other");
     let elsewhere = Moment::of(&mut tpm, other.key()).expect("another moment");
-    let refused = key::check(&mut tpm, &parent, &blob, &elsewhere)
+    let refused = key::check(&mut tpm, &parent, &elsewhere, &anchor.public.name)
         .expect_err("refused")
         .to_string();
     assert!(
-        refused.contains("not this moment's") && refused.contains("another image's PCR-policy key"),
+        refused.contains(&format!(
+            "not {}",
+            atomos_hexadecimal::encode(&anchor.public.name)
+        )) && refused.contains("another image's PCR-policy key"),
         "{refused}"
     );
+}
+
+/// Verifies: REQ-TPM-39, REQ-TPM-4. Technique: scenario, partition.
+/// Oracle: specification (TPM 2.0 Part 1, §26: a primary object is derived
+/// from its hierarchy's seed and its template, so the same template makes
+/// the same key, and a template another in its `unique` another key).
+///
+/// The anchor key made twice from its template is one key -- the same
+/// public area, the same name --, each use one `TPM2_CreatePrimary` and
+/// never a `TPM2_Create` or a `TPM2_Load`; it signs by the name it was
+/// answered; a template of another `unique` -- a rotation -- makes another
+/// key, which the anchor's template does not sign as, asking the TPM to
+/// sign nothing; and nothing made stays in the TPM.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn the_anchor_key_is_one_key_from_its_template_made_at_each_use_and_another_unique_another() {
+    let directory = atomos_testkit::shallow::directory("tpm-primary").expect("a directory");
+    let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
+    let interposed = Interposed::before(&machine.tpm);
+    let mut tpm = through(&interposed);
+    let parent = parent_of(&mut tpm);
+    let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
+    // Each count since the one before: the stand-in forgets what it counted.
+    let made_by = |interposed: &Interposed| {
+        interposed.asked_each([TPM_CC_CREATE_PRIMARY, TPM_CC_CREATE, TPM_CC_LOAD])
+    };
+    let first = key::create(&mut tpm, &parent, &moment).expect("made");
+    assert_eq!(made_by(&interposed), [1, 0, 0]);
+    let again = key::create(&mut tpm, &parent, &moment).expect("made again");
+    assert_eq!(again, first, "one key from one template");
+    assert_eq!(
+        key::check(&mut tpm, &parent, &moment, &first.public.name),
+        Ok(first.clone())
+    );
+    assert_eq!(made_by(&interposed), [2, 0, 0]);
+    let message = b"atomos journal boot start v1\0a boot signed by its name";
+    let now = pcr(&mut tpm, 11);
+    let policy = SignedPolicy::read(&machine.signature, moment.key(), Some(&now)).expect("read");
+    let signature = key::sign(
+        &mut tpm,
+        &parent,
+        &moment,
+        &policy,
+        &first.public.name,
+        message,
+    )
+    .expect("signed");
+    assert_eq!(made_by(&interposed), [1, 0, 0]);
+    openssl_verifies(&first.public, message, &signature, directory.path());
+
+    let mut rotated = key::template(&moment, first.public.curve);
+    rotated.unique[22] = b'2';
+    assert_eq!(&rotated.unique[..23], b"atomos journal anchor 2");
+    let (other, _) = tpm.primary(parent.handle(), &rotated).expect("made");
+    let (anchor, _) = tpm
+        .primary(parent.handle(), &key::template(&moment, first.public.curve))
+        .expect("made");
+    assert_eq!(anchor.name, first.public.name);
+    assert_ne!(other.name, anchor.name);
+    assert_ne!(other.kind, anchor.kind, "another point");
+    assert_eq!(made_by(&interposed), [2, 0, 0]);
+    match key::sign(&mut tpm, &parent, &moment, &policy, &other.name, message) {
+        Err(Error::NotTheKey { why, .. }) => assert!(
+            why.contains(&format!(
+                "named {}, not {}",
+                atomos_hexadecimal::encode(&first.public.name),
+                atomos_hexadecimal::encode(&other.name)
+            )),
+            "{why}"
+        ),
+        answered => panic!("another key's name was to be refused: {answered:?}"),
+    }
+    assert_eq!(
+        interposed.asked_each([TPM_CC_CREATE_PRIMARY, TPM_CC_SIGN]),
+        [1, 0],
+        "made once, asked to sign nothing"
+    );
+    drop(tpm);
+    assert_eq!(transient(&machine.tpm), "", "every key made was let go of");
+}
+
+/// Verifies: REQ-TPM-39. Technique: differential. Oracle: reference
+/// (tpm2-tools' `tpm2_createprimary`; TPM 2.0 Part 1, §26).
+///
+/// `tpm2_createprimary`, given the anchor key's template -- its attributes,
+/// the moment's digest as its policy, its curve and scheme, its `unique` --
+/// makes in the owner hierarchy the key atomos made: of the same name.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn tpm2_tools_make_the_anchor_key_from_its_template_as_atomos_does() {
+    let directory = atomos_testkit::shallow::directory("tpm-tools").expect("a directory");
+    let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
+    let anchor = made(&machine);
+    assert_eq!(anchor.public.curve, Curve::P384);
+    let moment = Moment::of(&mut opened(&machine.tpm), machine.image.key()).expect("the moment");
+    let at = |file: &str| directory.path().join(file).display().to_string();
+    std::fs::write(at("policy"), moment.digest()).expect("written");
+    // The unique field as tpm2-tools reads it: a `TPMS_ECC_POINT` as the
+    // stack's C structure lays it out, each `TPM2B_ECC_PARAMETER` its size
+    // in little-endian order and a buffer of 128 bytes.
+    let mut unique = vec![32, 0];
+    unique.extend_from_slice(&key::UNIQUE);
+    unique.resize(2 + 128 + 2 + 128, 0);
+    std::fs::write(at("unique"), unique).expect("written");
+    machine.tpm.tool(
+        "tpm2_createprimary",
+        &[
+            "-C",
+            "o",
+            "-g",
+            "sha256",
+            "-G",
+            "ecc384:ecdsa-sha384",
+            "-a",
+            "fixedtpm|fixedparent|sensitivedataorigin|noda|sign",
+            "-L",
+            &at("policy"),
+            "-u",
+            &at("unique"),
+            "-c",
+            &at("primary.ctx"),
+        ],
+    );
+    machine.tpm.tool(
+        "tpm2_readpublic",
+        &["-c", &at("primary.ctx"), "-n", &at("name")],
+    );
+    machine.tpm.tool("tpm2_flushcontext", &["-t"]);
+    assert_eq!(
+        std::fs::read(at("name")).expect("read"),
+        anchor.public.name,
+        "tpm2-tools made another key from the template"
+    );
+}
+
+/// Verifies: REQ-TPM-39. Technique: partition. Oracle: specification
+/// (TPM 2.0 Part 3, §24.1: `TPM2_CreatePrimary` is authorised by the
+/// hierarchy's authorization; Part 1, §26).
+///
+/// The anchor key is made again at each use by the owner hierarchy's
+/// empty authorization. Where another system set one, making the key,
+/// checking it and signing by it are each refused by the TPM, the refusal
+/// naming the owner's authorization, and nothing is signed.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn an_owner_authorization_another_system_set_refuses_the_anchor_key_saying_so() {
+    let directory = atomos_testkit::shallow::directory("tpm-owner").expect("a directory");
+    let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
+    let anchor = made(&machine);
+    machine
+        .tpm
+        .tool("tpm2_changeauth", &["-c", "o", "another-system-s-value"]);
+    let mut tpm = opened(&machine.tpm);
+    let parent = parent_of(&mut tpm);
+    let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
+    let made = key::create(&mut tpm, &parent, &moment).map(|_| ());
+    let checked = key::check(&mut tpm, &parent, &moment, &anchor.public.name).map(|_| ());
+    drop(tpm);
+    let signed = signed(&machine, &anchor.public.name, b"a boot's start").map(|_| ());
+    for refused in [made, checked, signed] {
+        match refused {
+            Err(Error::Tpm(tpm::Error::Refused { command, answer })) => {
+                assert_eq!(command, "TPM2_CreatePrimary");
+                assert!(
+                    answer.ends_with(
+                        ": the owner hierarchy's authorization is not the one given -- another \
+                         system set one"
+                    ),
+                    "{answer}"
+                );
+            }
+            other => panic!("the TPM was to refuse the owner's authorization: {other:?}"),
+        }
+    }
+    assert_eq!(transient(&machine.tpm), "", "nothing was left made");
 }
 
 /// The TPM's command codes and response codes the stand-in below answers
 /// with (TPM 2.0 Part 2, §6.5 and §6.6).
 const TPM_CC_SIGN: u32 = 0x0000_015d;
+const TPM_CC_CREATE_PRIMARY: u32 = 0x0000_0131;
+const TPM_CC_CREATE: u32 = 0x0000_0153;
+const TPM_CC_LOAD: u32 = 0x0000_0157;
 const TPM_CC_READ_PUBLIC: u32 = 0x0000_0173;
 const TPM_CC_POLICY_PCR: u32 = 0x0000_017f;
 const TPM_CC_TEST_PARMS: u32 = 0x0000_018a;
@@ -615,18 +839,19 @@ fn through(interposed: &Interposed) -> Tpm {
     .expect("the TPM answers")
 }
 
-/// `message` signed by `blob` in the machine's moment, on `tpm`.
+/// `message` signed in the machine's moment by the anchor key named
+/// `name`, on `tpm`.
 fn signed_on(
     tpm: &mut Tpm,
     machine: &Machine,
-    blob: &KeyBlob,
+    name: &[u8],
     message: &[u8],
 ) -> Result<Vec<u8>, Error> {
     let parent = parent::take(tpm)?;
     let moment = Moment::of(tpm, machine.image.key())?;
     let now = pcr(tpm, 11);
     let policy = SignedPolicy::read(&machine.signature, moment.key(), Some(&now))?;
-    key::sign(tpm, &parent, blob, &moment, &policy, message)
+    key::sign(tpm, &parent, &moment, &policy, name, message)
 }
 
 /// Verifies: REQ-TPM-4. Technique: fault-injection. Oracle: reference.
@@ -645,10 +870,13 @@ fn a_tpm_without_p_384_has_the_anchor_key_made_and_signing_on_p_256() {
     assert_eq!(tpm.offers(Curve::P384), Ok(false));
     let parent = parent_of(&mut tpm);
     let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
-    let (blob, public) = key::create(&mut tpm, &parent, &moment).expect("made");
+    let public = key::create(&mut tpm, &parent, &moment)
+        .expect("made")
+        .public;
     assert_eq!(public.curve, Curve::P256);
     let message = b"atomos journal boot start v1\0a boot on a TPM without P-384";
-    let signature = signed_on(&mut tpm, &machine, &blob, message).expect("signed in the moment");
+    let signature =
+        signed_on(&mut tpm, &machine, &public.name, message).expect("signed in the moment");
     openssl_verifies(&public, message, &signature, directory.path());
 }
 
@@ -662,7 +890,7 @@ fn a_session_a_measurement_broke_is_started_again_and_after_30_refused_said() {
     // refusal is the last command asked.
     let directory = atomos_testkit::shallow::directory("tpm-changed").expect("a directory");
     let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
-    let (blob, public) = made(&machine);
+    let public = made(&machine).public;
     let interposed = Interposed::before(&machine.tpm);
     let mut tpm = through(&interposed);
     let mut first = true;
@@ -670,11 +898,11 @@ fn a_session_a_measurement_broke_is_started_again_and_after_30_refused_said() {
         (code == TPM_CC_SIGN && std::mem::take(&mut first)).then_some(TPM_RC_PCR_CHANGED)
     });
     let message = b"atomos journal boot start v1\0a boot measured beside";
-    let signature = signed_on(&mut tpm, &machine, &blob, message).expect("signed again");
+    let signature = signed_on(&mut tpm, &machine, &public.name, message).expect("signed again");
     assert_eq!(interposed.asked(TPM_CC_SIGN), 2);
     openssl_verifies(&public, message, &signature, directory.path());
     interposed.answering(|code| (code == TPM_CC_SIGN).then_some(TPM_RC_PCR_CHANGED));
-    let refused = signed_on(&mut tpm, &machine, &blob, message);
+    let refused = signed_on(&mut tpm, &machine, &public.name, message);
     assert_eq!(interposed.asked(TPM_CC_SIGN), 30);
     assert_eq!(
         refused,
@@ -690,7 +918,7 @@ fn a_session_a_measurement_broke_is_started_again_and_after_30_refused_said() {
     );
 }
 
-/// Verifies: REQ-TPM-6. Technique: fault-injection. Oracle: specification.
+/// Verifies: REQ-TPM-6, REQ-TPM-39. Technique: fault-injection. Oracle: specification.
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
 fn a_command_the_tpm_refuses_after_another_it_answered_is_refused_by_its_name() {
@@ -723,7 +951,7 @@ fn a_command_the_tpm_refuses_after_another_it_answered_is_refused_by_its_name() 
     interposed.answering(|code| (code == TPM_CC_POLICY_PCR).then_some(TPM_RC_FAILURE));
     let refused = refusal(tpm.sign(
         HANDLE,
-        &pair,
+        SigningKey::Kept(&pair),
         Curve::P256,
         &[tpm::Step::Pcrs(vec![7])],
         &[0; 32],
@@ -733,6 +961,20 @@ fn a_command_the_tpm_refuses_after_another_it_answered_is_refused_by_its_name() 
         "{refused}"
     );
     assert_eq!(interposed.asked(TPM_CC_POLICY_PCR), 1);
+    // A primary the TPM refuses to make for another cause than the owner's
+    // authorization: said by the command, never as the owner's.
+    interposed.answering(|code| (code == TPM_CC_CREATE_PRIMARY).then_some(TPM_RC_FAILURE));
+    let primary = tpm::Primary {
+        template,
+        unique: key::UNIQUE,
+    };
+    let refused = refusal(tpm.primary(HANDLE, &primary));
+    assert!(
+        refused.starts_with("the TPM refused TPM2_CreatePrimary: ")
+            && !refused.contains("the owner hierarchy's authorization"),
+        "{refused}"
+    );
+    assert_eq!(interposed.asked(TPM_CC_CREATE_PRIMARY), 1);
 }
 
 /// `TPM2_GetRandom`'s command code (TPM 2.0 Part 2, §6.5).

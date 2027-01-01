@@ -77,13 +77,55 @@ what this protects, as they are for `systemd-creds`.
 ## The journal's anchor key
 
 The first key of atomos's own: what the journal's sealer anchors each boot
-with (roadmap M4.123). The TPM makes it; the caller keeps its two halves as
-the TPM marshalled them (`TPM2B_PUBLIC`, `TPM2B_PRIVATE`), useless anywhere
-but in this TPM.
+with (roadmap M4.123). It is in the TPM alone, and nothing of it lies on a
+disk: it is a primary of the owner hierarchy, which the device signer makes
+again from atomos's template (`TPM2_CreatePrimary`) at each use and lets go
+of after. The TPM derives its private key from the owner hierarchy's seed
+and the template (TPM 2.0 Part 1, §26), so the same template makes the same
+key at every boot, as `tpm2_createprimary` makes it from the same template
+-- the practice of tpm2-tools for a key that must outlive its files. Its
+caller keeps its public half and its name, which are no secret; a check or a
+signature names the key it means, and is refused where the key this moment
+makes is named otherwise. Each use costs one `TPM2_CreatePrimary`, an ECC
+key's derivation, where a kept key cost one `TPM2_Load`; the key is asked
+for once a boot (vaultcentral's rule of row 17, under D-20261231-1922: a
+primary made again from its template, or a persistent handle, never a blob
+at rest).
+
+A persistent handle (`TPM2_EvictControl`) would spare the derivation, at the
+price of NV memory to allocate and a handle to hold to its name and evict at
+every rotation: the better form for a key used many times a second, not for
+one made once a boot. The form is therefore the primary. Each
+`TPM2_CreatePrimary` is authorised by the owner hierarchy's authorization,
+which atomos gives empty; where another system set one, the TPM refuses the
+key, and the signer says that the owner's authorization is another system's.
+Setup's close of the owner hierarchy by a value nobody keeps
+(D-20261231-0326, roadmap M4.64) makes every machine it installs such a TPM,
+and a persistent handle is no way out there: its template changes with every
+new image PCR-policy key (roadmap M4.27 rotates that key at every update),
+and each new template needs a `TPM2_EvictControl` under the owner's
+authorization, which the close refuses. The anchor's form on a closed TPM is
+06-tpmownerauth's to build, by the coordinator's ruling of 2027-01-01 15:40
+(its addendum, acts-r34): a primary of the endorsement hierarchy, whose
+authorization the close leaves empty, with a generation of its `unique` per
+installation -- since `TPM2_Clear` does not change the endorsement seed --,
+which that block adds to its test that every use atomos keeps still works.
+
+The template is the key's identity: its attributes, its curve, its
+`authPolicy` and its `unique` -- atomos's label and the template's
+generation, `"atomos journal anchor 1"` padded with noughts to 32 bytes
+(`atomos_tpm::key::UNIQUE`). A change of any is a rotation: another key,
+whose public half the journal anchors anew. A new image PCR-policy key or
+another Secure Boot state makes another moment, so another key; a cleared
+TPM another seed, so another key; a raised generation another key on
+purpose. The anchor's move under the allowed PCR 7 branch (06-setupseals2)
+and a policy bound to `TPM2_Sign` alone (03-sealer's weighing of
+`PolicyCommandCode`) are each such a change of its template, and so a
+rotation.
 
 | Attribute | Set | Why |
 | --- | --- | --- |
-| `fixedTPM`, `fixedParent` | yes | it never leaves this TPM, so a key that loads was made here |
+| `fixedTPM`, `fixedParent` | yes | it never leaves this TPM or its hierarchy |
 | `sensitiveDataOrigin` | yes | the TPM chose the private key, nobody saw it |
 | `sign` | yes | it signs |
 | `noDA` | yes | its gate is the PCRs, not a secret a guess could find; a lockout that wrong passwords at persons' key wraps cause (roadmap M6.27) must not stop a boot's anchor -- measured: in lockout it signs, a key without `noDA` is refused |
@@ -94,9 +136,10 @@ but in this TPM.
 
 Its `authPolicy` is the moment's digest. Its curve is P-384 where the TPM
 offers it (`TPM2_TestParms`) and P-256 where not, with ECDSA over SHA-384 or
-SHA-256 to match (CONTRIBUTING §4). `atomos_tpm::key::check` loads a kept key
-under this TPM's storage key and holds its attributes, curve and policy to
-the anchor key's exactly.
+SHA-256 to match (CONTRIBUTING §4). `atomos_tpm::key::check` makes the key
+of this moment again and holds its name to the one the caller was answered
+at its making; `atomos_tpm::key::sign` asks the key to sign only where the
+TPM names it so, and nothing where not.
 
 What its signature proves: that whoever held this TPM in the image's
 moment signed. It is in the vault's trust class -- whatever satisfies the
@@ -118,19 +161,19 @@ the identity's to prove. Nothing signed in the moment is touched by it.
 ## The brake log's checkpoint key
 
 The key that signs the velocity brake's log on the ESP ([decision
-0097](../decisions/0097-the-velocity-brake.md)): each checkpoint of the
-log, as C2SP's tlog-checkpoint writes it, under the ledger's namespace and
-the ledger's ECDSA signature type (`atomos_ledger::key`). The TPM makes it
+0097](../decisions/0097-the-velocity-brake.md)): each checkpoint of the log,
+as C2SP's tlog-checkpoint writes it, under the ledger's namespace and the
+ledger's ECDSA signature type (`atomos_ledger::key`). The TPM makes it
 through the device signer's `brake-checkpoint.create`, for Setup's
-installation unit alone, and the caller keeps its blob, as the anchor
-key's; D-20261227-1526-11 has it made once, at the machine's installation.
-The key and the signer's two operations are built, and no program asks for
-them yet. **An open weakness until then:** the brake log's writer still
-signs with the composite seed it keeps on the ESP (`EFI/atomos/brake.key`),
-which a copy of the ESP signs with as well. The writer's move onto this
-key -- and the purpose's new name with it, as the owner's answer to brk-1
-keeps none of the brake's state on the ESP -- is 01-brakestateless's, item
-4 (its addendum of 2026-12-30; roadmap M4.69).
+installation unit alone, and the caller keeps its blob; D-20261227-1526-11
+has it made once, at the machine's installation. The key and the signer's
+two operations are built, and no program asks for them yet. **An open
+weakness until then:** the brake log's writer still signs with the composite
+seed it keeps on the ESP (`EFI/atomos/brake.key`), which a copy of the ESP
+signs with as well. The writer's move onto this key -- and the purpose's new
+name with it, as the owner's answer to brk-1 keeps none of the brake's state
+on the ESP -- is 01-brakestateless's, item 4 (its addendum of 2026-12-30;
+roadmap M4.69).
 
 | Attribute | Set | Why |
 | --- | --- | --- |
@@ -370,9 +413,9 @@ It signs nothing a caller names. Its operations are typed:
 
 | Operation | Asked with | Answered with |
 | --- | --- | --- |
-| `journal-anchor.create` | nothing | a new anchor key: the halves to keep, its public half (`SubjectPublicKeyInfo`, DER) and its TPM name |
-| `journal-anchor.check` | a kept key | its public half, where it is the anchor key this TPM made under this image's moment |
-| `journal-anchor.sign-boot-start` | a kept key, the boot ID, the anchor count, the epoch key's public half | an ECDSA signature, DER, over `"atomos journal boot start v1"`, a nought, and the three -- the boot ID asked for must be the running boot's |
+| `journal-anchor.create` | nothing | the anchor key of this moment, made from its template: its public half (`SubjectPublicKeyInfo`, DER), its TPM name and its public area (`TPM2B_PUBLIC`) -- nothing to keep but the name |
+| `journal-anchor.check` | the anchor key's name | the same, where the anchor key this TPM makes in this image's moment is of that name |
+| `journal-anchor.sign-boot-start` | the anchor key's name, the boot ID, the anchor count, the epoch key's public half | an ECDSA signature, DER, over `"atomos journal boot start v1"`, a nought, and the three, by the key of that name -- the boot ID asked for must be the running boot's |
 | `brake-checkpoint.create` | nothing | a new checkpoint key of the brake log: the halves to keep and its public half |
 | `brake-checkpoint.sign-checkpoint` | a kept key, the tree's size and root, `anchored` and `pruned` where the log has them | an ECDSA signature, DER, over the ledger's namespace and the brake log's checkpoint, its origin `atomos-brake` -- pruned at most at its size |
 | `attestation.create` | nothing | a new attestation key: the halves to keep and its public area (`TPM2B_PUBLIC`), which a verifier reads its Name and scheme from |
@@ -382,7 +425,8 @@ Each purpose -- `journal-anchor`, `brake-checkpoint`, `attestation` -- has
 its byte on the socket and its word, and each operation its own within its
 purpose, in one table (`atomos_signer::protocol::Purpose`), each written
 once and never given to another, also after the one it named is gone. A
-kept key is held to its purpose's attributes before it is used.
+kept key is held to its purpose's attributes before it is used; the anchor
+key, which nobody keeps, is held to the name its caller gives.
 
 The request is one record of a versioned, bounded format
 (`atomos_signer::protocol`), its reader fuzzed. Who may ask what is a list

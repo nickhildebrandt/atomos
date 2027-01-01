@@ -398,28 +398,36 @@ pub static ASK_SCANNER: Command = Command {
     ..Command::named("ask-scanner", "Ask the scan service")
 };
 
-/// The file the key `early` or `attesting` makes is kept in, and `late`
-/// or `attest` reads.
+/// The file the attestation key `attesting` makes is kept in, and
+/// `attest` reads.
 const KEPT: Operand = Operand::new(
     Argument::new("KEPT", Kind::Path),
     Arity::One,
     "the kept key's file",
 );
 
-/// `ask-signer early KEPT`.
+/// The file the name of the anchor key `early` has made is kept in, and
+/// `late` reads.
+const NAMED: Operand = Operand::new(
+    Argument::new("NAMED", Kind::Path),
+    Arity::One,
+    "the anchor key's name's file",
+);
+
+/// `ask-signer early NAMED`.
 pub static EARLY: Command = Command {
-    description: "Makes the journal's anchor key, keeps it in KEPT, and has this boot's start \
-                  signed by it in the moment.",
-    operands: &[KEPT],
+    description: "Has the journal's anchor key made, keeps its name in NAMED, and has this \
+                  boot's start signed by it in the moment.",
+    operands: &[NAMED],
     exits: &EXITS,
     ..Command::named("early", "Ask in the moment")
 };
 
-/// `ask-signer late KEPT`.
+/// `ask-signer late NAMED`.
 pub static LATE: Command = Command {
-    description: "Checks the key KEPT holds and asks for a signature once the moment has ended, \
-                  which the TPM refuses.",
-    operands: &[KEPT],
+    description: "Checks the anchor key named in NAMED and asks for a signature once the \
+                  moment has ended, which the TPM refuses.",
+    operands: &[NAMED],
     exits: &EXITS,
     ..Command::named("late", "Ask after the moment")
 };
@@ -465,7 +473,7 @@ pub static STRANGER: Command = Command {
     ..Command::named("stranger", "Ask as a unit admitted to nothing")
 };
 
-/// `ask-signer (early KEPT | attesting KEPT | late KEPT | attest KEPT |
+/// `ask-signer (early NAMED | attesting KEPT | late NAMED | attest KEPT |
 /// exporter DIRECTORY | stranger)`.
 pub static ASK_SIGNER: Command = Command {
     description: "Asks the device signer as one of the test's units asks it, each answer a \
@@ -1954,7 +1962,7 @@ mod tests {
             &["service-manager", "run", "a.service", "86401"],
             "invalid argument '86401' for 'SECONDS': more than a day",
         ),
-        (&["ask-signer", "early"], "missing kept operand"),
+        (&["ask-signer", "early"], "missing named operand"),
         (&["ask-signer", "exporter"], "missing directory operand"),
         (&["mark-unsynchronised", "now"], "extra operand 'now'"),
         (&["resident-pages"], "missing snapshot operand"),
