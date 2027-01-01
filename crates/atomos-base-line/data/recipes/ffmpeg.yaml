@@ -1,15 +1,19 @@
-# FFmpeg 9.1, the royalty-free build: libavcodec, libavformat, libavutil,
+# FFmpeg 9.1, the one build: libavcodec, libavformat, libavutil,
 # libswresample and libavfilter (with the named filters alone) of atomos
-# Media (decision 0399, point 4), in every image that carries atomos Media.
-# Its components are the component list's (data/components/ffmpeg.yaml,
-# build royalty-free): VP8, VP9, AV1 (dav1d's, and FFmpeg's own on VA-API),
-# Theora, Opus, Vorbis, FLAC, MP3, ALAC, WavPack, PCM, the embedded text
-# subtitles and the still pictures of decision 0421 to play; Opus, Vorbis,
-# FLAC (FFmpeg's own encoder: libFLAC is built by no one; measurement
-# 0514 against libFLAC's level 8), MP3, VP9, AV1 and GIF to write. No H.264,
-# HEVC or AAC decoder, encoder or parser: those are ffmpeg-pool's alone
-# (decision 0118, point 8 of 0399). libswscale is not built (0399 as
-# amended 2026-12-27); no program, no network, no libavdevice.
+# Media (decision 0399, point 4), under FFmpeg's own library names, in every
+# image that carries atomos Media (decision 0318). Its components are the
+# component list's (data/components/ffmpeg.yaml, build image): every codec
+# of atomos Media's playback, those under patent pools among them -- H.264,
+# HEVC, AAC, MPEG-2, VC-1 and the rest -- with VA-API's accelerations, the
+# formats Debian's GStreamer played (fmt-1 and fmt-2) and the still pictures
+# of decision 0421 to play; Opus, Vorbis, FLAC (FFmpeg's own encoder:
+# libFLAC is built by no one; measurement 0514 against libFLAC's level 8),
+# MP3, AAC, VP9, AV1, H.264 and HEVC on the graphics card and GIF to write.
+# No second build for a licence's sake: whoever builds an atomos image
+# agrees to the codecs' terms (the owner, D-20261229-1147-10), and no
+# licence is a reason to build a thing twice (D-20261230-0011-2).
+# libswscale is not built (0399 as amended 2026-12-27); no program, no
+# network, no libavdevice.
 #
 # The source is FFmpeg's release tarball, held by atomos's own SHA-256:
 # its signature by the release signing key
@@ -17,9 +21,9 @@
 # below what atomos's verifier counts, and ffmpeg.org's
 # ffmpeg-9.1.tar.xz.pq.asc, two OpenPGP version-6 signatures of a
 # post-quantum key, is not read yet (`unsigned:` below; brief
-# 03-ffmpegpqsignature). The three builds -- ffmpeg,
-# ffmpeg-pool, ffmpeg-corpus -- are of this one release and differ only by
-# their switches and their components.
+# 03-ffmpegpqsignature). The two builds -- ffmpeg and ffmpeg-corpus, the
+# test kit's -- are of this one release and differ only by their switches
+# and their components.
 #
 # The configure script is FFmpeg's own (the `configure` kind): it reads no
 # CC of the environment, so the plan gives the recipe's compilers as its
@@ -62,7 +66,7 @@ build:
       define: FFMPEG_LICENSE
       records: '"LGPL version 2.1 or later"'
       verified_in: ["configure:4825-4835", "configure:8623"]
-    components: {list: ffmpeg, build: royalty-free}
+    components: {list: ffmpeg, build: image}
     switches:
       # Every component off, then the list's own on, each its switch
       # (components above): held to the build's whole set, so that no

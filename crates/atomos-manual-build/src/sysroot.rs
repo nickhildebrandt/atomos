@@ -244,13 +244,14 @@ pub(crate) enum Making<'a> {
 pub(crate) type Environment =
     fn(&dyn Facility, &[String]) -> Result<(Rootfs, atomos_modulekit::facility::Made), Refused>;
 
-/// FFmpeg's component: the base line's recipe `ffmpeg` -- FFmpeg 9.1's
-/// royalty-free build, libavcodec, libavformat, libavutil, libswresample and
-/// libavfilter -- and every recipe it reads, the libraries it links: dav1d,
-/// opus, libvorbis with libogg, LAME, libvpx, SVT-AV1, libva with libdrm and
-/// zlib-rs (decision 0399 point 4). What `atomos-media-codec` links and its
-/// binding is generated from (decision 0399 point 5; the coordinator's
-/// order of 2026-12-30 16:10 to the block mediacodec).
+/// FFmpeg's component: the base line's recipe `ffmpeg` -- FFmpeg 9.1's one
+/// build, every codec of atomos Media's playback in it (D-20261229-1147-10,
+/// D-20261230-0011-2), libavcodec, libavformat, libavutil, libswresample
+/// and libavfilter -- and every recipe it reads, the libraries it links:
+/// dav1d, opus, libvorbis with libogg, LAME, libvpx, SVT-AV1, libva with
+/// libdrm and zlib-rs (decision 0399 point 4). What `atomos-media-codec`
+/// links and its binding is generated from (decision 0399 point 5; the
+/// coordinator's order of 2026-12-30 16:10 to the block mediacodec).
 pub(crate) const FFMPEG: Component<'static> = Component {
     name: "ffmpeg",
     release: "9.1",

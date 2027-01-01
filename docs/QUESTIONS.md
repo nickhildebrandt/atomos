@@ -76,53 +76,6 @@ status.
 Recommended: (a). A leaf of atomos's own would be the same arithmetic
 again, and jiff was already linked by seventeen crates.
 
-## Q-650 -- How do the patent-pool codecs follow the consent when every program is built once?
-
-The owner's, open (2026-12-23). [Decision
-0318](decisions/0318-one-build-for-every-image.md) builds every program
-once (D-20261223-0852-2, 08:52). [Decision
-0118](decisions/0118-one-consent-for-everything-proprietary.md) ties the
-codecs under patent pools to the project's `proprietary` consent, and at
-05:50 the owner kept Chromium's H.264 and AAC to it with "one build with,
-one without" (D-20261223-0550). In Chromium (`proprietary_codecs`) and in
-Mesa (`video-codecs`, compiled into libgallium beside OpenGL), the codecs
-are build switches: under 0318 each consent value would be a second build.
-Where the codecs are files of their own -- GStreamer's plugins, a
-decoder library -- the consent stays per file and nothing is asked.
-
-- **(a) One build with the codecs, for every image.** The consent then
-  governs only the separate files. Every image distributes the codecs,
-  including where the project said `false`, which 0118 forbids.
-- **(b) A program of its own name.** For example "Chromium with H.264",
-  built once beside the plain one and carried by a consenting image alone:
-  0318 point 3 allows it. Costs a second Chromium build and test each
-  release. For Mesa it means a second graphics stack under its own name.
-- **(c) One build without the codecs, for every image.** In the browser,
-  sites that serve H.264 alone play no video; VP9 and AV1 play. Mesa
-  decodes H.264 and HEVC in hardware nowhere; the consented software
-  decoders play them.
-
-Recommended: (b) for Chromium, which keeps 0118 and D-20261223-0550 within
-0318; (c) for Mesa's hardware decoding, since a second graphics stack
-costs more than software decoding of two formats on a consenting machine.
-No recipe builds either variant until this is answered (03-chromiumbuild,
-05-mesarecipe). **Amended 2026-12-27** (the coordinator, on mesarecipe's
-review): Mesa's recipe builds four codecs, named one by one --
-`video-codecs=av1dec,av1enc,vp9dec,jpegdec` -- not Mesa's default
-`all_free`, which adds MPEG-1/2 decoding (`meson.build:456-466@mesa-26.3.3`).
-AV1 and VP9 play without the consent by (c) and D-20261222-2338, knowingly
-with Sisvel's claims of pools for them; JPEG has no pool. Every codec of a
-pool waits for the owner's answer here -- H.264, H.265 and VC-1 -- and
-MPEG-2 with them: whether a codec whose pool's patents have expired still
-counts as one is this question's.
-
-**Overtaken 2026-12-29** (the owner, D-20261229-1147-10; roadmap M3.356):
-the consent is gone, so no image that plays media goes without the
-patent-pool codecs, and (a)'s objection -- "which 0118 forbids" -- falls with it. What a recipe
-builds in is now its carrier's to settle by the codecs' maintenance and
-use (M24.17, M24.21, M24.23, M24.24), not by a consent; Mesa's recipe
-still builds the four codecs above until its carrier changes it.
-
 ## Q-707 -- How may the compositor read libinput's log, to say that the kernel dropped a device's events?
 
 The owner's, open (2026-12-26, block lostkeys). A reader of an input
@@ -149,21 +102,6 @@ compositor says nothing of one (`atomos-compositor::input::reader`).
 - **(c) None.** A drop stays unsaid.
 
 Recommended: (a). Nothing waits on it.
-
-**Answered for FFmpeg 2026-12-26** by the coordinator's derivation (23:11,
-D-20261226-2311)
-on the owner's atomos Media (D-20261226-2240 and -2250; [decision
-0399](decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
-point 8): (b). 0118 keeps the patent-pool codecs out where the project
-says `false`, D-20261222-2343 wants a royalty-free format there, and 0318
-wants one content per name -- so two names, each built once: `libav*`,
-royalty-free, in every image with atomos Media, and `libav*_pool` with its
-worker `atomos-media-host-pool` only under `proprietary: true`; without
-the consent H.264, HEVC and AAC are refused by name (D-20261222-2340).
-For Chromium, D-20261224-0147 has since decided its build (2026-12-24
-01:47: one build with H.264 and AAC, counted proprietary, and no Chromium
-without the consent); whether that closes Chromium's half is the
-coordinator's to say. Mesa's half stays open.
 
 ## Q-694 -- Should a halt on purpose keep its reason on the screen?
 
@@ -939,6 +877,7 @@ needs none. Until (d) is built, (c) with the tests' stand-in.
 | Q-658 | **Open -- who checks a RAR 5 entry's BLAKE2sp digest** (M12.27, [decision 0339](decisions/0339-the-rar-reader-adopted-from-rar-reader.md), 2026-12-24). RAR 5 may store an entry's BLAKE2sp digest in place of its CRC-32 (RAR's `-htb`). `atomos-archive-read` reaches no cryptography (CONTRIBUTING §4: OpenSSL is the one library and no construction it lacks is ported; §5: the crate depends on `atomos-checksum` alone), and OpenSSL has BLAKE2s but not BLAKE2sp, its parallel tree over eight BLAKE2s. Until the answer the digest is carried in `Entry::blake2sp` as `UncheckedBlake2sp`, checked nowhere, and such an entry's data is held to its size alone. **(a)** a format-interoperability exception in `atomos-cryptography` -- BLAKE2sp built on OpenSSL's BLAKE2s, as M12.29 places the archive formats' key derivations and ciphers there -- and the reader's caller checks the digest with it; **(b)** no check: the data held to its size alone, said in the type as now; **(c)** such entries refused. **Recommended: (a)** -- the check RAR's writer meant is made, and OpenSSL stays the one cryptography everywhere else. |
 | Q-692 | **Open -- GTK's renderer after the Debian exit** (the study oldtechnology, 2026-12-24, §3; the register of technology choices, layer Rendering). Debian's patch sets GTK's renderer to `ngl`; GTK upstream defaults to Vulkan since 4.16, and the GNOME stack atomos builds, GTK 4.24 unpatched, switches to it silently. (a) Upstream's default, Vulkan; (b) `ngl`, as Debian ships it; (c) chosen per hardware class. The brief gnomestack measures, in stage 3 on the laptop, an app's first frame, its memory and its frame times under both. Recommendation: (a), unless that measurement shows Vulkan slower or larger on the hardware atomos targets. |
 | Q-693 | **Open -- desktops inside virtual machines** (the study oldtechnology, 2026-12-24, question Q2; the register of technology choices, layer Rendering). Without a GPU the desktop draws through Mesa's softpipe, about 290 ms of the processor a frame, some 3 frames a second at 1080p. (a) A virtual GPU for desktop guests, virtio-gpu with virgl, or venus for Vulkan (roadmap M0.201 measures a guest with a render node); (b) softpipe, as today; (c) no desktop images in virtual machines. MDWE stands in every option. Recommendation: (a). |
+| Q-650 | **Answered 2027-01-01 -- how the patent-pool codecs follow the consent when every program is built once:** they follow none; every program is one build with its codecs, for every image, the question's (a). The owner's D-20261229-1147-10 (closed parts for hardware support, codecs among them, always used, no switch and no question: whoever builds an atomos image agrees to their terms) took the consent away, and D-20261230-0011-2 (no licence is ever a reason to build a thing twice) closes (b). FFmpeg is one build with H.264, HEVC, AAC and every other codec of atomos Media's playback in it, under its own library names (block ffmpegone, roadmap M24.23; [decision 0399](decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) and [decision 0318](decisions/0318-one-build-for-every-image.md), amendments of 2027-01-01); Chromium's build was decided on 2026-12-24 (D-20261224-0147: one build with H.264 and AAC); what Chromium's `proprietary_codecs` and Mesa's `video-codecs` build in is their carriers' (M24.17, M24.21, M24.24), by the codecs' maintenance and use, never by a consent -- Mesa's recipe builds `av1dec,av1enc,vp9dec,jpegdec` until its carrier changes it. Asked 2026-12-23 ([decision 0318](decisions/0318-one-build-for-every-image.md) point 7; D-20261223-0550's "one build with, one without" for Chromium), answered for FFmpeg on 2026-12-26 by the coordinator's derivation (D-20261226-2311: (b), two builds, `libav*` and `libav*_pool`), overtaken 2026-12-29 by D-20261229-1147-10. |
 | Q-651 | **Open -- drivers of the whole device that match every interface by vendor** (M4.98, [decision 0310](decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md), 2026-12-23). The kernel's tables do not tell a driver of the whole device from one of an interface, so the device admission's family check counts `apple-mfi-fastcharge` (under `drivers/usb/misc/`, built by Debian, matching every Apple device by its vendor alone) as another family's driver of every Apple interface: an Apple keyboard or mouse that comes while the machine is locked is refused for the lock, and an Apple hub -- an Apple keyboard's own -- waits while PID 1 looks for the system, with anything behind it; a Realtek card reader that `rtsx_usb` and `ums-realtek` both match waits during the search too. It fails closed and the switch is on no image. **(a)** leave `apple-mfi-fastcharge` out of the images (the blocklist, E1; an iPhone then charges at the standard rate, and the threat model's whole-device row is closed for it), or **(b)** a table of the drivers of whole devices that the family check passes over; the card reader is a residual either way. To be settled before the switch goes on any image -- [roadmap M4.98](planning/roadmap.md) |
 | Q-652 | **Answered 2026-12-25 (block greeterunit, roadmap M22.366; withdrawn 2026-12-24 by the coordinator) -- may the compositor in greeter mode start the greeter, a third program under CONTRIBUTING §15.16?** No: no exception of §15.16 is asked of the owner, and the compositor starts no program. The greeter is a unit of the system manager, `atomos-greeter.service`, run as the account `atomos-greeter` in that account's session slice beside its compositor's unit, `atomos-greeter-session.service` (the greeter-class session's leader, PAM service `atomos-greeter`), each bound to the other; the compositor in greeter mode serves that one unit and closes every other connection before reading it, and the login daemon answers that unit -- a process listed in the unit's own control group under that slice, as that account (`atomos_peer::Caller::judged_in_session`) -- instead of the greeter session's leader; the greeter connects to the daemon itself. One mechanism for every part of the desktop: a unit, its role granted by its unit's name through atomos-peer. The lock screen keeps the leader's check. The interim parts of block greetermode -- the compositor's start of the greeter, the connection made as the leader and handed at descriptor 3, "no listener at all" -- are removed (login.md, "Who is answered" and "What is built", item 3). The question as it was raised: (block greetermode, 2026-12-23; roadmap M22.17). The occasion: the login design the owner decided on 2026-12-18 (DQ-3, DQ-12, DQ-18; [login](desktop/login.md)), the row M22.17 and the coordinator's brief of 2026-12-23 16:08 have the compositor in greeter mode start `atomos-greeter` as its one client, on a Wayland socket it connected itself and the login daemon's connection it made as its session's leader -- the daemon answers a session's leader alone, and only the process that connected can hand that connection on; but §15.16, as answered on 2026-12-23 07:20 (Q-641), "admits no further program", and names the shell and the input method alone. The scope asked: the same module (`shell::supervisor`'s one start path, `spawned`), one more program, `/usr/lib/atomos/atomos-greeter` or the absolute path `--greeter` names, with no argument, no `PATH` lookup and no shell; three standard streams, the daemon's connection at 3 (`ATOMOS_LOGIN_SOCKET=3`) and GTK's socket at 4 (`WAYLAND_SOCKET=4`), every other descriptor closed; the environment written whole from the same fixed list; never started again by the compositor, which ends with it. The risk: a program run as the greeter's account with the compositor's rights, which are that account's own -- no person's data, no device but through logind --, and the only client of a compositor with no public socket. The alternative: the greeter as a unit of its own, handed the two descriptors by the compositor over a socket it judges by the peer's pidfd and cgroup (the form Q-641's answer gives a person's shell parts, measured by shellglue); it adds a broker and a forgery to rule out for no gain where the greeter is the session's only client. Recommendation: grant it, as for the shell; built so (greetermode), and held until the owner answers. |
 | Q-653 | **Open -- what the Camera records in a project without the patent-pool consent** ([decision 0330](decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md), block cameraencode, 2026-12-23; the owner's "a recording always plays on the machine that made it", 2026-12-22). Without the consent a machine has `GStreamer`'s base and good sets alone (decision 0118): libvpx's VP9 is the only video it encodes, its card encodes nothing (the VA-API drivers carry H.264), and nothing there is ranked to play VP9 (R22.18). The Camera records VP9 and the journal says it plays nowhere here. Options: **(a)** libvpx's decoder plays the Camera's own VP9 where the project does not consent (R22.18 relaxed for that case; recommended: one line in `media`, nothing installed, VP9 plays everywhere); **(b)** atomos builds SVT-AV1's and dav1d's elements (or rav1d's) outside Debian's bad set; **(c)** Mesa's VA-API driver built with the free codecs alone; **(d)** Theora in Ogg (plays here, poorly elsewhere). **2026-12-26:** its premise falls with [decision 0399](decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the owner's atomos Media in GStreamer's place, D-20261226-2240): FFmpeg's royalty-free build, in every image with atomos Media, decodes VP9 (FFmpeg's decoder, not libvpx's) and AV1 (dav1d), and its `libvpx-vp9` and `libsvtav1` encode them, so a video the Camera records without the consent plays on the machine that made it. Options (a) and (b) were GStreamer's and fall with it; (c) is Q-650's Mesa half; (d) is not needed. Left for the coordinator to close or put to the owner. **Overtaken 2026-12-29** (the owner, D-20261229-1147-10; roadmap M3.356): no project is without the patent-pool codecs any more, so the case this asks about does not arise; every desktop machine carries them. |

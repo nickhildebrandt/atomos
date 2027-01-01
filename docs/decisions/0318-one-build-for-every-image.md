@@ -1,12 +1,14 @@
 # 0318 -- One build for every image: each program and library compiled once, the same bytes wherever it is carried
 
 **Date:** 2026-12-23 · **Status:** amended 2026-12-26 by 0399 (point 7, for
-FFmpeg); accepted, the owner's decision by voice
+FFmpeg) and 2027-01-01 (point 7 answered); accepted, the owner's decision by voice
 (Nick, 2026-12-23 08:52, D-20261223-0852-2); point 1's reading of a crate
 linked into two programs is the coordinator's, put to him in the written
 report; point 7's codec question open with him (Q-650), answered for
 FFmpeg by 0399 · **Paragraphs:** §5, §13 · roadmap M15.111 · **Amended by:**
-[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (point 7, for FFmpeg) ·
+[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (point 7, for FFmpeg); the
+owner's D-20261229-1147-10 and D-20261230-0011-2 (point 7, block
+ffmpegone, 2027-01-01) ·
 **Builds on:** [0301](0301-x86-64-v3-the-processor-baseline.md) (one
 processor level), [0056](0056-the-build-sandbox-a-central-facility.md)
 (recipes), [0264](0264-one-composition-model-for-everything-an-image-ships.md)
@@ -26,6 +28,19 @@ place) and of 08:28 (D-20261223-0828: no server or desktop distinction)
 > only in an image under `proprietary: true`: point 3's way, Q-650's (b).
 > The recipe 01-ffmpegrecipe builds both. Chromium and Mesa stay as
 > point 7 and Q-650 say.
+>
+> **Amended 2027-01-01** (block ffmpegone; roadmap M24.23): point 7 is no
+> longer open with the owner. D-20261229-1147-10 (closed parts for
+> hardware support, codecs among them, "always used ... no switch and no
+> question: whoever builds an atomos image agrees") took the consent away,
+> and D-20261230-0011-2 ("No licence is ever a reason to build a thing
+> twice") leaves no second build by a codec's licence: a program is one
+> build with its codecs, for every image -- Q-650's (a), answered. FFmpeg
+> is one build, `libav*` under its own names with H.264, HEVC, AAC and the
+> rest in it; the amendment of 2026-12-26's `libav*_pool` and
+> `atomos-media-host-pool` are built by no one. What Chromium's and Mesa's
+> builds switch on is their carriers' (M24.24, M24.17), by the codecs'
+> maintenance and use, never by a consent.
 
 ## Context
 

@@ -1,13 +1,13 @@
 # SVT-AV1 4.3.0, the Alliance for Open Media's AV1 encoder library
 # libSvtAv1Enc.so.4 (roadmap M24.23; decision 0399, atomos Media on
-# FFmpeg's codecs). It is an input of every FFmpeg build (ffmpeg,
-# ffmpeg-pool, ffmpeg-corpus), whose `libsvtav1` encoder writes AV1 for
-# the export in software (the component list,
-# data/components/ffmpeg.yaml); FFmpeg 9.1 asks for SvtAv1Enc 0.9.0 or
-# later (configure:7358@n9.1). M24.23 asks for 4.0.0 or later, the first
-# release without the one unguarded table of processor groups its encoders
-# share (measurement 0413): 4.3.0 is the newest release, which names
-# multi-instance data races fixed besides (CHANGELOG.md:51).
+# FFmpeg's codecs). It is an input of every FFmpeg build (ffmpeg and
+# ffmpeg-corpus), whose `libsvtav1` encoder writes AV1 for the export in
+# software (the component list, data/components/ffmpeg.yaml); FFmpeg 9.1
+# asks for SvtAv1Enc 0.9.0 or later (configure:7358@n9.1). M24.23 asks for
+# 4.0.0 or later, the first release without the one unguarded table of
+# processor groups its encoders share (measurement 0413): 4.3.0 is the
+# newest release, which names multi-instance data races fixed besides
+# (CHANGELOG.md:51).
 #
 # Only the library is built: its programs (SvtAv1EncApp) by BUILD_APPS,
 # its unit, API and end-to-end tests by BUILD_TESTING. Its project's own
