@@ -206,9 +206,9 @@ fn a_fresh_tpm_is_taken_away_once_and_the_next_machine_s_left_alone() {
 
 /// Requirement: §15.9, a machine's TPM is as fresh as its disk; the
 /// harness keeps a disk with its TPM. Technique: partition of the disk it
-/// starts from -- none, thrown away, kept; first in its boot order, or its
-/// first where it orders none -- and of the disks after it, which decide
-/// nothing. Oracle: the rule's statement.
+/// starts from -- none, thrown away, kept, kept with its writes recorded;
+/// first in its boot order, or its first where it orders none -- and of the
+/// disks after it, which decide nothing. Oracle: the rule's statement.
 #[test]
 fn a_tpm_lives_as_long_as_the_disk_its_machine_starts_from() {
     let at = Path::new("/run/m");
@@ -216,6 +216,15 @@ fn a_tpm_lives_as_long_as_the_disk_its_machine_starts_from() {
         (Vec::new(), Life::Fresh),
         (vec![disk("a", Written::Discarded)], Life::Fresh),
         (vec![disk("a", Written::Kept)], Life::Kept),
+        (
+            vec![disk(
+                "a",
+                Written::Recorded {
+                    log: at.join("a.log"),
+                },
+            )],
+            Life::Kept,
+        ),
         (
             vec![disk("a", Written::Discarded), disk("b", Written::Kept)],
             Life::Fresh,
