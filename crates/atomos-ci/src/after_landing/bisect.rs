@@ -83,7 +83,7 @@ pub enum Error {
     },
     /// A program could not be run to its end.
     #[error(transparent)]
-    Program(#[from] crate::process::Error),
+    Program(#[from] atomos_syscall_process::supervision::Error),
     /// The crates of a workspace could not be fetched.
     #[error("the crates of {manifest} could not be fetched, a cause outside the tree: {said}")]
     Unfetched {

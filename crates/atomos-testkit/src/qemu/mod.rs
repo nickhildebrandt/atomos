@@ -1603,6 +1603,10 @@ impl launch::Waiting for Bounded {
             .rest()
             .map_err(|overrun| launch::Spent(Box::new(Overran(overrun))))
     }
+
+    fn within(&self) -> Duration {
+        atomos_syscall_process::supervision::Clock::within(&self.0)
+    }
 }
 
 /// How a program overran its bound ([`crate::run::Overrun`]), as a

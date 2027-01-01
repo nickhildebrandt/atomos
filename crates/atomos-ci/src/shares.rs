@@ -22,7 +22,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::process::{self, Program};
+use atomos_syscall_process::supervision;
+
+use crate::process::Program;
 
 /// Where `debugfs` is: `/usr/sbin`, on no user's path.
 pub const DEBUGFS: &str = "/usr/sbin/debugfs";
@@ -44,7 +46,7 @@ pub enum Error {
     },
     /// `debugfs` could not be started, or ran past [`DEADLINE`].
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// `debugfs` failed.
     #[error("{program} ended with status {status}: {said}")]
     Failed {

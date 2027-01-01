@@ -5,9 +5,12 @@
 //! standard output and standard error apart, or together as a terminal
 //! shows them -- all within a deadline, a [`Timeout`] category.
 //!
-//! A [`Run`] is a builder over `std::process::Command` with the words of
-//! that type, and its [`Run::output`] is the standard library's
-//! `std::process::Output`. What it adds is what `Command::output` lacks:
+//! A [`Run`] is a builder with the words of `std::process::Command`, and its
+//! [`Run::output`] is the standard library's `std::process::Output`. It runs
+//! the program through atomos's one runner
+//! (`atomos_syscall_process::supervision`, decision 0200, roadmap M0.294),
+//! held to the test's bound by the clock below. What it adds is what
+//! `Command::output` lacks:
 //!
 //! - **Standard input, typed.** It is always a pipe, written by a thread of
 //!   its own and then closed, so that a program that reads to the end of
@@ -29,7 +32,10 @@
 //!   not finished saying what it says. Where that is not so within the
 //!   [`Timeout`] -- [`Timeout::Answer`] where none is given, the strictest
 //!   (CONTRIBUTING.md §5d rule 35) -- counted on the program's own time
-//!   (below), the whole group is sent `SIGKILL`, and the run is an
+//!   (below), the whole group is asked to end (`SIGTERM`) and ended
+//!   (`SIGKILL`) the runner's grace later -- the one ending of every
+//!   program atomos starts, so that a run past its bound may take that
+//!   grace longer by the clock --, and the run is an
 //!   [`Error::TimedOut`] that says what ran, the deadline, how the time
 //!   went ([`Overrun`]) and what it had said until then: never an exit
 //!   status that the program did not give.
@@ -120,30 +126,31 @@
 //!
 //! What it does not cover: a process that leaves the group -- a `setsid`, a
 //! daemon's double fork -- is not ended with it; the run still ends at its
-//! deadline, and the thread that reads what that process holds ends when it
-//! closes it. A run that ends in time ends with its program: a process of
-//! its group that holds none of its streams -- a `sleep 60 >/dev/null &` --
-//! is not killed, and one that holds standard input unread leaves the
-//! typing thread waiting until it closes it, which the run does not wait
-//! for. A test process that is itself killed leaves its programs
+//! deadline, and what that process holds of the output is read no further.
+//! A run that ends in time ends with its program: a process of its group
+//! that holds none of its streams -- a `sleep 60 >/dev/null &` -- is not
+//! killed, so that what of the program ends with it is never cut off
+//! (the runner's rule; `Program::ends_its_group` where a caller wants
+//! otherwise). A test process that is itself killed
+//! leaves its programs
 //! running in their groups, but their input is closed, and a write of
 //! theirs to an output nobody reads ends them with `SIGPIPE`.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
+use std::io::Write;
 use std::os::fd::{BorrowedFd, OwnedFd};
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::accounting;
 use atomos_syscall_process::proc_pid;
 use atomos_syscall_process::process::{Pid, Signal};
+use atomos_syscall_process::supervision::{self, Environment, Program, Streams};
 
 use crate::bus;
-use crate::run_streams::{Heard, Stream, forwarded, typed, waited};
 use crate::run_waits::{Account, Look, Throttling};
 use crate::timeout::Timeout;
 
@@ -152,7 +159,7 @@ use crate::timeout::Timeout;
 #[derive(Debug)]
 pub struct Run {
     /// The program, its arguments, environment and directory.
-    command: Command,
+    program: Program,
     /// What it is typed on standard input.
     input: Vec<u8>,
     /// How long the whole run may take.
@@ -288,21 +295,17 @@ impl Run {
     /// [`PLACING_SHELL`], which moves itself there before it becomes the
     /// program.
     fn placed(program: impl AsRef<OsStr>, builds: Option<PathBuf>) -> Self {
-        let command = match &builds {
-            Some(group) => {
-                let mut command = command(PLACING_SHELL);
-                command.args([
-                    OsStr::new("-c"),
-                    OsStr::new(PLACING),
-                    group.as_os_str(),
-                    program.as_ref(),
-                ]);
-                command
-            }
-            None => command(program),
+        let program = match &builds {
+            Some(group) => self::program(PLACING_SHELL).args([
+                OsStr::new("-c"),
+                OsStr::new(PLACING),
+                group.as_os_str(),
+                program.as_ref(),
+            ]),
+            None => self::program(program),
         };
         Self {
-            command,
+            program,
             input: Vec::new(),
             within: Timeout::default(),
             merged: false,
@@ -315,14 +318,14 @@ impl Run {
     /// Run in `directory`.
     #[must_use]
     pub fn current_dir(mut self, directory: impl AsRef<Path>) -> Self {
-        self.command.current_dir(directory);
+        self.program = self.program.current_dir(directory);
         self
     }
 
     /// With the variable `key` set to `value`.
     #[must_use]
     pub fn env(mut self, key: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> Self {
-        self.command.env(key, value);
+        self.program = self.program.env(key, value);
         self
     }
 
@@ -330,14 +333,14 @@ impl Run {
     /// earlier [`Run::env`] set it.
     #[must_use]
     pub fn env_remove(mut self, key: impl AsRef<OsStr>) -> Self {
-        self.command.env_remove(key);
+        self.program = self.program.env_remove(key);
         self
     }
 
     /// With `arguments` after those given before.
     #[must_use]
     pub fn args(mut self, arguments: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Self {
-        self.command.args(arguments);
+        self.program = self.program.args(arguments);
         self
     }
 
@@ -413,7 +416,7 @@ impl Run {
     /// [`Error::NotStarted`] where it cannot be started,
     /// [`Error::NotFollowed`] where what it says or its end cannot be read,
     /// and [`Error::TimedOut`] where it has not come to its end within its
-    /// [`Timeout`]; its process group is killed for either of the last two.
+    /// [`Timeout`]; its process group is ended for either of the last two.
     ///
     /// Where its thread records a test ([`crate::evidence`]), the run is a
     /// phase of the test's, and the program is told where its timeline
@@ -421,41 +424,28 @@ impl Run {
     /// consoles ([`crate::evidence::CONSOLES`]), each unless the test told
     /// it.
     pub fn output(mut self) -> Result<Output, Error> {
-        let following = self.following();
+        let ran = self.ran();
         let (mut marked, told) = {
-            let mut words = std::iter::once(self.command.get_program())
-                .chain(self.command.get_args())
+            let mut words = std::iter::once(self.program.file())
+                .chain(self.program.arguments().iter().map(OsString::as_os_str))
                 .skip(self.placing());
             let program = words.next().unwrap_or_default();
             let arguments: Vec<&OsStr> = words.collect();
             crate::evidence::program(program, &arguments)
         };
         for (variable, place) in told {
-            if !self.command.get_envs().any(|(name, _)| name == variable) {
-                self.command.env(variable, place);
+            if !self.program.names_variable(variable) {
+                self.program = self.program.env(variable, place);
             }
         }
-        // Held until the run is followed to its end, so that the channel is
-        // never empty and disconnected: what comes back empty is the
-        // deadline.
-        let (to, heard) = mpsc::channel();
-        let hearer = self.hearer.take();
-        let output = match self.started(&to) {
-            Ok((child, open, answering)) => {
-                following.followed(child, (open, answering, hearer), &heard)
-            }
-            Err(source) => Err(Error::NotStarted {
-                ran: following.ran,
-                source,
-            }),
-        };
+        let output = self.followed(ran);
         if !output.as_ref().is_ok_and(|output| output.status.success()) {
             marked.failed();
         }
         output
     }
 
-    /// How many of the command's words are the shell that places the
+    /// How many of the program's words are the shell that places the
     /// program, before the program itself.
     fn placing(&self) -> usize {
         if self.builds.is_some() {
@@ -465,164 +455,135 @@ impl Run {
         }
     }
 
-    /// What is followed of this run: the program and its arguments -- not
-    /// the shell that places it -- and its deadline from now.
-    fn following(&self) -> Following {
-        Following {
-            ran: std::iter::once(self.command.get_program())
-                .chain(self.command.get_args())
-                .skip(self.placing())
-                .map(OsStr::to_string_lossy)
-                .collect::<Vec<_>>()
-                .join(" "),
-            within: self.within,
-        }
+    /// The program and its arguments -- not the shell that places it -- as
+    /// a person would type them.
+    fn ran(&self) -> String {
+        std::iter::once(self.program.file())
+            .chain(self.program.arguments().iter().map(OsString::as_os_str))
+            .skip(self.placing())
+            .map(OsStr::to_string_lossy)
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
-    /// The program started in a process group of its own, a thread typing
-    /// its input, one reading each of its streams and one waiting for its
-    /// end, each telling `to`: the program, how many streams are read, and
-    /// its answerer with the way to the typing thread, where it has one.
-    fn started(
-        self,
-        to: &Sender<Heard>,
-    ) -> Result<(Child, usize, Option<Answering>), std::io::Error> {
+    /// The program started in a process group of its own by the runner, a
+    /// thread typing what its answerer answers where it has one, its hearer
+    /// told what it says on standard error where it has one, and followed
+    /// to its end within its bound of its own time; its status and what it
+    /// said, or why it was not followed to its end.
+    fn followed(self, ran: String) -> Result<Output, Error> {
         let Self {
-            mut command,
+            program,
             input,
+            within,
             merged,
             answerer,
+            mut hearer,
             ..
         } = self;
-        let (reading, typing) = std::io::pipe()?;
-        let (output, writing) = std::io::pipe()?;
-        let errors = if merged {
-            command.stderr(writing.try_clone()?);
-            None
+        let mut program = if answerer.is_some() {
+            program.input_kept()
         } else {
-            let (errors, writing_errors) = std::io::pipe()?;
-            command.stderr(writing_errors);
-            Some(errors)
+            program.input(input.clone())
         };
-        command.stdin(reading).stdout(writing).process_group(0);
-        // Every thread is made before the program, so that one that cannot
-        // be made leaves no program running unfollowed. Should the program
-        // not start, the command's ends of the pipes close with it, and the
-        // threads find their pipes' ends.
-        let open = 1 + usize::from(errors.is_some());
-        forwarded(Stream::StandardOutput, output, to.clone())?;
-        if let Some(errors) = errors {
-            forwarded(Stream::StandardError, errors, to.clone())?;
+        if merged {
+            program = program.merged();
         }
-        let (answers, more) = mpsc::channel();
-        typed(typing, input, more)?;
-        // Without an answerer, nothing follows the input: its sender
-        // dropped, the typing thread closes standard input after it.
-        let answering = answerer.map(|answerer| Answering { answerer, answers });
-        let (started, pid) = mpsc::channel();
-        waited(pid, to.clone())?;
-        let child = command.spawn()?;
-        // The command holds this process's copies of the program's ends of
-        // the pipes as long as it lives: dropped, the program and its
-        // children hold the only ones, so that its output ends when they
-        // close it, and a write to its input fails once none can read it.
-        drop(command);
-        // The waiting thread lives until it is told: the send cannot fail.
-        let _ = started.send(Pid::from_child(child.id()));
-        Ok((child, open, answering))
-    }
-}
-
-/// A run being followed to its end.
-#[derive(Debug)]
-struct Following {
-    /// The program and its arguments.
-    ran: String,
-    /// Its deadline's category.
-    within: Timeout,
-}
-
-/// Why a run was not followed to its end.
-#[derive(Debug)]
-enum Cut {
-    /// What it said, or its end, could not be read.
-    Unread(std::io::Error),
-    /// Its deadline came first, so.
-    Deadline(Overrun),
-}
-
-impl Following {
-    /// What `heard` tells of `child` until it has ended and its `open`
-    /// streams are at their end -- what it says on standard output
-    /// answered, where `answering` -- and then `child` reaped: its status
-    /// and what it said. Cut short -- by the deadline, or by what cannot be
-    /// read -- its group is killed.
-    fn followed(
-        self,
-        mut child: Child,
-        (mut open, mut answering, mut hearer): (usize, Option<Answering>, Option<Hearer>),
-        heard: &Receiver<Heard>,
-    ) -> Result<Output, Error> {
-        let mut bound = Bound::new(child.id(), self.within);
-        let (mut stdout, mut stderr, mut ended) = (Vec::new(), Vec::new(), false);
-        answered(&mut answering, &stdout);
-        let reaped = loop {
-            if open == 0 && ended {
-                // It has ended, so this reaps it at once.
-                break child.wait().map_err(Cut::Unread);
+        let mut started =
+            program
+                .start(Streams::Piped, |_| {})
+                .map_err(|source| Error::NotStarted {
+                    ran: ran.clone(),
+                    source,
+                })?;
+        let mut answering = match (answerer, started.take_input()) {
+            (Some(answerer), Some(typing)) => {
+                let (answers, more) = mpsc::channel();
+                typed(typing, input, more).map_err(Error::unfollowed(&ran))?;
+                Some(Answering { answerer, answers })
             }
-            let rest = match bound.rest() {
-                Ok(rest) => rest,
-                Err(overrun) => break Err(Cut::Deadline(overrun)),
-            };
-            match heard.recv_timeout(rest) {
-                // The rest has passed by the clock: whether by the program's
-                // own time too, the next look says.
-                Err(_) => {}
-                Ok(Heard::Said(Stream::StandardOutput, bytes)) => {
-                    stdout.extend(bytes);
-                    answered(&mut answering, &stdout);
-                }
-                Ok(Heard::Said(Stream::StandardError, bytes)) => {
-                    stderr.extend(bytes);
-                    if let Some(Hearer(hearer)) = &mut hearer {
-                        hearer(&String::from_utf8_lossy(&stderr));
-                    }
-                }
-                Ok(Heard::Closed(Ok(()))) => open -= 1,
-                Ok(Heard::Ended(Ok(()))) => ended = true,
-                Ok(Heard::Closed(Err(source)) | Heard::Ended(Err(source))) => {
-                    break Err(Cut::Unread(source));
-                }
-            }
+            _ => None,
         };
-        let cut = match reaped {
-            Ok(status) => {
-                return Ok(Output {
-                    status,
-                    stdout,
-                    stderr,
-                });
-            }
-            Err(cut) => cut,
-        };
-        ended_whole(child);
-        Err(match cut {
-            Cut::Unread(source) => Error::NotFollowed {
-                ran: self.ran,
-                source,
+        answered(&mut answering, b"");
+        let pid = started
+            .id()
+            .map_or(0, |pid| pid.as_raw_nonzero().get().cast_unsigned());
+        let mut bound = Bound::of(pid, within.duration());
+        let said = started.output_heard(
+            &mut bound,
+            None,
+            &mut |said| answered(&mut answering, said),
+            &mut |errors| {
+                if let Some(Hearer(hearer)) = &mut hearer {
+                    hearer(&String::from_utf8_lossy(errors));
+                }
             },
-            Cut::Deadline(overrun) => {
-                stdout.extend(stderr);
-                Error::TimedOut {
-                    ran: self.ran,
-                    within: self.within,
-                    overrun: Box::new(overrun),
-                    said: String::from_utf8_lossy(&stdout).into_owned(),
-                }
-            }
-        })
+        );
+        // Its end heard, nothing more is typed: the typing thread closes
+        // standard input once its sender is dropped.
+        drop(answering);
+        match said {
+            Ok(said) => Ok(Output {
+                status: said.exit.into(),
+                stdout: said.output,
+                stderr: said.errors,
+            }),
+            Err(error) => Err(Error::of(error, ran, within, bound.overrun.take())),
+        }
     }
+}
+
+impl Error {
+    /// The error of the run of `ran` within `within` that the runner gave up
+    /// on so -- its bound's clock having said how it overran, where it did.
+    fn of(
+        error: supervision::Error,
+        ran: String,
+        within: Timeout,
+        overrun: Option<Overrun>,
+    ) -> Self {
+        match (error, overrun) {
+            (supervision::Error::Start { source, .. }, _) => Self::NotStarted { ran, source },
+            (supervision::Error::Overran { said, .. }, Some(overrun)) => Self::TimedOut {
+                ran,
+                within,
+                overrun: Box::new(overrun),
+                said: String::from_utf8_lossy(&said).into_owned(),
+            },
+            // A wait the kernel refused, or an end that is no run's of a
+            // test -- a signal its process noted, a stop, a cap, a bound
+            // no clock of the test's said -- is no run followed to its end.
+            (other, _) => Self::unfollowed(&ran)(std::io::Error::other(other)),
+        }
+    }
+
+    /// What says `ran` was not followed to its end, for the reason given.
+    fn unfollowed(ran: &str) -> impl FnOnce(std::io::Error) -> Self + '_ {
+        move |source| Self::NotFollowed {
+            ran: ran.to_owned(),
+            source,
+        }
+    }
+}
+
+/// `input` written to standard input by a thread of its own, and then what
+/// comes from `more` until its sender is dropped; standard input closed
+/// then. A write that fails is the program's not reading -- a pipe's write
+/// fails only where nobody can read it any more -- and what the program did
+/// instead its status and its output say, so it is no failure here, and
+/// nothing is written after it.
+fn typed(
+    mut typing: ChildStdin,
+    input: Vec<u8>,
+    more: Receiver<Vec<u8>>,
+) -> Result<(), std::io::Error> {
+    std::thread::Builder::new()
+        .spawn(move || {
+            let _ = std::iter::once(input)
+                .chain(more)
+                .try_for_each(|bytes| typing.write_all(&bytes));
+        })
+        .map(drop)
 }
 
 /// `answering`'s answerer asked what to type, now that the program said
@@ -644,21 +605,6 @@ fn answered(answering: &mut Option<Answering>, said: &[u8]) {
     if last {
         *answering = None;
     }
-}
-
-/// Every process of the group `child` leads sent `SIGKILL`, and `child`
-/// reaped by a thread of its own once it has ended. Until then its process
-/// id is the group's alone, whether it ended before or by the signal. A
-/// group with nothing but `child` left in it -- what held its output left
-/// the group -- is still the group, and a `SIGKILL` that reaches nobody
-/// alive is no failure: the deadline, or what could not be read, is what
-/// the run reports. Where no thread can be made for the reaping, `child`
-/// is left a zombie until the test process ends.
-fn ended_whole(mut child: Child) {
-    killed_with_its_group(&child);
-    let _ = std::thread::Builder::new().spawn(move || {
-        let _ = child.wait();
-    });
 }
 
 /// How many times its bound a program is waited for by the clock at the
@@ -764,14 +710,36 @@ fn killed_with_its_group(child: &Child) {
 /// the machine's system bus, and a program given neither a state directory
 /// nor a home to the one its user's account names.
 #[must_use]
+pub fn command(program: impl AsRef<OsStr>) -> Command {
+    self::program(program).command()
+}
+
+/// `program` as the testkit starts every program, for the runner
+/// ([`atomos_syscall_process::supervision`]): with the test process's
+/// environment, its buses and its state directory as [`command`] gives
+/// them. A test that holds a program to a bound, or follows one as a
+/// product's code does, starts it from here.
+#[must_use]
 #[expect(
     clippy::disallowed_methods,
     reason = "the one way a test starts a program: given its buses and its state here"
 )]
-pub fn command(program: impl AsRef<OsStr>) -> Command {
-    let mut command = Command::new(program);
-    given_its_surroundings(&mut command);
-    command
+pub fn program(program: impl AsRef<OsStr>) -> Program {
+    let given = std::env::var_os(bus::GIVEN).is_some();
+    [
+        (bus::SYSTEM_BUS, bus::CLOSED),
+        (bus::SESSION_BUS, bus::CLOSED),
+        (STATE_HOME, NO_STATE),
+    ]
+    .into_iter()
+    .fold(
+        Program::new(program, Environment::Machine),
+        |program, (variable, closed)| match std::env::var_os(variable) {
+            Some(passed) if given => program.env(variable, passed),
+            _ => program.env(variable, closed),
+        },
+    )
+    .env(bus::GIVEN, "1")
 }
 
 /// `program` of the pinned environment an oracle asks, Debian's as an
@@ -826,25 +794,6 @@ pub fn cleared(program: impl AsRef<OsStr>) -> Command {
         .env(bus::SESSION_BUS, bus::CLOSED)
         .env(STATE_HOME, NO_STATE);
     cleared
-}
-
-/// `command` given its buses and its state directory, before what its test
-/// names: those of this process where the testkit gave them
-/// ([`bus::GIVEN`]), and [`bus::CLOSED`] and [`NO_STATE`] in their place
-/// where it did not, whatever this process's environment says.
-fn given_its_surroundings(command: &mut Command) {
-    let given = std::env::var_os(bus::GIVEN).is_some();
-    for (variable, closed) in [
-        (bus::SYSTEM_BUS, bus::CLOSED),
-        (bus::SESSION_BUS, bus::CLOSED),
-        (STATE_HOME, NO_STATE),
-    ] {
-        match std::env::var_os(variable) {
-            Some(passed) if given => command.env(variable, passed),
-            _ => command.env(variable, closed),
-        };
-    }
-    command.env(bus::GIVEN, "1");
 }
 
 /// A program a test keeps running beside it while it runs -- a server it
@@ -1152,6 +1101,9 @@ pub struct Bound {
     account: Account,
     /// What its program's control groups were throttled up to then.
     throttling: Throttling,
+    /// How its program overran, once the runner it held asked it last
+    /// ([`supervision::Clock`]).
+    overrun: Option<Overrun>,
 }
 
 impl Bound {
@@ -1174,6 +1126,7 @@ impl Bound {
             looked: began,
             account,
             throttling,
+            overrun: None,
         }
     }
 
@@ -1258,6 +1211,24 @@ impl Bound {
             .saturating_sub(own.saturating_add(unlooked))
             .min(limit.saturating_sub(wall))
             .min(SAMPLING_PERIOD.saturating_sub(unlooked)))
+    }
+}
+
+/// A [`Bound`] holds a run of the runner's to its program's own time: the
+/// runner waits by its rest, and asks again where the rest passed.
+impl supervision::Clock for Bound {
+    fn rest(&mut self) -> Option<Duration> {
+        match Self::rest(self) {
+            Ok(rest) => Some(rest),
+            Err(overrun) => {
+                self.overrun = Some(overrun);
+                None
+            }
+        }
+    }
+
+    fn within(&self) -> Duration {
+        self.own
     }
 }
 
@@ -1412,8 +1383,10 @@ mod tests {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
+    use atomos_syscall_process::supervision;
+
     use super::{
-        Account, Accounting, Answer, Bound, Counts, Error, Heard, Kept, Look, NO_STATE, Run,
+        Account, Accounting, Answer, Bound, Counts, Error, Kept, Look, NO_STATE, Overrun, Run,
         SAMPLING_PERIOD, STATE_HOME, ceiling, cleared, command, counts_of, ended,
         ended_with_its_group, ended_within, named_for, orphanless, pinned, pinned_orphanless,
         runnable, started, test_output, test_started,
@@ -1878,7 +1851,7 @@ mod tests {
             .args(["-c", "cat \"$0\"; echo $$"])
             .args([builds.join("cgroup.procs")]);
         assert_eq!(
-            run.following().ran,
+            run.ran(),
             format!(
                 "/bin/sh -c cat \"$0\"; echo $$ {}",
                 builds.join("cgroup.procs").display()
@@ -1968,29 +1941,47 @@ mod tests {
     }
 
     #[test]
-    fn a_run_whose_output_or_end_cannot_be_read_is_not_followed() {
-        // What a pipe's reader or the waiter would tell where the kernel
-        // refused it, told first: the run is given up, its group killed.
-        for told in [
-            Heard::Closed(Err(std::io::Error::other("the pipe is unreadable"))),
-            Heard::Ended(Err(std::io::Error::other("the program is unwaitable"))),
-        ] {
-            let run = shell("exit 0");
-            let following = run.following();
-            let (to, heard) = std::sync::mpsc::channel();
-            to.send(told).expect("told");
-            let (child, open, answering) = run.started(&to).expect("started");
-            let error = following
-                .followed(child, (open, answering, None), &heard)
-                .expect_err("not followed");
-            let said = atomos_error::said(&error);
-            assert!(matches!(error, Error::NotFollowed { .. }), "{said}");
-            assert!(
-                said.starts_with("`/bin/sh -c exit 0` could not be followed to its end")
-                    && said.contains("is un"),
-                "{said}"
-            );
-        }
+    fn a_run_the_runner_gave_up_on_is_said_by_why() {
+        // Requirement: a run is an error of its own kind for each way the
+        // runner gave it up. Technique: partition over the runner's errors.
+        // Oracle: the module's words -- a deadline is a time-out with how it
+        // overran, anything else that kept it from its end is not followed.
+        let overrun = Overrun {
+            wall: Timeout::Answer.duration(),
+            queued: Duration::ZERO,
+            throttled: Duration::ZERO,
+            threads: 1,
+            accounting: Accounting::default(),
+        };
+        let unwaited = supervision::Error::Wait {
+            program: "sh".to_owned(),
+            source: std::io::Error::other("the program is unwaitable"),
+        };
+        let error = Error::of(unwaited, "sh".to_owned(), Timeout::Answer, None);
+        let said = atomos_error::said(&error);
+        assert!(matches!(error, Error::NotFollowed { .. }), "{said}");
+        assert!(
+            said.starts_with("`sh` could not be followed to its end")
+                && said.contains("is unwaitable"),
+            "{said}"
+        );
+        let past = supervision::Error::Overran {
+            program: "sh".to_owned(),
+            within: Timeout::Answer.duration(),
+            said: b"out\nerr\n".to_vec(),
+        };
+        assert!(matches!(
+            Error::of(past, "sh".to_owned(), Timeout::Answer, Some(overrun)),
+            Error::TimedOut { said, .. } if said == "out\nerr\n"
+        ));
+        let unstarted = supervision::Error::Start {
+            program: "sh".to_owned(),
+            source: std::io::Error::other("not there"),
+        };
+        assert!(matches!(
+            Error::of(unstarted, "sh".to_owned(), Timeout::Answer, None),
+            Error::NotStarted { .. }
+        ));
     }
 
     #[test]
