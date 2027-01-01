@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f46b81e41941e644
+inputs	d9fe1c647e6277aa
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -607,7 +607,7 @@ workspace	serde 1.0.228	default,derive,serde_derive,std
 workspace	serde_bytes 0.11.19	default,std
 workspace	serde_core 1.0.228	alloc,result,std
 workspace	serde_derive 1.0.228	default
-workspace	serde_json 1.0.157	default,std
+workspace	serde_json 1.0.158	default,std
 workspace	serde_spanned 1.1.3	alloc,serde,std
 workspace	sha2 0.11.3	alloc,default,oid
 workspace	shlex 2.0.1	default,std
@@ -1300,7 +1300,7 @@ workspace-tests	serde 1.0.228	default,derive,serde_derive,std
 workspace-tests	serde_bytes 0.11.19	default,std
 workspace-tests	serde_core 1.0.228	alloc,result,std
 workspace-tests	serde_derive 1.0.228	default
-workspace-tests	serde_json 1.0.157	default,float_roundtrip,std
+workspace-tests	serde_json 1.0.158	default,float_roundtrip,std
 workspace-tests	serde_spanned 1.1.3	alloc,serde,std
 workspace-tests	sha2 0.11.3	alloc,default,oid
 workspace-tests	shlex 2.0.1	default,std
@@ -1849,7 +1849,7 @@ release	serde 1.0.228	default,derive,serde_derive,std
 release	serde_bytes 0.11.19	default,std
 release	serde_core 1.0.228	alloc,result,std
 release	serde_derive 1.0.228	default
-release	serde_json 1.0.157	default,std
+release	serde_json 1.0.158	default,std
 release	serde_spanned 1.1.3	alloc,serde,std
 release	sha2 0.11.3	alloc,default,oid
 release	shlex 2.0.1	default,std
@@ -2488,7 +2488,7 @@ atomos-manual-build	serde 1.0.228	default,derive,serde_derive,std
 atomos-manual-build	serde_bytes 0.11.19	default,std
 atomos-manual-build	serde_core 1.0.228	alloc,result,std
 atomos-manual-build	serde_derive 1.0.228	default
-atomos-manual-build	serde_json 1.0.157	default,std
+atomos-manual-build	serde_json 1.0.158	default,std
 atomos-manual-build	serde_spanned 1.1.3	alloc,serde,std
 atomos-manual-build	sha2 0.11.3	alloc,default,oid
 atomos-manual-build	shlex 2.0.1	default,std

@@ -10,7 +10,7 @@
 //!
 //! Technique: syntax -- each production of JSON's grammar broken at each
 //! of its places, read through each of the three readers -- and partition
-//! of the types serde asks for. Oracle: `serde_json` 1.0.157 itself,
+//! of the types serde asks for. Oracle: `serde_json` 1.0.158 itself,
 //! unchanged, whose refusal of each text must be ours at the same place and
 //! of the same category -- word for word where it says nothing read, a
 //! refusal of syntax or of the input's end, while ours says the kind of a
@@ -24,6 +24,7 @@ use std::fmt;
 use std::io;
 
 use atomos_json::{Category, Value, from_reader, from_slice, from_str, from_value, json};
+use proptest::prelude::*;
 use serde::de::{self, DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize, Serializer};
 
@@ -282,11 +283,47 @@ fn a_number_is_refused_where_its_grammar_breaks() {
     no_departures();
 }
 
-/// A value passed over unread is refused where it breaks as one read is,
-/// and read past where it does not -- numbers of every form, escapes,
-/// nested arrays and objects -- by every reader.
+/// `text` passed over unread refused, or read past, exactly as the same
+/// text read as a value is, by the reader of bytes, of a stream and, where
+/// it is text, of a string: in the same words, at the same place.
+fn passed_over_as_read(text: &[u8]) {
+    let said =
+        |read: Result<(), atomos_json::Error>| read.map_err(|error| atomos_error::said(&error));
+    let pairs = [
+        (
+            said(from_slice::<IgnoredAny>(text).map(drop)),
+            said(from_slice::<Value>(text).map(drop)),
+        ),
+        (
+            said(from_reader::<_, IgnoredAny>(text).map(drop)),
+            said(from_reader::<_, Value>(text).map(drop)),
+        ),
+    ];
+    for (passed, read) in pairs {
+        assert_eq!(passed, read, "{text:02x?}");
+    }
+    if let Ok(text) = std::str::from_utf8(text) {
+        assert_eq!(
+            said(from_str::<IgnoredAny>(text).map(drop)),
+            said(from_str::<Value>(text).map(drop)),
+            "{text:?}"
+        );
+    }
+}
+
+/// Requirement: archreview-r173 R173-3 (a) and M3.104 -- a value passed
+/// over unread is refused exactly where and as the same value read is, by
+/// every reader: numbers of every form, literals, escapes, nested arrays
+/// and objects broken at each of their places, and what upstream's own way
+/// over a value took -- text that is no UTF-8, a lone surrogate, a number
+/// beyond a float, nesting past the bound -- and read past where the value
+/// is read. Technique: syntax, each production broken at each place, and
+/// the four classes upstream's way took. Oracle: the same bytes read as a
+/// `Value`, and the words written beside the four classes. `serde_json`'s
+/// way over a value takes all four, and says `invalid number` where its
+/// read says the input ended: it is no oracle here.
 #[test]
-fn a_value_passed_over_is_refused_where_it_breaks() {
+fn a_value_passed_over_is_refused_where_and_as_the_value_read_is() {
     let read_past = [
         "[1.5e+3, -0, 0.25E-2, 1e5, 10, true, false, null]",
         r#"{"a":[1,{"b":"\u0041\n\"\\"}],"c":{}}"#,
@@ -297,49 +334,187 @@ fn a_value_passed_over_is_refused_where_it_breaks() {
         from_str::<IgnoredAny>(text).unwrap();
         from_slice::<IgnoredAny>(text.as_bytes()).unwrap();
         from_reader::<_, IgnoredAny>(text.as_bytes()).unwrap();
+        passed_over_as_read(text.as_bytes());
     }
+    let deepest = format!("{}{}", "[".repeat(127), "]".repeat(127));
+    passed_over_as_read(deepest.as_bytes());
     let broken = [
-        ("[1,2 3]", "expected `,` or `]` at line 1 column 6"),
-        (
-            "{\"a\":1 \"b\":2}",
-            "expected `,` or `}` at line 1 column 8",
-        ),
-        ("{1:2}", "key must be a string at line 1 column 2"),
-        ("{\"a\" 1}", "expected `:` at line 1 column 6"),
-        ("{\"a\"", "EOF while parsing an object at line 1 column 4"),
-        (
-            "{\"a\":1,",
-            "EOF while parsing an object at line 1 column 7",
-        ),
-        ("{", "EOF while parsing an object at line 1 column 1"),
-        ("{\"a\":1,}", "key must be a string at line 1 column 8"),
-        ("[1,", "EOF while parsing a value at line 1 column 3"),
-        ("[1,]", "expected value at line 1 column 4"),
-        ("[", "EOF while parsing a list at line 1 column 1"),
-        ("[]]", "trailing characters at line 1 column 3"),
-        ("01", "invalid number at line 1 column 2"),
-        ("1.", "invalid number at line 1 column 2"),
-        ("1.x", "invalid number at line 1 column 3"),
-        ("1.5ex", "invalid number at line 1 column 5"),
-        ("1e", "invalid number at line 1 column 2"),
-        ("1e+", "invalid number at line 1 column 3"),
-        ("-", "invalid number at line 1 column 1"),
-        ("-x", "invalid number at line 1 column 2"),
-        ("[01]", "invalid number at line 1 column 3"),
-        ("\"\\x\"", "invalid escape at line 1 column 3"),
-        ("\"\\u00x0\"", "invalid escape at line 1 column 7"),
-        (
-            "\"a\u{1}\"",
-            "control character (\\u0000-\\u001F) found while parsing a string at line 1 column 2",
-        ),
-        ("\"abc", "EOF while parsing a string at line 1 column 4"),
-        ("x", "expected value at line 1 column 1"),
-        ("nulx", "expected ident at line 1 column 4"),
+        "[1,2 3]",
+        "{\"a\":1 \"b\":2}",
+        "{1:2}",
+        "{\"a\" 1}",
+        "{\"a\"",
+        "{\"a\":1,",
+        "{",
+        "{\"a\":1,}",
+        "[1,",
+        "[1,]",
+        "[",
+        "[]]",
+        "01",
+        "1.",
+        "1.x",
+        "1.5ex",
+        "1e",
+        "1e+",
+        "-",
+        "-x",
+        "[01]",
+        "\"\\x\"",
+        "\"\\u00x0\"",
+        "\"a\u{1}\"",
+        "\"abc",
+        "x",
+        "nulx",
     ];
-    for (text, message) in broken {
-        refused_as::<IgnoredAny>(text, message);
+    for text in broken {
+        passed_over_as_read(text.as_bytes());
     }
-    no_departures();
+    let taken_by_upstream: [(&[u8], &str); 8] = [
+        (b"\"\xff\"", "invalid unicode code point at line 1 column 2"),
+        (b"\"\xc0\xaf\"", "invalid unicode code point at line 1 column 2"),
+        (b"\"\xed\xa0\x80\"", "invalid unicode code point at line 1 column 2"),
+        (b"\"\\ud800\"", "unexpected end of hex escape at line 1 column 8"),
+        (b"\"\\udc00\"", "lone leading surrogate in hex escape at line 1 column 7"),
+        (b"1e400", "number out of range at line 1 column 5"),
+        (b"-1e400", "number out of range at line 1 column 6"),
+        (
+            b"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+            "recursion limit exceeded at line 1 column 128",
+        ),
+    ];
+    for (text, message) in taken_by_upstream {
+        passed_over_as_read(text);
+        let refused = from_slice::<IgnoredAny>(text).unwrap_err();
+        assert_eq!(atomos_error::said(&refused), message, "{text:02x?}");
+    }
+}
+
+/// A call of one member, any other passed over.
+#[derive(Debug, Deserialize)]
+struct Call {
+    /// Its method.
+    method: String,
+}
+
+/// A call of one member and no other.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Strict {
+    /// Its method.
+    method: String,
+}
+
+/// `payload` as the value of a member a [`Call`] does not name.
+fn unnamed_member(payload: &[u8]) -> Vec<u8> {
+    [&br#"{"method":"m","x":"#[..], payload, b"}"].concat()
+}
+
+/// Requirement: archreview-r173 R173-3 (a) and M3.104 -- a struct passes
+/// over a member it does not name as the value read is refused: what
+/// upstream's way over it took -- text that is no UTF-8, a lone surrogate,
+/// a number beyond a float, nesting past the bound -- refused in the same
+/// words at the same place; a struct that names every member refuses it as
+/// unknown before it is read, and the canonical reader refuses it as the
+/// value read is, or as nested past its own bound. Technique: the four
+/// classes of archreview-r173's strand Q3, run 3. Oracle: the same bytes
+/// read as a `Value`, and the words written beside each.
+#[test]
+fn a_member_no_field_names_is_refused_as_the_value_read_is() {
+    let deep = "[".repeat(129);
+    let payloads: [&[u8]; 9] = [
+        b"\"\xff\"",
+        b"\"\xc0\xaf\"",
+        b"\"\xed\xa0\x80\"",
+        b"\"\\ud800\"",
+        b"\"\\udc00\"",
+        b"1e400",
+        b"-1e400",
+        deep.as_bytes(),
+        b"1",
+    ];
+    for payload in payloads {
+        let document = unnamed_member(payload);
+        let said = |refused: atomos_json::Error| atomos_error::said(&refused);
+        let as_call = from_slice::<Call>(&document)
+            .map(|call| call.method)
+            .map_err(said);
+        let as_value = from_slice::<Value>(&document)
+            .map(|_| "m".to_owned())
+            .map_err(said);
+        assert_eq!(as_call, as_value, "{document:02x?}");
+        let strict = from_slice::<Strict>(&document).unwrap_err();
+        assert_eq!(
+            atomos_error::said(&strict),
+            "unknown field, expected `method` at line 1 column 17",
+            "{document:02x?}"
+        );
+        let canonical = atomos_json::canonical::from_slice::<Value>(&document);
+        assert_eq!(canonical.is_ok(), payload == b"1", "{document:02x?}");
+    }
+    let named = from_slice::<Strict>(br#"{"method":"m"}"#).unwrap();
+    assert_eq!(named.method, "m");
+}
+
+/// Requirement: archreview-r173 R173-3 (a) and M3.104 -- every input a
+/// value passed over took and the value read refused is refused alike now:
+/// the 3,484 distinct inputs of the 3,577 archreview-r173's strand Q3 kept
+/// (`tests/fixtures/passed-over/inputs.hex`), the 333 it cut at 200 bytes
+/// held to be judged alike alone. Technique: regression, each input
+/// replayed by every reader. Oracle: the same bytes read as a `Value`.
+#[test]
+fn every_input_a_value_passed_over_took_is_refused_as_read() {
+    let inputs = include_str!("fixtures/passed-over/inputs.hex");
+    let (mut whole, mut cut) = (0, 0);
+    for line in inputs.lines().filter(|line| !line.starts_with('#')) {
+        let input: Vec<u8> = atomos_hexadecimal::decode(line).unwrap();
+        passed_over_as_read(&input);
+        // An input the strand cut at 200 bytes is not the one refused.
+        if input.len() < 200 {
+            assert!(from_slice::<IgnoredAny>(&input).is_err(), "{line}");
+            whole += 1;
+        } else {
+            cut += 1;
+        }
+    }
+    assert_eq!((whole, cut), (3151, 333));
+}
+
+/// The pieces a member's value is made of in the property below: JSON's
+/// tokens, broken ones beside them, and what upstream's way over a value
+/// took -- bytes that are no UTF-8, lone surrogates, numbers beyond a
+/// float, nesting past the bound.
+const PIECES: [&[u8]; 30] = [
+    b"[", b"]", b"{", b"}", b",", b":", b" ", b"\n", b"\"", b"\"a\"", b"\"\\u00e9\"",
+    b"\"\\ud83d\\ude00\"", b"\"\\ud800\"", b"\"\\udc00\"", b"\"\\ud800\\u0041\"", b"\"\xff\"",
+    b"\"\xc3\xa9\"", b"\"\xed\xa0\x80\"", b"\\", b"1", b"-0", b"0.5", b"1e400", b"-1e-400",
+    b"1e", b"01", b"null", b"tru", b"\x01",
+    b"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+];
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Requirement: archreview-r173 R173-3 (a) and M3.104 -- a document
+    /// with one member no field names is taken, or refused in the same
+    /// words at the same place, as the same bytes read as a value are,
+    /// whatever the member holds. Technique: generated member values, of
+    /// JSON's tokens, broken ones and the four classes upstream's way over
+    /// a value took. Oracle: the read of the same bytes as a `Value`.
+    #[test]
+    fn a_document_with_a_member_no_field_names_is_judged_as_its_value(
+        pieces in prop::collection::vec(prop::sample::select(PIECES.to_vec()), 0..12),
+    ) {
+        let payload = pieces.concat();
+        // A second `method` is the struct's own refusal, of no value.
+        prop_assume!(!payload.windows(6).any(|window| window == b"method"));
+        let document = unnamed_member(&payload);
+        let said = |refused: atomos_json::Error| atomos_error::said(&refused);
+        let as_call = from_slice::<Call>(&document).map(|call| call.method).map_err(said);
+        let as_value = from_slice::<Value>(&document).map(|_| "m".to_owned()).map_err(said);
+        prop_assert_eq!(as_call, as_value);
+        passed_over_as_read(&document);
+    }
 }
 
 /// A sequence, a map, a struct, a tuple struct, a unit struct and a

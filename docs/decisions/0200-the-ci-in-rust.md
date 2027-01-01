@@ -89,7 +89,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-compositor-interface`, `atomos-output`, `atomos-statistics`; `thiserror` |
 | `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342); the one message type (CONTRIBUTING §5d rule 28), by which the driver names a verdict's word, heading and count; and the desktop's one list of languages with the one reader of a `LINGUAS` list, which `atomos-conformance` reads by (amendment of 2026-12-30; roadmap M22.756) | `thiserror` |
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
-| `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
+| `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-secret`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table | `atomos-namespace` |
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run, by its feature `scan`; whether a text holds a private key, the one judgement of it (roadmap M0.604); and the words that name a secret in a field's name, by which `atomos-conformance`'s C-SECRET-1 reads a field (amendment of 2026-12-28; roadmap M22.701) | `memchr`, `regex` |
@@ -1322,3 +1322,13 @@ of its lines: the leaf the bench writes its projects with now links that
 reader, itself a leaf on the place type alone, and `serde` and
 `thiserror` with it, so that the driver still builds while the product
 does not.
+
+## Amendment of 2027-01-01: atomos's one JSON wipes what it copies (M3.104, block jsonstreamplace)
+
+`atomos-json` wipes what its readers copy and drop -- the scratch a text
+is unescaped into, a member's value a second of its name replaces, what
+was read before a refusal -- so that no copy of a secret a document
+carries is left in memory given back, by the one wipe of decision 0156,
+`atomos-secret`'s. The driver links `atomos-secret` already, through
+`atomos-cryptography`, and its row stands above: nothing more is built or
+linked than before.

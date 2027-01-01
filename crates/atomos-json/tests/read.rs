@@ -7,7 +7,7 @@
 //! input's end or of the reader; strings unescaped, surrogates paired, and
 //! bytes beyond UTF-8 refused where they are found.
 //!
-//! Ported from `serde_json` 1.0.157's `tests/test.rs`, each upstream test one
+//! Ported from `serde_json` 1.0.158's `tests/test.rs`, each upstream test one
 //! test here named for what it holds; `ATTRIBUTION.md` lists which. Tests
 //! upstream wrote with `serde_bytes` read their bytes through serde's own
 //! `deserialize_byte_buf` instead, and its exchange over a TCP socket runs
@@ -28,6 +28,7 @@ use atomos_json::{
     to_writer,
 };
 use atomos_text_location::Location;
+use proptest::prelude::*;
 use serde::de::{self, IgnoredAny, IntoDeserializer as _};
 use serde::{Deserialize, Serialize};
 
@@ -868,8 +869,8 @@ fn several_strings_read_as_bytes_each() {
     );
 }
 
-/// An array nested 127 deep reads; one nested deeper than 128 is refused
-/// at the 128th bracket, before the stack can overflow.
+/// An array nested 127 deep reads; one nested 128 deep is refused at the
+/// 128th bracket, before the stack can overflow.
 #[test]
 fn nesting_deeper_than_128_is_refused() {
     let deepest = format!("{}{}", "[".repeat(127), "]".repeat(127));
@@ -885,7 +886,8 @@ fn nesting_deeper_than_128_is_refused() {
     );
 }
 
-/// A deserializer read again after a refusal of nesting keeps its bound:
+/// A deserializer read again after a refusal of nesting keeps its bound
+/// (`serde_json` pull request 1409, its `test_recursion_limit_after_error`):
 /// the rest of the text after the 128th bracket, a value nested 127 deep,
 /// reads whole, every level of the refused read given back (a depth left
 /// lowered by the refusal refused this one at its 127th bracket, and
@@ -1224,48 +1226,28 @@ fn a_refusal_names_its_line_and_its_column_in_characters() {
 }
 
 /// Escapes are counted as they stand in the input, whatever they decode
-/// to, by every reader: a string's `\u` escapes beyond ASCII and beyond
-/// the BMP and a character of two bytes before a refusal after the string,
-/// at the string's end inside an escape, and at a control character, the
-/// character read last (where the slice's reader passes a string over, it
-/// names the character before the control character, as `serde_json`
-/// does, which `refusals.rs` holds).
+/// to, by every reader and where a value is passed over alike: a string's
+/// `\u` escapes beyond ASCII and beyond the BMP and a character of two
+/// bytes before a refusal after the string, at the string's end inside an
+/// escape, and at a control character, the character read last.
 #[test]
 fn a_string_s_escapes_count_as_they_stand_in_the_input() {
     // Technique: example per place of a refusal. Oracle: the characters
     // and bytes of each text, counted by hand.
-    for (text, expected, passed_over) in [
+    for (text, expected) in [
         (
             "[\"\\u00e9\\ud83d\\ude00\u{e9}\", x]",
             Location::new(1, 25, 25),
-            Location::new(1, 25, 25),
         ),
-        (
-            "[\"\\u00e9\u{e9}\\u00",
-            Location::new(1, 13, 13),
-            Location::new(1, 13, 13),
-        ),
-        (
-            "[\"\\u00e9\u{e9}\u{1}\"]",
-            Location::new(1, 10, 10),
-            Location::new(1, 9, 8),
-        ),
+        ("[\"\\u00e9\u{e9}\\u00", Location::new(1, 13, 13)),
+        ("[\"\\u00e9\u{e9}\u{1}\"]", Location::new(1, 10, 10)),
     ] {
-        for (refused, expected) in [
-            (from_str::<Value>(text).unwrap_err(), expected),
-            (from_slice::<Value>(text.as_bytes()).unwrap_err(), expected),
-            (
-                from_reader::<_, Value>(text.as_bytes()).unwrap_err(),
-                expected,
-            ),
-            (
-                from_reader::<_, IgnoredAny>(text.as_bytes()).unwrap_err(),
-                expected,
-            ),
-            (
-                from_slice::<IgnoredAny>(text.as_bytes()).unwrap_err(),
-                passed_over,
-            ),
+        for refused in [
+            from_str::<Value>(text).unwrap_err(),
+            from_slice::<Value>(text.as_bytes()).unwrap_err(),
+            from_reader::<_, Value>(text.as_bytes()).unwrap_err(),
+            from_reader::<_, IgnoredAny>(text.as_bytes()).unwrap_err(),
+            from_slice::<IgnoredAny>(text.as_bytes()).unwrap_err(),
         ] {
             assert_eq!(
                 refused.location(),
@@ -1357,4 +1339,158 @@ fn a_value_deserialises_through_serde_s_map_deserializer() {
     assert_eq!(read.inner.string, "Hello World");
     let read = Wrapping::deserialize(map.into_deserializer()).unwrap();
     assert_eq!(read.inner.string, "Hello World");
+}
+
+/// A record of bytes, which its reader takes unchecked.
+#[derive(Debug, PartialEq, Deserialize)]
+struct Data {
+    /// The bytes.
+    data: ByteBuf,
+}
+
+/// `input` read as a `T` by the stream's reader and by the slice's: the
+/// same value, or a refusal at the same place, which is returned.
+fn placed_alike<T>(input: &[u8]) -> Result<T, Location>
+where
+    T: de::DeserializeOwned + PartialEq + fmt::Debug,
+{
+    let by_slice = from_slice::<T>(input).map_err(|refused| refused.location());
+    let by_reader = from_reader::<_, T>(input).map_err(|refused| refused.location());
+    assert_eq!(by_reader, by_slice, "{input:02x?}");
+    by_slice
+}
+
+/// Requirement: archreview-r150 R150-9 (a), R126-10 and M3.104 -- a
+/// string read as bytes is not checked, so it may hold a line's end, a
+/// line feed or a carriage return and a line feed, after bytes beyond
+/// ASCII; the stream counts the bytes that continue a character on the
+/// line they stand on, so that a refusal after such a string, or in it,
+/// stands where the slice's reader puts it, and the count never passes
+/// below nought, which stopped the program (`iter.rs`, "attempt to
+/// subtract with overflow"). Technique: known answers, the eight inputs of
+/// archreview-r150's strand Q2 (3a) that stopped it, in a string, an
+/// object's member and an array, and the two it counted at a wrong column;
+/// a refusal inside the string after its line's end, and an escape that
+/// reads one (the property's first find, `a9 5c 0a`). Oracle: the places
+/// counted by hand, the characters of the second line.
+#[test]
+fn a_byte_string_s_line_ends_start_the_stream_s_count_of_its_line_again() {
+    let strings: [(&[u8], Location); 7] = [
+        (b"\"\x80\x80\x80\n\"x", Location::new(2, 2, 6)),
+        (b"\"\xc3\xa9\xc3\xa9\xc3\xa9\n\"x", Location::new(2, 2, 9)),
+        (
+            b"\"\x80\x80\x80\x80\x80\\u00e9\n\"x",
+            Location::new(2, 2, 14),
+        ),
+        (
+            b"\"\xc3\xa9\xc3\xa9\\ud800\xc3\xa9\n\"x",
+            Location::new(2, 2, 15),
+        ),
+        (b"\"\x80\x80\x80\x80\\u00e9\r\n\"x", Location::new(2, 2, 14)),
+        (b"\"\x80\n\"x", Location::new(2, 2, 4)),
+        (b"\"\x80\x80\n\"x", Location::new(2, 2, 5)),
+    ];
+    for (input, place) in strings {
+        assert_eq!(placed_alike::<ByteBuf>(input), Err(place), "{input:02x?}");
+    }
+    let members: [(&[u8], Location); 2] = [
+        (
+            b"{\"data\":\"\x80\x80\x80\x80\n\"}x",
+            Location::new(2, 3, 16),
+        ),
+        (
+            b"{\"data\":\"\xe2\x82\xac\xe2\x82\xac\n\"},",
+            Location::new(2, 3, 18),
+        ),
+    ];
+    for (input, place) in members {
+        assert_eq!(placed_alike::<Data>(input), Err(place), "{input:02x?}");
+    }
+    assert_eq!(
+        placed_alike::<Vec<ByteBuf>>(b"[\"\x80\x80\x80\x80\n\"]x"),
+        Err(Location::new(2, 3, 9))
+    );
+    // Refused in the string, at the input's end after its line's end: the
+    // character read last, its first byte.
+    assert_eq!(
+        placed_alike::<ByteBuf>(b"\"\x80\x80\n\x80\xc3\xa9"),
+        Err(Location::new(2, 1, 5))
+    );
+    // An escape that reads a line's end, where a character of it was
+    // awaited or after a lone surrogate, in a string read as bytes or as
+    // text: refused at the line's start, or at the byte of the next line
+    // that ends a `\u` escape's four, or read on.
+    let escapes: [(&[u8], Location); 3] = [
+        (b"\"\x80\x80\\\nx\"", Location::new(2, 0, 5)),
+        (b"\"\x80\\u00\n\"", Location::new(2, 1, 7)),
+        (b"\"\x80\\ud800\n\"x", Location::new(2, 2, 10)),
+    ];
+    for (input, place) in escapes {
+        assert_eq!(placed_alike::<ByteBuf>(input), Err(place), "{input:02x?}");
+    }
+    assert_eq!(
+        placed_alike::<String>(b"\"\xc3\xa9\\\nx\""),
+        Err(Location::new(2, 0, 5))
+    );
+    // Read whole, the string holds its line's end.
+    assert_eq!(
+        placed_alike::<ByteBuf>(b"\"\xc3\xa9\r\n\xc3\xa9\""),
+        Ok(ByteBuf(b"\xc3\xa9\r\n\xc3\xa9".to_vec()))
+    );
+}
+
+/// Whether a `\u` escape of `input` has a byte beyond ASCII among the four
+/// that should be its digits: the stream counts such a character's bytes
+/// each a column where it refuses the escape after the four, the slice one
+/// (upstream's way, before this block too; its report defers it).
+fn hex_digits_beyond_ascii(input: &[u8]) -> bool {
+    input.windows(2).enumerate().any(|(at, pair)| {
+        pair == b"\\u"
+            && input
+                .iter()
+                .skip(at + 2)
+                .take(4)
+                .any(|byte| !byte.is_ascii())
+    })
+}
+
+/// The bytes a string read as bytes is made of in the property below:
+/// line ends, a character of two and of three bytes, a byte that continues
+/// one, an escape's parts and the string's end.
+const STRING_BYTES: [u8; 15] = [
+    b'a', b'\n', b'\r', 0xc3, 0xa9, 0xe2, 0x82, 0xac, 0x80, b'\\', b'u', b'0', b'e', b'"', b' ',
+];
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Requirement: archreview-r150 R150-9 (a) and M3.104 -- whatever a
+    /// string read as bytes holds, the stream reads it as the slice does,
+    /// never stopping: the same bytes, or a refusal of the same kind, and
+    /// where the input is UTF-8 at the same place, but for a `\u` escape
+    /// whose digits hold a character ([`hex_digits_beyond_ascii`]).
+    /// Technique: generated
+    /// strings of line ends, characters of two and three bytes, stray
+    /// bytes that continue one, escapes and a string's end, in an array
+    /// and followed by more. Oracle: the slice's reader, which places a
+    /// refusal from the slice itself, not from a count kept as it reads.
+    #[test]
+    fn any_byte_string_is_read_and_placed_by_the_stream_as_by_the_slice(
+        inside in prop::collection::vec(prop::sample::select(STRING_BYTES.to_vec()), 0..24),
+        after in prop::sample::select(vec![&b"\"]"[..], b"\"] x", b"\",\"\xc3\xa9\n\"]", b""]),
+    ) {
+        let input = [&b"[\""[..], &inside, after].concat();
+        let by_slice = from_slice::<Vec<ByteBuf>>(&input);
+        let by_reader = from_reader::<_, Vec<ByteBuf>>(&input[..]);
+        match (&by_slice, &by_reader) {
+            (Ok(slice), Ok(reader)) => prop_assert_eq!(slice, reader),
+            (Err(slice), Err(reader)) => {
+                prop_assert_eq!(slice.fault(), reader.fault());
+                if std::str::from_utf8(&input).is_ok() && !hex_digits_beyond_ascii(&input) {
+                    prop_assert_eq!(slice.location(), reader.location());
+                }
+            }
+            _ => prop_assert!(false, "{by_slice:?} / {by_reader:?}"),
+        }
+    }
 }

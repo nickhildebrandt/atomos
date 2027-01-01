@@ -10,11 +10,11 @@
 //! it, and refused where JSON has no form for it; and the `Value`'s own
 //! conversions, accessors, indexing and comparisons with Rust's values.
 //!
-//! Technique: differential against the unchanged `serde_json` 1.0.157 over
+//! Technique: differential against the unchanged `serde_json` 1.0.158 over
 //! the product of every type and a partition of JSON values -- each kind,
 //! each enum shape, each width's edge -- with the expected values of the
 //! readable cases written out; partition for the accessors and indexing,
-//! each kind of value once. Oracle: `serde_json` 1.0.157 itself, and the
+//! each kind of value once. Oracle: `serde_json` 1.0.158 itself, and the
 //! texts its documentation and the panics' messages give.
 
 use std::borrow::Cow;
@@ -951,14 +951,9 @@ fn a_map_key_of_every_type_is_made_as_serde_json_makes_it() {
     assert!(differences.is_empty(), "{differences:#?}");
     let [value, text, their_value, their_text] = made(&ModelKeyed(Some(1_u8)));
     assert_eq!(
-        [value, their_value],
-        ["key must be a string", "key must be a string"],
-        "a key of some value is no key of a Value"
-    );
-    assert_eq!(
-        [text, their_text],
-        ["{\"1\":0}", "{\"1\":0}"],
-        "a writer writes a key of some value as the value"
+        [value, text, their_value, their_text],
+        ["{\"1\":0}", "{\"1\":0}", "{\"1\":0}", "{\"1\":0}"],
+        "a key of some value is the value's key, in a Value and written (`serde_json` pull request 1408)"
     );
     let [value, ..] = made(&ModelKeyed(BTreeMap::from([(1, 2)])));
     assert_eq!(value, "key must be a string");

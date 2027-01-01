@@ -26,7 +26,7 @@
 //! Technique: specification conformance over the suite's corpus, each file
 //! an example. Oracle: the suite's verdict in each file's name; for the
 //! free cases, the outcome recorded here, which the unchanged `serde_json`
-//! 1.0.157 gives as well.
+//! 1.0.158 gives as well.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -208,7 +208,7 @@ const FREE: [(&str, bool, &str); 35] = [
     (
         "i_structure_500_nested_arrays.json",
         false,
-        "nesting deeper than 128 is refused",
+        "nesting 128 deep is refused",
     ),
     (
         "i_structure_UTF-8_BOM_empty_object.json",
@@ -372,7 +372,7 @@ fn every_free_text_has_its_recorded_outcome() {
 }
 
 /// On every file of the suite the reader and the unchanged `serde_json`
-/// 1.0.157 agree: both accept it as the same value, or both refuse it.
+/// 1.0.158 agree: both accept it as the same value, or both refuse it.
 #[test]
 fn the_reader_agrees_with_serde_json_on_every_file() {
     let mut disagreed = Vec::new();

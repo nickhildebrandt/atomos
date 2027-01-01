@@ -13,6 +13,7 @@ use std::string::{String, ToString};
 use atomos_text_location::Location;
 use serde::ser::{self, Impossible, Serialize};
 
+use crate::de::NESTING;
 use crate::error::{Error, ErrorCode};
 use crate::map::Map;
 use crate::value::Value;
@@ -51,7 +52,9 @@ impl Serialize for Value {
 #[derive(Clone, Copy)]
 pub(crate) struct Serializer {
     /// Which values it refuses that a `Value` could hold otherwise.
-    pub(crate) form: Form,
+    form: Form,
+    /// The arrays and objects open around the value it makes.
+    depth: u8,
 }
 
 /// What [`Serializer`] makes of what JSON's grammar has no text of, or
@@ -70,6 +73,43 @@ pub(crate) enum Form {
 }
 
 impl Serializer {
+    /// A serializer of a value in no array or object, refusing what `form`
+    /// refuses.
+    pub(crate) fn new(form: Form) -> Self {
+        Serializer { form, depth: 0 }
+    }
+
+    /// Whether an array or an object may be made here: refused where it
+    /// is the 128th level, [`NESTING`], as the reader and the writer of
+    /// text refuse it, so that what is made is written and read back, and
+    /// no value nested deeper by code exhausts the stack that makes it; in
+    /// canonical JSON where it is the 65th, past [`DEPTH`], as its reader
+    /// refuses it.
+    ///
+    /// [`DEPTH`]: crate::canonical::DEPTH
+    #[inline]
+    fn may_open(self) -> Result<(), Error> {
+        let levels = match self.form {
+            Form::Value => usize::from(NESTING - 1),
+            Form::Canonical => crate::canonical::DEPTH,
+        };
+        if usize::from(self.depth) >= levels {
+            return Err(crate::ser::nested_too_deep());
+        }
+        Ok(())
+    }
+
+    /// The serializer of what an array or an object made here holds, one
+    /// level deeper, where it may be made.
+    #[inline]
+    fn deeper(self) -> Result<Self, Error> {
+        self.may_open()?;
+        Ok(Serializer {
+            depth: self.depth + 1,
+            ..self
+        })
+    }
+
     /// `value` kept in `map` as its member `name`; refused where canonical
     /// JSON is written and `map` holds that member already.
     fn member(self, map: &mut Map<String, Value>, name: String, value: Value) -> Result<(), Error> {
@@ -203,6 +243,8 @@ impl serde::Serializer for Serializer {
     }
 
     fn serialize_bytes(self, value: &[u8]) -> Result<Value, Error> {
+        // An array of integers, a level as every array is.
+        self.may_open()?;
         let vec = value.iter().map(|&b| Value::Number(b.into())).collect();
         Ok(Value::Array(vec))
     }
@@ -246,7 +288,7 @@ impl serde::Serializer for Serializer {
         T: ?Sized + Serialize,
     {
         let mut values = Map::new();
-        values.insert(String::from(variant), value.serialize(self)?);
+        values.insert(String::from(variant), value.serialize(self.deeper()?)?);
         Ok(Value::Object(values))
     }
 
@@ -265,7 +307,7 @@ impl serde::Serializer for Serializer {
 
     fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Error> {
         Ok(SerializeVec {
-            serializer: self,
+            serializer: self.deeper()?,
             vec: Vec::with_capacity(len.unwrap_or(0)),
         })
     }
@@ -289,8 +331,9 @@ impl serde::Serializer for Serializer {
         variant: &'static str,
         len: usize,
     ) -> Result<Self::SerializeTupleVariant, Error> {
+        // An object of the variant's name, and in it an array.
         Ok(SerializeTupleVariant {
-            serializer: self,
+            serializer: self.deeper()?.deeper()?,
             name: String::from(variant),
             vec: Vec::with_capacity(len),
         })
@@ -298,7 +341,7 @@ impl serde::Serializer for Serializer {
 
     fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap, Error> {
         Ok(SerializeMap::Map {
-            serializer: self,
+            serializer: self.deeper()?,
             map: Map::with_capacity(len.unwrap_or(0)),
             next_key: None,
         })
@@ -319,8 +362,9 @@ impl serde::Serializer for Serializer {
         variant: &'static str,
         _len: usize,
     ) -> Result<Self::SerializeStructVariant, Error> {
+        // An object of the variant's name, and in it an object.
         Ok(SerializeStructVariant {
-            serializer: self,
+            serializer: self.deeper()?.deeper()?,
             name: String::from(variant),
             map: Map::new(),
         })
@@ -622,11 +666,15 @@ impl serde::Serializer for MapKeySerializer {
         Err(key_must_be_a_string())
     }
 
-    fn serialize_some<T>(self, _value: &T) -> Result<String, Error>
+    /// A key that is present, the key it holds: made as the writer of
+    /// text writes it, so that a map whose keys are `Some` makes the value
+    /// whose text `to_string` writes, and has the canonical text of that
+    /// value. See `serde_json` pull request 1408.
+    fn serialize_some<T>(self, value: &T) -> Result<String, Error>
     where
         T: ?Sized + Serialize,
     {
-        Err(key_must_be_a_string())
+        value.serialize(self)
     }
 
     fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Error> {

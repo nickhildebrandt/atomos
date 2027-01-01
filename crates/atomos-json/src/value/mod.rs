@@ -106,6 +106,11 @@ impl Debug for Value {
 impl Display for Value {
     /// Display a JSON value as a string.
     ///
+    /// A value nested 128 deep or deeper, which no reader reads and only
+    /// code builds, is refused with [`fmt::Error`], as every writer of the
+    /// crate refuses it: `ToString::to_string` then panics, where
+    /// [`crate::to_string`] returns the error.
+    ///
     /// ```
     /// # use atomos_json::json;
     /// #
@@ -873,7 +878,8 @@ mod ser;
 /// # Errors
 ///
 /// This conversion can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
+/// fail, if `T` contains a map with non-string keys, or if it nests arrays
+/// and objects 128 deep, which the reader refuses.
 ///
 /// ```
 /// use std::collections::BTreeMap;
@@ -892,7 +898,7 @@ pub fn to_value<T>(value: T) -> Result<Value, Error>
 where
     T: Serialize,
 {
-    value.serialize(Serializer { form: Form::Value })
+    value.serialize(Serializer::new(Form::Value))
 }
 
 /// Interpret a `atomos_json::Value` as an instance of type `T`.
@@ -935,4 +941,68 @@ where
     T: DeserializeOwned,
 {
     T::deserialize(value)
+}
+
+/// `value` dropped with every text in it -- each string, each key of an
+/// object -- wiped first, so that nothing of it is left in memory given
+/// back: for what a document carried that may be a secret, a password a
+/// person typed, and that is not kept. What a reader of a [`Value`] drops
+/// itself is wiped so -- a member's value a second of its name replaces,
+/// and what it had read where it refuses the rest -- and a caller wipes
+/// what it does not keep of a value read, as atomos-varlink's messages and
+/// atomos-login's calls do. Taken apart level by level, never by
+/// recursion, so that a value nested however deep by code is wiped whole.
+pub fn wiped(value: Value) {
+    texts(value, |mut text| atomos_secret::Zeroize::zeroize(&mut text));
+}
+
+/// Every text `value` holds -- each string, each key of an object --
+/// handed to `each` as it is taken out, the value dropped around them, a
+/// level at a time.
+fn texts(value: Value, mut each: impl FnMut(String)) {
+    let mut left = vec![value];
+    while let Some(value) = left.pop() {
+        match value {
+            Value::String(text) => each(text),
+            Value::Array(values) => left.extend(values),
+            Value::Object(object) => {
+                for (key, value) in object {
+                    each(key);
+                    left.push(value);
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::texts;
+    use crate::json;
+
+    /// Requirement: forgottenjoin J0858 (B7-42) and M3.104 -- every text a
+    /// value holds is handed to be wiped, each string and each key at any
+    /// depth, and a value nested past any reader's bound is taken apart
+    /// without recursion. Technique: example, and a boundary far past the
+    /// stack a recursion of a level a frame would need. Oracle: the texts
+    /// written, sorted; the count of levels.
+    #[test]
+    fn every_text_of_a_value_is_handed_to_be_wiped_however_deep() {
+        let value = json!({"a": ["b", {"c": "d"}, 1, null, true], "e": "f"});
+        let mut handed = Vec::new();
+        texts(value, |text| handed.push(text));
+        handed.sort();
+        assert_eq!(handed, ["a", "b", "c", "d", "e", "f"]);
+        let mut deep = json!("inmost");
+        for _ in 0..1_000_000 {
+            deep = crate::Value::Array(vec![deep]);
+        }
+        let mut count = 0;
+        texts(deep, |text| {
+            assert_eq!(text, "inmost");
+            count += 1;
+        });
+        assert_eq!(count, 1);
+    }
 }
