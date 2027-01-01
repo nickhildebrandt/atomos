@@ -40,7 +40,7 @@
 mod pin;
 mod rows;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_oscal::catalogue::Catalogue;
 
@@ -168,8 +168,8 @@ impl Pinned {
 /// Each requirement of `catalogue`, by its label and UUID.
 fn identified(catalogue: &Catalogue) -> Result<Vec<(String, String)>, Refused> {
     let mut requirements = Vec::with_capacity(catalogue.controls.len());
-    let mut labels = HashSet::new();
-    let mut uuids = HashSet::new();
+    let mut labels = BTreeSet::new();
+    let mut uuids = BTreeSet::new();
     for control in &catalogue.controls {
         let (Some(label), Some(uuid)) = (
             control.property("label"),
@@ -371,7 +371,7 @@ pub enum Unheld {
 ///
 /// [`Unheld`] for the first row that does not hold.
 pub fn held(pinned: &Pinned, rows: &[crate::Row]) -> Result<Held, Unheld> {
-    let places: HashMap<&str, (usize, &str)> = pinned
+    let places: BTreeMap<&str, (usize, &str)> = pinned
         .requirements
         .iter()
         .enumerate()

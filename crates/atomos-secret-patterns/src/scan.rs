@@ -86,7 +86,7 @@
 //! the Bech32m key that went before it.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
@@ -269,8 +269,8 @@ static PATTERNS: LazyLock<Result<Patterns, regex::Error>> = LazyLock::new(Patter
 /// a word of the text, where a set a list would take two, read the first
 /// time the scan runs. A list's words differ within their first four
 /// letters, so each place holds one word at most.
-static WORDS: LazyLock<HashMap<&'static str, [Option<&'static str>; 2]>> = LazyLock::new(|| {
-    let mut words = HashMap::new();
+static WORDS: LazyLock<BTreeMap<&'static str, [Option<&'static str>; 2]>> = LazyLock::new(|| {
+    let mut words = BTreeMap::new();
     for (index, list) in WORD_LISTS.iter().enumerate() {
         for word in list.lines() {
             let key = &word[..word.len().min(PREFIX)];
@@ -506,7 +506,7 @@ struct Run {
     /// How many words it holds.
     words: usize,
     /// The different words among them.
-    different: HashSet<&'static str>,
+    different: BTreeSet<&'static str>,
 }
 
 /// The recovery codes in `text`, in order, each as where its first word
@@ -543,7 +543,7 @@ fn recovery_codes(text: &str) -> Vec<(usize, usize)> {
                         start,
                         end: at,
                         words: 0,
-                        different: HashSet::new(),
+                        different: BTreeSet::new(),
                     });
                     run.end = at;
                     run.words += 1;
@@ -584,7 +584,7 @@ fn ended(run: Option<Run>, codes: &mut Vec<(usize, usize)>) {
 )]
 fn entropy(text: &str) -> f64 {
     let mut order = Vec::new();
-    let mut counts: HashMap<char, usize> = HashMap::new();
+    let mut counts: BTreeMap<char, usize> = BTreeMap::new();
     for character in text.chars() {
         let count = counts.entry(character).or_insert(0);
         if *count == 0 {

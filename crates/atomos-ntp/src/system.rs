@@ -8,7 +8,7 @@
 //! source's word to the system and the system's word to every source, and
 //! carries out what the system says to do to the clock.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
@@ -144,7 +144,7 @@ pub struct System {
     /// What the system is.
     state: SystemSnapshot,
     /// Each source's last snapshot.
-    sources: HashMap<SourceId, Option<SourceSnapshot>>,
+    sources: BTreeMap<SourceId, Option<SourceSnapshot>>,
     /// The sources the last selection took, the most certain first.
     used: Vec<SourceId>,
     /// The clock's control.
@@ -162,7 +162,7 @@ impl System {
     ) -> Self {
         Self {
             state: SystemSnapshot::default(),
-            sources: HashMap::new(),
+            sources: BTreeMap::new(),
             used: Vec::new(),
             controller: KalmanClockController::new(synchronisation, algorithm, frequency),
         }

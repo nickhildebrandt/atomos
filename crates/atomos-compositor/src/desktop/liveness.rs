@@ -71,8 +71,7 @@
 //! Each missed answer, each answer that came late, each end and each choice
 //! of the person is a line of the journal.
 
-use std::collections::HashMap;
-use std::hash::Hash;
+use std::collections::BTreeMap;
 
 use atomos_graphics::Colour;
 use atomos_journal::Priority;
@@ -135,11 +134,11 @@ pub(super) enum Answer {
 /// each answer owed, read from the same waits ([`Record`]).
 #[derive(Debug)]
 pub(super) struct Liveness<K> {
-    waits: HashMap<K, Wait>,
+    waits: BTreeMap<K, Wait>,
     /// When each client still connected last answered, in microseconds of
     /// `CLOCK_MONOTONIC`: what paces the asks of a scroll's or a resize's
     /// stream ([`Self::is_due`]).
-    answered_us: HashMap<K, i64>,
+    answered_us: BTreeMap<K, i64>,
     /// What was recorded of the answers owed since the last
     /// [`Self::take_overdue`].
     overdue: Vec<Overdue>,
@@ -148,14 +147,14 @@ pub(super) struct Liveness<K> {
 impl<K> Default for Liveness<K> {
     fn default() -> Self {
         Self {
-            waits: HashMap::new(),
-            answered_us: HashMap::new(),
+            waits: BTreeMap::new(),
+            answered_us: BTreeMap::new(),
             overdue: Vec::new(),
         }
     }
 }
 
-impl<K: Eq + Hash + Clone> Liveness<K> {
+impl<K: Ord + Clone> Liveness<K> {
     /// Whether `client`, `asked` for an answer, is to be pinged at
     /// `now_us`: where no ping of it is out, one is from now on, and the
     /// answer is true; where one is, its deadline stands, what it was asked

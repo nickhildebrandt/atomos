@@ -38,6 +38,10 @@ atomos-cryptography = { workspace = true }
 # A connection ID shown as a person reads it, in hexadecimal (decision
 # 0053); the tests' expected packets written the same way.
 atomos-hexadecimal = { workspace = true }
+# The tables of streams, connections and reset tokens a peer's identifiers
+# key, under std's keyed SipHash against floods and walked only in the
+# order of their keys (decision 0382; roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The keys of the Retry tokens' seal and of the reset tokens' MAC, wiped
 # when they go (decision 0156).
 atomos-secret = { workspace = true }

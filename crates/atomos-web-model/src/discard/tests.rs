@@ -2,7 +2,7 @@
 
 //! The freezing and discarding policy, by a test's clock.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use super::{Action, Activity, FREEZE_AFTER, Pressure, decide};
 use crate::moment::Moment;
@@ -31,7 +31,7 @@ fn session(background: usize) -> (Session, TabId, Vec<TabId>) {
 #[test]
 fn a_tab_unseen_for_five_minutes_is_frozen_and_the_visible_one_never() {
     let (session, _, tabs) = session(2);
-    let none = HashMap::new();
+    let none = BTreeMap::new();
     assert_eq!(
         decide(&session, &none, Pressure::None, at(0).plus(FREEZE_AFTER)),
         [(tabs[0], Action::Freeze)]
@@ -47,7 +47,7 @@ fn a_tab_unseen_for_five_minutes_is_frozen_and_the_visible_one_never() {
 fn moderate_pressure_discards_the_tab_seen_longest_ago_and_critical_every_one() {
     let (mut session, _, tabs) = session(3);
     session.set_life(tabs[1], Life::Frozen).unwrap();
-    let none = HashMap::new();
+    let none = BTreeMap::new();
     assert_eq!(
         decide(&session, &none, Pressure::Moderate, at(3)),
         [(tabs[0], Action::Discard)]
@@ -71,7 +71,7 @@ fn moderate_pressure_discards_the_tab_seen_longest_ago_and_critical_every_one() 
 fn pinned_tabs_go_last() {
     let (mut session, _, tabs) = session(2);
     session.pin(tabs[0], true).unwrap();
-    let none = HashMap::new();
+    let none = BTreeMap::new();
     assert_eq!(
         decide(&session, &none, Pressure::Critical, at(3)),
         [(tabs[1], Action::Discard), (tabs[0], Action::Discard)]
@@ -81,7 +81,7 @@ fn pinned_tabs_go_last() {
 #[test]
 fn a_tab_playing_recording_in_picture_in_picture_or_with_an_unsent_form_stays() {
     let (session, _, tabs) = session(5);
-    let activities: HashMap<TabId, Activity> = [
+    let activities: BTreeMap<TabId, Activity> = [
         (
             tabs[0],
             Activity {

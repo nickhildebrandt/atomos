@@ -48,7 +48,7 @@
 //!
 //! Checksums: none.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
@@ -222,10 +222,10 @@ fn transport(instance: &Name) -> Option<Transport> {
 
 /// The addresses each network's responses named, by name: each with the
 /// sender that named it.
-type Told = HashMap<&'static str, HashMap<Name, HashSet<(Ipv4Addr, Ipv4Addr)>>>;
+type Told = BTreeMap<&'static str, BTreeMap<Name, BTreeSet<(Ipv4Addr, Ipv4Addr)>>>;
 
 /// The names each network's responders claimed, until when.
-type Claimed = HashMap<&'static str, HashMap<Name, Instant>>;
+type Claimed = BTreeMap<&'static str, BTreeMap<Name, Instant>>;
 
 /// What the judge remembers of the run, from the datagrams alone.
 #[derive(Default)]
@@ -233,13 +233,13 @@ struct Model {
     told: Told,
     claimed: Claimed,
     /// Who asked a question within each network, by unicast to its hosts.
-    asked_within: HashSet<(&'static str, SocketAddrV4)>,
+    asked_within: BTreeSet<(&'static str, SocketAddrV4)>,
     /// The networks within which an asker from port 5353 asked a question
     /// for a multicast answer: the unicast-response bit clear.
-    asked_for_multicast: HashSet<&'static str>,
+    asked_for_multicast: BTreeSet<&'static str>,
     /// When each record, without its TTL and cache-flush bit, was last
     /// multicast into each network.
-    multicast: HashMap<(String, Record), Instant>,
+    multicast: BTreeMap<(String, Record), Instant>,
 }
 
 impl Model {
@@ -549,7 +549,7 @@ fn exercise(data: &[u8]) {
 /// most `AMPLIFICATION` times its bytes, in at most as many times the
 /// datagrams of `DATAGRAM` they fill.
 fn amplified_at_most(sent: &[Sent], heard: usize) {
-    let mut places: HashMap<String, (usize, usize)> = HashMap::new();
+    let mut places: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     for sent in sent {
         let (place, bytes) = match sent {
             Sent::Multicast { network, bytes } => (network.clone(), bytes),

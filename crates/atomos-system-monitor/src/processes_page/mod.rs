@@ -39,7 +39,7 @@
 
 mod imp;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -241,7 +241,7 @@ impl ProcessesPage {
         let imp = self.imp();
         imp.own_uid.set(own_uid);
         let now = glib::DateTime::now_local().ok();
-        let mut next: HashMap<(u32, u64), Value> = table
+        let mut next: BTreeMap<(u32, u64), Value> = table
             .into_iter()
             .map(|value| ((value.pid, value.start_ticks), value))
             .collect();
@@ -274,7 +274,7 @@ impl ProcessesPage {
         let chosen = self.chosen();
         {
             let items = imp.items.borrow();
-            let by_pid: HashMap<u32, &Process> =
+            let by_pid: BTreeMap<u32, &Process> =
                 items.values().map(|item| (item.pid(), item)).collect();
             let values: Vec<Value> = items.values().filter_map(Process::value).collect();
             let shown = imp.shown.get();
@@ -285,7 +285,7 @@ impl ProcessesPage {
                 |value| shown.shows(value, own_uid) && processes::matches(value, &query),
                 imp.dependencies.get(),
             );
-            let mut children: HashMap<u32, Vec<Process>> = HashMap::new();
+            let mut children: BTreeMap<u32, Vec<Process>> = BTreeMap::new();
             let mut roots = Vec::new();
             for (item, parent) in laid
                 .into_iter()
@@ -315,7 +315,8 @@ impl ProcessesPage {
             return;
         }
         let selection = &self.imp().selection;
-        let wanted: HashSet<&Process> = chosen.iter().collect();
+        // Ordered by the objects' addresses: asked, never walked.
+        let wanted: BTreeSet<&Process> = chosen.iter().collect();
         for position in 0..selection.n_items() {
             if !selection.is_selected(position)
                 && self
@@ -482,13 +483,14 @@ impl ProcessesPage {
 /// should keep stay where they are, those it should not are taken out, the
 /// others added at its end -- the order is the sorter's.
 fn placed(store: &gio::ListStore, wanted: &[Process]) {
-    let wanted_set: HashSet<&Process> = wanted.iter().collect();
+    // Both sets are ordered by the objects' addresses: asked, never walked.
+    let wanted_set: BTreeSet<&Process> = wanted.iter().collect();
     store.retain(|object| {
         object
             .downcast_ref::<Process>()
             .is_some_and(|item| wanted_set.contains(item))
     });
-    let held: HashSet<Process> = (0..store.n_items())
+    let held: BTreeSet<Process> = (0..store.n_items())
         .filter_map(|position| store.item(position).and_downcast::<Process>())
         .collect();
     let added: Vec<Process> = wanted

@@ -39,7 +39,7 @@
 //! documentation is [`crate::documentation`]'s.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_text_location::Location;
 use atomos_xml::{Bounds, Spaces};
@@ -866,7 +866,7 @@ impl Reader<'_> {
             entries: Vec::with_capacity(content.repeated.len()),
         };
         let mut names = Names::default();
-        let mut values: HashMap<u32, String> = HashMap::new();
+        let mut values: BTreeMap<u32, String> = BTreeMap::new();
         // libwayland's scanner holds an enumeration's values to one order
         // of `since`, as written.
         let mut before = 1;
@@ -988,14 +988,14 @@ impl Reader<'_> {
 /// The names given so far in one scope -- an interface's requests, its
 /// events, its enumerations, an enumeration's values, a message's
 /// arguments, a protocol's interfaces -- and what each became in the
-/// generated code: sets, so that a name is looked up once however many
-/// there are.
+/// generated code: ordered sets, so that a name is looked up without a
+/// walk of every one before it.
 #[derive(Default)]
 struct Names {
     /// The names, as written.
-    given: HashSet<String>,
+    given: BTreeSet<String>,
     /// What each became in the generated code, and whose it is.
-    written: HashMap<String, String>,
+    written: BTreeMap<String, String>,
 }
 
 impl Names {

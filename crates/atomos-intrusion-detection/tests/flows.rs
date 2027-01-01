@@ -5,7 +5,7 @@
 //! pruned or evicted, and where nothing is removed each flow's counts are
 //! a plain model's.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_budget::{Budget, Limits};
@@ -157,7 +157,7 @@ proptest! {
         steps in prop::collection::vec(step(), 1..200),
     ) {
         let mut flows = table(512);
-        let mut model: HashMap<ModelKey, (End, [u64; 2])> = HashMap::new();
+        let mut model: BTreeMap<ModelKey, (End, [u64; 2])> = BTreeMap::new();
         for step in &steps {
             let source = (address(step.source), step.ports.0);
             let destination = (address(step.destination), step.ports.1);

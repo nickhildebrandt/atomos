@@ -12,9 +12,10 @@ mod recv;
 mod send;
 mod state;
 
-use std::collections::{BinaryHeap, hash_map};
+use std::collections::BinaryHeap;
 use std::fmt;
 
+use atomos_lookup::Entry;
 use thiserror::Error;
 
 use super::spaces::{Retransmits, ThinRetransmits};
@@ -132,7 +133,7 @@ impl RecvStream<'_> {
     /// [`ClosedStream`] where the stream is not open for reading or was
     /// stopped already.
     pub fn stop(&mut self, error_code: VarInt) -> Result<(), ClosedStream> {
-        let hash_map::Entry::Occupied(mut entry) = self.state.recv.entry(self.id) else {
+        let Entry::Occupied(mut entry) = self.state.recv.entry(self.id) else {
             return Err(ClosedStream { _private: () });
         };
         let stream = get_or_insert_recv(self.state.stream_receive_window)(entry.get_mut());

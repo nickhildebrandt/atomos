@@ -90,7 +90,7 @@
 //! connections beside the rest, and on the next restart's wait among its
 //! deadlines.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
@@ -249,7 +249,7 @@ pub fn is_card_change(heard: &Heard<'_>) -> bool {
 /// everywhere, a departure detected and said).
 #[derive(Debug, Default)]
 pub struct CardEvents {
-    refused: HashSet<Refusal>,
+    refused: BTreeSet<Refusal>,
     notes: Vec<String>,
 }
 

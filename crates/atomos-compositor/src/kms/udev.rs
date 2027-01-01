@@ -13,7 +13,7 @@
 //! compositor reads the connectors from the device again, and only what
 //! the device says counts.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_journal::message::compositor::COMPOSITOR_UEVENT_UNREAD;
@@ -70,7 +70,7 @@ pub fn says_hot_plug(heard: &Heard<'_>, major: u32, minor: u32) -> bool {
 /// said (the owner's rules: diagnostics everywhere, a departure detected
 /// and said).
 #[derive(Debug, Default)]
-pub struct Refusals(HashSet<Refusal>);
+pub struct Refusals(BTreeSet<Refusal>);
 
 impl Refusals {
     /// Whether `heard` says a connector of the card `major`:`minor` may have

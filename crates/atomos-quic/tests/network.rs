@@ -12,7 +12,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::{self, Cursor};
 use std::net::{SocketAddr, UdpSocket};
 use std::num::NonZeroUsize;
@@ -50,13 +50,13 @@ struct Node {
     /// Its transport.
     transport: Transport,
     /// Its connections.
-    connections: HashMap<ConnectionHandle, Connection>,
+    connections: BTreeMap<ConnectionHandle, Connection>,
     /// Every event its connections gave.
     events: Vec<Event>,
     /// What its pre-filter dropped.
     dropped: Vec<Dropped>,
     /// What it sent back, by destination: bytes and datagrams.
-    answered: HashMap<SocketAddr, (u64, u64)>,
+    answered: BTreeMap<SocketAddr, (u64, u64)>,
 }
 
 impl Node {
@@ -74,10 +74,10 @@ impl Node {
             socket,
             transport: Transport::new(&crypto(byte), budgets, Instant::now())
                 .expect("the transport"),
-            connections: HashMap::new(),
+            connections: BTreeMap::new(),
             events: Vec::new(),
             dropped: Vec::new(),
-            answered: HashMap::new(),
+            answered: BTreeMap::new(),
         }
     }
 

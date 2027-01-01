@@ -87,7 +87,7 @@
 //! response from a port other than 5353 (section 6), and a message not as
 //! [`atomos_mdns::message::read`] reads one.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
@@ -97,6 +97,7 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_dns::writer::{Compression, Section, Writer};
+use atomos_lookup::Lookup;
 use atomos_mdns::link::Link;
 use atomos_mdns::message::Malformed;
 
@@ -274,8 +275,11 @@ impl Allowance {
     }
 }
 
-/// A record as a cache knows it: without its TTL and its cache-flush bit.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// A record as a cache knows it: without its TTL and its cache-flush bit,
+/// looked up by std's keyed hash and walked in the order [`Record`] has --
+/// by its owner, its class and what it says -- so that a walk of a cache
+/// is in one order on every run.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Key(Record);
 
 impl Key {
@@ -289,7 +293,7 @@ impl Key {
 
 /// The addresses one announcing network's devices said of names, by the
 /// device and the name, each until its TTL ends.
-type Learnt = HashMap<(Ipv4Addr, Name), Vec<(Ipv4Addr, Instant)>>;
+type Learnt = Lookup<(Ipv4Addr, Name), Vec<(Ipv4Addr, Instant)>>;
 
 /// One record passed: whether with its cache-flush bit, until when, and
 /// who said it, each once.
@@ -304,10 +308,10 @@ struct Held {
 #[derive(Debug, Clone, Default)]
 struct Passed {
     /// Each record passed, held once as its key.
-    records: HashMap<Key, Held>,
+    records: Lookup<Key, Held>,
     /// The instances whose SRV was passed, by their sender: their service
     /// type and target.
-    instances: HashMap<(Ipv4Addr, Name), (Name, Name)>,
+    instances: Lookup<(Ipv4Addr, Name), (Name, Name)>,
     /// How many records it may hold: [`MOST_PASSED`] less what the other
     /// pairs hold, set before each message it judges.
     ceiling: usize,
@@ -332,19 +336,17 @@ trait Memory {
 
 impl Memory for Passed {
     fn has_instance(&self, by: Ipv4Addr, name: &Name) -> bool {
-        self.instances.contains_key(&(by, name.clone()))
+        self.instances.contains(&(by, name.clone()))
     }
 
     fn has_target(&self, by: Ipv4Addr, name: &Name) -> bool {
         self.instances
-            .iter()
-            .any(|((sender, _), (_, target))| *sender == by && target == name)
+            .any(|(sender, _), (_, target)| *sender == by && target == name)
     }
 
     fn has_type(&self, by: Ipv4Addr, name: &Name) -> bool {
         self.instances
-            .iter()
-            .any(|((sender, _), (service, _))| *sender == by && service == name)
+            .any(|(sender, _), (service, _)| *sender == by && service == name)
     }
 
     fn is_last_goodbye(&self, record: &Record, by: Ipv4Addr) -> Option<bool> {
@@ -356,7 +358,7 @@ impl Memory for Passed {
 
     fn remember(&mut self, record: &Record, by: Ipv4Addr, now: Instant) -> bool {
         let key = Key::of(record);
-        if !self.records.contains_key(&key) && self.records.len() >= self.ceiling {
+        if !self.records.contains(&key) && self.records.len() >= self.ceiling {
             return false;
         }
         if !fits_alone(record) {
@@ -407,9 +409,11 @@ impl Passed {
         }
     }
 
+    /// The instances anew from the records, in the records' order: of two
+    /// SRVs a sender says of one name, the later one's service and target.
     fn rebuild_instances(&mut self) {
-        let mut instances = HashMap::new();
-        for (Key(record), held) in &self.records {
+        let mut instances = Lookup::new();
+        for (Key(record), held) in self.records.sorted() {
             if let Data::Service { target, .. } = &record.data
                 && let Some(service) = record.name.parent()
             {
@@ -465,7 +469,7 @@ impl Memory for Overlay<'_> {
 
     fn remember(&mut self, record: &Record, by: Ipv4Addr, now: Instant) -> bool {
         let key = Key::of(record);
-        let known = self.passed.records.contains_key(&key) || self.added.records.contains_key(&key);
+        let known = self.passed.records.contains(&key) || self.added.records.contains(&key);
         // As many as the pair may hold, every pair's set aside: what goes to
         // one asker takes no other pair's share.
         if !known && self.passed.records.len() + self.added.records.len() >= MOST_PASSED {
@@ -479,7 +483,7 @@ impl Memory for Overlay<'_> {
 /// together at most [`MOST_PASSED`], each for [`REPEATED_WITHIN`].
 #[derive(Debug, Default)]
 struct Multicast {
-    at: HashMap<String, HashMap<Key, Instant>>,
+    at: BTreeMap<String, Lookup<Key, Instant>>,
     held: usize,
 }
 
@@ -547,7 +551,7 @@ impl Multicast {
             records.retain(|_, at| now.saturating_duration_since(*at) < REPEATED_WITHIN);
         }
         self.at.retain(|_, records| !records.is_empty());
-        self.held = self.at.values().map(HashMap::len).sum();
+        self.held = self.at.values().map(Lookup::len).sum();
     }
 }
 
@@ -555,7 +559,7 @@ impl Multicast {
 /// 8), each until its record's TTL ends.
 #[derive(Debug, Default)]
 struct Claims {
-    names: HashMap<Name, Instant>,
+    names: Lookup<Name, Instant>,
     /// Until when a claim found no room: while it lasts, nothing from
     /// another network is passed into this one, as any name may be claimed.
     full_until: Option<Instant>,
@@ -586,7 +590,7 @@ impl Claims {
     /// name claimed here, or a claim found no room. A goodbye is not: it
     /// takes only its own record from a cache.
     fn bar(&self, record: &Record) -> bool {
-        record.ttl > 0 && (self.full_until.is_some() || self.names.contains_key(&record.name))
+        record.ttl > 0 && (self.full_until.is_some() || self.names.contains(&record.name))
     }
 }
 
@@ -613,16 +617,16 @@ pub struct Reflector {
     port: u16,
     /// The addresses heard on each announcing network, by their sender and
     /// name.
-    addresses: HashMap<String, Learnt>,
+    addresses: BTreeMap<String, Learnt>,
     /// What each pair passed, by the pair's place in the table.
     passed: Vec<Passed>,
     /// The names claimed on each listening network.
-    claims: HashMap<String, Claims>,
+    claims: BTreeMap<String, Claims>,
     /// The legacy queries waiting on each listening network.
-    legacy: HashMap<String, Vec<Legacy>>,
+    legacy: BTreeMap<String, Vec<Legacy>>,
     /// The queries asked within each network, waiting for its hosts'
     /// answers.
-    within: HashMap<String, Vec<Legacy>>,
+    within: BTreeMap<String, Vec<Legacy>>,
     /// When each record was last multicast into each network.
     multicast: Multicast,
 }
@@ -652,11 +656,11 @@ impl Reflector {
             own,
             networks,
             port,
-            addresses: HashMap::new(),
+            addresses: BTreeMap::new(),
             passed,
-            claims: HashMap::new(),
-            legacy: HashMap::new(),
-            within: HashMap::new(),
+            claims: BTreeMap::new(),
+            legacy: BTreeMap::new(),
+            within: BTreeMap::new(),
             multicast: Multicast::default(),
         }
     }
@@ -868,10 +872,10 @@ impl Reflector {
     /// queries waiting, the records multicast more than a second ago.
     pub fn expire(&mut self, now: Instant) {
         for names in self.addresses.values_mut() {
-            for addresses in names.values_mut() {
+            names.retain(|_, addresses| {
                 addresses.retain(|(_, until)| *until > now);
-            }
-            names.retain(|_, addresses| !addresses.is_empty());
+                !addresses.is_empty()
+            });
         }
         for passed in &mut self.passed {
             passed.expire(now);
@@ -895,19 +899,25 @@ impl Reflector {
     pub fn goodbyes(&mut self, now: Instant) -> Vec<Sent> {
         let mut out = Vec::new();
         for (pair, passed) in self.table.pairs.iter().zip(&mut self.passed) {
-            let mut records: Vec<Record> = Vec::new();
-            passed.records.retain(|Key(record), held| {
-                if self.multicast.is_recent(&pair.listener, record, now) {
-                    return true;
-                }
-                let mut record = record.clone();
-                if held.flushed {
-                    record.class |= MULTICAST_BIT;
-                }
-                records.push(record);
-                false
-            });
+            let multicast = &self.multicast;
+            let recent = |record: &Record| multicast.is_recent(&pair.listener, record, now);
+            let mut records: Vec<Record> = passed
+                .records
+                .sorted()
+                .into_iter()
+                .filter(|(Key(record), _)| !recent(record))
+                .map(|(Key(record), held)| {
+                    let mut record = record.clone();
+                    if held.flushed {
+                        record.class |= MULTICAST_BIT;
+                    }
+                    record
+                })
+                .collect();
+            passed.records.retain(|Key(record), _| recent(record));
             passed.rebuild_instances();
+            // By name and type, records of one name and type in the order
+            // of their keys: the sort is stable.
             records.sort_by(|one, other| {
                 (one.name.cmp(&other.name)).then(one.kind().cmp(&other.kind()))
             });
@@ -1307,7 +1317,7 @@ fn answers_to(
     now: Instant,
 ) -> Delivered {
     let mut delivered = Delivered::default();
-    let mut spent: HashMap<Ipv4Addr, Allowance> = HashMap::new();
+    let mut spent: BTreeMap<Ipv4Addr, Allowance> = BTreeMap::new();
     for query in waiting.iter().filter(|query| query.until > now) {
         let (answering, rest): (Vec<&Record>, Vec<&Record>) = answers
             .iter()
@@ -1422,7 +1432,7 @@ fn learn(on: &Network, sender: Ipv4Addr, names: &mut Learnt, message: &Message, 
             }
             continue;
         }
-        if !names.contains_key(&key) && names.len() >= MOST_NAMES {
+        if !names.contains(&key) && names.len() >= MOST_NAMES {
             continue;
         }
         let until = now + Duration::from_secs(u64::from(record.ttl));

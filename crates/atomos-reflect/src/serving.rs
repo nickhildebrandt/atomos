@@ -20,7 +20,7 @@
 //! later ends the reflector with [`RESTART`], to be started again by
 //! systemd with every card as it then is.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::fmt::Display;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
@@ -385,12 +385,12 @@ struct Limiters {
 struct State {
     settings: Settings,
     engine: Engine,
-    cards: HashMap<String, Card>,
+    cards: BTreeMap<String, Card>,
     absent: Vec<String>,
     /// The machine's own addresses and its pair's, on every network: what
     /// is never reflected, refused before it spends a budget.
     table: Table,
-    limiters: HashMap<String, Limiters>,
+    limiters: BTreeMap<String, Limiters>,
     counts: Counts,
     pending: Vec<Pending>,
     ticks: u64,
@@ -422,7 +422,7 @@ impl Reflecting {
         journal: &mut dyn Journal,
     ) -> Result<Self, std::io::Error> {
         let probe = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
-        let mut cards = HashMap::new();
+        let mut cards = BTreeMap::new();
         let mut absent = Vec::new();
         for network in &table.networks {
             let Ok(index) = atomos_syscall_process::netdevice::name_to_index(&probe, &network.name)
@@ -510,7 +510,7 @@ impl Reflecting {
                 cards,
                 absent,
                 table,
-                limiters: HashMap::new(),
+                limiters: BTreeMap::new(),
                 counts: Counts::default(),
                 pending: Vec::new(),
                 ticks: 0,

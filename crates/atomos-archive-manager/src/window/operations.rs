@@ -7,7 +7,7 @@
 //! journal whole and the person as an alert with upstream's heading and the
 //! reason in words (the rulebook, R13).
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -212,7 +212,7 @@ pub fn requested(window: &Window, archive: &Archive, choice: &ExtractChoice) -> 
         } else {
             Name::root()
         };
-    (!positions.is_empty()).then(|| Request {
+    (!positions.is_empty()).then_some(Request {
         positions,
         base,
         keep_structure: choice.keep_structure,
@@ -434,7 +434,7 @@ async fn asked_replacements(
     request: &Request,
     destination: &Path,
     message: &str,
-) -> Option<HashSet<Name>> {
+) -> Option<BTreeSet<Name>> {
     let session = window.session();
     let archive = archive.clone();
     let place = destination.to_owned();
@@ -456,7 +456,7 @@ async fn asked_replacements(
             return None;
         }
     };
-    let mut replaced = HashSet::new();
+    let mut replaced = BTreeSet::new();
     let mut every: Option<bool> = None;
     for conflict in conflicts
         .iter()

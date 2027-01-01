@@ -270,13 +270,13 @@ fn aligned(base: &[u32], side: &[u32], length: usize) -> Vec<Option<usize>> {
 
 /// The keys of three sides, each a number: the same key, the same number.
 struct Symbols {
-    numbers: std::collections::HashMap<String, u32>,
+    numbers: std::collections::BTreeMap<String, u32>,
 }
 
 impl Symbols {
     /// The numbers of every key of `sides`.
     fn of(sides: [&[Element]; 3]) -> Self {
-        let mut numbers = std::collections::HashMap::new();
+        let mut numbers = std::collections::BTreeMap::new();
         for element in sides.into_iter().flatten() {
             let next = u32::try_from(numbers.len()).unwrap_or(u32::MAX);
             numbers.entry(element.key.clone()).or_insert(next);

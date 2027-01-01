@@ -6,7 +6,7 @@
 //! same project the same bytes.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 use atomos_archive::zip::{Header, Kind, Method, Writer};
@@ -67,10 +67,10 @@ struct Reading<'a, 'l> {
     /// The bounds.
     limits: &'l Limits,
     /// Its entries by name.
-    entries: HashMap<String, Entry>,
+    entries: BTreeMap<String, Entry>,
     /// The names referred to so far: each is read once at the most, so
     /// that what the archive expands to bounds what its reading holds.
-    referenced: HashSet<String>,
+    referenced: BTreeSet<String>,
     /// What decoding the pictures read so far would still be allowed.
     budget: u64,
     /// What the documents read so far would still be allowed.
@@ -79,7 +79,7 @@ struct Reading<'a, 'l> {
     figures: svg::Budget,
     /// The names a repainted layer's extension refers to: stale, not
     /// read, and not said as unreferenced.
-    stale: HashSet<String>,
+    stale: BTreeSet<String>,
     /// What was passed over.
     notices: Vec<Notice>,
 }
@@ -342,11 +342,11 @@ pub fn read<'a>(input: &'a [u8], limits: &Limits) -> Result<Loaded<'a>, Error> {
             .into_iter()
             .map(|entry| (entry.name.clone(), entry))
             .collect(),
-        referenced: HashSet::from(["mimetype".to_owned()]),
+        referenced: BTreeSet::from(["mimetype".to_owned()]),
         budget: limits.pixel_bytes,
         documents: limits.documents_bytes as u64,
         figures: svg::Budget::new(limits.figures),
-        stale: HashSet::new(),
+        stale: BTreeSet::new(),
         notices: Vec::new(),
     };
     let text = reading.document(STACK)?;

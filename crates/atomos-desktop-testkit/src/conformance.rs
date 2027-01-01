@@ -233,7 +233,7 @@ fn in_every_language(
     }
     // A sentence once, where it was first said: two objects of one type
     // that GTK warned of alike are one sentence without their addresses.
-    let mut said = std::collections::HashSet::new();
+    let mut said = std::collections::BTreeSet::new();
     found.retain(|sentence| said.insert(sentence.clone()));
     found.extend(
         translation::bind(program.domain, Path::new(LOCALE_DIRECTORY))

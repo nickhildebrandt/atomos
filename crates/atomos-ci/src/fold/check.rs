@@ -59,7 +59,7 @@
 //! is not the index: a path in conflict, a change not staged, a file not
 //! tracked.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
 use std::time::Duration;
@@ -118,8 +118,8 @@ fn significant(text: Option<&str>) -> Vec<(usize, &str)> {
 }
 
 /// The lines of `text` that count, each with where it stands.
-fn counted(text: Option<&str>) -> HashMap<&str, Vec<usize>> {
-    let mut counted: HashMap<&str, Vec<usize>> = HashMap::new();
+fn counted(text: Option<&str>) -> BTreeMap<&str, Vec<usize>> {
+    let mut counted: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (number, line) in significant(text) {
         counted.entry(line).or_default().push(number);
     }
@@ -228,10 +228,10 @@ pub fn kept(
             .iter()
             .map(|text| significant(text.as_deref()))
             .collect();
-        let counted: Vec<HashMap<&str, Vec<usize>>> = lines
+        let counted: Vec<BTreeMap<&str, Vec<usize>>> = lines
             .iter()
             .map(|lines| {
-                let mut counted: HashMap<&str, Vec<usize>> = HashMap::new();
+                let mut counted: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
                 for (number, line) in lines {
                     counted.entry(*line).or_default().push(*number);
                 }
@@ -332,7 +332,7 @@ pub fn doubled(files: &BTreeMap<String, Versions>) -> Vec<Doubled> {
         {
             continue;
         }
-        let counted: Vec<HashMap<&str, Vec<usize>>> = versions
+        let counted: Vec<BTreeMap<&str, Vec<usize>>> = versions
             .iter()
             .map(|text| counted(text.as_deref()))
             .collect();
@@ -596,7 +596,7 @@ fn is_lock(path: &str) -> bool {
 fn texts<'a>(
     root: &Path,
     objects: impl Iterator<Item = &'a String>,
-) -> Result<HashMap<String, String>, Error> {
+) -> Result<BTreeMap<String, String>, Error> {
     let asked: Vec<String> = objects
         .cloned()
         .collect::<BTreeSet<_>>()

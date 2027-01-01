@@ -25,7 +25,7 @@
 //! ([`Queue::take`]), and the session says it ([`Overflow::said`]): counts
 //! alone, never a key.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 
 use super::Event;
 
@@ -39,7 +39,7 @@ pub const QUEUED_MOST: usize = 16_384;
 
 /// A key or a button, by the kernel's code, or a touchpad's gesture: what
 /// goes down and comes up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Held {
     /// A key.
     Key(u32),
@@ -98,9 +98,9 @@ impl Overflow {
 pub struct Queue {
     events: VecDeque<Event>,
     /// The presses queued, taken or not, whose releases are not.
-    down: HashSet<Held>,
+    down: BTreeSet<Held>,
     /// The presses dropped whose releases are still to come.
-    withheld: HashSet<Held>,
+    withheld: BTreeSet<Held>,
     overflow: Overflow,
 }
 

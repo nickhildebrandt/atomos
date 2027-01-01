@@ -35,7 +35,7 @@
 //! libudev takes it ([`for_each_queued`]). What an event says is a hint and
 //! no more: its listener reads what it is about again from the kernel.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
@@ -139,7 +139,7 @@ impl Action {
 }
 
 /// Why bytes are no event of udev's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
 pub enum Refusal {
     /// It does not start with `libudev` and a NUL: the kernel's own form,
     /// or none.
@@ -241,7 +241,7 @@ impl<'a> Event<'a> {
                     .ok_or(Refusal::Field { index })
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
-        let mut keys = HashSet::with_capacity(fields.len());
+        let mut keys = BTreeSet::new();
         if let Some(index) = fields.iter().position(|(key, _)| !keys.insert(*key)) {
             return Err(Refusal::Repeated { index });
         }

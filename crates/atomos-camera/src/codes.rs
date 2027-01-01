@@ -24,12 +24,13 @@
 //!   never a value read from a frame or a code, so that the lines a stream
 //!   says are at most as many as the kinds, whatever the camera is shown.
 
-use std::collections::HashSet;
+use std::fmt;
 use std::mem::Discriminant;
 
 use atomos_journal::Priority;
 use atomos_journal::message::Message;
 use atomos_journal::message::camera::{CAMERA_CODE_NOT_READ, CAMERA_FRAME_NOT_READ_FOR_CODES};
+use atomos_lookup::Members;
 use atomos_qr::{CharacterSet, Payload};
 use glib::Unichar as _;
 
@@ -138,10 +139,22 @@ impl Unread {
 /// The reasons said in the journal since the camera's stream started. A
 /// stream starts with a pipeline of its own, and so with reasons of its
 /// own.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Reasons {
-    /// The reasons.
-    said: HashSet<Reason>,
+    /// The reasons: a set asked, never walked, since a [`Reason`] holds
+    /// discriminants, which have no order.
+    said: Members<Reason>,
+}
+
+/// How many reasons were said, not which: they have no order to be
+/// written in.
+impl fmt::Debug for Reasons {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Reasons")
+            .field("said", &self.said.len())
+            .finish()
+    }
 }
 
 impl Reasons {
@@ -511,6 +524,8 @@ pub(crate) mod tests {
         let refused = |width| Unread::Refused(atomos_qr::Refused::Empty { width, height: 0 });
         assert!(reasons.say(&refused(0)).is_some());
         assert_eq!(reasons.say(&refused(0)), None);
+        // Written by their count: a reason has no order to be written in.
+        assert_eq!(format!("{reasons:?}"), "Reasons { said: 3 }");
         assert!(
             reasons
                 .say(&Unread::Uncapped(glib::BoolError::new(

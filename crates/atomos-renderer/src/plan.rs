@@ -19,7 +19,7 @@
 //! as a picture, so that what they hold is cut, or faded, once and as a
 //! whole.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_graphics::Texture;
 use atomos_scene::{
@@ -86,7 +86,7 @@ pub(crate) struct Plan {
 }
 
 /// What the runtime handed over beside the scene: the textures by handle.
-pub(crate) type Textures = HashMap<TextureHandle, Texture>;
+pub(crate) type Textures = BTreeMap<TextureHandle, Texture>;
 
 /// A texture handle the scene names that the runtime did not hand over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

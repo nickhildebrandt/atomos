@@ -48,7 +48,7 @@
 //! theirs, and every unit a side inserted stands in it as often as that
 //! side holds it.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use super::merge::{self, Conflict, Element, Piece, Resolver, Unresolved};
 
@@ -390,9 +390,7 @@ pub fn merged(base: &str, ours: &str, theirs: &str) -> Result<String, Clash> {
     // it most: once where each side inserted it once.
     let held = sides.each_ref().map(|side| counted(&side.units));
     let merged_units: Vec<&str> = merged.iter().map(String::as_str).collect();
-    let mut placed: Vec<(&str, usize)> = counted(&merged_units).into_iter().collect();
-    placed.sort_unstable();
-    for (unit, count) in placed {
+    for (unit, count) in counted(&merged_units) {
         let most = held
             .iter()
             .map(|counted| counted.get(unit).copied().unwrap_or_default())
@@ -406,7 +404,7 @@ pub fn merged(base: &str, ours: &str, theirs: &str) -> Result<String, Clash> {
     }
     // Each unit followed by what one side wrote after it, ours first,
     // where that side did not end with it.
-    let mut after: HashMap<&str, &str> = HashMap::new();
+    let mut after: BTreeMap<&str, &str> = BTreeMap::new();
     for side in [&sides[1], &sides[2], &sides[0]] {
         for (unit, separator) in side.units.iter().zip(&side.separators) {
             after.entry(*unit).or_insert(*separator);
@@ -443,8 +441,8 @@ pub fn merged(base: &str, ours: &str, theirs: &str) -> Result<String, Clash> {
 }
 
 /// How often each of `units` stands among them.
-fn counted<'a>(units: &[&'a str]) -> HashMap<&'a str, usize> {
-    let mut counted: HashMap<&str, usize> = HashMap::new();
+fn counted<'a>(units: &[&'a str]) -> BTreeMap<&'a str, usize> {
+    let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
     for unit in units {
         *counted.entry(*unit).or_default() += 1;
     }
@@ -475,7 +473,7 @@ impl Resolver for Union {
                 Units::Commas | Units::Spaces => {
                     // Ours', then each of theirs' beyond as often as ours
                     // holds it.
-                    let mut left: HashMap<&String, usize> = HashMap::new();
+                    let mut left: BTreeMap<&String, usize> = BTreeMap::new();
                     for text in &our_texts {
                         *left.entry(text).or_default() += 1;
                     }

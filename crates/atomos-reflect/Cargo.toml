@@ -38,6 +38,10 @@ atomos-ip-address = { workspace = true }
 # priorities, READY=1 and the watchdog.
 atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
+# The records passed, the instances, the names claimed and the addresses
+# learnt, keyed by what devices on the link say, under std's keyed SipHash
+# and walked only in the order of their keys (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # A multicast DNS message held to RFC 6762's rules for what is read
 # (decision 0224), over atomos-dns.
 atomos-mdns = { workspace = true }

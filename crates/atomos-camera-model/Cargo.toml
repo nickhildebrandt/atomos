@@ -46,6 +46,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A rate held in std's hashed set, as a hash of its value finds it
+# (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

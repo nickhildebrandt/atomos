@@ -45,7 +45,7 @@
 //! the bookmarks' order. A tag whose name holds a comma is read back as
 //! two: `TAGS` has no way to write one, a limit of the format.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use super::{Bookmarks, MOST_TAGS, Tag};
@@ -127,7 +127,7 @@ pub fn read(input: &[u8]) -> Result<Vec<Bookmark>, Error> {
     let offset = text.len() - start.len() + DOCTYPE.len();
     let mut reader = Reader {
         bookmarks: Vec::new(),
-        addresses: HashMap::new(),
+        addresses: BTreeMap::new(),
         tag_sets: Vec::new(),
         given: 0,
         folders: Vec::new(),
@@ -157,9 +157,9 @@ struct Reader {
     /// The bookmarks read.
     bookmarks: Vec<Bookmark>,
     /// Each one's index, by its address.
-    addresses: HashMap<String, usize>,
+    addresses: BTreeMap<String, usize>,
     /// Each one's tags, as a set, in the bookmarks' order.
-    tag_sets: Vec<HashSet<String>>,
+    tag_sets: Vec<BTreeSet<String>>,
     /// The bytes of the folders' names given to the bookmarks so far.
     given: usize,
     /// The folders the reader is in, innermost last: each its name, none
@@ -281,7 +281,7 @@ impl Reader {
             return Err(Error::TooMany);
         }
         let mut unique = Vec::new();
-        let mut set = HashSet::new();
+        let mut set = BTreeSet::new();
         merged(&mut unique, &mut set, tags)?;
         let added = attributes
             .iter()
@@ -305,7 +305,7 @@ impl Reader {
 /// -- does not hold yet.
 fn merged(
     kept: &mut Vec<String>,
-    set: &mut HashSet<String>,
+    set: &mut BTreeSet<String>,
     tags: Vec<String>,
 ) -> Result<(), Error> {
     for tag in tags {

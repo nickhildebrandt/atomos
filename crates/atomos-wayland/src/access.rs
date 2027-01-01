@@ -59,7 +59,7 @@ use crate::clients::connections::Holder;
 use crate::locking::locked;
 
 /// A privileged global: one a public client never sees.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Privilege {
     /// `ext_session_lock_manager_v1`: locking the session.
     SessionLock,
@@ -111,7 +111,7 @@ pub fn privileges(role: ShellRole) -> &'static [Privilege] {
 
 /// What a sandbox said of the app whose socket it made: each field as
 /// `wp_security_context_v1` set it, or `None` where it was not set.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct SandboxIdentity {
     /// The sandbox engine, reverse-DNS: `de.ts13.atomos.sandbox`.
     pub engine: Option<String>,
@@ -397,7 +397,7 @@ pub fn permits(client: &Client, privilege: Privilege) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
     use std::os::fd::AsRawFd as _;
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
@@ -466,7 +466,7 @@ mod tests {
             let rows = ROLES.iter().filter(|(held, _)| *held == role).count();
             assert_eq!(rows, 1, "{role:?} has {rows} rows");
             let held = privileges(role);
-            let distinct: HashSet<_> = held.iter().collect();
+            let distinct: BTreeSet<_> = held.iter().collect();
             assert_eq!(distinct.len(), held.len(), "{role:?} names one twice");
         }
         assert_eq!(ROLES.len(), ShellRole::ALL.len());

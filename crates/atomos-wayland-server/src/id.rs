@@ -11,6 +11,7 @@
 //! an object id a client frees and takes anew, a client's slot after it
 //! went -- never names its predecessor's successor.
 
+use std::cmp::Ordering;
 use std::fmt;
 
 use wayland_backend::protocol::{ANONYMOUS_INTERFACE, Interface, ProtocolError, same_interface};
@@ -81,6 +82,25 @@ impl PartialEq for ObjectId {
 
 impl Eq for ObjectId {}
 
+/// By its client, then its id on the wire, which object of that id it is,
+/// and its interface's name: an order the same in every run that makes the
+/// same objects, and one that holds two equal exactly where `==` does.
+impl Ord for ObjectId {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.client
+            .cmp(&other.client)
+            .then(self.protocol_id.cmp(&other.protocol_id))
+            .then(self.serial.cmp(&other.serial))
+            .then_with(|| self.interface.name.cmp(other.interface.name))
+    }
+}
+
+impl PartialOrd for ObjectId {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 impl std::hash::Hash for ObjectId {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.protocol_id.hash(state);
@@ -105,8 +125,9 @@ impl fmt::Debug for ObjectId {
     }
 }
 
-/// A client of a display.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// A client of a display, ordered by its slot, then by which client of
+/// that slot it is.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ClientId {
     /// Its slot among the display's clients.
     pub(crate) index: u32,
@@ -236,6 +257,22 @@ mod tests {
         assert_eq!(surface.interface().name, "wl_surface");
         assert!(ObjectId::null().is_null());
         assert!(!surface.is_null());
+    }
+
+    /// Verifies: R22.32. Technique: partition -- of one client and of
+    /// two, of one id and of two. Oracle: specification -- objects ordered
+    /// by their client, then their id, and equal where `==` holds.
+    #[test]
+    fn objects_are_ordered_by_their_client_then_their_id() {
+        assert!(object(1, 3) < object(1, 4));
+        assert!(object(1, 9) < object(2, 1));
+        assert_eq!(object(2, 7).cmp(&object(2, 7)), std::cmp::Ordering::Equal);
+        assert_eq!(
+            object(2, 7).partial_cmp(&object(1, 7)),
+            Some(std::cmp::Ordering::Greater)
+        );
+        let client = |index| ClientId { index, serial: 1 };
+        assert!(client(0) < client(1));
     }
 
     /// What every id is: said for the log, compared, hashed, cloned, and

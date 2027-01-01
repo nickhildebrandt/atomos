@@ -43,8 +43,8 @@
 //! taken earlier or by another writer can cut it where its bytes or its
 //! suffixes no longer are what that place saw.
 
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use crate::message::{
     Data, Flags, HEADER, ONE_NAME_TYPES, Question, Record, TYPE_MINFO, TYPE_MX, TYPE_NSEC, bounded,
@@ -108,7 +108,7 @@ pub struct Writer<'m> {
     compression: Compression,
     /// Each suffix written out, as its uncompressed bytes, at the first
     /// place it was written.
-    suffixes: HashMap<&'m [u8], u16>,
+    suffixes: BTreeMap<&'m [u8], u16>,
     /// The suffixes in the order they were first written: what a rewind
     /// forgets again.
     written: Vec<&'m [u8]>,
@@ -129,7 +129,7 @@ impl<'m> Writer<'m> {
         Self {
             out,
             compression,
-            suffixes: HashMap::new(),
+            suffixes: BTreeMap::new(),
             written: Vec::new(),
             part: 0,
         }
@@ -142,7 +142,7 @@ impl<'m> Writer<'m> {
         Self {
             out: bytes,
             compression: Compression::Unicast,
-            suffixes: HashMap::new(),
+            suffixes: BTreeMap::new(),
             written: Vec::new(),
             part: 3,
         }
@@ -399,7 +399,7 @@ impl<'m> Writer<'m> {
         let mut start = 0;
         while start < end && at + start <= FARTHEST {
             let suffix = &wire[start..];
-            // One hash a suffix: looked up and kept by the one entry.
+            // One search a suffix: looked up and kept by the one entry.
             if let Entry::Vacant(vacant) = self.suffixes.entry(suffix) {
                 // Within the fourteen bits checked above.
                 vacant.insert(u16::try_from(at + start).unwrap_or(0));

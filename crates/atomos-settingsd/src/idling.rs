@@ -22,11 +22,13 @@
 //!   and the notifier, waits [`FIRST_ANSWER`] at most -- a compositor that
 //!   does not answer is reported, never waited for without end.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+use std::fmt;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+use atomos_lookup::Members;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_wayland_protocols::ext_idle_notify::client::ext_idle_notification_v1::{
@@ -75,14 +77,30 @@ pub enum Heard {
 }
 
 /// What the event queue gathers.
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Gathered {
     heard: Vec<Heard>,
-    /// The notifications gone idle and not yet resumed.
-    idle: HashSet<ObjectId>,
+    /// The notifications gone idle and not yet resumed: a set asked, never
+    /// walked, since an object's identifier has no order.
+    idle: Members<ObjectId>,
     seat: Option<(u32, u32)>,
     notifier: Option<(u32, u32)>,
     synced: bool,
+}
+
+/// The notifications gone idle written by their count alone: their
+/// identifiers have no order to be written in.
+impl fmt::Debug for Gathered {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Gathered")
+            .field("heard", &self.heard)
+            .field("idle", &self.idle.len())
+            .field("seat", &self.seat)
+            .field("notifier", &self.notifier)
+            .field("synced", &self.synced)
+            .finish()
+    }
 }
 
 /// The compositor's count, one notification per phase due.

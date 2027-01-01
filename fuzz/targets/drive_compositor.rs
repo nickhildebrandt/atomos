@@ -140,7 +140,7 @@
 //!
 //! Checksums: none.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
@@ -324,7 +324,7 @@ struct Client {
     /// The globals announced: name, interface, version.
     globals: Vec<(u32, String, u32)>,
     /// The first word of the last event the compositor sent each object.
-    last: HashMap<u32, u32>,
+    last: BTreeMap<u32, u32>,
     /// What it has to send and has not yet.
     pending: Vec<u8>,
     /// Whether it sent bytes that may frame a request it did not make:
@@ -1004,7 +1004,7 @@ impl Client {
             held: vec![(1, &WL_DISPLAY)],
             next: 2,
             globals: Vec::new(),
-            last: HashMap::new(),
+            last: BTreeMap::new(),
             pending: Vec::new(),
             unframed: false,
             captioned: false,

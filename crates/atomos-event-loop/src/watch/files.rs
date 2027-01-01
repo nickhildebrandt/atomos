@@ -92,7 +92,7 @@
     reason = "the one watch of the file system chooses what every watch is told (decision 0149, ci/owners.tsv)"
 )]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -606,7 +606,7 @@ fn open_rename(events: &[Event], from: usize) -> Option<usize> {
         .iter()
         .rposition(|event| event.mask.contains(EventFlags::Q_OVERFLOW))
         .map_or(0, |at| at + 1);
-    let seconds: HashMap<u32, usize> = events
+    let seconds: BTreeMap<u32, usize> = events
         .iter()
         .enumerate()
         .filter(|(_, event)| event.mask.contains(EventFlags::MOVED_TO))
@@ -628,13 +628,13 @@ fn open_rename(events: &[Event], from: usize) -> Option<usize> {
 /// in; the overflowed queue; the reads, where `reads` asks for them; and
 /// the directory's own end, after which nothing is told.
 fn directory_changes(told: &[Event], reads: bool) -> Vec<FileChange> {
-    let seconds: HashMap<u32, (usize, &OsString)> = told
+    let seconds: BTreeMap<u32, (usize, &OsString)> = told
         .iter()
         .enumerate()
         .filter(|(_, event)| event.mask.contains(EventFlags::MOVED_TO))
         .filter_map(|(at, event)| Some((event.cookie, (at, event.name.as_ref()?))))
         .collect();
-    let mut paired = HashSet::new();
+    let mut paired = BTreeSet::new();
     let mut changes = Vec::new();
     for (at, event) in told.iter().enumerate() {
         if event.mask.contains(EventFlags::Q_OVERFLOW) {
@@ -806,7 +806,7 @@ impl Watched {
 /// name said just that, since the last [`FileChange::Lost`].
 fn bursts_told_once(changes: Vec<FileChange>) -> Vec<FileChange> {
     let mut told: Vec<FileChange> = Vec::with_capacity(changes.len());
-    let mut last: HashMap<OsString, usize> = HashMap::new();
+    let mut last: BTreeMap<OsString, usize> = BTreeMap::new();
     for change in changes {
         if let FileChange::Changed(name) | FileChange::MetadataChanged(name) = &change
             && last.get(name).is_some_and(|&at| told[at] == change)
