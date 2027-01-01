@@ -44,7 +44,6 @@ chromium (critical path 1), after the toolchain, curl, expat, libdrm, libffi, li
 etcd (critical path 1), after the toolchain
 ffmpeg (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
 ffmpeg-corpus (critical path 1), after the toolchain, dav1d, kvazaar, lame, libdrm, libtheora, libva, libvorbis, libvpx, openh264, opus, svt-av1, zlib-rs
-ffmpeg-pool (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
 giac (critical path 1), after the toolchain, gmp, gsl, mpfi, mpfr
 jemalloc (critical path 1), after the toolchain
 k3s (critical path 1), after the toolchain

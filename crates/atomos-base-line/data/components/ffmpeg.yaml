@@ -1,580 +1,1936 @@
-# The component list of FFmpeg 9.1's three builds (decision 0399, point 4:
+# The component list of FFmpeg 9.1's two builds (decision 0399, point 4:
 # "each component added names the purpose that needs it"): the one list
-# the recipes ffmpeg, ffmpeg-pool and ffmpeg-corpus pass to configure
-# one by one after --disable-everything, and the table atomos-media-codec's
-# binding is compared with. Each build carries what every smaller one does:
-# royalty-free in every image with atomos Media, pool where decision 0118
-# as amended has it carried (point 8), corpus for the test kit's corpus generator
-# alone, never in an image. A component configure turns on itself, because
-# another needs it, is listed as selected: not passed, and held all the same,
-# so that the list is every part a build carries and nothing else. Every
-# name is 9.1's, as configure --list-<class>s prints it and the line cited
-# defines it (n9.1); the evidence build's config_components.h of each build
-# holds exactly the list's set (ffmpegrecipe lab, 2026-12-29).
-builds: [royalty-free, pool, corpus]
+# the recipes ffmpeg and ffmpeg-corpus pass to configure one by one after
+# --disable-everything, and the table atomos-media-codec's binding is
+# compared with. The corpus build carries what the image build does:
+# image, the one build of every image with atomos Media, every codec in it,
+# those under patent pools among them (D-20261229-1147-10; no licence is a
+# reason to build a thing twice, D-20261230-0011-2); corpus for the test
+# kit's corpus generator alone, never in an image. A component configure
+# turns on itself, because another needs it, is listed as selected: not
+# passed, and held all the same, so that the list is every part a build
+# carries and nothing else. File playback takes what Debian 13's GStreamer
+# plays (fmt-1 and fmt-2 (a); decision 0399 as amended 2027-01-01): every
+# decoder and demuxer its registry plugs is, in FFmpeg's names, carried
+# here or left out below with why (tests/fixtures/gstreamer/plays.tsv, the
+# measurement). Every name is 9.1's, as configure --list-<class>s prints
+# it and the line cited defines it (n9.1); the evidence build's
+# config_components.h of each build holds exactly the list's set
+# (ffmpegone lab, 2027-01-01).
+builds: [image, corpus]
 components:
   - bsf: aac_adtstoasc
-    from: royalty-free
+    from: image
     selected: true
     purpose: "the Matroska and MP4 muxers, which select it"
     reason: {upstream: ["configure:3936", "configure:3944"]}
     verified_in: ["libavcodec/bitstream_filters.c:27"]
   - bsf: pgs_frame_merge
-    from: royalty-free
+    from: image
     selected: true
     purpose: "the Matroska muxer, which selects it"
     reason: {upstream: ["configure:3936"]}
     verified_in: ["libavcodec/bitstream_filters.c:65"]
   - bsf: vp9_superframe
-    from: royalty-free
+    from: image
     selected: true
     purpose: "the Matroska and MP4 muxers, which select it"
     reason: {upstream: ["configure:3936", "configure:3944"]}
     verified_in: ["libavcodec/bitstream_filters.c:78"]
   - bsf: vp9_superframe_split
-    from: royalty-free
+    from: image
     selected: true
     purpose: "the VP9 decoder, which selects it"
     reason: {upstream: ["configure:3313"]}
     verified_in: ["libavcodec/bitstream_filters.c:79"]
+  - decoder: aac
+    from: image
+    purpose: "AAC playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:427"]
+  - decoder: aac_latm
+    from: image
+    purpose: "AAC in LATM playback (MPEG-TS broadcasts)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:429"]
+  - decoder: aasc
+    from: image
+    purpose: "file playback: Autodesk RLE"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:37"]
+  - decoder: ac3
+    from: image
+    purpose: "file playback: ATSC A/52A (AC-3)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:431"]
+  - decoder: adpcm_4xm
+    from: image
+    purpose: "file playback: ADPCM 4X Movie"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:641"]
+  - decoder: adpcm_adx
+    from: image
+    purpose: "file playback: SEGA CRI ADX ADPCM"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:643"]
+  - decoder: adpcm_ct
+    from: image
+    purpose: "file playback: ADPCM Creative Technology"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:650"]
+  - decoder: adpcm_ea
+    from: image
+    purpose: "file playback: ADPCM Electronic Arts"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:652"]
+  - decoder: adpcm_ea_maxis_xa
+    from: image
+    purpose: "file playback: ADPCM Electronic Arts Maxis CDROM XA"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:653"]
+  - decoder: adpcm_ea_r1
+    from: image
+    purpose: "file playback: ADPCM Electronic Arts R1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:654"]
+  - decoder: adpcm_ea_r2
+    from: image
+    purpose: "file playback: ADPCM Electronic Arts R2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:655"]
+  - decoder: adpcm_ea_r3
+    from: image
+    purpose: "file playback: ADPCM Electronic Arts R3"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:656"]
+  - decoder: adpcm_ea_xas
+    from: image
+    purpose: "file playback: ADPCM Electronic Arts XAS"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:657"]
+  - decoder: adpcm_g722
+    from: image
+    purpose: "file playback: G.722 ADPCM"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:659"]
+  - decoder: adpcm_g726
+    from: image
+    purpose: "file playback: G.726 ADPCM"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:661"]
+  - decoder: adpcm_ima_amv
+    from: image
+    purpose: "file playback: ADPCM IMA AMV"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:665"]
+  - decoder: adpcm_ima_dk3
+    from: image
+    purpose: "file playback: ADPCM IMA Duck DK3"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:675"]
+  - decoder: adpcm_ima_dk4
+    from: image
+    purpose: "file playback: ADPCM IMA Duck DK4"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:676"]
+  - decoder: adpcm_ima_ea_eacs
+    from: image
+    purpose: "file playback: ADPCM IMA Electronic Arts EACS"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:677"]
+  - decoder: adpcm_ima_ea_sead
+    from: image
+    purpose: "file playback: ADPCM IMA Electronic Arts SEAD"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:678"]
+  - decoder: adpcm_ima_iss
+    from: image
+    purpose: "file playback: ADPCM IMA Funcom ISS"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:682"]
+  - decoder: adpcm_ima_oki
+    from: image
+    purpose: "file playback: ADPCM IMA Dialogic OKI"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:686"]
+  - decoder: adpcm_ima_qt
+    from: image
+    purpose: "file playback: ADPCM IMA QuickTime"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:689"]
+  - decoder: adpcm_ima_smjpeg
+    from: image
+    purpose: "file playback: ADPCM IMA Loki SDL MJPEG"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:693"]
+  - decoder: adpcm_ima_wav
+    from: image
+    purpose: "file playback: ADPCM IMA WAV"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:695"]
+  - decoder: adpcm_ima_ws
+    from: image
+    purpose: "file playback: ADPCM IMA Westwood"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:697"]
+  - decoder: adpcm_ms
+    from: image
+    purpose: "file playback: ADPCM Microsoft"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:700"]
+  - decoder: adpcm_sbpro_2
+    from: image
+    purpose: "file playback: ADPCM Sound Blaster Pro 2-bit"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:707"]
+  - decoder: adpcm_sbpro_3
+    from: image
+    purpose: "file playback: ADPCM Sound Blaster Pro 2.6-bit"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:708"]
+  - decoder: adpcm_sbpro_4
+    from: image
+    purpose: "file playback: ADPCM Sound Blaster Pro 4-bit"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:709"]
+  - decoder: adpcm_swf
+    from: image
+    purpose: "file playback: ADPCM Shockwave Flash"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:711"]
+  - decoder: adpcm_thp
+    from: image
+    purpose: "file playback: ADPCM Nintendo THP"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:712"]
+  - decoder: adpcm_xa
+    from: image
+    purpose: "file playback: ADPCM CDROM XA"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:715"]
+  - decoder: adpcm_yamaha
+    from: image
+    purpose: "file playback: ADPCM Yamaha"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:718"]
+  - decoder: aic
+    from: image
+    purpose: "file playback: Apple Intermediate Codec"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:38"]
   - decoder: alac
-    from: royalty-free
+    from: image
     purpose: "Apple Lossless playback"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:437"]
+  - decoder: amrnb
+    from: image
+    purpose: "file playback: AMR-NB (Adaptive Multi-Rate NarrowBand)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:439"]
+  - decoder: amrwb
+    from: image
+    purpose: "file playback: AMR-WB (Adaptive Multi-Rate WideBand)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:440"]
+  - decoder: ape
+    from: image
+    purpose: "file playback: Monkey's Audio"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:442"]
+  - decoder: aptx
+    from: image
+    purpose: "file playback: aptX (Audio Processing Technology for Bluetooth)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:444"]
+  - decoder: aptx_hd
+    from: image
+    purpose: "file playback: aptX HD (Audio Processing Technology for Bluetooth)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:446"]
   - decoder: ass
-    from: royalty-free
+    from: image
     purpose: "embedded ASS subtitles"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:725"]
+  - decoder: asv1
+    from: image
+    purpose: "file playback: ASUS V1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:53"]
+  - decoder: asv2
+    from: image
+    purpose: "file playback: ASUS V2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:55"]
+  - decoder: atrac1
+    from: image
+    purpose: "file playback: ATRAC1 (Adaptive TRansform Acoustic Coding)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:447"]
+  - decoder: atrac3
+    from: image
+    purpose: "file playback: ATRAC3 (Adaptive TRansform Acoustic Coding 3)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:448"]
   - decoder: av1
-    from: royalty-free
+    from: image
     purpose: "AV1 playback on the graphics card, through VA-API (FFmpeg's own decoder takes no software path)"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:859"]
+  - decoder: avs
+    from: image
+    purpose: "file playback: AVS (Audio Video Standard) video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:61"]
+  - decoder: cavs
+    from: image
+    purpose: "file playback: Chinese AVS (Audio Video Standard) (AVS1-P2, JiZhun profile)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:74"]
+  - decoder: cfhd
+    from: image
+    purpose: "file playback: GoPro CineForm HD"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:79"]
+  - decoder: cinepak
+    from: image
+    purpose: "file playback: Cinepak"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:81"]
+  - decoder: cljr
+    from: image
+    purpose: "file playback: Cirrus Logic AccuPak"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:84"]
+  - decoder: cook
+    from: image
+    purpose: "file playback: Cook / Cooker / Gecko (RealAudio G2)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:457"]
+  - decoder: cscd
+    from: image
+    purpose: "file playback: CamStudio"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:90"]
+  - decoder: cyuv
+    from: image
+    purpose: "file playback: Creative YUV (CYUV)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:91"]
   - decoder: dds
-    from: royalty-free
+    from: image
     purpose: "DDS pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:92"]
+  - decoder: dnxhd
+    from: image
+    purpose: "file playback: VC3/DNxHD"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:96"]
+  - decoder: dsd_lsbf
+    from: image
+    purpose: "file playback: DSD (Direct Stream Digital), least significant bit first"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:463"]
+  - decoder: dsd_lsbf_planar
+    from: image
+    purpose: "file playback: DSD (Direct Stream Digital), least significant bit first, planar"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:466"]
+  - decoder: dsd_msbf
+    from: image
+    purpose: "file playback: DSD (Direct Stream Digital), most significant bit first"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:465"]
+  - decoder: dsd_msbf_planar
+    from: image
+    purpose: "file playback: DSD (Direct Stream Digital), most significant bit first, planar"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:467"]
+  - decoder: dvaudio
+    from: image
+    purpose: "file playback: Ulead DV Audio"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:100"]
+  - decoder: dvbsub
+    from: image
+    purpose: "file playback: DVB subtitles"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:728"]
+  - decoder: dvdsub
+    from: image
+    purpose: "file playback: DVD subtitles"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:730"]
+  - decoder: dvvideo
+    from: image
+    purpose: "file playback: DV (Digital Video)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:102"]
+  - decoder: eac3
+    from: image
+    purpose: "file playback: ATSC A/52B (AC-3, E-AC-3)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:472"]
+  - decoder: eightbps
+    from: image
+    purpose: "file playback: QuickTime 8BPS video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:112"]
+  - decoder: eightsvx_exp
+    from: image
+    purpose: "file playback: 8SVX exponential"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:113"]
+  - decoder: eightsvx_fib
+    from: image
+    purpose: "file playback: 8SVX fibonacci"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:114"]
   - decoder: exr
-    from: royalty-free
+    from: image
     purpose: "OpenEXR pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:118"]
+  - decoder: ffv1
+    from: image
+    purpose: "file playback: FFmpeg video codec #1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:121"]
+  - decoder: ffvhuff
+    from: image
+    purpose: "file playback: Huffyuv FFmpeg variant"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:123"]
   - decoder: flac
-    from: royalty-free
+    from: image
     purpose: "FLAC playback"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:477"]
+  - decoder: flashsv
+    from: image
+    purpose: "file playback: Flash Screen Video v1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:128"]
+  - decoder: flashsv2
+    from: image
+    purpose: "file playback: Flash Screen Video v2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:130"]
+  - decoder: flic
+    from: image
+    purpose: "file playback: Autodesk Animator Flic video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:131"]
+  - decoder: flv
+    from: image
+    purpose: "file playback: FLV / Sorenson Spark / Sorenson H.263 (Flash Video)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:133"]
+  - decoder: fourxm
+    from: image
+    purpose: "file playback: 4X Movie"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:135"]
+  - decoder: fraps
+    from: image
+    purpose: "file playback: Fraps"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:136"]
+  - decoder: g729
+    from: image
+    purpose: "file playback: G.729"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:482"]
   - decoder: gif
-    from: royalty-free
+    from: image
     purpose: "GIF pictures, still and animated"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:142"]
+  - decoder: gsm
+    from: image
+    purpose: "file playback: GSM"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:483"]
+  - decoder: gsm_ms
+    from: image
+    purpose: "file playback: GSM Microsoft variant"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:484"]
+  - decoder: h261
+    from: image
+    purpose: "file playback: H.261"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:144"]
+  - decoder: h263
+    from: image
+    purpose: "file playback: H.263 / H.263-1996, H.263+ / H.263-1998 / H.263 version 2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:146"]
+  - decoder: h263i
+    from: image
+    purpose: "file playback: Intel H.263"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:147"]
+  - decoder: h263p
+    from: image
+    purpose: "file playback: H.263 / H.263-1996, H.263+ / H.263-1998 / H.263 version 2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:149"]
+  - decoder: h264
+    from: image
+    purpose: "H.264 playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:151"]
+  - decoder: hap
+    from: image
+    purpose: "file playback: Vidvox Hap"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:160"]
   - decoder: hdr
-    from: royalty-free
+    from: image
     purpose: "Radiance HDR pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:488"]
+  - decoder: hevc
+    from: image
+    purpose: "HEVC playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:161"]
+  - decoder: huffyuv
+    from: image
+    purpose: "file playback: Huffyuv / HuffYUV"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:170"]
+  - decoder: idcin
+    from: image
+    purpose: "file playback: id Quake II CIN video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:172"]
+  - decoder: imc
+    from: image
+    purpose: "file playback: IMC (Intel Music Coder)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:491"]
+  - decoder: indeo2
+    from: image
+    purpose: "file playback: Intel Indeo 2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:177"]
+  - decoder: indeo3
+    from: image
+    purpose: "file playback: Intel Indeo 3"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:178"]
+  - decoder: indeo4
+    from: image
+    purpose: "file playback: Intel Indeo Video Interactive 4"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:179"]
+  - decoder: indeo5
+    from: image
+    purpose: "file playback: Intel Indeo Video Interactive 5"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:180"]
+  - decoder: interplay_dpcm
+    from: image
+    purpose: "file playback: DPCM Interplay"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:632"]
+  - decoder: interplay_video
+    from: image
+    purpose: "file playback: Interplay MVE video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:181"]
+  - decoder: kmvc
+    from: image
+    purpose: "file playback: Karl Morton's video codec"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:189"]
+  - decoder: lagarith
+    from: image
+    purpose: "file playback: Lagarith lossless"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:190"]
   - decoder: libdav1d
-    from: royalty-free
+    from: image
     purpose: "AV1 playback in software, by dav1d"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:785"]
+  - decoder: loco
+    from: image
+    purpose: "file playback: LOCO"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:193"]
+  - decoder: m101
+    from: image
+    purpose: "file playback: Matrox Uncompressed SD"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:195"]
+  - decoder: mace3
+    from: image
+    purpose: "file playback: MACE (Macintosh Audio Compression/Expansion) 3:1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:493"]
+  - decoder: mace6
+    from: image
+    purpose: "file playback: MACE (Macintosh Audio Compression/Expansion) 6:1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:494"]
+  - decoder: mdec
+    from: image
+    purpose: "file playback: Sony PlayStation MDEC (Motion DECoder)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:198"]
+  - decoder: metasound
+    from: image
+    purpose: "file playback: Voxware MetaSound"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:495"]
+  - decoder: mimic
+    from: image
+    purpose: "file playback: Mimic"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:200"]
+  - decoder: mmvideo
+    from: image
+    purpose: "file playback: American Laser Games MM Video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:204"]
   - decoder: movtext
-    from: royalty-free
+    from: image
     purpose: "embedded MP4 text subtitles (tx3g)"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:734"]
-  - decoder: mp3
-    from: royalty-free
-    purpose: "MP3 playback"
+  - decoder: mp1float
+    from: image
+    purpose: "file playback: MP1 (MPEG audio layer 1)"
     reason: {decision: "0399"}
-    verified_in: ["libavcodec/allcodecs.c:506"]
+    verified_in: ["libavcodec/allcodecs.c:500"]
+  - decoder: mp2float
+    from: image
+    purpose: "file playback: MP2 (MPEG audio layer 2)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:503"]
+  - decoder: mp3adufloat
+    from: image
+    purpose: "file playback: ADU (Application Data Unit) MP3 (MPEG audio layer 3)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:507"]
   - decoder: mp3float
-    from: royalty-free
+    from: image
     purpose: "MP3 playback in floating point, the sample format the player mixes in"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:505"]
+  - decoder: mp3on4float
+    from: image
+    purpose: "file playback: MP3onMP4"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:509"]
+  - decoder: mpc7
+    from: image
+    purpose: "file playback: Musepack SV7"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:511"]
+  - decoder: mpc8
+    from: image
+    purpose: "file playback: Musepack SV8"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:512"]
+  - decoder: mpeg1video
+    from: image
+    purpose: "file playback: MPEG-1 video, which the program stream's and the transport stream's parser names apart from MPEG-2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:208"]
+  - decoder: mpeg2video
+    from: image
+    purpose: "file playback: MPEG-2 video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:210"]
+  - decoder: mpeg4
+    from: image
+    purpose: "file playback: MPEG-4 part 2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:212"]
+  - decoder: msrle
+    from: image
+    purpose: "file playback: Microsoft RLE"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:230"]
+  - decoder: mss1
+    from: image
+    purpose: "file playback: MS Screen 1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:231"]
+  - decoder: mss2
+    from: image
+    purpose: "file playback: MS Windows Media Video V9 Screen"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:232"]
+  - decoder: msvideo1
+    from: image
+    purpose: "file playback: Microsoft Video 1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:234"]
+  - decoder: mszh
+    from: image
+    purpose: "file playback: LCL (LossLess Codec Library) MSZH"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:235"]
+  - decoder: nellymoser
+    from: image
+    purpose: "file playback: Nellymoser Asao"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:515"]
+  - decoder: nuv
+    from: image
+    purpose: "file playback: NuppelVideo/RTJPEG"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:245"]
   - decoder: opus
-    from: royalty-free
+    from: image
     purpose: "Opus playback"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:518"]
   - decoder: pam
-    from: royalty-free
+    from: image
     purpose: "PAM pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:248"]
   - decoder: pbm
-    from: royalty-free
+    from: image
     purpose: "PBM pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:250"]
+  - decoder: pcm_alaw
+    from: image
+    purpose: "file playback: PCM A-law / G.711 A-law"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:561"]
+  - decoder: pcm_bluray
+    from: image
+    purpose: "file playback: PCM signed 16|20|24-bit big-endian for Blu-ray media"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:563"]
+  - decoder: pcm_dvd
+    from: image
+    purpose: "file playback: PCM signed 16|20|24-bit big-endian for DVD-Video media"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:565"]
+  - decoder: pcm_f32be
+    from: image
+    purpose: "file playback: PCM 32-bit floating point big-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:570"]
   - decoder: pcm_f32le
-    from: royalty-free
+    from: image
     purpose: "PCM playback, 32-bit floating point (WAV)"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:572"]
+  - decoder: pcm_f64be
+    from: image
+    purpose: "file playback: PCM 64-bit floating point big-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:574"]
+  - decoder: pcm_f64le
+    from: image
+    purpose: "file playback: PCM 64-bit floating point little-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:576"]
+  - decoder: pcm_mulaw
+    from: image
+    purpose: "file playback: PCM mu-law / G.711 mu-law"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:579"]
+  - decoder: pcm_s16be
+    from: image
+    purpose: "file playback: PCM signed 16-bit big-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:585"]
   - decoder: pcm_s16le
-    from: royalty-free
+    from: image
     purpose: "PCM playback, 16-bit (WAV)"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:589"]
+  - decoder: pcm_s24be
+    from: image
+    purpose: "file playback: PCM signed 24-bit big-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:593"]
   - decoder: pcm_s24le
-    from: royalty-free
+    from: image
     purpose: "PCM playback, 24-bit (WAV)"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:597"]
+  - decoder: pcm_s32be
+    from: image
+    purpose: "file playback: PCM signed 32-bit big-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:601"]
   - decoder: pcm_s32le
-    from: royalty-free
+    from: image
     purpose: "PCM playback, 32-bit (WAV)"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:603"]
+  - decoder: pcm_s8
+    from: image
+    purpose: "file playback: PCM signed 8-bit"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:581"]
+  - decoder: pcm_s8_planar
+    from: image
+    purpose: "file playback: PCM signed 8-bit planar"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:583"]
+  - decoder: pcm_u16be
+    from: image
+    purpose: "file playback: PCM unsigned 16-bit big-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:614"]
+  - decoder: pcm_u16le
+    from: image
+    purpose: "file playback: PCM unsigned 16-bit little-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:616"]
+  - decoder: pcm_u24be
+    from: image
+    purpose: "file playback: PCM unsigned 24-bit big-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:618"]
+  - decoder: pcm_u24le
+    from: image
+    purpose: "file playback: PCM unsigned 24-bit little-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:620"]
+  - decoder: pcm_u32be
+    from: image
+    purpose: "file playback: PCM unsigned 32-bit big-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:622"]
+  - decoder: pcm_u32le
+    from: image
+    purpose: "file playback: PCM unsigned 32-bit little-endian"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:624"]
   - decoder: pcm_u8
-    from: royalty-free
+    from: image
     purpose: "PCM playback, 8-bit (WAV)"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:612"]
   - decoder: pfm
-    from: royalty-free
+    from: image
     purpose: "PFM pictures (floating point)"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:256"]
   - decoder: pgm
-    from: royalty-free
+    from: image
     purpose: "PGM pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:258"]
+  - decoder: pgssub
+    from: image
+    purpose: "file playback: HDMV Presentation Graphic Stream subtitles"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:736"]
   - decoder: phm
-    from: royalty-free
+    from: image
     purpose: "PHM pictures (half floating point)"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:263"]
   - decoder: ppm
-    from: royalty-free
+    from: image
     purpose: "PPM pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:270"]
+  - decoder: qcelp
+    from: image
+    purpose: "file playback: QCELP / PureVoice"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:521"]
+  - decoder: qdm2
+    from: image
+    purpose: "file playback: QDesign Music Codec 2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:522"]
+  - decoder: qdraw
+    from: image
+    purpose: "file playback: Apple QuickDraw"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:280"]
   - decoder: qoi
-    from: royalty-free
+    from: image
     purpose: "QOI pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:282"]
+  - decoder: qpeg
+    from: image
+    purpose: "file playback: Q-team QPEG"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:283"]
+  - decoder: qtrle
+    from: image
+    purpose: "file playback: QuickTime Animation (RLE) video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:285"]
+  - decoder: ra_144
+    from: image
+    purpose: "file playback: RealAudio 1.0 (14.4K)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:526"]
+  - decoder: ra_288
+    from: image
+    purpose: "file playback: RealAudio 2.0 (28.8K)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:527"]
+  - decoder: rawvideo
+    from: image
+    purpose: "file playback: uncompressed video (YUV4MPEG, AVI, MOV), and the corpus's raw pictures read as sources"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:292"]
+  - decoder: roq
+    from: image
+    purpose: "file playback: id RoQ video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:296"]
+  - decoder: roq_dpcm
+    from: image
+    purpose: "file playback: DPCM id RoQ"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:634"]
+  - decoder: rpza
+    from: image
+    purpose: "file playback: QuickTime video (RPZA)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:298"]
+  - decoder: rv10
+    from: image
+    purpose: "file playback: RealVideo 1.0"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:302"]
+  - decoder: rv20
+    from: image
+    purpose: "file playback: RealVideo 2.0"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:304"]
+  - decoder: rv30
+    from: image
+    purpose: "file playback: RealVideo 3.0"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:305"]
+  - decoder: rv40
+    from: image
+    purpose: "file playback: RealVideo 4.0"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:306"]
+  - decoder: s302m
+    from: image
+    purpose: "file playback: SMPTE 302M"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:310"]
+  - decoder: sbc
+    from: image
+    purpose: "file playback: SBC (low-complexity subband codec)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:530"]
+  - decoder: shorten
+    from: image
+    purpose: "file playback: Shorten"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:531"]
+  - decoder: sipr
+    from: image
+    purpose: "file playback: RealAudio SIPR / ACELP.NET"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:532"]
+  - decoder: siren
+    from: image
+    purpose: "file playback: Siren"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:533"]
+  - decoder: smc
+    from: image
+    purpose: "file playback: QuickTime Graphics (SMC)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:322"]
+  - decoder: sol_dpcm
+    from: image
+    purpose: "file playback: DPCM Sol"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:636"]
+  - decoder: speedhq
+    from: image
+    purpose: "file playback: NewTek SpeedHQ"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:327"]
+  - decoder: speex
+    from: image
+    purpose: "file playback: Speex"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:329"]
   - decoder: ssa
-    from: royalty-free
+    from: image
     purpose: "embedded SSA subtitles"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:723"]
   - decoder: subrip
-    from: royalty-free
+    from: image
     purpose: "embedded SubRip subtitles"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:744"]
+  - decoder: svq1
+    from: image
+    purpose: "file playback: Sorenson Vector Quantizer 1 / Sorenson Video 1 / SVQ1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:334"]
+  - decoder: svq3
+    from: image
+    purpose: "file playback: Sorenson Vector Quantizer 3 / Sorenson Video 3 / SVQ3"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:335"]
   - decoder: targa
-    from: royalty-free
+    from: image
     purpose: "TGA pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:337"]
   - decoder: theora
-    from: royalty-free
+    from: image
     purpose: "Theora playback"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:340"]
+  - decoder: truemotion1
+    from: image
+    purpose: "file playback: Duck TrueMotion 1.0"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:346"]
+  - decoder: truemotion2
+    from: image
+    purpose: "file playback: Duck TrueMotion 2.0"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:347"]
+  - decoder: truespeech
+    from: image
+    purpose: "file playback: DSP Group TrueSpeech"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:538"]
+  - decoder: tscc
+    from: image
+    purpose: "file playback: TechSmith Screen Capture Codec"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:349"]
+  - decoder: tscc2
+    from: image
+    purpose: "file playback: TechSmith Screen Codec 2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:350"]
+  - decoder: tta
+    from: image
+    purpose: "file playback: TTA (True Audio)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:540"]
+  - decoder: twinvq
+    from: image
+    purpose: "file playback: VQF TwinVQ"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:541"]
+  - decoder: ulti
+    from: image
+    purpose: "file playback: IBM UltiMotion"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:352"]
+  - decoder: vc1
+    from: image
+    purpose: "file playback: SMPTE VC-1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:362"]
+  - decoder: vcr1
+    from: image
+    purpose: "file playback: ATI VCR1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:368"]
+  - decoder: vmdaudio
+    from: image
+    purpose: "file playback: Sierra VMD audio"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:542"]
+  - decoder: vmdvideo
+    from: image
+    purpose: "file playback: Sierra VMD video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:369"]
+  - decoder: vmnc
+    from: image
+    purpose: "file playback: VMware Screen Codec / VMware Video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:371"]
   - decoder: vorbis
-    from: royalty-free
+    from: image
     purpose: "Vorbis playback"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:544"]
   - decoder: vp3
-    from: royalty-free
+    from: image
     selected: true
     purpose: "the Theora decoder, which is VP3's"
     reason: {upstream: ["configure:3284"]}
     verified_in: ["libavcodec/allcodecs.c:372"]
+  - decoder: vp5
+    from: image
+    purpose: "file playback: On2 VP5"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:374"]
+  - decoder: vp6
+    from: image
+    purpose: "file playback: On2 VP6"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:375"]
+  - decoder: vp6a
+    from: image
+    purpose: "file playback: On2 VP6 (Flash version, with alpha channel)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:376"]
+  - decoder: vp6f
+    from: image
+    purpose: "file playback: On2 VP6 (Flash version)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:377"]
   - decoder: vp8
-    from: royalty-free
+    from: image
     purpose: "VP8 playback"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:379"]
   - decoder: vp9
-    from: royalty-free
+    from: image
     purpose: "VP9 playback"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:382"]
+  - decoder: vqa
+    from: image
+    purpose: "file playback: Westwood Studios VQA (Vector Quantized Animation) video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:385"]
+  - decoder: vvc
+    from: image
+    purpose: "file playback: VVC (Versatile Video Coding)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:387"]
   - decoder: wavpack
-    from: royalty-free
+    from: image
     purpose: "WavPack playback (libwavpack is built by no one)"
     reason: {row: M24.23}
     verified_in: ["libavcodec/allcodecs.c:547"]
   - decoder: webvtt
-    from: royalty-free
+    from: image
     purpose: "embedded WebVTT subtitles"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:752"]
+  - decoder: wmalossless
+    from: image
+    purpose: "file playback: Windows Media Audio Lossless"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:548"]
+  - decoder: wmapro
+    from: image
+    purpose: "file playback: Windows Media Audio 9 Professional"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:549"]
+  - decoder: wmav1
+    from: image
+    purpose: "file playback: Windows Media Audio 1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:551"]
+  - decoder: wmav2
+    from: image
+    purpose: "file playback: Windows Media Audio 2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:553"]
+  - decoder: wmavoice
+    from: image
+    purpose: "file playback: Windows Media Audio Voice"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:554"]
+  - decoder: wmv1
+    from: image
+    purpose: "file playback: Windows Media Video 7"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:396"]
+  - decoder: wmv2
+    from: image
+    purpose: "file playback: Windows Media Video 8"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:398"]
+  - decoder: wmv3
+    from: image
+    purpose: "file playback: Windows Media Video 9"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:399"]
+  - decoder: wnv1
+    from: image
+    purpose: "file playback: Winnov WNV1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:401"]
+  - decoder: ws_snd1
+    from: image
+    purpose: "file playback: Westwood Audio (SND1)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:555"]
+  - decoder: xan_dpcm
+    from: image
+    purpose: "file playback: DPCM Xan"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:637"]
+  - decoder: xan_wc3
+    from: image
+    purpose: "file playback: Wing Commander III / Xan"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:402"]
+  - decoder: xan_wc4
+    from: image
+    purpose: "file playback: Wing Commander IV / Xxan"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:403"]
   - decoder: xbm
-    from: royalty-free
+    from: image
     purpose: "XBM pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:405"]
+  - decoder: xl
+    from: image
+    purpose: "file playback: Miro VideoXL"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:408"]
+  - decoder: xma1
+    from: image
+    purpose: "file playback: Xbox Media Audio 1"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:556"]
+  - decoder: xma2
+    from: image
+    purpose: "file playback: Xbox Media Audio 2"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:557"]
   - decoder: xpm
-    from: royalty-free
+    from: image
     purpose: "XPM pictures"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:409"]
+  - decoder: zmbv
+    from: image
+    purpose: "file playback: Zip Motion Blocks Video"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:423"]
   - demuxer: aac
-    from: royalty-free
-    purpose: "AAC files (ADTS) recognised, so that the royalty-free build names the codec it lacks"
+    from: image
+    purpose: "AAC files (ADTS)"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:35"]
+  - demuxer: aiff
+    from: image
+    purpose: "file playback: Audio IFF"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:53"]
+  - demuxer: amr
+    from: image
+    purpose: "file playback: 3GPP AMR"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:58"]
+  - demuxer: ape
+    from: image
+    purpose: "file playback: Monkey's Audio"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:66"]
+  - demuxer: asf
+    from: image
+    purpose: "file playback: ASF (Advanced / Active Streaming Format)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:83"]
+  - demuxer: au
+    from: image
+    purpose: "file playback: Sun AU"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:92"]
+  - demuxer: avi
+    from: image
+    purpose: "file playback: AVI (Audio Video Interleaved)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:95"]
+  - demuxer: avs
+    from: image
+    purpose: "file playback: Argonaut Games Creature Shock"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:100"]
+  - demuxer: bfstm
+    from: image
+    purpose: "file playback: BFSTM (Binary Cafe Stream)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:114"]
+  - demuxer: brstm
+    from: image
+    purpose: "file playback: BRSTM (Binary Revolution Stream)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:115"]
+  - demuxer: daud
+    from: image
+    purpose: "file playback: D-Cinema audio"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:136"]
+  - demuxer: dsf
+    from: image
+    purpose: "file playback: DSD Stream File (DSF)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:148"]
+  - demuxer: dv
+    from: image
+    purpose: "file playback: DV (Digital Video)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:154"]
+  - demuxer: ea
+    from: image
+    purpose: "file playback: Electronic Arts Multimedia"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:159"]
   - demuxer: flac
-    from: royalty-free
+    from: image
     purpose: "FLAC files"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:174"]
+  - demuxer: flic
+    from: image
+    purpose: "file playback: FLI/FLC/FLX animation"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:176"]
+  - demuxer: flv
+    from: image
+    purpose: "file playback: FLV (Flash Video)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:177"]
+  - demuxer: fourxm
+    from: image
+    purpose: "file playback: 4X Technologies"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:180"]
   - demuxer: gif
-    from: royalty-free
+    from: image
     purpose: "GIF files, still and animated"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:199"]
+  - demuxer: gxf
+    from: image
+    purpose: "file playback: GXF (General eXchange Format)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:203"]
+  - demuxer: idcin
+    from: image
+    purpose: "file playback: id Cinematic"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:225"]
+  - demuxer: iff
+    from: image
+    purpose: "file playback: IFF (Interchange File Format)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:227"]
   - demuxer: image2pipe
-    from: royalty-free
+    from: image
     purpose: "TGA files, which have no probe of their own"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:233"]
   - demuxer: image_dds_pipe
-    from: royalty-free
+    from: image
     purpose: "DDS files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:551"]
   - demuxer: image_exr_pipe
-    from: royalty-free
+    from: image
     purpose: "OpenEXR files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:553"]
   - demuxer: image_hdr_pipe
-    from: royalty-free
+    from: image
     purpose: "Radiance HDR files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:556"]
   - demuxer: image_pam_pipe
-    from: royalty-free
+    from: image
     purpose: "PAM files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:562"]
   - demuxer: image_pbm_pipe
-    from: royalty-free
+    from: image
     purpose: "PBM files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:563"]
   - demuxer: image_pfm_pipe
-    from: royalty-free
+    from: image
     purpose: "PFM files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:565"]
   - demuxer: image_pgm_pipe
-    from: royalty-free
+    from: image
     purpose: "PGM files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:567"]
   - demuxer: image_phm_pipe
-    from: royalty-free
+    from: image
     purpose: "PHM files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:569"]
   - demuxer: image_ppm_pipe
-    from: royalty-free
+    from: image
     purpose: "PPM files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:573"]
   - demuxer: image_qoi_pipe
-    from: royalty-free
+    from: image
     purpose: "QOI files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:576"]
   - demuxer: image_xbm_pipe
-    from: royalty-free
+    from: image
     purpose: "XBM files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:584"]
   - demuxer: image_xpm_pipe
-    from: royalty-free
+    from: image
     purpose: "XPM files, by their own probe"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:585"]
+  - demuxer: ipmovie
+    from: image
+    purpose: "file playback: Interplay MVE"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:239"]
+  - demuxer: ircam
+    from: image
+    purpose: "file playback: Berkeley/IRCAM/CARL Sound Format"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:242"]
+  - demuxer: ivf
+    from: image
+    purpose: "file playback: On2 IVF"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:248"]
   - demuxer: matroska
-    from: royalty-free
+    from: image
     purpose: "Matroska and WebM files"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:279"]
+  - demuxer: mm
+    from: image
+    purpose: "file playback: American Laser Games MM"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:291"]
+  - demuxer: mmf
+    from: image
+    purpose: "file playback: Yamaha SMAF"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:292"]
   - demuxer: mov
-    from: royalty-free
+    from: image
     purpose: "MP4 and MOV files"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:296"]
   - demuxer: mp3
-    from: royalty-free
+    from: image
     purpose: "MP3 files"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:299"]
+  - demuxer: mpc
+    from: image
+    purpose: "file playback: Musepack"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:302"]
+  - demuxer: mpc8
+    from: image
+    purpose: "file playback: Musepack SV8"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:303"]
+  - demuxer: mpegps
+    from: image
+    purpose: "file playback: MPEG-PS (MPEG-2 Program Stream)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:311"]
   - demuxer: mpegts
-    from: royalty-free
+    from: image
     purpose: "MPEG-TS files"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:312"]
+  - demuxer: mpjpeg
+    from: image
+    purpose: "file playback: MIME multipart JPEG"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:316"]
+  - demuxer: mxf
+    from: image
+    purpose: "file playback: MXF (Material eXchange Format)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:329"]
+  - demuxer: nistsphere
+    from: image
+    purpose: "file playback: NIST SPeech HEader REsources"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:335"]
+  - demuxer: nsv
+    from: image
+    purpose: "file playback: Nullsoft Streaming Video"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:337"]
+  - demuxer: nut
+    from: image
+    purpose: "file playback: NUT"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:339"]
+  - demuxer: nuv
+    from: image
+    purpose: "file playback: NuppelVideo"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:341"]
   - demuxer: ogg
-    from: royalty-free
+    from: image
     purpose: "Ogg files"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:345"]
+  - demuxer: pva
+    from: image
+    purpose: "file playback: TechnoTrend PVA"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:401"]
+  - demuxer: rm
+    from: image
+    purpose: "file playback: RealMedia"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:414"]
+  - demuxer: sds
+    from: image
+    purpose: "file playback: MIDI Sample Dump Standard"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:440"]
+  - demuxer: segafilm
+    from: image
+    purpose: "file playback: Sega FILM / CPK"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:442"]
+  - demuxer: smacker
+    from: image
+    purpose: "file playback: Smacker"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:452"]
+  - demuxer: sol
+    from: image
+    purpose: "file playback: Sierra SOL"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:457"]
+  - demuxer: str
+    from: image
+    purpose: "file playback: Sony Playstation STR"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:465"]
+  - demuxer: tta
+    from: image
+    purpose: "file playback: TTA (True Audio)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:488"]
+  - demuxer: vmd
+    from: image
+    purpose: "file playback: Sierra VMD"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:505"]
+  - demuxer: voc
+    from: image
+    purpose: "file playback: Creative Voice"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:507"]
+  - demuxer: w64
+    from: image
+    purpose: "file playback: Sony Wave64"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:514"]
   - demuxer: wav
-    from: royalty-free
+    from: image
     purpose: "WAV files"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:518"]
+  - demuxer: wc3
+    from: image
+    purpose: "file playback: Wing Commander III movie"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:520"]
+  - demuxer: wsaud
+    from: image
+    purpose: "file playback: Westwood Studios audio"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:529"]
+  - demuxer: wsvqa
+    from: image
+    purpose: "file playback: Westwood Studios VQA"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:533"]
   - demuxer: wv
-    from: royalty-free
+    from: image
     purpose: "WavPack files"
     reason: {row: M24.23}
     verified_in: ["libavformat/allformats.c:537"]
+  - demuxer: xwma
+    from: image
+    purpose: "file playback: Microsoft xWMA"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:544"]
+  - demuxer: yuv4mpegpipe
+    from: image
+    purpose: "file playback: YUV4MPEG pipe"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:546"]
+  - encoder: aac
+    from: image
+    purpose: "AAC export: FFmpeg's own encoder"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:426"]
   - encoder: av1_vaapi
-    from: royalty-free
+    from: image
     purpose: "AV1 export on the graphics card"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:870"]
   - encoder: flac
-    from: royalty-free
+    from: image
     purpose: "FLAC recording: FFmpeg's own encoder, libFLAC built by no one"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:476"]
   - encoder: gif
-    from: royalty-free
+    from: image
     purpose: "animated GIF written from a video"
     reason: {decision: "0421"}
     verified_in: ["libavcodec/allcodecs.c:141"]
+  - encoder: h264_vaapi
+    from: image
+    purpose: "H.264 export on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:884"]
+  - encoder: hevc_vaapi
+    from: image
+    purpose: "HEVC export on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:899"]
   - encoder: libmp3lame
-    from: royalty-free
+    from: image
     purpose: "MP3 recording"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:802"]
   - encoder: libopus
-    from: royalty-free
+    from: image
     purpose: "Opus recording and export"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:809"]
   - encoder: libsvtav1
-    from: royalty-free
+    from: image
     purpose: "AV1 export in software"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:816"]
   - encoder: libvorbis
-    from: royalty-free
+    from: image
     purpose: "Vorbis recording"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:823"]
   - encoder: libvpx_vp9
-    from: royalty-free
+    from: image
     purpose: "VP9 export, 8 and 10 bits"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:827"]
   - encoder: vp9_vaapi
-    from: royalty-free
+    from: image
     purpose: "VP9 export on the graphics card"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:930"]
   - filter: bwdif
-    from: royalty-free
+    from: image
     purpose: "interlaced video made progressive in software, a source stage of the converter"
     reason: {decision: "0399"}
     verified_in: ["libavfilter/allfilters.c:205"]
   - filter: deinterlace_vaapi
-    from: royalty-free
+    from: image
     purpose: "interlaced video made progressive on the graphics card, a source stage of the converter"
     reason: {decision: "0399"}
     verified_in: ["libavfilter/allfilters.c:256"]
   - filter: format
-    from: royalty-free
+    from: image
     purpose: "a filter graph's pixel format fixed"
     reason: {decision: "0399"}
     verified_in: ["libavfilter/allfilters.c:299"]
   - filter: palettegen
-    from: royalty-free
+    from: image
     purpose: "an animated GIF's palette"
     reason: {decision: "0421"}
     verified_in: ["libavfilter/allfilters.c:409"]
   - filter: paletteuse
-    from: royalty-free
+    from: image
     purpose: "an animated GIF's frames mapped to its palette"
     reason: {decision: "0421"}
     verified_in: ["libavfilter/allfilters.c:410"]
   - hwaccel: av1_vaapi
-    from: royalty-free
+    from: image
     purpose: "AV1 playback on the graphics card"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/hwaccels.h:29"]
+  - hwaccel: h263_vaapi
+    from: image
+    purpose: "file playback: H.263 on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:35"]
+  - hwaccel: h264_vaapi
+    from: image
+    purpose: "H.264 playback on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:43"]
+  - hwaccel: hevc_vaapi
+    from: image
+    purpose: "HEVC playback on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:53"]
+  - hwaccel: mpeg2_vaapi
+    from: image
+    purpose: "file playback: MPEG-2 video on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:69"]
+  - hwaccel: mpeg4_vaapi
+    from: image
+    purpose: "file playback: MPEG-4 Part 2 on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:74"]
+  - hwaccel: vc1_vaapi
+    from: image
+    purpose: "file playback: VC-1 on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:87"]
   - hwaccel: vp8_vaapi
-    from: royalty-free
+    from: image
     purpose: "VP8 playback on the graphics card"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/hwaccels.h:91"]
   - hwaccel: vp9_vaapi
-    from: royalty-free
+    from: image
     purpose: "VP9 playback on the graphics card"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/hwaccels.h:98"]
+  - hwaccel: vvc_vaapi
+    from: image
+    purpose: "file playback: VVC on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:102"]
+  - hwaccel: wmv3_vaapi
+    from: image
+    purpose: "file playback: WMV3 on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:109"]
   - muxer: flac
-    from: royalty-free
+    from: image
     purpose: "FLAC recordings"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:175"]
   - muxer: gif
-    from: royalty-free
+    from: image
     purpose: "animated GIF files: the GIF encoder's frames need the GIF muxer's header and loop"
     reason: {decision: "0421"}
     verified_in: ["libavformat/allformats.c:200"]
   - muxer: matroska
-    from: royalty-free
+    from: image
     purpose: "Matroska export"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:280"]
   - muxer: mov
-    from: royalty-free
+    from: image
     selected: true
     purpose: "the MP4 muxer, which is MOV's"
     reason: {upstream: ["configure:3948"]}
     verified_in: ["libavformat/allformats.c:297"]
   - muxer: mp3
-    from: royalty-free
+    from: image
     purpose: "MP3 recordings"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:300"]
   - muxer: mp4
-    from: royalty-free
+    from: image
     purpose: "MP4 export, fragmented"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:301"]
   - muxer: ogg
-    from: royalty-free
+    from: image
     purpose: "Ogg recordings (Opus, Vorbis)"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:346"]
   - muxer: webm
-    from: royalty-free
+    from: image
     purpose: "WebM export"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:521"]
-  - parser: ac3
-    from: royalty-free
-    selected: true
-    purpose: "the MP4 muxer, which selects it"
-    reason: {upstream: ["configure:3944"]}
-    verified_in: ["libavcodec/parsers.c:26"]
-  - parser: av1
-    from: royalty-free
-    purpose: "AV1 frames split as the decoders take them"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/parsers.c:31"]
-  - parser: flac
-    from: royalty-free
-    purpose: "FLAC frames split"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/parsers.c:49"]
-  - parser: mpegaudio
-    from: royalty-free
-    purpose: "MP3 frames split"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/parsers.c:70"]
-  - parser: opus
-    from: royalty-free
-    purpose: "Opus packets split"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/parsers.c:72"]
-  - parser: vorbis
-    from: royalty-free
-    purpose: "Vorbis packets split"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/parsers.c:84"]
-  - parser: vp3
-    from: royalty-free
-    purpose: "Theora frames split"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/parsers.c:85"]
-  - parser: vp8
-    from: royalty-free
-    purpose: "VP8 frames split as the decoder takes them"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/parsers.c:86"]
-  - parser: vp9
-    from: royalty-free
-    purpose: "VP9 frames split as the decoder takes them"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/parsers.c:87"]
-  - decoder: aac
-    from: pool
-    purpose: "AAC playback"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/allcodecs.c:427"]
-  - decoder: aac_latm
-    from: pool
-    purpose: "AAC in LATM playback (MPEG-TS broadcasts)"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/allcodecs.c:429"]
-  - decoder: h264
-    from: pool
-    purpose: "H.264 playback"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/allcodecs.c:151"]
-  - decoder: hevc
-    from: pool
-    purpose: "HEVC playback"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/allcodecs.c:161"]
-  - encoder: aac
-    from: pool
-    purpose: "AAC export: FFmpeg's own encoder"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/allcodecs.c:426"]
-  - encoder: h264_vaapi
-    from: pool
-    purpose: "H.264 export on the graphics card"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/allcodecs.c:884"]
-  - encoder: hevc_vaapi
-    from: pool
-    purpose: "HEVC export on the graphics card"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/allcodecs.c:899"]
-  - hwaccel: h264_vaapi
-    from: pool
-    purpose: "H.264 playback on the graphics card"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/hwaccels.h:43"]
-  - hwaccel: hevc_vaapi
-    from: pool
-    purpose: "HEVC playback on the graphics card"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/hwaccels.h:53"]
   - parser: aac
-    from: pool
+    from: image
     purpose: "AAC frames split"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/parsers.c:24"]
   - parser: aac_latm
-    from: pool
+    from: image
     purpose: "AAC in LATM split"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/parsers.c:25"]
+  - parser: ac3
+    from: image
+    selected: true
+    purpose: "the MP4 muxer, which selects it"
+    reason: {upstream: ["configure:3944"]}
+    verified_in: ["libavcodec/parsers.c:26"]
+  - parser: adx
+    from: image
+    purpose: "file playback: adx frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:27"]
+  - parser: amr
+    from: image
+    purpose: "file playback: amr frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:29"]
+  - parser: av1
+    from: image
+    purpose: "AV1 frames split as the decoders take them"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:31"]
+  - parser: cavsvideo
+    from: image
+    purpose: "file playback: cavsvideo frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:35"]
+  - parser: cook
+    from: image
+    purpose: "file playback: cook frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:36"]
+  - parser: dnxhd
+    from: image
+    purpose: "file playback: dnxhd frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:40"]
+  - parser: dvaudio
+    from: image
+    purpose: "file playback: dvaudio frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:44"]
+  - parser: dvbsub
+    from: image
+    purpose: "file playback: dvbsub frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:45"]
+  - parser: dvdsub
+    from: image
+    purpose: "file playback: dvdsub frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:46"]
+  - parser: ffv1
+    from: image
+    purpose: "file playback: ffv1 frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:51"]
+  - parser: flac
+    from: image
+    purpose: "FLAC frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:49"]
+  - parser: g729
+    from: image
+    purpose: "file playback: g729 frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:53"]
+  - parser: gsm
+    from: image
+    purpose: "file playback: gsm frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:55"]
+  - parser: h261
+    from: image
+    purpose: "file playback: h261 frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:56"]
+  - parser: h263
+    from: image
+    purpose: "file playback: h263 frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:57"]
   - parser: h264
-    from: pool
+    from: image
     purpose: "H.264 frames split"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/parsers.c:58"]
   - parser: hevc
-    from: pool
+    from: image
     purpose: "HEVC frames split"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/parsers.c:59"]
+  - parser: mpeg4video
+    from: image
+    purpose: "file playback: mpeg4video frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:69"]
+  - parser: mpegaudio
+    from: image
+    purpose: "MP3 frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:70"]
+  - parser: mpegvideo
+    from: image
+    purpose: "file playback: mpegvideo frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:71"]
+  - parser: opus
+    from: image
+    purpose: "Opus packets split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:72"]
+  - parser: rv34
+    from: image
+    purpose: "file playback: rv34 frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:78"]
+  - parser: sbc
+    from: image
+    purpose: "file playback: sbc frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:80"]
+  - parser: sipr
+    from: image
+    purpose: "file playback: sipr frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:81"]
+  - parser: vc1
+    from: image
+    purpose: "file playback: vc1 frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:83"]
+  - parser: vorbis
+    from: image
+    purpose: "Vorbis packets split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:84"]
+  - parser: vp3
+    from: image
+    purpose: "Theora frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:85"]
+  - parser: vp8
+    from: image
+    purpose: "VP8 frames split as the decoder takes them"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:86"]
+  - parser: vp9
+    from: image
+    purpose: "VP9 frames split as the decoder takes them"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:87"]
+  - parser: vvc
+    from: image
+    purpose: "file playback: vvc frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:88"]
+  - parser: xma
+    from: image
+    purpose: "file playback: xma frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:91"]
   - bsf: h264_mp4toannexb
     from: corpus
     selected: true
@@ -593,11 +1949,6 @@ components:
     purpose: "the MPEG-TS muxer, which selects it"
     reason: {upstream: ["configure:3950"]}
     verified_in: ["libavcodec/bitstream_filters.c:81"]
-  - decoder: rawvideo
-    from: corpus
-    purpose: "the corpus's raw pictures read as sources"
-    reason: {decision: "0399"}
-    verified_in: ["libavcodec/allcodecs.c:292"]
   - demuxer: hevc
     from: corpus
     purpose: "the corpus's Main 10 HEVC, which the 10-bit Kvazaar program writes as a bare stream, read to be put in its containers"
@@ -618,6 +1969,26 @@ components:
     purpose: "the corpus's raw pictures read as sources"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:406"]
+  - encoder: ac3
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:430"]
+  - encoder: dvvideo
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:101"]
+  - encoder: eac3
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:471"]
+  - encoder: h263
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:145"]
   - encoder: libkvazaar
     from: corpus
     purpose: "the corpus's HEVC files (BSD, Kvazaar)"
@@ -633,16 +2004,61 @@ components:
     purpose: "the corpus's Theora files"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:819"]
+  - encoder: mjpeg
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:201"]
+  - encoder: mp2
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:501"]
+  - encoder: mpeg1video
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:207"]
+  - encoder: mpeg2video
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:209"]
+  - encoder: mpeg4
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:211"]
+  - encoder: pcm_alaw
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:560"]
   - encoder: pcm_f32le
     from: corpus
     purpose: "the corpus's PCM files, floating point"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:571"]
+  - encoder: pcm_mulaw
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:578"]
+  - encoder: pcm_s16be
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:584"]
   - encoder: pcm_s16le
     from: corpus
     purpose: "the corpus's PCM files, 16-bit"
     reason: {decision: "0399"}
     verified_in: ["libavcodec/allcodecs.c:588"]
+  - encoder: pcm_s24be
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:592"]
   - encoder: rawvideo
     from: corpus
     purpose: "the corpus's raw pictures written as references"
@@ -653,6 +2069,26 @@ components:
     purpose: "the corpus's WavPack files"
     reason: {row: M24.23}
     verified_in: ["libavcodec/allcodecs.c:546"]
+  - encoder: wmav1
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:550"]
+  - encoder: wmav2
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:552"]
+  - encoder: wmv1
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:395"]
+  - encoder: wmv2
+    from: corpus
+    purpose: "the corpus's files of fmt-1's formats"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:397"]
   - filter: aformat
     from: corpus
     selected: true
@@ -734,12 +2170,37 @@ components:
     purpose: "the corpus's AAC files"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:47"]
+  - muxer: aiff
+    from: corpus
+    purpose: "the corpus's files of fmt-1's containers"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:54"]
+  - muxer: asf
+    from: corpus
+    purpose: "the corpus's files of fmt-1's containers"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:84"]
+  - muxer: avi
+    from: corpus
+    purpose: "the corpus's files of fmt-1's containers"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:96"]
+  - muxer: dv
+    from: corpus
+    purpose: "the corpus's files of fmt-1's containers"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:155"]
   - muxer: latm
     from: corpus
     selected: true
     purpose: "the MPEG-TS muxer, which selects it"
     reason: {upstream: ["configure:3950"]}
     verified_in: ["libavformat/allformats.c:263"]
+  - muxer: mpeg1system
+    from: corpus
+    purpose: "the corpus's files of fmt-1's containers"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:304"]
   - muxer: mpegts
     from: corpus
     purpose: "the corpus's MPEG-TS files"
@@ -765,6 +2226,11 @@ components:
     purpose: "the corpus's references written raw"
     reason: {decision: "0399"}
     verified_in: ["libavformat/allformats.c:407"]
+  - muxer: tgp
+    from: corpus
+    purpose: "the corpus's files of fmt-1's containers"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:480"]
   - muxer: wav
     from: corpus
     purpose: "the corpus's WAV files"
@@ -785,3 +2251,112 @@ components:
     purpose: "the corpus's sources piped into the ffmpeg program"
     reason: {decision: "0399"}
     verified_in: ["libavformat/protocols.c:49"]
+left_out:
+  - decoder: aac_fixed
+    why: "never chosen: aac, of the same codec, is found first (libavcodec/allcodecs.c:427); 0399 point 4 builds the minimal set"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:428"]
+  - decoder: ac3_fixed
+    why: "never chosen: ac3, of the same codec, is found first (libavcodec/allcodecs.c:431); 0399 point 4 builds the minimal set"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:433"]
+  - decoder: amv
+    why: "AMV video: an open departure from D-20261227-0926-4, judged in the brief 05-ownframes (M22.831) by what Debian's GStreamer really played (the coordinator's ruling 1 on ffmpegone's review)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:43"]
+  - decoder: bmp
+    why: "BMP video frames: an open departure from D-20261227-0926-4, judged in the brief 05-ownframes (M22.831) by what Debian's GStreamer really played (the coordinator's ruling 1 on ffmpegone's review)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:70"]
+  - decoder: dca
+    why: "DTS: off until the owner's answer to pat-1 (its patents), fmt-2 (a) as ruled"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:459"]
+  - decoder: jpeg2000
+    why: "JPEG 2000 video frames: an open departure from D-20261227-0926-4 until atomos-jpeg2000 decodes them in the worker, as atomos-jpeg does Motion JPEG's (the coordinator's ruling 1 on ffmpegone's review; the brief 05-ownframes, M22.831)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:184"]
+  - decoder: mjpeg
+    why: "Motion JPEG: JPEG is atomos-jpeg's, which decodes a Motion JPEG video's frames in the worker (0421 point 2, fmt-1); it selects FFmpeg's own JPEG decoder"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:202"]
+  - decoder: mjpegb
+    why: "Apple MJPEG-B: an open departure from D-20261227-0926-4, judged in the brief 05-ownframes (M22.831) by what Debian's GStreamer really played (the coordinator's ruling 1 on ffmpegone's review)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:203"]
+  - decoder: mlp
+    why: "MLP, TrueHD's lossless core: off until the owner's answer to pat-1 (its patents), fmt-2 (a) as ruled"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:498"]
+  - decoder: mp2
+    why: "mp2float decodes the same codec in floating point, the sample format the player mixes in; mp2, found first where both are built (libavcodec/allcodecs.c:502), would take its place (norms-r26)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:502"]
+  - decoder: mp3
+    why: "never chosen: mp3float, of the same codec, is found first (libavcodec/allcodecs.c:505); 0399 point 4 builds the minimal set"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:506"]
+  - decoder: mp3adu
+    why: "never chosen: mp3adufloat, of the same codec, is found first (libavcodec/allcodecs.c:507); 0399 point 4 builds the minimal set"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:508"]
+  - decoder: mp3on4
+    why: "never chosen: mp3on4float, of the same codec, is found first (libavcodec/allcodecs.c:509); 0399 point 4 builds the minimal set"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:510"]
+  - decoder: mpegvideo
+    why: "never chosen: mpeg2video, of the same codec, is found first (libavcodec/allcodecs.c:210); 0399 point 4 builds the minimal set"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:215"]
+  - decoder: msmpeg4v1
+    why: "MS-MPEG4 version 1: off until the owner's answer to pat-1 (its patents), fmt-2 (a) as ruled"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:223"]
+  - decoder: msmpeg4v2
+    why: "MS-MPEG4 version 2: off until the owner's answer to pat-1 (its patents), fmt-2 (a) as ruled"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:225"]
+  - decoder: msmpeg4v3
+    why: "MS-MPEG4 version 3 (DivX 3): off until the owner's answer to pat-1 (its patents), fmt-2 (a) as ruled"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:227"]
+  - decoder: mxpeg
+    why: "Mobotix MxPEG: an open departure from D-20261227-0926-4, judged in the brief 05-ownframes (M22.831) by what Debian's GStreamer really played (the coordinator's ruling 1 on ffmpegone's review)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:243"]
+  - decoder: pcx
+    why: "PCX video frames: an open departure from D-20261227-0926-4, judged in the brief 05-ownframes (M22.831) by what Debian's GStreamer really played (the coordinator's ruling 1 on ffmpegone's review)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:252"]
+  - decoder: pgmyuv
+    why: "PGMYUV video frames: an open departure from D-20261227-0926-4, judged in the brief 05-ownframes (M22.831) by what Debian's GStreamer really played (the coordinator's ruling 1 on ffmpegone's review)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:260"]
+  - decoder: png
+    why: "PNG video frames: an open departure from D-20261227-0926-4 until atomos-png decodes them in the worker, as atomos-jpeg does Motion JPEG's (the coordinator's ruling 1 on ffmpegone's review; the brief 05-ownframes, M22.831)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:268"]
+  - decoder: prores
+    why: "Apple ProRes: off until the owner's answer to pat-1 (its patents), fmt-2 (a) as ruled"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:272"]
+  - decoder: sgi
+    why: "SGI video frames: an open departure from D-20261227-0926-4, judged in the brief 05-ownframes (M22.831) by what Debian's GStreamer really played (the coordinator's ruling 1 on ffmpegone's review)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:316"]
+  - decoder: sp5x
+    why: "Sunplus JPEG: an open departure from D-20261227-0926-4, judged in the brief 05-ownframes (M22.831) by what Debian's GStreamer really played (the coordinator's ruling 1 on ffmpegone's review)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:326"]
+  - decoder: sunrast
+    why: "Sun Rasterfile video frames: an open departure from D-20261227-0926-4, judged in the brief 05-ownframes (M22.831) by what Debian's GStreamer really played (the coordinator's ruling 1 on ffmpegone's review)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:332"]
+  - decoder: tiff
+    why: "TIFF video frames: an open departure from D-20261227-0926-4 until atomos-tiff decodes them in the worker, as atomos-jpeg does Motion JPEG's (the coordinator's ruling 1 on ffmpegone's review; the brief 05-ownframes, M22.831)"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:344"]
+  - decoder: truehd
+    why: "Dolby TrueHD: off until the owner's answer to pat-1 (its patents), fmt-2 (a) as ruled"
+    reason: {open: "D-20261227-0926-4"}
+    verified_in: ["libavcodec/allcodecs.c:537"]
