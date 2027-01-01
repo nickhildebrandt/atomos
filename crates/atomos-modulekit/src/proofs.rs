@@ -289,6 +289,7 @@ mod tests {
                     carried: Carried::Everything,
                     sources: None,
                     destinations: None,
+                    withheld: Vec::new(),
                     because: "the route from private to uplink".to_owned(),
                 }]
             } else {

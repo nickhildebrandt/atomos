@@ -413,12 +413,17 @@ fn arriving(sides: &[Side]) -> (Vec<usize>, Vec<usize>) {
 
 /// What runs `side`'s listener, `itself` in the side's namespace at `own`,
 /// the prober's address there: on the crossing port, on every port a route
-/// forwards to its network, and -- where a claim asks what the machine holds
-/// of a link's neighbours -- the LLDP agent on its card, which tells the
-/// network's name ([`super::announcing`]).
+/// forwards to its network and every port a claim says does not cross to it
+/// -- which only a listener there makes a claim of the ruleset, as a port
+/// nothing answers on crosses to nobody -- and, where a claim asks what the
+/// machine holds of a link's neighbours, the LLDP agent on its card, which
+/// tells the network's name ([`super::announcing`]).
 fn listener(side: &Side, own: Ipv4Addr, claims: &[Claim], itself: &str) -> Vec<String> {
     let mut ports = vec![CROSSING.to_owned()];
-    for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
+    for claim in claims
+        .iter()
+        .filter(|claim| matches!(claim.kind.as_str(), "forwards-port" | "no-route"))
+    {
         if let [_, to, written, ..] = &claim.fields[..]
             && *to == side.network.name
             && port(written).is_some()
@@ -953,7 +958,8 @@ mod tests {
     fn a_side_s_listener_answers_its_ports_and_tells_its_network_where_neighbours_are_asked() {
         // Requirement: REQ-NET-809's claims (roadmap M21.6). Technique:
         // partition -- a route forwarded to the side's network and to
-        // another, a port named twice, no neighbour asked and one asked.
+        // another, a port named twice, a port that does not cross and a
+        // crossing without one, no neighbour asked and one asked.
         // Oracle: docs/boot/testd.md's `listen` and its `lldp/<network>`.
         use super::super::layout::{networks, plan, provided};
         use super::super::tests::ROUTER;
@@ -992,6 +998,17 @@ mod tests {
             super::listener(&side, own, &claims, "/testd"),
             [&heading[..], &[CROSSING, "tcp/443"]].concat()
         );
+        // A port a claim says does not cross to the side is listened on
+        // too: only a listener there makes the claim one of the ruleset
+        // (M5.61, M5.124). One that names no port crosses on the crossing
+        // port alone.
+        claims.push(claim("no-route", &["lan", "private", "tcp/25"]));
+        claims.push(claim("no-route", &["lan", "private"]));
+        assert_eq!(
+            super::listener(&side, own, &claims, "/testd"),
+            [&heading[..], &[CROSSING, "tcp/443", "tcp/25"]].concat()
+        );
+        claims.truncate(4);
         claims.push(claim("neighbour-untold", &["private", "uplink"]));
         assert_eq!(
             super::listener(&side, own, &claims, "/testd"),

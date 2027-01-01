@@ -251,6 +251,7 @@ Each held entry's own impact:
 | [`single-switch`](single-switch.md) | medium |
 | [`state-set-again-at-start`](state-set-again-at-start.md) | low |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
+| [`dns-server-answered-here`](dns-server-answered-here.md) | low |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
 | [`conflict-displacement`](conflict-displacement.md) | medium |
 | [`conflict-unknown`](conflict-unknown.md) | medium |
@@ -568,6 +569,7 @@ space of the identifiers here.
 | [`finding-not-acknowledged`](finding-not-acknowledged.md) | configuration sense | A held finding is not acknowledged | refused | -- |
 | [`another-machine-refused`](another-machine-refused.md) | configuration sense | Another machine's file is refused, and tells this one nothing | operational | -- |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | configuration sense | Google's terms allow the positions it finds on Google's maps alone | held until acknowledged | -- |
+| [`dns-server-answered-here`](dns-server-answered-here.md) | configuration sense | A DNS server a route reaches is answered for by this machine | held until acknowledged | route, by its networks -- `lan->dmz` |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | configuration sense | An emergency contact reads like a person's name | held until acknowledged | emergency contact, by its duty or mail address |
 | [`test-repeats-a-claim`](test-repeats-a-claim.md) | configuration sense | A test asks exactly what a claim atomos derives asks | information | -- |
 | [`retention-outlived`](retention-outlived.md) | configuration sense | A consumer reads data further back than its class keeps it | refused | -- |

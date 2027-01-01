@@ -816,6 +816,16 @@ server:
 view:
     name: "admin"
     view-first: yes
+    # What a client asks to find a service that would take its traffic
+    # elsewhere, answered absent: Firefox's canary, and a proxy or an
+    # IPv6 router where the network names none (roadmap M5.61).
+    local-zone: "use-application-dns.net." always_nxdomain
+    local-zone: "wpad." always_nxdomain
+    local-zone: "wpad.office.example.com." always_nxdomain
+    local-zone: "wpad.example.com." always_nxdomain
+    local-zone: "isatap." always_nxdomain
+    local-zone: "isatap.office.example.com." always_nxdomain
+    local-zone: "isatap.example.com." always_nxdomain
     local-data: "gw01. 300 IN A 192.168.11.1"
     local-data: "gw01.office.example.com. 300 IN A 192.168.11.1"
 == /etc/unbound/atomos.d/10-private.conf  file, 0644, 0:0
@@ -841,6 +851,18 @@ server:
 view:
     name: "private"
     view-first: yes
+    # What a client asks to find a service that would take its traffic
+    # elsewhere, answered absent: Firefox's canary, and a proxy or an
+    # IPv6 router where the network names none (roadmap M5.61).
+    local-zone: "use-application-dns.net." always_nxdomain
+    local-zone: "wpad." always_nxdomain
+    local-zone: "wpad.lan.office.example.com." always_nxdomain
+    local-zone: "wpad.office.example.com." always_nxdomain
+    local-zone: "wpad.example.com." always_nxdomain
+    local-zone: "isatap." always_nxdomain
+    local-zone: "isatap.lan.office.example.com." always_nxdomain
+    local-zone: "isatap.office.example.com." always_nxdomain
+    local-zone: "isatap.example.com." always_nxdomain
     local-data: "gw01. 300 IN A 192.168.10.1"
     local-data: "gw01.office.example.com. 300 IN A 192.168.10.1"
     local-data: "gw01.lan.office.example.com. 300 IN A 192.168.10.1"

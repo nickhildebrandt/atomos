@@ -9,7 +9,7 @@ use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
-use super::common::claims::{claim, claims_on};
+use super::common::claims::{breaks, claim, claims_on};
 
 /// The project of [`PUBLIC`]: `lan`, and `uplink`, which the internet
 /// reaches into.
@@ -51,14 +51,6 @@ fn public(source: &str) -> Vec<Expectation> {
 /// Every claim's id.
 fn ids(claims: &[Expectation]) -> Vec<&str> {
     claims.iter().map(|claim| claim.id.as_str()).collect()
-}
-
-/// The script a breaker of `claim` breaks it with.
-fn breaks(claim: &Expectation) -> &str {
-    match &claim.breaker {
-        Breaker::Commands { breaks, .. } => breaks,
-        other => panic!("{}: {other:?}", claim.id),
-    }
 }
 
 #[test]

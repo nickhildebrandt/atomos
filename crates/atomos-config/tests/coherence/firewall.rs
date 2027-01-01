@@ -306,8 +306,11 @@ fn a_port_number_is_just_a_number() {
     // was too blunt: a user may run their own service on any of them. What
     // needs protecting is atomos's own resolver and time service, and that
     // follows from the network role and the matrix rather than from a rule
-    // about numbers -- see the derived service claims.
-    for port in ["udp/53", "udp/67", "udp/123", "tcp/53"] {
+    // about numbers -- see the derived service claims. DNS's 53 from a
+    // network whose names the machine serves is its resolver's since
+    // roadmap M5.61, and refused there (`tests/egress.rs`); from one whose
+    // names are left out it is a number again.
+    for port in ["udp/67", "udp/123"] {
         accepts_on(
             PROJECT,
             &fw(&format!(

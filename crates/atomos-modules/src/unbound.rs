@@ -1238,8 +1238,16 @@ pub fn served(served: &Served) -> Result<String, Error> {
          \n\
          view:\n\
          \x20   name: \"{network}\"\n\
-         \x20   view-first: yes"
+         \x20   view-first: yes\n\
+         \x20   # What a client asks to find a service that would take its traffic\n\
+         \x20   # elsewhere, answered absent: Firefox's canary, and a proxy or an\n\
+         \x20   # IPv6 router where the network names none (roadmap M5.61)."
     );
+    let mut searched: Vec<&str> = domain.as_deref().into_iter().collect();
+    searched.push(instance.as_str());
+    for absent in atomos_config::egress::answered_absent(&searched) {
+        let _ = writeln!(out, "    local-zone: \"{absent}.\" always_nxdomain");
+    }
     for record in &records {
         let _ = writeln!(out, "    local-data: \"{record}\"");
     }
