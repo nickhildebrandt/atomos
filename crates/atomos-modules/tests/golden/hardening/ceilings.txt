@@ -163,11 +163,6 @@ atomos-ingress@admin.service 1.5
     CapabilityBoundingSet_CAP_NET_ADMIN
     CapabilityBoundingSet_CAP_BPF
     AmbientCapabilities
-atomos-ingress@berlin-line.service 1.5
-    PrivateNetwork
-    CapabilityBoundingSet_CAP_NET_ADMIN
-    CapabilityBoundingSet_CAP_BPF
-    AmbientCapabilities
 atomos-ingress@berlin-office.service 1.5
     PrivateNetwork
     CapabilityBoundingSet_CAP_NET_ADMIN

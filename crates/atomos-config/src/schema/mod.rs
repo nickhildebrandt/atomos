@@ -602,6 +602,18 @@ impl Config {
                 .any(|access| access.network.value == network.name.value)
     }
 
+    /// Whether `network`'s interface carries Ethernet's frames, each with
+    /// its hardware addresses -- a wire, a VLAN on one, a bond, a wireless
+    /// network --: never a `PPPoE` session's, whose frames are PPP's, nor a
+    /// tunnel's, whose packets are decrypted with no frame around them. The
+    /// one reading of it, for the ingress program's attachments
+    /// ([`crate::ingress::rule`]), the protection matrix and the boot's
+    /// check of a version's own networks ([`Config::checked_at_boot`]).
+    #[must_use]
+    pub fn carries_frames(&self, network: &Network) -> bool {
+        network.pppoe.is_none() && !self.is_tunnel(network)
+    }
+
     /// The VLAN `network` arrives at this machine tagged with, on a VLAN
     /// device of its own -- none where it arrives untagged. A network says
     /// its VLAN, and on a machine whose binding is known, the binding says
@@ -1282,9 +1294,9 @@ impl Config {
     /// `ssh.reachable_from` -- or pushes its versions over --
     /// [`Config::pushed_from`] -- that the machine binds to a card, in the
     /// networks' order; never a `PPPoE` session or a `WireGuard` network,
-    /// which no card carries under its name (as the ingress program's
-    /// attachments leave them out). A version that cannot bring these up
-    /// could be neither administered nor updated again.
+    /// which no card carries under its name ([`Config::carries_frames`]).
+    /// A version that cannot bring these up could be neither administered
+    /// nor updated again.
     #[must_use]
     pub fn checked_at_boot(&self) -> Vec<&str> {
         let administered: Vec<&str> = self.ssh.as_ref().map_or_else(Vec::new, |ssh| {
@@ -1297,7 +1309,7 @@ impl Config {
         let pushed = self.pushed_from();
         self.networks
             .iter()
-            .filter(|network| network.pppoe.is_none() && !self.is_tunnel(network))
+            .filter(|network| self.carries_frames(network))
             .map(|network| network.name.value.as_str())
             .filter(|name| administered.contains(name) || pushed.contains(name))
             .filter(|name| {

@@ -10,14 +10,16 @@
 //!
 //! A filter is made of the instructions [`Instruction`] makes -- loads of a
 //! byte, a half-word or a word of the packet at a fixed offset or past the
-//! index register, the packet's length, the index register set to a
+//! index register, the packet's length, the load of the packet's type
+//! ([`Instruction::load_packet_type`]), the index register set to a
 //! constant or an IPv4 header's length, a mask, the index register taken
 //! from the accumulator, a remainder by a constant that is never nought,
 //! conditional jumps on constants, one unconditional jump (`BPF_JA`), and
 //! the answers [`Instruction::accept`], [`Instruction::reject`],
 //! [`Instruction::answer`] and [`Instruction::answer_accumulator`] -- and of
-//! no other: no load of the kernel's ancillary data, no scratch memory, no
-//! arithmetic that can divide by nought.
+//! no other: no load of the kernel's ancillary data but the packet's type,
+//! each named by its own constructor and never by an offset, no scratch
+//! memory, no arithmetic that can divide by nought.
 //!
 //! The same program may instead choose the socket of an `SO_REUSEPORT`
 //! group a datagram is handed to ([`attach_to_reuseport_group`],
@@ -71,6 +73,10 @@ impl Size {
 
 /// `BPF_LD | BPF_ABS`: a load at a fixed offset.
 const LOAD_ABSOLUTE: u16 = 0x20;
+/// `SKF_AD_OFF + SKF_AD_PKTTYPE`, as the kernel reads the offset of a word's
+/// load: the packet's type, where the kernel's ancillary data begins below
+/// nought (`<linux/filter.h>`).
+const PACKET_TYPE: u32 = (-0x1000_i32).cast_unsigned() + 4;
 /// `BPF_LD | BPF_IND`: a load at an offset past the index register.
 const LOAD_INDEXED: u16 = 0x40;
 /// `BPF_LDX | BPF_B | BPF_MSH`: the index register set to four times the
@@ -106,12 +112,45 @@ const RETURN_ACCUMULATOR: u16 = 0x16;
 /// What [`Instruction::accept`] answers: every byte of the packet kept.
 const WHOLE: u32 = u32::MAX;
 
+/// Whom a packet was for, as the kernel classes it when it arrives
+/// (packet(7), `sll_pkttype`): what [`Instruction::load_packet_type`] loads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PacketType {
+    /// `PACKET_HOST`: addressed to this host.
+    Host,
+    /// `PACKET_BROADCAST`: to the link's broadcast address.
+    Broadcast,
+    /// `PACKET_MULTICAST`: to a group address.
+    Multicast,
+    /// `PACKET_OTHERHOST`: to another host -- a frame a card in promiscuous
+    /// mode took, or one the kernel took a VLAN's tag off that no VLAN's
+    /// interface of the card carries (measurement 0593).
+    OtherHost,
+    /// `PACKET_OUTGOING`: sent by this host, looped back to a socket.
+    Outgoing,
+}
+
+impl PacketType {
+    /// Its number, as the kernel's field holds it.
+    #[must_use]
+    pub const fn value(self) -> u32 {
+        match self {
+            Self::Host => 0,
+            Self::Broadcast => 1,
+            Self::Multicast => 2,
+            Self::OtherHost => 3,
+            Self::Outgoing => 4,
+        }
+    }
+}
+
 /// One instruction of a socket's filter, `struct sock_filter`: only the
-/// kinds this module makes. An offset is at most 65,535, so that no load
-/// reaches the kernel's ancillary data (`SKF_AD_OFF` and the offsets below
-/// nought), which a load of a packet's own bytes never means. A load past
-/// the packet's end ends the program with the answer nought: the packet is
-/// dropped.
+/// kinds this module makes. An offset is at most 65,535, so that no load of
+/// a packet's own bytes reaches the kernel's ancillary data (`SKF_AD_OFF`
+/// and the offsets below nought), which such a load never means; the one
+/// value of it a filter reads, the packet's type, is loaded by its own
+/// constructor. A load past the packet's end ends the program with the
+/// answer nought: the packet is dropped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Instruction {
     code: u16,
@@ -125,6 +164,17 @@ impl Instruction {
     #[must_use]
     pub const fn load(size: Size, offset: u16) -> Self {
         Self::of(LOAD_ABSOLUTE | size.bits(), offset as u32, 0, 0)
+    }
+
+    /// The accumulator loaded with the packet's type, a [`PacketType`]'s
+    /// [`value`](PacketType::value) -- the kernel's ancillary datum
+    /// `SKF_AD_PKTTYPE`, read as the kernel classed the packet when it
+    /// arrived. At a packet socket bound to one protocol, a frame the kernel
+    /// took a VLAN's tag off that no VLAN's interface of its card carries
+    /// is [`PacketType::OtherHost`] (measurement 0593).
+    #[must_use]
+    pub const fn load_packet_type() -> Self {
+        Self::of(LOAD_ABSOLUTE | Size::Word.bits(), PACKET_TYPE, 0, 0)
     }
 
     /// The accumulator loaded with the `size` of the packet at `offset`
@@ -385,7 +435,7 @@ mod tests {
     use atomos_syscall_process::Errno;
     use proptest::prelude::{Strategy, any, prop, prop_oneof, proptest};
 
-    use super::{Filter, Instruction, Invalid, LONGEST, Size};
+    use super::{Filter, Instruction, Invalid, LONGEST, PacketType, Size};
     use crate::event::{PollFd, PollFlags};
     use crate::net::{AddressFamily, RecvFlags, SocketType};
     use crate::time::Timespec;
@@ -440,6 +490,7 @@ mod tests {
             proptest::strategy::Just(Instruction::reject()),
             any::<u32>().prop_map(Instruction::answer),
             proptest::strategy::Just(Instruction::answer_accumulator()),
+            proptest::strategy::Just(Instruction::load_packet_type()),
         ]
     }
 
@@ -556,6 +607,16 @@ mod tests {
                 kernel::BPF_LD | theirs | kernel::BPF_IND
             );
         }
+        // The packet's type: a word's load at the kernel's ancillary
+        // offset of it, below nought.
+        assert_eq!(
+            code(Instruction::load_packet_type()),
+            kernel::BPF_LD | kernel::BPF_W | kernel::BPF_ABS
+        );
+        assert_eq!(
+            Instruction::load_packet_type().raw().k,
+            kernel::SKF_AD_OFF.cast_unsigned() + kernel::SKF_AD_PKTTYPE
+        );
         assert_eq!(
             code(Instruction::load_header_length(0)),
             kernel::BPF_LDX | kernel::BPF_B | kernel::BPF_MSH
@@ -715,6 +776,65 @@ mod tests {
         assert_eq!(
             super::attach_to_reuseport_group(&alone, &steering),
             Err(Errno::INVAL)
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-2. Technique: partition -- the type a
+    /// packet has, and every other. Oracle: observation: the loopback
+    /// delivers a datagram addressed to this host.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests send datagrams through the socket filters they judge (ci/raw-datagram-senders.tsv)"
+    )]
+    fn a_filter_keeps_a_packet_by_the_type_the_kernel_gave_it() {
+        // Each type, the one a datagram on the loopback has kept -- to this
+        // host -- and every other dropped: the sentinel after it, kept by a
+        // filter of its own on the same socket, is what is read first.
+        for (kind, kept) in [
+            (PacketType::Host, true),
+            (PacketType::Broadcast, false),
+            (PacketType::Multicast, false),
+            (PacketType::OtherHost, false),
+            (PacketType::Outgoing, false),
+        ] {
+            let filter = Filter::new(&[
+                Instruction::load(Size::Byte, 8),
+                Instruction::jump_if_equal(0xee, 2, 0),
+                Instruction::load_packet_type(),
+                Instruction::jump_if_equal(kind.value(), 0, 1),
+                Instruction::accept(),
+                Instruction::reject(),
+            ])
+            .expect("a filter");
+            let (receiver, at_receiver) = bound();
+            super::attach_and_lock(&receiver, &filter).expect("attached");
+            let (sender, _) = bound();
+            crate::net::sendto(&sender, &[0x01], &at_receiver).expect("sent");
+            crate::net::sendto(&sender, &[0xee], &at_receiver).expect("sent");
+            let mut ready = [PollFd::new(&receiver, PollFlags::IN)];
+            let within = Timespec {
+                tv_sec: 30,
+                tv_nsec: 0,
+            };
+            assert_eq!(crate::event::poll(&mut ready, Some(&within)), Ok(1));
+            let mut buffer = [0_u8; 8];
+            let (put, _) =
+                crate::net::recv(&receiver, &mut buffer, RecvFlags::DONTWAIT).expect("received");
+            let expected: &[u8] = if kept { &[0x01] } else { &[0xee] };
+            assert_eq!(&buffer[..put], expected, "{kind:?}");
+        }
+        // Numbered as packet(7) numbers them.
+        assert_eq!(
+            [
+                PacketType::Host,
+                PacketType::Broadcast,
+                PacketType::Multicast,
+                PacketType::OtherHost,
+                PacketType::Outgoing
+            ]
+            .map(PacketType::value),
+            [0, 1, 2, 3, 4]
         );
     }
 
