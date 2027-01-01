@@ -102,15 +102,20 @@
 //! **What is said:** `frame-rate-fell` at notice as each episode begins
 //! (once; it ends once every second judged for a whole second was no
 //! drop, so that a rate at half the refresh does not begin one again and
-//! again), and `frames-presented` at information for each output every ten
-//! minutes, at the session's end and when the output goes, with the drops
-//! counted by cause and their time -- also where nothing was shown. Both
-//! are messages of atomos's catalogue ([`atomos_journal::message`]). A
-//! record names an output by its connector and a window by its
-//! application's id; never what a window shows, its title or what is
-//! typed. While the session is away from the front or its monitors are
-//! off, nothing is judged, and a frame drawn before it came back is not
-//! counted.
+//! again), and `frames-presented` at information for each output, with
+//! the drops counted by cause and their time: every ten minutes where
+//! those minutes dropped a frame or missed a refresh; otherwise its counts
+//! go on, and are said at the session's end, before the machine sleeps and
+//! when the output goes -- also where nothing was shown. A desktop at rest
+//! thus says nothing every ten minutes, and its journal writes nothing to
+//! the pool (roadmap M7.75 and M19.78, the coordinator's ruling of
+//! 2026-12-31); a compositor that crashes loses the counts it kept since it
+//! last said them. Both are messages of atomos's catalogue
+//! ([`atomos_journal::message`]). A record names an output by its connector
+//! and a window by its application's id; never what a window shows, its
+//! title or what is typed. While the session is away from the front or its
+//! monitors are off, nothing is judged, and a frame drawn before it came
+//! back is not counted.
 //!
 //! A `frame-rate-fell` entry names what held the hardware back in a field
 //! of its own, `ATOMOS_THROTTLE_REASONS`, whatever its cause, and says the
@@ -164,7 +169,8 @@ use detail::{Settled, line};
 
 pub use detail::{BOUND, Clocks, Detail, Profile, thread_time_us};
 
-/// How often each output's frames are said, in microseconds: ten minutes.
+/// How often each output's frames are said, in microseconds, where they
+/// dropped a frame or missed a refresh: ten minutes.
 pub const PERIOD_US: i64 = 600_000_000;
 
 /// The time a rate is judged over, in microseconds: a second.
@@ -531,6 +537,12 @@ impl Period {
             drops: [0; Cause::ALL.len()],
             dropped_us: 0,
         }
+    }
+
+    /// Whether it is said as its ten minutes end: where it dropped a
+    /// frame -- an episode began or lasted in it -- or missed a refresh.
+    fn is_worth_saying(&self) -> bool {
+        self.missed > 0 || self.dropped_us > 0 || self.drops.iter().any(|&drops| drops > 0)
     }
 }
 
@@ -1427,7 +1439,7 @@ impl FrameRecord {
             }
         }
         if now_us >= self.period_ends_us {
-            self.say_periods(now_us);
+            self.say_periods(now_us, false);
             // A loop that slept past several periods says one.
             while self.period_ends_us <= now_us {
                 self.period_ends_us = self.period_ends_us.saturating_add(PERIOD_US);
@@ -1438,9 +1450,11 @@ impl FrameRecord {
         }
     }
 
-    /// The session ends at `now_us`: every output's frames are said.
+    /// The session ends, or the machine goes to sleep, at `now_us`: every
+    /// output's frames kept since it last said them are said, also where
+    /// they hold no drop and no missed refresh.
     pub fn finish(&mut self, now_us: i64) {
-        self.say_periods(now_us);
+        self.say_periods(now_us, true);
     }
 
     /// What the record said since the last call, as journal records; a
@@ -1522,12 +1536,21 @@ impl FrameRecord {
         output.check_us = output.next_check(now_us);
     }
 
-    /// Says every output's frames since its period began, until `now_us`,
-    /// and begins the next; an episode that goes on is counted to now --
-    /// to its recovery, where it recovers, the rest kept for the next
-    /// period in case it falls again -- and goes on.
-    fn say_periods(&mut self, now_us: i64) {
+    /// Says the frames of every output since its period began, until
+    /// `now_us`, and begins the next: of each output, where `all` are
+    /// asked, else of one whose period dropped a frame or missed a refresh
+    /// ([`Period::is_worth_saying`]) -- another's counts go on, to be said
+    /// with its next period that is, or at the session's end, before a
+    /// sleep or when it goes (roadmap M7.75, the coordinator's ruling of
+    /// 2026-12-31: a desktop at rest says nothing every ten minutes, and its
+    /// journal writes nothing to the pool). An episode that goes on is
+    /// counted to now -- to its recovery, where it recovers, the rest kept
+    /// for the next period in case it falls again -- and goes on.
+    fn say_periods(&mut self, now_us: i64, all: bool) {
         for output in &mut self.outputs {
+            if !all && output.episode_us.is_none() && !output.period.is_worth_saying() {
+                continue;
+            }
             if let Some(since) = output.episode_us {
                 let until = output.recovering_us.unwrap_or(now_us);
                 output.period.dropped_us += (until - since.max(output.period.since_us)).max(0);
