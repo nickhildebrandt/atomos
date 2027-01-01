@@ -61,7 +61,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_objects::{Aggregate, Aspect, Core, Lock, Object, SysctlKey};
+use atomos_objects::{Aggregate, Aspect, Core, Lock, NormalPath, Object, SysctlKey};
 
 use crate::declaration::{Catalogue, Provenance, Resource};
 use crate::footprint::Claim;
@@ -509,7 +509,8 @@ const fn shareable(object: &Object) -> bool {
 /// that is set explicitly); of two globs, the files' order. Of two
 /// subtrees applied at every boot -- two mounts -- one below the other, the
 /// deeper, which is mounted after the one it lies in and over it (systemd
-/// orders mounts by their paths, systemd.mount(5)).
+/// orders mounts by their paths, systemd.mount(5)), each where it is -- a
+/// link of the root the directory it leads to.
 fn precedence<H>(first: &Claimed<H>, second: &Claimed<H>) -> Option<bool> {
     let (stage, other_stage) = (first.liveness.stage()?, second.liveness.stage()?);
     if stage != other_stage {
@@ -518,9 +519,12 @@ fn precedence<H>(first: &Claimed<H>, second: &Claimed<H>) -> Option<bool> {
     if let (Object::Subtree(path), Object::Subtree(other)) =
         (first.claim.object(), second.claim.object())
         && first.liveness == Liveness::AtBoot
-        && path != other
+        && path.led_to() != other.led_to()
     {
-        return Some(path.within(other));
+        // Where each is mounted: a link of the root is the directory it
+        // leads to, so `/bin` lies below `/usr`, and `/lib64` and
+        // `/usr/lib64` are one place.
+        return Some(path.led_to().within(&other.led_to()));
     }
     if let (Object::Sysctl(key), Object::Sysctl(other)) =
         (first.claim.object(), second.claim.object())
@@ -644,7 +648,7 @@ fn candidates<'a, H>(
     claims: &'a [Claimed<H>],
 ) -> impl Iterator<Item = (&'a Claimed<H>, &'a Claimed<H>)> {
     let mut by_path: BTreeMap<&str, Vec<Placed<'a, H>>> = BTreeMap::new();
-    let mut subtrees: Vec<(Placed<'a, H>, &str)> = Vec::new();
+    let mut subtrees: Vec<(Placed<'a, H>, &NormalPath)> = Vec::new();
     let mut by_object: BTreeMap<&Object, Vec<Placed<'a, H>>> = BTreeMap::new();
     // Kernel parameters, which meet by glob, and sockets, which meet by
     // the kernel's overlap: each namespace's claims taken two by two.
@@ -656,7 +660,7 @@ fn candidates<'a, H>(
             }
             Object::Subtree(path) => {
                 by_path.entry(path.text()).or_default().push(placed);
-                subtrees.push((placed, path.text()));
+                subtrees.push((placed, path));
             }
             Object::Sysctl(_) => parameters.push(placed),
             Object::Listen(_) => sockets.push(placed),
@@ -684,10 +688,11 @@ fn candidates<'a, H>(
         }
     }
     for (one, prefix) in subtrees {
-        // Below a link of the merged /usr a path is held below /usr
-        // (NormalPath::within), so both prefixes are looked through.
-        let merged = format!("/usr{prefix}");
-        for start in [prefix, merged.as_str()] {
+        // Below a link of the root a path is held below the directory it
+        // leads to (NormalPath::within), so both prefixes are looked
+        // through.
+        let led = prefix.link().map(atomos_objects::RootLink::directory);
+        for start in std::iter::once(prefix.text()).chain(led.as_deref()) {
             for (_, placed) in by_path
                 .range(start..)
                 .take_while(|(text, _)| text.starts_with(start))
@@ -698,6 +703,19 @@ fn candidates<'a, H>(
                     }
                 }
             }
+        }
+        // A subtree at a link reaches as far as the directory it leads to
+        // (Object::includes): a subtree claimed at an ancestor of that
+        // directory -- `/usr` for `/bin` -- holds it too, though neither
+        // range above reaches it. No link lies at an ancestor of the
+        // directory it leads to (ROOT_LINKS), so none of them is `one`.
+        let mut below = led.as_deref();
+        while let Some((holder, _)) = below.and_then(|at| at.rsplit_once('/')) {
+            let holder = if holder.is_empty() { "/" } else { holder };
+            for &another in by_path.get(holder).into_iter().flatten() {
+                pair(one, another);
+            }
+            below = (holder != "/").then_some(holder);
         }
     }
     pairs.into_values()

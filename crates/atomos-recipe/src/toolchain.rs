@@ -126,19 +126,21 @@ pub fn compiled_against(root: &str) -> Vec<String> {
     ]
 }
 
-/// The destination's links, laid before the first pass: the merged
-/// layout, and the line's one library directory where a tool names
-/// x86-64's multilib directory: Clang's driver looks for the C library's
+/// The destination's links, laid before the first pass: the root's
+/// ([`atomos_objects::ROOT_LINKS`], the one table the line's image lays)
+/// under the destination's place -- so that where a tool names x86-64's
+/// multilib directory or the merged layout's, what it installs or finds
+/// lies in the line's one place: Clang's driver looks for the C library's
 /// start files in `lib/../lib64` and `usr/lib/../lib64` (the runtime's link
 /// maps), and glibc puts `ldconfig` in `/sbin` whatever its switches say
-/// (`sysdeps/gnu/configure.ac:24`). Through the links they lie in
-/// `/usr/lib` and `/usr/sbin`, and the line's image lays the same links.
-pub const DESTINATION_LINKS: [(&str, &str); 4] = [
-    ("/destination/lib", "usr/lib"),
-    ("/destination/lib64", "usr/lib"),
-    ("/destination/sbin", "usr/sbin"),
-    ("/destination/usr/lib64", "lib"),
-];
+/// (`sysdeps/gnu/configure.ac:24`); through the links they lie in
+/// `/usr/lib` and `/usr/sbin`.
+#[must_use]
+pub fn destination_links() -> impl Iterator<Item = (String, &'static str)> {
+    atomos_objects::ROOT_LINKS
+        .iter()
+        .map(|link| (format!("{}{}", plan::DESTINATION, link.path), link.target))
+}
 
 /// The proof that the destination is a root a program is built against and
 /// runs in: a C and a C++ program, each built by the official Clang against
@@ -818,7 +820,7 @@ fn placed(passes: &[Planned<'_>], line: &Line, (rooted, cxx): (&[String], &[Stri
         };
         let mut placed = plan::placed(recipe, line, &placement);
         if index == 0 {
-            placed.steps.splice(0..0, linked(&DESTINATION_LINKS));
+            placed.steps.splice(0..0, linked(destination_links()));
         }
         let later = (passes[index + 1..].iter()).any(|later| later.recipe.name == recipe.name);
         if later {
@@ -879,11 +881,12 @@ fn compiled(locale: LocaleName) -> Step {
         ],
     }
 }
-/// The steps that lay these links.
-fn linked(links: &'static [(&str, &str)]) -> impl Iterator<Item = Step> {
-    links.iter().map(|(path, target)| Step::Link {
-        path: (*path).to_owned(),
-        target: (*target).to_owned(),
+
+/// The steps that lay these links, each where it lies with its target.
+fn linked(links: impl Iterator<Item = (String, &'static str)>) -> impl Iterator<Item = Step> {
+    links.map(|(path, target)| Step::Link {
+        path,
+        target: target.to_owned(),
     })
 }
 

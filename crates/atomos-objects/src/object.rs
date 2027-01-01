@@ -391,17 +391,20 @@ impl Object {
     /// Whether a claim on this object is a claim on `other` too: an object
     /// includes itself, a path every key inside its file, a subtree every
     /// path, subtree and key at or below its prefix (containment, the
-    /// review's finding D2), and a kernel parameter's glob every parameter
+    /// review's finding D2; a subtree at a link of the root reaches as far
+    /// as the directory it leads to, [`NormalPath::led_to`]), and a kernel parameter's glob every parameter
     /// it matches ([`SysctlKey::includes`]): `sysctl.d(5)` lets an explicit
     /// key win over a glob, so the two contradict rather than one silently
     /// weakening the other.
     #[must_use]
     pub fn includes(&self, other: &Self) -> bool {
         match (self, other) {
-            (
-                Self::Subtree(prefix),
-                Self::Path(path) | Self::Subtree(path) | Self::Key { path, .. },
-            ) => path.within(prefix),
+            (Self::Subtree(prefix), Self::Subtree(path)) => {
+                path.within(prefix) || path.led_to().within(prefix)
+            }
+            (Self::Subtree(prefix), Self::Path(path) | Self::Key { path, .. }) => {
+                path.within(prefix)
+            }
             (Self::Path(file), Self::Key { path, .. }) => file == path,
             (Self::Sysctl(pattern), Self::Sysctl(key)) => pattern.includes(key),
             _ => self == other,
