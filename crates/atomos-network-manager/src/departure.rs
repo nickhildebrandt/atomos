@@ -59,7 +59,7 @@ use crate::intended::{
     Intended, IntendedAddress, IntendedFiltering, IntendedLink, IntendedOffload, IntendedPort,
     IntendedRadio, IntendedRoute, IntendedRule, IntendedSetting, IntendedVlans,
 };
-use crate::kernel::Controlled;
+use crate::kernel::{Addressed, Controlled};
 use crate::wifi::rfkill;
 
 /// An object of the plan the reconciler writes, each by all of it that is
@@ -99,10 +99,25 @@ pub enum Planned {
     Vlans(IntendedVlans),
 }
 
+/// An object of the plan in words: an address or a route with the
+/// addresses it names, or -- in the alternate form, `{:#}`, which the
+/// journal's text is written in -- without them
+/// ([`crate::kernel::Addressed`]).
 impl fmt::Display for Planned {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Link { name, .. } => write!(formatter, "the link {name}"),
+            Self::Address(address) if formatter.alternate() => {
+                write!(formatter, "an address on {}", address.link)
+            }
+            Self::Route(route) if formatter.alternate() => write!(
+                formatter,
+                "a route in table {} of metric {} by {}{}",
+                route.table,
+                route.metric,
+                route.link,
+                Controlled(route.congestion)
+            ),
             Self::Address(address) => write!(
                 formatter,
                 "the address {} on {}",
@@ -253,7 +268,11 @@ impl Departed {
 
 impl fmt::Display for Departed {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} {}", self.planned, self.departure)
+        if formatter.alternate() {
+            write!(formatter, "{:#} {:#}", self.planned, self.departure)
+        } else {
+            write!(formatter, "{} {}", self.planned, self.departure)
+        }
     }
 }
 
@@ -387,6 +406,13 @@ impl Departure {
     /// How the kernel has it, in words; none where it is gone.
     #[must_use]
     pub fn is(&self) -> Option<String> {
+        self.is_said(true)
+    }
+
+    /// How the kernel has it, in words, with the router of a route that
+    /// replaced it where `addressed`, or without it, as the journal's text
+    /// says it; none where it is gone.
+    fn is_said(&self, addressed: bool) -> Option<String> {
         Some(match self {
             Self::Gone => return None,
             Self::Remade(kind) => format!("made again as another ({kind:?})"),
@@ -402,8 +428,11 @@ impl Departure {
                 congestion,
                 controlled,
             } => {
-                let through =
-                    gateway.map_or_else(|| "no router".to_owned(), |gateway| gateway.to_string());
+                let through = match gateway {
+                    None => "no router".to_owned(),
+                    Some(_) if !addressed => "a router".to_owned(),
+                    Some(gateway) => gateway.to_string(),
+                };
                 let by = link.as_deref().unwrap_or("no link");
                 let congestion = if congestion.is_none() && *controlled {
                     " with the kernel's congestion control".to_owned()
@@ -463,7 +492,7 @@ const fn switched(on: bool) -> &'static str {
 
 impl fmt::Display for Departure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let is = self.is();
+        let is = self.is_said(!formatter.alternate());
         write!(
             formatter,
             "is to be {}, and is {}",
@@ -486,7 +515,15 @@ pub struct Waiting {
 
 impl fmt::Display for Waiting {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.words)
+        match &self.planned {
+            Planned::Address(_) if formatter.alternate() => {
+                write!(formatter, "an address for its link {}", self.on)
+            }
+            Planned::Route(_) if formatter.alternate() => {
+                write!(formatter, "a route for its link {}", self.on)
+            }
+            _ => formatter.write_str(&self.words),
+        }
     }
 }
 
@@ -531,8 +568,16 @@ impl Record {
 
 impl fmt::Display for Record {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let departed: Vec<String> = self.departed.iter().map(ToString::to_string).collect();
-        let taken: Vec<String> = self.taken.iter().map(ToString::to_string).collect();
+        let alternate = formatter.alternate();
+        let said = |item: &dyn fmt::Display| {
+            if alternate {
+                format!("{item:#}")
+            } else {
+                item.to_string()
+            }
+        };
+        let departed: Vec<String> = self.departed.iter().map(|one| said(one)).collect();
+        let taken: Vec<String> = self.taken.iter().map(|one| said(one)).collect();
         let waiting = if taken.is_empty() {
             String::new()
         } else {
@@ -542,7 +587,7 @@ impl fmt::Display for Record {
             formatter,
             "{} departs from the plan by another's hand, and is left as it is until the \
              service starts again: {}{waiting}",
-            self.root.0,
+            said(&self.root.0),
             departed.join("; ")
         )
     }
@@ -588,7 +633,12 @@ impl fmt::Display for Ended {
         write!(
             formatter,
             "{} no longer departs from the plan: {}",
-            self.departure.root.0, self.ending
+            if formatter.alternate() {
+                format!("{:#}", self.departure.root.0)
+            } else {
+                self.departure.root.0.to_string()
+            },
+            self.ending
         )
     }
 }
@@ -598,6 +648,29 @@ impl fmt::Display for Ended {
 pub type Held = BTreeMap<Planned, Incarnation>;
 
 impl Planned {
+    /// The addresses the object names, which the journal says in fields of
+    /// their own: an address's, or a route's destination and router.
+    #[must_use]
+    pub const fn addressed(&self) -> Addressed {
+        match self {
+            Self::Address(address) => Addressed {
+                local: Some(address.local),
+                destination: None,
+                gateway: None,
+            },
+            Self::Route(route) => Addressed {
+                local: None,
+                destination: Some(route.destination),
+                gateway: route.gateway,
+            },
+            _ => Addressed {
+                local: None,
+                destination: None,
+                gateway: None,
+            },
+        }
+    }
+
     /// The link `link` is to be.
     #[must_use]
     pub fn of_link(link: &IntendedLink) -> Self {

@@ -698,7 +698,8 @@ impl Kernel for Rtnetlink {
     }
 
     fn apply(&mut self, action: &Action) -> Result<(), Error> {
-        let what = action.to_string();
+        // Said in a refusal's text: without the addresses it names.
+        let what = format!("{action:#}");
         match request::of(action)? {
             Request::Route(message, flags) => self.socket.request(&message, flags, &what),
             Request::Ethtool(_) | Request::Regulatory { .. } | Request::Rfkill(_) => {

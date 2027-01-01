@@ -297,10 +297,9 @@ impl Object for Routes {
     fn place<'a>(round: &mut Round<'a>, intended: &Intended, route: &IntendedRoute) -> Place<'a> {
         let Some(declared) = intended.links.iter().find(|link| link.name == route.link) else {
             // A session's link, which its engine makes.
-            round.absent.push(format!(
-                "the route to {} for the session link {}",
-                route.destination, route.link
-            ));
+            round
+                .absent
+                .push(format!("a route for the session link {}", route.link));
             round.deferred.push(route.clone());
             return Place::Passed;
         };

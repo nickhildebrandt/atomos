@@ -1143,7 +1143,7 @@ fn carried_out(
                 established.name
             ),
         )),
-        LineFact::Ipv4(ipv4) => {
+        LineFact::Ipv4(_) => {
             line.preferred = line
                 .carried
                 .as_deref()
@@ -1152,7 +1152,9 @@ fn carried_out(
             Some((
                 Priority::Info,
                 &NETWORK_MANAGER_LINE_IPV4,
-                format!("{served} carries IPv4 as {}", ipv4.local),
+                // Never its address: the provider's, which tells where the
+                // line is, and which `ip address` shows.
+                format!("{served} carries IPv4"),
             ))
         }
         LineFact::Ended {

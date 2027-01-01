@@ -206,7 +206,8 @@ impl DeviceFamilies {
     /// What asking its family fails with, a request too long for an
     /// attribute, and [`Error::Switches`].
     pub fn written(&mut self, action: &Action) -> Result<bool, Error> {
-        let what = action.to_string();
+        // Said in a refusal's text: without the addresses it names.
+        let what = format!("{action:#}");
         match request::of(action)? {
             Request::Route(..) => return Ok(false),
             Request::Ethtool(command) => {
