@@ -39,7 +39,7 @@
 //! machine that holds the project's resolvers, their names and the root
 //! they are proven by already.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -94,11 +94,11 @@ pub(super) struct Looks {
     /// once where it was not and is now.
     set_looked: bool,
     /// Each resolver's last good look, by its name.
-    kept: HashMap<String, Kept>,
+    kept: BTreeMap<String, Kept>,
     /// When the why of each resolver whose certificate ended was last said,
     /// by its name, in seconds since 1970: once a day, by the look or by a
     /// key exchange.
-    told: HashMap<String, i64>,
+    told: BTreeMap<String, i64>,
     /// Where a look's thread hands what it found.
     done: Sender<Found>,
     /// What the looks' threads found.
@@ -115,8 +115,8 @@ impl Looks {
         Self {
             next: Some(started),
             set_looked: false,
-            kept: HashMap::new(),
-            told: HashMap::new(),
+            kept: BTreeMap::new(),
+            told: BTreeMap::new(),
             done,
             finished,
         }

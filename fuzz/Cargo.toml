@@ -1913,6 +1913,15 @@ path = "targets/read_requirements.rs"
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)', 'cfg(atomos_address_sanitizer)'] }
 
+# CONTRIBUTING §7a rule 17 and roadmap M0.784: the owner table's types are
+# refused by every Clippy run, not only the clippy stage's, which denies them
+# last on its command line -- `std::collections::HashMap` and `HashSet`
+# among them, whose walk is in an order that differs from run to run. The
+# fuzz workspace is a workspace of its own, which the root's lints do not
+# reach; Clippy finds the root's clippy.toml above it.
+[lints.clippy]
+disallowed_types = "deny"
+
 # The build AFL fuzzes, `cargo afl build --release`: its line tables only,
 # which name a crash's every frame by function, file and line, as full
 # debug information does. Full, the 494 programs took 52 GB, which the

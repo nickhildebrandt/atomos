@@ -132,7 +132,7 @@ pub mod plan;
 pub mod scanout;
 pub mod udev;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
@@ -725,15 +725,16 @@ struct Objects {
     /// The formats each plane scans out, with their modifiers where it
     /// names them (`IN_FORMATS`): what a client's buffer is held to.
     scanned: Vec<scanout::Scanned>,
-    properties: HashMap<Object, HashMap<String, PropertyId>>,
+    properties: BTreeMap<Object, BTreeMap<String, PropertyId>>,
 }
 
 /// A device being read into an [`Inventory`].
 struct Reader<'a> {
     card: &'a File,
     resources: drm::Resources,
-    /// Every property's name by its ID: objects of one kind share them.
-    names: HashMap<PropertyId, String>,
+    /// Every property's name by its ID's number: objects of one kind share
+    /// them.
+    names: BTreeMap<u32, String>,
     inventory: Inventory,
     objects: Objects,
     notes: Vec<String>,
@@ -744,17 +745,18 @@ impl Reader<'_> {
     fn properties(
         &mut self,
         object: drm::Object,
-    ) -> Result<HashMap<String, (PropertyId, u64)>, Error> {
-        let mut found = HashMap::new();
+    ) -> Result<BTreeMap<String, (PropertyId, u64)>, Error> {
+        let mut found = BTreeMap::new();
         for (property, value) in drm::get_properties(self.card, object)
             .map_err(refused("list an object's properties"))?
         {
-            let name = if let Some(name) = self.names.get(&property) {
+            let name = if let Some(name) = self.names.get(&property.id()) {
                 name.clone()
             } else {
                 let described = drm::get_property(self.card, property)
                     .map_err(refused("describe a property"))?;
-                self.names.insert(property, described.name().to_owned());
+                self.names
+                    .insert(property.id(), described.name().to_owned());
                 described.name().to_owned()
             };
             found.insert(name, (property, value));
@@ -763,7 +765,7 @@ impl Reader<'_> {
     }
 
     /// Keeps the IDs of `object`'s `properties`, for the commits.
-    fn keep(&mut self, object: Object, properties: HashMap<String, (PropertyId, u64)>) {
+    fn keep(&mut self, object: Object, properties: BTreeMap<String, (PropertyId, u64)>) {
         let ids = properties
             .into_iter()
             .map(|(name, (id, _))| (name, id))
@@ -1155,7 +1157,7 @@ impl Kms {
         let mut reader = Reader {
             card: &self.card,
             resources: drm::get_resources(&self.card).map_err(refused("list its resources"))?,
-            names: HashMap::new(),
+            names: BTreeMap::new(),
             inventory: Inventory::default(),
             objects: Objects::default(),
             notes: Vec::new(),

@@ -515,7 +515,7 @@ pub fn read(bytes: &[u8], admission: &Admission<'_>) -> Result<Checked, Error> {
 fn once(value: &Json, path: &Steps) -> Result<(), Error> {
     match value {
         Json::Object(members) => {
-            let mut seen = std::collections::HashSet::with_capacity(members.len());
+            let mut seen = std::collections::BTreeSet::new();
             for (name, member) in members {
                 if !seen.insert(name.to_ascii_lowercase()) {
                     return Err(path.refused(Refusal::NameTwice { name: name.clone() }));

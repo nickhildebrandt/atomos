@@ -13,7 +13,7 @@
 //! its production; of what they declare, only which attributes' types are
 //! other than CDATA is applied, to how their values normalise.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::characters::{continues_name, is_whitespace_byte, name_length};
 use crate::error::{Construct, Invalid, Malformed};
@@ -34,7 +34,7 @@ const WORD_TYPES: [&str; 8] = [
 /// type is other than CDATA, so that its value normalises further (XML
 /// 1.0, section 3.3.3). The first declaration of an attribute binds, and
 /// later ones are passed over (section 3.3).
-pub(crate) type Types<'a> = HashMap<(&'a str, &'a str), bool>;
+pub(crate) type Types<'a> = BTreeMap<(&'a str, &'a str), bool>;
 
 /// A declaration's text, read from its start: what is left of it.
 struct Rest<'a>(&'a str);
@@ -664,8 +664,7 @@ mod tests {
              <!ATTLIST a b CDATA #IMPLIED c ID #IMPLIED><!ATTLIST p:e p:f IDREFS #IMPLIED>]>",
         )
         .expect("read");
-        let mut types: Vec<_> = declared.types.into_iter().collect();
-        types.sort_unstable();
+        let types: Vec<_> = declared.types.into_iter().collect();
         assert_eq!(
             types,
             [

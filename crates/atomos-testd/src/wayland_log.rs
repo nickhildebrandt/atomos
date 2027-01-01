@@ -14,7 +14,7 @@
 //! 1.22 and 1.23 forms; the meaning of the messages is the Wayland
 //! protocol's and xdg-shell's.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What libwayland's log of a client's messages (`WAYLAND_DEBUG=client`)
 /// says of its windows, read a line at a time: which surfaces are
@@ -30,13 +30,13 @@ pub struct Frames {
     /// Each `xdg_surface` by its id, with its `wl_surface`'s.
     roles: BTreeMap<u32, u32>,
     /// The `wl_surface`s that are toplevels'.
-    toplevels: HashSet<u32>,
+    toplevels: BTreeSet<u32>,
     /// The frame callbacks each `wl_surface` asked for since its last commit.
     asked: BTreeMap<u32, Vec<u32>>,
     /// The `wl_surface`s with a buffer attached since their last commit.
-    attached: HashSet<u32>,
+    attached: BTreeSet<u32>,
     /// The callbacks of toplevels' commits with a buffer.
-    awaited: HashSet<u32>,
+    awaited: BTreeSet<u32>,
 }
 
 impl Frames {

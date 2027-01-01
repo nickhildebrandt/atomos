@@ -10,7 +10,7 @@
 //! one of the list's and in its order, no more bookmarks than are kept --
 //! and refuses one that breaks it, naming where.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use atomos_cbor::Value;
@@ -65,7 +65,7 @@ impl Bookmarks {
         if tags.len() > MOST_TAGS {
             return Err(Error::malformed("bookmarks.tags", "at most 1000 tags"));
         }
-        let mut positions = HashMap::with_capacity(tags.len());
+        let mut positions = BTreeMap::new();
         for (index, tag) in tags.iter().enumerate() {
             if positions.insert(tag.clone(), index).is_some() {
                 return Err(Error::malformed("bookmarks.tags", "each tag once"));
@@ -80,9 +80,9 @@ impl Bookmarks {
         }
         let mut bookmarks = Self {
             list: Vec::with_capacity(listed.len()),
-            addresses: HashSet::with_capacity(listed.len()),
+            addresses: BTreeSet::new(),
             tags,
-            places: HashMap::new(),
+            places: BTreeMap::new(),
         };
         for (index, value) in listed.iter().enumerate() {
             let place = format!("bookmarks.bookmarks[{index}]");
@@ -159,7 +159,7 @@ impl Bookmarks {
 fn bookmark_of(
     value: &Value,
     place: &str,
-    positions: &HashMap<Tag, usize>,
+    positions: &BTreeMap<Tag, usize>,
 ) -> Result<Bookmark, Error> {
     let fields = Fields::of(value, place)?;
     let own = fields

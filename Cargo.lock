@@ -422,6 +422,7 @@ dependencies = [
 name = "atomos-budget"
 version = "0.1.0"
 dependencies = [
+ "atomos-lookup",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -440,6 +441,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-hexadecimal",
  "atomos-journal",
+ "atomos-lookup",
  "atomos-monotonic",
  "atomos-namespace",
  "atomos-output",
@@ -587,6 +589,7 @@ dependencies = [
  "atomos-gstreamer",
  "atomos-journal",
  "atomos-layout",
+ "atomos-lookup",
  "atomos-microphones",
  "atomos-namespace",
  "atomos-pipewire",
@@ -617,6 +620,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-lookup",
  "atomos-matching",
  "atomos-testkit",
  "atomos-uri",
@@ -1849,6 +1853,7 @@ dependencies = [
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-ledger",
+ "atomos-lookup",
  "atomos-statement",
  "atomos-testkit",
  "proptest",
@@ -2104,6 +2109,7 @@ dependencies = [
  "atomos-http-agent",
  "atomos-https",
  "atomos-json",
+ "atomos-lookup",
  "atomos-monotonic",
  "atomos-pki",
  "atomos-secret",
@@ -2715,6 +2721,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-error",
+ "atomos-lookup",
  "atomos-testkit",
  "atomos-uri",
  "httparse",
@@ -2996,6 +3003,7 @@ dependencies = [
  "atomos-journal",
  "atomos-journal-export",
  "atomos-json",
+ "atomos-lookup",
  "atomos-namespace",
  "atomos-packet",
  "atomos-syscall",
@@ -3088,6 +3096,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-json",
+ "atomos-lookup",
  "atomos-quantity-notation",
  "atomos-testkit",
  "proptest",
@@ -3153,6 +3162,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-json",
+ "atomos-lookup",
  "atomos-testkit",
  "atomos-text-location",
  "atomos-uri",
@@ -3445,6 +3455,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-lookup"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+]
+
+[[package]]
 name = "atomos-machine-ledger"
 version = "0.1.0"
 dependencies = [
@@ -3466,6 +3484,7 @@ dependencies = [
  "atomos-fat",
  "atomos-hexadecimal",
  "atomos-ledger",
+ "atomos-lookup",
  "atomos-secret",
  "atomos-testkit",
  "proptest",
@@ -4334,6 +4353,7 @@ dependencies = [
  "atomos-budget",
  "atomos-checksum",
  "atomos-error",
+ "atomos-lookup",
  "atomos-paint",
  "atomos-pdf-font",
  "atomos-pdf-image",
@@ -4383,6 +4403,7 @@ dependencies = [
  "atomos-budget",
  "atomos-error",
  "atomos-hexadecimal",
+ "atomos-lookup",
  "atomos-pdf-lab",
  "atomos-testkit",
  "memchr",
@@ -4400,6 +4421,7 @@ dependencies = [
  "atomos-colour",
  "atomos-cryptography",
  "atomos-hexadecimal",
+ "atomos-lookup",
  "atomos-pdf-syntax",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -4986,6 +5008,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-hexadecimal",
+ "atomos-lookup",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -5111,6 +5134,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
+ "atomos-lookup",
  "atomos-mdns",
  "atomos-output",
  "atomos-syscall",
@@ -5753,6 +5777,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-json",
+ "atomos-lookup",
  "atomos-namespace",
  "atomos-output",
  "atomos-peer",
@@ -6212,6 +6237,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-hexadecimal",
+ "atomos-lookup",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
@@ -6927,6 +6953,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-lookup",
  "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -7082,6 +7109,7 @@ name = "atomos-wayland-server"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-lookup",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

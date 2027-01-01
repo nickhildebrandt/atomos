@@ -6,7 +6,7 @@
 //! accents held to libadwaita's, and GTK's file chooser answered.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -2072,7 +2072,7 @@ fn notifications() {
                     "A summary",
                     "A body",
                     Vec::<String>::new(),
-                    HashMap::<String, glib::Variant>::new(),
+                    BTreeMap::<String, glib::Variant>::new(),
                     -1_i32,
                 )
                     .to_variant(),
@@ -2119,7 +2119,7 @@ fn answered() {
             &format!("/{}", name.replace('.', "/")),
             "org.freedesktop.Application",
             "Activate",
-            Some(&(HashMap::<String, glib::Variant>::new(),).to_variant()),
+            Some(&(BTreeMap::<String, glib::Variant>::new(),).to_variant()),
             None,
             gio::DBusCallFlags::NONE,
             -1,

@@ -37,7 +37,7 @@
 //! second store, roadmap M9.33's remaining part.
 
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Component, Path, PathBuf};
@@ -160,7 +160,7 @@ const LOCK: &str = ".lock";
 pub struct Directory {
     root: PathBuf,
     /// The directories whose names are durable in the one above them.
-    durable: Mutex<HashSet<PathBuf>>,
+    durable: Mutex<BTreeSet<PathBuf>>,
     /// The writer's lock; none where the store is open to read.
     lock: Option<Locked>,
     /// What a write or a sync of it answered where it may have lost a
@@ -227,7 +227,7 @@ impl Directory {
         directory_synced(Name::path(root))?;
         Ok(Self {
             root: root.to_owned(),
-            durable: Mutex::new(HashSet::new()),
+            durable: Mutex::new(BTreeSet::new()),
             lock: Some(lock),
             failed: Mutex::new(None),
         })
@@ -243,7 +243,7 @@ impl Directory {
         fs::read_dir(root)?;
         Ok(Self {
             root: root.to_owned(),
-            durable: Mutex::new(HashSet::new()),
+            durable: Mutex::new(BTreeSet::new()),
             lock: None,
             failed: Mutex::new(None),
         })

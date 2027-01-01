@@ -8,7 +8,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_display_scale::Scale;
 use atomos_monitor::arrangement::Arrangement;
@@ -517,7 +517,7 @@ struct Machine {
 
 /// What the model says a person or a machine remembers: each set's
 /// layout, as a confirmed change left it.
-type Remembered = HashMap<Set, Layout>;
+type Remembered = BTreeMap<Set, Layout>;
 
 /// The persons, the machines, and what the model says each remembers --
 /// in the session's memory, and on its store.

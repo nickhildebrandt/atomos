@@ -21,8 +21,9 @@
 //! field. A list's empty elements are passed over, as section 5.6.1 asks a
 //! recipient to.
 
-use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
+
+use atomos_lookup::Members;
 
 use crate::{Fields, grammar};
 
@@ -467,7 +468,7 @@ struct Names<'text> {
     /// How many of `first` are names.
     count: usize,
     /// Every name once there were more than [`SCANNED`], case aside.
-    set: HashSet<Folded<'text>>,
+    set: Members<Folded<'text>>,
 }
 
 impl<'text> Names<'text> {

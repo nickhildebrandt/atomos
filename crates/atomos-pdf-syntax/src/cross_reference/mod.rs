@@ -41,11 +41,11 @@ pub(crate) mod repair;
 mod revision;
 pub(crate) mod section;
 
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use atomos_budget::{EntryKind, Exhausted, HeldVec, Key, Stop, Stored};
+use atomos_lookup::Lookup;
 
 use crate::context::Context;
 use crate::data::Bytes;
@@ -88,13 +88,13 @@ struct Slot {
 pub(crate) struct Table {
     // One slot a number: a number names one object at a time, of one
     // generation (section 7.3.10). Keys are the document's object numbers:
-    // the standard library's keyed SipHash, so that no document can
-    // arrange collisions.
-    slots: HashMap<u32, Slot>,
+    // a `Lookup`, under the standard library's keyed SipHash, so that no
+    // document can arrange collisions, and walked in object order alone.
+    slots: Lookup<u32, Slot>,
     // The object streams the objects read so far borrow, each as the store
     // handed it out, its bytes held with it, or `None` where it could not
     // be read.
-    object_streams: HashMap<u32, OnceLock<Option<Arc<Stored<ObjectStream>>>>>,
+    object_streams: Lookup<u32, OnceLock<Option<Arc<Stored<ObjectStream>>>>>,
     // The bytes of both maps, reserved before each grows (REQ-PDF-5).
     slots_room: Tally,
     object_streams_room: Tally,
@@ -105,8 +105,8 @@ impl Table {
     pub(crate) fn new(context: &Context) -> Self {
         let budget = context.budget();
         Self {
-            slots: HashMap::new(),
-            object_streams: HashMap::new(),
+            slots: Lookup::new(),
+            object_streams: Lookup::new(),
             slots_room: Tally::new(budget, size_of::<(u32, Slot)>()),
             object_streams_room: Tally::new(
                 budget,
@@ -142,11 +142,11 @@ impl Table {
         entry: Entry,
         position: Position,
     ) -> Result<(), Exhausted> {
-        if !self.slots.contains_key(&identifier.number) {
+        if !self.slots.contains(&identifier.number) {
             self.slots_room.admit(self.slots.len())?;
         }
         if let Entry::Compressed { stream, .. } = entry
-            && !self.object_streams.contains_key(&stream)
+            && !self.object_streams.contains(&stream)
         {
             self.object_streams_room.admit(self.object_streams.len())?;
             self.object_streams.insert(stream, OnceLock::new());
@@ -164,9 +164,7 @@ impl Table {
 
     /// Lets go of every object stream read so far.
     fn release(&mut self) {
-        for slot in self.object_streams.values_mut() {
-            drop(slot.take());
-        }
+        self.object_streams.change_each(|_, slot| drop(slot.take()));
     }
 
     /// The object stream numbered `number` as read so far, if it was.
@@ -177,16 +175,15 @@ impl Table {
     /// The bytes of the object streams read so far, as allocated, but for
     /// those `other` holds as well.
     fn borrowed_beside(&self, other: Option<&Self>) -> u64 {
-        self.object_streams
-            .keys()
-            .filter_map(|number| {
-                let held = self.object_stream_read(*number)?;
-                let shared = other
-                    .and_then(|other| other.object_stream_read(*number))
-                    .is_some_and(|theirs| Arc::ptr_eq(theirs, held));
-                (!shared).then(|| held.allocated())
-            })
-            .fold(0, u64::saturating_add)
+        self.object_streams.sum(|number, _| {
+            let Some(held) = self.object_stream_read(*number) else {
+                return 0;
+            };
+            let shared = other
+                .and_then(|other| other.object_stream_read(*number))
+                .is_some_and(|theirs| Arc::ptr_eq(theirs, held));
+            if shared { 0 } else { held.allocated() }
+        })
     }
 
     /// Leaves `number` without an object, as a free entry does.
@@ -207,17 +204,16 @@ impl Table {
             .map(|slot| slot.entry)
     }
 
-    /// Each identifier the table holds, in no order.
+    /// Each identifier the table holds, in object order: one a number.
     fn each_identifier(&self) -> impl Iterator<Item = ObjectIdentifier> + '_ {
         self.slots
-            .iter()
+            .sorted()
+            .into_iter()
             .map(|(number, slot)| ObjectIdentifier::new(*number, slot.generation))
     }
 
     fn identifiers(&self) -> Vec<ObjectIdentifier> {
-        let mut identifiers: Vec<_> = self.each_identifier().collect();
-        identifiers.sort_unstable();
-        identifiers
+        self.each_identifier().collect()
     }
 }
 
@@ -738,8 +734,8 @@ impl CrossReference {
         self.current().identifiers()
     }
 
-    /// The identifiers of the table in force, in no particular order,
-    /// without a list.
+    /// The identifiers of the table in force, in their order, without a
+    /// list of identifiers.
     pub(crate) fn each_identifier(&self) -> impl Iterator<Item = ObjectIdentifier> + '_ {
         self.current().each_identifier()
     }
@@ -1109,7 +1105,7 @@ mod tests {
             let tables =
                 std::iter::once(&cross_reference.table).chain(cross_reference.repaired.get());
             for table in tables {
-                for number in table.object_streams.keys() {
+                for (number, _) in table.object_streams.sorted() {
                     if let Some(held) = table.object_stream_read(*number)
                         && !self.0.iter().any(|seen| seen.as_ptr() == Arc::as_ptr(held))
                     {

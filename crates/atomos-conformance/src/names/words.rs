@@ -37,7 +37,7 @@
 //! lane 01-standardslanguage builds. Ported as it is, its findings the
 //! script's.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::Exceptions;
 use crate::flat::{Delimiter, Ident, Stream, Token};
@@ -510,7 +510,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let rows = Rows::new(listed.iter().map(|row| row.entry.as_str()));
     let mut used = BTreeSet::new();
     // The judgements under every file's runs, by the identifier's text.
-    let mut everywhere: HashMap<String, Judgement<'_>> = HashMap::new();
+    let mut everywhere: BTreeMap<String, Judgement<'_>> = BTreeMap::new();
     for (path, bytes) in tree.under(SOURCES) {
         if !is_rust(path) {
             continue;

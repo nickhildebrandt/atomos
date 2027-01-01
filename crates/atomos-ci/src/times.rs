@@ -35,7 +35,7 @@
 //!   to its goal, [`STAGE_ONE_GOAL`], through roadmap [`STAGE_ONE_STEPS`]:
 //!   the owner's grant of 2026-12-23 (decision 0279 sections 4 and 5).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -711,7 +711,7 @@ pub struct Figures {
 pub fn stage_one(kept: &[(String, Vec<Row>)], since: u64) -> Option<Figures> {
     let name = whole_run(Tier::Commit.word());
     let mut runs: Vec<(&str, Band, f64)> = Vec::new();
-    let mut counted: HashSet<(&str, String)> = HashSet::new();
+    let mut counted: BTreeSet<(&str, String)> = BTreeSet::new();
     for (machine, rows) in kept {
         for row in rows {
             let ended = row.when.parse::<u64>().is_ok_and(|when| when >= since);

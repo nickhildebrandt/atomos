@@ -20,7 +20,7 @@
 pub(crate) mod pair {
     use std::{
         cmp,
-        collections::{HashMap, VecDeque},
+        collections::{BTreeMap, VecDeque},
         mem,
         net::{Ipv6Addr, SocketAddr},
         ops::{Deref, DerefMut},
@@ -434,7 +434,7 @@ pub(crate) mod pair {
         /// Its address.
         pub(crate) address: SocketAddr,
         /// When each connection asked to be woken.
-        timeouts: HashMap<ConnectionHandle, Instant>,
+        timeouts: BTreeMap<ConnectionHandle, Instant>,
         /// The datagrams it sent and the network has not yet taken.
         pub(crate) outbound: VecDeque<(Transmit, Bytes)>,
         /// Datagrams a test holds back to send later.
@@ -444,9 +444,9 @@ pub(crate) mod pair {
         /// The outcome of the last attempt it accepted.
         accepted: Option<Result<ConnectionHandle, Lost>>,
         /// Its connections.
-        pub(crate) connections: HashMap<ConnectionHandle, Connection>,
+        pub(crate) connections: BTreeMap<ConnectionHandle, Connection>,
         /// The events of each connection it has not yet handed over.
-        connection_events: HashMap<ConnectionHandle, VecDeque<ConnectionEvent>>,
+        connection_events: BTreeMap<ConnectionHandle, VecDeque<ConnectionEvent>>,
         /// The payloads of the packets it received, where it captures them.
         pub(crate) captured_packets: Vec<Vec<u8>>,
         /// Whether it decrypts and keeps each packet it receives.
@@ -463,13 +463,13 @@ pub(crate) mod pair {
             Self {
                 endpoint,
                 address,
-                timeouts: HashMap::new(),
+                timeouts: BTreeMap::new(),
                 outbound: VecDeque::new(),
                 delayed: VecDeque::new(),
                 inbound: VecDeque::new(),
                 accepted: None,
-                connections: HashMap::new(),
-                connection_events: HashMap::new(),
+                connections: BTreeMap::new(),
+                connection_events: BTreeMap::new(),
                 captured_packets: Vec::new(),
                 capture_inbound_packets: false,
                 handle_incoming: Box::new(|_| IncomingConnectionBehaviour::Accept),

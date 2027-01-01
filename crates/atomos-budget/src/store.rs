@@ -20,15 +20,17 @@
 //! relieves its budget with the least recently used entries that only it
 //! holds.
 //!
-//! Keys come from documents (object numbers), so the map uses the standard
-//! library's keyed `SipHash` and no collision a document can arrange slows
-//! it; eviction follows a counter of uses, never the map's order, so the
-//! same calls evict the same entries.
+//! Keys come from documents (object numbers), so the map is `atomos_lookup`'s
+//! [`Lookup`], the standard library's table under its keyed `SipHash`, and no
+//! collision a document can arrange slows it; eviction follows a counter of
+//! uses, never the map's order, so the same calls evict the same entries.
 
 use std::any::Any;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
+
+use atomos_lookup::Lookup;
 
 use crate::budget::{Budget, Exhausted, Relief, Reservation};
 
@@ -141,7 +143,7 @@ impl Entry {
 
 #[derive(Default)]
 struct Entries {
-    by_key: HashMap<Key, Entry>,
+    by_key: Lookup<Key, Entry>,
     by_use: BTreeMap<u64, Key>,
     uses: u64,
 }
@@ -349,11 +351,7 @@ impl Store {
     /// as well among them.
     #[must_use]
     pub fn bytes(&self) -> u64 {
-        self.entries()
-            .by_key
-            .values()
-            .map(|entry| entry.bytes)
-            .sum()
+        self.entries().by_key.sum(|_, entry| entry.bytes)
     }
 }
 

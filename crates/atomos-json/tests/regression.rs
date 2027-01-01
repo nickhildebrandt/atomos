@@ -17,7 +17,7 @@
 //! issue. Oracle: the behaviour each issue's fix established, as upstream's
 //! tests assert it.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Cursor;
 use std::marker::PhantomData;
@@ -65,12 +65,12 @@ fn a_bad_byte_at_a_string_s_start_is_refused_at_itself() {
 #[test]
 fn a_boolean_key_refused_is_said_by_its_kind_at_its_end() {
     let text = r#"{"yes": 1}"#;
-    let refused = from_str::<HashMap<bool, i32>>(text).unwrap_err();
+    let refused = from_str::<BTreeMap<bool, i32>>(text).unwrap_err();
     assert_eq!(
         refused.to_string(),
         "invalid type: text, expected a boolean at line 1 column 6"
     );
-    let original = serde_json::from_str::<HashMap<bool, i32>>(text).unwrap_err();
+    let original = serde_json::from_str::<BTreeMap<bool, i32>>(text).unwrap_err();
     assert_eq!(
         (refused.line(), refused.column()),
         (original.line(), original.column())
@@ -82,7 +82,7 @@ fn a_boolean_key_refused_is_said_by_its_kind_at_its_end() {
 /// (`serde_json` issue 1364).
 #[test]
 fn a_boolean_key_of_wide_characters_refused_is_placed_by_its_characters() {
-    let refused = from_str::<HashMap<bool, i32>>("{\"\u{e9}x\": 1}").unwrap_err();
+    let refused = from_str::<BTreeMap<bool, i32>>("{\"\u{e9}x\": 1}").unwrap_err();
     assert_eq!(
         refused.to_string(),
         "invalid type: text, expected a boolean at line 1 column 5"
@@ -93,7 +93,7 @@ fn a_boolean_key_of_wide_characters_refused_is_placed_by_its_characters() {
 /// A key `"true"` read as a boolean is `true` (`serde_json` issue 1364).
 #[test]
 fn a_true_key_reads_as_a_boolean() {
-    let map: HashMap<bool, i32> = from_str(r#"{"true": 1, "false": 0}"#).unwrap();
+    let map: BTreeMap<bool, i32> = from_str(r#"{"true": 1, "false": 0}"#).unwrap();
     assert_eq!(map.get(&true), Some(&1));
     assert_eq!(map.get(&false), Some(&0));
 }

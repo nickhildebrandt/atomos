@@ -4,7 +4,7 @@
 //! cross-reference table finds every object, of the size its class
 //! states; what each does to a reader is held by the interpreter's tests.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use atomos_pdf_lab::hostile::{
     ARRAY_DEPTH, CHAINED_FILTERS, CID_COUNT, DICTIONARY_DEPTH, Hostile, MOST_CELLS_SIDE, NESTING,
@@ -29,7 +29,7 @@ fn offsets(bytes: &[u8]) -> Vec<usize> {
 /// offset of its object's header; §7.5.5: the trailer and its end).
 #[test]
 fn every_class_is_a_whole_file_whose_table_finds_its_objects() {
-    let mut words = HashSet::new();
+    let mut words = BTreeSet::new();
     for class in Hostile::ALL {
         assert!(words.insert(class.word()), "{class:?}");
         let bytes = file(class);

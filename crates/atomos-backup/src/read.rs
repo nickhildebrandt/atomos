@@ -19,7 +19,7 @@
 //! How far a read is, it counts as it goes ([`Count`]), for the check to
 //! say while it waits.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::ffi::CString;
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
@@ -152,7 +152,7 @@ impl Level {
 pub(crate) fn tree(root: OwnedFd, count: &Count) -> Result<(), Unread> {
     let device = fs::fstat(&root).map_err(|errno| unread(".", errno))?.st_dev;
     let mut buffer = vec![0_u8; CHUNK];
-    let mut read_once = HashSet::new();
+    let mut read_once = BTreeSet::new();
     beside(&root, c".", (".", FileType::Directory), count)?;
     let mut path = String::from(".");
     let mut levels = vec![Level::of(&root, &path)?];

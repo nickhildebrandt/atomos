@@ -75,10 +75,11 @@
 //! its version's wait ([`DefragmentLimits::timeout`]) has passed since its
 //! first fragment, as the target gives it up.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 use atomos_budget::{Budget, Limits, Reservation, Resource};
+use atomos_lookup::Lookup;
 
 use crate::decode::{Family, Fragment, Ip, transport_at};
 use crate::event::{DecodeEvent, Events};
@@ -198,7 +199,7 @@ struct Room {
     /// with its second and the discards said in it: at most the network's
     /// share of [`DefragmentLimits::discarding_sources`], the room taken
     /// at the network's first discard.
-    sources: HashMap<IpAddr, (u64, u32)>,
+    sources: Lookup<IpAddr, (u64, u32)>,
     /// The discards not said on their own since the network's last
     /// [`UnsaidDiscards`].
     unsaid: u64,
@@ -214,7 +215,7 @@ struct Room {
 /// its identification and, for IPv4, its protocol: IPv6 joins by its
 /// addresses and identification alone (RFC 8200 section 4.5), the
 /// protocol its first fragment's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Key {
     network: NetworkId,
     family: Family,
@@ -454,7 +455,7 @@ fn tiny(family: Family, offset: u32, protocol: u8, payload: &[u8]) -> bool {
 pub struct Defragmenter {
     limits: DefragmentLimits,
     budget: Budget,
-    datagrams: HashMap<Key, Datagram>,
+    datagrams: Lookup<Key, Datagram>,
     order: BTreeMap<(Moment, u64), Key>,
     next: u64,
     counters: DefragmentCounters,
@@ -481,7 +482,7 @@ impl Defragmenter {
                 bytes: limits.memory,
                 work: u64::MAX,
             }),
-            datagrams: HashMap::new(),
+            datagrams: Lookup::new(),
             order: BTreeMap::new(),
             next: 0,
             counters: DefragmentCounters::default(),
@@ -757,7 +758,7 @@ impl Defragmenter {
         if room.sources.capacity() == 0 {
             room.sources.reserve(most);
         }
-        if !room.sources.contains_key(&source)
+        if !room.sources.contains(&source)
             && room.sources.len() >= most
             && room.full_in != Some(second)
         {

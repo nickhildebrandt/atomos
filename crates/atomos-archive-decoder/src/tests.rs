@@ -283,19 +283,19 @@ pub(crate) mod built {
     /// decoder reads it: the decoder learns an entry one code after the
     /// encoder makes it.
     fn lzw_encoded(bytes: &[u8]) -> Vec<u8> {
-        use std::collections::HashMap;
+        use std::collections::BTreeMap;
         let mut bits: Vec<bool> = Vec::new();
         let mut put = |code: usize, known: usize| {
             for bit in (0..pdf_width(known)).rev() {
                 bits.push(code >> bit & 1 == 1);
             }
         };
-        let mut table: HashMap<Vec<u8>, usize> = HashMap::new();
+        let mut table: BTreeMap<Vec<u8>, usize> = BTreeMap::new();
         // The encoder's next entry, and the decoder's.
         let (mut made, mut known) = (258, 258);
         let mut first_since_clear = true;
         put(256, known);
-        let code_of = |table: &HashMap<Vec<u8>, usize>, string: &[u8]| match string {
+        let code_of = |table: &BTreeMap<Vec<u8>, usize>, string: &[u8]| match string {
             [byte] => usize::from(*byte),
             _ => table[string],
         };

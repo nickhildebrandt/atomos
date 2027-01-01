@@ -40,7 +40,7 @@
 //! within the process it is [`Front::given`], which the start calls and
 //! which judges the certificate given at once.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::os::fd::OwnedFd;
@@ -687,7 +687,7 @@ fn handshaken(
 #[derive(Debug, Default)]
 struct Active {
     /// Each connection that runs.
-    running: HashMap<u64, Running>,
+    running: BTreeMap<u64, Running>,
     /// The number the next slot is given.
     next: u64,
     /// The turn the next connection that begins to wait is given: the

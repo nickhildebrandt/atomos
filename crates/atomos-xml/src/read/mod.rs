@@ -13,7 +13,7 @@ mod references;
 mod tokens;
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
 use atomos_text_location::{Lines, Location};
@@ -193,7 +193,7 @@ impl<'a, S: Spaces> Build<'a> for Resolve<S> {
 #[derive(Default)]
 struct Table {
     /// The index of each URI met.
-    indices: HashMap<String, usize>,
+    indices: BTreeMap<String, usize>,
     /// The namespaces, by their index.
     namespaces: Vec<Declared>,
 }
