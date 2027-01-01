@@ -207,7 +207,8 @@ fn a_test_killed_in_the_shared_window() {
 struct Came {
     /// Its name.
     name: String,
-    /// What its `.done` says: status, seconds, mebibytes, seconds waited.
+    /// What its `.done` says: status, seconds, mebibytes, seconds waited;
+    /// then `kernel-peak` and the kernel's most in mebibytes, or `-`.
     done: Vec<String>,
 }
 

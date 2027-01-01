@@ -375,7 +375,10 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
             .expect("its end written");
         let fields: Vec<&str> = done.split_whitespace().collect();
         assert!(
-            matches!(fields.as_slice(), ["0", _, "-", "0.000"]),
+            matches!(
+                fields.as_slice(),
+                ["0", _, "-", "0.000", "kernel-peak", "-"]
+            ),
             "{done}"
         );
         let log = std::fs::read_to_string(directory.path().join("real_world::asks.log"))
@@ -423,6 +426,17 @@ fn package_in(directory: &std::path::Path) {
     std::fs::write(directory.join("src/lib.rs"), "").expect("written");
 }
 
+/// A run's tree at `scope`, and test `test`'s group under `tests/` laid in
+/// it as the kernel makes a group, with the file entering it writes: the
+/// one module of control groups makes none. Its group under `builds/` is
+/// the entry's to make.
+fn test_groups(scope: &std::path::Path, test: &str) {
+    std::fs::create_dir_all(scope.join("builds")).expect("made");
+    let group = scope.join("tests").join(test);
+    std::fs::create_dir_all(&group).expect("made");
+    std::fs::write(group.join("cgroup.procs"), "").expect("laid");
+}
+
 /// `cargo xtask __control-groups enter`: the driver enters the test's groups
 /// of a run's tree and becomes the program; one that cannot be run leaves
 /// it there, saying why, with 127, and a test entered twice is refused
@@ -432,9 +446,7 @@ fn a_test_is_born_in_its_group_by_the_driver_becoming_its_program() {
     let fixture = Fixture::new(TOOLS);
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let scope = directory.path().join("scope");
-    for group in ["tests", "builds"] {
-        std::fs::create_dir_all(scope.join(group)).expect("made");
-    }
+    test_groups(&scope, "a_test");
     let place = scope.to_str().expect("a path in UTF-8");
     let nowhere = directory.path().join("no-such-program");
     let nowhere = nowhere.to_str().expect("a path in UTF-8");
@@ -461,7 +473,7 @@ fn a_test_is_born_in_its_group_by_the_driver_becoming_its_program() {
     assert!(scope.join("builds/a_test").is_dir());
     let said = born(&["__control-groups", "enter", place, "a_test", nowhere]);
     assert_eq!(said.code, Some(126), "{said:?}");
-    assert!(said.errors.contains("could not be made"), "{said:?}");
+    assert!(said.errors.contains("is there already"), "{said:?}");
 }
 
 /// `cargo xtask __control-groups enter` hands the program it becomes the
@@ -474,9 +486,7 @@ fn a_test_born_in_its_group_is_told_where_to_name_its_case() {
     let fixture = Fixture::new(TOOLS);
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let scope = directory.path().join("scope");
-    for group in ["tests", "builds"] {
-        std::fs::create_dir_all(scope.join(group)).expect("made");
-    }
+    test_groups(&scope, "a_test");
     let place = scope.to_str().expect("a path in UTF-8");
     let case = directory.path().join("a_test.case");
     let said = Said::from(

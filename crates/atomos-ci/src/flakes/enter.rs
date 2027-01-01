@@ -157,14 +157,8 @@ pub enum Error {
     #[error("its descriptors above the standard streams could not be marked close-on-exec")]
     Inherited(#[source] Errno),
     /// It could not be moved into its group.
-    #[error("it could not be moved into its group, {}", path.display())]
-    Moved {
-        /// The group's `cgroup.procs`.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+    #[error("it could not be moved into its group")]
+    Moved(#[source] atomos_syscall_process::control_group::Error),
     /// The kernel gave it no user and network namespace of its own.
     #[error("unshare(CLONE_NEWUSER | CLONE_NEWNET) was refused")]
     Unshared(#[source] Errno),
@@ -389,9 +383,10 @@ pub const PRLIMIT: &str = "prlimit";
 /// What the kernel or a file of its refused, named by what it was.
 fn entered(conditions: &Conditions) -> Result<(), Error> {
     if let Some(group) = &conditions.group {
-        let path = group.join("cgroup.procs");
-        // "0" is the writing process itself (cgroups(7)).
-        std::fs::write(&path, "0").map_err(|source| Error::Moved { path, source })?;
+        // 0 is the writing process itself (cgroups(7)).
+        atomos_syscall_process::control_group::Group::at(group.as_path())
+            .admit(0)
+            .map_err(Error::Moved)?;
     }
     if let Some(umask) = conditions.umask {
         let _ = atomos_syscall_process::process::umask(umask);
