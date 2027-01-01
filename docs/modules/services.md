@@ -26,13 +26,21 @@ shares with the kiosk (Q-193), [the services it requires](#requires), and
 [what it keeps](#what-a-service-keeps) in a dataset of its own on the pool
 that outlives an update -- each proven on a booted machine. Since
 the coordinator's ruling of 2026-12-24 a native service is the project's
-own, built by its recipes (decision 0056, `atomos-recipe`): a foreign
-program runs in a development environment, a container or a virtual
-machine, never as a native service (D-20261223-0653-3), and no download that
-is no recipe is a service's program -- the recipe's form a project names its
-program by, and the guide, are the slices after it ([the
-roadmap](../planning/roadmap.md)). Until then a service runs a program the
-image has, or one `package` brings while the image's Debian path lasts.
+own: a foreign program runs in a development environment, a container or a
+virtual machine, never as a native service (D-20261223-0653-3). The
+project's own program is a finished one: atomos never builds a person's
+software from source (Q-709, D-20261226-2106), so a service runs a program
+the project brings by [`files`](files.md), one the image has, or one
+`package` brings while the image's Debian path lasts; what the program
+needs beside itself, an interpreter or a library, the project brings and
+tends the same way. Which of a project's programs run here and which as
+workloads of the site's cluster is Q-314's, as the coordinator's ruling of
+2026-12-30 22:04 reads it with Q-709: server workloads, HTTP and anything
+behind a reverse proxy in the cluster, from a finished image; a program
+near the hardware, one small and self-contained and one that changes the
+system itself as a native service. [Choose where a program of your own
+runs](../../manual/src/guides/services/choose-where-a-program-runs.md), the
+guide, says so with one example of each.
 
 What the build writes for a service:
 
@@ -64,7 +72,7 @@ the operator ships does.
 | --- | --- | --- | --- | --- |
 | `services` | list | absent | no | The services. Absent means none |
 | `services[].name` | name | — | yes | What the operator calls it, by [the one grammar](../schema/rules.md#names), 32 characters at most, as an account's name is: its unit is `<name>.service`, its directories `/run/<name>` and `/var/lib/<name>`, the account and group it runs as, and on a machine with a pool the dataset that keeps what it writes. Not beginning with `atomos-`, which every unit of atomos's own does; each name once; no account's or group's the machine has -- one the file declares, or one Debian or a package makes -- which would make the service another's; no name whose `/var/lib/<name>` is a place the machine keeps state in, holds one or lies in one -- the image's own, each of the one list the machine's datasets are made from (the journal's, a cluster member's k3s's, the state places, every other service's), what k3s keeps beside its data, and every other state directory a unit of atomos's names (`kea`, `bluetooth`, `dpkg`, `systemd`, `rancher`, `kubelet`, `colord`); and no dataset's of the state pool, nor a path a dataset or a mount lies at, at or below `/var/lib/<name>` |
-| `services[].package` | Debian package name | absent | no | The package that brings the program, installed as `packages` are; absent, the program is one the image has already. Said here and not in `packages` as well: one thing in one place, and here is where it says what the package is for. It leaves with the image's Debian path (M24.29, decision 0300 point 13); a service's program is then its project's recipe's (decision 0056) or one the image has |
+| `services[].package` | Debian package name | absent | no | The package that brings the program, installed as `packages` are; absent, the program is one the image has already. Said here and not in `packages` as well: one thing in one place, and here is where it says what the package is for. It leaves with the image's Debian path (M24.29, decision 0300 point 13); a service's program is then one the project brings by [`files`](files.md) (Q-709) or one the image has |
 | `services[].command` | program | — | yes | [A program to run](../schema/rules.md#values): a list, the program by its absolute path, then each argument as the program receives it -- no shell reads it. It runs in the foreground: systemd keeps it, and what it writes to its standard output and error is the journal's. Refused: a PostgreSQL server -- `postgres`, `postmaster`, or `pg_ctl`, `pg_ctlcluster` or `pg_createcluster`, which start one -- by its file name wherever it lies, as PostgreSQL runs only through CloudNativePG in k3s (Q-362, [M5.9](../planning/roadmap.md)); a PostgreSQL package nothing starts stays a package |
 | `services[].speaks` | list of [protocols](../schema/protocols.md) | absent | with `reachable_from` | The application protocols the program answers in, each on the ports its standard gives it: `https`. Where the software listens elsewhere, the port after a slash, `postgresql/15432`, over the protocol's own transports; a protocol with no port of its own, an `administration` interface, always with its port; software the catalogue does not describe by its transport and port, `tcp/7777`. What it speaks opens nothing by itself: it is opened on the networks `reachable_from` names and on no other, and a protocol with no network is refused. Each entry once, no port twice, and none another service or atomos's own answers on -- SSH's 22, the resolver's 53, the clock's 123, a WireGuard access's -- on any network: one program binds a port on every address the machine has |
 | `services[].reachable_from` | list of network names | absent | with `speaks` | The networks that reach what it speaks, [the one expression of reachability](../schema/README.md#reachability-has-exactly-one-expression). Each declared under `networks`; the one the internet reaches into (`internet: exposed`) makes the service public (Q-336), with a warning where it has no business there. On a network the internet is behind and does not reach into (`internet: outbound`), each port is accepted from the network's own range alone (Q-330) |

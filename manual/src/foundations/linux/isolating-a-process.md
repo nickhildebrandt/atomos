@@ -200,9 +200,11 @@ from 0, confined, to 10, exposed.
   and the baseline itself has no switch. The firewall follows the same rule;
   [Closed by default](../../concepts/closed-by-default.md) is the page on
   it.
-- A service a project declares gets the same baseline.
-  [Run a Debian service](../../guides/services/run-a-debian-service.md) is
-  the guide to declaring one.
+- A service a project declares gets the same baseline. [Choose where a
+  program of your own runs](../../guides/services/choose-where-a-program-runs.md)
+  is the guide to declaring one, and [Workloads and the entries that keep
+  their data](../../concepts/workloads.md) explains the other way a program
+  of a project's runs, from an image in the cluster.
 - A build runs dpkg and its maintainer scripts in a user namespace of
   subordinate IDs, without root, and compiles sources in a sandbox with no
   network and no key, so that what a package or a source does at build time
