@@ -13,8 +13,10 @@
 //!   (`pipewire-alsa`). atomos lays no other sound server, and no image
 //!   carries one ([`atomos_config::media::OTHER_SERVERS`], M22.147): a
 //!   project's `packages` naming one is refused at its line, and the build
-//!   refuses one a package needs. The
-//!   bluetooth family WirePlumber will need for headsets is M22.20's to add.
+//!   refuses one a package needs. WirePlumber, which hosts Bluetooth's
+//!   enumerator in its own process, opens Bluetooth's sockets where the
+//!   image lays PipeWire's Bluetooth plugin, and nowhere else
+//!   ([`SoundProgram::bluetooth`]).
 //! - **Realtime scheduling granted, not taken**: Debian's `pipewire` group
 //!   with a realtime priority limit of 95 would hand that limit to every
 //!   program of every person in it. atomos's one realtime mechanism is the
@@ -89,7 +91,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE, SessionService, WIREPLUMBER};
 use atomos_program_manifest::{
-    Device, Kind, Network, PersonsOwn, ProgramManifest, Realtime, Restart, Slice, SystemCalls, User,
+    BluetoothAccess, Device, Kind, Network, PersonsOwn, ProgramManifest, Realtime, Restart, Slice,
+    SystemCalls, User,
 };
 use atomos_programs::HomePlace;
 
@@ -255,6 +258,14 @@ pub struct SoundProgram {
     /// What it reaches: local sockets, or, for the one that hears udev's
     /// announcements, the kernel's netlink in the machine's namespace.
     pub network: Network,
+    /// Whether it opens Bluetooth's sockets where the image lays
+    /// PipeWire's Bluetooth plugin ([`crate::drivers::bluetooth_sound`]):
+    /// the session manager, whose Bluetooth monitor makes the plugin's
+    /// enumerator in its own process (WirePlumber 0.5.8's
+    /// `monitors/bluez.lua`), and whose headset backend listens on a
+    /// controller's audio channel (SCO) there. Neither the server nor its
+    /// PulseAudio server makes the enumerator.
+    pub bluetooth: bool,
     /// The devices it opens: the sound cards and the cameras for those
     /// that drive them.
     pub devices: &'static [Device],
@@ -284,6 +295,7 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
         program: "/usr/bin/pipewire",
         kind: Kind::Exec,
         network: Network::Unix,
+        bluetooth: false,
         devices: &SOUND_AND_CAMERAS,
         places: &[],
         client_of: None,
@@ -294,6 +306,7 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
         program: "/usr/bin/wireplumber",
         kind: Kind::Exec,
         network: Network::Kernel,
+        bluetooth: true,
         devices: &SOUND_AND_CAMERAS,
         places: &atomos_programs::SOUND_HOME_PLACES,
         client_of: Some(PIPEWIRE),
@@ -304,6 +317,7 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
         program: "/usr/bin/pipewire-pulse",
         kind: Kind::Exec,
         network: Network::Unix,
+        bluetooth: false,
         devices: &[],
         places: &[],
         client_of: Some(PIPEWIRE),
@@ -328,9 +342,11 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
 /// ([`crate::desktop::session_environment`]) -- on a machine with no
 /// desktop too, where it names a display nobody serves: one list for every
 /// unit of a person's session, and none of its variables is one a sound
-/// program reads.
+/// program reads. Where `bluetooth` -- the image lays PipeWire's Bluetooth
+/// plugin --, the one that hosts its enumerator opens Bluetooth's sockets
+/// ([`SoundProgram::bluetooth`]).
 #[must_use]
-pub fn sound_units(person: &str, uid: u32) -> Vec<Service> {
+pub fn sound_units(person: &str, uid: u32, bluetooth: bool) -> Vec<Service> {
     let runtime = format!("user-runtime-dir@{uid}.service");
     let manager = format!("user@{uid}.service");
     SOUND_PROGRAMS
@@ -339,6 +355,9 @@ pub fn sound_units(person: &str, uid: u32) -> Vec<Service> {
             let name = sound.service.instance_stem(uid);
             let mut program =
                 ProgramManifest::new(name.clone(), sound.description).reaching(sound.network);
+            if bluetooth && sound.bluetooth {
+                program.bluetooth = BluetoothAccess::Sockets;
+            }
             program.start = vec![sound.program.to_owned()];
             program.environment = crate::desktop::session_environment()
                 .variables()
@@ -511,7 +530,7 @@ impl Legacy for Media {
         .declared(brought.field(), brought.at());
         let mut units = Vec::new();
         for (person, uid) in &persons {
-            units.extend(sound_units(person, *uid));
+            units.extend(sound_units(person, *uid, bluetooth));
         }
         Ok(vec![
             units
@@ -538,6 +557,10 @@ impl Legacy for Media {
         };
         apt::install(build, &Request::declared(step)?)?;
         let off: Vec<&str> = off.split(' ').collect();
+        // PipeWire's Bluetooth plugin is laid where WirePlumber's Bluetooth
+        // is not turned off ([`turned_off`]), the one line the planner
+        // writes of it.
+        let bluetooth = !off.contains(&BLUETOOTH);
         systemfile::install(
             build.image,
             &SystemFile {
@@ -560,7 +583,7 @@ impl Legacy for Media {
                          not write"
                     ),
                 })?;
-            for unit in sound_units(person, uid) {
+            for unit in sound_units(person, uid, bluetooth) {
                 systemd::install(build.image, ID, &unit)?;
             }
         }
