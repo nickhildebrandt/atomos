@@ -31,7 +31,7 @@ use std::fmt::Write as _;
 use atomos_yaml::Spanned;
 
 use crate::error::{Error, Location};
-use crate::project::{Entry, ImageFile, Instances, Project};
+use crate::project::{Attachment, Entry, ImageFile, Instances, Project};
 use crate::schema::networks::{Internet, Isolation};
 use crate::schema::retention::{Class, Periods, Retention};
 use crate::schema::storage::Holds;
@@ -850,7 +850,23 @@ impl Asked<'_> {
             (Some(_), None) | (None, Some(_)) => return Ok(()),
             (None, None) => {}
         }
-        let networks = self.runs_inside();
+        let (ended, rest) = self.runs_inside();
+        let through = match (ended.as_slice(), rest.is_empty()) {
+            ([], _) => String::new(),
+            (accesses, alone) => format!(
+                "; {}{}, the WireGuard {} it ends, through which its administrators reach it \
+                 from anywhere, the receiver opened on no network the internet reaches into \
+                 (D-20261231-0202)",
+                accesses.join(", "),
+                if alone { "" } else { " first" },
+                if accesses.len() == 1 {
+                    "access"
+                } else {
+                    "accesses"
+                },
+            ),
+        };
+        let networks: Vec<String> = ended.into_iter().chain(rest).collect();
         let listed = networks.join(", ");
         let (recommended, why) = if networks.is_empty() {
             (
@@ -866,11 +882,12 @@ impl Asked<'_> {
         } else {
             (
                 Some(format!("[{listed}]")),
-                "the networks the project runs that the machine is on, but one the internet \
-                 reaches into, one whose DHCP pool hands an address to any device -- a network \
-                 for guests -- and one whose clients are kept apart where it has no address of \
-                 its own (decision 0098, Q-492)"
-                    .to_owned(),
+                format!(
+                    "the networks the project runs that the machine is on, but one the internet \
+                     reaches into, one whose DHCP pool hands an address to any device -- a \
+                     network for guests -- and one whose clients are kept apart where it has no \
+                     address of its own (decision 0098, Q-492){through}"
+                ),
             )
         };
         missing.push(Missing {
@@ -905,9 +922,16 @@ impl Asked<'_> {
     /// 2026-12-22). And a network kept apart the machine has no address of
     /// its own on, taking one by DHCP or from a session, is left out too:
     /// its provider could let no client through to it, and the build
-    /// refuses an opening there.
-    fn runs_inside(&self) -> Vec<String> {
-        self.machine
+    /// refuses an opening there. Each in its file's order, apart: first the
+    /// `WireGuard` accesses the machine ends, then the rest
+    /// (D-20261231-0202) -- through an access its administrators reach it
+    /// from anywhere, the receiver opened on no network the internet
+    /// reaches into. An access on a network whose DHCP pool hands an
+    /// address to any device is left out as every such network is: the
+    /// receiver would be opened to that network's guests.
+    fn runs_inside(&self) -> (Vec<String>, Vec<String>) {
+        let (ended, rest): (Vec<_>, Vec<_>) = self
+            .machine
             .networks
             .iter()
             .filter(|attachment| {
@@ -939,8 +963,20 @@ impl Asked<'_> {
                 let unreached = apart && unnamed && !attachment.provides();
                 run && !exposed && !pooled && !unreached
             })
-            .map(|attachment| attachment.network.value.clone())
-            .collect()
+            .partition(|attachment| {
+                attachment.provides()
+                    && self
+                        .project
+                        .network(&attachment.network.value)
+                        .is_some_and(|network| network.wireguard.is_some())
+            });
+        let named = |attachments: Vec<&Attachment>| {
+            attachments
+                .into_iter()
+                .map(|attachment| attachment.network.value.clone())
+                .collect()
+        };
+        (named(ended), named(rest))
     }
 
     /// Each person's account's `shell`: a choice of the person's.
