@@ -94,6 +94,10 @@ mod desktop_session;
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
 mod desktop_places;
+// The Archive Manager extracting beneath a folder of the person's under
+// its own unit, and its breaker (decision 0114, M0.512).
+#[path = "qemu/desktop_extraction.rs"]
+mod desktop_extraction;
 // A run of the hardware harness's app-starts killed mid-measurement: its
 // tracing taken away and the next claims measuring (decision 0263).
 #[path = "qemu/app_starts_killed.rs"]

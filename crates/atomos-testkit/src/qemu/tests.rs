@@ -472,6 +472,31 @@ fn a_machine_whose_line_holds_a_refusal_fails_its_test_at_its_end() {
     drop(ended_before_its_line(workspace.path(), &said));
 }
 
+/// Verifies: M4.283 (a refusal the test declares it provokes, and which
+/// never came, fails the test). Technique: fault injection -- a machine
+/// whose serial line holds no refusal, its test declaring one program's;
+/// ended and dropped. Oracle: the declared refusal named where the test
+/// ends.
+#[test]
+#[should_panic(
+    expected = "the test provokes /usr/lib/atomos/atomos-testd's refusal by seccomp system-call \
+                filter answering errno refusing openat2, and no such refusal came"
+)]
+fn a_machine_whose_test_declares_a_refusal_that_never_came_fails_its_test_at_its_end() {
+    let workspace = tempfile::tempdir().expect("a directory of the test's own");
+    let mut machine = ended_before_its_line(workspace.path(), &kernel_started("enabled"));
+    machine.excusing(
+        atomos_test_world::refusal::Borne::of(
+            "/usr/lib/atomos/atomos-testd",
+            "seccomp",
+            "errno",
+            "openat2",
+        )
+        .expect("a declaration of an enforcer's"),
+    );
+    drop(machine);
+}
+
 /// Verifies: M4.97 (a machine judged by its journal fails on a refusal and
 /// on a gap there). Technique: fault injection -- a machine whose serial
 /// line is quiet, named to be judged by its journal, which holds what

@@ -47,7 +47,7 @@
 use std::path::Path;
 
 use atomos_journal_export::Exported;
-use atomos_test_world::refusal::{self, Console, Named, Provoked};
+use atomos_test_world::refusal::{self, Borne, Console, Named};
 
 /// The words every machine the kit's tests boot carries on its kernel's
 /// command line, beside its console's: the printk rate limit off -- with no
@@ -119,17 +119,18 @@ const NAMED: Named<'static> = &atomos_syscall::seccomp::name_of;
 
 /// [`judged`], the refusals of the profile `provoked` names excused and
 /// wanted -- a test that makes that profile refuse its own service -- and
-/// each refusal `excused` declares excused where it came
+/// each program's refusal `excused` declares excused and wanted
 /// ([`atomos_test_world::refusal::Console::failures_provoking`]).
 ///
 /// # Errors
 ///
-/// As [`judged`]; and no refusal of `provoked`'s profile at all.
+/// As [`judged`]; no refusal of `provoked`'s profile at all; and no record
+/// of a refusal `excused` declares.
 pub fn judged_provoking(
     records: Records,
     (said, transcript): (&str, &str),
     journal: Option<&Path>,
-    (provoked, excused): (Option<&str>, &[Provoked]),
+    (provoked, excused): (Option<&str>, &[Borne]),
 ) -> Result<(), Refused> {
     let Records::Journal { why } = records else {
         let lines = Console::read(said)
@@ -329,17 +330,18 @@ fn borne() -> Vec<refusal::Borne> {
 }
 
 /// The kernel's records in `said`, a machine's serial line: none refused
-/// but those the test declares it provokes, `provoked`, those the test
-/// daemon says in `transcript`, its transcript, it passed over, and those
-/// the programs bear by design ([`atomos_program_manifest::BORNE`]); none lost;
-/// a system call named by the one table of them
-/// (`atomos_syscall::seccomp::name_of`).
+/// but the programs' refusals the test declares it provokes, `provoked`,
+/// each of which came, those the test daemon says in `transcript`, its
+/// transcript, it passed over, and those the programs bear by design
+/// ([`atomos_program_manifest::BORNE`]); none lost; a system call named by
+/// the one table of them (`atomos_syscall::seccomp::name_of`).
 ///
 /// # Errors
 ///
-/// [`Refused::OnTheSerialLine`]: what an enforcer refused, what could not be
-/// read, and what was or could have been lost ([`Console::failures`]).
-pub fn refused_nothing(said: &str, transcript: &str, provoked: &[Provoked]) -> Result<(), Refused> {
+/// [`Refused::OnTheSerialLine`]: what an enforcer refused, a declared
+/// refusal that never came, what could not be read, and what was or could
+/// have been lost ([`Console::failures`]).
+pub fn refused_nothing(said: &str, transcript: &str, provoked: &[Borne]) -> Result<(), Refused> {
     let lines = Console::read(said)
         .excusing(transcript)
         .bearing(borne())
@@ -549,22 +551,47 @@ mod tests {
         );
     }
 
-    /// Verifies: M4.283 (a refusal a test declares it provokes passes, and
-    /// no other). Technique: partition (declared; another wall's; another
-    /// object's). Oracle: a declared refusal is its enforcer, wall and
-    /// object exactly.
+    /// Verifies: M4.283 (a program's refusal a test declares it provokes
+    /// passes, and no other; a declared one that never came fails, naming
+    /// it). Technique: partition (declared; another program's; another
+    /// wall's; another object's; declared and not on the line). Oracle: a
+    /// declared refusal is its program, enforcer, wall and object exactly.
     #[test]
-    fn a_refusal_the_test_declares_passes_and_no_other() {
-        use atomos_test_world::refusal::Provoked;
+    fn a_program_s_refusal_the_test_declares_passes_and_no_other_and_it_must_come() {
+        use atomos_test_world::refusal::Borne;
         let said = format!("{BOOTED}[   12.0] {}\n", KILLED.replace(":4)", ":2)"));
-        let mmap = Provoked::of("seccomp", "kill_process", "mmap").expect("declared");
-        assert_eq!(refused_nothing(&said, "", &[mmap]), Ok(()));
+        let mmap = Borne::of("/usr/bin/x", "seccomp", "kill_process", "mmap").expect("declared");
+        assert_eq!(
+            refused_nothing(&said, "", std::slice::from_ref(&mmap)),
+            Ok(())
+        );
         for other in [
-            Provoked::of("seccomp", "errno", "mmap").expect("declared"),
-            Provoked::of("seccomp", "kill_process", "uname").expect("declared"),
+            Borne::of("/usr/bin/y", "seccomp", "kill_process", "mmap").expect("declared"),
+            Borne::of("/usr/bin/x", "seccomp", "errno", "mmap").expect("declared"),
+            Borne::of("/usr/bin/x", "seccomp", "kill_process", "uname").expect("declared"),
         ] {
-            assert!(refused_nothing(&said, "", &[other]).is_err());
+            assert_eq!(
+                refused_nothing(&said, "", std::slice::from_ref(&other)),
+                Err(Refused::OnTheSerialLine {
+                    lines: vec![
+                        "refused, on the serial line:\nseccomp system-call filter answering \
+                         kill_process:\n  mmap by /usr/bin/x (90) at audit(1798123974.700:2)"
+                            .to_owned(),
+                        format!("the test provokes {other}, and no such refusal came"),
+                    ]
+                })
+            );
         }
+        assert_eq!(
+            refused_nothing(BOOTED, "", std::slice::from_ref(&mmap)),
+            Err(Refused::OnTheSerialLine {
+                lines: vec![
+                    "the test provokes /usr/bin/x's refusal by seccomp system-call filter \
+                     answering kill_process refusing mmap, and no such refusal came"
+                        .to_owned()
+                ]
+            })
+        );
     }
 
     /// Verifies: M4.283 (the records the daemon passed over, by its
@@ -814,13 +841,14 @@ mod tests {
              pid=812 comm=\"atomos-zfs-arc\" requested_mask=\"r\" denied_mask=\"r\"\n\
              [   13.000001] audit: type=1400 audit(1798123975.596:3): apparmor=\"DENIED\" \
              operation=\"change_onexec\" info=\"label not found\" error=-2 \
-             profile=\"unconfined\" name=\"atomos-other\" pid=813 comm=\"(other)\"\n",
+             profile=\"unconfined\" name=\"atomos-other\" pid=813 comm=\"(sd-pidns-child\"\n",
             crate::qemu::tests::kernel_started("enabled")
         );
         let mut machine = crate::qemu::tests::ended_before_its_line(workspace.path(), &said);
         machine.provoking("atomos-zfs-arc");
         machine.excusing(
-            atomos_test_world::refusal::Provoked::of(
+            atomos_test_world::refusal::Borne::of(
+                "(sd-pidns-child",
                 "apparmor",
                 "unconfined",
                 "change_onexec atomos-other",

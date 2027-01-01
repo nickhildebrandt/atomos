@@ -136,8 +136,8 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
             // Taken away, the profile is named by the daemon's answer, and
             // systemd refuses to start the unit without it: never
             // unconfined. The kernel records that refusal of the start --
-            // of the unconfined manager's change to a profile it does not
-            // know -- only at times: excused, never wanted.
+            // the unconfined manager's change to a profile it does not know
+            // -- as the start asks it: excused, and wanted.
             assert!(asked.contains(profile()), "{asked}");
             machine.excusing(refused_for_want_of_its_profile());
             let started = as_root(
@@ -273,10 +273,31 @@ fn held_under_its_profile(port: u16, root: &std::path::Path, enforced: &[&str]) 
 }
 
 /// The kernel's record of a start of [`UNIT`] systemd refuses for want of
-/// its profile -- the unconfined manager's change to a profile the kernel
-/// does not hold --, which it makes only at times.
-fn refused_for_want_of_its_profile() -> atomos_test_world::refusal::Provoked {
-    atomos_test_world::refusal::Provoked::of(
+/// its profile: the unconfined manager's child asking the change to a
+/// profile the kernel does not hold (`change_onexec`, refused `label not
+/// found`). The kernel records it at every start that asks it. In Linux
+/// 7.3.10, the recipe's, `aa_change_profile` audits a label not found of a
+/// profile not in complain mode (security/apparmor/domain.c:1535-1548,
+/// :1650); `aa_audit_file` quiets a refusal only by a quiet mask, empty
+/// here, or a quieting audit mode (file.c:131-149), and `aa_audit` by the
+/// audit mode alone (audit.c:216-219), which is the profile's where the
+/// module's `audit` parameter is normal (include/policy.h:459-462), as a
+/// test machine's is; the record is then lost only where the kernel says so
+/// -- a backlog past its limit (kernel/audit.c:1936-1960, `audit_lost=`) or
+/// printk's rate limit (audit.c:587), which a test image turns off -- and
+/// the judge fails a test on either. Measured 2027-01-01 on a pooled
+/// machine of Debian's 6.12.123, twenty starts with the profile taken away,
+/// each after `systemctl reset-failed` so that systemd's start limit held
+/// none back: twenty spawns, twenty records (serials 15 to 34, none
+/// missing), each on the console, in the kernel's log and in the journal,
+/// no word of loss. So it is wanted wherever a test declares it; a start
+/// systemd holds back before spawning asks the kernel nothing. The process
+/// that asks is systemd's child in the unit's process-ID namespace of its
+/// own (`PrivatePIDs=yes`), `(sd-pidns-child)`, its name cut by the kernel
+/// to 15 bytes.
+fn refused_for_want_of_its_profile() -> atomos_test_world::refusal::Borne {
+    atomos_test_world::refusal::Borne::of(
+        "(sd-pidns-child",
         "apparmor",
         "unconfined",
         &format!("change_onexec {}", profile()),
@@ -396,8 +417,8 @@ fn a_profile_that_does_not_compile_is_refused_its_service_and_the_others_run_und
         [Laid::file(&format!("{PROFILES}/{}", profile()), 0o644, uncompiled()).expect("a place")];
     let own = pooled_built_laying(&at, &spoiled);
     let (mut machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
-    // The start refused for want of its profile: the kernel records that
-    // refusal only at times, excused, never wanted.
+    // The start refused for want of its profile: the kernel's record of
+    // that refusal excused, and wanted.
     machine.judged_by_its_journal(BY_THE_JOURNAL);
     machine.excusing(refused_for_want_of_its_profile());
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));

@@ -113,7 +113,7 @@ fn a_unit_s_refused_call_and_start_fail_the_claim_and_the_line_passes_what_it_de
     assert!(said, "root could not start the units: {says}");
     for wall in ["errno", "kill_process"] {
         machine.excusing(
-            atomos_test_world::refusal::Provoked::of("seccomp", wall, "uname")
+            atomos_test_world::refusal::Borne::of("/usr/bin/uname", "seccomp", wall, "uname")
                 .expect("a declaration of an enforcer's"),
         );
     }
