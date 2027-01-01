@@ -94,6 +94,11 @@ pub enum Unknown {
     /// Its holder's word is no boolean.
     #[error("its holder said no boolean")]
     Garbled,
+    /// Messages were let go on the session's bus while a call waited: its
+    /// word of the lock may have been among them, and the last one heard
+    /// is none until the holder is asked again ([`Lock::asked_again`]).
+    #[error("{0} messages on the session's bus were let go while a call waited")]
+    LetGo(u64),
 }
 
 /// Where the holder is judged: the files of the processes and sessions,
@@ -164,6 +169,28 @@ impl Lock {
             Heard::FromOwner if self.judged.is_some() && changed(message) => Some(said(message)),
             Heard::FromOwner | Heard::Other => None,
         }
+    }
+
+    /// The name's holder asked of the bus again, judged anew and asked its
+    /// word: where messages were let go on `connection` while a call
+    /// waited, the holder's change or its word of the lock may have been
+    /// among them, and the last word heard is no word of it. None heeded
+    /// until it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Unknown`] for the reason the lock is not known: the bus or the
+    /// holder did not answer, or the holder may not speak for it.
+    pub fn asked_again(
+        &mut self,
+        connection: &mut Connection,
+        within: Duration,
+    ) -> Result<bool, Unknown> {
+        self.judged = None;
+        self.followed
+            .ask_again(connection, within)
+            .map_err(Unknown::Bus)?;
+        self.judged_again(connection, within)
     }
 
     /// The holder judged anew and asked: none heeded until it is.

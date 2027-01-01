@@ -573,15 +573,35 @@ impl Daemon {
         }
     }
 
-    /// Who holds logind's name asked again, and logind's state read again,
-    /// where messages were let go on the system bus while a call waited:
-    /// the name's change, the session's, the inhibitors' and the
-    /// machine's -- what a lost signal would have changed. A change of the
+    /// What a lost signal would have changed, read again where messages
+    /// were let go while a call waited. On the session's bus: the
+    /// compositor's word of the lock, its holder asked of the bus again,
+    /// judged anew and asked -- until it answers, the session counts as
+    /// locked, and where it does not, it stays so. On the system bus: who
+    /// holds logind's name, and logind's state -- the name's change, the
+    /// session's, the inhibitors' and the machine's. A change of either
     /// name's holder the bus says now is met as one it signalled.
     fn read_again_if_let_go(
         &mut self,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
+        let lost = self.session.let_go();
+        if lost > 0 {
+            // Not known until the compositor answers: nothing pairs
+            // meanwhile, as where it is not known at all.
+            lock_said(&self.lock, Err(lock::Unknown::LetGo(lost)), journal);
+            self.lock_known = false;
+            self.bluetooth_held(journal);
+            let known = self.lock.asked_again(&mut self.session, ANSWER);
+            self.lock_known = known.is_ok();
+            let locked = lock_said(&self.lock, known, journal);
+            let conditions = *self.state.conditions();
+            let effects = self.state.conditions_changed(Conditions {
+                locked,
+                ..conditions
+            });
+            self.apply(effects, journal)?;
+        }
         let lost = self.system.let_go();
         if lost == 0 {
             return Ok(());

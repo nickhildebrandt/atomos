@@ -27,7 +27,12 @@ pub(crate) fn logind_and_systemd_s_bus() -> Bus {
     )
 }
 
-/// The person's session bus, where every connection may own every name.
+/// The person's session bus, where every connection may own every name,
+/// with the same room as the system bus's for the compositor's flood:
+/// eight times [`QUEUED_BYTES`], for the test of a lock let go behind it.
 pub(crate) fn the_person_s_session_bus() -> Bus {
-    Bus::configured("settingsd-session", Configuration::session())
+    Bus::configured(
+        "settingsd-session",
+        Configuration::session().outbox_budget(8 * QUEUED_BYTES),
+    )
 }
