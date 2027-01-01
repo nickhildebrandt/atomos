@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A plan run: its jobs started the cheapest first as the machine has room
-//! for them, each supervised to its end and held to its deadline, what each
-//! said relayed in the order of the plan, and a failure or a signal ending
-//! the rest (decision 0200).
+//! for them -- a job that reads what another built once that one passed,
+//! and never where it did not ([`crate::plan::Job::after`]) -- each
+//! supervised to its end and held to its deadline, what each said relayed
+//! in the order of the plan, and a failure or a signal ending the rest
+//! (decision 0200).
 //!
 //! **Every job is a program**, in a process group of its own: a stage of
 //! the shell script, a cargo, or the driver's own work -- the repository's
@@ -62,7 +64,7 @@ use crate::deadline::Deadline;
 use crate::job_places::{Places, placed, places};
 use crate::kept_cases;
 use crate::model::Stage;
-use crate::plan::{CLIPPY_PANICS, FLAKES, Job, Plan, TESTS, Tests, Work};
+use crate::plan::{CLIPPY_PANICS, FLAKES, Job, Plan, RUSTDOC_EDITED, TESTS, Tests, Work};
 use crate::process::Program;
 use crate::verdict::program::Judgement;
 
@@ -317,6 +319,22 @@ struct Supervised {
     unjudged: Option<Unjudged>,
 }
 
+impl Supervised {
+    /// A job just `started`, holding `tokens`, held to `deadline` from its
+    /// program's own start, which the time it ran is counted from too.
+    fn of(started: Started, tokens: Tokens, deadline: Deadline) -> Self {
+        Self {
+            began: started.began(),
+            started,
+            tokens,
+            at: SystemTime::now(),
+            within: deadline.within,
+            deadline,
+            unjudged: None,
+        }
+    }
+}
+
 /// A test job whose program ended, its tests not judged yet: how its
 /// program came out, and what it spent of the processor.
 struct Unjudged {
@@ -351,6 +369,9 @@ struct Slot {
     /// The effect stage's share of its tests' image steps while it runs
     /// ([`crate::steps::Shared`]).
     steps: Option<crate::steps::Shared>,
+    /// Where the job whose work this one reads is in the plan
+    /// ([`crate::plan::Job::after`], [`prerequisites`]).
+    after: Option<usize>,
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -414,11 +435,17 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
             }
         }
         supervised(&mut slots, ending.is_some())?;
-        // The next jobs that fit, in the plan's order.
+        // The next jobs that fit and may start, in the plan's order.
         if ending.is_none() {
             for (index, job) in plan.jobs.iter().enumerate() {
+                if slots[index].running.is_some()
+                    || slots[index].done.is_some()
+                    || !readable(plan, index, &mut slots, setting.output)
+                {
+                    continue;
+                }
                 let slot = &mut slots[index];
-                if slot.running.is_some() || slot.done.is_some() || !allotment.fits(&job.need) {
+                if !allotment.fits(&job.need) {
                     continue;
                 }
                 // The first that fits waits for its tokens; none after it
@@ -431,17 +458,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
                 allotment.take(&job.need);
                 route.begin(steps[index]);
                 event(&mut events, job, "started", None, Some(&deadline))?;
-                slot.running = Some(Supervised {
-                    // Its program's own start, which its deadline is held
-                    // from and the time it ran counted from.
-                    began: started.began(),
-                    started,
-                    tokens,
-                    at: SystemTime::now(),
-                    within: deadline.within,
-                    deadline,
-                    unjudged: None,
-                });
+                slot.running = Some(Supervised::of(started, tokens, deadline));
             }
         }
         head = relay(&mut slots, head, setting.output, false)?;
@@ -478,19 +495,70 @@ fn ran(slots: Vec<Slot>, unread: Vec<String>) -> Ran {
     Ran {
         done: slots
             .into_iter()
-            .map(|slot| {
-                slot.done.unwrap_or(Done {
-                    outcome: Outcome::NotRun,
-                    ran: None,
-                    processor: None,
-                    work: None,
-                    foreign: Vec::new(),
-                    not_started: Vec::new(),
-                    note: None,
-                })
-            })
+            .map(|slot| slot.done.unwrap_or_else(not_run))
             .collect(),
         unread,
+    }
+}
+
+/// What a job did that never started.
+fn not_run() -> Done {
+    Done {
+        outcome: Outcome::NotRun,
+        ran: None,
+        processor: None,
+        work: None,
+        foreign: Vec::new(),
+        not_started: Vec::new(),
+        note: None,
+    }
+}
+
+/// For each job of `plan`, the index of the job whose work it reads
+/// ([`crate::plan::Job::after`]): the job of its stage of that name, the
+/// plan naming it before it; none for a job that reads no other's, or one
+/// whose job the plan does not hold -- a plan's own test holds that none is
+/// so, as a job that waited for one never planned would never start.
+fn prerequisites(plan: &Plan) -> Vec<Option<usize>> {
+    plan.jobs
+        .iter()
+        .enumerate()
+        .map(|(index, job)| {
+            let after = job.after?;
+            plan.jobs[..index]
+                .iter()
+                .position(|other| other.stage == job.stage && other.name == after)
+        })
+        .collect()
+}
+
+/// Whether the job at `index` of `plan`, neither running nor done, may
+/// start as far as the job whose work it reads is concerned
+/// ([`Slot::after`]): at once where it reads none, once that one passed
+/// where it does, never while that one has not ended. Where that one ended
+/// otherwise -- failed, or skipped or quarantined, which leave no work of
+/// this run to read -- the job is not run: set so in its slot of `slots`,
+/// which makes it done, so that this is said on `output` once.
+fn readable(plan: &Plan, index: usize, slots: &mut [Slot], output: &Output) -> bool {
+    let Some(before) = slots[index].after else {
+        return true;
+    };
+    match slots[before]
+        .done
+        .as_ref()
+        .map(|done| matches!(done.outcome, Outcome::Passed))
+    {
+        None => false,
+        Some(true) => true,
+        Some(false) => {
+            output.note(&format!(
+                "{} not run: it reads what {} does, which did not pass",
+                plan.jobs[index].id(),
+                plan.jobs[before].id()
+            ));
+            slots[index].done = Some(not_run());
+            false
+        }
     }
 }
 
@@ -549,7 +617,8 @@ fn kept_named(
 fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
     plan.jobs
         .iter()
-        .map(|job| {
+        .zip(prerequisites(plan))
+        .map(|(job, after)| {
             let id = job.id();
             let log = named(setting.directory, &id, "log");
             Slot {
@@ -566,6 +635,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
                 verdict: named(setting.directory, &id, crate::verdict::program::EXTENSION),
                 places: None,
                 steps: None,
+                after,
             }
         })
         .collect()
@@ -637,7 +707,8 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 /// rustdoc read); a job that builds the test programs handed their directory
 /// ([`crate::plan::TESTS`], or the flakes rounds' of a change,
 /// [`crate::plan::FLAKES`]) as `CARGO_TARGET_DIR`, and clippy's pass over
-/// the compositor's protocol code its own ([`crate::plan::CLIPPY_PANICS`]);
+/// the compositor's protocol code its own ([`crate::plan::CLIPPY_PANICS`]),
+/// as the rustdoc stage's ([`crate::plan::RUSTDOC_EDITED`]);
 /// a job that runs tests given places of its own ([`places`]), which `slot`
 /// holds while it runs; and the effect stage's job a share of its tests' image
 /// steps, but in a run that compares them ([`crate::steps`]).
@@ -753,7 +824,7 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
         None => program,
     };
     let program = match job.need.build {
-        Some(directory @ (TESTS | FLAKES | CLIPPY_PANICS)) => {
+        Some(directory @ (TESTS | FLAKES | CLIPPY_PANICS | RUSTDOC_EDITED)) => {
             program.env("CARGO_TARGET_DIR", setting.root.join(directory))
         }
         _ => program,
@@ -1322,7 +1393,7 @@ mod tests {
     use crate::job_places::SHARED_MEMORY;
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
-    use crate::plan::{CLIPPY_PANICS, GIB, Job, Need, TESTS, Work, need_of};
+    use crate::plan::{CLIPPY_PANICS, GIB, Job, Need, RUSTDOC_EDITED, TESTS, Work, need_of};
     use crate::process::Program;
 
     /// The deadline of a job the tests of how jobs start give every job:
@@ -1343,16 +1414,16 @@ mod tests {
         )
     }
 
-    /// Verifies: REQ-CI-663, REQ-CI-666, REQ-CI-6111, REQ-CI-774.
-    /// Technique: partition of the jobs by how their tests share the
-    /// machine and where they build. Oracle:
-    /// specification -- a harness on threads of its own is told the cores
-    /// the allotment counts it for in `RUST_TEST_THREADS`, the test
-    /// programs' build is handed `target/tests` as `CARGO_TARGET_DIR`, and
-    /// clippy's pass over the protocol code `target/clippy-panics`, every
-    /// other job -- clippy's passes of the script among them -- keeps what
-    /// the run's environment says of both, and
-    /// every job is told it draws on the run's jobserver
+    /// Verifies: REQ-CI-663, REQ-CI-666, REQ-CI-6111, REQ-CI-774,
+    /// REQ-CI-6265. Technique: partition of the jobs by how their tests
+    /// share the machine and where they build. Oracle: specification -- a
+    /// harness on threads of its own is told the cores the allotment counts
+    /// it for in `RUST_TEST_THREADS`, the test programs' build is handed
+    /// `target/tests` as `CARGO_TARGET_DIR`, clippy's pass over the protocol
+    /// code `target/clippy-panics` and the rustdoc stage
+    /// `target/rustdoc-edited`, every other job -- clippy's passes of the
+    /// script among them -- keeps what the run's environment says of both,
+    /// and every job is told it draws on the run's jobserver
     /// (`ATOMOS_CI_JOBSERVER`).
     #[test]
     fn a_job_is_told_its_threads_and_the_test_programs_their_directory() {
@@ -1396,12 +1467,14 @@ mod tests {
         let allotment = Allotment::new(machine.cores, machine.memory);
         let tests = root.join(TESTS).display().to_string();
         let panics = root.join(CLIPPY_PANICS).display().to_string();
+        let edited = root.join(RUSTDOC_EDITED).display().to_string();
         let the_runs = "the run's|the run's|environment".to_owned();
         let planned = |stage, said| (stage, need_of(stage, Tier::Feature, &machine), said);
         for (stage, need, said) in [
             planned(Stage::Coverage, "16|the run's|environment".to_owned()),
             planned(Stage::Affected, format!("the run's|{tests}|environment")),
             planned(Stage::Docbuild, the_runs.clone()),
+            planned(Stage::Rustdoc, format!("the run's|{edited}|environment")),
             planned(Stage::Clippy, the_runs),
             (
                 Stage::Clippy,
@@ -1418,6 +1491,7 @@ mod tests {
                 need,
                 why: String::new(),
                 handed: &[],
+                after: None,
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1547,6 +1621,7 @@ mod tests {
                 need: need_of(stage, Tier::Feature, &machine),
                 why: String::new(),
                 handed: &[],
+                after: None,
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1822,6 +1897,7 @@ mod tests {
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
             places: None,
             steps: None,
+            after: None,
         };
         // Its program's end, on its pidfd -- unreaped until the job's end
         // is looked at, which reaps it.
@@ -1888,6 +1964,7 @@ mod tests {
             relayed: 0,
             places: None,
             steps: None,
+            after: None,
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
         };
@@ -1952,6 +2029,7 @@ mod tests {
             relayed: 0,
             places: None,
             steps: None,
+            after: None,
             judging: Some(judging),
             verdict: directory.path().join("affected-legacy.verdict.json"),
         };
@@ -2102,6 +2180,7 @@ mod tests {
             },
             why: String::new(),
             handed: &[],
+            after: None,
         }
     }
 
@@ -2327,6 +2406,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            after: None,
         };
         let slot = finished(Path::new("/run/flakes-rounds.log"));
         assert_eq!(
@@ -2372,6 +2452,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            after: None,
         };
         let slot = finished(Path::new("/run/a.log"));
         let deps = job(
@@ -2527,6 +2608,7 @@ mod tests {
             verdict: log.with_extension("verdict.json"),
             places: None,
             steps: None,
+            after: None,
         }
     }
 

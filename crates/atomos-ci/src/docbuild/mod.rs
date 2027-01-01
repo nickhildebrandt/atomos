@@ -15,11 +15,24 @@
 //! any job starts (`ci/tools.tsv`, [`crate::tools`]), so that none of these
 //! jobs skips for a tool.
 //!
+//! A job that builds holds cargo's target directory while it runs, one job
+//! at a time (decision 0200, "The ledger"); a check that reads what another
+//! job built and builds nothing itself is a job of its own, started once
+//! that job passed ([`Job::after`]), and holds no build directory: the
+//! manual seen in a browser and its generated pages read by Vale, beside
+//! the builds after it, rather than in the target directory's turn (roadmap
+//! M0.344). And the packages the change edits documented alone, rustdoc's
+//! every warning an error ([`Job::Changed`], the rustdoc stage's one job),
+//! planned first and run beside the stages that build in the target
+//! directory: the documentation's red in a run's first minutes, where the
+//! workspace's is its last.
+//!
 //! Every cargo a job starts is handed the revision the run stated
 //! (`ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE`, decision 0068), as the script's
 //! were: the programs it builds say it, and the build is the same the
 //! stage's other cargo jobs make in cargo's target directory.
 
+pub mod changed;
 pub mod examples;
 pub mod identity;
 pub mod manual;
@@ -35,12 +48,19 @@ use atomos_syscall_process::supervision::{self, Stop};
 use crate::process::Program;
 use crate::run::Outcome;
 
-/// A job of the `docbuild` stage, each the driver's own program as a run
-/// starts it ([`run`]).
+/// A job of the documentation's, each the driver's own program as a run
+/// starts it ([`run`]): the `docbuild` stage's ([`Job::ALL`]), and the
+/// `rustdoc` stage's ([`Job::Changed`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
     /// `cargo doc` over the workspace, every warning of rustdoc's an error.
     Rustdoc,
+    /// `cargo doc` over the packages a change edits, every warning of
+    /// rustdoc's an error: each package a path the change made differ from
+    /// its base lies in, as a first answer finds them at its distance 0
+    /// ([`crate::first_answer::owner`]); the `rustdoc` stage's job, no
+    /// `docbuild` job's.
+    Changed,
     /// Every example a page of `docs/` shows, read by `atomos validate`
     /// ([`examples`]).
     Examples,
@@ -53,23 +73,35 @@ pub enum Job {
     /// asked, held to the revision and to the release's pattern
     /// ([`identity`]).
     Identity,
-    /// The manual's diagrams drawn, the manual built and checked, seen in
-    /// a browser, its generated pages read in its style, and the website
-    /// built from it ([`manual`]).
+    /// The manual's diagrams drawn, and the manual built twice and checked
+    /// ([`manual::run`]).
     Manual,
+    /// What atomos adds to mdBook's theme seen in a browser, in the manual
+    /// [`Job::Manual`] built ([`manual::browser`]).
+    ManualBrowser,
+    /// The pages [`Job::Manual`]'s build generated, read in the manual's
+    /// style ([`manual::style`]).
+    ManualStyle,
+    /// The website built from the manual [`Job::Manual`] built, its output
+    /// checked by the build ([`manual::website`]).
+    Website,
     /// The manual's examples run or read: the tests of `atomos-cli`'s
     /// `tests/manual.rs`.
     ManualExamples,
 }
 
 impl Job {
-    /// Every job of the stage, in the order the script ran them.
-    pub const ALL: [Self; 7] = [
+    /// Every job of the `docbuild` stage, in the order the script ran
+    /// them.
+    pub const ALL: [Self; 10] = [
         Self::Examples,
         Self::Transcripts,
         Self::Revision,
         Self::Identity,
         Self::Manual,
+        Self::ManualBrowser,
+        Self::ManualStyle,
+        Self::Website,
         Self::ManualExamples,
         Self::Rustdoc,
     ];
@@ -79,11 +111,15 @@ impl Job {
     pub const fn word(self) -> &'static str {
         match self {
             Self::Rustdoc => "rustdoc",
+            Self::Changed => "changed",
             Self::Examples => "examples",
             Self::Transcripts => "transcripts",
             Self::Revision => "revision",
             Self::Identity => "identity",
             Self::Manual => "manual",
+            Self::ManualBrowser => "manual-browser",
+            Self::ManualStyle => "manual-style",
+            Self::Website => "website",
             Self::ManualExamples => "manual-examples",
         }
     }
@@ -93,6 +129,10 @@ impl Job {
     pub const fn does(self) -> &'static str {
         match self {
             Self::Rustdoc => "cargo doc --workspace --no-deps, every warning of rustdoc's an error",
+            Self::Changed => {
+                "cargo doc --no-deps over each package a path the change made differ from its base \
+                 lies in, every warning of rustdoc's an error"
+            }
             Self::Examples => "every example of docs/ read by the atomos just built",
             Self::Transcripts => "cargo test -p atomos-cli --test documented, a test at the least",
             Self::Revision => "ci/revision.py held to its cases",
@@ -100,9 +140,11 @@ impl Job {
                 "every program a release ships built and asked its version, held to Git and to \
                  ci/release-identity.ere"
             }
-            Self::Manual => {
-                "the manual drawn, built twice and checked, seen in Chromium, its generated pages \
-                 read by Vale, and the website built from it"
+            Self::Manual => "the manual drawn, built twice and checked",
+            Self::ManualBrowser => "the manual docbuild/manual built seen in Chromium",
+            Self::ManualStyle => "the pages docbuild/manual generated read by Vale",
+            Self::Website => {
+                "the website built from the manual docbuild/manual built, its output checked"
             }
             Self::ManualExamples => "cargo test -p atomos-cli --test manual, a test at the least",
         }
@@ -116,10 +158,26 @@ impl Job {
     }
 
     /// Whether it builds in cargo's target directory: all but the
-    /// revision's cases, which build nothing.
+    /// revision's cases and the checks that read what the manual's build
+    /// wrote, which build nothing.
     #[must_use]
     pub const fn builds(self) -> bool {
-        !matches!(self, Self::Revision)
+        !matches!(
+            self,
+            Self::Revision | Self::ManualBrowser | Self::ManualStyle
+        )
+    }
+
+    /// The job whose work it reads, which it starts only once that passed
+    /// ([`crate::plan::Job::after`]): the manual's build, for what reads the
+    /// manual it built -- the browser, the style and the website; none for
+    /// any other.
+    #[must_use]
+    pub const fn after(self) -> Option<Self> {
+        match self {
+            Self::ManualBrowser | Self::ManualStyle | Self::Website => Some(Self::Manual),
+            _ => None,
+        }
     }
 }
 
@@ -141,6 +199,11 @@ pub const CASES_WITHIN: Duration = Duration::from_mins(5);
 /// stated them ([`crate::inputs::REVISION`]).
 const REVISION: [&str; 2] = crate::inputs::REVISION;
 
+/// The run's variables a job reads beside the revision: what the run
+/// leaves out ([`crate::obsolete::VARIABLE`]), and the change's base, which
+/// the run hands a job that compares ([`crate::base::VARIABLE`]).
+const READ: [&str; 2] = [crate::obsolete::VARIABLE, crate::base::VARIABLE];
+
 /// What a job of the stage is run with.
 #[derive(Debug, Clone)]
 pub struct Setting {
@@ -154,8 +217,9 @@ pub struct Setting {
     /// ended then.
     pub stop: Arc<Stop>,
     /// The variables of the run the job reads, by name, each where it is
-    /// set: the revision ([`crate::inputs::REVISION`]) and what the run leaves out
-    /// ([`crate::obsolete::VARIABLE`]).
+    /// set: the revision ([`crate::inputs::REVISION`]), what the run leaves
+    /// out ([`crate::obsolete::VARIABLE`]) and the change's base
+    /// ([`crate::base::VARIABLE`]).
     pub variables: Vec<(String, String)>,
 }
 
@@ -176,7 +240,7 @@ impl Setting {
             stop,
             variables: REVISION
                 .into_iter()
-                .chain([crate::obsolete::VARIABLE])
+                .chain(READ)
                 .filter_map(|name| variable(name).map(|value| (name.to_owned(), value)))
                 .collect(),
         }
@@ -228,12 +292,16 @@ pub fn run(job: Job, setting: &Setting, log: File) -> Outcome {
     let mut said = Said::new(log);
     match job {
         Job::Rustdoc => rustdoc(setting, &mut said),
+        Job::Changed => changed::run(setting, &mut said),
         Job::Examples => examples::run(setting, &mut said),
         Job::Transcripts => tested(setting, &mut said, &TRANSCRIPTS),
         Job::ManualExamples => tested(setting, &mut said, &MANUAL_EXAMPLES),
         Job::Revision => revision(setting, &mut said),
         Job::Identity => identity::run(setting, &mut said),
         Job::Manual => manual::run(setting, &mut said),
+        Job::ManualBrowser => manual::browser(setting, &mut said),
+        Job::ManualStyle => manual::style(setting, &mut said),
+        Job::Website => manual::website(setting, &mut said),
     }
     said.ended(&setting.root, setting.strict)
 }
@@ -451,7 +519,23 @@ const DENIED: &str = "target.x86_64-unknown-linux-gnu.rustdocflags=[\"-Dwarnings
 /// compile for the oldest x86-64, not the baseline (decision 0301;
 /// atomos-hardware refuses such a build, C-PROCESSOR-2).
 fn rustdoc(setting: &Setting, said: &mut Said) {
-    let cargo = setting.cargo(["doc", "--workspace", "--no-deps", "--config", DENIED]);
+    documented(setting, said, ["--workspace"]);
+}
+
+/// `cargo doc` over `selection` -- `--workspace`, or packages by `-p` --
+/// without their dependencies, rustdoc's every warning an error, judged
+/// alike for every job that documents ([`rustdoc`], the rustdoc stage's
+/// [`Job::Changed`]): cargo's status 0 a pass, said as one, any other a
+/// failure, cargo's own words in the log above it.
+fn documented<'a>(
+    setting: &Setting,
+    said: &mut Said,
+    selection: impl IntoIterator<Item = &'a str>,
+) {
+    let cargo = setting
+        .cargo(["doc"])
+        .args(selection)
+        .args(["--no-deps", "--config", DENIED]);
     let Some(done) = said.ran("cargo doc", &cargo, BUILT_WITHIN) else {
         return;
     };
@@ -654,12 +738,17 @@ mod tests {
     mod jobs {
         use super::super::{Job, Setting};
 
-        /// Verifies: REQ-CI-6161. Technique: exhaustive over the jobs.
-        /// Oracle: the script's `stage_docbuild`, whose checks each job
-        /// runs: seven jobs, each named once, those that run test programs
-        /// the two of its `cargo_test_step`s, and every one but the
-        /// revision's cases building in cargo's target directory, as the
-        /// stage built there.
+        /// Verifies: REQ-CI-6161, REQ-CI-6264, REQ-CI-6265. Technique:
+        /// exhaustive over the jobs. Oracle: the script's `stage_docbuild`,
+        /// whose checks each job runs: ten jobs, each named once, those
+        /// that run test programs the two of its `cargo_test_step`s; every
+        /// one building in cargo's target directory but the revision's
+        /// cases and the two checks that read what the manual's build wrote
+        /// -- the browser's and Vale's, 343 s of a run's docbuild in which
+        /// nothing was compiled (buildspeed-r29) -- which, with the website,
+        /// start once the manual's build passed; and the rustdoc stage's
+        /// job, the packages a change edits documented, building as the
+        /// workspace's documentation does and no job of the docbuild stage.
         #[test]
         fn each_check_of_the_script_s_stage_is_a_job_of_its_own() {
             let names: Vec<&str> = Job::ALL.iter().map(|job| job.word()).collect();
@@ -671,6 +760,9 @@ mod tests {
                     "revision",
                     "identity",
                     "manual",
+                    "manual-browser",
+                    "manual-style",
+                    "website",
                     "manual-examples",
                     "rustdoc"
                 ]
@@ -681,10 +773,36 @@ mod tests {
                 .collect();
             assert_eq!(tests, [Job::Transcripts, Job::ManualExamples]);
             let unbuilt: Vec<Job> = Job::ALL.into_iter().filter(|job| !job.builds()).collect();
-            assert_eq!(unbuilt, [Job::Revision]);
-            assert!(Job::ALL.iter().all(|job| !job.does().is_empty()));
-            // The revision and what the run leaves out are read; nothing
-            // else of the run's.
+            assert_eq!(
+                unbuilt,
+                [Job::Revision, Job::ManualBrowser, Job::ManualStyle]
+            );
+            let after: Vec<(Job, Job)> = Job::ALL
+                .into_iter()
+                .filter_map(|job| job.after().map(|before| (job, before)))
+                .collect();
+            assert_eq!(
+                after,
+                [
+                    (Job::ManualBrowser, Job::Manual),
+                    (Job::ManualStyle, Job::Manual),
+                    (Job::Website, Job::Manual)
+                ]
+            );
+            assert!(!Job::ALL.contains(&Job::Changed));
+            assert!(Job::Changed.builds() && !Job::Changed.runs_tests());
+            assert_eq!(
+                (Job::Changed.word(), Job::Changed.after()),
+                ("changed", None)
+            );
+            assert!(
+                Job::ALL
+                    .iter()
+                    .chain([&Job::Changed])
+                    .all(|job| !job.does().is_empty())
+            );
+            // The revision, what the run leaves out and the change's base
+            // are read; nothing else of the run's.
             let setting = Setting::of_run(
                 std::path::Path::new("/"),
                 false,
@@ -698,7 +816,12 @@ mod tests {
                 .collect();
             assert_eq!(
                 read,
-                ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE", "ATOMOS_CI_LEFT_OUT"]
+                [
+                    "ATOMOS_COMMIT",
+                    "ATOMOS_COMMIT_DATE",
+                    "ATOMOS_CI_LEFT_OUT",
+                    "ATOMOS_AFFECTED_BASE"
+                ]
             );
             assert_eq!(setting.variable("ATOMOS_COMMIT"), Some("ATOMOS_COMMIT!"));
             assert_eq!(setting.variable("PATH"), None);
@@ -706,10 +829,63 @@ mod tests {
     }
 
     mod rustdoc {
-        use super::super::{Job, Setting};
-        use super::{program, ran, setting};
+        use super::super::{Job, Said, Setting, documented};
+        use super::{ended, program, ran, setting};
         use crate::process::Program;
         use crate::run::Outcome;
+
+        /// Verifies: REQ-CI-6161, REQ-CI-6265. Technique: partition of the
+        /// selections -- the workspace, packages by name -- and of cargo's
+        /// answers. Oracle: specification (decision 0200 as amended
+        /// 2027-01-01): every job that documents asks one cargo doc, the
+        /// selection after `doc` and the same denial of rustdoc's warnings
+        /// after it, and judges cargo's status alike -- 0 a pass said as
+        /// one, any other a failure, cargo's words above it.
+        #[test]
+        fn every_selection_is_documented_and_judged_alike() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let cargo = root.join("cargo");
+            let log = root.join("log");
+            let denied = "--no-deps --config \
+                          target.x86_64-unknown-linux-gnu.rustdocflags=[\"-Dwarnings\"]";
+            for (selection, status, expected) in [
+                (
+                    &["--workspace"][..],
+                    0,
+                    (
+                        Outcome::Passed,
+                        format!("doc --workspace {denied}\n        cargo doc passed\n"),
+                    ),
+                ),
+                (
+                    &["-p", "a", "-p", "c"][..],
+                    0,
+                    (
+                        Outcome::Passed,
+                        format!("doc -p a -p c {denied}\n        cargo doc passed\n"),
+                    ),
+                ),
+                (
+                    &["-p", "a"][..],
+                    101,
+                    (
+                        Outcome::Failed("cargo doc failed".to_owned()),
+                        format!("doc -p a {denied}\n  FAIL  cargo doc failed\n"),
+                    ),
+                ),
+            ] {
+                atomos_testkit::executable::write(
+                    &cargo,
+                    format!("#!/bin/sh\necho \"$*\"\nexit {status}\n"),
+                    0o755,
+                );
+                let setting = setting(root, &cargo, &[]);
+                let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+                documented(&setting, &mut said, selection.iter().copied());
+                assert_eq!(ended(said, root, &log), expected, "{selection:?}");
+            }
+        }
 
         /// Verifies: REQ-CI-6161. Technique: partition of cargo's answers.
         /// Oracle: the script's `cargo_step "cargo doc"`: cargo's status 0
