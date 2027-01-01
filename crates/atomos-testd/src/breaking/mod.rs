@@ -103,6 +103,10 @@ enum Module {
     /// The peer of `key` taken away from the `WireGuard` device `device`, and
     /// put back as the kernel held it.
     WireguardPeer { device: String, key: String },
+    /// The preshared key of the peer of `key` of the `WireGuard` device
+    /// `device` changed to one nobody holds, and put back as the kernel
+    /// held it.
+    WireguardPreshared { device: String, key: String },
     /// Units stopped and held so, the module's script run once they are
     /// stopped and its script run before they are started again, where it
     /// has one.
@@ -115,6 +119,7 @@ enum Module {
 
 /// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>`,
 /// `<id>\twireguard-peer-removed\t<device>\t<key>`,
+/// `<id>\twireguard-preshared-changed\t<device>\t<key>`,
 /// `<id>\tstopped\t<units>\t<breaks>\t<mends>` -- `stopped-alone` where
 /// the units that require them are left running; the units a space apart,
 /// at least one, a script empty where there is none -- each with the
@@ -151,6 +156,15 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
                             return None;
                         };
                         let module = Module::WireguardPeer {
+                            device: device.clone(),
+                            key: key.clone(),
+                        };
+                        (module, outcome, takes)
+                    } else if kind == "wireguard-preshared-changed" {
+                        let [device, key, outcome, takes @ ..] = fields else {
+                            return None;
+                        };
+                        let module = Module::WireguardPreshared {
                             device: device.clone(),
                             key: key.clone(),
                         };
@@ -1008,6 +1022,9 @@ fn by_its_module(module: &Module, units: held::Units<'_>) -> Result<Undo, String
         Module::Commands { breaks, mends } => scripted(breaks, mends.clone()),
         Module::WireguardPeer { device, key } => {
             crate::wireguard::peer_removed(device, key).map(Undo::Wireguard)
+        }
+        Module::WireguardPreshared { device, key } => {
+            crate::wireguard::preshared_changed(device, key).map(Undo::Wireguard)
         }
         Module::Stopped {
             stopped,

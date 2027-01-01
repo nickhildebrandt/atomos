@@ -15,22 +15,23 @@ networks:
   - name: external
     internet: exposed
 
-  # The sensor's pair is the build's to make (Q-158): its key in the keys
-  # directory, and the file it is handed beside it.
+  # The sensor's key is the test world's pair for it (Q-251), whose public
+  # half alone is written here: the prober joins as it, with the preshared
+  # key the project's vault keeps for it (D-20261229-2152-19, -2152-20).
   - name: vpn
     range: 10.99.0.0/24
-    wireguard:
+    vpn:
       peers:
         - name: sensor-hall
           tunnel: split  # only the project's networks through the tunnel; full sends everything
           address: 10.99.0.2
-          key: generate
+          key: 1D/Om9uiKO+wSoe5Ki6wwVwcFSh25GCL7uiAVG+iKCM=
 
   # A camera whose key is its own: the test stands on the lab as a device of
   # its own (Q-251).
   - name: lab
     range: 10.98.0.0/24
-    wireguard:
+    vpn:
       port: 51822
       peers:
         - name: camera
@@ -41,7 +42,7 @@ networks:
   - name: office
     range: 192.168.10.0/24
     vlan: 10
-    wireguard:
+    vpn:
       port: 51821
       peers:
         - name: branch-office

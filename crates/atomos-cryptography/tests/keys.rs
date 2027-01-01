@@ -150,6 +150,7 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
         Place::TpmSealed,
         Place::TpmResident,
         Place::Memory,
+        Place::Device,
         Place::Escrow,
         Place::MasterWrap,
     ];
@@ -169,6 +170,7 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
                 Place::Paper,
                 Place::PersonHome,
                 Place::Collection,
+                Place::Device,
             ][..],
         ),
         (

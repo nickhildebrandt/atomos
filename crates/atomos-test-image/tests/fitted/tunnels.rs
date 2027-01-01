@@ -35,7 +35,7 @@ fn a_network_of_its_own_gets_the_test_s_own_device_in_its_profile_in_a_test_alon
             })
             .collect::<Vec<_>>()
     };
-    let public = atomos_engine::material::WireGuardPair::the_tests("vpn")
+    let public = atomos_cryptography::wireguard::Pair::the_tests("vpn")
         .expect("a pair")
         .public()
         .to_owned();

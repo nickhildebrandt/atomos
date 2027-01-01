@@ -319,7 +319,7 @@ fn fixtures() -> Vec<atomos_config::schema::Config> {
         at: atomos_config::error::Location { line: 1, column: 1 },
     });
     let tunnelled = on(
-        "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: headquarters\n    vlan: 10\n    range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: branch-office\n          address: 192.168.10.201\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: headquarters\n    vlan: 10\n    range: 192.168.10.0/24\n    vpn:\n      peers:\n        - name: branch-office\n          address: 192.168.10.201\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         "networks:\n  - network: uplink\n  - network: headquarters\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\nvault:\n  unlock: passphrase\n",
     );
     // udisks, told to mount UDF read-only alone where a machine installs

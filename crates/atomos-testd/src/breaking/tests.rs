@@ -726,6 +726,35 @@ fn the_specification_s_breakers_are_read_as_it_writes_them() {
     );
 }
 
+/// Verifies: decision 0066 (a device joins by its preshared key), Q-230,
+/// M3.226. Technique: partition of a `wireguard-preshared-changed` line --
+/// with the peer's key, without it. Oracle: docs/boot/testd.md ("How each
+/// claim is broken"): the device first, the peer's key after it, the
+/// outcome its fault makes last; a line without the key is none the build
+/// writes.
+#[test]
+fn a_device_s_joining_is_broken_by_its_preshared_key_changed_on_a_line_of_its_own() {
+    let read = declared(
+        "wireguard:joined/vpn/sensor\twireguard-preshared-changed\tvpn\t\
+         AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=\tsilent\n\
+         wireguard:joined/vpn/tablet\twireguard-preshared-changed\tvpn\tsilent\n",
+    );
+    assert_eq!(
+        read["wireguard:joined/vpn/sensor"],
+        failing(
+            Module::WireguardPreshared {
+                device: "vpn".to_owned(),
+                key: "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=".to_owned(),
+            },
+            Outcome::Silent
+        )
+    );
+    assert!(
+        !read.contains_key("wireguard:joined/vpn/tablet"),
+        "{read:?}"
+    );
+}
+
 #[test]
 fn the_breakers_file_is_read_as_the_document_writes_it() {
     let read = declared(
@@ -1171,6 +1200,14 @@ fn a_wireguard_claim_and_a_module_s_peer_are_broken_by_the_daemon_s_own_reader()
     let joined = claim("command-succeeds", &["true"]);
     let mut one_by_one = OneByOne::new(
         "a:b\twireguard-peer-removed\tvpn\tAAAA\tsilent\n",
+        manager.machine(),
+    );
+    assert_eq!(
+        one_by_one.broke(std::slice::from_ref(&joined), &joined.id),
+        Err("it could not be broken: \"AAAA\" is no WireGuard public key".to_owned())
+    );
+    let mut one_by_one = OneByOne::new(
+        "a:b\twireguard-preshared-changed\tvpn\tAAAA\tsilent\n",
         manager.machine(),
     );
     assert_eq!(
