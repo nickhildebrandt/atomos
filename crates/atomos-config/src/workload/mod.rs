@@ -76,12 +76,12 @@ use atomos_yaml::Spanned;
 
 use crate::error::{Anchor, Error, Location};
 use crate::project::{Attachment, Entry, ImageFile, Instances, Project};
-use crate::schema::at;
 use crate::schema::buckets::Bucket;
 use crate::schema::database_clusters::{Database, DatabaseCluster};
 use crate::schema::key_value_stores::KeyValueStore;
 use crate::schema::volumes::Volume;
 use crate::schema::workloads::{Restore, Workload};
+use crate::schema::{Config, at};
 use placement::Placement;
 
 /// Who a workload or an entry is of, which decides what it may share and
@@ -264,15 +264,33 @@ impl<'a> Context<'a> {
     /// then the cluster's machines are.
     #[must_use]
     pub fn of(project: &'a Project, files: &[(&Entry, &str, &ImageFile)]) -> Self {
+        Self::providing(project, |entry| {
+            files.iter().any(|(read, _, machine)| {
+                read.name.value == entry.name.value
+                    && machine.networks.iter().any(Attachment::provides)
+            })
+        })
+    }
+
+    /// What `project` offers, as [`Context::of`] says it, its machines
+    /// assembled: a machine that provides a network is one of `machines`
+    /// that does ([`Config::provides_a_network`]).
+    #[must_use]
+    pub fn of_assembled(project: &'a Project, machines: &[&Config]) -> Self {
+        Self::providing(project, |entry| {
+            machines.iter().any(|machine| {
+                machine.name.value == entry.name.value && machine.provides_a_network()
+            })
+        })
+    }
+
+    /// What `project` offers, `runs_a_network` saying of each entry whether
+    /// its machine provides a network.
+    fn providing(project: &'a Project, runs_a_network: impl Fn(&Entry) -> bool) -> Self {
         let providers: Vec<&'a str> = project
             .machines
             .iter()
-            .filter(|entry| {
-                files.iter().any(|(read, _, machine)| {
-                    read.name.value == entry.name.value
-                        && machine.networks.iter().any(Attachment::provides)
-                })
-            })
+            .filter(|entry| runs_a_network(entry))
             .map(|entry| entry.name.value.as_reference())
             .collect();
         Self {

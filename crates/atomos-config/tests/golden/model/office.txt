@@ -1,0 +1,15 @@
+edges:
+  machine files requires network private: the network, its names, its clock, its way out, the way to the network's other machines (introduce, networks.network)
+  network admin runs on machine gw01: gw01 provides admin (networks, networks.role)
+  network private runs on machine gw01: gw01 provides private (networks, networks.role)
+  the people of private at berlin requires network private: their addresses from its pool, their names, their route and their time (networks, networks.dhcp)
+  the Management Plane runs on machine files: the plane's machine, whole (plane, plane)
+  the Management Plane observes machine files: it manages it, and works on through a brief absence (plane, plane)
+  the Management Plane observes machine gw01: it manages it, and works on through a brief absence (plane, plane)
+  the driving computer observes machine files: it pushes to it, and waits for it (driver, machines)
+  the driving computer observes machine gw01: it pushes to it, and waits for it (driver, machines)
+interrupted, every machine present:
+  files:
+  gw01:
+    machine files: machine files requires network private: the network, its names, its clock, its way out, the way to the network's other machines (introduce, networks.network); network private runs on machine gw01: gw01 provides private (networks, networks.role)
+    the people of site berlin: the people of private at berlin requires network private: their addresses from its pool, their names, their route and their time (networks, networks.dhcp); network private runs on machine gw01: gw01 provides private (networks, networks.role)
