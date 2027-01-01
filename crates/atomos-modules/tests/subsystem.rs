@@ -554,10 +554,11 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
         "  capability net_admin,",
         &format!("  {} r,", atomos_network_plan::PLACE),
         "  /run/systemd/notify w,",
-        // What its trace saw it read beyond its plan: the accounts its
-        // callers' scopes are by, and what the kernel says of the cards --
-        // under the device tree, whatever slots a machine's cards are in.
-        "  /etc/passwd r,",
+        // What its trace saw it read beyond its plan: what the kernel says
+        // of the cards -- under the device tree, whatever slots a machine's
+        // cards are in. The accounts its callers' scopes are by it asks of
+        // systemd's user database over the multiplexer's socket (decision
+        // 0317), a local socket the kernel's AppArmor does not mediate.
         "  /etc/nftables.conf r,",
         "  /etc/ssl/openssl.cnf r,",
         "  /sys/class/net/** r,",
@@ -630,7 +631,6 @@ fn the_places_its_unit_lets_it_read_are_the_ones_the_program_reads() {
         subsystem::unit().program.readable,
         [
             atomos_network_plan::PLACE.to_owned(),
-            format!("-{}", program::PASSWD),
             subsystem::KERNEL_LINKS.to_owned(),
             subsystem::DEVICE_TREE.to_owned(),
             format!("-{}", subsystem::PCI_DEVICES),
@@ -827,7 +827,6 @@ fn the_atomos_network_manager_reads_its_plan_its_traced_paths_and_a_member_s_pod
         read_only,
         [
             atomos_network_plan::PLACE.to_owned(),
-            format!("-{}", atomos_accounts::Database::Passwd.path()),
             subsystem::KERNEL_LINKS.to_owned(),
             subsystem::DEVICE_TREE.to_owned(),
             format!("-{}", subsystem::PCI_DEVICES),

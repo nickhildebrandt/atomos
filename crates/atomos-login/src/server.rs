@@ -18,10 +18,11 @@
 
 use std::io::Write as _;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_accounts::name;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_event_loop::EventLoop;
 use atomos_journal::entry::Entry;
@@ -45,12 +46,13 @@ use atomos_peer::Roots;
 use atomos_secret::{Key, SecretString};
 use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_syscall::net::{Shutdown, shutdown};
+use atomos_user_database::{Database, user};
 use atomos_varlink::framer::SecretFramer;
 
 use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
 use crate::offline::{self, SHARE};
-use crate::people::{self, Account};
+use crate::people::{self, Account, Listed};
 use crate::places::{Held, Places};
 use crate::protocol::{
     self, Call, Error, Method, Note, NoteKind, Prompt, PromptStyle, Reply, Step, Unreadable,
@@ -180,13 +182,15 @@ pub fn started(daemon: &Daemon) {
     ));
 }
 
-/// How the daemon tells who a connection is from.
-pub type Identify = dyn Fn(&UnixStream, &[Account], Option<u32>) -> Caller + Send + Sync;
+/// How the daemon tells who a connection is from, given how to list the
+/// persons: asked only where who it is depends on them.
+pub type Identify = dyn Fn(&UnixStream, &dyn Fn(u32) -> Listed) -> Caller + Send + Sync;
 
 /// What the daemon serves with.
 pub struct Daemon {
-    /// The accounts file, `/etc/passwd`, read at each connection.
-    pub passwd: PathBuf,
+    /// The user database, asked at each connection it serves and at each
+    /// listing of the persons.
+    pub accounts: Lookup,
     /// The PAM stacks' directory: `None` for `/etc/pam.d`, a test's
     /// otherwise.
     pub confdir: Option<PathBuf>,
@@ -238,7 +242,7 @@ impl std::fmt::Debug for Daemon {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Daemon")
-            .field("passwd", &self.passwd)
+            .field("accounts", &self.accounts)
             .field("confdir", &self.confdir)
             .finish_non_exhaustive()
     }
@@ -274,6 +278,227 @@ impl Hush {
     }
 }
 
+/// The user database as the daemon asks it: the greeter's account's uid
+/// kept from its last answer, so that the greeter it named once is still
+/// the greeter while it does not answer -- told that nobody can be listed
+/// just now, rather than closed and started again until its unit gives up
+/// (decision 0317 point 4) -- and its silence said as its hush lets it.
+#[derive(Debug)]
+pub struct Lookup {
+    /// The database.
+    database: Database,
+    /// The greeter's account's uid, as the database last named it.
+    greeter: Mutex<Option<u32>>,
+    /// How often the database's silence is said.
+    hush: Hush,
+    /// How often records the database answered and systemd's rules
+    /// refuse are said.
+    left_out: Hush,
+}
+
+impl Lookup {
+    /// `database`, asked by the daemon; nothing of it known yet.
+    #[must_use]
+    pub fn new(database: Database) -> Self {
+        Self {
+            database,
+            greeter: Mutex::new(None),
+            hush: Hush::default(),
+            left_out: Hush::default(),
+        }
+    }
+
+    /// The database.
+    #[must_use]
+    pub const fn database(&self) -> &Database {
+        &self.database
+    }
+
+    /// The persons the database lists, and the greeter's account's uid:
+    /// where it does not answer, no persons -- a person is never let in on
+    /// an account nobody could look up -- and the greeter's uid it last
+    /// named, its silence said by `record` once a minute at most, and so
+    /// are the records it answered that systemd's rules refuse.
+    #[must_use]
+    pub fn listed(&self, record: &dyn Fn(&Entry<'_>)) -> Listed {
+        // Held only once the database answered, never while it is waited
+        // for.
+        let answer = self.database.users();
+        let mut greeter = self.greeter.lock().unwrap_or_else(PoisonError::into_inner);
+        let said = |hush: &Hush, line: (Priority, &'static atomos_catalogue::Entry), text: &str| {
+            said_as(hush, line, text, record);
+        };
+        match answer {
+            Ok(listing) => {
+                if let Some(left_out) = listing.left_out() {
+                    said(
+                        &self.left_out,
+                        (
+                            Priority::Warning,
+                            atomos_journal::message::user_records_refused(),
+                        ),
+                        &left_out,
+                    );
+                }
+                *greeter = listing
+                    .users
+                    .iter()
+                    .find(|user| user.name == caller::GREETER_ACCOUNT)
+                    .map(|user| user.uid);
+                Listed {
+                    people: Some(people::of(&listing.users)),
+                    greeter: *greeter,
+                }
+            }
+            Err(error) => {
+                said(
+                    &self.hush,
+                    (
+                        Priority::Error,
+                        atomos_journal::message::user_database_not_answering(),
+                    ),
+                    &format!(
+                        "no account is listed, and no password is let in, until it answers: {}",
+                        atomos_error::said(&error)
+                    ),
+                );
+                Listed {
+                    people: None,
+                    greeter: *greeter,
+                }
+            }
+        }
+    }
+
+    /// The user `uid` as one record of the database names it: the person
+    /// it is, if it is one, and whether it is the greeter's account --
+    /// the greeter's uid kept as [`Lookup::listed`] keeps it. A record
+    /// systemd's rules refuse is no person, said as a refused record is;
+    /// where the database does not answer, no person, the greeter it last
+    /// named, and the silence said as its hush lets it.
+    #[must_use]
+    pub fn named(&self, uid: u32, record: &dyn Fn(&Entry<'_>)) -> Listed {
+        let answer = self.one(
+            self.database.user_by_uid(uid),
+            &format!("the record of user {uid}"),
+            record,
+        );
+        let mut greeter = self.greeter.lock().unwrap_or_else(PoisonError::into_inner);
+        let Ok(user) = answer else {
+            return Listed {
+                people: None,
+                greeter: *greeter,
+            };
+        };
+        if user
+            .as_ref()
+            .is_some_and(|user| user.name == caller::GREETER_ACCOUNT)
+        {
+            *greeter = Some(uid);
+        } else if *greeter == Some(uid) {
+            *greeter = None;
+        }
+        Listed {
+            people: Some(user.iter().filter_map(people::person).collect()),
+            greeter: *greeter,
+        }
+    }
+
+    /// The person whose account is `account`, as one record of the database
+    /// names it -- asked anew at each `Begin` (decision 0317 point 4),
+    /// never by listing every user, which a database of more users than a
+    /// listing holds could not answer: no person where the account is
+    /// none's, or its record is refused, said as a refused record is -- by
+    /// the rule it breaks, never by the name asked. A name no person's
+    /// account may have is no person's, and never asked: systemd refuses
+    /// a user name its own rules do not admit as an invalid parameter,
+    /// which is no silence of the database.
+    ///
+    /// # Errors
+    ///
+    /// [`Silent`] where the database does not answer, its silence said as
+    /// its hush lets it.
+    pub fn person(
+        &self,
+        account: &str,
+        record: &dyn Fn(&Entry<'_>),
+    ) -> Result<Option<Account>, Silent> {
+        if !name::Rule::Person.admits(account) {
+            return Ok(None);
+        }
+        let user = self.one(
+            self.database.user_by_name(account),
+            "the record asked by its account's name",
+            record,
+        )?;
+        Ok(user
+            .as_ref()
+            .filter(|user| user.name == account)
+            .and_then(people::person))
+    }
+
+    /// What the database answered of one user, `what`: the record, or none
+    /// where it names nobody or the record is refused -- said as a refused
+    /// record is; [`Silent`] where it does not answer, its silence said as
+    /// its hush lets it.
+    fn one(
+        &self,
+        answer: Result<Option<user::Record>, atomos_user_database::Error>,
+        what: &str,
+        record: &dyn Fn(&Entry<'_>),
+    ) -> Result<Option<user::Record>, Silent> {
+        match answer {
+            Ok(user) => Ok(user),
+            Err(atomos_user_database::Error::Record { source, .. }) => {
+                said_as(
+                    &self.left_out,
+                    (
+                        Priority::Warning,
+                        atomos_journal::message::user_records_refused(),
+                    ),
+                    &format!("{what}: {}", atomos_error::said(&source)),
+                    record,
+                );
+                Ok(None)
+            }
+            Err(error) => {
+                said_as(
+                    &self.hush,
+                    (
+                        Priority::Error,
+                        atomos_journal::message::user_database_not_answering(),
+                    ),
+                    &format!(
+                        "no account is listed, and no password is let in, until it answers: {}",
+                        atomos_error::said(&error)
+                    ),
+                    record,
+                );
+                Err(Silent)
+            }
+        }
+    }
+}
+
+/// The user database did not answer a question of the daemon's: its
+/// silence said as the daemon's hush lets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Silent;
+
+/// `text` said in `record` as `message` at `priority`, where `hush` lets it,
+/// with how many lines of its kind it passed over.
+fn said_as(
+    hush: &Hush,
+    (priority, message): (Priority, &'static atomos_catalogue::Entry),
+    text: &str,
+    record: &dyn Fn(&Entry<'_>),
+) {
+    if let Some(passed) = hush.heard(Instant::now()) {
+        let text = format!("{text}{}", passed_over(passed));
+        record(&Entry::new(priority, message, &text).with(&[Field::new(PASSED_OVER, &passed)]));
+    }
+}
+
 /// Who `stream`'s process is, as the kernel, the control groups and logind
 /// say, judged under `roots` -- the machine's, [`Roots::machine`], but in a
 /// test -- by [`caller::rules`] of `root` -- [`caller::ROOT`] but in a
@@ -284,12 +509,14 @@ impl Hush {
 /// cannot be judged -- of no unit or session answered, not its leader,
 /// ended while it was judged, outside the daemon's PID namespace -- is
 /// nobody it answers, and why is said in `journal`, as `hush` lets it:
-/// once a minute, with how many more were refused.
+/// once a minute, with how many more were refused. The process's user is
+/// `named` -- one record -- only for a process a rule admitted other than
+/// root's (`caller::of`): neither root nor a process refused asks the
+/// user database.
 #[must_use]
 pub fn identified(
     stream: &UnixStream,
-    people: &[Account],
-    greeter: Option<u32>,
+    named: &dyn Fn(u32) -> Listed,
     (roots, root): (&Roots, u32),
     hush: &Hush,
     journal: &mut dyn Journal,
@@ -300,7 +527,7 @@ pub fn identified(
     match judged {
         Ok(judged) => {
             let (rule, uid) = (judged.rule(), judged.user().uid());
-            let answered = caller::of(rule, uid, greeter, people);
+            let answered = caller::of(rule, uid, named);
             if answered == Caller::Other {
                 let why = if rule == caller::GREETER_RULE {
                     "runs in the login screen's unit but is not the greeter's account"
@@ -339,15 +566,6 @@ fn unanswered(hush: &Hush, journal: &mut dyn Journal, why: &str) {
                 .with(&[Field::new(PASSED_OVER, &passed)]),
         );
     }
-}
-
-/// The persons of `passwd`, and the greeter's account's uid.
-fn accounts(passwd: &Path) -> (Vec<Account>, Option<u32>) {
-    let text = std::fs::read_to_string(passwd).unwrap_or_default();
-    let greeter = atomos_accounts::passwd::entries(&text)
-        .find(|entry| entry.name == caller::GREETER_ACCOUNT)
-        .map(|entry| entry.uid);
-    (people::read(&text), greeter)
 }
 
 /// Serves `listener`, called `name` in what is said of it, for as long as
@@ -423,8 +641,14 @@ impl Drop for Shut {
 /// is free; shut at once otherwise (`Shut`).
 pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
     let stream = Shut(stream);
-    let (people, greeter) = accounts(&daemon.passwd);
-    let caller = (daemon.identify)(&stream.0, &people, greeter);
+    // Asked here only where it is needed to tell who the connection is
+    // from -- the greeter's and a lock screen's rule ask, root's does not
+    // -- and by the one record of the caller's user, never the whole
+    // listing; what the connection asks later is asked on its own thread
+    // (`ListPeople`, `Begin`), so that root's `verify` never holds the
+    // socket's other callers while the database is slow.
+    let named = |uid| daemon.accounts.named(uid, &|entry| daemon.record(entry));
+    let caller = (daemon.identify)(&stream.0, &named);
     if caller == Caller::Other {
         return;
     }
@@ -468,7 +692,7 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
             Connection {
                 daemon: serving.holder(),
                 caller,
-                people,
+                people: None,
                 state: State::Idle,
             }
             .serve(&stream.0);
@@ -556,7 +780,11 @@ struct Asked {
 struct Connection<'daemon> {
     daemon: &'daemon Daemon,
     caller: Caller,
-    people: Vec<Account>,
+    /// The persons this connection was last told of: those the last
+    /// `ListPeople` listed, or the one person the last `Begin` asked for
+    /// -- none where that `Begin`'s account is no person's; none at all
+    /// where the database did not answer.
+    people: Option<Vec<Account>>,
     state: State,
 }
 
@@ -689,13 +917,23 @@ impl Connection<'_> {
     fn answer(&mut self, method: Method) -> Reply {
         match method {
             Method::Service(reply) => Reply::Varlink(reply),
+            // Asked anew each time: a greeter told that nobody can be listed
+            // just now asks again, and is answered once the database is.
             Method::ListPeople => match self.caller {
-                Caller::Greeter => Reply::People(
+                Caller::Greeter => {
+                    let daemon = self.daemon;
+                    self.people = daemon.accounts.listed(&|entry| daemon.record(entry)).people;
                     self.people
-                        .iter()
-                        .map(|account| account.person.clone())
-                        .collect(),
-                ),
+                        .as_ref()
+                        .map_or(Reply::Error(Error::Unavailable), |people| {
+                            Reply::People(
+                                people
+                                    .iter()
+                                    .map(|account| account.person.clone())
+                                    .collect(),
+                            )
+                        })
+                }
                 Caller::Session { .. } | Caller::Root | Caller::Other => {
                     Reply::Error(Error::NotPermitted)
                 }
@@ -721,13 +959,25 @@ impl Connection<'_> {
             (Caller::Session { account: own }, Some(account)) if *own == account => account,
             _ => return Reply::Error(Error::NotPermitted),
         };
-        if !self
-            .people
-            .iter()
-            .any(|person| person.person.account == account)
-        {
+        // Nobody is authenticated on an account the database could not
+        // look up: unavailable, not unknown. Asked anew at each `Begin`,
+        // so that a connection made before the database fell silent lets
+        // no password in while it is (decision 0317 point 4) -- the one
+        // account's record, as the caller was told apart by its own: the
+        // whole listing is `ListPeople`'s alone.
+        let daemon = self.daemon;
+        let Ok(person) = daemon
+            .accounts
+            .person(&account, &|entry| daemon.record(entry))
+        else {
+            self.people = None;
+            return Reply::Error(Error::Unavailable);
+        };
+        let Some(person) = person else {
+            self.people = Some(Vec::new());
             return Reply::Error(Error::NoSuchPerson { account });
-        }
+        };
+        self.people = Some(vec![person]);
         self.state = State::Idle;
         let now = (self.daemon.clock)();
         let waits = self.throttle().waits(&account, now);
@@ -1358,10 +1608,13 @@ impl Connection<'_> {
         );
     }
 
-    /// The user id of `account`, a person of the machine's.
+    /// The user id of `account`, a person of the machine's: none where the
+    /// persons this connection was last told of hold nobody of that
+    /// account.
     fn uid(&self, account: &str) -> Option<u32> {
         self.people
             .iter()
+            .flatten()
             .find(|person| person.person.account == account)
             .map(|person| person.uid)
     }
@@ -1384,6 +1637,7 @@ fn kept(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::os::unix::net::UnixStream;
     use std::path::Path;
 
@@ -1393,11 +1647,11 @@ mod tests {
     use atomos_secret::SecretString;
 
     use super::{
-        HUSHED_FOR, Hush, Shut, accounts, framer, identified, kept, opens_later, passed_over,
+        HUSHED_FOR, Hush, Lookup, Shut, framer, identified, kept, opens_later, passed_over,
         stays_locked,
     };
-    use crate::caller::Caller;
-    use crate::people::Account;
+    use crate::caller::{self, Caller};
+    use crate::people::{Account, Listed};
     use crate::protocol::{Person, PromptStyle};
 
     /// Verifies: REQ-LOGIN-177. Technique: state transition, the
@@ -1576,6 +1830,32 @@ mod tests {
         roots
     }
 
+    /// The persons the database lists: "me", of `uid`, and the greeter's
+    /// account's uid `greeter`.
+    fn me(uid: u32, greeter: Option<u32>) -> impl Fn(u32) -> Listed {
+        move |_| Listed {
+            people: Some(vec![Account {
+                person: Person {
+                    account: "me".to_owned(),
+                    name: "Me".to_owned(),
+                },
+                uid,
+            }]),
+            greeter,
+        }
+    }
+
+    /// `listing`, counting in `asked` how often it is asked.
+    fn counted<'a>(
+        asked: &'a Cell<usize>,
+        listing: impl Fn(u32) -> Listed + 'a,
+    ) -> impl Fn(u32) -> Listed + 'a {
+        move |uid| {
+            asked.set(asked.get() + 1);
+            listing(uid)
+        }
+    }
+
     /// Requirement: the daemon answers root, the login screen by its unit
     /// and the greeter's account, a lock screen as its desktop session's
     /// leader, and nobody else (block greeterunit; decision 0216).
@@ -1587,13 +1867,12 @@ mod tests {
         // its pidfd against the groups and sessions written for it.
         let (one, _other) = UnixStream::pair().expect("a pair");
         let uid = atomos_syscall::process::getuid().as_raw();
-        let me = [Account {
-            person: Person {
-                account: "me".to_owned(),
-                name: "Me".to_owned(),
-            },
-            uid,
-        }];
+        // A listing that counts how often it is asked, which no process the
+        // rules refuse, and no root, asks.
+        let asked = Cell::new(0);
+        let unasked = counted(&asked, me(uid, None));
+        // "me" a person, and "me" the greeter's account.
+        let (person, greeter) = (me(uid, None), me(uid, Some(uid)));
         let at = tempfile::tempdir().expect("a directory");
         let hush = Hush::default();
         let mut judged = Recording::default();
@@ -1601,19 +1880,19 @@ mod tests {
         // in, or none.
         let roots = sessioned(&at.path().join("0"), "user", "login", false);
         assert_eq!(
-            identified(&one, &me, None, (&roots, uid), &hush, &mut judged),
+            identified(&one, &unasked, (&roots, uid), &hush, &mut judged),
             Caller::Root
         );
         // The greeter: the login screen's unit, as the greeter's account.
         let screen = in_the_greeter_s_unit(&at.path().join("1"), "atomos-greeter.service");
         assert_eq!(
-            identified(&one, &me, Some(uid), (&screen, NO_ROOT), &hush, &mut judged),
+            identified(&one, &greeter, (&screen, NO_ROOT), &hush, &mut judged),
             Caller::Greeter
         );
         // The same unit, as an account that is no greeter's: the person's
         // own process in it is the person, never the greeter.
         assert_eq!(
-            identified(&one, &me, None, (&screen, NO_ROOT), &hush, &mut judged),
+            identified(&one, &person, (&screen, NO_ROOT), &hush, &mut judged),
             Caller::Other
         );
         // The greeter's account in another unit, and as the leader of a
@@ -1621,18 +1900,18 @@ mod tests {
         // before, is answered no more.
         let other = in_the_greeter_s_unit(&at.path().join("2"), "atomos-greeter-session.service");
         assert_eq!(
-            identified(&one, &me, Some(uid), (&other, NO_ROOT), &hush, &mut judged),
+            identified(&one, &unasked, (&other, NO_ROOT), &hush, &mut judged),
             Caller::Other
         );
         let leader = sessioned(&at.path().join("3"), "greeter", "atomos-greeter", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&leader, NO_ROOT), &hush, &mut judged),
+            identified(&one, &unasked, (&leader, NO_ROOT), &hush, &mut judged),
             Caller::Other
         );
         // A lock screen: a person leading the desktop's session.
         let roots = sessioned(&at.path().join("4"), "user", "atomos-desktop", true);
         assert_eq!(
-            identified(&one, &me, None, (&roots, NO_ROOT), &hush, &mut judged),
+            identified(&one, &person, (&roots, NO_ROOT), &hush, &mut judged),
             Caller::Session {
                 account: "me".to_owned()
             }
@@ -1640,19 +1919,19 @@ mod tests {
         // The greeter's account leading the desktop's session is the
         // greeter's account still: judged by its unit alone.
         assert_eq!(
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush, &mut judged),
+            identified(&one, &greeter, (&roots, NO_ROOT), &hush, &mut judged),
             Caller::Other
         );
         // A process the desktop's session started -- a role on its own, an
         // input method, an app -- and a session of another PAM service.
         let roots = sessioned(&at.path().join("5"), "user", "atomos-desktop", false);
         assert_eq!(
-            identified(&one, &me, None, (&roots, NO_ROOT), &hush, &mut judged),
+            identified(&one, &unasked, (&roots, NO_ROOT), &hush, &mut judged),
             Caller::Other
         );
         let roots = sessioned(&at.path().join("6"), "user", "login", true);
         assert_eq!(
-            identified(&one, &me, None, (&roots, NO_ROOT), &hush, &mut judged),
+            identified(&one, &unasked, (&roots, NO_ROOT), &hush, &mut judged),
             Caller::Other
         );
         // A session of a class nobody answers; and a descriptor the kernel
@@ -1661,8 +1940,7 @@ mod tests {
         assert_eq!(
             identified(
                 &one,
-                &me,
-                None,
+                &unasked,
                 (&sessioned(&nowhere, "x", "y", true), NO_ROOT),
                 &hush,
                 &mut judged
@@ -1677,16 +1955,38 @@ mod tests {
             [LOGIN_CONNECTION_NOT_ANSWERED.id],
             "{judged:?}"
         );
-        // A descriptor the kernel names nobody by: said, at info, with how
-        // many were passed over since -- none, its hush being fresh.
+        // None of them asked the database; a lock screen does, once.
+        assert_eq!(asked.get(), 0);
+        let lock = sessioned(&at.path().join("8"), "user", "atomos-desktop", true);
+        assert_eq!(
+            identified(&one, &unasked, (&lock, NO_ROOT), &hush, &mut judged),
+            Caller::Session {
+                account: "me".to_owned()
+            }
+        );
+        assert_eq!(asked.get(), 1);
+    }
+
+    /// Verifies: `docs/desktop/login.md`, "Who is answered" (a descriptor
+    /// the kernel names nobody by is nobody, said at info with how many
+    /// were passed over since, and asks no database). Technique: error
+    /// guessing. Oracle: the journal's entry.
+    #[test]
+    fn a_descriptor_the_kernel_names_nobody_by_is_nobody_and_said_at_info() {
+        let at = tempfile::tempdir().expect("a directory");
+        let screen = in_the_greeter_s_unit(&at.path().join("1"), "atomos-greeter.service");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let asked = Cell::new(0);
+        let unasked = counted(&asked, me(uid, None));
+        // Said, at info, with how many were passed over since -- none, its
+        // hush being fresh.
         let file = std::fs::File::open("/dev/null").expect("a file");
         let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
         let mut journal = Recording::default();
         assert_eq!(
             identified(
                 &stream,
-                &me,
-                Some(uid),
+                &unasked,
                 (&screen, NO_ROOT),
                 &Hush::default(),
                 &mut journal
@@ -1700,21 +2000,270 @@ mod tests {
             said.fields,
             [(PASSED_OVER.word().to_owned(), "0".to_owned())]
         );
+        assert_eq!(asked.get(), 0);
     }
 
+    /// Requirement: a user database that does not answer names no person,
+    /// so that a lock screen is answered as nobody, while the greeter the
+    /// daemon named before is kept (decision 0317 point 4). Technique:
+    /// equivalence partitioning of who asks while the database is silent.
+    /// Oracle: decision 0317 point 4.
+    #[test]
+    fn a_silent_database_answers_no_lock_screen_and_keeps_the_greeter_named() {
+        let (one, _other) = UnixStream::pair().expect("a pair");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let at = tempfile::tempdir().expect("a directory");
+        let hush = Hush::default();
+        let mut judged = Recording::default();
+        let silent = |greeter| {
+            move |_| Listed {
+                people: None,
+                greeter,
+            }
+        };
+        let desktop = sessioned(&at.path().join("leader"), "user", "atomos-desktop", true);
+        assert_eq!(
+            identified(&one, &silent(None), (&desktop, NO_ROOT), &hush, &mut judged),
+            Caller::Other
+        );
+        let screen = in_the_greeter_s_unit(&at.path().join("screen"), "atomos-greeter.service");
+        assert_eq!(
+            identified(
+                &one,
+                &silent(Some(uid)),
+                (&screen, NO_ROOT),
+                &hush,
+                &mut judged
+            ),
+            Caller::Greeter
+        );
+        // A greeter's unit whose account the database never named is no
+        // greeter while it is silent.
+        assert_eq!(
+            identified(&one, &silent(None), (&screen, NO_ROOT), &hush, &mut judged),
+            Caller::Other
+        );
+    }
+
+    /// Verifies: decision 0317 point 4 (a connection told apart by its own
+    /// user's record, never the whole listing). Technique: boundary of the
+    /// listing. Oracle: the records given -- more than a listing may hold,
+    /// so that the listing fails while each record is still answered.
+    #[test]
+    fn a_connection_is_told_apart_by_its_user_s_own_record() {
+        use std::cell::RefCell;
+
+        use atomos_journal::Journal as _;
+        use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+        use atomos_user_database::{Database, MOST_RECORDS, WITHIN};
+
+        let directory = atomos_testkit::shallow::directory("login").expect("a directory");
+        let socket = directory.path().join("io.systemd.Multiplexer");
+        let mut alice = user("alice", 1000);
+        alice["shell"] = "/bin/bash".into();
+        let mut users = vec![user("atomos-greeter", 990), alice];
+        users.extend((0..MOST_RECORDS).map(|at| {
+            user(
+                &format!("u{at}"),
+                100_000 + u32::try_from(at).expect("a uid"),
+            )
+        }));
+        let _multiplexer = Multiplexer::serving(
+            &socket,
+            Records {
+                users,
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let lookup = Lookup::new(Database::at(socket, WITHIN));
+        let journal = RefCell::new(Recording::default());
+        let record = |entry: &atomos_journal::entry::Entry<'_>| journal.borrow_mut().record(entry);
+        // The listing fails: more records than it holds.
+        assert_eq!(lookup.listed(&record).people, None);
+        let named = |uid| lookup.named(uid, &record);
+        assert_eq!(
+            caller::of(caller::GREETER_RULE, 990, &named),
+            Caller::Greeter
+        );
+        assert_eq!(
+            caller::of(caller::DESKTOP_RULE, 1000, &named),
+            Caller::Session {
+                account: "alice".to_owned()
+            }
+        );
+        // A user the database has no record of, and the greeter's account
+        // leading a desktop session: nobody answered.
+        assert_eq!(
+            caller::of(caller::DESKTOP_RULE, 1001, &named),
+            Caller::Other
+        );
+        assert_eq!(caller::of(caller::DESKTOP_RULE, 990, &named), Caller::Other);
+        // And a person asked by her account's name, as `Begin` asks: her
+        // own record, while the listing fails.
+        assert_eq!(
+            lookup
+                .person("alice", &record)
+                .map(|alice| alice.map(|alice| alice.uid)),
+            Ok(Some(1000))
+        );
+        assert_eq!(lookup.person("u0", &record), Ok(None));
+        assert_eq!(lookup.person("carol", &record), Ok(None));
+    }
+
+    /// Verifies: decision 0317 point 4 -- an account asked by a name no
+    /// person's account may have is no person's, and the database is not
+    /// asked of it: systemd answers such a name as an invalid parameter,
+    /// which would read as a database that does not answer. Technique:
+    /// equivalence classes of names systemd refuses -- all digits, a dot
+    /// alone, a slash, an empty name. Oracle: the multiplexer's count of
+    /// calls, and the journal: nothing said of a silent database.
+    #[test]
+    fn a_name_no_person_may_have_is_nobody_and_never_asked() {
+        use std::cell::RefCell;
+
+        use atomos_journal::Journal as _;
+        use atomos_journal::message::user_database::USER_DATABASE_NOT_ANSWERING;
+        use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+        use atomos_user_database::{Database, WITHIN};
+
+        let directory = atomos_testkit::shallow::directory("login").expect("a directory");
+        let socket = directory.path().join("io.systemd.Multiplexer");
+        let multiplexer = Multiplexer::serving(
+            &socket,
+            Records {
+                users: vec![user("alice", 1000)],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let lookup = Lookup::new(Database::at(socket, WITHIN));
+        let journal = RefCell::new(Recording::default());
+        let record = |entry: &atomos_journal::entry::Entry<'_>| journal.borrow_mut().record(entry);
+        for account in ["1000", ".", "a/b", ""] {
+            assert_eq!(lookup.person(account, &record), Ok(None), "{account:?}");
+        }
+        assert_eq!(multiplexer.calls(), 0);
+        assert!(
+            journal.borrow().of(&USER_DATABASE_NOT_ANSWERING).is_empty(),
+            "{:?}",
+            journal.borrow()
+        );
+    }
+
+    /// Verifies: decision 0317 point 4, one record by its user's number: a
+    /// record systemd's rules refuse is no person and is said as refused,
+    /// and the greeter's uid, named anew as another account, is the
+    /// greeter's no more. Technique: state transition of the database.
+    /// Oracle: the records given.
+    #[test]
+    fn a_refused_record_is_nobody_and_a_greeter_s_uid_named_anew_is_forgotten() {
+        use std::cell::RefCell;
+
+        use atomos_journal::Journal as _;
+        use atomos_journal::message::user_database::USER_RECORDS_REFUSED;
+        use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+        use atomos_user_database::{Database, WITHIN};
+
+        let directory = atomos_testkit::shallow::directory("login").expect("a directory");
+        let socket = directory.path().join("io.systemd.Multiplexer");
+        let multiplexer = Multiplexer::serving(
+            &socket,
+            Records {
+                users: vec![user("atomos-greeter", 990), user("-", 1001)],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let lookup = Lookup::new(Database::at(socket, WITHIN));
+        let journal = RefCell::new(Recording::default());
+        let record = |entry: &atomos_journal::entry::Entry<'_>| journal.borrow_mut().record(entry);
+        assert_eq!(lookup.named(990, &record).greeter, Some(990));
+        // The record of 1001 refused: nobody, said, the greeter kept.
+        let refused = lookup.named(1001, &record);
+        assert_eq!(refused.people, Some(Vec::new()));
+        assert_eq!(refused.greeter, Some(990));
+        assert_eq!(journal.borrow().said(), [USER_RECORDS_REFUSED.id]);
+        // 990 named anew as somebody else's account: no greeter is kept.
+        multiplexer.answer(Records {
+            users: vec![user("bob", 990)],
+            ..Records::default()
+        });
+        assert_eq!(lookup.named(990, &record).greeter, None);
+        assert_eq!(
+            caller::of(caller::GREETER_RULE, 990, &|uid| lookup.named(uid, &record)),
+            Caller::Other
+        );
+    }
+
+    /// Verifies: decision 0317 point 4 (the persons and the greeter's
+    /// account as the user database lists them; a record its rules refuse
+    /// left out and said; a database that does not answer lists nobody and
+    /// keeps the greeter it named, its silence said once a minute).
+    /// Technique: state transition of the database. Oracle: the records
+    /// given and the hush's minute.
     #[test]
     fn the_greeter_s_account_is_found_beside_the_persons() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let passwd = directory.path().join("passwd");
-        std::fs::write(
-            &passwd,
-            "atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
-             alice:x:1000:1000::/home/alice:/bin/bash\n",
+        use std::cell::RefCell;
+
+        use atomos_journal::Journal as _;
+        use atomos_journal::message::user_database::{
+            USER_DATABASE_NOT_ANSWERING, USER_RECORDS_REFUSED,
+        };
+        use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+        use atomos_user_database::{Database, WITHIN};
+
+        let directory = atomos_testkit::shallow::directory("login").expect("a directory");
+        let socket = directory.path().join("io.systemd.Multiplexer");
+        let mut alice = user("alice", 1000);
+        alice["shell"] = "/bin/bash".into();
+        let multiplexer = Multiplexer::serving(
+            &socket,
+            Records {
+                // And one systemd's rules refuse, which is left out.
+                users: vec![user("atomos-greeter", 990), alice, user("-", 1001)],
+                ..Records::default()
+            },
         )
-        .expect("written");
-        let (people, greeter) = accounts(&passwd);
-        assert_eq!(people.len(), 1);
-        assert_eq!(greeter, Some(990));
-        assert_eq!(accounts(&directory.path().join("none")), (Vec::new(), None));
+        .expect("the multiplexer serving");
+        let lookup = Lookup::new(Database::at(socket, WITHIN));
+        let journal = RefCell::new(Recording::default());
+        let record = |entry: &atomos_journal::entry::Entry<'_>| journal.borrow_mut().record(entry);
+        let listed = lookup.listed(&record);
+        assert_eq!(listed.people.as_ref().map(Vec::len), Some(1));
+        assert_eq!(listed.greeter, Some(990));
+        assert_eq!(journal.borrow().said(), [USER_RECORDS_REFUSED.id]);
+        // The record left out said once: the next listing's line passed
+        // over, and counted when the next is said.
+        let after = std::time::Instant::now();
+        assert_eq!(
+            lookup.listed(&record).people.as_ref().map(Vec::len),
+            Some(1)
+        );
+        assert_eq!(journal.borrow().said(), [USER_RECORDS_REFUSED.id]);
+        assert_eq!(lookup.left_out.heard(after + HUSHED_FOR), Some(1));
+        // Gone: nobody listed, the greeter's uid kept from the last answer,
+        // and the silence said once -- the next said only a minute on,
+        // with those passed over.
+        drop(multiplexer);
+        assert_eq!(
+            lookup.listed(&record),
+            Listed {
+                people: None,
+                greeter: Some(990)
+            },
+            "a database that does not answer lists nobody"
+        );
+        assert_eq!(
+            journal.borrow().said(),
+            [USER_RECORDS_REFUSED.id, USER_DATABASE_NOT_ANSWERING.id]
+        );
+        assert_eq!(journal.borrow().entries[1].priority, Priority::Error);
+        // After the first line said: within its minute.
+        let now = std::time::Instant::now();
+        assert_eq!(lookup.listed(&record).people, None);
+        assert_eq!(journal.borrow().said().len(), 2);
+        assert_eq!(lookup.hush.heard(now), None);
+        assert_eq!(lookup.hush.heard(now + HUSHED_FOR), Some(2));
     }
 }

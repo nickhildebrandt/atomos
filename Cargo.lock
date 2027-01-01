@@ -324,6 +324,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-version",
  "proptest",
  "tempfile",
@@ -2493,6 +2494,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-uri",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "jiff",
@@ -2658,6 +2660,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-testkit",
  "atomos-tpm",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "gio",
@@ -3558,6 +3561,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-testkit",
  "atomos-tpm",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "proptest",
@@ -4045,7 +4049,6 @@ dependencies = [
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-arguments",
  "atomos-catalogue",
  "atomos-confinement",
@@ -4078,6 +4081,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-unbound-control",
  "atomos-uri",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "proptest",
@@ -4601,7 +4605,6 @@ dependencies = [
 name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-app-id",
  "atomos-error",
  "atomos-netlink",
@@ -4776,6 +4779,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-version",
  "gio",
  "glib",
@@ -4789,11 +4793,11 @@ dependencies = [
 name = "atomos-polkit-agent-model"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-error",
  "atomos-gettext",
  "atomos-secret",
  "atomos-testkit",
+ "atomos-user-database",
  "proptest",
  "thiserror",
 ]
@@ -5014,6 +5018,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-version",
  "proptest",
  "tempfile",
@@ -6396,6 +6401,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-system-monitor-model",
  "atomos-testkit",
+ "atomos-user-database",
  "gio",
  "glib",
  "gtk4",
@@ -6407,7 +6413,6 @@ dependencies = [
 name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
@@ -6417,6 +6422,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "proptest",
  "tempfile",
  "thiserror",
@@ -6654,7 +6660,6 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-access",
- "atomos-accounts",
  "atomos-arguments",
  "atomos-catalogue",
  "atomos-checksum",
@@ -6727,6 +6732,7 @@ dependencies = [
  "atomos-uefi-variables",
  "atomos-unbound-control",
  "atomos-uri",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "proptest",
@@ -6901,7 +6907,6 @@ dependencies = [
 name = "atomos-time"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-arguments",
  "atomos-catalogue",
  "atomos-config",
@@ -6925,6 +6930,7 @@ dependencies = [
  "atomos-time-interface",
  "atomos-time-record",
  "atomos-tpm",
+ "atomos-user-database",
  "atomos-version",
  "atomos-yaml",
  "jiff",
@@ -7236,6 +7242,21 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-user-database"
+version = "0.1.0"
+dependencies = [
+ "atomos-accounts",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-json",
+ "atomos-testkit",
+ "atomos-user-database",
+ "atomos-varlink",
+ "proptest",
  "thiserror",
 ]
 

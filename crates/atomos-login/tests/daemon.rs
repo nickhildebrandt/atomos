@@ -30,6 +30,7 @@ use atomos_journal::message::login::{
     LOGIN_STORE_KEY_RESEALED, LOGIN_STORE_KEY_SET_ASIDE, LOGIN_TPM_START_UNORDERLY,
     LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
 };
+use atomos_journal::message::user_database::USER_DATABASE_NOT_ANSWERING;
 use atomos_journal::{Priority, Recorded};
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
@@ -43,7 +44,7 @@ use atomos_secret::{KEY, SecretBox, SecretString};
 use atomos_testkit::descriptors::Full;
 use atomos_testkit::timeout::Timeout;
 
-use common::{Bed, Fault, Made};
+use common::{Bed, Fault, Held, Made};
 
 fn alice() -> Caller {
     Caller::Session {
@@ -114,7 +115,10 @@ fn the_greeter_lists_the_persons_and_not_the_services() {
     // Shown, the daemon tells where its accounts and stack are, nothing
     // of its throttle.
     let shown = format!("{:?}", bed.daemon);
-    assert!(shown.starts_with("Daemon { passwd: \""), "{shown}");
+    assert!(
+        shown.starts_with("Daemon { accounts: Lookup { database: Database { socket: \""),
+        "{shown}"
+    );
     assert!(shown.ends_with(", .. }"), "{shown}");
 }
 
@@ -522,6 +526,172 @@ fn anybody_else_is_closed_unanswered() {
     // Closed already, or about to be: the write may find nobody.
     let _ = std::io::Write::write_all(&mut other.stream, &common::frame("ListPeople", &json!({})));
     assert_eq!(other.reply(), None);
+}
+
+#[test]
+fn a_user_database_that_does_not_answer_lets_no_password_in() {
+    // Decision 0317 point 4: the daemon knows the greeter and its persons
+    // only from systemd's user database, and reads no file where it does
+    // not answer. What each way in by a password meets then:
+    let mut bed = Bed::new(&Made {
+        database: Held::Silent,
+        ..Made::default()
+    });
+    // The login screen of a daemon the database never answered: the
+    // greeter is told apart by its account's uid, which only the database
+    // says, so its connection is closed unanswered.
+    let mut greeter = bed.connect(Caller::Greeter);
+    let _ = std::io::Write::write_all(
+        &mut greeter.stream,
+        &common::frame("ListPeople", &json!({})),
+    );
+    assert_eq!(greeter.reply(), None);
+    // A person's lock screen alike.
+    let mut lock = bed.connect(alice());
+    let _ = std::io::Write::write_all(&mut lock.stream, &common::frame("Begin", &json!({})));
+    assert_eq!(lock.reply(), None);
+    // The text console and polkit's dialog, which ask through `verify` as
+    // root: nobody can be looked up, unavailable, and no guess is counted.
+    assert_eq!(
+        verified(&bed, Some("alice"), "right"),
+        (Some(3), String::new())
+    );
+    let mut root = bed.connect(Caller::Root);
+    assert_eq!(
+        root.refused("Begin", &json!({"account": "alice"})),
+        "de.ts13.atomos.Login.Unavailable"
+    );
+    assert_eq!(bed.attempts(), "");
+    // The silence said, as what lists nobody and lets no password in.
+    assert!(
+        bed.said().said().contains(&USER_DATABASE_NOT_ANSWERING.id),
+        "{:?}",
+        bed.said()
+    );
+    // Once it answers, the next connection is served as ever.
+    bed.answering();
+    let mut greeter = bed.connect(Caller::Greeter);
+    let listed = Ok(json!({"people": [
+        {"account": "alice", "name": "Alice Example"},
+        {"account": "bob", "name": "Bob Example"},
+    ]}));
+    assert_eq!(greeter.call("ListPeople", &json!({})), listed);
+    assert_eq!(
+        verified(&bed, Some("alice"), "right"),
+        (Some(0), String::new())
+    );
+}
+
+#[test]
+fn a_greeter_once_named_stays_answered_while_the_user_database_does_not() {
+    // Decision 0317 point 4 as the coordinator ruled on review: the
+    // greeter the database named once is still the greeter while it does
+    // not answer -- its connection kept, and a new one of a greeter started
+    // again taken -- told that nobody can be listed just now, as often as
+    // it asks, and listed once the database answers again; nobody is
+    // authenticated meanwhile, and no guess is counted.
+    let mut bed = Bed::new(&Made::default());
+    let mut greeter = bed.connect(Caller::Greeter);
+    let listed = Ok(json!({"people": [
+        {"account": "alice", "name": "Alice Example"},
+        {"account": "bob", "name": "Bob Example"},
+    ]}));
+    assert_eq!(greeter.call("ListPeople", &json!({})), listed);
+    bed.silenced();
+    for _ in 0..3 {
+        assert_eq!(
+            greeter.refused("ListPeople", &json!({})),
+            "de.ts13.atomos.Login.Unavailable"
+        );
+    }
+    assert_eq!(
+        greeter.refused("Begin", &json!({"account": "alice"})),
+        "de.ts13.atomos.Login.Unavailable"
+    );
+    let mut again = bed.connect(Caller::Greeter);
+    assert_eq!(
+        again.refused("ListPeople", &json!({})),
+        "de.ts13.atomos.Login.Unavailable"
+    );
+    // A person's lock screen is still told apart only by the database.
+    let mut lock = bed.connect(alice());
+    let _ = std::io::Write::write_all(&mut lock.stream, &common::frame("Begin", &json!({})));
+    assert_eq!(lock.reply(), None);
+    assert_eq!(bed.attempts(), "");
+    // Answering again: the same connection lists, and its person signs in.
+    bed.answering();
+    assert_eq!(greeter.call("ListPeople", &json!({})), listed);
+    let asked = step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(asked["prompt"]["style"], "secret");
+    let done = step(greeter.call("Answer", &json!({"answer": "right"})));
+    assert_eq!(done, json!({"notes": []}));
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    assert_eq!(
+        *bed.started.accounts.lock().expect("not poisoned"),
+        ["alice"]
+    );
+}
+
+/// Verifies: decision 0317 point 4 (each `Begin` asks its one account's
+/// record). Technique: boundary of the listing -- more users than a listing
+/// holds. Oracle: the daemon's replies: a person's lock screen, told apart
+/// by its own user's record, is asked her password and unlocks, and the
+/// greeter, signing her in by her account's name, is too, while the whole
+/// listing the greeter asks for is unavailable. Each `Begin` asks the one
+/// account's record; the listing is `ListPeople`'s alone.
+#[test]
+fn a_person_begins_by_her_own_record_while_the_listing_fails() {
+    let bed = Bed::new(&Made {
+        database: Held::Overflowing,
+        ..Made::default()
+    });
+    let mut greeter = bed.connect(Caller::Greeter);
+    assert_eq!(
+        greeter.refused("ListPeople", &json!({})),
+        "de.ts13.atomos.Login.Unavailable"
+    );
+    let mut lock = bed.connect(alice());
+    let asked = step(lock.call("Begin", &json!({})));
+    assert_eq!(asked["prompt"]["style"], "secret");
+    assert_eq!(
+        step(lock.call("Answer", &json!({"answer": "right"}))),
+        json!({"notes": []})
+    );
+    let asked = step(greeter.call("Begin", &json!({"account": "bob"})));
+    assert_eq!(asked["prompt"]["style"], "secret");
+    // An account that is no person's is none, asked by its name alone.
+    assert_eq!(
+        greeter.refused("Begin", &json!({"account": "u0"})),
+        "de.ts13.atomos.Login.NoSuchPerson"
+    );
+}
+
+/// Verifies: decision 0317 point 4 -- a `Begin` for an account by a name
+/// no person's account may have is answered as no person, and the user
+/// database is not asked of it: systemd answers such a name as an invalid
+/// parameter, which the daemon would take for a database that does not
+/// answer. Technique: equivalence classes of names systemd refuses, from
+/// root, which names any account it is handed (`atomos-login verify`).
+/// Oracle: the replies, the database's count of calls, and the journal:
+/// nothing said of a silent database.
+#[test]
+fn a_begin_by_a_name_no_person_may_have_is_no_person_and_never_asked() {
+    let bed = Bed::new(&Made::default());
+    let mut root = bed.connect(Caller::Root);
+    let before = bed.database_calls();
+    for account in ["1000", ".", "a/b"] {
+        assert_eq!(
+            root.refused("Begin", &json!({"account": account})),
+            "de.ts13.atomos.Login.NoSuchPerson",
+            "{account}"
+        );
+    }
+    assert_eq!(bed.database_calls(), before);
+    assert!(
+        bed.said().of(&USER_DATABASE_NOT_ANSWERING).is_empty(),
+        "{:?}",
+        bed.said()
+    );
 }
 
 #[test]
