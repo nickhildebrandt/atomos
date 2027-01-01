@@ -26,7 +26,7 @@
 //!   socket and no credentials, and reads none ([`run`]).
 //! - The cookies' master keys are one set ([`KeySet`]), in memory alone,
 //!   shared by every thread and turned over by the main thread every
-//!   [`ROTATED_EVERY`].
+//!   [`ROTATED_EVERY`] ([`turn`]).
 //! - The record is read again at most every [`READ_EVERY`], where its file
 //!   changed. A record missing, unreadable, unsynchronised, older than
 //!   [`STALE_AFTER`](trust::STALE_AFTER), dated more than [`AHEAD_AT_MOST`](trust::AHEAD_AT_MOST) ahead of the clock,
@@ -495,7 +495,8 @@ pub fn run(
         } else {
             credentialed(credentials)?
         };
-        Ok((sockets, server, KeySet::new(Instant::now(), ROTATED_EVERY)?))
+        let keys = KeySet::new(Instant::now(), ROTATED_EVERY)?;
+        Ok((sockets, server, Arc::new(RwLock::new(keys))))
     });
     match ready {
         Ok((sockets, server, keys)) => {
@@ -506,7 +507,7 @@ pub fn run(
                 let _ = following(own, OwnChain::judged, OwnChain::wait, journal);
                 server
             });
-            serve(sockets, server, keys, record, journal)
+            serve(sockets, server, &keys, record, journal)
         }
         Err(error) => {
             crate::journal::not_started(&mut **journal.locked(), said(&error));
@@ -516,11 +517,12 @@ pub fn run(
 }
 
 /// `sockets` served with the time the record at `record` says, the key
-/// exchange's under `server` -- the stream sockets are its, and shut
-/// where there is none --, the cookies sealed under `keys`, which are
-/// turned over as they fall due ([`ROTATED_EVERY`] on a machine): until a
-/// socket's thread ends, which ends it, said, with a failure for systemd
-/// to start it again.
+/// exchange's under `server` -- the stream sockets are its, and shut where
+/// there is none --, the cookies sealed under `keys`, which the main thread
+/// turns over as they fall due ([`turn`]; [`ROTATED_EVERY`] on a machine)
+/// and which its caller may hold and turn at a moment of its own: until a
+/// socket's thread ends, which ends it, said, with a failure for systemd to
+/// start it again.
 #[expect(
     clippy::disallowed_methods,
     reason = "a debt of ci/listeners.tsv, 05-servingusers5's to move (decision 0381)"
@@ -528,15 +530,14 @@ pub fn run(
 pub fn serve(
     sockets: Sockets,
     server: Option<NtsServer>,
-    keys: KeySet,
+    keys: &Arc<RwLock<KeySet>>,
     record: &Path,
     journal: &Arc<Journal>,
 ) -> ExitCode {
-    let keys = Arc::new(RwLock::new(keys));
     let precision = precision();
     let exchanges = server.map(|server| Exchanges {
         server: Arc::new(server),
-        keys: Arc::clone(&keys),
+        keys: Arc::clone(keys),
         journal: Arc::clone(journal),
         active: Arc::default(),
     });
@@ -567,7 +568,7 @@ pub fn serve(
             &mut **journal.locked(),
             format_args!("answering NTP at {address}, {how}"),
         );
-        let (keys, journal, ended) = (Arc::clone(&keys), Arc::clone(journal), ended.clone());
+        let (keys, journal, ended) = (Arc::clone(keys), Arc::clone(journal), ended.clone());
         let mut record = Recorded::new(record);
         std::thread::spawn(move || {
             let why = loop {
@@ -617,12 +618,7 @@ pub fn serve(
                 );
                 return ExitCode::FAILURE;
             }
-            Err(RecvTimeoutError::Timeout) => {
-                let mut keys = keys.write().unwrap_or_else(PoisonError::into_inner);
-                let now = Instant::now();
-                let rotated = keys.rotated(now);
-                due = turned(journal, rotated, keys.due(), now);
-            }
+            Err(RecvTimeoutError::Timeout) => due = turn(keys, Instant::now(), journal),
         }
     }
 }
@@ -688,6 +684,17 @@ fn followed<F>(own: &mut F, judged: Judging<F>, wait: Waiting<F>, journal: &Jour
             return;
         }
     }
+}
+
+/// The cookies' keys `keys` turned over where a turn is due at `now`
+/// ([`KeySet::rotated`]), what the turn came to said to `journal` while the
+/// set is still held -- so that a turn said has come, and nothing a thread
+/// does under the turned set is said before it; and when the next is due.
+#[must_use]
+pub fn turn(keys: &RwLock<KeySet>, now: Instant, journal: &Journal) -> Instant {
+    let mut keys = keys.write().unwrap_or_else(PoisonError::into_inner);
+    let rotated = keys.rotated(now);
+    turned(journal, rotated, keys.due(), now)
 }
 
 /// What a turn of the cookies' keys at `now` came to, said; and when the
