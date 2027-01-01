@@ -235,7 +235,7 @@ pub(crate) mod tests {
 
     /// A server's side and a client's of one socket pair, the client
     /// authenticated on a thread of its own.
-    fn pair() -> (PeerConnection, PeerConnection) {
+    pub(crate) fn pair() -> (PeerConnection, PeerConnection) {
         let (server, client) = UnixStream::pair().expect("a pair");
         // Made not to block by its maker, as `client` takes it.
         client.set_nonblocking(true).expect("not blocking");
