@@ -447,9 +447,15 @@ pub static UNDRIVEN_GRAPHICS: Command = claimed(
     &ROOT_ALONE,
     "Measure whether an NVIDIA card no driver takes sleeps, cut from its power",
 );
+/// `dmabuf`.
+pub static DMABUF: Command = claimed(
+    Claim::Dmabuf,
+    &ROOT_ALONE,
+    "Judge that the Calculator the person opened draws on the GPU into DMA-BUFs",
+);
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 45] = [
+pub static CLAIMS: [&Command; 46] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -495,6 +501,7 @@ pub static CLAIMS: [&Command; 45] = [
     &SEAL_OPENING,
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
+    &DMABUF,
 ];
 
 /// What a bomb of the `storm` claim describes it is.
@@ -663,7 +670,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 51] = [
+static COMMANDS: [&Command; 52] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -709,6 +716,7 @@ static COMMANDS: [&Command; 51] = [
     &SEAL_OPENING,
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
+    &DMABUF,
     &CAPTURE,
     &LIST,
     &SWEEP,

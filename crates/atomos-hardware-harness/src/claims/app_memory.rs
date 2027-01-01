@@ -15,7 +15,8 @@
 //! drawn and settled, alone among the
 //! kit's apps. On the GPU, "drawn" is read from the kernel's count of the
 //! work the GPU's render engine ran for the app's own process
-//! (`drm-usage-stats`, the `gpu` claim's reader), and "settled" from its
+//! (`drm-usage-stats`, the `gpu` claim's reader, [`gpu::Drawing`], which
+//! the `dmabuf` claim reads too), and "settled" from its
 //! unit's processor time: a second in which the unit spent at most
 //! [`SETTLED`] of it. Each app is started alone, opened as the person opens
 //! it, its item in her overview's dock clicked ([`crate::launcher`]),
@@ -519,29 +520,45 @@ pub fn gpu_of(machine: &Machine) -> Gpu {
 /// the apps are measured.
 #[must_use]
 pub fn refused(renderer: &Record, gpu: &Gpu) -> Option<Record> {
+    refusal(renderer, gpu, "R22.9's bound is the GPU path's")
+        .map(|(verdict, said)| record(verdict, Vec::new(), vec![said]))
+}
+
+/// Why a claim of how an app draws on a GPU is not asked on a machine
+/// whose GPU is `gpu`, its session's renderer judged as the renderer
+/// claim's record `renderer` says, its own bound `bound` the GPU path's:
+/// the verdict and the reason; none where the renderer holds on a GPU whose
+/// render engine the `gpu` claim's reader knows. The one judge of it, for
+/// `app-memory` and `dmabuf` alike.
+#[must_use]
+pub fn refusal(renderer: &Record, gpu: &Gpu, bound: &str) -> Option<(Verdict, String)> {
     let why = renderer.evidence.last().cloned().unwrap_or_default();
-    let unmet = |said: String| Some(record(Verdict::Unmet, Vec::new(), vec![said]));
     match (gpu, renderer.verdict) {
-        (Gpu::None, verdict) => unmet(format!(
-            "the machine has no GPU (the renderer claim is {}: {why}): R22.9's bound is the GPU \
-             path's, answered on a machine with one",
-            verdict.told()
+        (Gpu::None, verdict) => Some((
+            Verdict::Unmet,
+            format!(
+                "the machine has no GPU (the renderer claim is {}: {why}): {bound}, answered on \
+                 a machine with one",
+                verdict.told()
+            ),
         )),
-        (Gpu::Unknown(drivers), _) => unmet(format!(
-            "the machine's GPU is driven by {}, whose render engine's work the gpu claim's reader \
-             does not know: whether an app draws on it is not judged, and the claim is answered \
-             on a machine whose GPU it knows",
-            drivers.join(", ")
+        (Gpu::Unknown(drivers), _) => Some((
+            Verdict::Unmet,
+            format!(
+                "the machine's GPU is driven by {}, whose render engine's work the gpu claim's \
+                 reader does not know: whether an app draws on it is not judged, and the claim \
+                 is answered on a machine whose GPU it knows",
+                drivers.join(", ")
+            ),
         )),
         (Gpu::Known, Verdict::Held) => None,
-        (Gpu::Known, verdict) => Some(record(
+        (Gpu::Known, verdict) => Some((
             Verdict::Invalid,
-            Vec::new(),
-            vec![format!(
+            format!(
                 "the session's renderer is not proven (the renderer claim is {}: {why}): a \
                  measurement here would be of the wrong renderer, and none is made",
                 verdict.told()
-            )],
+            ),
         )),
     }
 }
@@ -754,26 +771,14 @@ fn settled(
     let within = |pace: &mut dyn Pace, bound: Duration| {
         u128::try_from(pace.now().saturating_sub(began)).unwrap_or(0) <= bound.as_nanos()
     };
-    loop {
-        let (clients, nodes) = gpu::clients(machine, &[pid]);
-        if clients
-            .values()
-            .any(|client| gpu::render(client).is_some_and(|(_, work)| work > 0))
-        {
-            break;
-        }
-        if !within(pace, DRAWN_WITHIN) {
-            return Err(Start::Software(format!(
-                "its own process ran nothing on a GPU's render engine within {} s, holding {}",
-                DRAWN_WITHIN.as_secs(),
-                if nodes.is_empty() {
-                    "no DRM node".to_owned()
-                } else {
-                    nodes.join(", ")
-                }
-            )));
-        }
-        pace.pause(LOOK);
+    let (drawing, drew) =
+        gpu::awaited(machine, pace, pid, (DRAWN_WITHIN, LOOK), gpu::Drawing::drew);
+    if !drew {
+        return Err(Start::Software(format!(
+            "its own process ran nothing on a GPU's render engine within {} s, holding {}",
+            DRAWN_WITHIN.as_secs(),
+            drawing.held()
+        )));
     }
     let unread = || Start::Unmeasured(format!("{group}'s processor time was not read"));
     let mut spent = memory::spent(machine, &group).ok_or_else(unread)?;

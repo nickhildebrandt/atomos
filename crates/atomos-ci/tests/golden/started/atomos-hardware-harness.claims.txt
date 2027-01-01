@@ -44,5 +44,6 @@ storm
 seal-opening
 restore-rate
 undriven-graphics
+dmabuf
 rollback-trial
 script	--seconds	60

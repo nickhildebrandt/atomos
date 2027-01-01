@@ -60,9 +60,28 @@ pub fn holds(machine: &Machine, program: &str, path: &str) -> bool {
     })
 }
 
+/// The environment `machine`'s process `pid` was started with, as the
+/// kernel keeps it (`/proc/<pid>/environ`); none where it cannot be read.
+#[must_use]
+pub fn environment(machine: &Machine, pid: u32) -> Option<Vec<u8>> {
+    std::fs::read(machine.path(&format!("/proc/{pid}/environ"))).ok()
+}
+
+/// The value of the variable `name` in `environment`, a process's as the
+/// kernel keeps it -- its entries `NAME=value`, apart by NUL --: none
+/// where it holds none, or one that is no UTF-8. The one reader of a
+/// process's variables.
+#[must_use]
+pub fn variable<'a>(environment: &'a [u8], name: &str) -> Option<&'a str> {
+    environment
+        .split(|byte| *byte == 0)
+        .find_map(|entry| entry.strip_prefix(name.as_bytes())?.strip_prefix(b"="))
+        .and_then(|value| std::str::from_utf8(value).ok())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{COMPOSITOR, GNOME_SHELL, compositors, holds};
+    use super::{COMPOSITOR, GNOME_SHELL, compositors, environment, holds, variable};
     use crate::machine::Machine;
 
     #[test]
@@ -93,5 +112,28 @@ mod tests {
             compositors(&Machine::under(directory.path().join("none"))),
             Vec::<u32>::new()
         );
+    }
+
+    /// Verifies: a process's variable is read from its environment as the
+    /// kernel keeps it. Technique: partition (a variable there, one whose
+    /// name another's begins with, an empty value, a value that is no
+    /// UTF-8, none). Oracle: `proc_pid_environ(5)`.
+    #[test]
+    fn a_process_s_variable_is_read_from_its_environment() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = Machine::under(directory.path());
+        std::fs::create_dir_all(machine.path("/proc/31")).expect("laid out");
+        std::fs::write(
+            machine.path("/proc/31/environ"),
+            b"HOMER=x\0HOME=/home/a-person\0EMPTY=\0WRONG=\xff\0",
+        )
+        .expect("laid out");
+        let read = environment(&machine, 31).expect("read");
+        assert_eq!(variable(&read, "HOME"), Some("/home/a-person"));
+        assert_eq!(variable(&read, "HOMER"), Some("x"));
+        assert_eq!(variable(&read, "EMPTY"), Some(""));
+        assert_eq!(variable(&read, "WRONG"), None);
+        assert_eq!(variable(&read, "HOM"), None);
+        assert_eq!(environment(&machine, 32), None);
     }
 }

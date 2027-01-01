@@ -2204,9 +2204,11 @@ of its time. seal-opening says how this start opened what the TPM seals: ask it
 once after each start. restore-rate writes a scratch file of /srv/work for
 --seconds, at most --samples MiB, and reads it back past the cache.
 undriven-graphics holds an NVIDIA card no driver takes asleep and cut from its
-power. boot-authority, unlock-policy and tpm-parameters are the firmware's and
-the TPM's. The claim rollback judges a trial machine restart --rollback left on
-the machine and takes it away.
+power. dmabuf reads the Calculator as the person opened it, drawing on the GPU
+into buffers it shares as DMA-BUFs: it starts nothing. boot-authority,
+unlock-policy and tpm-parameters are the firmware's and the TPM's. The claim
+rollback judges a trial machine restart --rollback left on the machine and
+takes it away.
 
       --host=DESTINATION      the machine under test, as SSH names it:
                               USER@HOST
@@ -2247,7 +2249,7 @@ Operands:
                               'idle-blanked', 'attack-surface', 'app-memory',
                               'app-starts', 'app-starts-uncached',
                               'app-searches', 'storm', 'seal-opening',
-                              'restore-rate', or 'undriven-graphics'
+                              'restore-rate', 'undriven-graphics', or 'dmabuf'
 
 Exit status:
   0  if what was asked was done and holds
