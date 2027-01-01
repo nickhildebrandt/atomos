@@ -223,7 +223,7 @@ fn a_refused_forgery_is_explained_to_the_client_in_its_answer() {
         "{breaks}"
     );
     assert!(
-        mends.ends_with("systemctl reload unbound.service"),
+        mends.ends_with("systemctl restart unbound.service"),
         "{mends}"
     );
 }
@@ -494,13 +494,14 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
     assert_eq!(
         claim.breaker,
         Breaker::Commands {
-            breaks: "printf '%s\\n' 'rpz:' '    name: \"uncovered.atomos.ts13.de.\"' '    \
+            breaks: "printf '%s\\n' 'server:' '    module-config: \"respip validator \
+                     iterator\"' 'rpz:' '    name: \"uncovered.atomos.ts13.de.\"' '    \
                      zonefile: \"/run/atomos-broken.rpz\"' > \
                      /etc/unbound/atomos.d/zz-atomos-broken.conf && chmod 0644 \
                      /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload \
                      unbound.service"
                 .to_owned(),
-            mends: "rm /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload \
+            mends: "rm /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl restart \
                     unbound.service"
                 .to_owned(),
             outcome: Outcome::Otherwise,
