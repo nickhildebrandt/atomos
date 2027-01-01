@@ -415,7 +415,27 @@ impl Setting {
 /// The replay over the repository `setting` names, within `bounds`, what
 /// it did written to `log`: how the job came out.
 #[must_use]
-pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
+pub fn run(setting: &Setting, log: File, bounds: Bounds) -> Outcome {
+    replayed(setting, log, bounds, true)
+}
+
+/// Every fuzz target of the repository `setting` names built, as the
+/// replay builds them, within `bounds`, and none run -- a run that builds
+/// alone ([`crate::building::Building::Stopped`]) -- what it did written to
+/// `log`: how the job came out. The pairing of targets and corpora is the
+/// replay's check, and is not judged.
+#[must_use]
+pub fn built_alone(setting: &Setting, log: File, bounds: Bounds) -> Outcome {
+    replayed(setting, log, bounds, false)
+}
+
+/// [`run`], or where not `replaying` [`built_alone`].
+pub(crate) fn replayed(
+    setting: &Setting,
+    mut log: File,
+    bounds: Bounds,
+    replaying: bool,
+) -> Outcome {
     let began = Instant::now();
     let tree = match crate::repository::index(&setting.root, &[TARGETS, CORPUS]) {
         Ok(tree) => tree,
@@ -446,6 +466,15 @@ pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
             said(&mut log, &findings);
             return failed(&mut log, atomos_error::said(&error));
         }
+    }
+    if !replaying {
+        let _ = writeln!(
+            log,
+            "        {} fuzz target(s) built in {:.1} s, and no input replayed: the run builds alone",
+            targets.len(),
+            began.elapsed().as_secs_f64()
+        );
+        return Outcome::Passed;
     }
     let mut replayed = 0;
     for target in &targets {
@@ -505,13 +534,19 @@ pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
         bounds.clock.as_secs(),
         findings.len()
     );
+    judged(&findings)
+}
+
+/// The job's outcome by its `findings`: passed where there are none, else
+/// failed, each named ([`named`]).
+fn judged(findings: &[Finding]) -> Outcome {
     if findings.is_empty() {
         Outcome::Passed
     } else {
         Outcome::Failed(format!(
             "{} finding(s) of the fuzz targets and their corpora: {}",
             findings.len(),
-            named(&findings).join("; ")
+            named(findings).join("; ")
         ))
     }
 }
@@ -1196,5 +1231,83 @@ mod tests {
         // The job's own panic below cargo's `error:` line: the panic.
         let cargo = format!("error: test failed, to rerun pass `-p atomos-x --lib`\n{panic}");
         assert_eq!(said(Exit::Code(101), &sanitizer, &cargo), on_purpose);
+    }
+
+    /// Verifies: REQ-CI-12, REQ-CI-6274. Technique: scenario -- the replay's
+    /// job on a fuzz workspace of one target, which leaves a mark where it
+    /// runs, in a run that builds alone and then in one that does not. Oracle:
+    /// specification (docs/ci.md, "A run that builds alone"): built alone, the
+    /// target is built and run on no input -- no mark -- and the job says so and
+    /// passes; replayed, the same target runs and leaves its mark.
+    #[test]
+    fn the_replay_built_alone_builds_every_target_and_replays_no_input() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("workspace");
+        let mark = root.join("ran");
+        for (path, text) in [
+            (
+                "fuzz/Cargo.toml",
+                "[package]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\
+                 publish = false\n\n[workspace]\n\n[[bin]]\nname = \"marks\"\n\
+                 path = \"targets/marks.rs\"\n",
+            ),
+            (
+                "fuzz/Cargo.lock",
+                "version = 4\n\n[[package]]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\n",
+            ),
+            (
+                "fuzz/targets/marks.rs",
+                "fn main() {\n    std::fs::write(concat!(env!(\"CARGO_MANIFEST_DIR\"), \
+                 \"/../ran\"), \"ran\").expect(\"written\");\n}\n",
+            ),
+            ("fuzz/corpus/marks/seed", "a seed"),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            std::fs::write(path, text).expect("written");
+        }
+        atomos_testkit::repository::made(&root, &[]);
+        // The replay reads its targets and corpora from the index.
+        let added = atomos_testkit::run::Run::new("git")
+            .args(["add", "."])
+            .current_dir(&root)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("asked");
+        assert!(added.status.success(), "{added:?}");
+        let run = directory.path().join("run");
+        std::fs::create_dir_all(&run).expect("the run's directory");
+        let replayed = |built_only: bool| {
+            let within = crate::task::Within {
+                tier: crate::model::Tier::Commit,
+                strict: false,
+                run: run.clone(),
+                history: directory.path().join("history"),
+                driver: std::path::PathBuf::from("/driver"),
+                base: None,
+                handed: crate::base::Handed::default(),
+                cores: None,
+                record: None,
+                built_only,
+            };
+            let path = directory.path().join("log");
+            let log = std::fs::File::create(&path).expect("made");
+            let (outcome, _) = crate::task::ran(&crate::plan::Work::Replay, &root, log, &within);
+            (outcome, std::fs::read_to_string(&path).expect("its log"))
+        };
+        let (outcome, said) = replayed(true);
+        assert_eq!(outcome, Outcome::Passed, "{said}");
+        assert!(
+            said.contains("1 fuzz target(s) built in ") && said.contains("and no input replayed"),
+            "{said}"
+        );
+        assert!(!mark.exists(), "{said}");
+        let (outcome, said) = replayed(false);
+        assert_eq!(outcome, Outcome::Passed, "{said}");
+        assert!(mark.exists(), "{said}");
     }
 }

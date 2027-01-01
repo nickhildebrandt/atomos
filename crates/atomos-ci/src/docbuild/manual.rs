@@ -70,6 +70,40 @@ pub fn run(setting: &Setting, said: &mut Said) {
     }
 }
 
+/// The job's builds alone, as a run that builds alone asks them: the
+/// diagrams drawn into the target directory, where the manual's task reads
+/// them, and the program that holds the task (`atomos-manual-build`) built
+/// as `cargo xtask manual` builds it, and neither the manual nor the
+/// website built by it, nor anything looked at.
+pub fn built_alone(setting: &Setting, said: &mut Said) {
+    if !setting.root.join(BOOK).is_file() {
+        said.missing(BOOK, "the manual's check");
+        return;
+    }
+    let Some(target) = super::target(setting, said, "the manual (\u{a7}8a)") else {
+        return;
+    };
+    if !drawn(setting, said, &target) {
+        return;
+    }
+    let program = setting.cargo([
+        "build",
+        "--quiet",
+        "--package",
+        "atomos-manual-build",
+        "--bin",
+        "atomos-manual-build",
+    ]);
+    if let Some(built) = said.ran("the manual's program", &program, BUILT_WITHIN) {
+        said.shown(&built);
+        if built.exit.success() {
+            said.note("the manual's diagrams drawn and its program built, the manual not built");
+        } else {
+            said.fail("the manual's program did not build");
+        }
+    }
+}
+
 /// The diagrams, drawn by Graphviz into `target`, where the task reads
 /// them: a program of its own, which the CI runs and the task never does
 /// (§3, decision 0087). Whether they drew; what did not, said as a failure.

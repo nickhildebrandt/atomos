@@ -416,6 +416,7 @@ fn named_stages_run_in_the_order_named_and_only_the_first_takes_arguments() {
         stages: vec![Stage::Commit, Stage::Deps],
         messages: Messages::File("message".into()),
         part: None,
+        built_only: false,
     };
     let planned = plan(&asked, &machine(8, 16), Inputs::default());
     assert_eq!(

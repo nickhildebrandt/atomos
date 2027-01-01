@@ -24,7 +24,9 @@
 //!   answer, in a minute or a few where stage 2 takes most of an hour: the
 //!   crates it affects checked, then their tests run the nearest to the
 //!   change first, ending at the first red with the command that repeats it
-//!   ([`crate::first_answer`]);
+//!   ([`crate::first_answer`]); `test --build-only <stage>...` what the
+//!   stages named build made and nothing built run, in no tier
+//!   ([`crate::building::Building`]);
 //! - `cargo xtask doctor` and `setup` -- the host's tools, from
 //!   `ci/tools.tsv`, checked or set up, of the stages named or of every stage
 //!   ([`crate::tools`]); a check fails for the drivers only where `--for`
@@ -444,6 +446,22 @@ pub enum Misused {
         "--after-landing runs the whole tier after landing, never a stage: test --after-landing"
     )]
     AfterLanding,
+    /// `--build-only` with no stage named: it builds the stages named,
+    /// whole, and no tier's run, so that no verdict takes its jobs for the
+    /// tier's.
+    #[error("--build-only builds the stages named, whole and in no tier: name at least one")]
+    BuiltUnnamed,
+    /// `--build-only` with a stage a job of which builds only where its
+    /// checks run ([`crate::building::Building::Unseparated`]).
+    #[error(
+        "--build-only cannot build {0} apart from its checks: name the stages whose every job \
+         builds alone or builds nothing"
+    )]
+    Unseparated(String),
+    /// `--build-only` with a stage every job of which builds nothing
+    /// ([`crate::building::builds_nothing`]): the run would run nothing of it.
+    #[error("--build-only would run nothing of the {0} stage, which builds nothing: leave it out")]
+    BuildsNothing(Stage),
 }
 
 /// What a run of the pipeline asks, as `invocation` reads it: the `tier`
@@ -482,6 +500,10 @@ pub fn asked_of(
     if tier == Some(Tier::AfterLanding) && !stages.is_empty() {
         return Ok(Err(Misused::AfterLanding));
     }
+    let built_only = invocation.flag(&grammar::BUILD_ONLY);
+    if built_only && let Err(misused) = built_alone(&stages, tier) {
+        return Ok(Err(misused));
+    }
     Ok(Ok(Asked {
         strict: invocation.flag(&grammar::STRICT),
         // A run of the feature tier, stage 2, keeps going: its verdict is
@@ -494,7 +516,33 @@ pub fn asked_of(
         stages,
         messages,
         part,
+        built_only,
     }))
+}
+
+/// Whether `stages`, asked to build alone (`--build-only`) in `tier`, can
+/// be: at least one, in no tier, each building something
+/// ([`crate::building::builds_nothing`]), and every job of them one that builds alone
+/// or builds nothing ([`crate::building::unseparated`]).
+///
+/// # Errors
+///
+/// [`Misused::BuiltUnnamed`], [`Misused::BuildsNothing`],
+/// [`Misused::Unseparated`].
+fn built_alone(stages: &[Stage], tier: Option<Tier>) -> Result<(), Misused> {
+    if stages.is_empty() || tier.is_some() {
+        return Err(Misused::BuiltUnnamed);
+    }
+    if let Some(stage) = stages
+        .iter()
+        .find(|stage| crate::building::builds_nothing(**stage))
+    {
+        return Err(Misused::BuildsNothing(*stage));
+    }
+    match crate::building::unseparated(stages) {
+        Some(job) => Err(Misused::Unseparated(job)),
+        None => Ok(()),
+    }
 }
 
 /// `cargo xtask validate`, `test` and `publish`: the run of `tier`, or of
@@ -2068,6 +2116,9 @@ pub struct Within {
     /// The gate's record of the mutation stage's verdicts, where the gate
     /// names one ([`crate::mutation::recorded::RECORD`]).
     pub record: Option<PathBuf>,
+    /// Whether the job makes its builds and runs nothing it built
+    /// ([`inputs::BUILD_ONLY`], `1`), as a run that builds alone hands it.
+    pub built_only: bool,
 }
 
 impl Within {
@@ -2096,6 +2147,7 @@ impl Within {
             cores: variable(crate::inputs::JOB_CORES)
                 .and_then(|cores| cores.to_str()?.parse().ok()),
             record: variable(crate::mutation::recorded::RECORD).map(PathBuf::from),
+            built_only: variable(inputs::BUILD_ONLY).is_some_and(|value| value == "1"),
         })
     }
 }
@@ -2104,8 +2156,9 @@ impl Within {
 /// as a job of the run `within` says: how it came out, and how many units
 /// of work it did where its stage counts them
 /// ([`crate::model::Stage::counted`]). Work that is no job of the driver's
-/// own fails, naming itself.
-fn ran(
+/// own fails, naming itself. The tests of the module whose work a job is
+/// start that job through it, as a run starts it.
+pub(crate) fn ran(
     work: &plan::Work,
     root: &Path,
     log: std::fs::File,
@@ -2121,7 +2174,40 @@ fn ran(
             let (outcome, read) = crate::secrets::run(root, log, within.tier, base);
             (outcome, Some(read))
         }
+        other @ (plan::Work::Replay | plan::Work::Loom) if within.built_only => {
+            (stopped_after_building(other, root, log), None)
+        }
         other => (uncounted(other, root, log, within), None),
+    }
+}
+
+/// `work`, the fuzz targets' replay or the loom models, done as [`ran`]
+/// does it in a run that builds alone ([`crate::building::Building::Stopped`]):
+/// built where [`uncounted`] builds them, below the candidate's home in a
+/// run under one and below the checkout's root `root` otherwise, and none
+/// run. Any other work fails, naming itself.
+fn stopped_after_building(work: &plan::Work, root: &Path, log: std::fs::File) -> Outcome {
+    let below_candidate = |directory: &str| crate::replay::Setting {
+        root: root.to_owned(),
+        build: crate::candidate::builds(
+            root,
+            std::env::var_os(crate::candidate::BUILD_BASE).as_deref(),
+        )
+        .join(directory),
+        environment: Vec::new(),
+        jobserver: None,
+        stop: Arc::new(atomos_syscall_process::supervision::Stop::new()),
+    };
+    match work {
+        plan::Work::Replay => crate::replay::built_alone(
+            &below_candidate(crate::replay::BUILD),
+            log,
+            crate::replay::BOUNDS,
+        ),
+        plan::Work::Loom => {
+            crate::loom::built_alone(&below_candidate(crate::plan::LOOM_BUILD), log)
+        }
+        other => Outcome::Failed(format!("{other:?} is no job the driver builds alone")),
     }
 }
 

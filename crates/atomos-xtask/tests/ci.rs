@@ -13,6 +13,8 @@
 
 #[path = "ci/bench_stage.rs"]
 mod bench_stage;
+#[path = "ci/build_only.rs"]
+mod build_only;
 #[path = "ci/character_database.rs"]
 mod character_database;
 #[path = "ci/command_line.rs"]

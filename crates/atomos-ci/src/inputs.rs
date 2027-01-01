@@ -245,6 +245,11 @@ pub const DRIVER: &str = "ATOMOS_CI_DRIVER";
 /// The tree a run gates, by its name, which the driver hands every job:
 /// every time the run keeps is kept under it (decision 0358).
 pub const TREE: &str = "ATOMOS_CI_TREE";
+/// Whether a job makes its builds and runs nothing it built (`1`), which
+/// the driver hands each job of a run that builds alone that would run what
+/// it built ([`crate::building::BUILT_ONLY`]); no input: a caller's is handed
+/// to no job, as a gate whose tests were built and not run would pass.
+pub const BUILD_ONLY: &str = "ATOMOS_CI_BUILD_ONLY";
 /// The file a legacy stage writes its skips to, which the driver hands it.
 pub const SKIPS: &str = "ATOMOS_CI_SKIPS";
 /// The file a job that passed writes one line to, where it did not reach
@@ -431,6 +436,10 @@ fn why_withheld(name: &str) -> &'static str {
             "handed to no job: the coverage stage would write the list it judges by and pass \
              (cargo xtask build coverage-gaps writes it)"
         }
+        BUILD_ONLY => {
+            "handed to no job: a job would build its tests and pass without running them \
+             (cargo xtask test --build-only asks it)"
+        }
         _ => "handed to no job: no input of a run's",
     }
 }
@@ -504,6 +513,8 @@ mod tests {
         assert!(!withheld(OsStr::new("ATOMOS_PROPTEST_CASES")));
         assert!(withheld(OsStr::new("ATOMOS_BLESS")));
         assert!(withheld(OsStr::new("ATOMOS_COVERAGE_GAPS")));
+        assert!(withheld(OsStr::new(super::BUILD_ONLY)));
+        assert!(!of_the_driver(OsStr::new(super::BUILD_ONLY)));
         assert!(withheld(OsStr::new("ATOMOS_CACHE_SIZE")));
         assert!(!withheld(OsStr::new("PATH")));
         assert!(!withheld(OsStr::new("CARGO_BUILD_JOBS")));
@@ -524,6 +535,7 @@ mod tests {
             ("ATOMOS_CACHE_SIZE", "80GB"),
             ("ATOMOS_PROPTEST_CASES", "16"),
             ("ATOMOS_COVERAGE_GAPS", "write"),
+            ("ATOMOS_CI_BUILD_ONLY", "1"),
             ("ATOMOS_BLESS", ""),
             ("ATOMOS_AFFECTED_BASE", "develop"),
         ]));
@@ -542,6 +554,8 @@ mod tests {
              \x20 ATOMOS_BLESS  handed to no job: a test it reaches would write its golden and \
              pass (cargo xtask build golden writes them)\n\
              \x20 ATOMOS_CACHE_SIZE  handed to no job: no input of a run's\n\
+             \x20 ATOMOS_CI_BUILD_ONLY  handed to no job: a job would build its tests and pass \
+             without running them (cargo xtask test --build-only asks it)\n\
              \x20 ATOMOS_COVERAGE_GAPS  handed to no job: the coverage stage would write the \
              list it judges by and pass (cargo xtask build coverage-gaps writes it)\n"
         );

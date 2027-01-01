@@ -1551,3 +1551,39 @@ fn a_run_s_directory_is_its_own_and_goes_with_what_the_tests_left() {
     let two = Work::made(parent.path()).expect("made");
     assert_ne!(one.path(), two.path());
 }
+
+/// Verifies: REQ-CI-265. Technique: error guessing -- a run that names no
+/// cores for the job. Oracle: decision 0144 -- the mutation job runs on the
+/// cores its run granted it: told none, it fails, naming what it lacks, and
+/// counts no work.
+#[test]
+fn the_mutation_job_told_no_cores_fails_and_counts_no_work() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let uncounted = crate::task::Within::of(|name| match name {
+        "ATOMOS_CI_TIER" => Some("feature".into()),
+        "ATOMOS_CI_STRICT" => Some("0".into()),
+        "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+        "ATOMOS_CI_HISTORY" => Some("/history".into()),
+        "ATOMOS_CI_DRIVER" => Some("/driver".into()),
+        _ => None,
+    })
+    .expect("within a run");
+    assert_eq!(uncounted.cores, None);
+    let log = std::fs::File::create(directory.path().join("mutation")).expect("made");
+    assert_eq!(
+        crate::task::ran(
+            &crate::plan::Work::Mutation,
+            directory.path(),
+            log,
+            &uncounted
+        ),
+        (
+            Outcome::Failed(
+                "the mutation job runs on the cores its run granted it, which \
+                 ATOMOS_CI_JOB_CORES names"
+                    .to_owned()
+            ),
+            None
+        )
+    );
+}
