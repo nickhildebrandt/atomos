@@ -18,13 +18,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_ci::base::Baseless;
-use atomos_ci::control_groups::Hierarchy;
 use atomos_ci::flakes::bound::{Bound, Listed};
 use atomos_ci::flakes::conditions::Place;
 use atomos_ci::flakes::groups::Starving;
 use atomos_ci::flakes::rounds::{Admission, Failure, Setting, Unit, rounds};
 use atomos_ci::flakes::{Error, Scope, scope};
 use atomos_conformance::obsolete::inventory::Edited;
+use atomos_syscall_process::control_group::Hierarchy;
 use atomos_task_grammar::model::Tier;
 use atomos_testkit::processes::Followed;
 use atomos_testkit::run::{Kept, Run};
@@ -258,7 +258,25 @@ fn stand_in(directory: &Path, root: &Path) -> Hierarchy {
         mount: directory.join("cgroup"),
         processes: root.join("proc"),
     };
-    std::fs::create_dir_all(hierarchy.mount.join(SCOPE)).expect("made");
+    // Each group the rounds use laid as the kernel makes it, with the
+    // files they write: the one module of control groups makes none.
+    let scope = hierarchy.mount.join(SCOPE);
+    let slots = (0..64).map(|slot| format!("slot-{slot}"));
+    for group in std::iter::once(String::new())
+        .chain(std::iter::once("runner".to_owned()))
+        .chain(slots)
+    {
+        let group = scope.join(group);
+        std::fs::create_dir_all(&group).expect("made");
+        for file in [
+            "cgroup.procs",
+            "cgroup.subtree_control",
+            "cgroup.kill",
+            "cpu.max",
+        ] {
+            std::fs::write(group.join(file), "").expect("laid");
+        }
+    }
     std::fs::write(
         hierarchy.mount.join(SCOPE).join("cgroup.controllers"),
         "cpu memory pids\n",

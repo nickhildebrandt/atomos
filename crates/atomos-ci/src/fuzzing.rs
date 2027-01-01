@@ -1243,7 +1243,8 @@ fn laid(processors: usize, log: &mut File) -> Result<Option<PathBuf>, Outcome> {
         return Ok(None);
     };
     let own = std::process::id();
-    match crate::control_groups::lay(&crate::control_groups::Hierarchy::system(), own, processors) {
+    let hierarchy = atomos_syscall_process::control_group::Hierarchy::system();
+    match crate::control_groups::lay(&hierarchy, own, processors) {
         Ok(scope) => Ok(Some(scope)),
         Err(crate::control_groups::Error::Foreign { path }) => {
             let _ = writeln!(

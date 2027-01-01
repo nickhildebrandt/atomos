@@ -42,13 +42,14 @@ use std::time::{Duration, Instant};
 
 use atomos_output::Output;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::control_group::Hierarchy;
 use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, kill_process_group, note_signals,
     noted_signal, times_noted, waitid,
 };
 use atomos_syscall_process::supervision::{Exit, GRACE};
 
-use crate::control_groups::{self, Hierarchy};
+use crate::control_groups;
 use crate::orphans;
 use crate::process::{Program, REAPER};
 
@@ -123,7 +124,7 @@ pub fn reaped(arguments: &[OsString], output: &Output) -> ExitCode {
     // which needs one apart, reads it again and says why it cannot.
     let among = Hierarchy::system()
         .group_of(std::process::id())
-        .is_ok_and(|group| control_groups::among_apps(&group));
+        .is_ok_and(|group| control_groups::among_apps(group.path()));
     let driver = std::env::current_exe()
         .map_err(Error::Program)
         .map(|program| {
