@@ -66,7 +66,10 @@ as the VMs' median, its three largest parts each using a few cores.
 ## Decision
 
 **The CI is a Rust program of the workspace, run as `cargo xtask ci`.** The
-stage names, the tiers and the exit codes stay; what runs them changes.
+stage names, the tiers ~~and the exit codes~~ stay; what runs them changes.
+(*Amended 2026-12-24*, "one world with the product", below: the exit
+codes are withdrawn from this sentence; `cargo xtask`'s are the
+command-line standard's.)
 
 ### Crates
 
@@ -1657,3 +1660,47 @@ reach a terminal or a journal through them. The reader links that form's
 crate, `atomos-terminal-text`, which the driver linked already through
 `atomos-output`: a leaf of no dependency, so that nothing more is built or
 linked than before.
+
+## Amendment of 2026-12-24: one world with the product (M0.88, block cirust7)
+
+The owner, typed on 2026-12-24 at 02:50 (D-20261224-0250): the CI meets
+the product's quality bar or a higher one, tests for its tests included;
+its tools "look, run and cache like the atomos command, on shared code,
+no separate worlds". Written by block cirust7 on 2026-12-31 under the
+date of the owner's words, which its carriers (00-cioneworld, cirust7,
+cirust8) cite; the amendment of 2026-12-26 above (sharedleaves) already
+made its first half a rule of CONTRIBUTING §5a, which this one states
+whole:
+
+- **The driver links nothing of the product and writes nothing the
+  product already has.** Where both need one function, it moves where
+  both reach it: into a leaf beneath both -- `atomos-syscall-process`,
+  `atomos-output`, `atomos-error`, `atomos-cargo`, `atomos-debian`,
+  `atomos-toolchain-file`, `atomos-epoch`, `atomos-cryptography` for a
+  digest (the amendment of 2026-12-29 above, which replaced the
+  `atomos-openssl` the study named), or a new leaf named in an amendment
+  of this decision with its reason -- or the driver starts the product's
+  program, as `cargo xtask __recipes warm` starts `atomos`. A second
+  implementation in either crate set is a finding of review, and a row
+  of `ci/owners.tsv` where a construction can hold it. The effect
+  stage's control groups are the first such move of this block: the
+  driver reads and writes its groups through
+  `atomos_syscall_process::control_group`, the one reader its
+  admission already used, and its own copy went.
+- **`cargo xtask` is an atomos tool** in CONTRIBUTING §6b's sense and
+  follows the command-line standard (docs/cli/standard.md): its grammar
+  is held by the same checks as `atomos`'s (decision 0285), its exit
+  codes are the standard's table (A.5, CLI-117), its output that of
+  §6b. The sentence of this decision that kept the stage names, the
+  tiers and the exit codes is withdrawn for the exit codes only; the
+  stage names and the tiers stay. The codes move in the act that changes
+  them, every caller outside the crate in the same act (03-toolsgrammar
+  for the grammar, 26-clicontract for the one table).
+- **Every check the driver runs is an entry of one table whose type
+  requires its breakers and passers**, so that a check without them
+  does not compile (03-jobbreakers, roadmap M0.299); until it lands,
+  0059's breakers are asked as the stages ask them today.
+
+The acceptance of CI-6 to CI-8 that follows from it is written on the
+roadmap's rows M0.87, M0.88 and M0.89 (six points, the same note on
+each): each is done only when the six hold on develop.
