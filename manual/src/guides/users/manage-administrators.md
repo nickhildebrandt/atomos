@@ -65,7 +65,12 @@ Two people take part: the one to be admitted, and an owner.
 
 Where the person is not listed yet, admit them in one step with their
 public key, their mail address and the fingerprint they read to you, which
-the command holds the key to before it signs:
+the command holds the key to before it signs. A key changed on its way to
+you has another fingerprint, and the command refuses it, showing both,
+before anything is signed or written. Without `--fingerprint` it shows
+the key's fingerprint for you to compare and confirm, as in step 2;
+where nobody is there to confirm -- no terminal, or `--yes` -- it
+refuses. With the right fingerprint:
 
 ```console
 $ atomos admin add bert --right diagnostics --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE

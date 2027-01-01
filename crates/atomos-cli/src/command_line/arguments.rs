@@ -1092,9 +1092,10 @@ pub enum Administrators {
         /// yet.
         #[arg(long)]
         key: Option<String>,
-        /// The fingerprint of the key the file lists for them, `SHA256:…`, as
-        /// they read it to you: what a run nobody watches, or one under
-        /// `--yes`, vouches for the key with.
+        /// The fingerprint of their key -- the one the file lists for them,
+        /// or the one `--key` gives -- `SHA256:…`, as they read it to you:
+        /// what a run nobody watches, or one under `--yes`, vouches for the
+        /// key with.
         #[arg(long)]
         fingerprint: Vec<String>,
         /// Admitted with the project's recovery key, where no administrator

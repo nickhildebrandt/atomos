@@ -1997,7 +1997,7 @@ pub(crate) fn create(
         config.display()
     );
     let administrators = crate::admin::recipients(config, &read)?;
-    crate::admin::vouched(
+    crate::admin::vouching::vouched(
         &format!("{} will be encrypted to", path.display()),
         &administrators,
         fingerprints,

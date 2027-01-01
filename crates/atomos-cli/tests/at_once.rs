@@ -391,7 +391,7 @@ fn office_founded(at: &Path) {
     );
     assert!(ok, "{said}");
     atomos_config::recommended::write(at).expect("its choices written");
-    let bert = public_named("bert").0.to_string();
+    let (bert, fingerprint) = public_named("bert");
     let (ok, said) = run(
         at,
         &[
@@ -401,7 +401,9 @@ fn office_founded(at: &Path) {
             "--right=full",
             "--mail=bert@example.org",
             "--key",
-            &bert,
+            &bert.to_string(),
+            "--fingerprint",
+            fingerprint,
         ],
         &[PHRASE],
     );
@@ -865,7 +867,8 @@ fn recipes_of_the_project_s_file() -> Vec<Recipe> {
         ]
         .map(str::to_owned)
     };
-    let carl = public_named("carl").0.to_string();
+    let (carl, carl_s) = public_named("carl");
+    let carl = carl.to_string();
     let administrator = |name: &str, held: &mut Holdings| {
         held.administrators.contains(name)
             && held
@@ -884,6 +887,8 @@ fn recipes_of_the_project_s_file() -> Vec<Recipe> {
                 "--mail=carl@example.org",
                 "--key",
                 carl.as_str(),
+                "--fingerprint",
+                carl_s,
             ],
             (&[PHRASE], &[ProjectFile, Vault]),
             |_, held| {

@@ -55,6 +55,9 @@ fn admitted_holding_diagnostics(at: &Path, name: &str, machine: &str) -> PathBuf
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made for {name}");
     let public = std::fs::read_to_string(key.with_extension("key.pub")).expect("its public half");
+    let fingerprint = atomos_vault::administrator::PublicKey::read(public.trim())
+        .expect("a key")
+        .fingerprint();
     atomos_typed(
         &[
             "--yes".as_ref(),
@@ -64,6 +67,8 @@ fn admitted_holding_diagnostics(at: &Path, name: &str, machine: &str) -> PathBuf
             name.as_ref(),
             "--key".as_ref(),
             public.trim().as_ref(),
+            "--fingerprint".as_ref(),
+            fingerprint.as_ref(),
             "--mail".as_ref(),
             format!("{name}@example.org").as_ref(),
             "--right".as_ref(),

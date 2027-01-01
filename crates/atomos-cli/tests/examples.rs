@@ -249,7 +249,8 @@ const STORY: &[Making] = &[
     },
     Making {
         line: "atomos admin add bert --right diagnostics --mail bert@example.org --key \
-               \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk\"",
+               \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk\" \
+               --fingerprint SHA256:08lqAB+AvvpQgj1Y+zzYkfiN9L8mrn/GOW6d5mvArj8",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
