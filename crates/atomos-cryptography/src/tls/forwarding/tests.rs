@@ -22,7 +22,7 @@ use super::{
     Alarm, Forwarder, ForwardingKey, HOLDER_DEADLINE, HOLDER_STACK, HeldKey, Holder, Role,
     SignatureDigest, Signing, TranscriptHash, Unanswered, Unformed, Unmade, Usage,
     certificate_verify_content, client_handshake_framing, holder_stack_reached,
-    read_certificate_verify,
+    read_certificate_verify, server_certificate,
 };
 use crate::tls::nonblocking::{Acceptor, Step, Want};
 use crate::tls::tests::{certificates, directory};
@@ -807,6 +807,62 @@ fn a_tls_1_2_client_s_handshake_is_its_framing_and_nothing_else() {
     assert_eq!(
         client_handshake_framing(&[1, 0, 0]),
         Err(Unformed::Framing("a message whose length is cut short"))
+    );
+}
+
+/// `bytes` after their 24-bit length.
+fn lengthed(bytes: &[u8]) -> Vec<u8> {
+    let length = u32::try_from(bytes.len()).expect("short").to_be_bytes();
+    [&length[1..], bytes].concat()
+}
+
+/// Verifies: REQ-TPM-36. Technique: partition. Oracle: specification (RFC
+/// 5246 section 7.4.2). The server's certificate a client's handshake
+/// carries is the first of the server's `Certificate`, never the client's;
+/// a handshake with none, an empty list or a list framed otherwise than its
+/// length says names none.
+#[test]
+fn the_server_s_certificate_is_the_first_of_its_certificate_message() {
+    let server = [lengthed(&[0x30, 1, 2]), lengthed(&[0x30, 3, 4])].concat();
+    let with = |list: &[u8]| {
+        [
+            messages(&[1, 2]),
+            [&[11_u8][..], &lengthed(list)].concat(),
+            messages(&[13, 14]),
+            [&[11_u8][..], &lengthed(&lengthed(&lengthed(&[0x30, 9])))].concat(),
+            messages(&[16]),
+        ]
+        .concat()
+    };
+    let handshake = with(&lengthed(&server));
+    assert_eq!(server_certificate(&handshake), Ok(&[0x30, 1, 2][..]));
+    assert_eq!(
+        server_certificate(&messages(&[1, 2, 13, 14, 11, 16])),
+        Err(Unformed::Framing(
+            "no Certificate of the server's before its ServerHelloDone"
+        ))
+    );
+    assert_eq!(
+        server_certificate(&with(&lengthed(&[]))),
+        Err(Unformed::Framing("a length cut short"))
+    );
+    assert_eq!(
+        server_certificate(&with(&lengthed(&lengthed(&[])))),
+        Err(Unformed::Framing("the server's Certificate names none"))
+    );
+    assert_eq!(
+        server_certificate(&with(&[lengthed(&server), vec![0]].concat())),
+        Err(Unformed::Framing(
+            "the server's certificate list is shorter than its Certificate"
+        ))
+    );
+    assert_eq!(
+        server_certificate(&with(&[0, 0, 9, 0, 0, 1])),
+        Err(Unformed::Framing("an item longer than what follows it"))
+    );
+    assert_eq!(
+        server_certificate(&messages(&[2])),
+        Err(Unformed::Framing("a ClientHello first"))
     );
 }
 
