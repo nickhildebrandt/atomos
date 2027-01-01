@@ -76,7 +76,7 @@ const KEEPING: &str = "atomos-client-keeping.target";
 /// The runs of [`QUEUED`] in this boot -- after the cursor in `$after`,
 /// where it holds one -- one invocation a line in the order they began, as
 /// systemd's lines of the unit name them, read whole by the test daemon.
-const QUEUED_RUNS: &str = "/usr/lib/atomos/atomos-testd read-journal -b _PID=1 \
+const QUEUED_RUNS: &str = "/usr/lib/atomos/atomos-testd read-journal -- -b _PID=1 \
                            UNIT=atomos-client-queued.service ${after:+--after-cursor=\"$after\"} \
                            --output=export | sed -n 's/^INVOCATION_ID=//p' | awk '!seen[$0]++'";
 
