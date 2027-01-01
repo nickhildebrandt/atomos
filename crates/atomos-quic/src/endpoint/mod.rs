@@ -11,13 +11,14 @@
 //! Retry, a stateless reset, the close of an Initial it refuses.
 
 use std::{
-    collections::HashMap,
+    collections::BTreeMap,
     fmt,
     net::{IpAddr, SocketAddr},
     sync::Arc,
 };
 
 use atomos_cryptography::random;
+use atomos_lookup::Lookup;
 use atomos_syscall_process::random::Seeded;
 use bytes::{BufMut, Bytes, BytesMut};
 use slab::Slab;
@@ -493,7 +494,7 @@ impl Endpoint {
         // An ID that meets one the endpoint routes -- one draw in 2^64 for
         // each -- is none of its: the draw fails, as one without randomness
         // does, rather than route two connections by one ID.
-        (!self.index.identifiers.contains_key(&cid))
+        (!self.index.identifiers.contains(&cid))
             .then_some(cid)
             .ok_or(Unmade::Taken)
     }
@@ -883,7 +884,7 @@ impl Endpoint {
             side_args,
         )?;
 
-        let loc_cids = HashMap::from([(0, loc_cid)]);
+        let loc_cids = BTreeMap::from([(0, loc_cid)]);
         let cids_issued = 1;
         self.index.identifiers.insert(loc_cid, ch);
 
@@ -1058,15 +1059,15 @@ enum RouteDatagramTo {
 }
 
 /// The endpoint's connections, by what routes a datagram to them. Every
-/// key a peer chooses is hashed by std's keyed hash, so that no peer can
-/// make its keys collide.
+/// key a peer chooses is held in `atomos_lookup`'s [`Lookup`], std's keyed
+/// hash, so that no peer can make its keys collide, and none is walked.
 #[derive(Debug, Default)]
 struct ConnectionIndex {
     /// The server's connections by the destination ID of their client's
     /// first Initial.
-    initials: HashMap<ConnectionId, RouteDatagramTo>,
+    initials: Lookup<ConnectionId, RouteDatagramTo>,
     /// Every connection by its own IDs.
-    identifiers: HashMap<ConnectionId, ConnectionHandle>,
+    identifiers: Lookup<ConnectionId, ConnectionHandle>,
     /// Every connection by the reset token its peer gave for the ID it is
     /// sent to: a stateless reset carries no ID of the connection.
     reset_tokens: ResetTokenTable,
@@ -1134,8 +1135,8 @@ pub(crate) struct ConnectionMeta {
     init_cid: ConnectionId,
     /// How many of its own IDs were issued to it.
     cids_issued: u64,
-    /// Its own IDs by their sequence numbers.
-    loc_cids: HashMap<u64, ConnectionId>,
+    /// Its own IDs by their sequence numbers: this endpoint's own, a few.
+    loc_cids: BTreeMap<u64, ConnectionId>,
     /// Its side.
     side: Side,
     /// The reset token its peer gave for the ID it is sent to, and the
@@ -1276,9 +1277,26 @@ impl Unretried {
 }
 
 /// The reset tokens peers gave, by the addresses they are sent to. Both are
-/// the peer's, so std's keyed hash holds them.
-#[derive(Debug, Default)]
-struct ResetTokenTable(HashMap<SocketAddr, HashMap<ResetToken, ConnectionHandle>>);
+/// the peer's, so `atomos_lookup`'s [`Lookup`], std's keyed hash, holds them;
+/// a token, compared in constant time, has no order.
+#[derive(Default)]
+struct ResetTokenTable(Lookup<SocketAddr, Lookup<ResetToken, ConnectionHandle>>);
+
+/// Each address, in order, with how many tokens it routes: the tokens
+/// themselves are not written.
+impl fmt::Debug for ResetTokenTable {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_map()
+            .entries(
+                self.0
+                    .sorted()
+                    .into_iter()
+                    .map(|(remote, tokens)| (remote, tokens.len())),
+            )
+            .finish()
+    }
+}
 
 impl ResetTokenTable {
     /// Routes `token` from `remote` to connection `ch`.

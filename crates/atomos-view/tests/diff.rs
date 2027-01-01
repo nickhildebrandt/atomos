@@ -402,7 +402,7 @@ fn a_key_given_twice_among_siblings_is_refused_with_the_view_and_the_key() {
 
 /// Keys of a list: distinct numbers, in any order.
 fn keys() -> impl Strategy<Value = Vec<u64>> {
-    prop::collection::hash_set(0_u64..40, 0..24)
+    prop::collection::btree_set(0_u64..40, 0..24)
         .prop_map(|keys| keys.into_iter().collect::<Vec<u64>>())
         .prop_shuffle()
 }

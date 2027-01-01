@@ -51,6 +51,9 @@ atomos-journal = { workspace = true }
 # The call's parameters, Varlink's JSON, by the one JSON (decision 0007 as
 # amended 2026-12-27).
 atomos-json = { workspace = true }
+# The flow index and the fragments' tables, keyed by the addresses and
+# ports others choose, under std's keyed SipHash (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The capture interface's name, atomos's own (decision 0319).
 atomos-namespace = { workspace = true }
 # Every header of a frame read -- Ethernet and its tags, IPv4 and its

@@ -20,7 +20,7 @@
 
 mod common;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use atomos_json::json;
@@ -527,7 +527,7 @@ struct Recogniser<'g> {
 }
 
 /// The parses of each rule at each place, as far as they are known.
-type Memo = HashMap<(String, usize), Rc<Vec<(usize, Derivation)>>>;
+type Memo = BTreeMap<(String, usize), Rc<Vec<(usize, Derivation)>>>;
 
 impl Recogniser<'_> {
     /// The derivation of the whole text from `rule`, where there is one.
@@ -1013,7 +1013,7 @@ fn verdict(grammar: &Grammar, text: &str) -> Verdict {
     let mut recogniser = Recogniser {
         grammar,
         text: characters.clone(),
-        memo: HashMap::new(),
+        memo: BTreeMap::new(),
     };
     let Some(derivation) = recogniser.derivation("i-regexp") else {
         return Verdict::NotDerived;

@@ -90,7 +90,7 @@
 //! between, which reaches no more than the reset alone (the record written
 //! at the next read).
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use atomos_ledger::anchor::{self, Asked, BEGUN, First, Reading};
 
@@ -133,7 +133,7 @@ impl Mutant {
 }
 
 /// The counter, as the TPM holds it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Counter {
     /// Taken away: no index at its handle.
     Undefined,
@@ -144,7 +144,7 @@ enum Counter {
 }
 
 /// How the TPM answers a command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Answer {
     /// Done, and said so.
     Done,
@@ -155,7 +155,7 @@ enum Answer {
 }
 
 /// Which reading of the counter a run is at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Phase {
     /// The first, which the ledger is asked with.
     Asking,
@@ -167,7 +167,7 @@ enum Phase {
 }
 
 /// Where the unit's run is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Unit {
     /// Not running.
     Idle,
@@ -197,7 +197,7 @@ enum Unit {
 }
 
 /// A version of the ledger: its last anchor and how many acts it holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Version {
     anchored: Option<u64>,
     acts: u8,
@@ -205,7 +205,7 @@ struct Version {
 
 /// What a pass judged, under the ledger's lock: what it read and whether
 /// it adds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Judged {
     read: Version,
     anchor: Option<Reading>,
@@ -214,7 +214,7 @@ struct Judged {
 }
 
 /// A writer's pass in flight.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Pass {
     /// Started: to end, or judge.
     Started,
@@ -256,7 +256,7 @@ const EVERY: Bound = Bound {
 };
 
 /// The machine.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct State {
     /// Every version of the ledger kept, the newest last.
     history: Vec<Version>,
@@ -973,7 +973,7 @@ fn explore(
     bound: Bound,
     wanted: Option<Broken>,
 ) -> Result<usize, (Broken, Vec<Event>)> {
-    let mut seen: HashSet<State> = HashSet::new();
+    let mut seen: BTreeSet<State> = BTreeSet::new();
     let mut frontier: Vec<(State, Vec<Event>)> = vec![(State::new(), Vec::new())];
     let found = |broken: Broken| wanted.is_none_or(|wanted| wanted == broken);
     while let Some((state, schedule)) = frontier.pop() {

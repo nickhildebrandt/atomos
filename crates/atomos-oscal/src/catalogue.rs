@@ -18,7 +18,7 @@
 //! refused before it is read: the largest catalogue atomos reads, the
 //! BSI's Grundschutz++ of 2026-12-18, is 6.0 MB.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use serde::Deserialize;
 
@@ -236,7 +236,7 @@ pub fn read(text: &str) -> Result<Catalogue, Error> {
     for group in written.groups {
         grouped(group, &mut controls);
     }
-    let mut seen = HashSet::new();
+    let mut seen = BTreeSet::new();
     for control in &controls {
         if !is_token(&control.id) {
             return Err(Error::Identifier {

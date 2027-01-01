@@ -2,7 +2,7 @@
 
 //! The renderer: a scene drawn into a target, only where it changed.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_graphics::{
     Blend, Colour, Context, Display, Draw, Instances, Offscreen, Pass, Program, Texture,
@@ -64,7 +64,7 @@ impl Renderer {
             context,
             instances,
             programs: [None, None, None, None],
-            textures: HashMap::new(),
+            textures: BTreeMap::new(),
             damage: Damage::default(),
             drawn_into: None,
             targets: Vec::new(),

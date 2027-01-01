@@ -120,7 +120,7 @@ mod properties {
     //! A client keeps at most `DESCRIPTORS`, each given back as it goes,
     //! whatever it keeps and closes: the bound's property test.
 
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
     use std::fs::File;
 
     use proptest::prelude::*;
@@ -147,7 +147,7 @@ mod properties {
                 } else {
                     kept[client].pop();
                 }
-                let expected: HashMap<ClientId, usize> = clients
+                let expected: BTreeMap<ClientId, usize> = clients
                     .iter()
                     .zip(&kept)
                     .filter(|(_, held)| !held.is_empty())

@@ -37,7 +37,7 @@
 //! is not completed to, as Firefox completes only what was typed.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use atomos_matching::{Candidate as Text, MatchKind, Pattern};
 
@@ -231,14 +231,14 @@ pub fn ranked(
     let from_bookmarks = matches!(scope, Scope::All | Scope::Bookmarks);
     let from_tabs = matches!(scope, Scope::All | Scope::Tabs);
     // A bookmark's title is the one its page is matched by.
-    let marked: HashMap<&str, &str> = if from_bookmarks {
+    let marked: BTreeMap<&str, &str> = if from_bookmarks {
         bookmarks
             .bookmarks()
             .iter()
             .map(|bookmark| (bookmark.address().text(), bookmark.title()))
             .collect()
     } else {
-        HashMap::new()
+        BTreeMap::new()
     };
     let mut candidates: BTreeMap<String, Candidate> = BTreeMap::new();
     if from_history {

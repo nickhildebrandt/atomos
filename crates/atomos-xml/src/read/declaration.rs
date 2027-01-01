@@ -15,7 +15,7 @@
 //! to how their values normalise, and which namespace declarations are
 //! given a default noted, so that an element leaving one unmade is refused.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::characters::{continues_name, is_whitespace_byte, name_length};
 use crate::error::{Construct, Malformed, Refused, Unread};
@@ -40,7 +40,7 @@ const WORD_TYPES: [&str; 8] = [
 /// type is other than CDATA, so that its value normalises further (XML
 /// 1.0, section 3.3.3). The first declaration of an attribute binds, and
 /// later ones are passed over (section 3.3).
-pub(crate) type Types<'a> = HashMap<(&'a str, &'a str), bool>;
+pub(crate) type Types<'a> = BTreeMap<(&'a str, &'a str), bool>;
 
 /// What an internal subset declares that the reader applies or holds the
 /// document to: each attribute's type, and each namespace declaration --
@@ -831,8 +831,7 @@ mod tests {
             4,
         )
         .expect("read");
-        let mut types: Vec<_> = declared.subset.types.into_iter().collect();
-        types.sort_unstable();
+        let types: Vec<_> = declared.subset.types.into_iter().collect();
         assert_eq!(
             types,
             [

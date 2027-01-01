@@ -15,8 +15,7 @@
 //! The purpose is the only switch (D-20261227-2102): no other setting
 //! changes what optional content shows.
 
-use std::collections::HashSet;
-
+use atomos_lookup::Members;
 use atomos_pdf_syntax::cross_reference::CrossReference;
 use atomos_pdf_syntax::object::{Array, Dictionary, Name, Object, ObjectIdentifier};
 
@@ -29,7 +28,7 @@ pub(crate) const EXPRESSION_DEPTH: usize = 32;
 /// The groups that are off for one purpose.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Configuration {
-    off: HashSet<ObjectIdentifier>,
+    off: Members<ObjectIdentifier>,
 }
 
 impl Configuration {
@@ -37,7 +36,7 @@ impl Configuration {
     /// the default configuration, then its usage application
     /// dictionaries for the purpose's event.
     pub(crate) fn read(cross_reference: &CrossReference, purpose: Purpose) -> Self {
-        let mut off = HashSet::new();
+        let mut off = Members::new();
         let Some(properties) = cross_reference
             .get::<Dictionary<'_>>(cross_reference.catalogue())
             .and_then(|catalogue| catalogue.get::<Dictionary<'_>>(b"OCProperties"))

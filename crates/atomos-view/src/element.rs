@@ -379,7 +379,7 @@ impl From<Cow<'static, str>> for Value {
 /// // A text is said quoted, so that a key of spaces or none shows.
 /// assert_eq!(Key::from("notes.txt").to_string(), "\"notes.txt\"");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Key {
     /// A number: an entry's index in its model's own table, a row's id.
     Number(u64),

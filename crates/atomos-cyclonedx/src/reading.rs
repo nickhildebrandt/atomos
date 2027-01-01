@@ -31,7 +31,7 @@
 //! section 5.2): a reference to another document, a JSON pointer into one
 //! (RFC 6901), or both.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_ecmascript_pattern::Pattern;
 use atomos_json::{Map, Value};
@@ -204,7 +204,7 @@ struct Reader {
     /// The nodes, in the order they were made.
     nodes: Vec<Node>,
     /// The node of each place: its document and its JSON pointer.
-    placed: HashMap<(usize, String), usize>,
+    placed: BTreeMap<(usize, String), usize>,
     /// Each `$ref`'s node, document and reference, to be resolved once
     /// every place is read.
     references: Vec<(usize, usize, String)>,

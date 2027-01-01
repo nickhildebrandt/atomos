@@ -50,7 +50,7 @@
 //! Checksums: none.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_json::Value as Json;
 use atomos_testkit::withheld::run_said;
@@ -167,7 +167,7 @@ struct Open<'a> {
     mapping: bool,
     notation: Notation,
     values: usize,
-    keys: HashSet<Cow<'a, str>>,
+    keys: BTreeSet<Cow<'a, str>>,
 }
 
 /// Hold the events of `text` to what each event says of its bytes, and to
@@ -177,7 +177,7 @@ fn hold_events(text: &str, read: &[(Event<'_>, Span)], whole: bool) {
     let mut open: Vec<Open<'_>> = Vec::new();
     let (mut roots, mut values, mut last) = (0_usize, 0_usize, 0_usize);
     // Where each comment begins: a comment is handed on once.
-    let mut comments = HashSet::new();
+    let mut comments = BTreeSet::new();
     for (event, span) in read {
         assert!(
             span.start <= span.end && span.end <= text.len(),
@@ -256,7 +256,7 @@ fn hold_events(text: &str, read: &[(Event<'_>, Span)], whole: bool) {
                     mapping,
                     notation: *notation,
                     values: 0,
-                    keys: HashSet::new(),
+                    keys: BTreeSet::new(),
                 });
                 assert!(open.len() <= MOST_DEPTH, "nested past {MOST_DEPTH}");
             }

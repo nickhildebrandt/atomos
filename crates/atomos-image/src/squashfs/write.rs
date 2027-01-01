@@ -45,7 +45,7 @@
 //! number. Nothing here is exported over NFS, and writing a table for that is
 //! writing a table nobody reads.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::{Seek, SeekFrom, Write};
 
@@ -603,13 +603,13 @@ impl<'a> Writer<'a> {
         let mut closed = 0u32;
         // How many files have each length: one whose length no other file
         // has has no twin, and its ends are not read.
-        let mut lengths: HashMap<usize, u32> = HashMap::new();
+        let mut lengths: BTreeMap<usize, u32> = BTreeMap::new();
         for (_, data) in files {
             *lengths.entry(data.len()).or_default() += 1;
         }
         // Each length and ends seen, with the files that had them, by their
         // place in `files` -- which is their plan's place in `plans`.
-        let mut seen: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
+        let mut seen: BTreeMap<(usize, u64), Vec<usize>> = BTreeMap::new();
 
         for (index, (path, data)) in files.iter().enumerate() {
             if !data.is_empty() && lengths.get(&data.len()).is_some_and(|count| *count > 1) {
