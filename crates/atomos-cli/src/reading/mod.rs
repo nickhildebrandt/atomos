@@ -1201,7 +1201,7 @@ pub(crate) fn platform(project: &Resolution) -> Result<Platform, Error> {
         .machines()?
         .iter()
         .filter(|machine| machine.config.cluster.is_some())
-        .map(|machine| (machine.name.as_str(), &machine.config))
+        .map(|machine| (machine.name.as_str(), &*machine.config))
         .collect();
     let sizes = atomos_config::workload::shown::sizes(&shown.asked, &members);
     shown.said.extend(sizes);

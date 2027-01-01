@@ -297,6 +297,8 @@ impl std::fmt::Display for Unran {
     }
 }
 
+impl std::error::Error for Unran {}
+
 impl From<Unran> for String {
     fn from(unran: Unran) -> Self {
         unran.to_string()
