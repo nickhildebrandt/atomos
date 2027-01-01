@@ -96,12 +96,16 @@ found there.
    the clock take SSH's. The backup's endpoint keeps a person's thirty a
    minute and five at once: it admits one machine's address alone. The
    failover of a router pair keeps its own (0128).
-6. **The stranger's share is the server's to bound.** `sshd` refuses more
-   than ten unauthenticated connections from one address at once
-   (`PerSourceMaxStartups 10`), at once and where the client sees it --
-   fewer than the old ceiling let one address hold through `LoginGraceTime`
-   (five at once and one every two seconds for twenty seconds: fifteen).
-   `MaxStartups 10:30:60` and the default `PerSourcePenalties` stay.
+6. **The stranger's share is the server's to bound.** `sshd`'s own bounds
+   of unauthenticated connections -- `MaxStartups 10:30:60`,
+   `LoginGraceTime 20` and the default `PerSourcePenalties` -- stay. A
+   bound per address, `PerSourceMaxStartups 10`, would hold one address to
+   ten of them, fewer than the old ceiling let one address hold through
+   `LoginGraceTime` (five at once and one every two seconds for twenty
+   seconds: fifteen); past it `sshd` refuses with a line in the clear, and
+   so it is asked of the owner (question sshd-1), not set. Until he
+   answers, one address may hold up to `MaxStartups`' sixty, refused at
+   random from ten on (the trade below).
 7. **The proof reads it** (0309): a set a rule writes on an arriving
    packet's way is asked as one filled at run time -- it may hold any
    address -- and from a write on, on the packet's own way, holds what the
@@ -130,8 +134,8 @@ found there.
   `PerSourcePenalties` the one that counts: Q-036 asks a limit of every
   service, in the ruleset, never off, and the connection table needs a
   bound per address that a server cannot give for the other proxied ports
-  (an operator's service, the receiver). Taken for what it does best: the
-  bound of SSH's unauthenticated places (point 5).
+  (an operator's service, the receiver). What it does best, the bound of
+  SSH's unauthenticated places per address, waits for the owner (point 6).
 - **A ceiling that grows with proved openings**: proving a handshake costs
   a real address nothing, so it grows for one attacker's address as fast
   as for an office's.
@@ -209,19 +213,27 @@ What the manuals and others' work say, as read for this record:
   (below): 8 of 11 of the administrator's tries greeted under such a
   flood, where the refused set would have refused all 13.
 - **Twenty people logging in in the same instant from one address** meet
-  `sshd`'s ten unauthenticated places for an address: the eleventh is
-  refused by the server, at once, until the first ten have authenticated
-  -- a key login takes well under a second. The kernel's ceiling no longer
-  holds them; the server's bound is the one that keeps a stranger from the
-  machine's sixty places. Past ten unauthenticated connections of one
-  address, and past `MaxStartups`, `sshd` refuses at once with its own
-  one-line answer, `Not allowed at this time`, before any key exchange, as
-  on develop today: it names nobody and carries no data. The wire's claim
-  (`traffic:encrypted`) finds that line as text in the clear, rightly.
-  Whether this one fixed line may cross in the clear is asked of the
+  `sshd`'s `MaxStartups`: past ten unauthenticated connections, of any
+  addresses, it refuses new ones at random, one in three and more, until
+  some have authenticated -- a key login takes well under a second. The
+  kernel's ceiling no longer holds them.
+- **Until the owner answers question sshd-1, one address may hold more of
+  `sshd`'s unauthenticated places than before.** No bound per address is
+  set in `sshd`: at the ceiling of 600 a minute and 32 at once, a stranger
+  completing handshakes from one address may hold up to `MaxStartups`'
+  sixty for `LoginGraceTime`, refused at random from ten on, where the old
+  ceiling let one address hold about fifteen. `PerSourceMaxStartups 10`
+  would hold it to ten, refused at once beyond -- with `sshd`'s one-line
+  answer, `Not allowed at this time`, before any key exchange, which
+  `sshd` sends past `MaxStartups` too, as on develop today: it names nobody
+  and carries no data. The wire's claim (`traffic:encrypted`) finds that
+  line as text in the clear, rightly. Whether this one fixed line may
+  cross in the clear, and with it the bound per address, is asked of the
   owner (question sshd-1, 2027-01-01, with the coordinator's
   recommendation to admit it); until he answers, the wire's claim stays as
-  strict and no exemption is laid.
+  strict, no exemption is laid and no bound per address is set (the
+  coordinator, 2027-01-01: the bound waits for the answer as a block of
+  its own).
 - **`sshd`'s penalties are an address's.** A person behind a shared
   address whose client fails to authenticate gets that address refused by
   `sshd` for seconds once fifteen seconds of penalties have accrued

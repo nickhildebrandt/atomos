@@ -855,8 +855,8 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
 /// eight, so that they, the one after them and the client that speaks
 /// first from the prober's own address are the ten unauthenticated
 /// connections `sshd` holds before it refuses any: its `MaxStartups` begins
-/// to refuse past ten, its `PerSourceMaxStartups` past ten of one address
-/// ([`super::ssh::SSH_POLICY`]). Past them `sshd` refuses at once with its
+/// to refuse past ten ([`super::ssh::SSH_POLICY`]). Past them `sshd`
+/// refuses at once with its
 /// own line -- the server's bound on a stranger, not the proxy's hand-on,
 /// which the twenty are held to at a port of another server.
 const fn crowd(port: u16) -> u32 {
@@ -2059,9 +2059,7 @@ mod tests {
                 .map_or_else(|| panic!("{keyword} is said"), |directive| directive.value)
         };
         let begins = value("MaxStartups").split(':').next().unwrap_or_default();
-        for held in [begins, value("PerSourceMaxStartups")] {
-            assert_eq!(held.parse::<u32>().ok(), Some(SSH_CROWD + 2), "{held}");
-        }
+        assert_eq!(begins.parse::<u32>().ok(), Some(SSH_CROWD + 2), "{begins}");
     }
 
     /// Verifies: REQ-ARG-17. Technique: boundary value -- the address

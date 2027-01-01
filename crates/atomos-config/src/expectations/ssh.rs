@@ -208,13 +208,6 @@ pub const SSH_POLICY: &[SshDirective] = &[
     // failing is refused for a while, which OpenSSH does by default and is
     // said here so that it is checked (`PerSourcePenalties`, since 9.8).
     SshDirective::same("MaxStartups", "10:30:60"),
-    // And ten of them from one address at most, refused at once beyond it,
-    // where the client sees it: the bound on what one address may hold of
-    // them, now that the firewall's ceiling is one an address many people
-    // share never meets (decision 0465) -- fewer than the old ceiling of
-    // five at once and thirty a minute let one address hold through
-    // `LoginGraceTime`.
-    SshDirective::same("PerSourceMaxStartups", "10"),
     SshDirective::read_as(
         "PerSourcePenalties",
         "yes",

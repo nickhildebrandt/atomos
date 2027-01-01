@@ -71,7 +71,7 @@ What is decided here and cannot be set:
 | Nothing carried but the session | `DisableForwarding yes`, and each kind of forwarding off by its own name too: `AllowTcpForwarding no`, `AllowAgentForwarding no`, `AllowStreamLocalForwarding no`, `GatewayPorts no`, `PermitTunnel no`, `X11Forwarding no` |
 | The client's environment stays the client's | `PermitUserEnvironment no` |
 | The cryptography register's algorithms, written out | Each list the register's SSH rows (`atomos_cryptography::policy::SSH`; [below](#the-algorithms-of-the-register)): `KexAlgorithms mlkem768x25519-sha256` — the highest key exchange the image's OpenSSH offers, and nothing else; `Ciphers aes256-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com`; `HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519`, the one host key there is and its certificate; `RekeyLimit 1G 1h`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com` -- a person signs in with Ed25519 alone, on a security key or not, never RSA (the owner, 2026-12-24 01:20) -- and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched; `CASignatureAlgorithms ssh-ed25519`, a certificate's authority signing with Ed25519 alone. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
-| A connection that is not a session yet costs something | `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4`, `MaxStartups 10:30:60`, `PerSourceMaxStartups 10`, `PerSourcePenalties yes` |
+| A connection that is not a session yet costs something | `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4`, `MaxStartups 10:30:60`, `PerSourcePenalties yes` |
 | Who logged in with which key | `LogLevel VERBOSE`: the key's fingerprint in the journal, at every login |
 | A client that has gone is let go | `ClientAliveInterval 300`, `ClientAliveCountMax 2` |
 | What a client is told before anything is agreed | `DebianBanner no`: the identification every client is sent names the software alone, `SSH-2.0-OpenSSH_<version>`, and not Debian with its package's revision, which Debian's `sshd` adds after it by default (roadmap M18.55). What remains is the protocol's: clients choose their workarounds by the software and its version (RFC 4253, section 4.2), and OpenSSH has no setting for it. The claim `ssh:identified/<network>` reads the line on the wire from each network SSH answers on |
@@ -157,9 +157,10 @@ Thirty-two at once and ten a second leave twenty people starting their
 sessions at once from one address untouched, and still hold a
 password-guessing run -- which cannot succeed anyway, since there are no
 passwords -- far below anything it could use. What one address may hold of
-the server's unauthenticated connections is `sshd`'s own bound,
-`PerSourceMaxStartups 10`, beyond which it refuses at once, where the client
-sees it. The firewall counts a connection once its handshake completed, so
+the server's unauthenticated connections is `sshd`'s to bound: its
+`MaxStartups`, `LoginGraceTime` and penalties. A bound per address there,
+`PerSourceMaxStartups`, is asked of the owner (question sshd-1), not set:
+past it `sshd` refuses with a line in the clear. The firewall counts a connection once its handshake completed, so
 that nothing sent in an address's name spends its ceiling, and below the
 SYN proxy's threshold one past it is refused with a reset its client sees
 at once. Above it the ceiling remembers nobody on the administrators' way
@@ -1085,7 +1086,7 @@ What was decided:
 | Security | `LogLevel VERBOSE` | The fingerprint of the key each login used, in the journal (CIS 5.1.15) |
 | Security | `Compression no` | zlib in the server is more code a client can feed; ssh-audit's last warning |
 | Security | The host key held by an agent of its own, `HostKeyAgent` (2026-12-14) | `sshd` never holds the private half in its memory; no credential for a unit of root's that may reach the keyring (§12b); [the host key agent](#the-host-key-agent) |
-| Stability | `MaxStartups 10:30:60`, `PerSourceMaxStartups 10`, `PerSourcePenalties yes`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4` | A flood of connections that never log in is refused before it costs the machine its logins (CIS 5.1.14, 5.1.17 to 5.1.19); one address holds ten of them at most, refused at once beyond (decision 0465); an address that keeps failing is refused for a while |
+| Stability | `MaxStartups 10:30:60`, `PerSourcePenalties yes`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4` | A flood of connections that never log in is refused before it costs the machine its logins (CIS 5.1.14, 5.1.17 to 5.1.19); a bound per address, `PerSourceMaxStartups`, is asked of the owner (question sshd-1, decision 0465), not set; an address that keeps failing is refused for a while |
 | Speed | ML-KEM's hybrid as the key exchange | 6 ms a login over the X25519 exchange it replaces; NTRU Prime, which an older client had, 40 ms |
 | Speed | AES-GCM | 3.4 times as fast as ChaCha20-Poly1305 on a processor with AES instructions, which every one atomos runs on has |
 
