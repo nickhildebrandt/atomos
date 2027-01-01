@@ -1,6 +1,7 @@
 # 0421 -- One picture library of atomos's own: one pixel and colour model, one owner per format, FFmpeg's native still decoders in atomos Media's worker
 
-**Date:** 2026-12-27 · **Status:** accepted 2026-12-27 21:20 by the
+**Date:** 2026-12-27 · **Status:** amended 2027-01-01 (point 3's HEIC and
+point 4's video frames, block ffmpegone); accepted 2026-12-27 21:20 by the
 coordinator's intake of the study imagelibrary: the owner's words of
 2026-12-27 19:53 (D-20261227-1953-3: every picture format and colour
 profile atomos's own; `png`, `zune-jpeg` and `moxcms` adopted, not kept as
@@ -19,7 +20,11 @@ C-PROCESSOR-2 · **Evidence:** the study imagelibrary (its report of
 [measurement 0217](../measurements/0217-the-pdf-syntax-s-open-its-hash-and-the-one-inflater.md),
 [measurement 0474](../measurements/0474-a-safe-intrinsic-and-the-baseline-in-every-build-mode.md);
 the picture lab's records (roadmap M22.685) · **Rows:** M22.684 to
-M22.697 · **Amends:**
+M22.697 · **Amended by:** the owner's D-20261229-1147-10 and
+D-20261230-0011-2 (point 3's HEIC, block ffmpegone, 2027-01-01);
+the coordinator's ruling 1 on ffmpegone's review (point 4: video frames,
+2027-01-01) ·
+**Amends:**
 [0070](0070-the-manual-built-by-mdbook-as-a-library.md) (the website's
 WebP writer),
 [0223](0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md)
@@ -45,6 +50,19 @@ engine's record of block metadatacore (one writer; not yet on develop),
 D-20261225-0414-6 (no HDR output), D-20261227-1526-28 (colours right; HDR
 content shown), D-20261227-1555-4 (one AV1 decoder), D-20261226-2311 (the
 pool codecs)
+
+> **Amended 2027-01-01** (block ffmpegone; the owner's D-20261229-1147-10
+> and D-20261230-0011-2; [decision
+> 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md),
+> amendment of 2027-01-01): FFmpeg is one build with every codec in it, so
+> point 3's HEIC is read by the one build's HEVC decoder, in every image
+> with atomos Media; "the pool build's HEVC only" is void. Point 4 gains
+> (the coordinator's ruling 1 on ffmpegone's review, 2027-01-01): the
+> frames of a PNG, TIFF or JPEG 2000 video track are decoded in atomos
+> Media's worker by `atomos-png`, `atomos-tiff` and `atomos-jpeg2000`, as a
+> Motion JPEG video's are by `atomos-jpeg`, never by FFmpeg; until they
+> are (the brief 05-ownframes, roadmap M22.831), such a file is an open
+> departure from D-20261227-0926-4.
 
 ## Context
 

@@ -1,5 +1,5 @@
 # Opus 1.6.1, the reference library of the Opus audio codec (RFC 6716),
-# libopus.so.0. Consumer: FFmpeg 9.1's builds (ffmpeg, ffmpeg-pool,
+# libopus.so.0. Consumer: FFmpeg 9.1's builds (ffmpeg and
 # ffmpeg-corpus), through libavcodec's `libopus` encoder, which records
 # Opus (decision 0399, point 4; roadmap M24.23). FFmpeg decodes Opus
 # itself, so the library is linked for encoding alone.

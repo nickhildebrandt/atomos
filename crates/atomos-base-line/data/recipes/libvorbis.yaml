@@ -2,13 +2,13 @@
 # codec), libvorbisenc.so.2 (the encoder's setup) and libvorbisfile.so.3
 # (the decoding convenience API) -- roadmap M24.23, the audio and video
 # recipes; decision 0399, atomos Media on FFmpeg's codecs. Its consumers
-# are FFmpeg 9.1's builds -- `ffmpeg` (every image with atomos Media),
-# `ffmpeg-pool` and `ffmpeg-corpus` -- for the `libvorbis` encoder alone:
-# FFmpeg decodes Vorbis with its own decoder, and its configure asks for
-# libvorbis and libvorbisenc by pkg-config (configure:7378-7379@n9.1);
-# each build's libavcodec needs libvorbis.so.0 and libvorbisenc.so.2 (the
-# lab's needed1.txt, 2026-12-29). libvorbisfile has no consumer on the
-# line: the release builds and installs it with no switch to leave it out
+# are FFmpeg 9.1's builds -- `ffmpeg` (every image with atomos Media) and
+# `ffmpeg-corpus` -- for the `libvorbis` encoder alone: FFmpeg decodes
+# Vorbis with its own decoder, and its configure asks for libvorbis and
+# libvorbisenc by pkg-config (configure:7378-7379@n9.1); each build's
+# libavcodec needs libvorbis.so.0 and libvorbisenc.so.2 (the lab's
+# needed1.txt, 2026-12-29). libvorbisfile has no consumer on the line:
+# the release builds and installs it with no switch to leave it out
 # (lib/Makefile.am:7), and it is declared as installed.
 #
 # Built with GNU Autotools, the release's own configure. It was made by

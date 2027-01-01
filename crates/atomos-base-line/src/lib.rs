@@ -99,7 +99,7 @@ use atomos_recipe::value::Sha256;
 use atomos_recipe::{BASE, Recipe, Refused, read_with};
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 64] = [
+const RECIPES: [(&str, &str); 63] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("chromium", include_str!("../data/recipes/chromium.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
@@ -110,10 +110,6 @@ const RECIPES: [(&str, &str); 64] = [
     (
         "ffmpeg-corpus",
         include_str!("../data/recipes/ffmpeg-corpus.yaml"),
-    ),
-    (
-        "ffmpeg-pool",
-        include_str!("../data/recipes/ffmpeg-pool.yaml"),
     ),
     ("ffmpeg", include_str!("../data/recipes/ffmpeg.yaml")),
     ("giac", include_str!("../data/recipes/giac.yaml")),
