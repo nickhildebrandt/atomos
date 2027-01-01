@@ -27,7 +27,9 @@
 //! watch does, each look's day read, and the roadmap, whose rows its one
 //! reader reads for the records' rule (C-RECORDS-1), and the questions,
 //! whose rows' relations the records rule reads (§8), with their list of
-//! unmarked rows. The lists' rules
+//! unmarked rows, and the pins' sources -- the toolchain's pin, the list of
+//! the host's tools and Vale's installer -- with the file of the pins, held
+//! to them row by row (C-PINS-1). The lists' rules
 //! (C-LISTS-1, C-LISTS-2), which read a debt's row the same way, are rules
 //! over a change, which `check_ci_lists` fuzzes. The same bytes stand as a
 //! member's manifest, its crate root and its `raw` module, so that the
@@ -55,7 +57,7 @@ use std::collections::BTreeSet;
 use atomos_conformance::{RULES, Scope, Tree, check, placed, technology_register};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 53] = [
+const PATHS: [&str; 57] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -109,6 +111,10 @@ const PATHS: [&str; 53] = [
     "docs/planning/roadmap.md",
     "docs/QUESTIONS.md",
     "ci/questions-unmarked.tsv",
+    "rust-toolchain.toml",
+    "ci/tools.tsv",
+    "ci/install-vale.sh",
+    "ci/pins.tsv",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.

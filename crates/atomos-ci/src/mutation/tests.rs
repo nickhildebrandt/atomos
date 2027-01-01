@@ -1034,7 +1034,7 @@ fn one_commit_block() -> (
         (".gitignore", "/target/\n"),
         (super::CORE, "crates/a/src/lib.rs\tthe core\n"),
         (
-            crate::tools::LIST,
+            atomos_conformance::tools::LIST,
             "cargo\tcargo-mutants\t27.1.0\tmutation\tx.rs\twhy\n",
         ),
     ] {
@@ -1211,7 +1211,7 @@ fn a_unit_s_verdict_is_kept_in_the_gate_s_record_and_taken_from_it() {
         std::fs::remove_file(&noted).expect("removed");
     }
     // A checkout that pins no version: nothing taken, nothing kept.
-    std::fs::remove_file(asked.root.join(crate::tools::LIST)).expect("removed");
+    std::fs::remove_file(asked.root.join(atomos_conformance::tools::LIST)).expect("removed");
     std::fs::write(&record, &kept).expect("written");
     let (outcome, log) = recorded_in(&asked, &changed, Some(&record));
     assert_eq!(outcome, Outcome::Passed, "{log}");
@@ -1221,7 +1221,10 @@ fn a_unit_s_verdict_is_kept_in_the_gate_s_record_and_taken_from_it() {
     );
     assert!(noted.exists());
     assert_eq!(std::fs::read_to_string(&record).expect("the record"), kept);
-    git(&asked.root, &["checkout", "--", crate::tools::LIST]);
+    git(
+        &asked.root,
+        &["checkout", "--", atomos_conformance::tools::LIST],
+    );
     // A record that holds no verdict of the key and cannot be written:
     // run, every mutant caught, and failed all the same.
     std::fs::write(&record, "forged\n").expect("written");

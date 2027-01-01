@@ -193,8 +193,8 @@ struct Fixture {
 
 /// The fixture's registry of generated files: the two locks the deps
 /// fixture writes, the release set its driver writes, its resolved
-/// features, derived where a tree is put together, and the files of the
-/// browser's seam protocol generated from its schema.
+/// features, derived where a tree is put together, the files of the
+/// browser's seam protocol generated from its schema, and the tree's pins.
 const GENERATED: &str = "# kind: data\n\
      # columns:\tpath\tgenerator\tinputs\t[source:]\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
      Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
@@ -217,7 +217,8 @@ const GENERATED: &str = "# kind: data\n\
      engine/web/protocol/protocol_unittest.cc\tcargo xtask build generated web-protocol\t\
      crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n\
      docs/dependencies.md\tcargo xtask build generated dependencies\tCargo.lock\t\
-     held: the deps stage's graph job\tthe dependency tables\n";
+     held: the deps stage's graph job\tthe dependency tables\n\
+     ci/pins.tsv\tcargo xtask build generated pins\trust-toolchain.toml, ci/tools.tsv\tthe pins\n";
 
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
@@ -450,6 +451,9 @@ impl Fixture {
         // Its deny.toml, the deps fixture's: the licence rule's list is
         // §11's table, which the graph job holds it to.
         self.write("deny.toml", &deps_fixture::deny());
+        // The tree's pins, written by their one writer from the pin and the
+        // list of tools the fixture holds now (C-PINS-1).
+        atomos_ci::generate::pinned(&self.root(), true).expect("the pins written");
         let bin = self.directory.path().join("bin");
         std::fs::create_dir_all(&bin).expect("made");
         atomos_testkit::executable::write(bin.join("vale"), "#!/bin/sh\nexit 0\n", 0o755);
@@ -500,6 +504,8 @@ impl Fixture {
             "rust-toolchain.toml",
             &format!("[toolchain]\nchannel = \"{PINNED}\"\n"),
         );
+        // The tree's pins, written again from that pin (C-PINS-1).
+        atomos_ci::generate::pinned(&self.root(), true).expect("the pins written");
         self.git(&["add", "."]);
     }
 

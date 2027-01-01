@@ -520,9 +520,10 @@ pub fn table() -> String {
 /// declarations, pin or register fails every refresh or look of that line
 /// until it is renewed, and one that orders versions otherwise than the line
 /// does keeps another snapshot than it. The reader of the list of the
-/// host's tools and its setup (`tools`) are of it as well: what a job of a
-/// stage installs before it builds, and the release it builds under, are
-/// read from the checkout's list and pin by them. The driver's shared
+/// host's tools (`atomos_conformance::tools`, whose form a rule of the
+/// stages reads the list by too) and the setup (`tools`) are of it as well:
+/// what a job of a stage installs before it builds, and the release it
+/// builds under, are read from the checkout's list and pin by them. The driver's shared
 /// modules the schedule's code calls (starting a program, the task's exit
 /// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
 /// date) and the crates beneath every program of the driver
@@ -534,7 +535,7 @@ pub fn table() -> String {
 /// machine's program. Nor is the one writer of systemd's unit files
 /// (`atomos-unit-file`), which renders the units this code declares,
 /// directive by directive, in their one form.
-pub const CODE: [(&str, &[u8]); 17] = [
+pub const CODE: [(&str, &[u8]); 18] = [
     (
         "crates/atomos-ci/src/schedule/mod.rs",
         include_bytes!("mod.rs"),
@@ -546,6 +547,10 @@ pub const CODE: [(&str, &[u8]); 17] = [
     (
         "crates/atomos-ci/src/tools/mod.rs",
         include_bytes!("../tools/mod.rs"),
+    ),
+    (
+        "crates/atomos-conformance/src/tools.rs",
+        atomos_conformance::tools::SOURCE,
     ),
     (
         "crates/atomos-ci/src/snapshot/mod.rs",

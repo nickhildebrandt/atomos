@@ -45,8 +45,9 @@ use crate::repository;
 use crate::run::Outcome;
 use crate::snapshot::{Current, NotCurrent, Stable, releases_of};
 
-/// The toolchain's pin, from the repository's root.
-pub const PIN: &str = "rust-toolchain.toml";
+/// The toolchain's pin, from the repository's root, named as its one reader
+/// names it.
+pub const PIN: &str = atomos_toolchain_file::PIN;
 
 /// The pin of the repository at `root` against `stable`, the toolchain
 /// snapshot as the run found it, on `today`, what was found written to

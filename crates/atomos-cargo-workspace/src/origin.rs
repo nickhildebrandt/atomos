@@ -183,6 +183,20 @@ impl Upstream {
     pub fn checksum(&self) -> Option<&str> {
         self.checksum.as_deref()
     }
+
+    /// The crates.io release an advisory's lock names, with its `.crate`'s
+    /// SHA-256 ([`Upstream::checksum`]): an adopted crates.io upstream's
+    /// release followed, an adopted Git upstream's release
+    /// [`Upstream::published`]; none of an upstream with no such release.
+    /// The release the advisories against the code are judged by, and whose
+    /// index entry a build machine keeps -- the register of adopted code and
+    /// the tree's pins each derive their rows by it alone.
+    #[must_use]
+    pub fn released(&self) -> Option<(&str, &str)> {
+        let checksum = self.checksum()?;
+        let release = self.published().or(self.follows())?;
+        Some((release, checksum))
+    }
 }
 
 impl fmt::Display for Upstream {
@@ -944,6 +958,36 @@ mod tests {
             ),
             Err(Error::Malformed { key, .. }) if key == "upstream.published"
         ));
+    }
+
+    /// Verifies: REQ-CI-634 (the release an advisory's lock names). Technique:
+    /// partition, an adopted crates.io upstream, an adopted Git upstream with
+    /// a published release and one without, and ported code. Oracle:
+    /// specification (CONTRIBUTING §5d rule 47: the release followed, or the
+    /// one published below the commit followed, by its .crate's SHA-256).
+    #[test]
+    fn the_release_a_lock_names_is_the_followed_or_the_published_one() {
+        let digest = "1".repeat(64);
+        let released = |kind: Kind, fields: &str| {
+            let origin = of(kind, fields).expect("read");
+            origin.upstreams()[0]
+                .released()
+                .map(|(release, checksum)| (release.to_owned(), checksum.to_owned()))
+        };
+        assert_eq!(
+            released(Kind::Adopted, CRATES_IO),
+            Some(("1.1.7".to_owned(), "0".repeat(64)))
+        );
+        let git_adopted = GIT.replace("gnome-shell\"\n", "smithay\"\n");
+        assert_eq!(
+            released(
+                Kind::Adopted,
+                &format!("{git_adopted}published = \"0.7.0\"\nchecksum = \"{digest}\"\n")
+            ),
+            Some(("0.7.0".to_owned(), digest))
+        );
+        assert_eq!(released(Kind::Adopted, &git_adopted), None);
+        assert_eq!(released(Kind::Ported, GIT), None);
     }
 
     /// Verifies: REQ-CI-634. Technique: partition, an unknown kind,

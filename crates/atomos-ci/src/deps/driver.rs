@@ -24,8 +24,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atomos_conformance::tools::Kind;
+
 use crate::process::Program;
-use crate::tools::{Kind, Tool};
+use crate::tools::Tool;
 
 /// The build program: the package `cargo xtask` runs (`.cargo/config.toml`).
 pub const DRIVER: &str = "atomos-xtask";
@@ -211,7 +213,7 @@ pub enum Error {
     },
     /// The list of the host's tools is out of its form.
     #[error(transparent)]
-    Tools(#[from] crate::tools::Malformed),
+    Tools(#[from] atomos_conformance::tools::Malformed),
 }
 
 /// What a judgement reads beside the build program's graph: the

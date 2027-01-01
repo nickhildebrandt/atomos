@@ -766,7 +766,7 @@ pub fn key(
         &[
             "cat-file",
             "-p",
-            &format!("{revision}:{}", crate::tools::LIST),
+            &format!("{revision}:{}", atomos_conformance::tools::LIST),
         ],
         None,
     ) {
