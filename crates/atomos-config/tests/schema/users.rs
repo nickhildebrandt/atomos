@@ -78,6 +78,29 @@ fn a_private_key_is_called_out_as_such() {
         "the remedy must say the key is burned: {}",
         invalid.remedy
     );
+    // Where a key of this field belongs, said first, then what every field
+    // of text says of a key pasted into it.
+    assert_eq!(
+        invalid.remedy,
+        "the private key belongs on the machine you connect *from*; the key is now in this \
+         file: treat it as compromised and make a new pair; your shell's history may hold it too"
+    );
+}
+
+/// Verifies: REQ-CONFIG-734. Technique: example. Oracle: specification --
+/// a token pasted where a public key belongs is refused as a field of text
+/// refuses it, by its kind, before it is read as a public key.
+#[test]
+fn a_token_pasted_as_a_key_is_called_out_as_a_token() {
+    let token = ["gh", "p_", &"A1b2".repeat(9)].concat();
+    let invalid = expect_invalid(&format!(
+        "users:\n  - name: ada\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    \
+         - user: ada\n      keys:\n        - {token:?}\n"
+    ));
+    assert_eq!(invalid.field, "ssh.users.keys");
+    assert_eq!(invalid.problem, "this holds a token");
+    assert_eq!(invalid.found, "a GitHub token");
+    assert_eq!(invalid.expected, "a public key, as found in a .pub file");
 }
 
 /// Verifies: REQ-SEC-256. Technique: equivalence classes of what is
@@ -114,13 +137,17 @@ fn a_private_key_of_any_kind_is_called_out_by_its_kind_and_the_words_alone_are_n
         ),
     ] {
         let invalid = expect_invalid(&source(&key));
-        assert_eq!(invalid.problem, "this is a private key", "{key}");
+        assert_eq!(invalid.problem, "this holds a private key", "{key}");
         assert_eq!(invalid.found, kind, "{key}");
         assert!(!invalid.found.contains("b3Bl"), "the key is not said");
     }
     let named = expect_invalid(&source("ssh-ed25519 PRIVATE KEY"));
     assert_eq!(named.field, "ssh.users.keys");
-    assert_ne!(named.problem, "this is a private key", "{}", named.problem);
+    assert_ne!(
+        named.problem, "this holds a private key",
+        "{}",
+        named.problem
+    );
     on_served(&format!(
         "users:\n  - name: ada\n    service: false\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\

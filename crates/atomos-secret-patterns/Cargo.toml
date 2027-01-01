@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; the words that name a secret in a field's name, by which no derived Debug prints one (CONTRIBUTING §5d rule 48); and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld"
+description = "What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask, and whether it holds a token of a service's form, by the one list of the forms the scan reads too; the words that name a secret in a field's name, by which no derived Debug prints one (CONTRIBUTING §5d rule 48); and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,14 +15,15 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# Each form of a private key found in a text by its first bytes, a
-# vectorised search linear in the text, whatever it holds.
+# Each form of a private key and each token's prefix found in a text by
+# its first bytes, a vectorised search linear in the text, whatever it
+# holds.
 memchr = { workspace = true }
 # The scan's expressions, each written as Python's `re` matched it, the
 # look-arounds the crate lacks as tests of the character beside a match:
 # behind the feature `scan`, which the driver and the test kit enable, so
-# that a program asking whether a text holds a private key links none of
-# it.
+# that a program asking whether a text holds a private key or a token links
+# none of it.
 regex = { optional = true, workspace = true }
 
 [dev-dependencies]

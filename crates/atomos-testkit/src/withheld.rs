@@ -75,12 +75,209 @@ pub fn run_said<'a>(input: &'a str, said: &str, longest: usize) -> Option<&'a st
         .find(|run| said.contains(run))
 }
 
+/// `secret` with each of its letters and digits the next of its kind: a
+/// secret's twin, of its length and its characters' classes, each letter
+/// and digit of it other -- what does not depend on a secret's bytes is the
+/// same of both, so that two refusals of a secret and its twin that differ
+/// say something of it. Every other character, beyond ASCII too, is kept.
+#[must_use]
+pub fn twin(secret: &str) -> String {
+    secret
+        .chars()
+        .map(|character| match character {
+            'A'..='Y' | 'a'..='y' | '0'..='8' => {
+                char::from_u32(u32::from(character) + 1).unwrap_or(character)
+            }
+            'Z' => 'A',
+            'z' => 'a',
+            '9' => '0',
+            other => other,
+        })
+        .collect()
+}
+
+/// A secret pasted into a field of text, as a person pastes it, and its
+/// twin: one of the partition [`pasted`] draws.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pasted {
+    /// Its lines, as its own file holds them.
+    pub lines: Vec<String>,
+    /// Its twin's lines: a secret of the same kind and length whose body
+    /// differs in every letter and digit ([`twin`]).
+    pub twin: Vec<String>,
+    /// The kind a refusal names it by.
+    pub kind: &'static str,
+    /// A part of its body that no refusal may say.
+    pub part: String,
+    /// Whether it is pasted as a block of lines as well as on one: a key,
+    /// which has lines of its own; a token among words has one line.
+    pub block: bool,
+}
+
+/// The opening and the closing of an armour, written in parts, so that this
+/// file holds no key whole.
+const ARMOUR: (&str, &str) = ("-----BEGIN", "-----END");
+
+/// An armoured key of `label` whose body is `body`'s two lines of Base64.
+fn armoured(label: &str, body: [&str; 2], kind: &'static str) -> Pasted {
+    let (begin, end) = ARMOUR;
+    let lines = |body: [String; 2]| {
+        let [first, second] = body;
+        vec![
+            format!("{begin} {label}-----"),
+            first,
+            second,
+            format!("{end} {label}-----"),
+        ]
+    };
+    Pasted {
+        lines: lines(body.map(str::to_owned)),
+        twin: lines(body.map(twin)),
+        kind,
+        part: body[0][..24].to_owned(),
+        block: true,
+    }
+}
+
+/// A token of `prefix` and `body` among words, on one line.
+fn among_words(prefix: &str, body: &str, kind: &'static str) -> Pasted {
+    let line = |body: &str| vec![format!("the old one is {prefix}{body}, revoked since")];
+    Pasted {
+        lines: line(body),
+        twin: line(&twin(body)),
+        kind,
+        part: body[body.len() - 12..].to_owned(),
+        block: false,
+    }
+}
+
+/// The one partition of secrets pasted where text goes: an OpenSSH key, a
+/// PKCS #8 key and an age identity -- as `age-keygen` writes its file, its
+/// comment lines and the identity -- each to be pasted on one line and as a
+/// block, and a token of each form among words. Every secret is built in
+/// parts, so that no file holds one whole.
+#[must_use]
+pub fn pasted() -> Vec<Pasted> {
+    let age_prefix = ["AGE-SECRET", "-KEY-1"].concat();
+    let age_body = &"QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L".repeat(2)[..58];
+    let age_file = |body: &str| {
+        vec![
+            "# created: 2026-12-31T22:00:00+01:00".to_owned(),
+            "# public key: age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z"
+                .to_owned(),
+            format!("{age_prefix}{body}"),
+        ]
+    };
+    let mut every = vec![
+        armoured(
+            "OPENSSH PRIVATE KEY",
+            [
+                "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW",
+                "QyNTUxOQAAACBvZXhhbXBsZWtleWRvbm90dXNlYW55d2hlcmVyZWFsAAAAkGV4YW1wbGVr",
+            ],
+            "an OpenSSH private key",
+        ),
+        armoured(
+            "PRIVATE KEY",
+            [
+                "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7exampleexampleexam",
+                "pleexampleexampleexampleexampleexampleexampleexampleexampleexampleexam",
+            ],
+            "a PKCS #8 private key",
+        ),
+        Pasted {
+            lines: age_file(age_body),
+            twin: age_file(&twin(age_body)),
+            kind: "an age identity",
+            part: age_body[..24].to_owned(),
+            block: true,
+        },
+    ];
+    for (prefix, body, kind) in [
+        (["gh", "p_"].concat(), "A1b2".repeat(9), "a GitHub token"),
+        (
+            ["github", "_pat_"].concat(),
+            "A1_b".repeat(15),
+            "a GitHub token",
+        ),
+        (["glp", "at-"].concat(), "a1-B".repeat(5), "a GitLab token"),
+        (["xo", "xb-"].concat(), "12-ab".repeat(4), "a Slack token"),
+        (["AK", "IA"].concat(), "Q7".repeat(8), "an AWS access key"),
+        (
+            ["sk-", "ant-"].concat(),
+            "a1-B".repeat(6),
+            "an Anthropic API key",
+        ),
+        (
+            ["sk-", "proj-"].concat(),
+            "a1B2".repeat(9),
+            "an OpenAI API key",
+        ),
+    ] {
+        every.push(among_words(&prefix, &body, kind));
+    }
+    every
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::{Strategy, proptest};
     use proptest::test_runner::TestRunner;
 
-    use super::{PART, part_said, run_said, secret, secret_number};
+    use super::{PART, part_said, pasted, run_said, secret, secret_number, twin};
+
+    /// A twin keeps a secret's length and each character's class, and
+    /// every letter and digit of it differs: the last of each class wraps
+    /// to the first.
+    #[test]
+    fn a_twin_differs_in_every_letter_and_digit_and_keeps_their_classes() {
+        let secret = "AZaz09-_ /+=\u{e9}";
+        let other = twin(secret);
+        assert_eq!(other, "BAba10-_ /+=\u{e9}");
+        assert_eq!(other.len(), secret.len());
+        for (one, two) in secret.chars().zip(other.chars()) {
+            if one.is_ascii_alphanumeric() {
+                assert_ne!(one, two);
+                assert_eq!(one.is_ascii_uppercase(), two.is_ascii_uppercase());
+                assert_eq!(one.is_ascii_lowercase(), two.is_ascii_lowercase());
+                assert_eq!(one.is_ascii_digit(), two.is_ascii_digit());
+            } else {
+                assert_eq!(one, two);
+            }
+        }
+    }
+
+    /// Every secret of the partition is one to the judgements of keys and
+    /// tokens, its twin one of the same kind, and its part is in its lines
+    /// and not in its twin's: three keys pasted as blocks, seven tokens on
+    /// one line.
+    #[test]
+    fn every_pasted_secret_is_judged_one_of_its_kind_and_so_is_its_twin() {
+        let judged = |lines: &[String]| {
+            let text = lines.join("\n");
+            atomos_secret_patterns::private_key(text.as_bytes())
+                .map(|kind| kind.to_string())
+                .or_else(|| atomos_secret_patterns::token(&text).map(ToString::to_string))
+        };
+        let every = pasted();
+        for secret in &every {
+            assert_eq!(judged(&secret.lines).as_deref(), Some(secret.kind));
+            assert_eq!(judged(&secret.twin).as_deref(), Some(secret.kind));
+            assert_eq!(secret.lines.len(), secret.twin.len());
+            assert!(
+                secret.lines.concat().contains(&secret.part),
+                "{}",
+                secret.kind
+            );
+            assert!(
+                !secret.twin.concat().contains(&secret.part),
+                "{}",
+                secret.kind
+            );
+        }
+        assert_eq!(every.iter().filter(|secret| secret.block).count(), 3);
+        assert_eq!(every.iter().filter(|secret| !secret.block).count(), 7);
+    }
 
     /// A part of a secret is found wherever a refusal says one, its start,
     /// its middle or its end, and nowhere else.

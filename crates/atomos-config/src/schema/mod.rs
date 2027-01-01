@@ -49,6 +49,7 @@ mod ssh;
 pub mod storage;
 pub(crate) mod system;
 pub mod telemetry;
+pub mod text;
 pub mod threats;
 pub mod time;
 pub mod units;
@@ -1609,36 +1610,38 @@ impl Config {
 pub(crate) fn validate_description(path: &str, description: &Spanned<String>) -> Result<(), Error> {
     one_line(
         path,
-        "description",
+        text::TextField::Description,
         description,
         "it becomes the name a person sees for this machine, in machine-info; write it on one \
          line",
     )
 }
 
-/// Text that is one line, refused at `field` otherwise -- a line break makes
-/// two lines, and a tab or another control character is no text a person
-/// reads -- with `remedy` saying where the line goes.
+/// The field of text `field`, read ([`text::read`]), and one line, refused
+/// at it otherwise -- a line break makes two lines, and a tab or another
+/// control character is no text a person reads -- with `remedy` saying
+/// where the line goes.
 ///
 /// # Errors
 ///
 /// [`Error::Invalid`] at the text.
 pub(crate) fn one_line(
     path: &str,
-    field: &str,
-    text: &Spanned<String>,
+    field: text::TextField,
+    written: &Spanned<String>,
     remedy: &str,
 ) -> Result<(), Error> {
-    if !text.value.chars().any(char::is_control) {
+    let value = text::read(path, field, written)?;
+    if !value.chars().any(char::is_control) {
         return Ok(());
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
-        location: at(text),
-        field: field.to_owned(),
-        problem: one_line_or_not(&text.value).to_owned(),
-        expected: "one line of text, with no tab or other control character".to_owned(),
-        found: format!("{:?}", text.value),
+        location: at(written),
+        field: field.word().to_owned(),
+        problem: one_line_or_not(value).to_owned(),
+        expected: field.expected(),
+        found: format!("{value:?}"),
         remedy: remedy.to_owned(),
     }
     .at())
