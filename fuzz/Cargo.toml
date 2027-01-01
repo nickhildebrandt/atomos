@@ -736,7 +736,9 @@ atomos-template = { path = "../crates/atomos-template" }
 # it, read alone (`read_hardware_record`); and the reports people's own
 # suites write -- JUnit's XML, CTRF and TAP -- as the test daemon reads
 # them for their cases (`read_junit_report`, `read_ctrf_report`,
-# `read_tap_report`, decision 0277 §5).
+# `read_tap_report`, decision 0277 §5); and a QEMU test's record of where
+# each start of its machines begins and the claims said in each, as its
+# one reader reads it (`read_qemu_record`).
 atomos-test-record = { path = "../crates/atomos-test-record" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`), the world's clock as a line (`read_world_clock`), a
@@ -3340,6 +3342,10 @@ path = "targets/read_kernel_settings.rs"
 [[bin]]
 name = "read_hardware_record"
 path = "targets/read_hardware_record.rs"
+
+[[bin]]
+name = "read_qemu_record"
+path = "targets/read_qemu_record.rs"
 
 [[bin]]
 name = "read_drm_fdinfo"
