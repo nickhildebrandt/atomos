@@ -146,6 +146,30 @@ enum Profile {
     Greeter,
 }
 
+impl Profile {
+    /// What its screen, taken over, waits for: a client of its own -- a
+    /// desktop's shell, a greeter's login screen; a kiosk's program is
+    /// none --, and a top bar, a desktop's alone: the shell draws one, and
+    /// a greeter's login screen never does, so a greeter that waited for
+    /// one held its screen for the bar's whole deadline and said it late
+    /// at every start (clarity-r69 N69-2, 2026-12-31).
+    const fn awaits(&self) -> Awaits {
+        Awaits {
+            a_client: matches!(self, Self::Desktop | Self::Greeter),
+            its_bar: matches!(self, Self::Desktop),
+        }
+    }
+}
+
+/// What a profile's screen, taken over, waits for ([`Profile::awaits`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Awaits {
+    /// A client of its own, before the content is revealed.
+    a_client: bool,
+    /// A top bar, before an application's window is placed.
+    its_bar: bool,
+}
+
 /// What the compositor was asked for: by its command line the screen, the
 /// session's bus where it names one, and what the compositor is on the
 /// screen; by systemd the runtime directory of its unit.
@@ -658,8 +682,8 @@ fn serve<S: session::Screen + 'static>(
     // the compositor serves, and the frame's deadline holding where none
     // comes --; a kiosk, whose program is no shell, reveals the content
     // from the first frame.
-    let awaits_a_client = matches!(&profile, Profile::Desktop | Profile::Greeter);
-    session.take_screen_from(firmware.as_deref(), awaits_a_client, session.now_us()?);
+    let Awaits { a_client, its_bar } = profile.awaits();
+    session.take_screen_from(firmware.as_deref(), (a_client, its_bar), session.now_us()?);
     let (socket, serving) = bound(
         &mut session,
         &profile,
@@ -1201,7 +1225,7 @@ mod tests {
     use atomos_compositor::session::SessionLocations;
     use atomos_kiosk_options::Chord;
 
-    use super::{Asked, Error, Preceding, Profile, Screen, Tested, asked, handed_bus};
+    use super::{Asked, Awaits, Error, Preceding, Profile, Screen, Tested, asked, handed_bus};
 
     /// The runtime directory the tests' systemd names.
     const RUNTIME: &str = "/run/atomos-desktop";
@@ -1714,6 +1738,36 @@ mod tests {
                  its privileged interfaces on no bus: it is a Directory, not a Socket",
                 place.display()
             ))
+        );
+    }
+
+    /// Verifies: M22.420 (a greeter's start says no bar late). Technique:
+    /// equivalence classes -- each profile. Oracle: what each draws: a
+    /// desktop's shell a client and its bar, a greeter's login screen a
+    /// client and no bar, a kiosk's program neither of its own.
+    /// Escape: ESC-98.
+    #[test]
+    fn a_greeter_awaits_its_login_screen_and_no_bar() {
+        assert_eq!(
+            Profile::Desktop.awaits(),
+            Awaits {
+                a_client: true,
+                its_bar: true
+            }
+        );
+        assert_eq!(
+            Profile::Greeter.awaits(),
+            Awaits {
+                a_client: true,
+                its_bar: false
+            }
+        );
+        assert_eq!(
+            Profile::Kiosk(Kiosk::default()).awaits(),
+            Awaits {
+                a_client: false,
+                its_bar: false
+            }
         );
     }
 }
