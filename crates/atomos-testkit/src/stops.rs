@@ -62,6 +62,16 @@
 //! slow one is seen: no verdict on it (the coordinator's ruling of
 //! 2026-12-29, roadmap M0.605).
 //!
+//! **What a check said again.** `systemd-boot-check-no-failures.service`
+//! ([`BOOT_CHECK`]) fails where it finds a unit failed. Begun before the
+//! stop and ended in it, it says again what failed before the stop: true
+//! and right, said apart ([`Stop::said_again`]) and no finding -- but only
+//! where every failure it can have counted is one said before the stop
+//! began: at least one unit's failure said in the journal before it, and
+//! no unit's failure said in the stop before the check's own. Its failure
+//! judged otherwise -- with no failure before the stop, or after another
+//! in the stop -- is found.
+//!
 //! **Read whole, or not judged.** journald hands the harness an entry only
 //! from the moment the test's socket listens ([`JOURNAL_HANDED`]), and a
 //! stop is read whole only where that start, or its copier's
@@ -146,6 +156,10 @@ pub const STOP_CHAIN: [&str; 13] = [
     "final.target",
 ];
 
+/// systemd's check of the units failed, which fails where it finds one
+/// (systemd-boot-check-no-failures.service(8)).
+pub const BOOT_CHECK: &str = "systemd-boot-check-no-failures.service";
+
 /// What a stop says of its target where the target's own entry was not
 /// handed over.
 pub const UNSAID_TARGET: &str = "(a final target not handed over)";
@@ -179,6 +193,11 @@ pub struct Stop {
     /// its next start does --, never made a success
     /// (`atomos_modules::systemd`'s stopping; measurement 0358).
     pub cut_short: Vec<Cut>,
+    /// The units failed before it began, in the order said, where
+    /// [`BOOT_CHECK`], begun before it, failed in it for them alone: its
+    /// failure said again, no finding (the coordinator's ruling of
+    /// 2027-01-01); empty where it did not.
+    pub said_again: Vec<String>,
 }
 
 /// A unit a stop cut short.
@@ -434,14 +453,53 @@ fn stop_of(boot: &str, said: &[Said<'_>]) -> Option<(Stop, usize)> {
             }
         }
     }
+    let said_again = said_again(&said[from..began], stop, &mut found);
     let stop = Stop {
         boot: boot.to_owned(),
         target: target.to_owned(),
         read_whole,
         found,
         cut_short,
+        said_again,
     };
     Some((stop, end))
+}
+
+/// What [`BOOT_CHECK`] said again in a stop `stop`, whose boot said `before`
+/// before it began, after the hand-over: the units whose failure was said
+/// there, each once, where the check's start was under way as the stop
+/// began and no unit but the check failed in the stop before the check's
+/// own failure -- its failures then taken from `found`. Empty otherwise,
+/// and `found` as it was.
+fn said_again(before: &[Said<'_>], stop: &[Said<'_>], found: &mut Vec<Found>) -> Vec<String> {
+    let begun = before
+        .iter()
+        .filter(|said| said.unit == Some(BOOT_CHECK))
+        .fold(false, |begun, said| {
+            (begun || is(said, UNIT_STARTING)) && said.result.is_none()
+        });
+    let mut failed_before: Vec<String> = Vec::new();
+    for said in before.iter().filter(|said| is(said, UNIT_FAILURE_RESULT)) {
+        if let Some(unit) = said.unit
+            && unit != BOOT_CHECK
+            && !failed_before.iter().any(|seen| seen == unit)
+        {
+            failed_before.push(unit.to_owned());
+        }
+    }
+    // The first failure said in the stop: the check's, or the check may
+    // have counted it.
+    let first = stop.iter().find(|said| {
+        is(said, UNIT_FAILURE_RESULT)
+            || said
+                .result
+                .is_some_and(|result| !ENDED_WELL.contains(&result))
+    });
+    if !begun || failed_before.is_empty() || first.and_then(|said| said.unit) != Some(BOOT_CHECK) {
+        return Vec::new();
+    }
+    found.retain(|found| !matches!(found, Found::Failed { unit, .. } if unit == BOOT_CHECK));
+    failed_before
 }
 
 /// How many stops `console` -- a machine's serial console, or a part of it
@@ -554,7 +612,7 @@ pub fn last_start(own: &[u8], console: &str) -> Result<Vec<Exported>, Unhanded> 
 #[cfg(test)]
 mod tests {
     use super::{
-        Found, JOURNAL_HANDED, PROCESS_EXIT, Stop, UNIT_FAILURE_RESULT, UNIT_STARTED,
+        BOOT_CHECK, Found, JOURNAL_HANDED, PROCESS_EXIT, Stop, UNIT_FAILURE_RESULT, UNIT_STARTED,
         UNIT_STARTING, UNSAID_TARGET, stopped_on, stops,
     };
 
@@ -659,6 +717,7 @@ mod tests {
                 read_whole: true,
                 found: Vec::new(),
                 cut_short: Vec::new(),
+                said_again: Vec::new(),
             }]
         );
         // A start the stop took back, and one whose condition failed:
@@ -813,6 +872,122 @@ mod tests {
             [Found::Failed {
                 unit: "(no unit named)".to_owned(),
                 result: "(none said)".to_owned(),
+            }]
+        );
+    }
+
+    /// systemd's word that `unit` failed with `exit-code`, in the boot `boot`.
+    fn failed_state(boot: &str, unit: &str) -> String {
+        entry(
+            boot,
+            &[
+                ("_PID", "1"),
+                ("MESSAGE_ID", UNIT_FAILURE_RESULT),
+                ("UNIT", unit),
+                ("UNIT_RESULT", "exit-code"),
+            ],
+        )
+    }
+
+    /// [`BOOT_CHECK`] failed in a stop and stopped by its job.
+    fn check_failed_in_the_stop(boot: &str) -> String {
+        [
+            failed_state(boot, BOOT_CHECK),
+            job(boot, UNIT_STOPPED, BOOT_CHECK, 428, "stop", "done"),
+        ]
+        .concat()
+    }
+
+    /// A boot `boot` handed over by job 10, with the vault's gate failed
+    /// where `failing`, and [`BOOT_CHECK`]'s start begun by job 108; then
+    /// its stop into `poweroff.target`, anchored on job 300, `within` said
+    /// in it -- `vault_sealed`'s last try on 43dd2b21407 (2027-01-01), whose
+    /// stop began 8 ms after the check.
+    fn checked_in_its_stop(boot: &str, failing: bool, within: &str) -> String {
+        let gate = "atomos-vault-opened.service";
+        [
+            job(boot, UNIT_STARTED, JOURNAL_HANDED, 10, "start", "done"),
+            if failing {
+                [
+                    job(boot, UNIT_FAILED, gate, 122, "start", "failed"),
+                    failed_state(boot, gate),
+                ]
+                .concat()
+            } else {
+                String::new()
+            },
+            job(boot, UNIT_STARTING, BOOT_CHECK, 108, "start", ""),
+            job(boot, UNIT_STOPPING, "atomos-testd.service", 301, "stop", ""),
+            within.to_owned(),
+            job(boot, UNIT_STARTED, "poweroff.target", 300, "start", "done"),
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn a_boot_check_that_says_again_what_failed_before_the_stop_is_said_apart() {
+        // Technique: decision table over what failed before the stop (a
+        // unit, nothing) with the check begun before it. Oracle:
+        // systemd-boot-check-no-failures.service(8) -- it fails for every
+        // unit failed as it runs -- and sd-messages.h's identities.
+        let again = checked_in_its_stop("b1", true, &check_failed_in_the_stop("b1"));
+        let judged = &stops(again.as_bytes())[0];
+        assert_eq!(judged.found, []);
+        assert_eq!(judged.said_again, ["atomos-vault-opened.service"]);
+        // Nothing failed before the stop: its failure is the stop's own.
+        let alone = checked_in_its_stop("b2", false, &check_failed_in_the_stop("b2"));
+        let judged = &stops(alone.as_bytes())[0];
+        assert_eq!(
+            judged.found,
+            [Found::Failed {
+                unit: BOOT_CHECK.to_owned(),
+                result: "exit-code".to_owned(),
+            }]
+        );
+        assert_eq!(judged.said_again, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_boot_check_that_can_have_counted_a_failure_of_the_stop_is_found() {
+        // Technique: decision table over what failed in the stop before
+        // the check (another unit) and where the check began (in the stop).
+        // Oracle: systemd-boot-check-no-failures.service(8) and
+        // sd-messages.h's identities.
+        let within = [
+            failed_state("b3", "a.service"),
+            check_failed_in_the_stop("b3"),
+        ]
+        .concat();
+        let judged = &stops(checked_in_its_stop("b3", true, &within).as_bytes())[0];
+        assert_eq!(
+            judged.found,
+            [
+                Found::Failed {
+                    unit: "a.service".to_owned(),
+                    result: "exit-code".to_owned(),
+                },
+                Found::Failed {
+                    unit: BOOT_CHECK.to_owned(),
+                    result: "exit-code".to_owned(),
+                },
+            ]
+        );
+        assert_eq!(judged.said_again, Vec::<String>::new());
+        // Its start made in the stop, never begun before it: found.
+        let begun_in_it = [
+            job("b4", UNIT_STARTED, JOURNAL_HANDED, 10, "start", "done"),
+            failed_state("b4", "atomos-vault-opened.service"),
+            job("b4", UNIT_STOPPING, "atomos-testd.service", 301, "stop", ""),
+            job("b4", UNIT_STARTING, BOOT_CHECK, 430, "start", ""),
+            failed_state("b4", BOOT_CHECK),
+            job("b4", UNIT_STARTED, "poweroff.target", 300, "start", "done"),
+        ]
+        .concat();
+        assert_eq!(
+            stops(begun_in_it.as_bytes())[0].found,
+            [Found::Failed {
+                unit: BOOT_CHECK.to_owned(),
+                result: "exit-code".to_owned(),
             }]
         );
     }
@@ -1111,6 +1286,7 @@ mod tests {
                     },
                 ],
                 cut_short: Vec::new(),
+                said_again: Vec::new(),
             }]
         );
         // Its chain's own starts below the lowest said are no starts queued
