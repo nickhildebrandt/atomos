@@ -552,9 +552,10 @@ pub struct Measured {
     pub held: u64,
     /// What it is counted by.
     pub counted: Counted,
-    /// What of [`Measured::held`] follows exactly from what the part does
-    /// rather than from a measurement, counted as it is: the memory the
-    /// key derivation of every vault atomos makes asks for.
+    /// What of [`Measured::held`] is counted as it is, without a quarter
+    /// to spare: what follows exactly from what the part does, or the
+    /// worst case of its parts, each with its source -- the keyring's
+    /// ([`KEYRING_PARTS`]).
     pub exact: u64,
     /// Whether it holds the machine's UKI whole beside what it held -- the
     /// writer, which reads the command line of the very bytes it verified
@@ -861,17 +862,60 @@ pub const JOURNAL: Measured = Measured {
     peaks: Peaks::Running,
 };
 
-/// The keyring, which opens the vault at boot: of it the key derivation's
-/// memory, `m=128 MiB` (`atomos_cryptography::password::Cost::DEFAULT`),
-/// which every vault atomos makes asks for.
+/// The keyring, which opens the vault at boot, counted at its key
+/// derivation's moment, its peak, by the worst case of its parts
+/// ([`KEYRING_PARTS`]), each as it is and none with a quarter to spare
+/// (measurement 0240, amended 2027-01-01).
 pub const KEYRING: Measured = Measured {
     name: "the keyring",
     units: &[crate::schema::vault::KEYRING_UNIT],
-    held: 137_048_884,
+    held: KEYRING_AT_ITS_PEAK,
     counted: Counted::Once,
-    exact: KEY_DERIVATION,
+    exact: KEYRING_AT_ITS_PEAK,
     uki: false,
     peaks: Peaks::In(Phase::Start),
+};
+
+/// What the keyring holds while its key derivation runs, part by part, in
+/// the worst case, each with its source (measurement 0240, amended
+/// 2027-01-01), so that a library or a cost changed shows which part moves:
+/// every page it maps charged to it, as if no other service had touched one
+/// of them first, which is what makes one start's peak another's.
+pub const KEYRING_PARTS: [(&str, u64); 5] = [
+    // `m=128 MiB`, `atomos_cryptography::password::Cost::DEFAULT`: what
+    // every vault atomos makes asks for.
+    ("the key derivation's memory", KEY_DERIVATION),
+    // Its page tables: eight bytes for each page of four kibibytes.
+    (
+        "the key derivation's page tables",
+        KEY_DERIVATION / 4096 * 8,
+    ),
+    // A kernel stack of 16 KiB (x86-64's `THREAD_SIZE`) for each thread of
+    // OpenSSL's that computes a lane.
+    (
+        "the kernel stacks of its lanes' threads",
+        (atomos_cryptography::password::Cost::DEFAULT.lanes() as u64) * (16 << 10),
+    ),
+    // Every page it maps, resident at the peak beside the derivation's:
+    // its VmHWM, 139,900 kB, less the derivation's 131,072 kB, the most of
+    // the runs (krkdf-695-1353.log, 2027-01-01): its program, libcrypto,
+    // libc, libssl, the TSS2 libraries and its own data.
+    ("every page it maps, each first touched by it", 9_039_872),
+    // The kernel's beside -- slab, page tables, its threads' stacks -- as its
+    // group's `memory.stat` says it once the vault is open, the most of the
+    // runs (kr-695-1317.log, 2027-01-01).
+    ("the kernel's beside", 565_248),
+];
+
+/// The sum of [`KEYRING_PARTS`].
+const KEYRING_AT_ITS_PEAK: u64 = {
+    let mut sum = 0;
+    let mut part = 0;
+    while part < KEYRING_PARTS.len() {
+        sum += KEYRING_PARTS[part].1;
+        part += 1;
+    }
+    sum
 };
 
 /// The memory the key derivation of every vault atomos makes asks for.
