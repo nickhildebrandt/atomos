@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Tab-separated values, read once (IANA's `text/tab-separated-values`):
 //! the one reader of every table of the workspace, the CI's driver's and
