@@ -215,7 +215,7 @@ pub(super) type Records = BTreeMap<String, Record>;
 /// The number a file name `name` of `docs/decisions/` gives a record, if it
 /// is a record's: four digits, a dash, a slug of lower-case letters, digits
 /// and dashes, and `.md`.
-pub(super) fn number_of(name: &str) -> Option<&str> {
+pub(crate) fn number_of(name: &str) -> Option<&str> {
     let number = leading_digits(name);
     let slug = name.get(5..)?.strip_suffix(".md")?;
     (number.len() == 4
