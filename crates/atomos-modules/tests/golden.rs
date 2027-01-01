@@ -436,6 +436,7 @@ fn pushed_to() -> atomos_config::schema::Config {
         }],
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     config.recovery = Some(recovery_key());
     // The network versions are pushed from, as the machine's file writes it.
@@ -1335,10 +1336,8 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
 fn what_writes_nothing_of_its_own_writes_nothing() {
     // In every case here: a module on the list that started writing would
     // need golden cases of its own.
-    for built in [
-        built_example("office/gw01.atomos.yaml"),
-        built_example("lobby/kiosk01.atomos.yaml"),
-    ] {
+    for example in ["office/gw01.atomos.yaml", "lobby/kiosk01.atomos.yaml"] {
+        let built = built_example(example);
         for (module, why) in WRITE_NOTHING {
             assert_eq!(built.written_by(module), "", "{module}: {why}");
         }

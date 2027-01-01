@@ -1016,6 +1016,23 @@ fn read(
     (sight, told): (Sight<'_>, Begun),
     output: &Output,
 ) -> Result<Option<kept::Read>, Error> {
+    Ok(read_with(project, read, (sight, told), output, false)?.map(|(known, _)| known))
+}
+
+/// As [`read`]; `each` the log read entry by entry
+/// ([`kept::read_each`]): every entry that does not read or that the
+/// register's rule refuses passed over, granting nothing, and returned.
+///
+/// # Errors
+///
+/// As [`read`], but for such an entry where `each`.
+fn read_with(
+    project: &Path,
+    read: &Project,
+    (sight, told): (Sight<'_>, Begun),
+    output: &Output,
+    each: bool,
+) -> Result<Option<(kept::Read, Vec<kept::Refused>)>, Error> {
     let root = directory(project);
     let entry = match told {
         Begun::Kept => SEED,
@@ -1062,7 +1079,13 @@ fn read(
                 .with_context(|| format!("{} is no verifier key", file.display()))?
         }
     };
-    let known = match kept::read(&root, &read.name, std::slice::from_ref(&verifier)) {
+    let known = if each {
+        kept::read_each(&root, &read.name, std::slice::from_ref(&verifier))
+    } else {
+        kept::read(&root, &read.name, std::slice::from_ref(&verifier))
+            .map(|known| (known, Vec::new()))
+    };
+    let (known, refused) = match known {
         Err(kept::Error::Absent { .. }) => return absent(Missing::Log),
         known => known.with_context(|| format!("reading the register in {}", root.display()))?,
     };
@@ -1070,7 +1093,7 @@ fn read(
         held_to((opened, &path), (&read.name, &verifier), &known)?;
     }
     said_unknown(&known, output);
-    Ok(Some(known))
+    Ok(Some((known, refused)))
 }
 
 /// Each right the grants of the register `known` name that this version
@@ -1895,6 +1918,129 @@ pub(crate) fn pushable(
         read.name,
         held.standing
     )
+}
+
+/// The table of standing of the project whose file is `project`, as an
+/// image of its machines carries it (decision 0379 item 15, as amended on
+/// 2026-12-31): compiled from every entry its register logged -- each one
+/// connected, as a project without a plane has no register to be cut off
+/// from -- in the form `atomos-revocation-project` writes. The table, never
+/// the register's log, whose grants name the administrators' keys
+/// (D-20261230-0023). None where the project has a plane, keeps no
+/// register, or its register stands no key and locks none -- a table is
+/// never shortened to nothing, and the machine keeps the one it has.
+///
+/// Compiled entry by entry (the coordinator's ruling 1 on
+/// 47-registeranswer's review, 2026-12-31): an entry that does not read or
+/// that the register's rule refuses grants nothing and locks its subject's
+/// keys, and is said on `output` as an alert by its place in the log,
+/// counted from one, and why -- one entry never refuses every build. Beside each device's keys,
+/// the key its update receiver is taken by, where the build made one
+/// (simpler-r53's finding 7): a row where the register stands the device,
+/// locked where it withdrew it.
+///
+/// Whether the register was begun is what the project's vault, seen as
+/// `sight`, says ([`begun`]), never its directory's presence: read from the
+/// names the vault keeps in the clear by a command that never asks for the
+/// key, and again from the vault the administrator's key opens by `atomos
+/// build` where those names cannot tell ([`untold`]), so that no image is
+/// built without the table of a register the vault proves begun
+/// (simpler-r82-1).
+///
+/// # Errors
+///
+/// A register whose log does not read, or [`Lost`]: a build is refused, as
+/// a push is. As [`read`] of the vault seen as `sight`.
+pub(crate) fn standing(
+    project: &Path,
+    sight: Sight<'_>,
+    output: &Output,
+) -> Result<Option<Vec<u8>>, Error> {
+    let read = Project::read(project)?;
+    if read.read.plane.is_some() {
+        return Ok(None);
+    }
+    let told = begun(project, sight, SEEDS)?;
+    let Some((known, refused)) = read_with(project, &read, (sight, told), output, true)? else {
+        return Ok(None);
+    };
+    for one in &refused {
+        // Counted from one, as a person counts the log's entries.
+        let why = refused_cause(&one.why);
+        output.alert(&format!(
+            "entry {} of the admission register of {}, counted from one, counts for nothing, \
+             and the table of standing its images carry locks the keys of its subject: {why}",
+            one.index.saturating_add(1),
+            read.name,
+        ));
+    }
+    let receivers = receivers(project, &known.register)?;
+    Ok(atomos_register::answer::compile_beside(
+        &known,
+        atomos_register::answer::Beside {
+            refused: &refused,
+            receivers: &receivers,
+        },
+        u64::MAX,
+    )
+    .ok()
+    .map(|compiled| compiled.table.write()))
+}
+
+/// Whether the names the vault beside the project whose file is `project`
+/// keeps in the clear cannot tell whether its register was begun
+/// ([`Begun::untold`]): where they cannot, a build reads the table of
+/// standing again from the vault the administrator's key opens
+/// ([`standing`]).
+///
+/// # Errors
+///
+/// As [`begun`] unopened.
+pub(crate) fn untold(project: &Path) -> Result<bool, Error> {
+    Ok(begun(project, Sight::Unopened, SEEDS)?.untold())
+}
+
+/// The cause an entry of the register's log counts for nothing by, of
+/// `why`: the entry's reader's words, or the register's rule's -- never the
+/// register's error, which names the entry's place from nought.
+fn refused_cause(why: &kept::Error) -> String {
+    match why {
+        kept::Error::Entry { why, .. } => atomos_error::said(why),
+        kept::Error::Unruled { why, .. } => atomos_error::said(why),
+        other => atomos_error::said(other),
+    }
+}
+
+/// The key each device `register` names is taken by as its update
+/// receiver, by its name: the SHA-256 of the public half's DER
+/// `SubjectPublicKeyInfo` its build wrote beside the project's file
+/// (decision 0098), where it wrote one.
+///
+/// # Errors
+///
+/// A receiver's public key that is there and does not read.
+fn receivers(project: &Path, register: &Register) -> Result<Vec<(String, [u8; 32])>, Error> {
+    let beside = crate::material::beside(project);
+    let mut keys = Vec::new();
+    for (_, held) in register.subjects() {
+        let Some(name) = &held.admission.name else {
+            continue;
+        };
+        let file = beside.join(atomos_config::schema::vault::receiver_public_file(name));
+        let written = match std::fs::read_to_string(&file) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            written => written.with_context(|| format!("reading {}", file.display()))?,
+        };
+        let pin = atomos_cryptography::tls::Pin::read(&written).with_context(|| {
+            format!(
+                "{} is not the one public key the build writes: `atomos key rotate receiver \
+                 --of {name}` makes the key anew",
+                file.display()
+            )
+        })?;
+        keys.push((name.clone(), pin.digest()));
+    }
+    Ok(keys)
 }
 
 /// The administrator whose key is `key` in `register`, where it lists the

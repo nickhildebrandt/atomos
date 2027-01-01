@@ -93,9 +93,14 @@ atomos-pki = { workspace = true }
 # The machine's memory said in the journal by the one writer of a quantity
 # for a person, in binary units (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
+# The admission register the image carries, compiled into the machine's
+# table of standing by its one compile (decisions 0379 and 0415).
+atomos-register = { workspace = true }
 # The machine's revocation source (decision 0415), made once by each
 # process that verifies a peer: the receiver's, which judges the
-# administrator's key by it, and the commands that ask the cluster's etcd.
+# administrator's key by it, and the commands that ask the cluster's etcd;
+# and the table of standing as its one reader reads it: a version signed by
+# a key it holds locked is refused (decision 0379 item 9).
 atomos-revocation = { workspace = true }
 # The receiver's key, read as systemd hands it (the one credential reader)
 # and held wiped and never printed (decision 0156).
