@@ -763,6 +763,36 @@ output development file /usr/lib/pkgconfig/libelf.pc 0644
 output development directory /usr/share/locale
 output development directory /usr/share/man
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== etcd 3.7.4 (v3.7.4, go build)
+tuning: kept -- the go command's one build, optimised, taken as it is; no measurement has been made for this recipe
+switch CGO_ENABLED=0 -- scripts/build_lib.sh:29@v3.7.4 scripts/build_lib.sh:35@v3.7.4 -- upstream scripts/build_lib.sh:29@v3.7.4 -- held: CGO_ENABLED 0
+switch -X go.etcd.io/etcd/api/v3/version.GitSHA=2e8a5c9 -- scripts/build_lib.sh:20-21@v3.7.4 scripts/build_lib.sh:33@v3.7.4 -- upstream scripts/build_lib.sh:33@v3.7.4 -- held: -X go.etcd.io/etcd/api/v3/version.GitSHA 2e8a5c9 -- the first 7 digits of the release's commit
+environment SOURCE_DATE_EPOCH=1795045181
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
+environment CC=clang
+environment CXX=clang++
+environment PKG_CONFIG_LIBDIR=
+environment CGO_ENABLED=0
+environment GOOS=linux
+environment GOARCH=amd64
+environment GOAMD64=v3
+environment GOTOOLCHAIN=local
+environment GOENV=off
+environment GOPROXY=file:///modules
+environment GOSUMDB=off
+environment GOPATH=/build/go
+environment GOCACHE=/build/go-cache
+environment GOFLAGS=-modcacherw
+run in /source/server: go build -buildmode=pie -buildvcs=false '-ldflags=-X go.etcd.io/etcd/api/v3/version.GitSHA=2e8a5c9' -o bin/etcd .
+capture in /source/server: go version -m bin/etcd into /effective/go-build-information
+capture in /source/server: go tool nm bin/etcd into /effective/go-symbols-etcd
+hold /effective/go-build-information, Go's build information, to the switches asked, and /effective/go-symbols-etcd, the symbols, to every string the link sets naming a variable, and keep what it took as /effective/switches:
+    CGO_ENABLED 0
+    -X go.etcd.io/etcd/api/v3/version.GitSHA 2e8a5c9
+install /source/server/bin/etcd as /destination/usr/bin/etcd 0755
+separate the debug information of every ELF file under /destination
+output runtime file /usr/bin/etcd 0755
+effective /effective/switches read from /effective/go-build-information, Go's build information
 == expat 2.11.0 (R_2_11_0, autotools build)
 tuning: kept -- its project's release: Autoconf's -O2; -O3 measured no gain (measurement 0449)
 release flags -O2 -- configure:5294,5300@R_2_11_0

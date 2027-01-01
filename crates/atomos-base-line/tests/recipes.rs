@@ -525,15 +525,14 @@ proptest! {
             prop_assert_ne!(base, key(&repinned, &BASE, &environment, &protocol));
         }
         // A switch dropped from the recipe as written, where it sets one --
-        // any but a Go build's cgo, which every Go build says, and a
-        // component build's `disable: everything`, which its list asks.
+        // any but a Go build's cgo, on or off, which every Go build says,
+        // and a component build's `disable: everything`, which its list asks.
         let blocks: Vec<(usize, usize)> = switch_blocks(&written)
             .into_iter()
             .filter(|&(from, _)| {
-                !matches!(
-                    written.lines().nth(from),
-                    Some("      - enable: cgo" | "      - disable: everything")
-                )
+                written.lines().nth(from).is_none_or(|line| {
+                    !line.ends_with(": cgo") && line != "      - disable: everything"
+                })
             })
             .collect();
         if !blocks.is_empty() {
@@ -2665,6 +2664,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("curl".to_owned(), 1_796_798_847),
             ("dav1d".to_owned(), 1_798_267_012),
             ("elfutils".to_owned(), 1_792_454_242),
+            ("etcd".to_owned(), 1_795_045_181),
             ("expat".to_owned(), 1_795_456_668),
             ("ffmpeg-corpus".to_owned(), 1_795_133_900),
             ("ffmpeg-pool".to_owned(), 1_795_133_900),
