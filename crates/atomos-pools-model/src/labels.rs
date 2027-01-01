@@ -641,7 +641,6 @@ pub(crate) fn elsewhere(
 pub(crate) mod tests {
     use std::io::{Seek as _, SeekFrom, Write as _};
     use std::path::Path;
-    use std::time::Instant;
 
     use atomos_zfs_model::vdev::{Top, Tree};
     use proptest::prelude::*;
@@ -819,7 +818,7 @@ pub(crate) mod tests {
             written(&mut labels, at, magic);
             faked.labelled("vdb1", &labels);
             let asked = arguments(&["data", "1", "0", "internal"]);
-            let why = answered(&asked, &faked.machine(), Instant::now())
+            let why = answered(&asked, &faked.machine())
                 .expect_err("refused")
                 .to_string();
             assert!(why.contains(&format!("holds {format}")), "{why}");
@@ -1150,7 +1149,7 @@ pub(crate) mod tests {
             for step in steps {
                 faked.labelled("vdb1", step);
             }
-            let said = answered(&asked, &faked.machine(), Instant::now());
+            let said = answered(&asked, &faked.machine());
             (said.map_err(|why| why.to_string()), faked)
         };
         let create = Ok("create /dev/vdb1".to_owned());
@@ -1196,7 +1195,7 @@ pub(crate) mod tests {
                 assert!(device[at..at + SECTOR].iter().all(|byte| *byte == 0));
             }
             assert_eq!(
-                answered(&asked, &faked.machine(), Instant::now()).map_err(|why| why.to_string()),
+                answered(&asked, &faked.machine()).map_err(|why| why.to_string()),
                 Ok(format!("recorded {guid} /dev/vdb1"))
             );
         }
@@ -1229,7 +1228,7 @@ pub(crate) mod tests {
                     faked.labelled(member, step);
                 }
             }
-            let said = answered(&asked, &faked.machine(), Instant::now());
+            let said = answered(&asked, &faked.machine());
             (said.map_err(|why| why.to_string()), faked)
         };
         // The first cleared and marked, the second as a creation cut short
@@ -1265,7 +1264,7 @@ pub(crate) mod tests {
             }
         }
         assert_eq!(
-            answered(&asked, &faked.machine(), Instant::now()).map_err(|why| why.to_string()),
+            answered(&asked, &faked.machine()).map_err(|why| why.to_string()),
             Ok(format!("recorded {guid} /dev/vdb1 /dev/vdb2"))
         );
     }

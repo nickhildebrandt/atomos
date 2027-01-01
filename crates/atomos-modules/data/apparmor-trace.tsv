@@ -137,6 +137,7 @@ atomos-pool-create-data	execute	/usr/sbin/zpool
 atomos-pool-create-data	file	/run/blkid/ c
 atomos-pool-create-data	file	/run/blkid/blkid.tab c
 atomos-pool-create-data	file	/run/blkid/blkid.tab wc
+atomos-pool-create-data	read	/dev/
 atomos-pool-create-data	read	/etc/hostid
 atomos-pool-create-data	read	/etc/ssl/openssl.cnf
 atomos-pool-create-data	read	/sys/class/block/
