@@ -1,0 +1,16 @@
+# node.atomos.yaml
+
+C2 private: this machine tcp/7443 (client to server, same network, allowed)
+  ADM  other      held by the network's provider, in its own matrix
+  ISO  other      held by the network's provider, in its own matrix
+  NFT  held       this machine's own input chain, answering what it opens and nothing else, held by `firewall:answers/private`
+  XDP  other      held by the network's provider, in its own matrix
+  IDS  other      held by the network's provider, in its own matrix
+  RL   other      held by the network's provider, in its own matrix
+  HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
+C8 private: anything not opened (the internet to anything else)
+  NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/private`
+  LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
+  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/private`
+  RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
+
