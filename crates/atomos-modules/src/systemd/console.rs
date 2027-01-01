@@ -16,7 +16,7 @@ use super::Service;
 pub(super) const HOLD_THE_CONSOLE: &str = "hold-the-console";
 
 /// The unit that sets the consoles' font: what every unit that hangs up a
-/// console starts after ([`after_the_consoles_are_set_up`]). Debian's
+/// console starts after (`after_the_consoles_are_set_up`). Debian's
 /// console-setup's, which the keyboard module enables under this name; it
 /// goes as the keymap's does ([`super::KEYMAP_LOADED`]).
 pub const CONSOLES_SET_UP: &str = "console-setup.service";

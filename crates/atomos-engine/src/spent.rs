@@ -28,7 +28,7 @@
 //!
 //! **Each thread's wait.** The kernel counts a thread's wait for a
 //! processor with the thread (`schedstat`), and drops the count when the
-//! thread ends. So every thread the engine starts -- through [`accounted`]
+//! thread ends. So every thread the engine starts -- through `accounted`
 //! -- and every thread that compresses the
 //! image's blocks ([`crate::store::Remembering`]) is kept past its end
 //! ([`Scheduled::kept_past_its_end`]), and the build's wait is theirs and

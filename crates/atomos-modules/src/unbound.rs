@@ -1168,7 +1168,7 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
 /// # Errors
 ///
 /// [`Error::Unsupported`] where a name or an address of it is none, which
-/// the planner does not produce ([`address_record`]).
+/// the planner does not produce (`address_record`).
 pub fn served(served: &Served) -> Result<String, Error> {
     let Served {
         network,
