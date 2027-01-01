@@ -591,8 +591,11 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
     let root = at.join("keys/ssh-root");
     acceptance::desktop_apps::every_app_opened(&machine, port, &key);
     acceptance::desktop::every_app_stopped(&machine, port, &key);
-    // The apps' ends, and the root login's own manager the first rest
-    // starts, settle in a minute.
+    // Her logins over SSH were the test's own: an untouched desktop has
+    // none, and the connection kept for them wakes its server.
+    acceptance::connection::logins_ended("ada", port);
+    // The apps' ends, her login's, and the root login's own manager the
+    // first rest starts, settle in a minute.
     rested(port, &root, Duration::from_secs(60)).say("no app, settling");
     let before = compositor_run(port, &root);
     let empty = rested(port, &root, Duration::from_secs(120));

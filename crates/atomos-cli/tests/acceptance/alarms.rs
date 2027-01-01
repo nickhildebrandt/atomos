@@ -76,9 +76,11 @@ impl Drop for Desktop {
 
 impl Desktop {
     /// Ends the login that keeps `ada`'s session there, as dropping the
-    /// value does -- its program hung up with its terminal --: for a step
-    /// that asks what is left once her session ends.
+    /// value does -- its program hung up with its terminal --, and the
+    /// connection kept for her other logins, a session of hers as well: for
+    /// a step that asks what is left once her session ends.
     pub(crate) fn ended_her_held_login(&mut self) {
+        super::connection::logins_ended("ada", self.port);
         let _ = self.session.kill();
         let _ = self.session.wait();
     }

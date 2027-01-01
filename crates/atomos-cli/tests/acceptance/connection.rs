@@ -328,12 +328,26 @@ pub(crate) fn anew(port: u16, again: Again) {
     }
 }
 
+/// The connections kept for `user`'s logins to the machine behind `port`
+/// ended and waited for: for a test of a machine nobody has logged in to
+/// but at its seat, whose kept connection asks the machine every fifteen
+/// seconds whether it is there ([`master_options`]). The next login of
+/// `user`'s makes one anew.
+pub(crate) fn logins_ended(user: &str, port: u16) {
+    ended_of(|kept_port, kept_user| kept_port == port && kept_user == user);
+}
+
 /// Every connection kept to the machine behind `port` ended and waited
 /// for: the accounts whose connections still stood until then, each once,
 /// with their numbers.
 fn ended_on(port: u16) -> BTreeSet<(String, Result<String, String>)> {
+    ended_of(|kept_port, _| kept_port == port)
+}
+
+/// [`ended_on`], of the connections whose port and account `of` names.
+fn ended_of(of: impl Fn(u16, &str) -> bool) -> BTreeSet<(String, Result<String, String>)> {
     let ended: Vec<Kept> = locked(&KEPT)
-        .extract_if(.., |(kept_port, _, _), _| *kept_port == port)
+        .extract_if(.., |(port, user, _), _| of(*port, user))
         .map(|(_, kept)| kept)
         .collect();
     let mut accounts = BTreeSet::new();
