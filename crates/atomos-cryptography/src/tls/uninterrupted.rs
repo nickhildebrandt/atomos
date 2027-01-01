@@ -45,12 +45,12 @@
 //! bound cannot hold one exchange for longer than its whole time.
 //!
 //! **The clock.** A bound and a deadline are reckoned on a [`Clock`]: the
-//! machine's monotonic one, [`Monotonic`], unless this module's tests hand
-//! in another (`with_clock`, compiled for them alone) -- a test's, which
-//! moves only as the test moves it, so that a peer slower than the bound is one whose answer
-//! the test dates past it, not one the test waits for on the machine's
-//! clock (CONTRIBUTING.md §5d rule 44). The socket's own timeout is what is
-//! left on that clock.
+//! machine's monotonic one, [`Monotonic`], unless a test hands in another
+//! ([`Uninterrupted::with_clock`]) -- a test's, which moves only as the
+//! test moves it, so that a peer slower than the bound, or a server's own
+//! work longer than it, is one the test dates past it, not one the test
+//! waits for on the machine's clock (CONTRIBUTING.md §5d rule 44). The
+//! socket's own timeout is what is left on that clock.
 //!
 //! **One user at a time.** A socket's timeout is the socket's, not a
 //! handle's: every handle to it -- a borrow, a `try_clone` -- sees what was
@@ -195,12 +195,12 @@ impl<S: Socket> Uninterrupted<S> {
 impl<S: Socket, C: Clock> Uninterrupted<S, C> {
     /// The same socket and bound, reckoned on `clock` from now on, and no
     /// deadline: one set before was a time of the clock it leaves, and a
-    /// deadline set after is a time of `clock`'s. For this module's tests
-    /// alone: no caller outside hands in a clock of its own (an agent's
-    /// deadlines are reckoned by `ureq` on the machine's clock too).
-    #[cfg(test)]
+    /// deadline set after is a time of `clock`'s. A program's socket is
+    /// reckoned on the machine's clock; a server that takes a clock hands
+    /// it on here, so that its test moves the time its work takes
+    /// (`atomos-device-signer`'s serving).
     #[must_use]
-    pub(crate) fn with_clock<D: Clock>(self, clock: D) -> Uninterrupted<S, D> {
+    pub fn with_clock<D: Clock>(self, clock: D) -> Uninterrupted<S, D> {
         Uninterrupted {
             socket: self.socket,
             within: self.within,
