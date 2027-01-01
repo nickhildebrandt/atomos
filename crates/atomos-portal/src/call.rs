@@ -22,25 +22,13 @@ use atomos_dbus::specified::{
     INTROSPECTABLE, INVALID_ARGS, PROPERTIES, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
 };
 use atomos_dbus::value::Value;
-use atomos_namespace::{ReverseDomainName, Standard};
-
-use crate::{request, session, settings, trash};
-
-/// The portal's one object.
-pub const PATH: &str = "/org/freedesktop/portal/desktop";
-
-/// `org.freedesktop.portal.Error.Exists`: the portal specification's error
-/// for what is there already.
-pub const EXISTS: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Error.Exists");
-/// `org.freedesktop.portal.Error.Failed`: the portal specification's error
-/// for a call that could not be carried out.
-pub const FAILED: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Error.Failed");
+use atomos_namespace::ReverseDomainName;
+use atomos_portal_interface::desktop::PATH;
+use atomos_portal_interface::{request, session, settings, trash};
 
 /// The interfaces' names as texts, for a call's to be matched against.
 mod named {
-    use crate::{request, session, settings, trash};
+    use atomos_portal_interface::{request, session, settings, trash};
 
     /// Introspection's.
     pub(super) const INTROSPECTABLE: &str = atomos_dbus::specified::INTROSPECTABLE.word();
@@ -358,10 +346,10 @@ mod tests {
     };
     use atomos_dbus::value::{Array, Value};
     use atomos_namespace::{ReverseDomainName, Standard};
+    use atomos_portal_interface::{request, session, settings, trash};
     use proptest::prelude::*;
 
     use super::{Call, Method, PATH, RequestMethod, SessionMethod, read};
-    use crate::{request, session, settings, trash};
 
     /// A request's path, and a session's.
     const REQUEST: &str = "/org/freedesktop/portal/desktop/request/1_7/t1";
@@ -472,6 +460,9 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-173. Technique: partition (each method of a
+    /// request's and a session's object). Oracle: specification -- the
+    /// `Request` and `Session` interfaces.
     #[test]
     fn every_method_of_a_request_s_and_a_session_s_object_is_read_with_its_path() {
         for (interface, member, method) in [
@@ -536,6 +527,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-173. Technique: boundary (one element, two, three
+    /// below each root). Oracle: specification -- `<root>/<caller>/<token>`.
     #[test]
     fn a_handle_s_path_is_two_elements_below_its_root_and_nothing_else() {
         // The roots themselves, a caller's element alone, and a path a
@@ -563,6 +556,9 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-173. Technique: partition (each reason a call is
+    /// not served). Oracle: specification -- the D-Bus specification's
+    /// error names.
     #[test]
     fn a_call_the_portal_does_not_serve_is_refused_by_the_name_of_why() {
         let elsewhere = Message::method_call("/elsewhere", "Introspect").expect("a call");

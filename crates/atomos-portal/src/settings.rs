@@ -63,25 +63,12 @@ use std::collections::BTreeMap;
 
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_palette::Accent;
+use atomos_portal_interface::settings::APPEARANCE;
 use atomos_portal_interface::{Controls, Direction, controls};
 
 use crate::dconf::Databases;
 use crate::schemas::{self, Schema};
-
-/// The interface.
-pub const INTERFACE: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Settings");
-
-/// Its version.
-pub const VERSION: u32 = 2;
-
-/// The error of a namespace or a key that is not served.
-pub const NOT_FOUND: ReverseDomainName = ReverseDomainName::standard(
-    Standard::FreeDesktop,
-    "org.freedesktop.portal.Error.NotFound",
-);
 
 /// The schemas served, as GNOME's back end serves them
 /// (`xdg-desktop-portal-gnome`, `src/settings.c`).
@@ -97,9 +84,6 @@ pub const SCHEMAS: [&str; 10] = [
     "org.gnome.desktop.wm.preferences",
     "org.gnome.settings-daemon.plugins.xsettings",
 ];
-
-/// The desktop-neutral namespace.
-pub const APPEARANCE: &str = "org.freedesktop.appearance";
 
 /// The schema of the interface's settings.
 const INTERFACE_SCHEMA: &str = "org.gnome.desktop.interface";
@@ -324,8 +308,9 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_dbus::value::{Array, Value};
+    use atomos_portal_interface::settings::APPEARANCE;
 
-    use super::{APPEARANCE, Direction, Snapshot, button_placement, controls, matches};
+    use super::{Direction, Snapshot, button_placement, controls, matches};
     use crate::dconf::Databases;
     use crate::gvariant::Kind;
     use crate::schemas::{Key, Schema};

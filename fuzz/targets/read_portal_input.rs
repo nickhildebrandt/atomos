@@ -48,9 +48,11 @@ use atomos_dbus::value::Value;
 use atomos_peer::unit;
 use atomos_portal::call::{self, Call, Method, RequestMethod, SessionMethod};
 use atomos_portal::dconf::{Profile, Source};
-use atomos_portal::handle::{self, TOKEN_LENGTH};
+use atomos_portal::handle;
 use atomos_portal::settings::SCHEMAS;
-use atomos_portal::{gvariant, gvdb, request, schemas, session};
+use atomos_portal::{gvariant, gvdb, schemas};
+use atomos_portal_interface::handle::TOKEN_LENGTH;
+use atomos_portal_interface::{request, session};
 
 /// The rest as a variant, in both byte orders.
 fn variant(rest: &[u8]) {
