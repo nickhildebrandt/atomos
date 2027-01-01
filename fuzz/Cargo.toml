@@ -650,6 +650,12 @@ atomos-db = { path = "../crates/atomos-db" }
 # its options that name a request or a session (`read_portal_input`,
 # decision 0227).
 atomos-portal = { path = "../crates/atomos-portal" }
+# The portal's answers as every client reads them: a request's `Response`,
+# a session's `Closed` and its interface's signals, a dictionary of results,
+# the Settings' and the Trash's answers, and a handle's path read back
+# (`read_portal_answers`, 04-portalprotocol); and the tokens and the
+# handle's path the portal's own reader holds (`read_portal_input`).
+atomos-portal-interface = { path = "../crates/atomos-portal-interface" }
 # A packet on the wire, read once (decision 0440): ARP's packets
 # (`read_arp_packet`), a TCP segment in its IPv4 packet (`read_tcp_segment`),
 # the Ethernet frame PPPoE travels in (`read_pppoe_frame`), a capture in
@@ -3180,6 +3186,10 @@ path = "targets/read_search_usage.rs"
 [[bin]]
 name = "read_portal_input"
 path = "targets/read_portal_input.rs"
+
+[[bin]]
+name = "read_portal_answers"
+path = "targets/read_portal_answers.rs"
 
 [[bin]]
 name = "read_document_store_input"

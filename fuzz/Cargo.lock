@@ -1638,6 +1638,7 @@ dependencies = [
  "atomos-pools-model",
  "atomos-port-access",
  "atomos-portal",
+ "atomos-portal-interface",
  "atomos-power",
  "atomos-pppoe",
  "atomos-preferences-model",
@@ -3235,6 +3236,12 @@ dependencies = [
 [[package]]
 name = "atomos-portal-interface"
 version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-event-loop",
+ "atomos-namespace",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-power"

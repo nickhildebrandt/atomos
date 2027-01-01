@@ -22,11 +22,12 @@ use atomos_journal::message::portal::{
     PORTAL_SETTINGS_DEFAULTS, PORTAL_SETTINGS_NOT_SERVED, PORTAL_TRASH_CALLER_UNKNOWN,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_portal::call::PATH;
 use atomos_portal::dconf::{self, Databases};
-use atomos_portal::service::{DCONF, INTROSPECTION, NAME, Portal};
-use atomos_portal::{handle, request, schemas, session};
+use atomos_portal::schemas;
+use atomos_portal::service::{DCONF, INTROSPECTION, Portal};
 use atomos_portal_interface::Direction;
+use atomos_portal_interface::desktop::{NAME, PATH};
+use atomos_portal_interface::{handle, request, session};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 

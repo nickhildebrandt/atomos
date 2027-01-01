@@ -46,7 +46,6 @@
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::path::{Component, Path, PathBuf};
 
-use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_syscall::fs::{
     Access, AtFlags, CWD, Mode, OFlags, Stat, accessat, fcntl_getfl, fstat, openat, statat,
 };
@@ -54,13 +53,6 @@ use atomos_syscall_process::Errno;
 use atomos_trash::Trash;
 
 use crate::caller::App;
-
-/// The interface.
-pub const INTERFACE: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Trash");
-
-/// Its version.
-pub const VERSION: u32 = 1;
 
 /// Why a file was not trashed.
 #[derive(Debug, thiserror::Error)]
