@@ -555,13 +555,13 @@ fn a_machine_s_settings_are_read_as_the_installer_reads_them_for_a_machine_of_th
 #[test]
 fn an_administrator_s_first_tasks_are_written_each_with_blocks_that_are_run_or_read() {
     // What an administrator asks the manual first -- a person and their
-    // key, a network and a static address, a service, a
-    // warning, a build that failed -- is written, never a planned page:
-    // each task page shows blocks the test above runs or reads; the
-    // service's page, prose since a service's `package` was struck
-    // (2026-12-24) and its example with it, the overviews and the
-    // explanation they lead through are written too. That the first page
-    // reaches each is the manual's build's to refuse.
+    // key, a network and a static address, a service and where a program
+    // of their own runs, a kiosk, a warning, a build that failed -- is
+    // written, never a planned page: each task page shows blocks the test
+    // above runs or reads; the service's page, prose since a service's
+    // `package` was struck (2026-12-24) and its example with it, the
+    // overviews and the explanation they lead through are written too.
+    // That the first page reaches each is the manual's build's to refuse.
     let tasks = [
         "get-started/network-and-service.md",
         "guides/projects/create-a-project.md",
@@ -569,6 +569,8 @@ fn an_administrator_s_first_tasks_are_written_each_with_blocks_that_are_run_or_r
         "guides/users/add-users-and-ssh-keys.md",
         "guides/users/manage-administrators.md",
         "guides/networking/define-networks-and-vlans.md",
+        "guides/services/choose-where-a-program-runs.md",
+        "guides/services/run-a-kiosk.md",
         "guides/building/troubleshoot-a-build.md",
     ];
     let between = [

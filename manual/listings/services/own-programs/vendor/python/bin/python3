@@ -1,0 +1,2 @@
+A stand-in for the build of Python the office brings: put its whole tree
+in vendor/python, the interpreter at bin/python3, before you build.

@@ -1,0 +1,40 @@
+# departures -- a screen that shows the next departures from the stop
+# outside, drawn by an app of the hotel's own.
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: de
+locale: de_DE.UTF-8
+sleep: never  # the screen is shown all day; blank_after darkens it
+
+# The network it is on, at the socket of its one network card: it keeps
+# nothing, so nothing installs it that could bind the network later.
+networks:
+  - network: lobby
+    socket: pci-0000:01:00.0
+    tagged: false
+
+# A version the hotel's administrator publishes arrives from `lobby`.
+updates: { reachable_from: [lobby] }
+
+users:
+  - name: kiosk
+    service: true
+
+# The app, a Wayland client built for this machine, and kept in
+# the project's repository.
+files:
+  - from: bin/departures
+    to: /usr/local/bin/departures
+
+kiosk:
+  user: kiosk
+  command: [/usr/local/bin/departures, --stop, "Hauptbahnhof"]
+  # It draws by Wayland, on the screen the compositor serves.
+  display: graphical
+  blank_after: 30min
+
+# What holds the build, with why it is right anyway.
+acknowledge:
+  - warning: unbuilt-receiver
+    digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179
+    because: a new version reaches the machine by stick until its receiver is built

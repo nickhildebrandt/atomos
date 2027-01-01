@@ -171,6 +171,7 @@ names each part this project still waits for.
 
 ## Related
 
+- [Choose where a program of your own runs](../guides/services/choose-where-a-program-runs.md)
 - [The management plane](the-management-plane.md)
 - [The velocity brake](the-velocity-brake.md)
 - [Updates and boot assessment](updates-and-boot-assessment.md)
