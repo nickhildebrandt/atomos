@@ -72,6 +72,36 @@ const PACKAGE: &str = "systemd-zram-generator";
 /// What the generator reads.
 const CONFIGURATION: &str = "/etc/systemd/zram-generator.conf";
 
+/// Where udev is told to leave the device alone ([`UNPROBED_TEXT`]): before
+/// `60-block.rules` and `60-persistent-storage.rules`, which read what it
+/// sets.
+const UNPROBED: &str = "/etc/udev/rules.d/59-atomos-zram.rules";
+
+/// No probe of the compressed device by udev, and no link by what a probe
+/// reads.
+///
+/// systemd's `60-block.rules` watches every zram device: as a program that
+/// wrote to one closes it, udev probes it again. `swapoff` closes the device
+/// so, and the generator's setup resets it some milliseconds later, as its
+/// unit stops. The kernel resets no device that anyone holds open, so where
+/// the probe held it, the unit failed ("Device or resource busy") and the
+/// device kept its size: the swap did not start again on a running machine,
+/// and a power-off ended with a failed unit (ESC-113).
+///
+/// - **No watch**, said for good (`:=`): `60-block.rules`' own `+=` after it
+///   is ignored.
+/// - **No probe and no link at any event**: the links of
+///   `60-persistent-storage.rules` by the swap's UUID and its label would
+///   name a signature the device no longer holds once it is made anew, as
+///   nothing reads it again. The generator names the device itself,
+///   `/dev/zram0`, and nothing reads a link of it.
+const UNPROBED_TEXT: &str = "\
+# The compressed swap's device is never probed: a probe that holds it open as
+# its swap ends keeps the kernel from resetting it, and its unit fails.
+SUBSYSTEM==\"block\", KERNEL==\"zram*\", OPTIONS:=\"nowatch\", \
+ENV{UDEV_DISABLE_PERSISTENT_STORAGE_RULES_FLAG}=\"1\"
+";
+
 /// What makes each login a session logind knows: a cgroup of its own under
 /// `user.slice`, which is what the kernel counts what it holds in. Its
 /// package's script is what puts [`PROFILE`] into every login's session,
@@ -155,6 +185,12 @@ fn compressed(build: &mut Build<'_>, shares: Shares, subsystem: Subsystem) -> Re
             CONFIGURATION,
             SETTINGS.to_owned(),
             "half the memory as compressed swap, zstd (round 14)".to_owned(),
+        ),
+        (
+            UNPROBED,
+            UNPROBED_TEXT.to_owned(),
+            "udev leaves the compressed swap's device alone, so that its stop can reset it"
+                .to_owned(),
         ),
         (
             NAMESPACES,
