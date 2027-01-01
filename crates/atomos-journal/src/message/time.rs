@@ -738,7 +738,8 @@ messages! {
                       that the clock is not raised to it, or could not save \
                       the time while the clock is synchronised, so that the \
                       next boot raises the clock to an earlier one. A failure \
-                      to save is said once, not every minute it lasts.",
+                      to save is said once, not each time the save is tried \
+                      again while it lasts.",
         remedy: "See why /var/lib/systemd/timesync/clock cannot be read or \
                  written: it is a file the service owns.",
         finding: None,
