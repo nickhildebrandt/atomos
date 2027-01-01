@@ -68,6 +68,7 @@ use crate::acceptance::pooled::{
 };
 use crate::acceptance::pooled_journal::{journal_at_its_largest_measured, journal_rooms_measured};
 use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
+use crate::acceptance::pooled_rest::its_pool_rests_without_a_write;
 use crate::acceptance::pooled_states::{
     a_disk_that_fails_its_writes_never_takes_its_machine_down,
     a_full_pool_takes_writes_again_by_the_command_its_warning_names,
@@ -517,6 +518,25 @@ fn a_pool_full_of_what_snapshots_hold_takes_writes_again_by_the_command_its_warn
     // of what snapshots hold takes a write after `zfs set
     // refreservation=none data/atomos-headroom`, as pool-full says.
     a_full_pool_takes_writes_again_by_the_command_its_warning_names(&workspace());
+}
+
+/// Verifies: REQ-STORAGE-352. Technique: scenario. Oracle: observation.
+#[test]
+fn a_pooled_machine_at_rest_writes_nothing_to_its_pool_while_its_journal_takes_no_line() {
+    // Measurement 0577, the brief poolrest. The oracle: the pool's member
+    // partitions' own count of the writes they completed, against Debian's
+    // resting pool, which takes none. The pooled machine, its claims
+    // answered and the test image's follower of its journal stopped --
+    // which a shipped image does not carry --, rests until a rest of
+    // `pooled_rest::REST` (ten minutes) in which its journal takes no line
+    // and the time is not saved, `pooled_rest::RESTS` (ten) at most: its
+    // pool's disk takes no write in it. Before measurement 0577 the time
+    // service saved the clock every minute, some 30 writes each, and no
+    // rest took none.
+    let at = workspace();
+    let (machine, port, root, _) = crate::acceptance::pooled::booted_on_its_pool(&at);
+    its_pool_rests_without_a_write(port, &root, "data");
+    drop(machine);
 }
 
 #[test]

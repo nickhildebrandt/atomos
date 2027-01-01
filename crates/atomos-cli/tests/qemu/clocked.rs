@@ -2608,6 +2608,10 @@ mod floor;
 #[path = "clocked_trial.rs"]
 mod trial;
 
+// The desktop of the trial offline at rest (roadmap M19.78).
+#[path = "clocked_rested.rs"]
+mod rested;
+
 // What the machine said on its console, read: the search feed's instances
 // and the time service's lines (split from this file, CONTRIBUTING.md
 // §5d rule 10).
