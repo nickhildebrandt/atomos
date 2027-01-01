@@ -23,7 +23,7 @@ error[contradiction]: the subvolume home-nick of the filesystem labelled atomos-
    |
 19 |   - name: ****
    |           ---- users.name: /home/nick, the mount's path, is this person's home
-   = help: a person's files, the sessions their browser keeps and the passwords they save lie on a ZFS pool, never on a plain mount, whose disk gives them to whoever takes it: declare the home as a dataset of a pool written `encrypted: true` -- `path: /home/nick` among its `datasets` -- and mount the filesystem outside every home. Encryption is the standard (Q-585), written on the pool until it is the default (roadmap M19.34); a home on an encrypted pool stays root's until roadmap M6.39's open item gives it to its person (unbuilt-encrypted-home) (home-on-a-mount)
+   = help: a person's files, the sessions their browser keeps and the passwords they save lie on a ZFS pool, never on a plain mount, whose disk gives them to whoever takes it: declare the home as a dataset of a pool -- `path: /home/nick` among its `datasets` -- and mount the filesystem outside every home. Encryption is the standard (Q-585), and a home on an encrypted pool waits for a person's data opened at their login (part-not-built): until then its pool is written without `encrypted: true` (home-on-a-mount)
 ```
 
 A mount beside every home -- `/srv/work`, or `/home/adam` beside
@@ -45,14 +45,13 @@ no acknowledgement for it, and no warning in its place.
 
 ## What to do
 
-Declare the home as a dataset of a pool written `encrypted: true` --
-`path: /home/ada` among the pool's `datasets`, or `path: /home` for every
-person's home at once -- and mount the filesystem outside every home, at
-`/srv/work` say. Encryption is the standard (Q-585); until it is the
-default (roadmap M19.34) the pool writes it. Such a home stays root's until
-roadmap M6.39's open item gives it to its person, which
-[`unbuilt-encrypted-home`](unbuilt-encrypted-home.md) says and which is
-acknowledged until then; a home on a pool that is not encrypted is given
-to its person at every start ([storage](../modules/storage.md)). A disk
+Declare the home as a dataset of a pool -- `path: /home/ada` among the
+pool's `datasets`, or `path: /home` for every person's home at once -- and
+mount the filesystem outside every home, at `/srv/work` say. Encryption is
+the standard (Q-585), but a home on an encrypted pool would stay root's,
+and is refused as not built ([`part-not-built`](part-not-built.md)) until
+a person's data is opened at their login (roadmap M6.27): until then the
+home's pool is written without `encrypted: true`, and a home on it is
+given to its person at every start ([storage](../modules/storage.md)). A disk
 that holds a home today is copied onto the pool's dataset before the mount
 is taken out: atomos moves nothing itself.

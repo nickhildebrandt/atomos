@@ -65,6 +65,21 @@ pub struct Inherited<'s> {
 /// The key a file declares its variables under.
 const VARIABLES: &str = "variables";
 
+/// What a file is read as: the type, the names of the variables it used
+/// -- its own and its project's -- for the check that every variable is used
+/// somewhere (T4), and each key it writes at a field nothing builds, for
+/// the refusal said after every other finding of the file
+/// ([`crate::unbuilt`]).
+#[derive(Debug)]
+pub struct Read<T> {
+    /// The file, read.
+    pub read: T,
+    /// The variables it used.
+    pub used: BTreeSet<String>,
+    /// The keys it writes at fields nothing builds.
+    pub unbuilt: Vec<crate::unbuilt::Written>,
+}
+
 /// `source` read as a `T`, every `${name}` in it substituted from `scope`.
 ///
 /// Answers what was read and the names of the variables it used -- its own
@@ -82,6 +97,32 @@ pub fn read<'a, T: Deserialize<'a>>(
     source: &'a str,
     scope: &Scope<'_>,
 ) -> Result<(T, BTreeSet<String>), Error> {
+    substituted(path, (source, None), scope).map(|read| (read.read, read.used))
+}
+
+/// `source`, a file of the kind `file`, read as [`read`] reads it, and each
+/// key it writes at a field nothing builds found
+/// ([`crate::unbuilt::written`]).
+///
+/// # Errors
+///
+/// As [`read`]; after a value's refusals, each key it writes at a field
+/// nothing builds.
+pub fn read_file<'a, T: Deserialize<'a>>(
+    path: &str,
+    (source, file): (&'a str, crate::schema::registry::File),
+    scope: &Scope<'_>,
+) -> Result<Read<T>, Error> {
+    substituted(path, (source, Some(file)), scope)
+}
+
+/// `source` read as [`read`] reads it, and where it is a file of the kind
+/// `file`, the keys [`read_file`] finds.
+fn substituted<'a, T: Deserialize<'a>>(
+    path: &str,
+    (source, file): (&'a str, Option<crate::schema::registry::File>),
+    scope: &Scope<'_>,
+) -> Result<Read<T>, Error> {
     let mut document = Document::read(source).map_err(|error| unreadable(path, &error))?;
     let own = declarations(path, source, &mut document)?;
     if let Some(project) = &scope.project {
@@ -102,6 +143,7 @@ pub fn read<'a, T: Deserialize<'a>>(
         }
         substituting.scalar(scalar)
     })?;
+    let unbuilt = file.map_or_else(Vec::new, |file| crate::unbuilt::written(&document, file));
     let read = document.read_every().map_err(|refusals| {
         let said = |error: &atomos_yaml::Error| {
             let location = crate::parser_location(error);
@@ -132,10 +174,19 @@ pub fn read<'a, T: Deserialize<'a>>(
         };
         Error::several(
             said(refusals.first()),
-            refusals.iter().skip(1).map(said).collect(),
+            refusals
+                .iter()
+                .skip(1)
+                .map(said)
+                .chain(unbuilt.iter().map(|written| written.refused(path)))
+                .collect(),
         )
     })?;
-    Ok((read, substituting.used))
+    Ok(Read {
+        read,
+        used: substituting.used,
+        unbuilt,
+    })
 }
 
 /// The reader's refusal of `path`, as the configuration's errors say it.

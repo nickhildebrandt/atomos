@@ -5,7 +5,11 @@
 //! of the cluster, what they refuse and raise, the observation plan
 //! derived from them -- folder, data sources, vmauth's routes, the scrape,
 //! the generated dashboard, the people's dashboards -- and the files
-//! Grafana is given, held to their approved copies.
+//! Grafana is given, held to their approved copies. Until the stack that
+//! reads them is built (roadmap M5.168), `metrics` and `dashboards` are
+//! refused as not built when a machine is assembled: the plan is derived
+//! here from a machine's file as read, its lines checked as `atomos
+//! validate` checks them.
 //!
 //! Each test names the requirement it verifies, its technique and its
 //! oracle: decision 0278's sections, written here as expected values.
@@ -15,15 +19,17 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use atomos_config::error::Error;
 use atomos_config::observation::sections::{Presence, Section};
 use atomos_config::observation::{self, Observed, Said, Signal};
-use atomos_config::schema::Config;
+use atomos_config::project::ImageFile;
 use atomos_config::schema::observation::Metrics;
+use atomos_config::schema::services::Service;
 use atomos_config::warnings::Warning;
 use proptest::prelude::*;
 
 use common::projects::on;
-use common::refusals::expect_invalid_on;
+use common::refusals::each_of;
 
 /// The project's domain, its networks, and how its machine is on them.
 const BLOCKS: &str = "domain: home.example.org\nnetworks:\n  - name: home\n    internet: \
@@ -66,10 +72,31 @@ fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/observation/home")
 }
 
-/// The machine of `services`, accepted.
-fn machine_accepted(services: &str) -> Config {
-    on(BLOCKS, &machine_file(services))
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
+/// The machine of `services`, its file as read: each of its lines checked
+/// as `atomos validate` checks them, the machine assembled refused where a
+/// service writes `metrics` or `dashboards` -- for nothing but that
+/// observation, which is not built yet (`part-not-built`) -- and taken
+/// where none does.
+fn machine_checked(services: &str) -> ImageFile {
+    let file = machine_file(services);
+    let observed = ["metrics:", "dashboards:"]
+        .iter()
+        .any(|key| services.contains(&format!("\n    {key}")));
+    match on(BLOCKS, &file) {
+        Ok(_) => assert!(!observed, "taken with its observation:\n{services}"),
+        Err(error) => {
+            assert!(observed, "refused:\n{}", atomos_error::said(&error));
+            assert!(
+                each_of(&error)
+                    .iter()
+                    .all(|one| matches!(one, Error::Unbuilt(refused) if refused.row == "M5.168")),
+                "refused for more than its observation:\n{}",
+                atomos_error::said(&error)
+            );
+        }
+    }
+    atomos_config::project::image(common::projects::FILE, &file)
+        .unwrap_or_else(|error| panic!("read:\n{}", atomos_error::said(&error)))
 }
 
 /// One service `one`, with `fields` after its command.
@@ -80,15 +107,19 @@ fn service_one(fields: &str) -> String {
 /// The refusal of the service `one` with `fields`: the field and the
 /// problem.
 fn metrics_refusal(fields: &str) -> (String, String) {
-    let invalid = expect_invalid_on(BLOCKS, &machine_file(&service_one(fields)));
-    (invalid.field, invalid.problem)
+    let error = on(BLOCKS, &machine_file(&service_one(fields))).expect_err(fields);
+    let Some(Error::Invalid(invalid)) = each_of(&error).first().copied() else {
+        panic!("{fields}: {}", atomos_error::said(&error));
+    };
+    (invalid.field.clone(), invalid.problem.clone())
 }
 
-/// What `config` raises of its services' observation, by identifier.
-fn raised_of_observation(config: &Config) -> Vec<&'static str> {
-    common::raised(config)
-        .into_iter()
-        .filter(|id| id.starts_with("metrics-") || *id == "unbuilt-observation")
+/// What `file`'s services raise of their observation, by identifier.
+fn raised_of_observation(file: &ImageFile) -> Vec<&'static str> {
+    Observed::services("gw", "gw.atomos.yaml", &file.services)
+        .iter()
+        .flat_map(|one| observation::raised(one, "services"))
+        .map(|finding| finding.id())
         .collect()
 }
 
@@ -174,9 +205,9 @@ fn each_field_of_metrics_and_dashboards_is_refused_outside_its_domain() {
         "    metrics: { port: 9100, series_limit: 20001 }\n",
         "    dashboards: [a/b.json]\n",
     ] {
-        machine_accepted(&service_one(fields));
+        machine_checked(&service_one(fields));
     }
-    let config = machine_accepted(&service_one("    metrics: { port: 9100 }\n"));
+    let config = machine_checked(&service_one("    metrics: { port: 9100 }\n"));
     let metrics = config.services[0]
         .metrics
         .as_ref()
@@ -188,34 +219,30 @@ fn each_field_of_metrics_and_dashboards_is_refused_outside_its_domain() {
 /// Verifies: REQ-APPOBS-8. Technique: decision-table. Oracle: specification.
 /// An independence pair per condition -- the bearer token written or not, the limit above or below
 /// the standard, the port the one its login guards or another. Decision 0278 sections 1 and 5: each
-/// held finding raised iff its condition holds, about the workload, at its line; and
-/// `unbuilt-observation` iff anything of observation is written.
+/// held finding raised iff its condition holds, about the workload, at its line.
 #[test]
 fn each_held_finding_is_raised_iff_its_condition_holds() {
     let cases = [
         ("", vec![]),
-        ("    metrics: { port: 9100 }\n", vec!["unbuilt-observation"]),
-        ("    dashboards: [a.json]\n", vec!["unbuilt-observation"]),
+        ("    metrics: { port: 9100 }\n", vec![]),
+        ("    dashboards: [a.json]\n", vec![]),
         (
             "    metrics: { port: 9100, bearer_token: vault:one-metrics }\n",
-            vec!["metrics-bearer-token", "unbuilt-observation"],
+            vec!["metrics-bearer-token"],
         ),
         (
             "    metrics: { port: 9100, series_limit: 20001 }\n",
-            vec!["metrics-series-limit-raised", "unbuilt-observation"],
+            vec!["metrics-series-limit-raised"],
         ),
-        (
-            "    metrics: { port: 9100, series_limit: 19999 }\n",
-            vec!["unbuilt-observation"],
-        ),
+        ("    metrics: { port: 9100, series_limit: 19999 }\n", vec![]),
     ];
     for (fields, expected) in cases {
-        let config = machine_accepted(&service_one(fields));
+        let config = machine_checked(&service_one(fields));
         let mut found = raised_of_observation(&config);
         found.sort_unstable();
         assert_eq!(found, expected, "{fields}");
     }
-    let config = machine_accepted(&service_one(
+    let config = machine_checked(&service_one(
         "    metrics: { port: 8123, bearer_token: vault:one-metrics }\n",
     ));
     let mut observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
@@ -247,8 +274,8 @@ fn each_held_finding_is_raised_iff_its_condition_holds() {
 /// one way; observed two ways, it is refused at the second.
 #[test]
 fn a_service_on_two_machines_is_one_workload_observed_one_way() {
-    let config = machine_accepted(&service_one("    metrics: { port: 9100 }\n"));
-    let other = machine_accepted(&service_one("    metrics: { port: 9101 }\n"));
+    let config = machine_checked(&service_one("    metrics: { port: 9100 }\n"));
+    let other = machine_checked(&service_one("    metrics: { port: 9101 }\n"));
     let one = Observed::services("gw", "gw.atomos.yaml", &config.services);
     let two = Observed::services("nas", "nas.atomos.yaml", &config.services);
     let merged = observation::merged(one.iter().cloned().chain(two).collect())
@@ -305,8 +332,8 @@ fn a_service_on_two_machines_is_one_workload_observed_one_way() {
     assert!(said.contains("observed apart"), "{said}");
     // The whole declaration is compared: its token and its dashboards too.
     let full = "    metrics: { port: 9100, bearer_token: vault:one-metrics }\n    dashboards: [dashboards/one.json]\n";
-    let first = machine_accepted(&service_one(full));
-    let second = machine_accepted(&service_one(&full.replace("one.json", "two.json")));
+    let first = machine_checked(&service_one(full));
+    let second = machine_checked(&service_one(&full.replace("one.json", "two.json")));
     let alike = Observed::services("gw", "gw.atomos.yaml", &first.services)
         .into_iter()
         .chain(Observed::services(
@@ -327,7 +354,7 @@ fn a_service_on_two_machines_is_one_workload_observed_one_way() {
 
 /// The smart home's plan, its people's dashboards read from the fixture.
 fn smart_home() -> (observation::Plan, Vec<observation::dashboards::Read>) {
-    let config = machine_accepted(HOME);
+    let config = machine_checked(HOME);
     let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
     let plan = observation::plan(&observed[0], "home.example.org");
     let read = observation::dashboards::read(
@@ -467,7 +494,7 @@ fn a_dashboard_file_is_refused_at_its_line_and_its_json_path() {
         ),
     ];
     for (dashboards, found) in cases {
-        let config = machine_accepted(&service_one(&format!("    dashboards: [{dashboards}]\n")));
+        let config = machine_checked(&service_one(&format!("    dashboards: [{dashboards}]\n")));
         let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
         let error = observation::dashboards::read(&observed[0], "services", directory.path(), None)
             .err()
@@ -485,9 +512,6 @@ fn a_dashboard_file_is_refused_at_its_line_and_its_json_path() {
             invalid.found
         );
     }
-    let config = machine_accepted(HOME);
-    let checked = atomos_config::inputs::check(&config, &fixture().join("gw.atomos.yaml"), None);
-    assert!(checked.is_ok(), "{checked:?}");
 }
 
 /// What a native service writes: its `metrics` -- the port, whether the
@@ -655,8 +679,8 @@ fn sections_hold(plan: &observation::Plan, one: &Observed<'_>) -> Result<(), Tes
 }
 
 /// The plans of the native services of `config`, the machine `gw`.
-fn plans_of(config: &Config) -> Vec<observation::Plan> {
-    Observed::services("gw", "gw.atomos.yaml", &config.services)
+fn plans_of(services: &[Service]) -> Vec<observation::Plan> {
+    Observed::services("gw", "gw.atomos.yaml", services)
         .iter()
         .map(|one| observation::plan(one, "home.example.org"))
         .collect()
@@ -679,14 +703,14 @@ proptest! {
             .into_iter()
             .map(|(name, (metrics, dashboards))| (name, metrics, dashboards))
             .collect();
-        let config = machine_accepted(&machine_of(&services));
+        let config = machine_checked(&machine_of(&services));
         let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
-        let plans = plans_of(&config);
+        let plans = plans_of(&config.services);
         let mut uids = BTreeSet::new();
         for (plan, one) in plans.iter().zip(&observed) {
             holds(plan, one, &mut uids)?;
         }
-        let again = plans_of(&machine_accepted(&machine_of(&services)));
+        let again = plans_of(&machine_checked(&machine_of(&services)).services);
         prop_assert_eq!(observation::files(&plans), observation::files(&again));
     }
 }
@@ -724,7 +748,7 @@ fn no_account_s_name_begins_as_a_drawn_service_s() {
 /// characters, so that the filter is one argument whatever it holds.
 #[test]
 fn a_route_s_arguments_are_percent_encoded() {
-    let config = machine_accepted(&service_one(""));
+    let config = machine_checked(&service_one(""));
     let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
     let routes = observation::routes(&observed[0]);
     assert_eq!(
@@ -745,13 +769,28 @@ fn a_route_s_arguments_are_percent_encoded() {
     assert!(matches!(without, Ok(None)));
 }
 
-/// The plans of the studio example's project, its file read through
-/// `edit`.
+/// The studio's wiki, which the example lost when workloads were refused
+/// as not built (roadmap M5.35): its pages in a database cluster with an
+/// instance on each server, its attachments in a bucket, and the wiki
+/// itself from its maker's image, two copies at the fewest and up to six.
+/// The commit that builds workloads puts it back into the example.
+const WIKI: &str = "database_clusters:\n  - name: wiki-db\n    machines: [files, intranet]\n    \
+                    memory: 1GiB\n    databases:\n      - name: wiki\nbuckets:\n  - name: \
+                    wiki-attachments\nworkloads:\n  - name: wiki\n    image: \
+                    registry.example.org/wiki@sha256:\
+                    3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b\n    \
+                    minimum_replicas: 2\n    maximum_replicas: 6\n    memory: 512MiB\n    \
+                    database: wiki\n    migrations: { command: [/app/bin/migrate] }\n    \
+                    buckets: [wiki-attachments]\n";
+
+/// The plans of the studio example's project and its wiki ([`WIKI`]), its
+/// file read through `edit`.
 fn studio_plans(edit: impl Fn(String) -> String) -> Vec<observation::Plan> {
     use atomos_config::project;
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/studio");
     let shown = format!("studio/{}", project::FILE);
-    let source = edit(std::fs::read_to_string(directory.join(project::FILE)).unwrap_or_default());
+    let example = std::fs::read_to_string(directory.join(project::FILE)).unwrap_or_default();
+    let source = edit(format!("{example}{WIKI}"));
     let read = common::variables::project(&directory, &shown, &source)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let machines: Vec<(&project::Entry, String, project::ImageFile)> = read
@@ -808,7 +847,7 @@ fn a_workload_s_pods_are_scraped_at_the_assumed_path() {
 /// its row is kept in the page's order, with no panel until the producer's row fills it.
 #[test]
 fn a_section_without_its_producer_has_an_empty_row() {
-    let config = machine_accepted(&service_one(""));
+    let config = machine_checked(&service_one(""));
     let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
     let dashboard = observation::sections::dashboard(
         &observed[0],
@@ -945,7 +984,7 @@ fn a_workload_that_runs_once_or_on_each_machine_has_no_row_of_copies_and_says_wh
         Presence::Absent("the workload mounts a volume, and runs once, where the volume is")
     );
     // A native service runs once on each machine.
-    let config = machine_accepted(&service_one(""));
+    let config = machine_checked(&service_one(""));
     let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
     assert_eq!(
         Section::Copies.presence(&observed[0]),

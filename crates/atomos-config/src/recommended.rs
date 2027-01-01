@@ -91,17 +91,36 @@ fn assembled_in(
 ) -> Result<Vec<Config>, Error> {
     let mut files = read(&project, project_path, project_source, machines)?;
     fill(&mut project, project_path, &mut files)?;
-    match every_assembled(&project, project_path, files) {
-        Err(Error::Unwritten(unwritten)) => {
-            let mut files = read(&project, project_path, project_source, machines)?;
-            fill(&mut project, project_path, &mut files)?;
-            for missing in unwritten.missing {
-                written(&mut project, &mut files, missing.fill);
-            }
-            every_assembled(&project, project_path, files)
-        }
-        assembled => assembled,
+    let unwritten = match every_assembled(&project, project_path, files) {
+        Err(error) => unwritten_among(error)?,
+        assembled => return assembled,
+    };
+    let mut files = read(&project, project_path, project_source, machines)?;
+    fill(&mut project, project_path, &mut files)?;
+    for missing in unwritten.missing {
+        written(&mut project, &mut files, missing.fill);
     }
+    every_assembled(&project, project_path, files)
+}
+
+/// The choices not written `error` says, alone or among other refusals --
+/// a field that asks for what nothing builds is said after them
+/// ([`crate::unbuilt`]) -- or `error` as it is where it says none.
+fn unwritten_among(error: Error) -> Result<Box<crate::choices::Unwritten>, Error> {
+    let refusals = match error {
+        Error::Unwritten(unwritten) => return Ok(unwritten),
+        Error::Refusals(refusals) => refusals,
+        other => return Err(other),
+    };
+    let mut unwritten = None;
+    let mut rest = Vec::with_capacity(refusals.len());
+    for refused in refusals {
+        match refused {
+            Error::Unwritten(found) if unwritten.is_none() => unwritten = Some(found),
+            other => rest.push(other),
+        }
+    }
+    unwritten.ok_or(Error::Refusals(rest))
 }
 
 /// The machines `machines` names, each read from its text, with its entry's

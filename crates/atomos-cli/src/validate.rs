@@ -87,6 +87,9 @@ pub(crate) fn every(
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
     let mut once = Once::new();
+    // The parts not built the project's files ask for: alike for each
+    // machine, refused once, after every machine's findings.
+    let mut not_built = None;
     for machine in assignment.each() {
         match validate(
             machine,
@@ -98,36 +101,15 @@ pub(crate) fn every(
                 public.extend(validated.exposure);
                 answered.extend(validated.answered);
             }
-            Err(mut error) => {
-                // What another machine's stop said already of the project's
-                // lines is not said again: the machine is held all the same.
-                let left = match error.downcast_mut::<atomos_config::error::Error>() {
-                    Some(atomos_config::error::Error::Unacknowledged(stopped)) => {
-                        stopped.findings.retain(|stop| {
-                            !stop.in_the_project || first_time(&mut once, &stop.warning)
-                        });
-                        Some(!stopped.findings.is_empty())
-                    }
-                    _ => None,
-                };
-                match left {
-                    Some(true) => {
-                        crate::sarif::refused(findings, &error);
-                        held.push(error);
-                    }
-                    Some(false) => {}
-                    None => {
-                        // What the machines before it were held by is said
-                        // all the same: the error ends the run, and nothing
-                        // else would.
-                        said(&held, output);
-                        return Err(error);
-                    }
-                }
-            }
+            Err(error) => held_or_ended(
+                error,
+                machine.place(),
+                (output, findings),
+                (&mut once, &mut not_built, &mut held),
+            )?,
         }
     }
-    if places.len() > 1 {
+    if not_built.is_none() && places.len() > 1 {
         output.summary(&across(&public));
     }
     // The project's workloads and entries, said of the project once, after
@@ -137,10 +119,12 @@ pub(crate) fn every(
         .map(crate::reading::platform)
         .transpose()?
         .unwrap_or_default();
-    platform_said(&platform, output);
-    // How old each value the build made for a workload is: no build
-    // rotates one by itself (roadmap M5.37).
-    crate::generations::said_of_age(project.as_deref(), crate::generations::now(), output);
+    if not_built.is_none() {
+        platform_said(&platform, output);
+        // How old each value the build made for a workload is: no build
+        // rotates one by itself (roadmap M5.37).
+        crate::generations::said_of_age(project.as_deref(), crate::generations::now(), output);
+    }
     let (of_the_project, answered_here) = atomos_config::warnings::said_of_the_project(
         &acknowledged.acknowledge,
         platform.shown.findings,
@@ -148,6 +132,14 @@ pub(crate) fn every(
     crate::reading::warned(output, &of_the_project);
     let the_project = crate::sarif::Files::project(std::path::Path::new(&acknowledged.file));
     crate::sarif::said((findings, &the_project), &of_the_project);
+    if let Some(unbuilt) = not_built {
+        return Err(the_parts_after_the_project(
+            unbuilt,
+            (&of_the_project, &acknowledged),
+            held,
+            (output, findings),
+        ));
+    }
     // What is left -- what kept the project from being judged, the project
     // held -- fails a run whose findings are whole.
     crate::sarif::said_all(findings);
@@ -162,7 +154,156 @@ pub(crate) fn every(
         return Err(last);
     }
     unread.map_or(Ok(()), Err)?;
-    the_project_held(of_the_project, &acknowledged, &answered)
+    the_project_held(&of_the_project, &acknowledged, &answered)
+}
+
+/// What `error`, the refusal of the machine at `place`, does to the run: a
+/// machine refused for parts not built has its findings said and the
+/// parts kept once in `not_built`; a machine held by its findings is held
+/// in `held` -- what another machine's stop said already of the project's
+/// lines not said again (`once`) -- and the run goes on; anything else
+/// ends it, every hold before it said.
+///
+/// # Errors
+///
+/// `error`, where it ends the run.
+fn held_or_ended(
+    mut error: Error,
+    place: &Place,
+    (output, findings): (&Output, Option<&crate::sarif::Findings>),
+    (once, not_built, held): (
+        &mut Once,
+        &mut Option<atomos_config::error::Error>,
+        &mut Vec<Error>,
+    ),
+) -> Result<(), Error> {
+    findings_said_before_the_parts(&mut error, place, (output, findings), once);
+    // A part not built is said after every finding of every machine and of
+    // the project: the machine's own stops are held as any are.
+    if let Some((stops, unbuilt)) = parts_not_built(&mut error) {
+        not_built.get_or_insert(unbuilt);
+        match stops {
+            Some(stops) => error = stops.into(),
+            None => return Ok(()),
+        }
+    }
+    // What another machine's stop said already of the project's lines is
+    // not said again: the machine is held all the same.
+    let left = match error.downcast_mut::<atomos_config::error::Error>() {
+        Some(atomos_config::error::Error::Unacknowledged(stopped)) => {
+            stopped
+                .findings
+                .retain(|stop| !stop.in_the_project || first_time(once, &stop.warning));
+            Some(!stopped.findings.is_empty())
+        }
+        _ => None,
+    };
+    match left {
+        Some(true) => {
+            crate::sarif::refused(findings, &error);
+            held.push(error);
+            Ok(())
+        }
+        Some(false) => Ok(()),
+        None => {
+            // What the machines before it were held by is said all the
+            // same: the error ends the run, and nothing else would.
+            said(held, output);
+            Err(error)
+        }
+    }
+}
+
+/// Where `error` refuses the machine at `place` for parts not built
+/// ([`crate::reading::NotBuilt`]), its findings said as a machine's are --
+/// once each of the project's lines in the run (`once`), and in the report
+/// `findings` -- and `error` left as the refusal it carries.
+fn findings_said_before_the_parts(
+    error: &mut Error,
+    place: &Place,
+    (output, findings): (&Output, Option<&crate::sarif::Findings>),
+    once: &mut Once,
+) {
+    // A refusal of every machine of the project at once, which `validate`
+    // never asks for, carries no machine: it is left whole, to end the run
+    // as any command's does, its findings first ([`crate::reading::failed`]).
+    let Some((config, raised, refusal)) = error
+        .downcast_mut::<crate::reading::NotBuilt>()
+        .and_then(|found| Some((found.config.as_deref()?, &found.told, &mut found.refusal)))
+    else {
+        return;
+    };
+    let files = crate::sarif::Files::of(place, config);
+    told(config, raised, (output, (findings, &files)), once);
+    let refusal = std::mem::replace(refusal, atomos_config::error::Error::Refusals(Vec::new()));
+    *error = refusal.into();
+}
+
+/// The parts not built the project's files ask for, `unbuilt`, refused
+/// last: after the stops of the project's own lines, of `of_the_project`,
+/// held as a machine's are (the review of unbuiltfields' fix round 1,
+/// finding 1), and every hold of `held` said. What the project
+/// acknowledges is not judged against what the machines raised: none of
+/// them was judged whole.
+fn the_parts_after_the_project(
+    unbuilt: atomos_config::error::Error,
+    (of_the_project, acknowledged): (
+        &[atomos_config::warnings::Said],
+        &crate::reading::Acknowledged,
+    ),
+    mut held: Vec<Error>,
+    (output, findings): (&Output, Option<&crate::sarif::Findings>),
+) -> Error {
+    let stops = project_stops(of_the_project, acknowledged);
+    if !stops.is_empty() {
+        let stopped: Error = atomos_config::warnings::Unacknowledged { findings: stops }
+            .at()
+            .into();
+        crate::sarif::refused(findings, &stopped);
+        held.push(stopped);
+    }
+    said(&held, output);
+    let unbuilt: Error = unbuilt.into();
+    crate::sarif::refused(findings, &unbuilt);
+    crate::sarif::said_all(findings);
+    unbuilt
+}
+
+/// `error` split where it refuses parts not built
+/// ([`atomos_config::unbuilt`]) and, before them, nothing but the findings
+/// that stop the machine ([`crate::reading::checked`]): those findings, where
+/// there are any, and the parts.
+fn parts_not_built(
+    error: &mut Error,
+) -> Option<(
+    Option<atomos_config::error::Error>,
+    atomos_config::error::Error,
+)> {
+    use atomos_config::error::Error as Refused;
+    let refused = error.downcast_mut::<Refused>()?;
+    let each = match refused {
+        Refused::Refusals(each) => std::mem::take(each),
+        Refused::Unbuilt(_) => {
+            let one = std::mem::replace(refused, Refused::Refusals(Vec::new()));
+            return Some((None, one));
+        }
+        _ => return None,
+    };
+    let (unbuilt, rest): (Vec<Refused>, Vec<Refused>) = each
+        .into_iter()
+        .partition(|one| matches!(one, Refused::Unbuilt(_)));
+    let stops_alone = rest
+        .iter()
+        .all(|one| matches!(one, Refused::Unacknowledged(_)));
+    if unbuilt.is_empty() || !stops_alone || rest.len() > 1 {
+        // Put back as it was -- a part not built is said after every other
+        // refusal -- for another refusal to end the run whole.
+        let mut whole = rest;
+        whole.extend(unbuilt);
+        *refused = Refused::Refusals(whole);
+        return None;
+    }
+    Some((rest.into_iter().next(), Refused::every(unbuilt)?))
 }
 
 /// Stop where a finding of the project's own lines, of `of_the_project`,
@@ -174,34 +315,28 @@ pub(crate) fn every(
 ///
 /// [`atomos_config::warnings::Unacknowledged`], naming each.
 fn the_project_held(
-    of_the_project: Vec<atomos_config::warnings::Said>,
+    of_the_project: &[atomos_config::warnings::Said],
     acknowledged: &crate::reading::Acknowledged,
     answered: &std::collections::BTreeSet<atomos_config::warnings::Answered>,
 ) -> Result<(), Error> {
-    let findings: Vec<atomos_config::warnings::Stopped> = of_the_project
-        .into_iter()
-        .filter(atomos_config::warnings::stops)
-        .map(|said| atomos_config::warnings::Stopped {
-            path: acknowledged.file.clone(),
-            in_the_project: true,
-            lapsed: said.lapsed,
-            warning: said.warning,
-        })
-        .chain(
-            atomos_config::warnings::unanswered_by_the_project(
-                &acknowledged.file,
-                &acknowledged.acknowledge,
-                answered,
-            )
+    let findings: Vec<atomos_config::warnings::Stopped> =
+        project_stops(of_the_project, acknowledged)
             .into_iter()
-            .map(|warning| atomos_config::warnings::Stopped {
-                path: acknowledged.file.clone(),
-                warning,
-                in_the_project: false,
-                lapsed: None,
-            }),
-        )
-        .collect();
+            .chain(
+                atomos_config::warnings::unanswered_by_the_project(
+                    &acknowledged.file,
+                    &acknowledged.acknowledge,
+                    answered,
+                )
+                .into_iter()
+                .map(|warning| atomos_config::warnings::Stopped {
+                    path: acknowledged.file.clone(),
+                    warning,
+                    in_the_project: false,
+                    lapsed: None,
+                }),
+            )
+            .collect();
     if findings.is_empty() {
         Ok(())
     } else {
@@ -209,6 +344,25 @@ fn the_project_held(
             .at()
             .into())
     }
+}
+
+/// Each finding of the project's own lines, of `of_the_project`, that its
+/// acknowledgements in `acknowledged` leave unanswered: held at the
+/// project's file.
+fn project_stops(
+    of_the_project: &[atomos_config::warnings::Said],
+    acknowledged: &crate::reading::Acknowledged,
+) -> Vec<atomos_config::warnings::Stopped> {
+    of_the_project
+        .iter()
+        .filter(|said| atomos_config::warnings::stops(said))
+        .map(|said| atomos_config::warnings::Stopped {
+            path: acknowledged.file.clone(),
+            in_the_project: true,
+            lapsed: said.lapsed.clone(),
+            warning: said.warning.clone(),
+        })
+        .collect()
 }
 
 /// The findings raised at a line of the project's file that one run said

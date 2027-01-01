@@ -96,8 +96,7 @@ pub(crate) const KEPT: Slotted = Slotted {
 
 /// The one member of its site's cluster (decision 0148): etcd's data on the
 /// pool whose partition the installer lays on its disk, at the address
-/// QEMU's network forwards the receiver's port to, its version keeping
-/// twelve buckets ([`fixtures::member_s_bucket`]). Its files carry its
+/// QEMU's network forwards the receiver's port to. Its files carry its
 /// network, its vault and its receiver themselves.
 pub(crate) const MEMBER: Slotted = Slotted {
     file: "data/machines/member/member.atomos.yaml",

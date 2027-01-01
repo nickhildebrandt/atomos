@@ -187,12 +187,12 @@ fn a_mount_holds_no_home(path: &str, config: &Config) -> Result<(), Error> {
             remedy: format!(
                 "a person's files, the sessions their browser keeps and the passwords they save \
                  lie on a ZFS pool, never on a plain mount, whose disk gives them to whoever \
-                 takes it: declare the home as a dataset of a pool written `encrypted: true` -- \
-                 `path: {example}` among its `datasets` -- and mount the filesystem outside \
-                 every home. Encryption is the standard (Q-585), written on the pool until it \
-                 is the default (roadmap M19.34); a home on an encrypted pool stays root's until \
-                 roadmap M6.39's open item gives it to its person ({}) ({})",
-                crate::warnings::UNBUILT_ENCRYPTED_HOME.id,
+                 takes it: declare the home as a dataset of a pool -- `path: {example}` among \
+                 its `datasets` -- and mount the filesystem outside every home. Encryption is \
+                 the standard (Q-585), and a home on an encrypted pool waits for a person's \
+                 data opened at their login ({}): until then its pool is written without \
+                 `encrypted: true` ({})",
+                crate::warnings::PART_NOT_BUILT.id,
                 crate::warnings::HOME_ON_A_MOUNT.id
             ),
         }

@@ -638,6 +638,13 @@ entries! {
     /// and saves no time.
     DATASET_UNCOMPRESSED = "dataset-uncompressed", Sense, Held(Low), Configuration, Some("dataset, as ZFS names it -- `data/odd`"),
         "A dataset is written uncompressed";
+    /// A field that asks for a part of atomos nothing builds yet: refused at
+    /// its line after every other finding of its file, with the part, what
+    /// to do meanwhile and the roadmap row that builds it -- never accepted
+    /// with something weaker in its place (D-20261226-1701,
+    /// D-20261229-1348-3; [`crate::unbuilt`]).
+    PART_NOT_BUILT = "part-not-built", Unbuilt, Refused, Configuration, None,
+        "A field asks for a part of atomos that is not built yet";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never
@@ -671,40 +678,11 @@ entries! {
     /// escrow on its disk.
     UNBUILT_KEY_ESCROW = "unbuilt-key-escrow", Unbuilt, Operational, Configuration, None,
         "A backup opens with the key of the installation that made it alone";
-    /// A machine of a project that names a telemetry receiver, which does
-    /// not ship its journal to it: no vault opened at boot to give the
-    /// shipper its certificate, or a class's device (roadmap M7.5), until
-    /// the key a machine's TPM makes for itself (M18.10).
-    UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, Held(Low), Configuration, None,
-        "The machine does not ship its journal to the project's receiver";
-    /// A project's password policy, which no image holds yet: nothing lays
-    /// the login daemon or a way to set a person's password (decision
-    /// 0270, roadmap M6.29).
-    UNBUILT_PASSWORD_POLICY = "unbuilt-password-policy", Unbuilt, Held(Medium), Configuration, None,
-        "The project's password policy is not held on the machine yet";
-    /// A project's workloads and the entries that keep their data, given to
-    /// its cluster as objects while what runs them is not all built: the
-    /// images' delivery (roadmap M5.35), each kind of entry's provider, a
-    /// cluster where no site writes one.
-    UNBUILT_WORKLOADS = "unbuilt-workloads", Unbuilt, Held(Medium), Configuration, None,
-        "What runs the project's workloads and their entries is not all there yet";
-    /// A native service's `metrics` or `dashboards`, read, checked and
-    /// derived into its observation plan, which nothing scrapes or
-    /// provisions yet: the plane's stores and Grafana run it (roadmap
-    /// M5.168).
-    UNBUILT_OBSERVATION = "unbuilt-observation", Unbuilt, Held(Low), Configuration, None,
-        "A service's metrics and dashboards are not observed yet";
     /// The project's roles, which nothing holds yet: no Identity assigns
     /// one, and no kind of thing a role permits is built (Q-356, roadmap
     /// M3.34, M6.10, M7.6, M12.2).
     UNBUILT_ROLES = "unbuilt-roles", Unbuilt, Held(Low), Configuration, None,
         "The project's roles give nobody anything yet";
-    /// A person's home a dataset of an encrypted pool holds, which stays
-    /// root's: the dataset is mounted once the pool has its key, after the
-    /// start's rules gave each home to its person, and nothing gives it to
-    /// them after (roadmap M6.39) -- their Secret Service fails.
-    UNBUILT_ENCRYPTED_HOME = "unbuilt-encrypted-home", Unbuilt, Held(Medium), Configuration, None,
-        "A person's home on an encrypted pool stays root's";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,
@@ -1523,12 +1501,26 @@ pub fn stops(said: &Said) -> bool {
 ///
 /// # Errors
 ///
-/// [`Unacknowledged`], naming every such finding at once.
+/// [`Unacknowledged`], naming every such finding at once ([`stopped`]).
 pub fn held(
     path: &str,
     config: &crate::schema::Config,
     said: &[Said],
 ) -> Result<(), crate::error::Error> {
+    stopped(path, config, said).map_err(crate::error::Error::from)
+}
+
+/// [`held`], its refusal as the type says it: nothing but the stops, for a
+/// caller that reads them (the review of unbuiltfields' fix round 6).
+///
+/// # Errors
+///
+/// [`Unacknowledged`], naming every such finding at once.
+pub fn stopped(
+    path: &str,
+    config: &crate::schema::Config,
+    said: &[Said],
+) -> Result<(), Box<Unacknowledged>> {
     let findings: Vec<Stopped> = said
         .iter()
         .filter(|said| stops(said))
@@ -1567,7 +1559,7 @@ pub fn held(
     if findings.is_empty() {
         Ok(())
     } else {
-        Err(Unacknowledged { findings }.at())
+        Err(Box::new(Unacknowledged { findings }))
     }
 }
 
@@ -1580,9 +1572,20 @@ pub fn held(
 ///
 /// # Errors
 ///
-/// As [`held`].
+/// As [`held`] ([`unanswered`]).
 pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), crate::error::Error> {
-    held(
+    unanswered(path, config).map_err(crate::error::Error::from)
+}
+
+/// [`acknowledged`], its refusal as the type says it: nothing but the
+/// stops, for a caller that reads them -- so that no other refusal can be
+/// taken for none (the review of unbuiltfields' fix round 6).
+///
+/// # Errors
+///
+/// As [`stopped`].
+pub fn unanswered(path: &str, config: &crate::schema::Config) -> Result<(), Box<Unacknowledged>> {
+    stopped(
         path,
         config,
         &said(

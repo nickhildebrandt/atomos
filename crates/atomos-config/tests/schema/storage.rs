@@ -2,9 +2,11 @@
 
 //! The pools a file declares: disks, mount points and names.
 
-use crate::common::projects::{alone, held_by, on};
+use atomos_config::error::Error;
+
+use crate::common::projects::{alone, on};
 use crate::common::raised;
-use crate::common::refusals::expect_invalid;
+use crate::common::refusals::{each_of, expect_invalid, expect_not_built};
 
 #[test]
 fn a_pool_has_one_disk_at_least_and_not_more_than_a_machine_has() {
@@ -392,11 +394,14 @@ fn a_person_s_home_a_dataset_holds_is_held_and_the_dataset_at_it_is_hers() {
 }
 
 #[test]
-fn a_person_s_home_on_an_encrypted_pool_is_held_as_not_built_at_its_dataset_s_line() {
+fn a_person_s_home_on_an_encrypted_pool_is_refused_as_not_built_at_its_dataset_s_line() {
     // Mounted once the pool has its key, after the start's rules gave each
-    // home to its person, it stays root's (roadmap M6.39): said at the
-    // first dataset that holds a home, at it or above it, and acknowledged
-    // there.
+    // home to its person, it would stay root's: refused at the first
+    // dataset that holds a home, at it or above it, until a person's data
+    // is opened at their login (D-20261226-1659, roadmap M6.27). Technique:
+    // decision table -- encrypted or not, the dataset the home or above
+    // it or beside it. Oracle: the owner's decision, "until then the
+    // combination stays refused".
     // An encrypted pool's key is kept in the vault, which a plain pool's
     // machine has nothing in.
     let machine = |encrypted: bool, home: &str| {
@@ -413,34 +418,21 @@ fn a_person_s_home_on_an_encrypted_pool_is_held_as_not_built_at_its_dataset_s_li
         )
     };
     for home in ["/home/ada", "/home"] {
-        let source = machine(true, home);
-        let config =
-            alone(&source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let unbuilt = held_by(&config, "unbuilt-encrypted-home").expect("held");
-        assert!(!unbuilt.in_the_project, "{unbuilt:?}");
+        let Err(atomos_config::error::Error::Unbuilt(refused)) = alone(&machine(true, home)) else {
+            panic!("{home}: not refused as not built");
+        };
         assert_eq!(
-            unbuilt
-                .warning
-                .at
-                .as_ref()
-                .map(|(field, location)| (field.as_str(), location.line)),
-            Some(("pools.datasets.path", 15)),
+            (refused.field.as_str(), refused.location.line, refused.row),
+            ("pools.datasets.path", 15, "M6.27"),
             "{home}"
         );
-        for says in ["is not built yet", "Secret Service", "M6.39", "root's"] {
-            assert!(unbuilt.warning.text.contains(says), "{says}: {unbuilt:?}");
+        assert_eq!(
+            refused.part,
+            "a person's data opened at that person's login, which a home on an encrypted pool needs"
+        );
+        for says in [home, "`encrypted: true`", "Secret Service", "root's"] {
+            assert!(refused.meanwhile.contains(says), "{says}: {refused:?}");
         }
-        let acknowledged = format!(
-            "{source}acknowledge:\n  - warning: unbuilt-encrypted-home\n    digest: {}\n    \
-             because: nobody logs in here until M6.39\n",
-            unbuilt.warning.digest().expect("a held finding's")
-        );
-        let config =
-            alone(&acknowledged).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(
-            held_by(&config, "unbuilt-encrypted-home").is_none(),
-            "{home}"
-        );
     }
     // A plain pool's dataset is mounted before the rules, which give the
     // home to its person; and an encrypted pool's beside the homes holds
@@ -449,12 +441,6 @@ fn a_person_s_home_on_an_encrypted_pool_is_held_as_not_built_at_its_dataset_s_li
         let config = alone(&machine(encrypted, home))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(config.encrypted_home().is_none(), "{encrypted} {home}");
-        assert!(
-            atomos_config::unbuilt::derive(&config)
-                .iter()
-                .all(|part| part.part.entry.id != "unbuilt-encrypted-home"),
-            "{encrypted} {home}"
-        );
     }
 }
 
@@ -481,7 +467,8 @@ fn survives_over_one_to_eight_disks_is_judged_against_the_table() {
     // table's numbers -- four disks the one count whose media differ below
     // eleven, where 1 is a lowering and 2 the standard -- and four disks
     // surviving one, which the table lays out as two mirrors, are refused
-    // as not built ([`the_table_spreads`]).
+    // as not built at its disks, with the roadmap row that builds it
+    // ([`the_table_spreads`]).
     let table: [(u32, (u8, u8)); 8] = [
         (1, (0, 0)),
         (2, (1, 1)),
@@ -507,14 +494,16 @@ fn survives_over_one_to_eight_disks_is_judged_against_the_table() {
                 };
                 assert!(refused.problem.contains(why), "{case}: {}", refused.problem);
             } else if the_table_spreads(disks, survives) {
-                let refused = expect_invalid(&source);
-                assert_eq!(refused.field, "pools.disks", "{case}");
+                let refused = expect_not_built(&source);
+                assert_eq!(
+                    (refused.field.as_str(), refused.location.line, refused.row),
+                    ("pools.disks", 3, "M19.18"),
+                    "{case}"
+                );
                 assert!(
-                    refused
-                        .problem
-                        .contains("as two mirrors, in several top-level devices"),
+                    refused.part.contains("in several top-level devices"),
                     "{case}: {}",
-                    refused.problem
+                    refused.part
                 );
             } else {
                 let config = alone(&source)
@@ -673,34 +662,56 @@ fn a_lowered_pool_is_weighed_by_why_the_risk_analysis_needs_it_redundant() {
     );
 }
 
+/// Verifies: REQ-CONFIG-732. Technique: decision table -- each key of
+/// `accelerate` true or false, `reads: false` the standard, an empty
+/// block, a key it does not take. Oracle: the registry's not-built
+/// attribute (D-20261226-1701) and the block's own terms: what a block
+/// says wrong on its own terms is refused for that first, and the block
+/// refused as not built after it (05-poollayouts builds it, roadmap
+/// M19.18).
 #[test]
-fn accelerate_says_something_and_is_refused_until_it_is_built() {
-    // Each key true or false; `reads: false` the standard written; an
-    // empty block nothing; a key it does not take refused by the reader --
-    // and what says something refused as not built, at the block, once it
-    // holds on its own terms (05-poollayouts builds it).
-    let not_built = "`accelerate` is not built yet";
-    for (block, problem) in [
-        ("metadata: true", not_built),
-        ("metadata: false", not_built),
-        ("sync: true", not_built),
-        ("sync: false", not_built),
-        ("reads: true", not_built),
-        ("reads: false", "the standard written"),
-        ("{}", "says nothing"),
+fn accelerate_is_refused_as_not_built_after_what_it_says_wrong() {
+    for (block, own) in [
+        ("metadata: true", None),
+        ("metadata: false", None),
+        ("sync: true", None),
+        ("sync: false", None),
+        ("reads: true", None),
+        ("reads: false", Some("the standard written")),
+        ("{}", Some("says nothing")),
     ] {
         let source = surviving(
             2,
             None,
             &format!("    accelerate: {{ {block} }}\n").replace("{ {} }", "{}"),
         );
-        let invalid = expect_invalid(&source);
-        assert_eq!(invalid.field, "pools.accelerate", "{block}");
-        assert!(
-            invalid.problem.contains(problem),
-            "{block}: {}",
-            invalid.problem
+        let error = alone(&source).expect_err(block);
+        let each = each_of(&error);
+        let Some(Error::Unbuilt(refused)) = each.last() else {
+            panic!("{block}: {}", atomos_error::said(&error));
+        };
+        assert_eq!(
+            (
+                refused.field.as_str(),
+                refused.location.line,
+                refused.location.column,
+                refused.row
+            ),
+            ("pools.accelerate", 4, 5, "M19.18"),
+            "{block}"
         );
+        match (own, each.as_slice()) {
+            (None, [_]) => {}
+            (Some(problem), [Error::Invalid(invalid), _]) => {
+                assert_eq!(invalid.field, "pools.accelerate", "{block}");
+                assert!(
+                    invalid.problem.contains(problem),
+                    "{block}: {}",
+                    invalid.problem
+                );
+            }
+            _ => panic!("{block}: {}", atomos_error::said(&error)),
+        }
     }
     assert!(
         alone(&surviving(
@@ -714,35 +725,46 @@ fn accelerate_says_something_and_is_refused_until_it_is_built() {
     );
 }
 
+/// Verifies: REQ-CONFIG-732. Technique: equivalence partitioning -- each
+/// of the five words of `holds`, the general case `files`, a `zfs` block
+/// whose value holds and one ZFS would lose a write by. Oracle: the
+/// registry's not-built attribute (04-poolproperties builds them, roadmap
+/// M19.20): each refused at its own line, after what it writes wrong on
+/// its own terms.
 #[test]
 fn a_dataset_s_workload_and_properties_are_refused_until_they_are_built() {
-    // Each of the five words read as itself, and refused at its line as
-    // not built (04-poolproperties builds them); files of every kind, the
-    // general case, is none of them.
-    for word in ["media", "archive", "database", "vm", "logs"] {
-        let invalid = expect_invalid(&surviving(
+    for word in ["media", "archive", "database", "vm", "logs", "files"] {
+        let error = alone(&surviving(
             2,
             None,
             &format!(
                 "    datasets:\n      - name: one\n        path: /srv/one\n        holds: {word}\n"
             ),
-        ));
-        assert_eq!(invalid.field, "pools.datasets.holds", "{word}");
-        assert_eq!(invalid.location.line, 7, "{word}");
-        assert_eq!(invalid.found, format!("holds: {word}"));
-        assert!(
-            invalid
-                .problem
-                .contains("a dataset's `holds` is not built yet"),
-            "{word}: {}",
-            invalid.problem
+        ))
+        .expect_err(word);
+        let each = each_of(&error);
+        let Some(Error::Unbuilt(refused)) = each.last() else {
+            panic!("{word}: {}", atomos_error::said(&error));
+        };
+        assert_eq!(
+            (refused.field.as_str(), refused.location.line, refused.row),
+            ("pools.datasets.holds", 7, "M19.20"),
+            "{word}"
         );
+        // Files of every kind are the general case: absence says it,
+        // and the word is no word of it, refused by the reader first.
+        if word == "files" {
+            assert!(
+                matches!(each.as_slice(), [Error::Parse { .. }, _]),
+                "{}",
+                atomos_error::said(&error)
+            );
+        } else {
+            assert_eq!(each.len(), 1, "{}", atomos_error::said(&error));
+        }
     }
-    // A zfs block: refused at its own line as not built, once what it
-    // writes holds on its own terms -- a value ZFS would lose a write by
-    // is refused for that first.
     let zfs = |properties: &str| {
-        expect_invalid(&surviving(
+        alone(&surviving(
             2,
             None,
             &format!(
@@ -750,23 +772,25 @@ fn a_dataset_s_workload_and_properties_are_refused_until_they_are_built() {
                  {properties}\n"
             ),
         ))
+        .expect_err(properties)
     };
-    let tuned = zfs("recordsize: 1MiB");
-    assert_eq!(tuned.field, "pools.datasets.zfs");
-    assert!(
-        tuned.problem.contains("a dataset's `zfs` is not built yet"),
-        "{}",
-        tuned.problem
+    let tuned = expect_not_built(&surviving(
+        2,
+        None,
+        "    datasets:\n      - name: one\n        path: /srv/one\n        zfs:\n          \
+         recordsize: 1MiB\n",
+    ));
+    assert_eq!(
+        (tuned.field.as_str(), tuned.location.line, tuned.row),
+        ("pools.datasets.zfs", 7, "M19.20")
     );
-    assert_eq!(zfs("sync: disabled").field, "pools.datasets.zfs.sync");
-    // Files of every kind are the general case: absence says it.
+    // A value ZFS would lose a write by is refused for that first.
+    let lossy = zfs("sync: disabled");
     assert!(
-        alone(&surviving(
-            2,
-            None,
-            "    datasets:\n      - name: one\n        path: /srv/one\n        holds: files\n"
-        ))
-        .is_err()
+        matches!(each_of(&lossy).as_slice(), [Error::Invalid(invalid), Error::Unbuilt(_)]
+            if invalid.field == "pools.datasets.zfs.sync"),
+        "{}",
+        atomos_error::said(&lossy)
     );
 }
 
@@ -851,6 +875,10 @@ proptest::proptest! {
                 atomos_config::error::Error::Parse { location, .. } => {
                     proptest::prop_assert!(location.is_some_and(|at| at.line > 0), "{source}");
                 }
+                atomos_config::error::Error::Unbuilt(refused) => {
+                    proptest::prop_assert!(refused.location.line > 0, "{source}");
+                    proptest::prop_assert!(!refused.row.is_empty());
+                }
                 other => proptest::prop_assert!(false, "{source}: {}", atomos_error::said(other)),
             }
         }
@@ -869,10 +897,10 @@ proptest::proptest! {
                 proptest::prop_assert!(written >= most, "{alone_of_it}: {}", invalid.problem);
                 proptest::prop_assert_eq!(invalid.location.line, 4);
             }
-            (_, Err(atomos_config::error::Error::Invalid(invalid))) => {
-                proptest::prop_assert!(spreads, "{alone_of_it}: {}", invalid.problem);
-                proptest::prop_assert_eq!(invalid.field.as_str(), "pools.disks");
-                proptest::prop_assert_eq!(invalid.location.line, 3);
+            (_, Err(atomos_config::error::Error::Unbuilt(refused))) => {
+                proptest::prop_assert!(spreads, "{alone_of_it}: {}", refused.part);
+                proptest::prop_assert_eq!(refused.field.as_str(), "pools.disks");
+                proptest::prop_assert_eq!(refused.location.line, 3);
             }
             (Some(written), Ok(config)) => {
                 proptest::prop_assert!(written < most && !spreads, "{alone_of_it}");

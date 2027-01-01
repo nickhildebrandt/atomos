@@ -691,21 +691,30 @@ fn every_kind_says_the_key_it_is_written_under() {
 #[test]
 fn a_test_of_steps_is_written_as_its_checks_and_acts_one_an_item() {
     // Decision 0277 §3: each step a check written as a test is, but its
-    // name, or one act -- a unit restarted, a disturbance by its word, a
-    // machine upgraded -- and a journal asked not to log a line before an
-    // act, never after one.
-    let config = alone(
-        "tests:\n  - name: restarted\n    steps:\n\
+    // name, or one act -- a unit restarted, a disturbance by its word --
+    // and a journal asked not to log a line before an act, never after
+    // one. A machine upgraded is an act nothing builds yet (roadmap
+    // M3.158), refused at its line.
+    let steps = "tests:\n  - name: restarted\n    steps:\n\
          \x20     - journal: readings.service\n        severity: err\n        holds: false\n\
          \x20     - restart: readings.service\n\
          \x20     - unit: readings.service\n\
          \x20     - disturb: disk\n\
          \x20     - command: [/usr/bin/curl, -fsS, http://localhost/seed]\n        timeout: 30s\n\
          \x20     - journal: readings.service\n        contains: seeded\n        holds: true\n\
-         \x20     - upgrade: readings\n\
-         \x20     - file: /srv/readings/seed\n        contains: seeded\n",
-    )
-    .expect("steps, each as the page writes it");
+         \x20     - file: /srv/readings/seed\n        contains: seeded\n";
+    let upgraded = steps.replace(
+        "      - file: /srv/readings/seed",
+        "      - upgrade: readings\n      - file: /srv/readings/seed",
+    );
+    let Err(Error::Unbuilt(refused)) = alone(&upgraded) else {
+        panic!("an upgrade among the steps taken");
+    };
+    assert_eq!(
+        (refused.field.as_str(), refused.location.line, refused.row),
+        ("tests.steps.upgrade", 15, "M3.158")
+    );
+    let config = alone(steps).expect("steps, each as the page writes it");
     // Each check reads as the test it is: named by the test's name and its
     // place among the steps; the acts are no checks.
     let names: Vec<String> = config.tests[0]
@@ -720,7 +729,7 @@ fn a_test_of_steps_is_written_as_its_checks_and_acts_one_an_item() {
             "restarted/3",
             "restarted/5",
             "restarted/6",
-            "restarted/8"
+            "restarted/7"
         ]
     );
     // A test of one kind is its own check.

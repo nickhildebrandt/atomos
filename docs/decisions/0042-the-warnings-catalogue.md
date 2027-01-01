@@ -5,7 +5,8 @@ its categories and what may be acknowledged superseded by
 [0154](0154-one-taxonomy-of-findings.md), the catalogue itself standing ·
 **Paragraphs:** §6a, §6b, §8 · the owner's rule of 2026-10-18 (CONTRIBUTING
 §6a), Q-225 · **Amended by:** [0075](0075-the-vulnerability-scan.md);
-[0162](0162-one-software-advisory-step.md) · **Superseded in part by:**
+[0162](0162-one-software-advisory-step.md); 2026-12-31 (below) ·
+**Superseded in part by:**
 [0154](0154-one-taxonomy-of-findings.md)
 
 > **Partly superseded.** An entry now has one of four kinds -- held until
@@ -75,3 +76,35 @@ whether a configuration may acknowledge it; each is a constant, and a
 The catalogue's tests, the configuration's coherence tests of every refused
 acknowledgement, and the `docs` stage's three-way check of entries, pages and
 the code that raises them.
+
+## Amendments
+
+### 2026-12-31: a field whose part is not built is refused, never warned
+
+The category "not built yet" held a warning for each part a configuration
+could write and nothing built: the receiver of telemetry without a
+machine's own key, the password policy, the workloads and their entries,
+the observation of a service, a person's home on an encrypted pool. Each
+was said, held until acknowledged, and the configuration taken -- a field
+accepted with a weaker substitute than the one it asked for. The owner
+ended that (D-20261226-1701, D-20261229-1348-3): a field whose part of
+atomos is not built is **refused at its line**.
+
+- **One refusal**, `part-not-built`, of the category "not built yet" and
+  the kind refused: it names the field, the part not built, the roadmap
+  row that builds it, and the key to take out meanwhile. It is said after
+  every other refusal of the files, by `validate`, `build` and `test`
+  alike, and no acknowledgement lifts it.
+- **By construction**: the schema registry marks such a field
+  (`Field::not_built`, decision 0320), and the reader refuses every key a
+  file writes at a marked field; a field built but for one case is refused
+  where the case is met. The commit that builds the part takes the mark
+  away and puts the field back into the examples that lost it.
+- **The warnings it replaces leave the catalogue** --
+  `unbuilt-telemetry`, `unbuilt-password-policy`, `unbuilt-workloads`,
+  `unbuilt-observation`, `unbuilt-encrypted-home` -- with their pages; an
+  acknowledgement that names one is refused as naming no warning atomos
+  raises. The warnings of the category that remain are each a lane's to
+  build or to turn into a refusal: `unbuilt-network-sockets`,
+  `unbuilt-tpm-staging`, `unbuilt-receiver`, `unbuilt-journal-sealing`,
+  `unbuilt-key-escrow`, `unbuilt-roles` (roadmap M3.408).

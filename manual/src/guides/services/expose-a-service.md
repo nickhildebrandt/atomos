@@ -7,9 +7,7 @@ area: services
 
 Make a service of the project's reachable from the networks you name and
 from no other. Two fields of the service's entry in the machine's file do
-it: `speaks` and `reachable_from`. A person's own software comes as a
-finished image ([Workloads and the entries that keep their
-data](../../concepts/workloads.md)).
+it: `speaks` and `reachable_from`.
 
 ## Before you begin
 
@@ -53,6 +51,5 @@ machine from another machine, which it starts beside it on each network;
 ## Related
 
 - [Closed by default](../../concepts/closed-by-default.md)
-- [Workloads and the entries that keep their data](../../concepts/workloads.md)
 - [Acknowledge a warning](../projects/acknowledge-a-warning.md)
 - `atomos validate`

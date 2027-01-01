@@ -458,22 +458,6 @@ fn a_secret_under_a_public_name_is_held_and_under_another_is_not() {
     );
 }
 
-/// Technique: equivalence partitioning. Oracle: §6a -- what nothing acts
-/// on yet is said: the Secret's writer, while a workload projects any.
-#[test]
-fn a_secret_nothing_writes_yet_is_said() {
-    let unbuilt = |source: &str| {
-        let project = taken_as_valid(source);
-        raised(&platform(&project))
-            .into_iter()
-            .find(|finding| finding.id() == "unbuilt-workloads")
-            .expect("raised")
-            .text
-    };
-    assert!(unbuilt(&shop(LINES)).contains("each workload's Secret"));
-    assert!(!unbuilt(&shop("")).contains("each workload's Secret"));
-}
-
 /// Technique: equivalence partitioning. Oracle: the references a member
 /// carries -- every entry a workload names, at its line, the generated
 /// ones so marked -- are what the build resolves against the vault.

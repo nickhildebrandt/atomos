@@ -612,6 +612,25 @@ fn several_networks_shared_and_none_named_are_a_choice_not_written() {
     );
 }
 
+/// Verifies: REQ-CONFIG-732. Technique: equivalence partitioning -- a
+/// choice only every machine read together asks, not written, while the
+/// project's file asks for a part not built. Oracle: D-20261226-1701 and
+/// decision 0154 -- the choice is written as recommended all the same,
+/// and the part not built is all that is refused.
+#[test]
+fn a_choice_not_written_beside_a_part_not_built_is_filled_and_the_part_refused() {
+    let (storage, files) = lab_with_storage();
+    let asking = format!("{storage}passwords:\n  minimum_length: 20\n");
+    let error = cluster_lab(&asking, three(&files)).expect_err("refused");
+    let said = atomos_error::said(&error);
+    match &error {
+        atomos_config::error::Error::Unbuilt(refused) => {
+            assert_eq!(refused.field, "passwords", "{said}");
+        }
+        other => panic!("the part not built alone: {other:?}"),
+    }
+}
+
 /// Verifies: S-CLASS-14. Technique: one case. Oracle: specification
 /// (rules.md, "removed": a key whose meaning went to another key is a key
 /// nobody knows, Q-331; decision 0082).
@@ -874,34 +893,50 @@ fn a_member_read_without_the_others_is_refused() {
     );
 }
 
-/// Requirement: roadmap M5.87 and decision 0148 as amended 2026-12-25 --
-/// the objects of the project's workloads are one file every member is
-/// given alike, the file with no object where none is declared; and the
-/// workloads run in one site's cluster, a second refused at its block until
-/// the primary site (M5.30) says which. Technique: equivalence
-/// partitioning of the projects -- no workload, a workload and one cluster,
-/// a workload and two. Oracle: the decision's amendment.
+/// The refusals of `result` in their order, each a field refused or a part
+/// not built: the field's path and its problem, or its roadmap row.
+fn refusals_said_of(
+    result: Result<Vec<atomos_config::schema::Config>, Error>,
+) -> Vec<(String, String)> {
+    let error = result.err().unwrap_or_else(|| panic!("taken"));
+    let each = match error {
+        Error::Refusals(each) => each,
+        one => vec![one],
+    };
+    each.into_iter()
+        .map(|one| match one {
+            Error::Invalid(invalid) => (invalid.field, invalid.problem),
+            Error::Unbuilt(refused) => (refused.field, refused.row.to_owned()),
+            other => panic!("{}", atomos_error::said(&other)),
+        })
+        .collect()
+}
+
+/// Verifies: REQ-CONFIG-732. Technique: equivalence partitioning of the
+/// projects -- no workload, a workload and one cluster, a workload and
+/// two, an entry alone and two. Oracle: D-20261226-1701 and decision 0148
+/// as amended 2026-12-25: what runs a workload or keeps an entry's data is
+/// not built (roadmap M5.35, M23.7), so the project's workloads and
+/// entries are refused at their block -- after a second cluster, which
+/// the project's lines say wrong on their own terms, refused at its block
+/// until the primary site (M5.30) says which; with none, every member is
+/// given a file of no object.
 #[test]
-fn a_project_s_workloads_are_given_to_every_member_alike_in_one_cluster() {
+fn a_project_s_workloads_are_refused_as_not_built_after_a_second_cluster() {
     let image = "registry.example.org/shop@sha256:\
                  4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011";
+    let workloads = format!(
+        "workloads:\n  - name: shop\n    image: {image}\n    minimum_replicas: 2\n    \
+         maximum_replicas: 2\n    memory: 64MiB\n"
+    );
     let project = format!(
-        "{}workloads:\n  - name: shop\n    image: {image}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 64MiB\n",
+        "{}{workloads}",
         LAB.replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:")
     );
     let files = members();
-    let machines = cluster_lab(&project, three(&files)).expect("the lab assembles");
-    let given: Vec<&str> = machines
-        .iter()
-        .filter_map(|config| config.cluster.as_ref())
-        .map(|cluster| cluster.objects.as_str())
-        .collect();
-    assert_eq!(given.len(), 3);
-    assert!(given.iter().all(|objects| *objects == given[0]));
-    assert!(
-        given[0].contains("\"namespace\": \"workload-shop\""),
-        "{}",
-        given[0]
+    assert_eq!(
+        refusals_said_of(cluster_lab(&project, three(&files))),
+        [("workloads".to_owned(), "M5.35".to_owned())]
     );
     let none = cluster_lab(LAB, three(&files)).expect("the lab assembles");
     assert!(
@@ -925,52 +960,37 @@ fn a_project_s_workloads_are_given_to_every_member_alike_in_one_cluster() {
             "  - name: node3\n    instances: one\n    site: away\n",
         );
     let plain = DESK.replace(".50", ".12");
-    let refusal = refused(cluster_lab(&two, [&files[0], &plain, &files[2]]));
-    assert_eq!(
-        (refusal.field.as_str(), refusal.problem.as_str()),
-        (
-            "sites.cluster",
-            "a second cluster in a project that declares workloads or entries"
-        )
+    let second = (
+        "sites.cluster".to_owned(),
+        "a second cluster in a project that declares workloads or entries".to_owned(),
     );
-    assert_eq!(refusal.found, "\"lab\" beside \"away\"");
+    assert_eq!(
+        refusals_said_of(cluster_lab(&two, [&files[0], &plain, &files[2]])),
+        [second.clone(), ("workloads".to_owned(), "M5.35".to_owned())]
+    );
     // A project of an entry and no workload: its entry runs in one cluster
     // as a workload does, and the refusal says so.
-    let entry_alone = two.replace(
-        &format!(
-            "workloads:\n  - name: shop\n    image: {image}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 64MiB\n"
-        ),
-        "buckets:\n  - name: shop-media\n",
-    );
+    let entry_alone = two.replace(&workloads, "buckets:\n  - name: shop-media\n");
     assert!(entry_alone.contains("buckets:"), "{entry_alone}");
-    let refusal = refused(cluster_lab(&entry_alone, [&files[0], &plain, &files[2]]));
     assert_eq!(
-        (refusal.field.as_str(), refusal.problem.as_str()),
-        (
-            "sites.cluster",
-            "a second cluster in a project that declares workloads or entries"
-        )
+        refusals_said_of(cluster_lab(&entry_alone, [&files[0], &plain, &files[2]])),
+        [second, ("buckets".to_owned(), "M23.7".to_owned())]
     );
 }
 
-/// Requirement: decision 0097 as amended 2026-12-25 and roadmap M5.87 --
-/// every member of the cluster that runs the project's workloads publishes
-/// the entries the version keeps, a database by its cluster's name and its
-/// own, so that its updater counts each one a newer version takes out; a
-/// machine that is no member publishes none. Technique: equivalence
-/// partitioning of the machines -- members, a machine outside the cluster.
-/// Oracle: the entries the project writes.
+/// Verifies: REQ-CONFIG-732. Technique: equivalence partitioning of the
+/// machines -- members, a machine outside the cluster. Oracle: decision
+/// 0097 as amended 2026-12-25: every member publishes the entries the
+/// version keeps, so that its updater counts each one a newer version
+/// takes out -- none while entries are refused as not built (roadmap
+/// M5.9, M5.101, M23.7, M19.29), each kind refused at its line where a
+/// project that otherwise reads writes it -- and a machine that is no
+/// member publishes none.
 #[test]
 fn every_member_publishes_the_entries_the_version_keeps_and_no_other_machine() {
-    let image = "registry.example.org/shop@sha256:\
-                 4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011";
-    let project = crate::common::administrators::admitted(&format!(
-        "{}database_clusters:\n  - name: shop-db\n    memory: 1GiB\n    machines: [desk]\n    \
-         databases:\n      - name: shop\nbuckets:\n  - name: shop-media\nworkloads:\n  - name: \
-         shop\n    image: {image}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 64MiB\n    database: shop\n    \
-         migrations: {{ command: [/app/migrate] }}\n    buckets: [shop-media]\n",
-        LAB.replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:")
-    ));
+    let project = crate::common::administrators::admitted(
+        &LAB.replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:"),
+    );
     let files = members();
     let machines = cluster_lab(&project, three(&files))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -984,14 +1004,24 @@ fn every_member_publishes_the_entries_the_version_keeps_and_no_other_machine() {
                 |published| published.entries.text(),
             )
     };
-    for member in ["node1", "node2", "node3"] {
-        assert_eq!(
-            entries(member),
-            "database_cluster shop-db\ndatabase shop-db/shop\nbucket shop-media\n",
-            "{member}"
-        );
+    for member in ["node1", "node2", "node3", "desk"] {
+        assert_eq!(entries(member), "", "{member}");
     }
-    assert_eq!(entries("desk"), "");
+    let kept = format!(
+        "{project}database_clusters:\n  - name: shop-db\n    memory: 1GiB\n    machines: \
+         [desk]\n    databases:\n      - name: shop\nkey_value_stores:\n  - name: shop-cache\n    \
+         memory: 256MiB\n    evicting: false\nbuckets:\n  - name: shop-media\nvolumes:\n  - \
+         name: data\n"
+    );
+    assert_eq!(
+        refusals_said_of(cluster_lab(&kept, three(&files))),
+        [
+            ("database_clusters".to_owned(), "M5.9".to_owned()),
+            ("key_value_stores".to_owned(), "M5.101".to_owned()),
+            ("buckets".to_owned(), "M23.7".to_owned()),
+            ("volumes".to_owned(), "M19.29".to_owned())
+        ]
+    );
 }
 
 /// Verifies: REQ-UNBOUND-17. Technique: partition. Oracle: specification.

@@ -193,14 +193,13 @@ fn a_mount_at_above_or_below_a_person_s_home_is_refused_beside_every_home_not() 
             } else {
                 "`path: /home`".to_owned()
             };
-            // Encryption written on the pool until it is the default, and
-            // what such a home is until M6.39's open item is built.
+            // Encryption the standard, and a home on an encrypted pool
+            // refused until a person's data is opened at their login.
             for named in [
                 "Q-585",
-                "a dataset of a pool written `encrypted: true`",
-                "roadmap M19.34",
-                "stays root's until roadmap M6.39",
-                "(unbuilt-encrypted-home)",
+                "a dataset of a pool",
+                "a person's data opened at their login (part-not-built)",
+                "without `encrypted: true`",
                 &example,
                 "(home-on-a-mount)",
             ] {
@@ -215,23 +214,19 @@ fn a_mount_at_above_or_below_a_person_s_home_is_refused_beside_every_home_not() 
 }
 
 /// Verifies: REQ-CONFIG-721. Technique: scenario. Oracle: specification.
-/// The way the refusal names holds: the home as a dataset of a pool written
-/// `encrypted: true` (the standard, Q-585, written until it is the default,
-/// roadmap M19.34), the mount moved beside it -- a home held, and said as
-/// root's until M6.39's open item is built (`unbuilt-encrypted-home`), as
-/// the help says.
+/// The way the refusal names holds: the home as a dataset of a pool --
+/// one not written `encrypted: true` while a person's data is not opened
+/// at their login (`part-not-built`, roadmap M6.27) -- the mount moved
+/// beside it: a home held, on no encrypted pool, as the help says.
 #[test]
-fn the_home_a_refused_mount_held_is_taken_as_a_dataset_of_an_encrypted_pool() {
+fn the_home_a_refused_mount_held_is_taken_as_a_dataset_of_a_pool() {
     let held = accepts(indoc! {"
         users:
           - name: ada
             service: false
-        vault:
-          unlock: passphrase
         pools:
           - name: data
             disks: 1
-            encrypted: true
             datasets:
               - name: ada
                 path: /home/ada
@@ -248,7 +243,7 @@ fn the_home_a_refused_mount_held_is_taken_as_a_dataset_of_an_encrypted_pool() {
     assert_eq!(
         held.encrypted_home()
             .map(|dataset| dataset.path.value.as_str()),
-        Some("/home/ada")
+        None
     );
 }
 

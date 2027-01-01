@@ -216,6 +216,16 @@ pub struct Project {
     /// whoever reads the project beside its vault, empty where none is.
     #[serde(skip)]
     pub generations: crate::workload::projection::Generations,
+    /// Each key the file writes at a field nothing builds: found as it is
+    /// read ([`super::read`]) and refused once every other finding of the
+    /// files is said ([`crate::unbuilt`]). Never in the file.
+    #[serde(skip)]
+    pub unbuilt: Vec<crate::unbuilt::Written>,
+    /// Where the file writes the key `telemetry`, where it does: the line
+    /// the receiver is refused at where a machine cannot prove who it is
+    /// ([`crate::unbuilt::of_the_project`]). Never in the file.
+    #[serde(skip)]
+    pub telemetry_at: Option<crate::error::Location>,
 }
 
 impl Described for Project {
@@ -305,6 +315,8 @@ impl Described for Project {
                 ends: _,
                 lone: _,
                 generations: _,
+                unbuilt: _,
+                telemetry_at: _,
             }) => (
                 Some(name),
                 Some(description),
@@ -580,7 +592,8 @@ impl Described for Project {
                     ),
                     "The one password policy of the project's persons (decision 0270): the \
                         standard where it writes none.",
-                ),
+                )
+                .not_built(&crate::unbuilt::PASSWORDS),
                 Field::of(
                     roles,
                     "roles",
@@ -746,14 +759,16 @@ impl Described for Project {
                     Absence::Nothing("none: the project runs nothing in a cluster"),
                     "The applications the project runs in its cluster, each referring by name \
                         to the entries that keep its data.",
-                ),
+                )
+                .not_built(&crate::unbuilt::WORKLOADS),
                 Field::of(
                     database_clusters,
                     "database_clusters",
                     Kind::List,
                     Absence::Nothing("none: no database cluster"),
                     "The PostgreSQL database clusters, each with its databases.",
-                ),
+                )
+                .not_built(&crate::unbuilt::DATABASE_CLUSTERS),
                 Field::of(
                     key_value_stores,
                     "key_value_stores",
@@ -761,7 +776,8 @@ impl Described for Project {
                     Absence::Nothing("none: no key-value store"),
                     "The key-value stores, one Valkey instance each, which workloads refer to \
                         by name: a cache or a queue.",
-                ),
+                )
+                .not_built(&crate::unbuilt::KEY_VALUE_STORES),
                 Field::of(
                     buckets,
                     "buckets",
@@ -769,7 +785,8 @@ impl Described for Project {
                     Absence::Nothing("none: no bucket"),
                     "The buckets of object storage, served by atomos's own S3, which workloads \
                         refer to by name.",
-                ),
+                )
+                .not_built(&crate::unbuilt::BUCKETS),
                 Field::of(
                     volumes,
                     "volumes",
@@ -777,7 +794,8 @@ impl Described for Project {
                     Absence::Nothing("none: no volume"),
                     "The volumes: each a dataset of a machine's pool that a workload mounts, for \
                         an application that cannot keep its state in the platform's services.",
-                ),
+                )
+                .not_built(&crate::unbuilt::VOLUMES),
             ],
         }
     };
@@ -1550,6 +1568,11 @@ pub struct ImageFile {
     /// added, said by its refusal. Never in the file.
     #[serde(skip)]
     pub ends: u64,
+    /// Each key the file writes at a field nothing builds: found as it is
+    /// read ([`super::image`]) and refused once every other finding of the
+    /// files is said ([`crate::unbuilt`]). Never in the file.
+    #[serde(skip)]
+    pub unbuilt: Vec<crate::unbuilt::Written>,
 }
 
 impl Described for ImageFile {
@@ -1616,6 +1639,7 @@ impl Described for ImageFile {
                 acknowledge,
                 written_empty: _,
                 ends: _,
+                unbuilt: _,
             }) => (
                 Some(description),
                 Some(variables),
@@ -2135,14 +2159,56 @@ pub fn read(path: &str, source: &str) -> Result<Project, Error> {
 /// Read a project file as [`read`] does, each `${name}` in it the value
 /// `scope` gives its variable (decision 0282, T1-T5).
 ///
+/// A key it writes at a field nothing builds is kept, in
+/// [`Project::unbuilt`], for the assembly to refuse after every other
+/// finding of the files ([`crate::unbuilt`]); where the file is refused
+/// here, it is refused after that refusal.
+///
 /// # Errors
 ///
 /// As [`read`], and where a `${` names no variable of the file, or one
 /// whose value `scope` does not give.
 pub fn read_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<Project, Error> {
-    let (mut project, used): (Project, _) = crate::substitution::read(path, source, scope)?;
+    let crate::substitution::Read {
+        read: mut project,
+        used,
+        unbuilt,
+    } = crate::substitution::read_file::<Project>(
+        path,
+        (source, crate::schema::registry::File::Project),
+        scope,
+    )?;
     project.used = used;
     project.ends = last_line(source);
+    project.unbuilt = unbuilt;
+    project.telemetry_at =
+        atomos_yaml::document::Document::read(source)
+            .ok()
+            .and_then(|document| {
+                document
+                    .keys(&["telemetry"])
+                    .first()
+                    .map(|key| crate::error::Location {
+                        line: key.line(),
+                        column: key.column(),
+                    })
+            });
+    match checked(path, source, &mut project) {
+        Ok(()) => Ok(project),
+        Err(error) => Err(Error::several(
+            error,
+            project
+                .unbuilt
+                .iter()
+                .map(|written| written.refused(path))
+                .collect(),
+        )),
+    }
+}
+
+/// The project file `source`, read from `path` as `project`, checked on its
+/// own terms ([`read_with`]).
+fn checked(path: &str, source: &str, project: &mut Project) -> Result<(), Error> {
     project.check(path)?;
     crate::nothing_written(path, source)?;
     // After the check, which knows a pair by its name: everything after
@@ -2158,10 +2224,10 @@ pub fn read_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<Project,
     // machine provides a network is its file's to say, and asked again
     // where the files are read ([`crate::choices::settle`]).
     crate::workload::Platform::of(
-        &crate::workload::Context::of(&project, &[]),
-        &[crate::workload::Declared::by_the_project(&project, path)],
+        &crate::workload::Context::of(project, &[]),
+        &[crate::workload::Declared::by_the_project(project, path)],
     )?;
-    Ok(project)
+    Ok(())
 }
 
 impl Project {
@@ -2316,9 +2382,26 @@ pub fn image(path: &str, source: &str) -> Result<ImageFile, Error> {
 /// one whose value `scope` does not give, and where the file declares a
 /// variable of a name its project's has.
 pub fn image_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<ImageFile, Error> {
-    let (mut machine, used): (ImageFile, _) = crate::substitution::read(path, source, scope)?;
+    let crate::substitution::Read {
+        read: mut machine,
+        used,
+        unbuilt,
+    } = crate::substitution::read_file::<ImageFile>(
+        path,
+        (source, crate::schema::registry::File::Image),
+        scope,
+    )?;
     machine.used = used;
-    machine.settle(path)?;
+    if let Err(error) = machine.settle(path) {
+        return Err(Error::several(
+            error,
+            unbuilt
+                .iter()
+                .map(|written| written.refused(path))
+                .collect(),
+        ));
+    }
+    machine.unbuilt = unbuilt;
     crate::schema::storage::lay_out_holds(source, &mut machine.pools);
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
     machine.ends = last_line(source);

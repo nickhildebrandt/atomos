@@ -1,8 +1,6 @@
 # The project of the virtual machine the update tests of a cluster's member
 # write: a site's cluster of that one machine (decision 0148), on QEMU's own
-# network, and twelve buckets -- the entries its version keeps its
-# workloads' data in, which a version pushed to it takes out, each a
-# deletion its velocity brake counts (decision 0097).
+# network.
 
 name: member
 
@@ -27,25 +25,6 @@ machines:
   - name: member
     instances: one
 
-buckets:
-  - name: bucket-01
-  - name: bucket-02
-  - name: bucket-03
-  - name: bucket-04
-  - name: bucket-05
-  - name: bucket-06
-  - name: bucket-07
-  - name: bucket-08
-  - name: bucket-09
-  - name: bucket-10
-  - name: bucket-11
-  - name: bucket-12
-
 organisation: Example Bench
 title: The test bench of the fixture member
 language: en
-
-acknowledge:
-  - warning: unbuilt-workloads
-    because: the buckets are entries the version keeps, whose objects nobody asks of here
-    digest: 3eaa2e0bb8cd0f04f459869309667fa8b73260642befa5b9e078926eea006e95

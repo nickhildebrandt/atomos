@@ -52,15 +52,16 @@
 //!   the scheduler places a copy only where its memory fits, and the rest
 //!   wait.
 //!
-//! **What its entries are given:** nothing yet, each kind for the reason
-//! [`PROVIDERS`] names: a database cluster is `CloudNativePG`'s (roadmap
-//! M5.9), a key-value store Valkey's (M5.101), a bucket atomos's own object
-//! storage's (M23), a volume a claim on the class decision 0127 names, which
-//! the CSI driver provides (M19.29). A workload that mounts a volume is given
-//! no object at all until its claim is built -- a pod without the claim
-//! would keep its data in the container's own layer, lost at its next
-//! start -- and `unbuilt-workloads` holds the project until then
-//! ([`super::findings`]): never another path.
+//! **What its entries are given:** nothing yet, each kind waiting for its
+//! provider: a database cluster CloudNativePG (roadmap M5.9), a key-value
+//! store Valkey (M5.101), a bucket atomos's own object storage (M23), a
+//! volume a claim on the class decision 0127 names, which the CSI driver
+//! provides (M19.29). A workload that mounts a volume is given no object at
+//! all until its claim is built -- a pod without the claim would keep its
+//! data in the container's own layer, lost at its next start. Until each is
+//! built, a project file that writes the entries or the workloads is
+//! refused at their lines ([`crate::unbuilt::WORKLOADS`] and the parts
+//! beside it): never another path.
 //!
 //! **What other rows add** ([`Addition`]): the confinement beyond the
 //! restricted standard (M5.88), the projection into the container (M5.89),
@@ -695,42 +696,6 @@ impl Addition {
         Vec::new()
     }
 }
-
-/// Who provides an entry's objects, and whether that is built: every kind
-/// waits for its row (roadmap M5.9, M5.101, M23, M19.29).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Provider {
-    /// The kind of entry, as the print names it.
-    pub kind: &'static str,
-    /// What provides it.
-    pub by: &'static str,
-    /// The roadmap row that builds it.
-    pub row: &'static str,
-}
-
-/// The providers of the four kinds of entry, in the print's order.
-pub const PROVIDERS: [Provider; 4] = [
-    Provider {
-        kind: "database cluster",
-        by: "CloudNativePG",
-        row: "M5.9",
-    },
-    Provider {
-        kind: "key-value store",
-        by: "Valkey from its maker's image",
-        row: "M5.101",
-    },
-    Provider {
-        kind: "bucket",
-        by: "atomos's own object storage",
-        row: "M23",
-    },
-    Provider {
-        kind: "volume",
-        by: "a claim on the storage class decision 0127 names, from atomos's CSI driver",
-        row: "M19.29",
-    },
-];
 
 /// The objects of `running`, derived from its value alone and from the
 /// active generation of each entry it projects, `generations`: its

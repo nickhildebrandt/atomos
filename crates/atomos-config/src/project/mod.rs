@@ -40,7 +40,8 @@ use crate::error::{Error, Location};
 
 pub(crate) use assemble::scale;
 pub use assemble::{
-    FromTheProject, alone, alone_s, alone_with, assemble_every, lone, written_in_the_project,
+    FromTheProject, Unbuilt, alone, alone_s, alone_with, assemble_beside_unbuilt, assemble_every,
+    lone, written_in_the_project,
 };
 pub use check::one_provider_each;
 pub(crate) use cluster::unwritten as cluster_network_unwritten;

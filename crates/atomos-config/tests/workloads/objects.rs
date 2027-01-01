@@ -642,27 +642,6 @@ enum Unchosen {
     Fewest,
 }
 
-/// Technique: equivalence partitioning of the entries' kinds. Oracle: the
-/// providers the rows name -- `CloudNativePG` (M5.9), Valkey (M5.101),
-/// atomos's object storage (M23), the CSI driver's class (M19.29, decision
-/// 0127) -- each kind's, and no other.
-#[test]
-fn every_kind_of_entry_names_the_row_that_provides_it() {
-    let rows: Vec<(&str, &str)> = objects::PROVIDERS
-        .iter()
-        .map(|provider| (provider.kind, provider.row))
-        .collect();
-    assert_eq!(
-        rows,
-        [
-            ("database cluster", "M5.9"),
-            ("key-value store", "M5.101"),
-            ("bucket", "M23"),
-            ("volume", "M19.29"),
-        ]
-    );
-}
-
 /// Technique: equivalence partitioning. Oracle: the one file's form -- each
 /// object a document of its own, nothing where there is none.
 #[test]

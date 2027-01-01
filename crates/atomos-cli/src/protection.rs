@@ -95,9 +95,12 @@ fn shown(display: &str, matrix: &atomos_config::protection::matrix::Matrix) -> S
 
 /// The protection matrix in a summary, the build report's view of it: for
 /// each layer of a flow, what its cells are -- held by a claim, known at
-/// run time, not built yet and by which rows, absent by design or another
-/// machine's, and each gap with the finding that opens it. The cells
-/// themselves are `atomos protection show`'s.
+/// run time, absent by design or another machine's, and each gap with the
+/// finding that opens it. A cell whose part is not built is counted
+/// nowhere, and a layer with no other cell is not drawn (the coordinator's
+/// ruling of 2026-12-31 19:09 on clarity round 62's C62-b (4): no notice of
+/// a part not built; its roadmap row stays). The cells themselves are
+/// `atomos protection show`'s.
 pub(crate) fn summed(
     matrix: &atomos_config::protection::matrix::Matrix,
     summary: &mut atomos_output::Summary,
@@ -137,14 +140,6 @@ pub(crate) fn summed(
             });
             said.push(format!("{later} at run time ({row})"));
         }
-        let unbuilt = count(|cell| matches!(cell, Cell::NotBuilt(_)));
-        if unbuilt > 0 {
-            let row = rows(|cell| match cell {
-                Cell::NotBuilt(row) => Some(row),
-                _ => None,
-            });
-            said.push(format!("{unbuilt} not built ({row})"));
-        }
         let elsewhere = count(|cell| matches!(cell, Cell::AbsentByDesign(_) | Cell::HeldBy(_)));
         if elsewhere > 0 {
             said.push(format!("{elsewhere} by design or another machine's"));
@@ -164,7 +159,10 @@ pub(crate) fn summed(
                 gaps.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
-        summary.row([layer.named(), &said.join(", ")]);
+        // A layer whose every cell is not built yet says nothing.
+        if !said.is_empty() {
+            summary.row([layer.named(), &said.join(", ")]);
+        }
     }
     // Counted here; each cell, with its claim or why, is the command's.
     summary.row(["Each cell", "atomos protection show"]);
@@ -291,7 +289,7 @@ mod tests {
         ]);
         expected.row(["Firewall", "2 gaps (clients-not-isolated)"]);
         expected.row(["Ingress program", "1 held"]);
-        expected.row(["Intrusion detection", "1 not built (M5.58)"]);
+        // Intrusion detection, whose one cell is not built, is not drawn.
         expected.row(["Rate limits", "1 by design or another machine's"]);
         expected.row(["Destination host", "1 by design or another machine's"]);
         // The counts name the command that shows each cell.

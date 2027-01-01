@@ -1212,13 +1212,22 @@ fn a_workload_s_document_named_twice_is_refused_at_its_line() {
         &["./vendor/a.cdx.json", "vendor/a.cdx.json"],
     );
     let source = fs::read_to_string(&file).expect("the project's file");
-    match atomos_config::project::read(atomos_config::project::FILE, &source) {
-        Err(Error::Invalid(invalid)) => {
-            assert_eq!(invalid.field, "workloads.security_documents");
-            assert_eq!(invalid.problem, "a document named twice");
-            assert_eq!(invalid.location.line, 16);
-        }
-        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
-        Ok(_) => panic!("taken"),
-    }
+    // Checked as its lines are read, before the workload is refused as
+    // not built (roadmap M5.35), which is said after it.
+    let error = atomos_config::project::read(atomos_config::project::FILE, &source)
+        .err()
+        .unwrap_or_else(|| panic!("taken"));
+    let Error::Refusals(each) = &error else {
+        panic!("refused otherwise: {}", atomos_error::said(&error));
+    };
+    let [Error::Invalid(invalid), Error::Unbuilt(unbuilt)] = each.as_slice() else {
+        panic!("refused otherwise: {}", atomos_error::said(&error));
+    };
+    assert_eq!(invalid.field, "workloads.security_documents");
+    assert_eq!(invalid.problem, "a document named twice");
+    assert_eq!(invalid.location.line, 16);
+    assert_eq!(
+        (unbuilt.field.as_str(), unbuilt.row),
+        ("workloads", "M5.35")
+    );
 }

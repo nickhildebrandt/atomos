@@ -628,7 +628,8 @@ fn a_test_of_steps_is_a_claim_of_its_steps_roles_and_a_claim_each_step() {
     // Decision 0277 §3 and §6: the test a claim the run answers, of kind
     // `steps` with each step's role in order; each step a claim of its own,
     // `tests:<name>/<number>` -- a check as the test it reads as is claimed,
-    // an act as an act, upgrading not built.
+    // an act as an act. Upgrading is not built, and refused as the file is
+    // read (roadmap M3.158).
     let claims = claims(
         "tests:\n  - name: seeded\n    steps:\n\
          \x20     - command: [/usr/bin/curl, -fsS, -X, POST, http://localhost/seed]\n\
@@ -636,7 +637,6 @@ fn a_test_of_steps_is_a_claim_of_its_steps_roles_and_a_claim_each_step() {
          \x20     - journal: readings.service\n        contains: seeded\n\
          \x20     - disturb: reboot\n\
          \x20     - file: /srv/readings/seed\n\
-         \x20     - upgrade: readings\n\
          \x20     - unit: readings.service\n",
     );
     let test = the_test(claims.clone(), "seeded");
@@ -648,7 +648,6 @@ fn a_test_of_steps_is_a_claim_of_its_steps_roles_and_a_claim_each_step() {
             Role::Check,
             Role::Act,
             Role::Check,
-            Role::Act,
             Role::Check,
         ])
     );
@@ -672,19 +671,13 @@ fn a_test_of_steps_is_a_claim_of_its_steps_roles_and_a_claim_each_step() {
         step(4).check,
         Check::Act(Action::Disturb("reboot".to_owned()))
     );
-    // Upgrading is not built (roadmap M3.158).
-    let Check::Unbuilt { why, claim } = step(6).check else {
-        panic!("{:?}", step(6).check);
-    };
-    assert!(why.contains("M3.158"), "{why}");
-    assert_eq!(*claim, Check::Act(Action::Upgrade("readings".to_owned())));
     // No step is claimed twice, and none beyond the steps.
     assert_eq!(
         claims
             .iter()
             .filter(|claim| claim.id.starts_with("tests:seeded"))
             .count(),
-        8
+        7
     );
 }
 

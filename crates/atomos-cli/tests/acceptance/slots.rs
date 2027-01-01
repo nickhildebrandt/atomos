@@ -642,7 +642,7 @@ pub(crate) fn version_built(
 /// [`version_built`] of `slotted`, its project saying what `braking` says
 /// before it is built (decision 0097): its `brake` block and the co-signer,
 /// where it is not handed over -- the first build's -- and the
-/// administrators it grants more and the entries it takes out either way.
+/// administrators it grants more either way.
 /// The image carries them, and the digest of what it declares is in its
 /// `os-release` and its UKI's signed `.osrel`.
 fn version_built_braked(
@@ -658,11 +658,7 @@ fn version_built_braked(
     });
     if fitted.pushed {
         if let Some(declared) = handed {
-            std::fs::write(
-                &file,
-                fixtures::member_taking_out(&declared, braking.taken_out),
-            )
-            .expect("the project handed over");
+            std::fs::write(&file, &declared).expect("the project handed over");
             admitting(
                 at,
                 &Braking {
@@ -2577,11 +2573,6 @@ pub(crate) struct Braking<'a> {
     pub(crate) co_signer: Option<&'a Path>,
     /// The project's `brake` block, where it sets one.
     pub(crate) brake: &'a str,
-    /// How many of the entries [`super::slotted::MEMBER`]'s version installed keeps its
-    /// workloads' data in -- its buckets, the first of them -- the version
-    /// pushed takes out ([`fixtures::member_taking_out`]): each a deletion a
-    /// publish of it makes. None of another machine's.
-    pub(crate) taken_out: usize,
     /// What the test image of the version pushed lays over its root at
     /// every start ([`atomos_test_image::fitting::TestFitting::laid`]): a
     /// part of it the test spoils. Nothing of the version installed.
@@ -2665,9 +2656,8 @@ pub(crate) fn co_signer_key(workspace: &Path) -> PathBuf {
 /// Two builds of `slotted` in `at`, as [`updated`] makes them, the first
 /// on a disk laid out as `laying` says, each of a project that says what
 /// `braking` says -- the co-signer admitted from the version installed on
-/// -- the second admitting its `granted` administrators more and taking out
-/// its `taken_out` entries: acts the machine's velocity brake counts
-/// (decision 0097) as the second is pushed.
+/// -- the second admitting its `granted` administrators more: acts the
+/// machine's velocity brake counts (decision 0097) as the second is pushed.
 pub(crate) fn updated_braked(
     at: &Path,
     (slotted, laying): (&Slotted, Laying),
@@ -2694,7 +2684,6 @@ pub(crate) fn updated_braked_with(
     };
     let installed = Braking {
         granted: 0,
-        taken_out: 0,
         laid: &[],
         ..*braking
     };

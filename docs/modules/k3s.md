@@ -59,7 +59,7 @@ What the build writes for a member:
   by the copies' processor and memory use once k3s's metrics server runs,
   which comes with the cluster's images, roadmap M5.9, and until then
   within the bounds alone),
-  derived from its lines (roadmap M5.87; [the workloads](../../manual/src/concepts/workloads.md)),
+  derived from its lines (roadmap M5.87),
   the file with no object where the project declares none; laid by
   `atomos-node cluster-join` at every start as
   `server/manifests/atomos-workloads.yaml`, beside the policy.

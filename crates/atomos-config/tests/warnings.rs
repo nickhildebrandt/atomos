@@ -1673,3 +1673,37 @@ fn an_acknowledgement_of_the_project_s_finding_copied_into_another_project_answe
         assert!(held.contains(words), "{words}: {held}");
     }
 }
+
+/// Verifies: REQ-CONFIG-732. Technique: equivalence partitioning -- a
+/// configuration with nothing to stop it, and one a stale acknowledgement
+/// stops. Oracle: decision 0154 and the review of unbuiltfields' fix round 6
+/// -- what a configuration's findings hold it by is its stops and nothing
+/// else, typed as such, and `acknowledged` says exactly those stops.
+#[test]
+fn what_holds_a_configuration_is_its_stops_as_acknowledged_says_them() {
+    let sound = alone("").expect("accepted");
+    assert!(warnings::unanswered(FILE, &sound).is_ok());
+    assert!(warnings::acknowledged(FILE, &sound).is_ok());
+    let digest = Warning::held(&warnings::POOL_ON_EXTERNAL_DISKS, "the facts", "said")
+        .of("data")
+        .digest()
+        .expect("a finding with facts");
+    let stale = alone(&format!(
+        "acknowledge:\n  - warning: pool-on-external-disks\n    subject: data\n    digest: \
+         {digest}\n    because: its disks stay where the machine stays\n"
+    ))
+    .expect("accepted");
+    let stopped = warnings::unanswered(FILE, &stale).expect_err("held");
+    let ids: Vec<&str> = stopped
+        .findings
+        .iter()
+        .map(|stop| stop.warning.id())
+        .collect();
+    assert_eq!(ids, ["acknowledged-but-not-raised"]);
+    let said = warnings::acknowledged(FILE, &stale).expect_err("held");
+    assert!(
+        matches!(&said, Error::Unacknowledged(found) if found.to_string() == stopped.to_string()),
+        "acknowledged refuses with the stops: {}",
+        atomos_error::said(&said)
+    );
+}

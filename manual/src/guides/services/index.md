@@ -15,4 +15,4 @@ a service and decide who reaches it.
 | [Expose a service](expose-a-service.md) | how to run a program as a service, make it reachable from the networks you name, and test what it answers |
 | [Run a Debian service](run-a-debian-service.md) | how to install a Debian package, run its service, and see the hardening it is given |
 | [Run a kiosk](run-a-kiosk.md) | how to show one web page full screen, on a machine that does nothing else |
-| [Observing a workload](observe-a-workload.md) | how to see how a workload does its job: its dashboard, its data sources and its metrics |
+| [Observing a workload](observe-a-workload.md) | how to see how a workload does its job: its dashboard and its data sources |

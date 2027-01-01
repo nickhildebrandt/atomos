@@ -108,14 +108,12 @@ exit: 0
 │                                               boots its UKI, which the installer lays onto the   │
 │                                               machine's disks                                    │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
-│ Admission            10 not built (M5.72)                                                        │
-│ Isolation            3 at run time (M5.74), 1 not built (M5.71)                                  │
-│ Firewall             10 held, 2 not built (M5.71)                                                │
+│ Isolation            3 at run time (M5.74)                                                       │
+│ Firewall             10 held                                                                     │
 │ Threat lists         2 held, 4 by design or another machine's                                    │
-│ Ingress program      10 held, 1 not built (M5.71)                                                │
-│ Intrusion detection  8 not built (M5.58), 1 by design or another machine's                       │
-│ Decoys               2 not built (M5.128)                                                        │
-│ Rate limits          9 held, 2 not built (M5.71), 1 by design or another machine's               │
+│ Ingress program      10 held                                                                     │
+│ Intrusion detection  1 by design or another machine's                                            │
+│ Rate limits          9 held, 1 by design or another machine's                                    │
 │ Destination host     7 by design or another machine's                                            │
 │ Each cell            atomos protection show                                                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤

@@ -54,9 +54,11 @@ fn project_of_machines(machines: usize, tail: &str) -> String {
     source
 }
 
-/// `source`, read as `atomos validate` reads a project file.
+/// `source`, read as `atomos validate` reads a project file: refused for
+/// what its lines say wrong, without the refusals of what is not built
+/// yet said after them ([`before_the_unbuilt`]).
 fn read_source(source: &str) -> Result<Project, Error> {
-    project::read(project::FILE, source)
+    project::read(project::FILE, source).map_err(before_the_unbuilt)
 }
 
 /// `source`, which the rules take.
@@ -69,27 +71,60 @@ fn taken_as_valid(source: &str) -> Project {
     })
 }
 
+/// `error` without the refusals of what is not built yet: a workload's or
+/// an entry's lines are checked before they are refused as not built
+/// (roadmap M5.35), which is said after every other refusal of the file.
+fn before_the_unbuilt(error: Error) -> Error {
+    let mut each = match error {
+        Error::Refusals(each) => each,
+        one => vec![one],
+    };
+    let unbuilt = each
+        .iter()
+        .position(|one| matches!(one, Error::Unbuilt(_)))
+        .unwrap_or(each.len());
+    if let Some(after) = each[unbuilt..]
+        .iter()
+        .find(|one| !matches!(one, Error::Unbuilt(_)))
+    {
+        panic!(
+            "a refusal said after what is not built:\n{}",
+            atomos_error::said(after)
+        );
+    }
+    each.truncate(unbuilt);
+    match each.len() {
+        1 => each.remove(0),
+        _ => Error::Refusals(each),
+    }
+}
+
+/// The refusal of `source`, which the rules refuse.
+fn refused_first(source: &str) -> Error {
+    read_source(source)
+        .err()
+        .unwrap_or_else(|| panic!("taken:\n{source}"))
+}
+
 /// The refusal of one field of `source`.
 fn refusal_of_project(source: &str) -> Invalid {
-    match read_source(source) {
-        Err(Error::Invalid(invalid)) => *invalid,
-        Err(other) => panic!(
+    match refused_first(source) {
+        Error::Invalid(invalid) => *invalid,
+        other => panic!(
             "refused otherwise:\n{}\n--- of ---\n{source}",
             atomos_error::said(&other)
         ),
-        Ok(_) => panic!("taken:\n{source}"),
     }
 }
 
 /// The refusal of `source` as lines that do not hold together.
 fn contradiction_of(source: &str) -> Contradiction {
-    match read_source(source) {
-        Err(Error::Contradiction(contradiction)) => *contradiction,
-        Err(other) => panic!(
+    match refused_first(source) {
+        Error::Contradiction(contradiction) => *contradiction,
+        other => panic!(
             "refused otherwise:\n{}\n--- of ---\n{source}",
             atomos_error::said(&other)
         ),
-        Ok(_) => panic!("taken:\n{source}"),
     }
 }
 

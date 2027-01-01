@@ -256,7 +256,12 @@
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "files of every kind, the general case"
+          "x-atomos-absent": "files of every kind, the general case",
+          "x-atomos-not-built": {
+            "part": "a dataset's own properties, set for the workload it holds or as written",
+            "meanwhile": "nothing sets a dataset's properties but its pool root's until the profiles per workload are built, and a dataset has its pool root's properties, as a dataset without them says",
+            "row": "M19.20"
+          }
         },
         "zfs": {
           "description": "ZFS's own properties, for a workload atomos has no word for: an allow-list, set on the machine once the profiles per workload are built, and refused until then.",
@@ -266,7 +271,12 @@
             }
           ],
           "x-atomos-kind": "part",
-          "x-atomos-absent": "ZFS's own, as its workload's profile sets it"
+          "x-atomos-absent": "ZFS's own, as its workload's profile sets it",
+          "x-atomos-not-built": {
+            "part": "a dataset's own properties, set for the workload it holds or as written",
+            "meanwhile": "nothing sets a dataset's properties but its pool root's until the profiles per workload are built, and a dataset has its pool root's properties, as a dataset without them says",
+            "row": "M19.20"
+          }
         }
       },
       "required": [
@@ -1090,7 +1100,12 @@
             }
           ],
           "x-atomos-kind": "part",
-          "x-atomos-absent": "the installation's plan decides by the disks it finds"
+          "x-atomos-absent": "the installation's plan decides by the disks it finds",
+          "x-atomos-not-built": {
+            "part": "a pool's faster disks laid out: a special vdev, a log or a read cache",
+            "meanwhile": "nothing lays a faster disk out until the installation's plan reads each disk's medium, and a pool is created on its members alone, as a pool without `accelerate` says",
+            "row": "M19.18"
+          }
         },
         "encrypted": {
           "description": "ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the pool's own derived from the vault (Q-131), loaded as a credential and written nowhere. Off unless asked for. Kept with where it was written, so that a claim about it can point there; read it through `Pool::is_encrypted`.",
@@ -1556,7 +1571,12 @@
             }
           ],
           "x-atomos-kind": "part",
-          "x-atomos-absent": "none: its folder, dashboard and data sources are there all the same (decision 0278 section 1)"
+          "x-atomos-absent": "none: its folder, dashboard and data sources are there all the same (decision 0278 section 1)",
+          "x-atomos-not-built": {
+            "part": "a service observed: its metrics scraped and its dashboards provisioned on the plane's stores and Grafana",
+            "meanwhile": "nothing scrapes an endpoint or provisions a dashboard yet",
+            "row": "M5.168"
+          }
         },
         "dashboards": {
           "description": "The dashboards people wrote for it, each a file of the project's repository, by its path from this file (decision 0278 section 7).",
@@ -1566,7 +1586,12 @@
             "x-atomos-value": "text"
           },
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the dashboard atomos makes for it alone"
+          "x-atomos-absent": "none: the dashboard atomos makes for it alone",
+          "x-atomos-not-built": {
+            "part": "a service observed: its metrics scraped and its dashboards provisioned on the plane's stores and Grafana",
+            "meanwhile": "nothing scrapes an endpoint or provisions a dashboard yet",
+            "row": "M5.168"
+          }
         },
         "devices": {
           "description": "The devices it opens, each a word of the one vocabulary it shares with the kiosk -- but `tun`, whose tunnel no service could make.",
@@ -1699,7 +1724,12 @@
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: nothing is upgraded"
+          "x-atomos-absent": "none: nothing is upgraded",
+          "x-atomos-not-built": {
+            "part": "a machine or a workload upgraded among a test's steps, atomos Migrations' rehearsal",
+            "meanwhile": "a test's steps restart a unit or disturb the machine, and nothing upgrades one yet",
+            "row": "M3.158"
+          }
         },
         "command": {
           "description": "A program and its arguments, run on the machine with no shell: the test holds where it ends with 0.",

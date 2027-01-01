@@ -376,8 +376,9 @@ impl Legacy for Telemetry {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // A project that names a receiver, a machine whose vault opens at
         // boot -- nothing else would give the program its certificate --
-        // and no class's device: elsewhere nothing of it is written, and
-        // the warning `unbuilt-telemetry` says so.
+        // and no class's device: elsewhere nothing of it is written, as the
+        // assembly refuses `telemetry` there
+        // (`atomos_config::unbuilt::of_the_project`).
         let Some(telemetry) = config
             .telemetry
             .as_ref()

@@ -26,9 +26,10 @@
 //! `atomos_grafana::checked` and given atomos's uid ([`dashboards`]).
 //!
 //! What runs the plan -- the stores, the scrape, Grafana's provisioning --
-//! is roadmap M5.168; until then a native service that writes `metrics` or
-//! `dashboards` raises `unbuilt-observation`, and a workload of the
-//! cluster `unbuilt-workloads` already.
+//! is roadmap M5.168; until then a file that writes `metrics` or
+//! `dashboards` is refused at its line ([`crate::unbuilt::OBSERVATION`]),
+//! and the plan holds a service's folder, dashboard and data sources
+//! alone.
 
 pub mod dashboards;
 pub mod sections;

@@ -140,8 +140,6 @@ machine's bookmarks. A pool made anew has no bookmarks left to compare: its
 restore of `newest` takes the last backup the hub received and says it is
 unconfirmed by the machine. What the restore replaced is kept
 until it is confirmed, so nothing written since is lost.
-A second copy at another site, which atomos does not build yet, is what
-survives a hub that is lost or turned.
 
 The machine trusts the hub's streams as far as the kernel's `zfs receive`
 parses them; atomos runs no validator of its own in front of it. A hub that

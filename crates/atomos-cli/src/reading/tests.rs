@@ -543,6 +543,40 @@ fn each_finding_is_said_once_by_its_entry_or_as_acknowledged() {
 }
 
 #[test]
+fn a_machine_s_findings_are_said_before_the_parts_under_any_context() {
+    // Requirement: a machine refused for parts not built says its findings
+    // before the refusal (D-20261226-1701; the coordinator's ruling 1 on
+    // the review of unbuiltfields). Technique: error guessing -- the
+    // refusal under a context a caller put on it. Oracle: the review of
+    // unbuiltfields' fix round 3, finding 2: the finding is said, and
+    // before the refusal's first error.
+    let refusal = atomos_config::project::image("gw.atomos.yaml", "not_a_field: 1\n")
+        .map(|_| ())
+        .expect_err("refused");
+    let told = vec![Said {
+        warning: Warning::new(&warnings::ARCHIVE_NOT_ASKED, "the finding told first"),
+        because: None,
+        lapsed: None,
+    }];
+    let error = anyhow::Error::from(super::NotBuilt {
+        config: None,
+        told,
+        refusal,
+    })
+    .context("Read the machine gw");
+    let (output, kept) = atomos_output::Output::kept(false);
+    super::failed(&output, &error);
+    let said = kept.status();
+    let finding = said
+        .find("the finding told first")
+        .unwrap_or_else(|| panic!("the finding: {said}"));
+    let refused = said
+        .find("error[")
+        .unwrap_or_else(|| panic!("the refusal: {said}"));
+    assert!(finding < refused, "{said}");
+}
+
+#[test]
 fn a_machine_keeps_its_own_keys_below_the_instance_s() {
     // Two machines of one project are two identities; the internal CA's
     // root is the whole instance's, above them.
