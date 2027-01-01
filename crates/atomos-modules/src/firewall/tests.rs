@@ -886,9 +886,9 @@ mod reserved {
         };
         let each_dropped_is = |outcomes: &[Outcome], dropped: bool| {
             !outcomes.is_empty()
-                && outcomes
-                    .iter()
-                    .all(|outcome| matches!(outcome.fate, Fate::Dropped(_)) == dropped)
+                && outcomes.iter().all(|outcome| {
+                    matches!(outcome.fate, Fate::Dropped(_) | Fate::Reset(_)) == dropped
+                })
         };
         let (syn, ack, syn_ack) = (2, 16, 18);
         // An administrator's answers: sshd's, root's socket, established.
