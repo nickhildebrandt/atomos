@@ -396,7 +396,9 @@ fn uncompiled() -> Vec<u8> {
 /// (`status=231/APPARMOR`) -- never run unconfined -- its claim failing,
 /// naming the profile; and every other enforced profile, loaded by the
 /// same run of the parser, is listed by the kernel in enforce mode, its
-/// unit run under it and its claims held.
+/// unit run under it and its claims held -- but the units a start leaves
+/// to their own condition, exactly those ([`skipped_by_their_condition`]),
+/// whose claim starts the failed loader and fails closed with it.
 #[test]
 #[expect(
     clippy::disallowed_macros,
@@ -453,7 +455,19 @@ fn a_profile_that_does_not_compile_is_refused_its_service_and_the_others_run_und
         "the parser did not name the profile:\n{journal}"
     );
     // The others, loaded by the same run, and their units run under them.
-    let others: Vec<&str> = enforced_in(&said)
+    others_run_under_theirs((port, &root), &said, &loader);
+    drop(machine);
+}
+
+/// The enforced units but [`UNIT`] that the start `said` answered the
+/// claims of, on the machine reached through `port` as root by `root`'s
+/// key, whose one loader `loader` failed on [`UNIT`]'s profile: each listed
+/// by the kernel in enforce mode, and each run under its profile with its
+/// claims held -- but those a start leaves to their own condition
+/// ([`skipped_by_their_condition`]), exactly those, whose claim fails
+/// closed with the loader.
+fn others_run_under_theirs((port, root): (u16, &std::path::Path), said: &str, loader: &str) {
+    let others: Vec<&str> = enforced_in(said)
         .into_iter()
         .filter(|other| *other != UNIT)
         .collect();
@@ -461,11 +475,26 @@ fn a_profile_that_does_not_compile_is_refused_its_service_and_the_others_run_und
         !others.is_empty(),
         "the pooled fixture runs one enforced unit"
     );
+    let skipped: Vec<(&str, String)> = others
+        .iter()
+        .copied()
+        .filter(|other| {
+            properties_of((port, root), other, &["ExecMainStartTimestampMonotonic"])
+                ["ExecMainStartTimestampMonotonic"]
+                == "0"
+        })
+        .map(|other| (other, unmet_condition(port, root, other)))
+        .collect();
+    assert_eq!(
+        skipped,
+        skipped_by_their_condition(),
+        "the units not run are not those a start leaves to their condition"
+    );
     for other in others {
         let name = other.trim_end_matches(".service");
         let listed = as_root(
             port,
-            &root,
+            root,
             &format!(
                 "grep -F '{name} (' {POLICY_PROFILES}; \
                  systemctl show --value --property=AppArmorProfile {other}"
@@ -474,10 +503,26 @@ fn a_profile_that_does_not_compile_is_refused_its_service_and_the_others_run_und
         assert_eq!(
             listed.lines().collect::<Vec<_>>(),
             [format!("{name} (enforce)").as_str(), name],
-            "{other} did not run under its profile, enforced:\n{listed}"
+            "{other} is not named to run under its profile, enforced:\n{listed}"
         );
+        if skipped_by_their_condition()
+            .iter()
+            .any(|(unit, _)| *unit == other)
+        {
+            // Left by its condition, its profile enforced all the same; its
+            // claim starts the one loader, as its own first start would,
+            // and fails closed with it (f174dbd696d).
+            let failed = format!("TESTD failed hardening:apparmor/enforced/{name} [");
+            assert!(
+                said.lines().any(|line| line.contains(&failed)
+                    && line.contains(&format!("{loader} did not start"))),
+                "{failed} for want of {loader}:\n{}",
+                tail(said)
+            );
+            continue;
+        }
         let ran = properties_of(
-            (port, &root),
+            (port, root),
             other,
             &[
                 "Result",
@@ -492,9 +537,46 @@ fn a_profile_that_does_not_compile_is_refused_its_service_and_the_others_run_und
             "{other} did not run: {ran:?}"
         );
         let held = format!("TESTD ok hardening:apparmor/enforced/{name} ");
-        assert!(said.contains(&held), "{held}:\n{}", tail(&said));
+        assert!(said.contains(&held), "{held}:\n{}", tail(said));
     }
-    drop(machine);
+}
+
+/// The enforced units a start leaves unrun by their own condition, each
+/// with the condition it leaves them by, as systemd says it: the wait for
+/// the moment the machine starts again, which runs only once an update
+/// has left its reason ([`atomos_config::schema::update::RESTART`]). Any
+/// other enforced unit that did not run is a fault.
+fn skipped_by_their_condition() -> Vec<(&'static str, String)> {
+    vec![(
+        atomos_config::schema::update::RESTARTER,
+        format!(
+            "ConditionDirectoryNotEmpty={}",
+            atomos_config::schema::update::RESTART
+        ),
+    )]
+}
+
+/// The condition `unit` was left by on the machine reached through `port`
+/// as root by `root`'s key, as its journal of this boot says it -- systemd's
+/// "skipped, unmet condition check <condition>" -- held to systemd's own
+/// `ConditionResult=no`; empty where it was not left by one.
+fn unmet_condition(port: u16, root: &std::path::Path, unit: &str) -> String {
+    const UNMET: &str = "unmet condition check ";
+    if properties_of((port, root), unit, &["ConditionResult"])["ConditionResult"] != "no" {
+        return String::new();
+    }
+    let journal = as_root(
+        port,
+        root,
+        &format!("journalctl --boot --no-pager --output=cat --unit={unit}"),
+    );
+    journal
+        .lines()
+        .find_map(|line| {
+            line.split_once(UNMET)
+                .map(|(_, condition)| condition.trim().to_owned())
+        })
+        .unwrap_or_default()
 }
 
 /// The profile of [`UNIT`] as a version whose trace lacks the row of what
