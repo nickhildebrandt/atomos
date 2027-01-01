@@ -13,8 +13,10 @@
 //! The service manager is played as systemd plays it: the program is
 //! started by a shell that lowers its soft limit of descriptors below
 //! systemd's, sets `LISTEN_PID` to its own process, opens
-//! the kept folders at 3 and 4 -- newest first, as systemd's store hands
-//! them back, each under its name -- and becomes the program
+//! the kept file proof and folders at 3, 4 and 5 -- newest first, as
+//! systemd's store hands them back, each under its name; the proof the
+//! test made as an app makes it, opened again through the test's own
+//! `/proc/<pid>/fd` -- and becomes the program
 //! (`sd_listen_fds(3)`). The program places its callers by the real
 //! `/proc`, so its calls are answered or refused as the test's own unit
 //! is placed; the tests of who it answers run the service in the test's
@@ -27,7 +29,7 @@ mod common;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{BufRead as _, BufReader};
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::mpsc;
@@ -42,7 +44,8 @@ use atomos_operations::copying::{BARRIER, Settings};
 use atomos_operations::interface::NAME;
 use atomos_operations::journal::{self, Boot, Cause, Owner, Record};
 use atomos_operations::journal_store::Journals;
-use atomos_operations::running::{self, Order, Report, Reports, Request};
+use atomos_operations::proof;
+use atomos_operations::running::{self, Operation, Order, Report, Reports, Request};
 use atomos_operations::work::Conflict;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{Mode, OFlags};
@@ -87,15 +90,20 @@ impl Service {
     fn start(bus: &Bus, state: &Path, kept: &Kept) -> Self {
         // The test's environment, so a measured run's profile is written
         // where it is read; the variables the program reads, its own.
+        let proof = format!("/proc/{}/fd/{}", std::process::id(), kept.proof.as_raw_fd());
         let mut child = run::command("sh")
             .arg("-c")
-            .arg("ulimit -Sn 256; LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" 3<\"$1\" 4<\"$2\"")
+            .arg(
+                "ulimit -Sn 256; LISTEN_PID=$$; export LISTEN_PID; \
+                 exec \"$0\" 3<>\"$1\" 4<\"$2\" 5<\"$3\"",
+            )
             .arg(PROGRAM)
+            .arg(proof)
             .arg(kept.folder.path())
             .arg(&kept.destination)
-            .env("LISTEN_FDS", "2")
+            .env("LISTEN_FDS", "3")
             // Newest first, as systemd's store hands them back.
-            .env("LISTEN_FDNAMES", format!("{ID}.1:{ID}.0"))
+            .env("LISTEN_FDNAMES", format!("{ID}.2:{ID}.1:{ID}.0"))
             .env_remove("NOTIFY_SOCKET")
             .env(SESSION_BUS, bus.address())
             .env("XDG_STATE_HOME", state)
@@ -179,6 +187,8 @@ impl Drop for Service {
 struct Kept {
     destination: PathBuf,
     folder: TempDir,
+    /// The file proof the app made in the destination ([`proof`]).
+    proof: OwnedFd,
 }
 
 /// A copy of a large file laid down in `place`'s state as the service
@@ -193,6 +203,8 @@ fn handed_over(place: &Path) -> (PathBuf, Kept) {
         .expect("a sparse source");
     let destination = place.join("to");
     fs::create_dir_all(&destination).expect("a destination");
+    let opened = OwnedFd::from(fs::File::open(&destination).expect("opened"));
+    let proof = proof::made(opened.as_fd()).expect("the proofs").remove(0);
     let journals = Journals::new(place.join("state/atomos/operations"));
     let work = common::works::copy(&[source], destination.clone(), Conflict::Refuse);
     let begun = Record::Begun {
@@ -209,6 +221,7 @@ fn handed_over(place: &Path) -> (PathBuf, Kept) {
         Kept {
             destination,
             folder,
+            proof,
         },
     )
 }
@@ -576,6 +589,7 @@ fn gone(pid: Pid) {
 /// A copy's request, as the service hands it to a helper it starts.
 fn request() -> Request {
     Request {
+        operation: Operation::Copy,
         resumed: None,
         settings: Settings {
             streams: std::num::NonZeroUsize::MIN,
