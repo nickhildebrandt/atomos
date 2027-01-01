@@ -555,7 +555,10 @@ fn the_time_service_synchronises_the_clock_where_anything_can_set_it() {
         "time.servers",
         "where the clock comes from"
     );
-    let Check::CommandSucceeds { argv } = &synchronised.check else {
+    // Asked once the boot's wait for the clock is over.
+    let Check::CommandSucceeds { argv } =
+        super::once_started(&synchronised.check, &["atomos-time-wait.service"])
+    else {
         panic!("a script");
     };
     assert!(with_the_time_service(argv, Some(SYNCHRONISED), &[], "", "none").0);
@@ -602,7 +605,10 @@ fn time_sync_target_is_reached_by_the_waiter_once_the_clock_is_set() {
         .find(|claim| claim.id == "time:sync_target")
         .expect("claimed");
     assert_eq!(target.level, Level::Three);
-    let Check::CommandSucceeds { argv } = &target.check else {
+    // Asked once the boot's wait for the clock is over.
+    let Check::CommandSucceeds { argv } =
+        super::once_started(&target.check, &["atomos-time-wait.service"])
+    else {
         panic!("a script");
     };
     let reached = [
@@ -684,7 +690,15 @@ fn the_target_of_the_clock_synchronised_is_reached_by_its_path_unit_where_anythi
         .find(|claim| claim.id == "time:synchronised_target")
         .expect("claimed");
     assert_eq!(target.level, Level::Three);
-    let Check::CommandSucceeds { argv } = &target.check else {
+    // Asked once the boot's wait for the clock is over, and the target's
+    // own start, where the mark queued it.
+    let Check::CommandSucceeds { argv } = super::once_started(
+        &target.check,
+        &[
+            "atomos-time-wait.service",
+            "atomos-time-synchronised.target",
+        ],
+    ) else {
         panic!("a script");
     };
     let reached = [

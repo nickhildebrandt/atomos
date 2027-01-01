@@ -1552,6 +1552,27 @@ fn a_provoking_claim_is_broken_as_the_claim_inside_it() {
     assert!(super::by_its_kind("provoking", &["seccomp", "errno", "socket"]).is_err());
 }
 
+/// Verifies: a claim asked once a unit's start is over is broken as the
+/// claim inside it. Technique: example, and one too short to hold a claim.
+/// Oracle: docs/boot/testd.md's `once-started`.
+#[test]
+fn a_claim_asked_once_a_unit_s_start_is_over_is_broken_as_the_claim_inside_it() {
+    assert_eq!(
+        super::by_its_kind(
+            atomos_test_world::patience::ONCE_STARTED,
+            &["a.timer", "200", "file-equals", "/x", "1"]
+        ),
+        super::by_its_kind("file-equals", &["/x", "1"])
+    );
+    assert!(
+        super::by_its_kind(
+            atomos_test_world::patience::ONCE_STARTED,
+            &["a.timer", "200"]
+        )
+        .is_err()
+    );
+}
+
 #[test]
 fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
     let broken = tabled(BROKEN_BY);
@@ -1560,11 +1581,15 @@ fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
         broken.len() > 10 && every.len() > 20,
         "{broken:?} {every:?}"
     );
-    // The two that wrap another claim are broken as the claim inside.
-    for kind in every
-        .iter()
-        .filter(|kind| !["unbuilt", crate::refusals::PROVOKING].contains(kind))
-    {
+    // The three that wrap another claim are broken as the claim inside.
+    for kind in every.iter().filter(|kind| {
+        ![
+            "unbuilt",
+            crate::refusals::PROVOKING,
+            atomos_test_world::patience::ONCE_STARTED,
+        ]
+        .contains(kind)
+    }) {
         // Planned for, as many fields as a claim of any kind has: what
         // would be done, and nothing is.
         let planned = !planted(kind).is_empty();

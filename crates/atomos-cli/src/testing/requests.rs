@@ -25,15 +25,17 @@ const CONTENT: usize = 9;
 
 /// The kind of a claim's line, after its id, level and origin -- or, where
 /// it is about work not built yet, of the claim inside it, after `unbuilt`
-/// and why, and where it says the refusal it provokes, after `provoking`
-/// and the refusal's three fields (docs/boot/testd.md): where in `fields`
-/// it is.
+/// and why, where it says the refusal it provokes, after `provoking` and
+/// the refusal's three fields, and where it is asked once a unit's start is
+/// over, after `once-started`, the unit and its seconds
+/// (docs/boot/testd.md): where in `fields` it is.
 fn kind_at(fields: &[String]) -> usize {
     let mut at = 3;
     loop {
         match fields.get(at).map(String::as_str) {
             Some("unbuilt") => at += 2,
             Some("provoking") => at += 4,
+            Some(atomos_test_world::patience::ONCE_STARTED) => at += 3,
             _ => return at,
         }
     }
@@ -171,8 +173,11 @@ mod tests {
                 1,
             )
         };
+        // One asked once a unit's start is over, said before it.
+        let started =
+            |page: String| page.replacen("\thttp\t", "\tonce-started\ta.timer\t200\thttp\t", 1);
         let claims = format!(
-            "{untouched}{}{}{}{}",
+            "{untouched}{}{}{}{}{}",
             page("own", "tests.http:12:7", "tests/a.json"),
             page(
                 "projects",
@@ -180,7 +185,8 @@ mod tests {
                 "tests/a.json"
             ),
             unbuilt(page("vpn", "tests.http:20:7", "tests/a.json")),
-            provoking(page("wg", "tests.http:30:7", "tests/a.json"))
+            provoking(page("wg", "tests.http:30:7", "tests/a.json")),
+            started(page("late", "tests.http:50:7", "tests/a.json"))
         );
         let written = filled(
             &claims,
@@ -195,7 +201,7 @@ mod tests {
         assert_eq!(
             written,
             format!(
-                "{untouched}{}{}{}{}",
+                "{untouched}{}{}{}{}{}",
                 page("own", "tests.http:12:7", "tests/a.json")
                     .replace("\t-\n", &format!("\t{own}\n")),
                 page(
@@ -207,6 +213,8 @@ mod tests {
                 unbuilt(page("vpn", "tests.http:20:7", "tests/a.json"))
                     .replace("\t-\n", &format!("\t{own}\n")),
                 provoking(page("wg", "tests.http:30:7", "tests/a.json"))
+                    .replace("\t-\n", &format!("\t{own}\n")),
+                started(page("late", "tests.http:50:7", "tests/a.json"))
                     .replace("\t-\n", &format!("\t{own}\n"))
             )
         );

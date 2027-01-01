@@ -22,20 +22,33 @@ pub const PATIENCE: Duration = Duration::from_secs(60);
 /// included, stays within it, so that a failure comes with what it says.
 pub const A_TEST: Duration = Duration::from_mins(11);
 
+/// The kind of a claim asked once a unit's start is over
+/// (docs/boot/testd.md): `once-started`, the unit and the seconds its start
+/// is waited for at most, then the claim inside it.
+pub const ONCE_STARTED: &str = "once-started";
+
 /// How long `argv` is given: [`PATIENCE`] -- or, where it runs what it runs
 /// under a `timeout` of its own, as an operator's test does for as long as
 /// the test says (Q-186, up to ten minutes), that and ten seconds more, for
 /// `timeout` to end it and say so -- its kill after the `TERM` counted in,
 /// where it is given one (`--kill-after`), so that a script whose cleanup
 /// takes its time is not given up on while `timeout` still waits for it.
+/// And a claim's line asked once a unit's start is over ([`ONCE_STARTED`])
+/// is given each wait's seconds besides, as the daemon waits them before it
+/// asks the claim inside.
 #[must_use]
 pub fn patience_of(argv: &[&str]) -> Duration {
+    let waited: u64 = (0..argv.len())
+        .filter(|&at| argv.get(at) == Some(&ONCE_STARTED))
+        .filter_map(|at| argv.get(at + 2)?.parse::<u64>().ok())
+        .sum();
     (0..argv.len())
         .filter(|&at| argv.get(at) == Some(&"timeout"))
         .find_map(|at| argv.get(at + 1..).and_then(timed))
         .map_or(PATIENCE, |seconds| {
             PATIENCE.max(Duration::from_secs(seconds + 10))
         })
+        .saturating_add(Duration::from_secs(waited))
 }
 
 /// How long `timeout(1)`, given `words`, lets what it runs run, in whole
@@ -86,6 +99,70 @@ mod tests {
             PATIENCE
         );
         assert_eq!(super::patience_of(&["nmcli", "-g", "x"]), PATIENCE);
+    }
+
+    #[test]
+    fn a_claim_asked_once_a_unit_s_start_is_over_is_given_its_waits_besides() {
+        // Requirement: a claim's line whose daemon waits for a unit's start
+        // before it asks the claim inside is waited for that long besides,
+        // each wait of the ones around it counted, whatever the claim
+        // inside is given. Partitions: one wait, two around each other, a
+        // wait around a command under a `timeout` of its own, and a wait
+        // whose seconds are no number, which counts none. Oracle:
+        // docs/boot/testd.md, `once-started`.
+        use std::time::Duration;
+        let line = |fields: &[&'static str]| {
+            let mut line = vec!["time:synchronised", "4", "time:-"];
+            line.extend(fields);
+            line
+        };
+        assert_eq!(
+            super::patience_of(&line(&[
+                super::ONCE_STARTED,
+                "atomos-time-wait.service",
+                "200",
+                "command-succeeds",
+                "sh",
+                "-c",
+                "true"
+            ])),
+            Duration::from_secs(260)
+        );
+        assert_eq!(
+            super::patience_of(&line(&[
+                super::ONCE_STARTED,
+                "atomos-time-wait.service",
+                "200",
+                super::ONCE_STARTED,
+                "atomos-time-synchronised.target",
+                "200",
+                "command-succeeds",
+                "true"
+            ])),
+            Duration::from_secs(460)
+        );
+        assert_eq!(
+            super::patience_of(&line(&[
+                super::ONCE_STARTED,
+                "a.timer",
+                "200",
+                "command-succeeds",
+                "timeout",
+                "300",
+                "true"
+            ])),
+            Duration::from_secs(510)
+        );
+        assert_eq!(
+            super::patience_of(&line(&[
+                super::ONCE_STARTED,
+                "a.timer",
+                "a minute",
+                "command-succeeds",
+                "true"
+            ])),
+            PATIENCE
+        );
     }
 
     #[test]

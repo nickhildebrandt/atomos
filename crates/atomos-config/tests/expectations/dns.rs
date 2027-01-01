@@ -44,6 +44,14 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
             .collect()
     };
     let asked = ids(source);
+    // Over plain DNS, no certificate is checked by the clock: asked at once.
+    assert!(
+        matches!(
+            check_of(&claims_on(blocks, source), "dns:reaches/192.168.10.53"),
+            Check::CommandOutputContains { .. }
+        ),
+        "asked at once"
+    );
     for written in [
         "dns:upstream/192.168.10.53",
         "dns:reaches/192.168.10.53",
@@ -78,7 +86,12 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
     // resolver says the stripped answer as SERVFAIL, as it says nothing
     // reached; and what dig said shown where it fails.
     let gateway = claims_on(HOME, COHERENT);
-    let Check::CommandSucceeds { argv: asked } = check_of(&gateway, "dns:refuses_rebinding") else {
+    // Asked once the boot's wait for the clock is over: the resolver
+    // forwards over TLS and validates by the clock.
+    let refusing = check_of(&gateway, "dns:refuses_rebinding");
+    let Check::CommandSucceeds { argv: asked } =
+        super::once_started(&refusing, &["atomos-time-wait.service"])
+    else {
         panic!("a command that succeeds");
     };
     let script = &asked[2];
@@ -548,7 +561,11 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
         .iter()
         .find(|claim| claim.id == "dns:reaches/149.112.112.112")
         .expect("reached");
-    let Check::CommandOutputContains { argv, .. } = &reached.check else {
+    // Over TLS, asked once the boot's wait for the clock is over, which a
+    // certificate is checked by.
+    let Check::CommandOutputContains { argv, .. } =
+        super::once_started(&reached.check, &["atomos-time-wait.service"])
+    else {
         panic!("{:?}", reached.check);
     };
     assert_eq!(
@@ -572,6 +589,20 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
     assert!(
         breaks.contains("ip daddr 149.112.112.112 tcp dport 853 drop"),
         "{breaks}"
+    );
+    // Where nothing sets the clock there is no wait for it, and no waiter
+    // to wait for: asked over TLS at once.
+    let lab = "networks:\n  - name: lab\n    range: 10.9.0.0/24\n    internet: none\n";
+    let fixed = "networks:\n  - network: lab\n    address: 10.9.0.20\ndns:\n  upstream: \
+                 [10.9.0.1, 10.9.0.2]\n  tls_name: dns.lab.example\n";
+    let config = atomos_config::recommended::on(lab, fixed).expect("it reads");
+    assert!(!atomos_config::schema::time::settable(&config));
+    assert!(
+        matches!(
+            check_of(&claims_on(lab, fixed), "dns:reaches/10.9.0.1"),
+            Check::CommandOutputContains { argv, .. } if argv.contains(&"+tls".to_owned())
+        ),
+        "asked over TLS at once"
     );
 
     // In the clear, as the file says in so many words: none of it.
