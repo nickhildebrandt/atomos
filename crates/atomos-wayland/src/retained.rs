@@ -33,7 +33,7 @@
 //! allocator rounds it to: the bound is set far above what any real client
 //! keeps, so that the difference is no client's to exploit.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use atomos_wayland_server::ClientId;
@@ -57,7 +57,7 @@ pub trait RetainedHandler {
 /// from its first charge until its last is given back.
 #[derive(Debug, Clone, Default)]
 pub struct Retained {
-    held: Arc<Mutex<HashMap<ClientId, usize>>>,
+    held: Arc<Mutex<BTreeMap<ClientId, usize>>>,
 }
 
 impl Retained {
@@ -126,7 +126,7 @@ pub(crate) fn hold(
 /// [`quota::RETAINED_BYTES`] while it lives, and given back as it goes.
 #[derive(Debug)]
 pub struct Charge {
-    held: Arc<Mutex<HashMap<ClientId, usize>>>,
+    held: Arc<Mutex<BTreeMap<ClientId, usize>>>,
     client: ClientId,
     bytes: usize,
 }

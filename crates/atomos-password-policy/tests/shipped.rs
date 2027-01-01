@@ -18,7 +18,7 @@
 //! sources the CI's driver keeps and holds to the record
 //! (`atomos_ci::password_lists`, REQ-CI-607).
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use atomos_password_policy::blocklist::{Blocklist, FINGERPRINT_BITS, build};
 use atomos_password_policy::normalisation::{length, normalised};
@@ -259,7 +259,7 @@ fn the_shipped_lists_are_built_from_their_sources() {
             .collect()
     };
     let mut normals = std::collections::BTreeMap::new();
-    let mut held_out = HashSet::new();
+    let mut held_out = BTreeSet::new();
     let mut lines = Vec::new();
     for line in record() {
         match line {
@@ -279,7 +279,7 @@ fn the_shipped_lists_are_built_from_their_sources() {
             (usize::from(list.shortest)..=LONGEST).contains(&length(normal))
                 && !normal.chars().any(char::is_control)
         };
-        let given: HashSet<&str> = list
+        let given: BTreeSet<&str> = list
             .sources
             .iter()
             .flat_map(|name| normals[name].iter().map(String::as_str))

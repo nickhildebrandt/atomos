@@ -3,7 +3,7 @@
 //! A ZIP archive written entry by entry: each local header, its data and a
 //! directory record kept for the central directory, which ends the archive.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 use atomos_archive_encoder::{Encoder, Encoding};
@@ -340,7 +340,7 @@ pub struct Writer<W> {
     /// How many there are.
     count: u64,
     /// The names written so far, each a directory's with its slash.
-    names: HashSet<Vec<u8>>,
+    names: BTreeSet<Vec<u8>>,
 }
 
 impl<W: Write + Seek> Writer<W> {
@@ -356,7 +356,7 @@ impl<W: Write + Seek> Writer<W> {
             position,
             central: Vec::new(),
             count: 0,
-            names: HashSet::new(),
+            names: BTreeSet::new(),
         })
     }
 

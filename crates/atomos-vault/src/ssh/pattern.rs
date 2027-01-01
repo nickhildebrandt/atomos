@@ -19,7 +19,7 @@
 //! either: a search of the product of the automata, which is finite, so
 //! that the answer is exact, never a sample.
 
-use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 
 /// The states of one pattern's automaton a run can be in: the positions
 /// in the pattern still to be matched, the pattern's length where it has
@@ -88,7 +88,7 @@ fn witness(taken: &[&[u8]], refused: &[&[u8]], alphabet: &[u8]) -> Option<Vec<u8
         .collect();
     // The empty name is no host's: a state reached again by a name is not
     // the one the empty name stood in.
-    let mut seen = HashSet::from([(start.clone(), false)]);
+    let mut seen = BTreeSet::from([(start.clone(), false)]);
     let mut queue = VecDeque::from([(start, Vec::new())]);
     while let Some((states, name)) = queue.pop_front() {
         let (wanted, unwanted) = states.split_at(taken.len());

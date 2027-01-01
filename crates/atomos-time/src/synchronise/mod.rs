@@ -32,7 +32,7 @@ pub mod looked;
 mod recorded;
 pub mod routes;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -408,7 +408,7 @@ impl Synchroniser {
         context: &Context,
         frequency: f64,
     ) -> Self {
-        let mut counted: HashMap<String, Operator> = HashMap::new();
+        let mut counted: BTreeMap<String, Operator> = BTreeMap::new();
         let started = Instant::now();
         let servers = configuration
             .servers

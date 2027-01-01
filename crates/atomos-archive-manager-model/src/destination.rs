@@ -35,7 +35,7 @@
 //! folder of its own, so that its naming never crosses into another file
 //! system.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io;
@@ -181,7 +181,7 @@ pub struct Batch<'a> {
     waiting: VecDeque<Waiting>,
     /// Each folder named in since the batch last gave its names, by its
     /// path: a name in it, and how the hidden names there begin.
-    folders: HashMap<Name, (Name, String)>,
+    folders: BTreeMap<Name, (Name, String)>,
     /// The bytes its files hold.
     bytes: u64,
 }
@@ -594,7 +594,7 @@ impl Destination {
             register,
             files: replacement::Batch::new(),
             waiting: VecDeque::new(),
-            folders: HashMap::new(),
+            folders: BTreeMap::new(),
             bytes: 0,
         }
     }

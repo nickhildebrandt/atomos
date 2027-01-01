@@ -35,8 +35,8 @@ fn exercise(data: &[u8]) {
     for version in [&pinned.version, &pinned.oscal_version] {
         assert!(!version.is_empty() && version.bytes().all(|byte| byte.is_ascii_graphic()));
     }
-    let mut labels = std::collections::HashSet::new();
-    let mut uuids = std::collections::HashSet::new();
+    let mut labels = std::collections::BTreeSet::new();
+    let mut uuids = std::collections::BTreeSet::new();
     for (label, uuid) in &pinned.requirements {
         assert!(labels.insert(label.as_str()), "{label} twice");
         assert!(uuids.insert(uuid.as_str()), "{uuid} twice");

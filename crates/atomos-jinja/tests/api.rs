@@ -697,7 +697,7 @@ fn values_order_and_hash_as_equals_should() {
     }
     // One, a float one and a truth are one number, as in Python.
     assert_eq!(set.len(), 3, "{set:?}");
-    let hashed: std::collections::HashSet<Value> =
+    let hashed: atomos_lookup::Members<Value> =
         [Value::from(1), Value::from(1.0), Value::from(2u64)]
             .into_iter()
             .collect();
@@ -1198,11 +1198,11 @@ fn text_hashes_alike_however_it_is_held() {
     let long = Value::from("x".repeat(40));
     let built = Value::from(format!("{}{}", "x".repeat(20), "x".repeat(20)));
     assert_eq!(long, built);
-    let hashed: std::collections::HashSet<Value> =
+    let hashed: atomos_lookup::Members<Value> =
         [short.clone(), long, built, short].into_iter().collect();
     assert_eq!(hashed.len(), 2);
     // Numbers past an i128, and floats, hash as the numbers they equal.
-    let hashed: std::collections::HashSet<Value> = [
+    let hashed: atomos_lookup::Members<Value> = [
         Value::from(u128::MAX),
         Value::from(2f64.powi(127)),
         Value::from(1u128 << 127),

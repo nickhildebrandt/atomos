@@ -15,7 +15,7 @@
 //! download written while it ran is read back interrupted: the engine that
 //! wrote it is gone.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
@@ -355,7 +355,7 @@ impl Downloads {
             list: Vec::new(),
             next,
         };
-        let mut given = HashSet::new();
+        let mut given = BTreeSet::new();
         for (index, value) in fields.array("list")?.iter().enumerate() {
             let place = format!("downloads.list[{index}]");
             let download = Fields::of(value, &place)?;

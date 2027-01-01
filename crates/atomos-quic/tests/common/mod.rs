@@ -8,7 +8,7 @@
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::Arc;
@@ -67,7 +67,7 @@ pub(crate) struct End {
     /// Where it receives.
     pub(crate) address: SocketAddr,
     /// Its connections, by their handles.
-    pub(crate) connections: HashMap<ConnectionHandle, Connection>,
+    pub(crate) connections: BTreeMap<ConnectionHandle, Connection>,
     /// Every event its connections gave, by connection.
     pub(crate) events: Vec<(ConnectionHandle, Event)>,
     /// What its pre-filter dropped.
@@ -124,7 +124,7 @@ impl World {
         let end = |byte: u8, budgets: Budgets, last: u8, port: u16| End {
             transport: Transport::new(&crypto(byte), budgets, now).expect("the transport"),
             address: SocketAddr::from(([127, 0, 0, last], port)),
-            connections: HashMap::new(),
+            connections: BTreeMap::new(),
             events: Vec::new(),
             dropped: Vec::new(),
             retried: 0,

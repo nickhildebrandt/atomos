@@ -46,9 +46,8 @@
 //! What was counted when the session stops in order is said then; a
 //! session that ends by an error says nothing more.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::hash::Hash;
 
 use atomos_journal::entry::FieldName;
 use atomos_journal::field::{Field, Personal};
@@ -327,9 +326,9 @@ pub struct Attribution<K> {
     /// earlier, whatever time it is said to end at.
     latest_us: i64,
     /// What each surface committed that no frame answered yet.
-    pending: HashMap<K, Pending>,
+    pending: BTreeMap<K, Pending>,
     /// Each surface counted in the interval.
-    tallies: HashMap<K, Tally>,
+    tallies: BTreeMap<K, Tally>,
     /// The changes counted so far -- a surface's damage, the pointer's
     /// move --, the last one's number: each head's frame takes what came
     /// after its last.
@@ -338,7 +337,7 @@ pub struct Attribution<K> {
     /// head's index: the heads of the last layout ([`Self::laid_out`]) --
     /// the primary one, 0, from the start -- and any that dispatched a
     /// frame since. What every one of them took is pending no more.
-    heads: HashMap<usize, u64>,
+    heads: BTreeMap<usize, u64>,
     /// The change the pointer's last move was; none, zero.
     pointer: u64,
     own: BTreeMap<Cause, u64>,
@@ -351,11 +350,11 @@ impl<K> Default for Attribution<K> {
         Self {
             since_us: None,
             latest_us: i64::MIN,
-            pending: HashMap::new(),
-            tallies: HashMap::new(),
+            pending: BTreeMap::new(),
+            tallies: BTreeMap::new(),
             changes: 0,
             // The primary head is always there, whether or not it drew yet.
-            heads: HashMap::from([(0, 0)]),
+            heads: BTreeMap::from([(0, 0)]),
             pointer: 0,
             own: BTreeMap::new(),
             drawn: 0,
@@ -364,7 +363,7 @@ impl<K> Default for Attribution<K> {
     }
 }
 
-impl<K: Eq + Hash + Clone> Attribution<K> {
+impl<K: Ord + Clone> Attribution<K> {
     /// Nothing counted, nothing pending.
     #[must_use]
     pub fn new() -> Self {
@@ -543,10 +542,9 @@ impl<K: Eq + Hash + Clone> Attribution<K> {
     pub fn take(&mut self, now_us: i64) -> Option<Summary> {
         let since = self.since_us.take()?;
         let ends_us = now_us.max(std::mem::replace(&mut self.latest_us, i64::MIN));
-        let mut surfaces: Vec<Counted> = self
-            .tallies
-            .drain()
-            .map(|(_, tally)| Counted {
+        let mut surfaces: Vec<Counted> = std::mem::take(&mut self.tallies)
+            .into_values()
+            .map(|tally| Counted {
                 surface: tally.surface,
                 seen: tally.seen,
                 counts: tally.counts,

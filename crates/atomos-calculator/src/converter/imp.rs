@@ -3,7 +3,7 @@
 //! The converter's subclass.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_calculator_model::number::{DEFAULT_PRECISION, Number};
 use atomos_calculator_model::units::Category;
@@ -66,9 +66,9 @@ pub struct Converter {
     /// paste act on.
     pub(super) menu: Cell<Side>,
     /// The unit converted from, by category.
-    pub(super) source_units: RefCell<HashMap<String, String>>,
+    pub(super) source_units: RefCell<BTreeMap<String, String>>,
     /// The unit converted to, by category.
-    pub(super) target_units: RefCell<HashMap<String, String>>,
+    pub(super) target_units: RefCell<BTreeMap<String, String>>,
     /// Whether the converter writes an entry or a list itself, so that their
     /// signals do not convert back.
     pub(super) holding: Cell<bool>,

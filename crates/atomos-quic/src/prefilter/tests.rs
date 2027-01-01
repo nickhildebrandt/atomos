@@ -132,7 +132,7 @@ mod steps {
         for (reason, word) in words {
             assert_eq!(reason.word(), word, "{reason:?}");
         }
-        let distinct: std::collections::HashSet<_> =
+        let distinct: std::collections::BTreeSet<_> =
             words.iter().map(|(reason, _)| reason.word()).collect();
         assert_eq!(distinct.len(), words.len());
     }
