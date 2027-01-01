@@ -8,11 +8,16 @@
 //! ([`crate::repository::commits`]): among them the budgets', whose table
 //! holds stage 1's bound (C-BUDGETS-2).
 //! Without a base the lint stage fails, saying how to give one: never a
-//! comparison with nothing that finds nothing. In the commit tier a rule that judges file by file reads, of those
-//! files, only the ones the change touched against its base (roadmap
-//! M0.213, step 4), the one base the run works out once; where that base
-//! is develop's, it passed under its own rules, and stages 2 and 3 read
-//! every file for every rule.
+//! comparison with nothing that finds nothing. In the commit tier a rule
+//! that judges file by file reads, of those files, only the ones the change
+//! touched against its base (roadmap M0.213, step 4), the one base the run
+//! works out once; where that base is develop's, it passed under its own
+//! rules, and stages 2 and 3 read every file for every rule. Where the gate
+//! hands the findings the base's own recorded stage 1 holds ([`Recorded`];
+//! the coordinator's ruling D-R42-1 (c) of 2026-12-31, for a line whose
+//! findings are the line's, with their owner), a finding of such a rule
+//! the base holds as often is said as the base's and does not fail the
+//! run; every other fails it as before.
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -24,12 +29,17 @@ use atomos_conformance::quarantine::{self, Seen};
 use atomos_conformance::syntax::Ending;
 use atomos_conformance::{CHANGE_RULES, Day, History, Reach, Rule, Scope, Set, Step, Tree};
 
+use self::recorded::said_apart;
 use crate::base::{self, Base, Baseless};
 use crate::evidence::{self, Closing};
 use crate::model::Tier;
 use crate::repository;
 use crate::run::Outcome;
 use crate::verdict::{program, rerun};
+
+pub use self::recorded::{Formless, Recorded};
+
+mod recorded;
 
 /// The rules of `set` over the index of the repository at `root`, what
 /// they found written to `log`, a line each, and how the job came out: no
@@ -43,39 +53,46 @@ use crate::verdict::{program, rerun};
 /// ([`base::resolved`]): no environment is read here, so that a test of
 /// the job in a repository of its own is given none of a run's
 /// (REQ-CI-586). In a run of the commit `tier` that base is also what the
-/// rules that judge file by file read the touched files against. It is the
-/// body of the job's own process, which ends with it: what the rules read
-/// is left to that process to give back whole
+/// rules that judge file by file read the touched files against, and
+/// `recorded` the file of the base's own recorded findings the run was
+/// handed ([`base::FINDINGS`]), where it was. It is the body of the job's
+/// own process, which ends with it: what the rules read is left to that
+/// process to give back whole
 /// (`atomos_conformance::syntax::Ending::WithTheProcess`).
 #[must_use]
-pub fn run(root: &Path, log: File, set: Set, tier: Tier, named: Option<&str>) -> Outcome {
-    let (lines, outcome) = judged(root, set, tier, named, crate::verdict::today());
+pub fn run(
+    root: &Path,
+    log: File,
+    set: Set,
+    tier: Tier,
+    named: Option<&str>,
+    recorded: Option<&Path>,
+) -> Outcome {
+    let (lines, outcome) = judged_against(
+        root,
+        set,
+        tier,
+        || base::resolved(root, named),
+        crate::verdict::today(),
+        recorded,
+    );
     crate::run::written(log, &lines);
     outcome
 }
 
-/// What [`run`] writes, and how the job comes out: the base `named` where
-/// one is, `today` the run's day.
-fn judged(
-    root: &Path,
-    set: Set,
-    tier: Tier,
-    named: Option<&str>,
-    today: Day,
-) -> (Vec<String>, Outcome) {
-    judged_against(root, set, tier, || base::resolved(root, named), today)
-}
-
-/// [`judged`], the change's base worked out by `based`, once for the run:
-/// the rules that judge file by file read the touched files against the
-/// same base as the rules over a change and stage 1's bound are held to,
-/// however Git's history moves meanwhile.
+/// What [`run`] writes, the change's base worked out by `based`, once for
+/// the run: the rules that judge file by file read the touched files
+/// against the same base as the rules over a change and stage 1's bound
+/// are held to, however Git's history moves meanwhile; and where the run
+/// reads by file, the findings of the file `recorded` names that are that
+/// base's ([`Recorded`]) fail nothing.
 fn judged_against(
     root: &Path,
     set: Set,
     tier: Tier,
     based: impl FnOnce() -> Result<Base, Baseless>,
     today: Day,
+    recorded: Option<&Path>,
 ) -> (Vec<String>, Outcome) {
     let rules = atomos_conformance::of(set);
     let places = atomos_conformance::places(&rules);
@@ -133,14 +150,12 @@ fn judged_against(
         Ok(change) => change,
         Err(error) => return unread_change(&error),
     };
-    let mut findings: Vec<String> = checked.findings.iter().map(ToString::to_string).collect();
-    if let Some((_, _, judged)) = &change {
-        findings.extend(judged.findings.iter().map(ToString::to_string));
-    }
-    let mut lines: Vec<String> = findings
-        .iter()
-        .map(|finding| format!("  FAIL  {finding}"))
-        .collect();
+    let held = recorded.map(|path| Recorded::handed(path, touched.as_ref().map(|(base, _)| base)));
+    let over_change = change
+        .as_ref()
+        .map(|(_, _, judged)| judged.findings.as_slice());
+    let (findings, standing, mut lines) =
+        said_apart(&rules, &checked.findings, over_change, held.as_ref());
     // A rule the fixer writes away is red with the patch the fixer writes
     // (decision 0279 rule 4): the lane applies it, or runs the fixer.
     let fixable: BTreeSet<&str> = checked
@@ -150,7 +165,7 @@ fn judged_against(
         .map(|finding| finding.path.as_str())
         .collect();
     lines.extend(crate::fix::shown(root, &tree, &fixable));
-    lines.extend(summary(&rules, tree.len(), findings.len()));
+    lines.extend(summary(&rules, tree.len(), findings.len() + standing));
     lines.push(costliest(&checked.spent, checked.threads, checked.took));
     if let Some((base, touched)) = &touched {
         lines.push(read_of_the_change(&rules, base.compared(), touched));
@@ -679,10 +694,29 @@ mod tests {
 
     use atomos_conformance::{Class, Day, Reach, Reads, Rule, Set};
 
-    use super::{CHANGE_RULES, changed, costliest, judged, run, touched};
+    use super::{CHANGE_RULES, changed, costliest, run, touched};
     use crate::model::Tier;
     use crate::run::Outcome;
     use crate::verdict::today;
+
+    /// What [`run`] writes, and how the job comes out: the base `named`
+    /// where one is, `today` the run's day, no recorded findings handed.
+    pub(super) fn judged(
+        root: &Path,
+        set: Set,
+        tier: Tier,
+        named: Option<&str>,
+        today: Day,
+    ) -> (Vec<String>, Outcome) {
+        super::judged_against(
+            root,
+            set,
+            tier,
+            || crate::base::resolved(root, named),
+            today,
+            None,
+        )
+    }
 
     /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: equivalence
     /// partitioning -- more rules than the line names, two of one cost.
@@ -730,7 +764,7 @@ mod tests {
     }
 
     /// `text` written to `path` under `root` and staged.
-    fn staged(root: &Path, path: &str, text: &str) {
+    pub(super) fn staged(root: &Path, path: &str, text: &str) {
         let at = root.join(path);
         std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
         std::fs::write(at, text).expect("written");
@@ -784,7 +818,7 @@ mod tests {
     }
 
     /// The day the tests judge on.
-    fn day() -> Day {
+    pub(super) fn day() -> Day {
         Day::from_unix_days(20_809)
     }
 
@@ -828,6 +862,7 @@ mod tests {
             std::fs::File::create(&log).expect("made"),
             Set::Lint,
             Tier::Feature,
+            None,
             None,
         );
         assert!(
@@ -915,6 +950,7 @@ mod tests {
             Set::Lint,
             Tier::Feature,
             None,
+            None,
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert_eq!(outcome, Outcome::Passed, "{said}");
@@ -949,6 +985,7 @@ mod tests {
                 std::fs::File::create(&log).expect("made"),
                 Set::Lint,
                 Tier::Feature,
+                None,
                 None
             ),
             Outcome::Failed("1 finding(s) of the repository's rules".to_owned())
@@ -1084,6 +1121,7 @@ mod tests {
                 std::fs::File::create(&log).expect("made"),
                 set,
                 Tier::Feature,
+                None,
                 None,
             );
             (outcome, std::fs::read_to_string(&log).expect("written"))
@@ -1250,7 +1288,8 @@ mod tests {
 
     /// A file of a crate's source every lint rule passes: its SPDX line and
     /// its `//!` (\u{a7}5d rule 5) above one function.
-    const PLAN: &str = "// SPDX-License-Identifier: Apache-2.0\n\n//! A plan.\n\nfn f() {}\n";
+    pub(super) const PLAN: &str =
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! A plan.\n\nfn f() {}\n";
 
     /// The program manifest's baseline of one directive, which the unit
     /// module writes (\u{a7}12, decision 0323).
@@ -1756,7 +1795,7 @@ mod tests {
     }
 
     /// The object `revision` names in the repository at `root`, in full.
-    fn revision(root: &Path, revision: &str) -> String {
+    pub(super) fn revision(root: &Path, revision: &str) -> String {
         let said = atomos_testkit::run::Run::new("git")
             .args(["rev-parse", revision])
             .current_dir(root)
@@ -2058,7 +2097,7 @@ mod tests {
     /// of a file's reach -- a derive out of std's order (\u{a7}5d rule 24)
     /// in `plan.rs` -- with every other rule passing, and a change staged
     /// that touches the crate's root alone and keeps it clean.
-    fn a_base_breaking_a_file_the_change_leaves_alone(root: &Path) {
+    pub(super) fn a_base_breaking_a_file_the_change_leaves_alone(root: &Path) {
         atomos_testkit::repository::made(root, &["-b", "develop"]);
         for (path, text) in records() {
             staged(root, path, &text);
@@ -2130,7 +2169,8 @@ mod tests {
             asked.set(asked.get() + 1);
             crate::base::resolved(root, Some("HEAD~0"))
         };
-        let (said, outcome) = super::judged_against(root, Set::Lint, Tier::Commit, based, day());
+        let (said, outcome) =
+            super::judged_against(root, Set::Lint, Tier::Commit, based, day(), None);
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert_eq!(asked.get(), 1);
         let against: Vec<&String> = said.iter().filter(|line| line.contains(&head)).collect();

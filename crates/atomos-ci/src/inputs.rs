@@ -58,6 +58,15 @@ pub const INPUTS: &[Input] = &[
                  develop, or on develop its last commit's parent)",
     },
     Input {
+        name: crate::base::FINDINGS,
+        reason: "a lane on a line whose base's own stage 1 is recorded with findings of the \
+                 rules, handed by its gate (D-R42-1 (c))",
+        effect: "a file of the findings of the base's recorded stage 1, its first line `base \
+                 <commit>`: in the commit tier a finding of a rule that judges file by file the \
+                 file holds as often is said as the base's and fails nothing, where the commit \
+                 is the change's base (default: none, every finding fails)",
+    },
+    Input {
         name: "ATOMOS_CANDIDATE_TIER",
         reason: "a candidate of Rust's next release held to more than the feature tier",
         effect: "the tier the candidate stage runs under the candidate: feature or release \
@@ -117,6 +126,13 @@ pub const INPUTS: &[Input] = &[
         effect: "how many seconds the fuzz stage's campaign runs each target (default: 120)",
     },
     Input {
+        name: crate::base::GREEN,
+        reason: "a lane whose base's own stage 1 its gate found recorded green (D-R30-1 (d))",
+        effect: "the commit the commit tier's rustfmt and shipped programs' graphs judge the \
+                 change against, where it is the change's base; any other names none (default: \
+                 none, the change judged against develop's merge base)",
+    },
+    Input {
         name: "ATOMOS_PACKAGE_WORK",
         reason: "a machine whose build directory has no room for the package's check",
         effect: "where the package stage checks the release's Debian package (default: \
@@ -135,6 +151,14 @@ pub const INPUTS: &[Input] = &[
         effect: "the directory a property test keeps a case it finds in, at its test's file's \
                  path below it -- a run of the driver names its own directory's kept-cases over \
                  it, for every program its jobs start (default: beside the test)",
+    },
+    Input {
+        name: crate::base::SHIPPED_CLEAR,
+        reason: "a lane whose gate found develop's merge base clear of an open red of the \
+                 shipped programs' job (open-reds.tsv)",
+        effect: "the commit of develop the commit tier's shipped programs' graphs may stand on \
+                 where the change moved nothing they rest on; any other names none (default: \
+                 none, every program judged unless the base is the one recorded green)",
     },
     Input {
         name: "ATOMOS_TEST_PROGRAMS_JOBS",
@@ -458,6 +482,11 @@ mod tests {
     #[test]
     fn a_variable_of_the_project_s_own_is_handed_on_only_where_it_is_an_input() {
         assert!(!withheld(OsStr::new("ATOMOS_AFFECTED_BASE")));
+        // The base the gate found recorded green, and its findings: the
+        // commit tier's narrow jobs and rules read them (manifestreads).
+        assert!(!withheld(OsStr::new("ATOMOS_GREEN_BASE")));
+        assert!(!withheld(OsStr::new("ATOMOS_BASE_FINDINGS")));
+        assert!(!withheld(OsStr::new("ATOMOS_SHIPPED_CLEAR")));
         assert!(!withheld(OsStr::new("ATOMOS_PROPTEST_CASES")));
         assert!(withheld(OsStr::new("ATOMOS_BLESS")));
         assert!(withheld(OsStr::new("ATOMOS_COVERAGE_GAPS")));

@@ -1903,6 +1903,7 @@ pub(crate) mod tests {
             history: history.to_owned(),
             driver: std::path::PathBuf::from("/nonexistent/atomos-xtask"),
             base: None,
+            handed: crate::base::Handed::default(),
             cores: None,
             record: None,
         }

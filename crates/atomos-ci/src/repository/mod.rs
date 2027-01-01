@@ -637,6 +637,40 @@ pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::T
     .map(|_| into)
 }
 
+/// The files of the index under `places` written out as [`export`] writes
+/// them, and beside them each file of the index under `hollow` written
+/// empty: there, with no byte of what it holds, whose objects Git is
+/// therefore never asked for -- the export of a tool whose verdict may rest
+/// on which files there are but never on what they hold (the shipped
+/// programs' graphs, `crate::deps`). A symbolic link among them is refused
+/// as [`export`] refuses it.
+///
+/// # Errors
+///
+/// As [`export`]'s; or an empty file could not be written.
+pub fn export_hollow(
+    root: &Path,
+    places: &[&str],
+    hollow: &[&str],
+    within: &Path,
+) -> Result<tempfile::TempDir, Error> {
+    let into = export(root, places, within)?;
+    let staged = listed(root, None, hollow, Git::Inherited)?;
+    unhidden(root, None, hollow, &staged, true)?;
+    let unmade = |source| Error::Scratch {
+        within: within.to_owned(),
+        source,
+    };
+    for (_, path) in listing(&staged, &arguments(None, hollow), &[REGULAR, EXECUTABLE])? {
+        // A file under the export has a directory, the export's own at
+        // least.
+        let file = into.path().join(&path);
+        std::fs::create_dir_all(file.parent().unwrap_or(into.path())).map_err(unmade)?;
+        std::fs::write(&file, b"").map_err(unmade)?;
+    }
+    Ok(into)
+}
+
 /// The index's files under some places written out once for every job of
 /// a run that hands them to a tool ([`shared`]), every file and directory
 /// in it made read-only, so that no job writes where another reads: a tool

@@ -1130,6 +1130,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
             history: PathBuf::from("/history"),
             driver: PathBuf::from("/driver"),
             base: None,
+            handed: crate::base::Handed::default(),
             cores: None,
             record: None,
         };
