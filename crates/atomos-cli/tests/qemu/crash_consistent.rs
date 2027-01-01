@@ -365,8 +365,9 @@ fn first_sealed_opens(at: &Path, recorded: &Recording, firmware: &Firmware, seal
     // Setup installs nothing again.
     let point = recorded.at_point(sealed_at, at, "first-sealed");
     let Started { machine, .. } = sealed_started_on(
+        // Its writes kept, in this copy alone: a machine whose disk is
+        // thrown away starts on a TPM made anew, which opens no seal.
         &machine::Disk {
-            written: machine::Written::Discarded,
             format: machine::Format::Raw,
             ..on_512(&point)
         },
@@ -886,8 +887,9 @@ fn pushed_at_any_flush(at: &Path, sealed: &Sealed, installed: &Path) {
     ] {
         let rebuilt = update.recorded.at_point(point, at, name);
         let Started { machine, .. } = sealed_started_on(
+            // Its writes kept, as the first point sealed: the installed
+            // machine's TPM, which its seal opens by.
             &machine::Disk {
-                written: machine::Written::Discarded,
                 format: machine::Format::Raw,
                 ..on_512(&rebuilt)
             },
