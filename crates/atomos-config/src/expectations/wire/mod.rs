@@ -863,6 +863,38 @@ fn check(check: &Check) -> Vec<String> {
                 .map(u64::to_string),
             )
             .collect(),
+        // The stand-in's name, `-` where there is none -- never a
+        // service's name --, then each directive it is placed by,
+        // `<name>=<value>`.
+        Check::SliceUnitsHold(super::SliceUnits {
+            slice,
+            controller,
+            property,
+            value,
+            file,
+            stand_in,
+        }) => {
+            let (unit, placement) = stand_in.as_ref().map_or(("-", &[][..]), |stand_in| {
+                (stand_in.unit.as_str(), stand_in.placement.as_slice())
+            });
+            [
+                "slice-units-hold",
+                slice,
+                controller,
+                property,
+                &value.to_string(),
+                file,
+                unit,
+            ]
+            .map(str::to_owned)
+            .into_iter()
+            .chain(
+                placement
+                    .iter()
+                    .map(|(directive, value)| format!("{directive}={value}")),
+            )
+            .collect()
+        }
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }

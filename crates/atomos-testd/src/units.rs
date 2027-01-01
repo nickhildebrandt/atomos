@@ -22,6 +22,13 @@
 //! [`why`], so that `unit-active` and `unit-steady` read a unit's run alike
 //! and say its restarts alike, the daemon's carried among them.
 //!
+//! **Where the services stand, and what they hold** ([`placed`]): every
+//! service that runs, starts or waits for its restart ([`counted`]), as the
+//! manager lists it, with its slice, whether it is transient, a property of
+//! its resource control the caller names and its control group -- on the
+//! same socket, by the same client, one connection for them all: what
+//! `slice-units-hold` holds a slice's units to ([`crate::slice_units`]).
+//!
 //! **What it said, once a failure is final** ([`in_full`]): what a unit
 //! said last is read of its journal -- three runs of `journalctl` -- once
 //! for each failure the daemon tells, as settling tells it final, and never
@@ -226,6 +233,99 @@ pub(crate) fn read(manager: &str, unit: &str) -> Result<Run, String> {
         sub: described.sub_state,
         service,
     })
+}
+
+/// A service as its manager says it where its place and its resource
+/// control are asked ([`placed`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Placed {
+    /// Its name.
+    pub(crate) unit: String,
+    /// Its state of activation (`ActiveState`).
+    pub(crate) active: ActiveState,
+    /// Its kind's own state (`SubState`).
+    pub(crate) sub: String,
+    /// The slice it is placed in (`Slice`).
+    pub(crate) slice: String,
+    /// Whether it was made at run time, with no file of its own
+    /// (`Transient`).
+    pub(crate) transient: bool,
+    /// The property of its resource control asked, as systemd says it:
+    /// `u64::MAX` where it sets none.
+    pub(crate) value: u64,
+    /// Its control group below the hierarchy's root (`ControlGroup`):
+    /// empty where it has none.
+    pub(crate) group: String,
+}
+
+/// Whether a unit in `active` as `sub` runs, starts or waits for its
+/// restart: active, reloading, activating or refreshing -- running, or on
+/// its way to it --, or its restart's timer running ([`AUTO_RESTART`], and
+/// `auto-restart-queued` as systemd 257 says it once the restart is queued).
+pub(crate) fn counted(active: ActiveState, sub: &str) -> bool {
+    matches!(
+        active,
+        ActiveState::Active
+            | ActiveState::Reloading
+            | ActiveState::Activating
+            | ActiveState::Refreshing
+    ) || sub.starts_with(AUTO_RESTART)
+}
+
+/// Every service the manager at the D-Bus address `manager` has loaded
+/// that runs, starts or waits for its restart ([`counted`]), as it lists
+/// them (`ListUnitsByPatterns` of `*.service`), each with its slice,
+/// whether it is transient, its resource control's `property`
+/// (`atomos_systemd_client::service::resource`) and its control group --
+/// asked on one connection. Or why not: a service whose properties cannot
+/// be read is named, a unit gone between the list and its reading among
+/// them, and the daemon asks again as it asks every claim.
+pub(crate) fn placed(manager: &str, property: &str) -> Result<Vec<Placed>, String> {
+    let mut bus = PeerConnection::open(manager, PATIENCE)
+        .map_err(|error| format!("its manager could not be reached: {}", said(&error)))?;
+    let listed = manager::units_by_patterns(Instance::System, &[], &["*.service"])
+        .and_then(|call| call.on(&mut bus, PATIENCE))
+        .map_err(|error| format!("its manager did not list its services: {}", said(&error)))?;
+    let mut placed = Vec::new();
+    for listing in listed
+        .into_iter()
+        .filter(|listing| counted(listing.active_state, &listing.sub_state))
+    {
+        let path = &listing.path;
+        let asked = |error: atomos_systemd_client::Error| {
+            format!("{} could not be read: {}", listing.name, said(&error))
+        };
+        let slice = service::SLICE
+            .of(Instance::System, path)
+            .and_then(|call| call.on(&mut bus, PATIENCE))
+            .map_err(asked)?;
+        let transient = unit::described(Instance::System, path)
+            .and_then(|call| call.on(&mut bus, PATIENCE))
+            .map_err(asked)?
+            .transient;
+        let value = service::resource(Instance::System, path, property)
+            .and_then(|call| call.on(&mut bus, PATIENCE))
+            .map_err(asked)?;
+        let group = service::CONTROL_GROUP
+            .of(Instance::System, path)
+            .and_then(|call| call.on(&mut bus, PATIENCE))
+            .map_err(asked)?;
+        placed.push(Placed {
+            unit: listing.name,
+            active: listing.active_state,
+            sub: listing.sub_state,
+            slice,
+            transient,
+            value,
+            group,
+        });
+    }
+    Ok(placed)
+}
+
+/// [`placed`] on this machine: of its manager's private socket.
+pub(crate) fn placed_here(property: &str) -> Result<Vec<Placed>, String> {
+    placed(manager::PRIVATE_SOCKET, property)
 }
 
 /// What the daemon keeps of the boot's restarts: each unit asked steady,
@@ -857,9 +957,9 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        AUTO_RESTART, Ended, Kept, Machine, NOT_LOADED, Run, STEADY_FOR, ServiceRun, about_on,
-        in_full_on, line_said, main_ended, now_here, port_of, read, restarts, run_ended, said_of,
-        why, young,
+        AUTO_RESTART, Ended, Kept, Machine, NOT_LOADED, Placed, Run, STEADY_FOR, ServiceRun,
+        about_on, counted, in_full_on, line_said, main_ended, now_here, placed, port_of, read,
+        restarts, run_ended, said_of, why, young,
     };
     use crate::answer::Answer;
     use crate::journal::Said;
@@ -1220,6 +1320,180 @@ mod tests {
                 }
             }
         })
+    }
+
+    /// The object systemd gives `web.service`, a unit of the workload's.
+    const WEB: &str = "/org/freedesktop/systemd1/unit/web_2eservice";
+
+    /// A manager on `socket` that answers one connection as systemd 257
+    /// answers the calls of where its services stand: `ListUnitsByPatterns`
+    /// of two services, `web.service` running and `old.service` stopped,
+    /// and of `web.service` alone -- the stopped one is never asked -- its
+    /// `Slice`, its unit interface's `GetAll`, its `CPUWeight` and its
+    /// `ControlGroup`, each a `Get` of the service's interface.
+    fn a_placing_manager(socket: &std::path::Path) -> std::thread::JoinHandle<Vec<String>> {
+        use atomos_dbus::authentication::Guid;
+        use atomos_dbus::message::Message;
+        use atomos_dbus::names::ObjectPath;
+        use atomos_dbus::peer_to_peer::PeerConnection;
+        use atomos_dbus::signature::Type;
+        use atomos_dbus::value::{Array, Value};
+
+        let listener = listening(socket);
+        std::thread::spawn(move || {
+            let within = Timeout::Answer.duration();
+            let stream = next_connection(&listener);
+            let mut connection = PeerConnection::accept(stream.into(), Guid::new([7; 16]), within)
+                .expect("accepted");
+            let mut asked = Vec::new();
+            let path = |path: &str| Value::ObjectPath(ObjectPath::read(path).expect("a path"));
+            let listed = |name: &str, active: &str, sub: &str, at: &str| {
+                Value::Struct(vec![
+                    name.into(),
+                    "".into(),
+                    "loaded".into(),
+                    active.into(),
+                    sub.into(),
+                    "".into(),
+                    path(at),
+                    Value::Uint32(0),
+                    "".into(),
+                    path("/"),
+                ])
+            };
+            while let Ok(Some(call)) = connection.receive(within) {
+                let member = call.member().map_or_default(ToString::to_string);
+                let object = call.path().map_or_default(ToString::to_string);
+                let body = call.body().map_or_default(<[Value]>::to_vec);
+                let property = body
+                    .get(1)
+                    .and_then(Value::string)
+                    .unwrap_or_default()
+                    .to_owned();
+                asked.push(format!("{member} {property}").trim().to_owned());
+                let variant = |value: Value| vec![Value::Variant(Box::new(value))];
+                let answer = Message::method_return(&call).and_then(|reply| {
+                    reply.with_body(match (member.as_str(), property.as_str()) {
+                        ("ListUnitsByPatterns", _) => vec![Value::Array(
+                            Array::new(
+                                Type::Struct(vec![
+                                    Type::String,
+                                    Type::String,
+                                    Type::String,
+                                    Type::String,
+                                    Type::String,
+                                    Type::String,
+                                    Type::ObjectPath,
+                                    Type::Uint32,
+                                    Type::String,
+                                    Type::ObjectPath,
+                                ]),
+                                vec![
+                                    listed("web.service", "active", "running", WEB),
+                                    listed(
+                                        "old.service",
+                                        "inactive",
+                                        "dead",
+                                        "/org/freedesktop/systemd1/unit/old_2eservice",
+                                    ),
+                                ],
+                            )
+                            .expect("units"),
+                        )],
+                        _ if object != WEB => panic!("{member} {property} asked of {object}"),
+                        ("GetAll", _) => vec![Value::Array(Array::variant_dictionary([
+                            ("Id".to_owned(), "web.service".into()),
+                            ("LoadState".to_owned(), "loaded".into()),
+                            ("ActiveState".to_owned(), "active".into()),
+                            ("SubState".to_owned(), "running".into()),
+                            ("Transient".to_owned(), Value::Boolean(false)),
+                            (
+                                "FragmentPath".to_owned(),
+                                "/etc/systemd/system/web.service".into(),
+                            ),
+                            (
+                                "DropInPaths".to_owned(),
+                                Value::Array(
+                                    Array::new(Type::String, Vec::new()).expect("strings"),
+                                ),
+                            ),
+                        ]))],
+                        (_, "Slice") => variant("workload.slice".into()),
+                        (_, "CPUWeight") => variant(Value::Uint64(100)),
+                        (_, "ControlGroup") => variant("/workload.slice/web.service".into()),
+                        _ => panic!("{member} {property} is no call of the reader's"),
+                    })
+                });
+                connection
+                    .send(&answer.expect("an answer"), within)
+                    .expect("answered");
+            }
+            asked
+        })
+    }
+
+    /// Verifies: REQ-BOOT-271. Technique: partition -- a service that runs,
+    /// and one that is stopped, never asked. Oracle: specification,
+    /// org.freedesktop.systemd1(5).
+    ///
+    /// Where the services stand is read of their manager on one connection
+    /// by atomos's one client of it: its list, and of each service that
+    /// runs, starts or waits for its restart, its slice, whether it is
+    /// transient, the resource control's property named and its group. The
+    /// manager is played, answering as systemd 257 answers; a manager not
+    /// there is said.
+    #[test]
+    fn where_the_services_stand_is_read_of_their_manager_on_one_connection() {
+        let directory = atomos_testkit::shallow::directory("testd-units")
+            .expect("a directory of the test's own");
+        let socket = directory.path().join("placing");
+        let manager = a_placing_manager(&socket);
+        assert_eq!(
+            placed(&format!("unix:path={}", socket.display()), "CPUWeight"),
+            Ok(vec![Placed {
+                unit: "web.service".to_owned(),
+                active: ActiveState::Active,
+                sub: "running".to_owned(),
+                slice: "workload.slice".to_owned(),
+                transient: false,
+                value: 100,
+                group: "/workload.slice/web.service".to_owned(),
+            }])
+        );
+        assert_eq!(
+            manager.join().expect("the manager ended"),
+            [
+                "ListUnitsByPatterns",
+                "Get Slice",
+                "GetAll",
+                "Get CPUWeight",
+                "Get ControlGroup"
+            ]
+        );
+        let why = placed(
+            &format!("unix:path={}", directory.path().join("none").display()),
+            "CPUWeight",
+        )
+        .expect_err("no manager");
+        assert!(
+            why.starts_with("its manager could not be reached: "),
+            "{why}"
+        );
+        // What runs, starts or waits for its restart is counted; what is
+        // stopped, failed or stopping is not.
+        for (active, sub, counts) in [
+            (ActiveState::Active, "running", true),
+            (ActiveState::Reloading, "reload", true),
+            (ActiveState::Activating, "start", true),
+            (ActiveState::Activating, AUTO_RESTART, true),
+            (ActiveState::Activating, "auto-restart-queued", true),
+            (ActiveState::Refreshing, "running", true),
+            (ActiveState::Inactive, "dead", false),
+            (ActiveState::Failed, "failed", false),
+            (ActiveState::Deactivating, "stop-sigterm", false),
+        ] {
+            assert_eq!(counted(active, sub), counts, "{active:?} {sub}");
+        }
     }
 
     /// What the played manager of [`a_service`] says after it is asked

@@ -1556,6 +1556,42 @@ fn a_watched_run_is_its_unit_and_the_microseconds() {
     );
 }
 
+/// Verifies: REQ-BOOT-271. Technique: syntax, partition -- a stand-in
+/// placed by two directives, and none. Oracle: specification,
+/// docs/boot/testd.md.
+#[test]
+fn a_slice_s_units_held_are_written_field_by_field_and_the_stand_in_last() {
+    let held = |stand_in| {
+        write(&[claim(Check::SliceUnitsHold(
+            crate::expectations::SliceUnits {
+                slice: "workload.slice".to_owned(),
+                controller: "cpu".to_owned(),
+                property: "CPUWeight".to_owned(),
+                value: 100,
+                file: "cpu.weight".to_owned(),
+                stand_in,
+            },
+        ))])
+    };
+    assert!(
+        held(Some(crate::expectations::StandIn {
+            unit: "atomos-layers-upper.service".to_owned(),
+            placement: vec![
+                ("Slice".to_owned(), "workload.slice".to_owned()),
+                ("CPUWeight".to_owned(), "100".to_owned()),
+            ],
+        }))
+        .ends_with(
+            "\tslice-units-hold\tworkload.slice\tcpu\tCPUWeight\t100\tcpu.weight\t\
+             atomos-layers-upper.service\tSlice=workload.slice\tCPUWeight=100\n"
+        )
+    );
+    assert!(
+        held(None)
+            .ends_with("\tslice-units-hold\tworkload.slice\tcpu\tCPUWeight\t100\tcpu.weight\t-\n")
+    );
+}
+
 /// Technique: syntax. Oracle: specification, docs/boot/testd.md.
 #[test]
 fn the_pods_tasks_are_the_member_the_group_and_the_division_s_figures_in_order() {
@@ -2317,6 +2353,19 @@ fn of_its_resolvers() -> Vec<Check> {
     ]
 }
 
+/// One of every kind that is about the units systemd runs and the
+/// control groups it places them in.
+fn of_its_units() -> Vec<Check> {
+    vec![Check::SliceUnitsHold(crate::expectations::SliceUnits {
+        slice: String::new(),
+        controller: String::new(),
+        property: String::new(),
+        value: 0,
+        file: String::new(),
+        stand_in: None,
+    })]
+}
+
 /// One of every kind that is about the cluster the machine is a member
 /// of.
 fn of_its_cluster() -> Vec<Check> {
@@ -2741,6 +2790,7 @@ fn every_kind_has_a_name_and_they_are_all_different() {
         .chain(of_its_settings())
         .chain(of_what_it_lacks())
         .chain(of_its_cluster())
+        .chain(of_its_units())
         .chain(of_its_resolvers())
         .chain(asked_of_a_command())
         .chain(at_its_ports())
