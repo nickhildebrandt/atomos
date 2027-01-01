@@ -836,8 +836,9 @@ Usage: cargo xtask setup [OPTION]... [COMMAND [ARGUMENT]...]
 Install every tool this host lacks, and the merge drivers
 
 Configures the repository's merge drivers and installs what ci/tools.tsv lists
-for the stages named, or for every stage: sudo only for what needs root. The
-command beneath lays what a run on this host needs besides.
+for the stages named, or for every stage: sudo only for what needs root. Where
+a stage named compiles, it then lays the sysroot, as cargo xtask build sysroot
+does. The command beneath lays what a run on this host needs besides.
 
   -n, --dry-run               check everything, change nothing, and say what
                               would be done
