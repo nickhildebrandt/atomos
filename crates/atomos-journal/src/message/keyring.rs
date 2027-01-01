@@ -949,7 +949,10 @@ messages! {
                       that hands something over now waits until its own time \
                       runs out, and fails.",
         remedy: "Mend why the vault did not open (the entries before say it), \
-                 and restart atomos-keyring.service.",
+                 and restart atomos-keyring.service -- where the TPM opens the \
+                 vault, start the machine again instead: its seal opens once a \
+                 start, early in it, and a keyring restarted after that is \
+                 handed no key and opens none.",
         finding: None,
     };
 

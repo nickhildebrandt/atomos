@@ -53,6 +53,16 @@ pub const EARLY_UNIT: &str = "atomos-early-unlock.service";
 /// machine stops, as at `sysinit`'s barrier.
 pub const BARRIER_UNIT: &str = "atomos-pcrphase-pools.service";
 
+/// The barrier's runtime directory, root's alone: made by systemd as
+/// [`BARRIER_UNIT`] starts, and kept until the machine stops
+/// (`RuntimeDirectoryPreserve=yes`), so that it is there from the moment
+/// the seal opens in is over -- once a start, whatever stops the barrier
+/// after. Where the TPM opens the vault, the early unit does not start
+/// where it is there ([`EARLY_UNIT`] runs once a start): a start of it
+/// after that moment would ask a TPM that refuses the seal, and stop the
+/// machine. Empty: the barrier writes nothing into it.
+pub const POOLS_PHASE_DIRECTORY: &str = "/run/atomos-pools-phase";
+
 /// The phase word [`BARRIER_UNIT`] has systemd's `systemd-pcrextend`
 /// measure into PCR 11, as it measures systemd's own: atomos's, since no phase of
 /// systemd's stands between the TPM's early units and the pools' import --

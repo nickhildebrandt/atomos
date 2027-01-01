@@ -7671,7 +7671,7 @@ The vault did not open at this start, and the keyring answers each unit that han
 
 ### What to do
 
-Mend why the vault did not open (the entries before say it), and restart atomos-keyring.service.
+Mend why the vault did not open (the entries before say it), and restart atomos-keyring.service -- where the TPM opens the vault, start the machine again instead: its seal opens once a start, early in it, and a keyring restarted after that is handed no key and opens none.
 
 ## keyring-deciding-ended
 

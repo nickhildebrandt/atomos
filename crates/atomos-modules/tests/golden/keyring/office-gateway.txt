@@ -238,6 +238,9 @@ profile "atomos-pcrphase-pools" flags=(attach_disconnected, attach_disconnected.
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/bin/varlinkctl mr,
+  # RuntimeDirectory=atomos-pools-phase
+  /run/atomos-pools-phase/ rwkl,
+  /run/atomos-pools-phase/** rwkl,
   # It asks systemd's measuring service to measure, over its socket (BindReadOnlyPaths=/run/systemd/io.systemd.PCRExtend).
   /run/systemd/io.systemd.PCRExtend w,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
@@ -453,6 +456,7 @@ BindsTo=atomos-keyring.service
 After=tpm2.target systemd-tpm2-setup-early.service systemd-pcrmachine.service systemd-pcrfs-root.service
 Before=sysinit.target shutdown.target
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+ConditionPathExists=!/run/atomos-pools-phase
 
 [Service]
 Type=notify
@@ -625,6 +629,9 @@ User=root
 Group=root
 PrivateUsers=yes
 PrivatePIDs=yes
+RuntimeDirectory=atomos-pools-phase
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/io.systemd.PCRExtend
 TimeoutStartSec=1min

@@ -49,6 +49,17 @@
 //! local filesystems, and the device vault's mount among them waits for
 //! the early key: an early key still held when the keyring takes the
 //! unlock key is asked for by nobody, and given to nobody then.
+//!
+//! Where the TPM opens the vault of a machine with a pool, the unit runs
+//! once a start: systemd skips it where the barrier before the pools has
+//! made its directory (`ConditionPathExists=!/run/atomos-pools-phase`),
+//! which it makes as it starts, after this unit, and keeps until the
+//! machine stops. A later start -- the keyring restarted, which wants this
+//! unit, or the early key's unit started again, which requires it -- would
+//! ask the TPM after the moment the seal opens in, be refused, and stop
+//! the machine (`FailureAction=halt`); skipped, it asks nothing, and the
+//! keyring started again is handed nothing and opens no seal itself. A
+//! first start that fails still stops the machine.
 
 use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;

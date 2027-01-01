@@ -74,7 +74,7 @@ use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
     BARRIER_UNIT, DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, IMPORTED,
     KEPT_UNIT, KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, POOLS_PHASE,
-    RECORD_UNIT, Unlock,
+    POOLS_PHASE_DIRECTORY, RECORD_UNIT, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -84,8 +84,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Capability, Device, Disconnected, Enforcement, Failing, Kind, Network, Output,
-    PASSWORD_QUESTIONS, PCR_POLICY, Patience, ProgramManifest, Restart, Root, Shown, SystemCalls,
-    User,
+    PASSWORD_QUESTIONS, PCR_POLICY, Patience, Preserved, ProgramManifest, Restart, Root, Shown,
+    SystemCalls, User,
 };
 
 use crate::apt::{self, Request};
@@ -395,7 +395,7 @@ fn services(
         service.conditions.push(systemd::outside_setup());
     }
     if early.is_some() || way == Unlock::Tpm {
-        services.push(early_unit(way, early, keyboard));
+        services.push(early_unit(way, early, device_vault.is_some(), keyboard));
     }
     if device_vault.is_some() {
         services.push(barrier(way));
@@ -810,7 +810,22 @@ fn gated(service: &mut Service) {
 /// of the vault is sealed to the moment, and it starts once its pool is
 /// imported: a pool that is not there asks nobody for a passphrase, nor
 /// holds a key for nothing.
-fn early_unit(way: Unlock, pool: Option<&str>, keyboard: &str) -> Service {
+///
+/// Where the TPM opens the vault of a machine with a pool -- `barred`, the
+/// barrier there -- it runs once a start: not where the barrier's directory
+/// is ([`POOLS_PHASE_DIRECTORY`]), made as the barrier starts, after it, and
+/// kept until the machine stops. A later start of it -- the keyring's
+/// restart, which wants it, or the early key's unit started again, which
+/// requires it -- is skipped, which is no failure: it would ask the TPM
+/// after the moment its seal opens in, be refused, and stop the machine.
+/// The keyring started again is handed nothing then, and says so, opening
+/// no seal itself; the early key's unit finds no socket and is skipped too.
+/// On the passphrase's and the hypervisor's ways it starts after the pool's
+/// import, so after the barrier, and asks nothing of the TPM: no condition.
+/// Without a pool there is no barrier, and systemd's own `sysinit` phase
+/// ends the moment: a later start is refused by the TPM and fails,
+/// stopping nothing (no [`Failing::Halts`] without an early key).
+fn early_unit(way: Unlock, pool: Option<&str>, barred: bool, keyboard: &str) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut arguments = asking_under(way, keyboard);
     arguments.extend(["early", way.word()]);
@@ -866,6 +881,12 @@ fn early_unit(way: Unlock, pool: Option<&str>, keyboard: &str) -> Service {
     // vault is open (the setup module): the mounts that need the early key
     // pull it in there as well, and are kept from starting themselves.
     service.conditions = vec![systemd::outside_setup()];
+    if way == Unlock::Tpm && barred {
+        service.conditions.push((
+            "ConditionPathExists".to_owned(),
+            format!("!{POOLS_PHASE_DIRECTORY}"),
+        ));
+    }
     // The unlock key it holds for the keyring is held no longer than the
     // keyring runs (`BindsTo=`, systemd.unit(5)): a keyring that fails, or
     // is stopped, stops this unit at once, its key with it -- and with no
@@ -943,6 +964,15 @@ fn barrier(way: Unlock) -> Service {
     // (under QEMU, 2026-12-30): read where its profile attaches such names,
     // and nowhere else (the coordinator's ruling of 2026-12-30 14:55).
     program.disconnected = Some(Disconnected::SystemdAtItsEnd);
+    // A directory of its own, root's alone, made by systemd as it starts and
+    // kept until the machine stops, whatever stops it -- its socket's stop
+    // among them, which it requires: the mark that the moment is over, by
+    // which the early unit runs once a start ([`early_unit`]). It writes
+    // nothing there.
+    program.directories.runtime =
+        vec![POOLS_PHASE_DIRECTORY.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = Preserved::Yes;
+    program.directories.alone.runtime = true;
     let mut service = Service::declared(program).in_layer(Layer::Storage);
     service.ordering = systemd::Ordering::Early;
     service.requires = vec![MEASURING_SOCKET.to_owned()];
@@ -1103,8 +1133,8 @@ mod tests {
             for (holder, case) in [
                 (keyring(way, false, LAYOUT), Root::Vault),
                 (keyring(way, true, LAYOUT), Root::Vault),
-                (early_unit(way, Some("data"), LAYOUT), Root::EarlyKey),
-                (early_unit(way, None, LAYOUT), Root::EarlyKey),
+                (early_unit(way, Some("data"), true, LAYOUT), Root::EarlyKey),
+                (early_unit(way, None, true, LAYOUT), Root::EarlyKey),
             ] {
                 let own = shown(&holder.program);
                 assert!(
@@ -2122,6 +2152,84 @@ mod tests {
             );
         }
         assert_eq!(barrier(Unlock::Tpm).program.name, "atomos-pcrphase-pools");
+    }
+
+    /// Requirement: REQ-VAULT-117, roadmap M4.60 and the coordinator's word
+    /// of 2027-01-01 05:1x -- where the TPM opens the vault of a machine
+    /// with a pool, the early unit runs once a start: skipped where the
+    /// barrier's directory is, which systemd makes as the barrier starts,
+    /// root's alone, and keeps until the machine stops; on the passphrase's
+    /// and the hypervisor's ways, which start it after the pool's import and
+    /// so after the barrier, and without a pool, where there is no barrier,
+    /// no such condition. The barrier's profile grants it that directory
+    /// alone under `/run` beside the measuring socket. Technique: equivalence
+    /// partitioning over the three ways, with a pool and without. Oracle:
+    /// systemd.unit(5) (`ConditionPathExists=!`) and systemd.exec(5)
+    /// (`RuntimeDirectoryPreserve=yes`, `RuntimeDirectoryMode=`).
+    #[test]
+    fn the_tpm_s_early_unit_runs_once_a_start_by_the_barrier_s_directory() {
+        let directory = atomos_config::schema::vault::POOLS_PHASE_DIRECTORY;
+        let skipped = format!("ConditionPathExists=!{directory}");
+        for way in AT_BOOT {
+            let image = installed(way, true, Some("data"));
+            let early = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
+            let conditions: Vec<&str> = if way == Unlock::Tpm {
+                vec![skipped.as_str()]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(
+                set(&early, "ConditionPathExists"),
+                conditions,
+                "{way:?}:\n{early}"
+            );
+            let barrier = unit(&image, atomos_config::schema::vault::BARRIER_UNIT);
+            for wanted in [
+                "RuntimeDirectory=atomos-pools-phase",
+                "RuntimeDirectoryPreserve=yes",
+                "RuntimeDirectoryMode=0700",
+            ] {
+                assert!(holds(&barrier, wanted), "{wanted:?} in:\n{barrier}");
+            }
+            let path = "/etc/apparmor.d/atomos-pcrphase-pools";
+            let profile = String::from_utf8(
+                image
+                    .read(path)
+                    .unwrap_or_else(|| panic!("{path} is written"))
+                    .to_vec(),
+            )
+            .expect("a profile is text");
+            let mut under_run: Vec<&str> = profile
+                .lines()
+                .map(str::trim)
+                .filter(|rule| rule.starts_with("/run/"))
+                .collect();
+            under_run.sort_unstable();
+            assert_eq!(
+                under_run,
+                [
+                    "/run/atomos-pools-phase/ rwkl,",
+                    "/run/atomos-pools-phase/** rwkl,",
+                    "/run/systemd/io.systemd.PCRExtend w,",
+                ],
+                "{profile}"
+            );
+        }
+        // Without a pool there is no barrier, and no condition on it.
+        for device_vault in [false, true] {
+            let image = installed(Unlock::Tpm, device_vault, None);
+            let early = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
+            let conditions: Vec<&str> = if device_vault {
+                vec![skipped.as_str()]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(
+                set(&early, "ConditionPathExists"),
+                conditions,
+                "{device_vault}:\n{early}"
+            );
+        }
     }
 
     /// Requirement: Q-499, roadmap M7.34 and the coordinator's ruling of
