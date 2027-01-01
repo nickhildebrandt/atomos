@@ -503,7 +503,7 @@ fn every_unit_of_the_sound_stack_cites_its_research_by_its_template_s_row() {
 /// three and seccomp(2): each layer's breaker refuses calls of its own
 /// layer alone and declares the first of them, so that the refusal it
 /// declares is the one the helper meets whatever layer it lays before
-/// (9aaeba15847 lays Landlock before the filter).
+/// (9aaeba15847 lays Landlock before the filter). Escape: ESC-92.
 #[test]
 fn each_layer_s_breaker_refuses_the_calls_of_its_own_layer_alone() {
     use crate::expectations::Breaker;
