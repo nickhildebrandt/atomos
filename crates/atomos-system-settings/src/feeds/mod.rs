@@ -40,7 +40,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::rc::Rc;
 
-use atomos_desktop_kit::translation;
+use atomos_desktop_kit::{calendar, translation};
 use atomos_journal::Priority;
 use atomos_syscall::fs::{self, FileType, Mode, OFlags};
 use atomos_syscall_process::Errno;
@@ -55,7 +55,6 @@ use atomos_system_settings_model::{power, system, waiting};
 use atomos_varlink::message::{Call, Reply};
 use gtk::prelude::*;
 
-use crate::messages;
 use crate::page::Page;
 use crate::settings::keys;
 use crate::sources::Sources;
@@ -484,9 +483,12 @@ fn datetime_fed(page: &Page, interface: &gio::Settings, sources: &Sources) {
             } else {
                 ClockFormat::Hours24
             };
-            let now = clock()
-                .and_then(|now| now.format(&messages::translated(format.format())))
-                .map_or_else(|_| String::new(), |now| now.to_string());
+            let now = atomos_time_notation::age::dated(
+                clock().datetime(),
+                format == ClockFormat::Hours12,
+                &calendar::Notation,
+                &calendar::words(),
+            );
             page.show(datetime::view(
                 synchronisation.get(),
                 &now,
@@ -535,7 +537,7 @@ async fn minutely(
             );
         }
         shown();
-        let second = (sources.clock)().map_or(0, |now| now.second());
+        let second = (sources.clock)().second();
         let wait = u64::try_from(60 - second.clamp(0, 59)).unwrap_or(60);
         glib::timeout_future(std::time::Duration::from_secs(wait)).await;
         shown();

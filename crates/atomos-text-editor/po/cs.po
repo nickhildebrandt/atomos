@@ -566,19 +566,6 @@ msgstr ""
 msgid "A_bout Text Editor"
 msgstr "O _aplikaci Textový editor"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Zhruba před %u rokem"
-msgstr[1] "Zhruba před %u roky"
-msgstr[2] "Zhruba před %u lety"
-
-msgid "About a year ago"
-msgstr "Zhruba před rokem"
-
-msgid "An hour ago"
-msgstr "Před hodinou"
-
 msgid "Arabic"
 msgstr ""
 
@@ -682,9 +669,6 @@ msgstr ""
 
 msgid "Japanese"
 msgstr ""
-
-msgid "Just now"
-msgstr "Právě teď"
 
 msgid "Korean"
 msgstr ""
@@ -877,10 +861,6 @@ msgstr ""
 msgid "This file is not text (%s)"
 msgstr ""
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "dnes"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Odstranit koncové mezery"
@@ -911,9 +891,6 @@ msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Včera"
 
 msgid "You can read this file but not change it"
 msgstr ""

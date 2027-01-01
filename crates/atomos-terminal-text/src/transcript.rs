@@ -21,9 +21,10 @@
 //!   silence, or an error among lines the page leaves out -- the output
 //!   ends with `(exit status <n>)`, or `(failed)` where the page holds no
 //!   number: the reader learns that the run failed either way.
-//! - **A step's time** (`[1/6] Read configuration ... 0.4 s`) is left
-//!   out, said or left open: it is one run's on one machine, and no test
-//!   holds it; a failed step's `failed after <time>` is `failed`.
+//! - **A step's time** (`[1/6] Read configuration ... 0.4 s`, its unit
+//!   after the no-break space its one writer puts there or a plain one) is
+//!   left out, said or left open: it is one run's on one machine, and no
+//!   test holds it; a failed step's `failed after <time>` is `failed`.
 //! - **Any other field** is shown as an ellipsis; one with two spaces or
 //!   more after it keeps its column, so that a table or a box's side stays
 //!   where the page aligned it.
@@ -57,6 +58,10 @@ pub const ERROR: &str = "error";
 
 /// The mark before a step that ended.
 const DONE: &str = "\u{2713}";
+
+/// The space between a duration's figure and its unit as its one writer,
+/// `atomos-time-notation`, writes it (decision 0331).
+const NO_BREAK_SPACE: char = '\u{a0}';
 
 /// The status a transcript says a command exits with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,11 +195,14 @@ pub fn is_left_out(line: &str) -> bool {
 /// space: how a test that holds a program's output to its transcript or
 /// golden copy writes a time that moves with every run, and a gap as wide as
 /// the rest of the line is short -- a directory of the test's own is longer
-/// on one machine than on another. Any other line as it is.
+/// on one machine than on another. The unit keeps the space the line had
+/// before it: the no-break space the one writer of a duration
+/// (`atomos-time-notation`) puts there, or a page's plain one. Any other
+/// line as it is.
 #[must_use]
 pub fn time_as_field(line: &str) -> String {
     match timed(line) {
-        Some(before) => format!("{} {FIELD} s", before.trim_end()),
+        Some((before, gap)) => format!("{} {FIELD}{gap}s", before.trim_end()),
         None => line.to_owned(),
     }
 }
@@ -229,7 +237,7 @@ fn untimed(line: &str) -> Option<&str> {
     if !is_step(line) {
         return None;
     }
-    let before = timed(line)?.trim_end();
+    let before = timed(line)?.0.trim_end();
     Some(
         before
             .strip_suffix(" after")
@@ -254,17 +262,29 @@ fn is_step(line: &str) -> bool {
 }
 
 /// What stands before the time `line` ends in, `0.4 s`, `3 min 07 s`,
-/// each figure said or a [`FIELD`], after white space.
-fn timed(line: &str) -> Option<&str> {
-    let (before, seconds) = line.strip_suffix(" s")?.rsplit_once(' ')?;
+/// each figure said or a [`FIELD`], after white space, and the space before
+/// its units: the no-break space the one writer of a duration writes, or a
+/// plain one.
+fn timed(line: &str) -> Option<(&str, char)> {
+    let (rest, gap) = unit(line, "s")?;
+    let (before, seconds) = rest.rsplit_once(' ')?;
     if !(is_amount(seconds) || seconds == FIELD) {
         return None;
     }
-    let minutes = before
-        .strip_suffix(" min")
-        .and_then(|before| before.rsplit_once(' '))
+    let minutes = unit(before, "min")
+        .filter(|(_, minutes_gap)| *minutes_gap == gap)
+        .and_then(|(before, _)| before.rsplit_once(' '))
         .filter(|(_, minutes)| is_count(minutes) || *minutes == FIELD);
-    Some(minutes.map_or(before, |(before, _)| before))
+    Some((minutes.map_or(before, |(before, _)| before), gap))
+}
+
+/// `text` without the unit `symbol` it ends in and the space before it,
+/// and that space: a no-break space or a plain one.
+fn unit<'a>(text: &'a str, symbol: &str) -> Option<(&'a str, char)> {
+    let rest = text.strip_suffix(symbol)?;
+    [NO_BREAK_SPACE, ' ']
+        .into_iter()
+        .find_map(|gap| Some((rest.strip_suffix(gap)?, gap)))
 }
 
 /// Whether `text` is a whole number.
@@ -504,7 +524,11 @@ mod tests {
         for (rule, line, shown) in STEPS {
             assert_eq!(rendered(line), format!("{shown}\n"), "{rule}");
         }
-        assert_eq!(super::timed("Wait 0.4 s"), Some("Wait"));
+        assert_eq!(super::timed("Wait 0.4 s"), Some(("Wait", ' ')));
+        assert_eq!(
+            super::timed("Wait 0.4\u{a0}s"),
+            Some(("Wait", super::NO_BREAK_SPACE))
+        );
         assert_eq!(
             super::timed("0.4 s"),
             None,
@@ -539,6 +563,23 @@ mod tests {
             ("note: nothing is timed here", "note: nothing is timed here"),
             ("it took ages s", "it took ages s"),
             ("0.4 s", "0.4 s"),
+            (
+                " \u{2713} [1/6] Read configuration and resolve variables      0.4\u{a0}s",
+                " \u{2713} [1/6] Read configuration and resolve variables [..]\u{a0}s",
+            ),
+            (
+                "   [3/6] Pack the system      3\u{a0}min 07\u{a0}s",
+                "   [3/6] Pack the system [..]\u{a0}s",
+            ),
+            (
+                "   [2/6] Check schema and coherence   failed after 12.3\u{a0}s",
+                "   [2/6] Check schema and coherence   failed after [..]\u{a0}s",
+            ),
+            (
+                "   [3/6] Pack the system 3\u{a0}min 07 s",
+                "   [3/6] Pack the system 3\u{a0}min [..] s",
+            ),
+            ("0.4\u{a0}s", "0.4\u{a0}s"),
         ] {
             assert_eq!(time_as_field(line), written, "{line}");
         }

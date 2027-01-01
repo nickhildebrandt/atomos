@@ -102,8 +102,8 @@ msgstr "Renomeia"
 msgid "Delete"
 msgstr "Exclui"
 
-msgid "Seek 10s Backward"
-msgstr "Volta 10s"
+msgid "Seek 10 s Backward"
+msgstr "Volta 10 s"
 
 msgid "Play"
 msgstr "Reproduz"
@@ -111,8 +111,8 @@ msgstr "Reproduz"
 msgid "Pause"
 msgstr "Pausa"
 
-msgid "Seek 10s Forward"
-msgstr "Avança 10s"
+msgid "Seek 10 s Forward"
+msgstr "Avança 10 s"
 
 msgid "Export"
 msgstr "Exporta"
@@ -155,42 +155,6 @@ msgstr "Nenhum resultado encontrado"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "Tente uma pesquisa diferente"
-
-msgid "Yesterday"
-msgstr "Ontem"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d dia atrás"
-msgstr[1] "%d dias atrás"
-
-msgid "Last week"
-msgstr "Semana passada"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d semana atrás"
-msgstr[1] "%d semanas atrás"
-
-msgid "Last month"
-msgstr "Mês passado"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d mês atrás"
-msgstr[1] "%d meses atrás"
-
-msgid "Last year"
-msgstr "Ano passado"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d ano atrás"
-msgstr[1] "%d anos atrás"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

@@ -149,8 +149,8 @@ fn a_run_s_end_and_the_machine_s_reading_are_kept_beneath_the_home() {
 /// reads it.
 #[test]
 fn an_age_is_said_in_its_largest_units() {
-    assert_eq!(age(SignedDuration::from_secs(-5)), "0 min");
-    assert_eq!(age(SignedDuration::from_secs(59 * 60 + 59)), "59 min");
-    assert_eq!(age(SignedDuration::from_hours(1)), "1 h 0 min");
-    assert_eq!(age(SignedDuration::from_hours(49)), "2 d 1 h");
+    assert_eq!(age(SignedDuration::from_secs(-5)), "0\u{a0}s");
+    assert_eq!(age(SignedDuration::from_secs(59 * 60 + 59)), "59\u{a0}min");
+    assert_eq!(age(SignedDuration::from_hours(1)), "1\u{a0}h");
+    assert_eq!(age(SignedDuration::from_hours(49)), "2\u{a0}d 1\u{a0}h");
 }

@@ -973,7 +973,7 @@ mod tests {
             vec![[
                 "2. Build the toolchain".to_owned(),
                 "toolchain".to_owned(),
-                "2 h 0 min".to_owned(),
+                "2\u{a0}h".to_owned(),
                 "a toolchain built from source".to_owned(),
             ]]
         );
@@ -1253,11 +1253,10 @@ mod tests {
 
         /// The durations a display without a terminal says beside each
         /// step it ends, as a person reads them ([`atomos_output::duration`]:
-        /// tenths of a second, then `s`), each said as `_`: what two runs of
-        /// one command differ in by the clock alone. A figure with a tenth
-        /// and no `s` after it is no duration, and stays.
+        /// tenths of a second, a no-break space, then `s`), each said as
+        /// `_`: what two runs of one command differ in by the clock alone. A
+        /// figure with a tenth and no `s` after it is no duration, and stays.
         fn timeless(said: &str) -> String {
-            let words: Vec<&str> = said.split(' ').collect();
             let tenths = |word: &str| {
                 word.split_once('.').is_some_and(|(whole, tenth)| {
                     !whole.is_empty()
@@ -1266,34 +1265,36 @@ mod tests {
                         && tenth.bytes().all(|byte| byte.is_ascii_digit())
                 })
             };
-            words
-                .iter()
-                .enumerate()
-                .map(|(at, word)| {
-                    // A word may end a line and begin the next.
-                    let (line, last) = word
-                        .rsplit_once('\n')
-                        .map_or(("", *word), |(line, last)| (line, last));
-                    let unit = words.get(at + 1).and_then(|next| next.split('\n').next());
-                    match (tenths(last), unit, word.contains('\n')) {
-                        (true, Some("s"), true) => format!("{line}\n_"),
-                        (true, Some("s"), false) => "_".to_owned(),
-                        _ => (*word).to_owned(),
-                    }
+            said.split('\n')
+                .map(|line| {
+                    line.split(' ')
+                        .map(|word| match word.split_once('\u{a0}') {
+                            Some((figure, "s")) if tenths(figure) => "_\u{a0}s".to_owned(),
+                            _ => word.to_owned(),
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ")
                 })
                 .collect::<Vec<_>>()
-                .join(" ")
+                .join("\n")
         }
 
         /// Verifies: REQ-BUILD-774. Technique: partition -- a duration
         /// within a line, one beginning a line, and figures with a tenth
         /// that are no duration. Oracle: specification -- what
-        /// [`atomos_output::duration`] says, tenths of a second and `s`.
+        /// [`atomos_output::duration`] says, tenths of a second, a no-break
+        /// space and `s`.
         #[test]
         fn only_a_step_s_duration_is_left_out_of_what_is_compared() {
-            assert_eq!(timeless("ended 0.3 s"), "ended _ s");
-            assert_eq!(timeless("ended\n12.4 s\nnext"), "ended\n_ s\nnext");
-            assert_eq!(timeless("version 2.1 of 0.5 m"), "version 2.1 of 0.5 m");
+            assert_eq!(timeless("ended 0.3\u{a0}s"), "ended _\u{a0}s");
+            assert_eq!(
+                timeless("ended\n12.4\u{a0}s\nnext"),
+                "ended\n_\u{a0}s\nnext"
+            );
+            assert_eq!(
+                timeless("version 2.1 of 0.5\u{a0}m"),
+                "version 2.1 of 0.5\u{a0}m"
+            );
         }
 
         /// What one run of the command says and answers of a project: what
