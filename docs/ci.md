@@ -1770,8 +1770,9 @@ bench counts the instructions the candidate's `atomos validate` executes
 over a copy of its `docs/schema/reference`, by Valgrind's callgrind, and
 judges the count by its row of `ci/budgets.tsv`,
 `validate-instructions-reference`, a count gate (roadmap M15.144,
-measurement 0492): no version before is needed for it, and a count more
-than the row allows fails the bench as a scenario slower does. A count is
+measurement 0492) -- and beside it the count of many machines, below, by
+its two rows: no version before is needed for it, and a count more than
+a row allows fails the bench as a scenario slower does. A count is
 the work itself, not the machine's load: it moves from run to run by
 less than 0.05 % and with the length of the paths counted (as "Reading
 the count" says), so it
@@ -1779,15 +1780,23 @@ finds what the processor time's interval cannot resolve -- a fact of the
 project read again for every machine, a table scanned again for every
 name.
 `cargo xtask budget verify validate-instructions-reference --candidate
-CHECKOUT` asks it alone of a checkout whose
-`target/release` holds the programs a release ships, and exits 0 within
-the bound and 1 beyond it.
+CHECKOUT` asks it alone of a checkout whose `target/release` holds the
+programs a release ships, and exits 0 where every row of the count holds
+its figure and 1 where one does not. A row holds its figure where the
+figure is within its bound and the bound lies no more than twice the
+bench's margin of 0.5 % above it (archreview-r139 R139-12): a bound
+further above lets a regression of the difference pass unseen, and is
+said with the bound the row is to hold, the figure and the margin above
+it. A row that does not hold its figure is said with its bound, and the
+command that counts again (`recount: cargo xtask budget verify
+validate-instructions-reference --candidate <checkout> --into <a
+directory not there yet>`).
 
 **Reading the count: the whole and the own part** (the coordinator's
-ruling of 2026-12-29, roadmap M15.144). The bench stage and
-`--count-validate` alike say, beside the count and its verdict, the
-count's own part in one fixed line (here of the reference on
-atomos-build11, 2026-12-30):
+ruling of 2026-12-29, roadmap M15.144). The bench stage and `cargo
+xtask budget verify validate-instructions-reference` alike say, beside
+the count and its verdict, the count's own part in one fixed line (here
+of the reference on atomos-build11, 2026-12-30):
 
 ```
 own: atomos 838576750 instructions; memcpy 2919011 calls; malloc 7129447, calloc 144914, realloc 270018, free 7268023 calls
@@ -1838,19 +1847,30 @@ instructions, `memcpy` 2,918,972 to 2,919,011 calls, `malloc` 7,129,445
 to 7,129,447, `realloc` 270,018 to 270,019, `free` 7,268,004 to
 7,268,023. Whether another processor model moves it is not measured.
 
-**The count of many machines.** `--count-validate` counts a second
-project beside the reference, never judged: the reference grown by 64
-classes of desks (`atomos_synthetic::desks_added`): `desk1` to `desk64`, each with
-the `site` and `instances` of its `desk` entry and its file, written
-before it where atomos's own YAML reader says the entry is, so that the
-project lists 71 machines. It says the count, its machines and what a
-machine more costs -- the two counts' difference shared by the 64 --
-and that count's own part, in two lines of their own:
+**The count of many machines.** Both callers count a second project
+beside the reference: the reference grown by 64 classes of desks
+(`atomos_synthetic::desks_added`): `desk1` to `desk64`, each with the
+`site` and `instances` of its `desk` entry and its file, written before
+it where atomos's own YAML reader says the entry is, so that the project
+lists 71 machines. They say the count, its machines and what a machine
+more costs -- the two counts' difference shared by the 64 -- each with
+its verdict, and that count's own part, in two lines of their own:
 
 ```
-many: <n> instructions at 71 machines; <n> a machine
+many: <n> instructions at 71 machines, within its bound of <n> (ci/budgets.tsv, validate-instructions-many); <n> a machine, within its bound of <n> (ci/budgets.tsv, validate-instructions-a-machine)
 own: atomos <n> instructions; memcpy <n> calls; ...
 ```
+
+Two rows judge it, each a count gate as the reference's is (measurement
+0602): `validate-instructions-many` the count, and
+`validate-instructions-a-machine` what a machine more costs. The second
+is no copy of the first: a change that makes the project's own work
+cheaper by more than it makes the machines' dearer keeps the count
+within its bound, and only the cost of a machine shows that each
+machine costs more (archreview-r170 R170-8). A grown reference that
+cannot be counted -- a row not there, a `machines:` that does not read or
+lists no `desk` -- is said, `many: not counted:` and why, and fails as a
+reference not counted does.
 
 The reference's seven machines weigh what a machine costs a seventh: a
 change that made each machine cost 114.6 M instructions instead of 64.6 M
@@ -1859,11 +1879,9 @@ at 71 machines (archreview-r153, 2026-12-30). Two runs of one build of
 64adf22ddc5 on atomos-build16 (2026-12-31) counted 5,822,203,739 and
 5,823,597,345 instructions at 71 machines, 64,480,400 and 64,514,384 a
 machine, `atomos`'s own part 2,961,842,455 and 2,961,833,290; the
-command, built already, took 59 s there for both counts. A reference whose
-`machines:` does not read or lists no `desk` says `many: not said:` and
-why; the verdict is the reference's alone. Every `--count-validate` runs
-both counts; the release tier's `bench` stage counts the reference
-alone.
+command, built already, took 59 s there for both counts. Every `cargo
+xtask budget verify validate-instructions-reference` runs both counts,
+and so does the release tier's `bench` stage.
 
 Each version is a checkout whose `target/release` holds the programs a
 release ships. Each builds **its own** examples -- before 1.0 no version is

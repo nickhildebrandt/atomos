@@ -220,6 +220,9 @@ impl Planted {
                     columns[5] = wall;
                     columns[10] = "crates/atomos-ci/src/bench/tests.rs::a_candidate_whose_run_waits_longer_fails_by_its_wall_time_once_measured_again";
                 }
+                if let Some((_, bound)) = COUNTED.iter().find(|(row, _)| columns.first() == Some(row)) {
+                    columns[5] = bound;
+                }
                 columns.join("\t")
             })
             .collect();
@@ -229,11 +232,15 @@ impl Planted {
         )
         .expect("the table of budgets written");
         // The schema's reference project, which the candidate's
-        // instructions are counted over where every scenario is asked.
+        // instructions are counted over where every scenario is asked, and
+        // over it grown by desks, copies of its class of them.
         let reference = root.join(super::instructions::PROJECT);
         std::fs::create_dir_all(&reference).expect("made");
-        std::fs::write(reference.join("atomos.project.yaml"), "name: reference\n")
-            .expect("written");
+        std::fs::write(
+            reference.join("atomos.project.yaml"),
+            "name: reference\nmachines:\n  - name: desk\n    instances: many\n",
+        )
+        .expect("written");
         let project = root.join("examples/lobby");
         std::fs::create_dir_all(&project).expect("made");
         std::fs::write(project.join("atomos.project.yaml"), "name: lobby\n").expect("written");
@@ -243,33 +250,53 @@ impl Planted {
     }
 }
 
+/// The bounds the planted checkouts' rows of the count hold
+/// ([`Planted::checkout`]), whatever the repository's own rows say: the
+/// reference's count, the grown reference's, and what a machine more
+/// costs, (1,640,000 - 1,000,000) / 64 = 10,000 -- so that a count at each
+/// bound is held by every row and followed by it.
+const COUNTED: [(&str, &str); 3] = [
+    (super::instructions::ROW, "<= 1000000"),
+    (super::instructions::MANY_ROW, "<= 1640000"),
+    (super::instructions::MACHINE_ROW, "<= 10000"),
+];
+
 /// The bench run as a person runs it: its status, and the files it
 /// wrote, by name -- the candidate's instructions, where they are counted,
 /// at its row's bound, which holds them and follows them; 1 where the
 /// candidate plants no row.
 fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
-    let count =
-        super::instructions::bound(&asked.candidate.join(atomos_conformance::budgets::LIST))
-            .unwrap_or(1);
-    let (status, file, _) = benched_counting(asked, count);
+    let table = asked.candidate.join(atomos_conformance::budgets::LIST);
+    let [count, grown] = [super::instructions::ROW, super::instructions::MANY_ROW]
+        .map(|row| super::instructions::bound(&table, row).unwrap_or(1));
+    let (status, file, _) = benched_counting(asked, (count, grown));
     (status, file)
 }
 
 /// A stand-in for Valgrind beside the checkout `beside`: it runs nothing,
-/// and says `count` instructions in the file `--callgrind-out-file=` names.
-fn valgrind(beside: &Path, count: u64) -> PathBuf {
-    let path = beside.with_extension(format!("valgrind-{count}"));
+/// and says `count` instructions in the file `--callgrind-out-file=` names,
+/// `many` where it is asked of the reference grown by desks.
+fn valgrind(beside: &Path, (count, many): (u64, u64)) -> PathBuf {
+    let path = beside.with_extension(format!("valgrind-{count}-{many}"));
     atomos_testkit::executable::write(
         &path,
-        format!("#!/bin/sh\nprintf 'summary: {count}\\n' > \"${{2#--callgrind-out-file=}}\"\n"),
+        format!(
+            "#!/bin/sh\ncase \"$5\" in */{}) n={many} ;; *) n={count} ;; esac\n\
+             printf 'summary: %s\\n' \"$n\" > \"${{2#--callgrind-out-file=}}\"\n",
+            super::instructions::MANY
+        ),
         0o755,
     );
     path
 }
 
 /// [`benched`], the candidate's instructions, where they are counted,
-/// `count`; and every line of status the bench said.
-fn benched_counting(asked: &Asked, count: u64) -> (u8, impl Fn(&str) -> String + use<>, String) {
+/// `count` over the reference and `many` over it grown by desks; and every
+/// line of status the bench said.
+pub(in crate::bench) fn benched_counting(
+    asked: &Asked,
+    (count, many): (u64, u64),
+) -> (u8, impl Fn(&str) -> String + use<>, String) {
     let base = asked
         .base
         .iter()
@@ -301,7 +328,7 @@ fn benched_counting(asked: &Asked, count: u64) -> (u8, impl Fn(&str) -> String +
     .chain(base)
     .collect();
     let into = asked.into.clone();
-    let valgrind = valgrind(&asked.candidate, count);
+    let valgrind = valgrind(&asked.candidate, (count, many));
     // What the bench says, kept: the test reads what it wrote and said.
     let (output, kept) = atomos_output::Output::kept(false);
     (
@@ -319,7 +346,14 @@ fn status(code: std::process::ExitCode) -> u8 {
         .expect("one of the bench's statuses")
 }
 
-fn asked(root: &Path, (before, candidate): (&Path, &Path), scenarios: &[&str]) -> Asked {
+/// What the bench is asked in a test: `before` against `candidate`, the
+/// `scenarios` named, written under `root`, six rounds of each; the count's
+/// test in `instructions` asks the same.
+pub(in crate::bench) fn asked(
+    root: &Path,
+    (before, candidate): (&Path, &Path),
+    scenarios: &[&str],
+) -> Asked {
     Asked {
         before: before.to_owned(),
         candidate: candidate.to_owned(),
@@ -1408,7 +1442,7 @@ fn the_bench_writes_into_a_directory_of_its_own_and_stops_where_it_cannot_prepar
 /// console and its daemon's transcript where `ATOMOS_TEST_CONSOLES` names,
 /// its daemon saying the machine had spent `processor` nanoseconds as it
 /// started, beside a prober's that says nothing; [`Kept`] says what else.
-fn machine(root: &Path, at: &str, processor: &str, kept: Kept) -> PathBuf {
+pub(in crate::bench) fn machine(root: &Path, at: &str, processor: &str, kept: Kept) -> PathBuf {
     tested_machine(root, at, (processor, kept), 0)
 }
 
@@ -1527,7 +1561,7 @@ fn a_machine_whose_claims_did_not_all_hold_is_judged_by_its_start() {
 
 /// What a planted machine's test keeps of its console.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kept {
+pub(in crate::bench) enum Kept {
     /// One run's, as `atomos test` keeps it.
     Once,
     /// Two runs', which no one test keeps.
@@ -1820,46 +1854,6 @@ fn a_cold_build_says_its_images_bytes_and_never_judges_them() {
         !file("verdicts.tsv").contains("bytes:"),
         "a warm build's are the cold one's"
     );
-}
-
-/// Verifies: REQ-CI-6135. Technique: boundary. Oracle: specification.
-#[test]
-fn a_candidate_counting_more_instructions_than_its_row_allows_fails_the_bench() {
-    // Technique: boundary value, the candidate's count of `atomos
-    // validate`'s instructions at its row's bound and one past it, every
-    // scenario asked. Oracle: the row's `<= <n>` -- one past it fails the
-    // bench as a scenario slower does, status 1; at it, the status the
-    // scenarios give, 4 (decision 0424 point 4), as the examples but the
-    // lobby are missing -- and callgrind's file kept in the run's
-    // directory; beside the verdict the count's own part, which the
-    // stand-in's file of a summary alone does not say, said so with its
-    // reason (REQ-CI-6223).
-    let root = tempfile::tempdir().expect("a directory");
-    let planted = machine(root.path(), "one", "1000000000", Kept::Once);
-    let bound = super::instructions::bound(&planted.join(atomos_conformance::budgets::LIST))
-        .expect("the row's bound");
-    for (name, count, expected) in [
-        ("at", bound, crate::task::INCOMPLETE),
-        ("past", bound + 1, 1),
-    ] {
-        let into = root.path().join(name);
-        let (status, _, said) = benched_counting(&asked(&into, (&planted, &planted), &[]), count);
-        assert_eq!(status, expected, "{name}");
-        let kept = into.join("into/instructions/callgrind.out");
-        assert_eq!(
-            std::fs::read_to_string(&kept).expect("kept"),
-            format!("summary: {count}\n"),
-            "{name}"
-        );
-        assert!(
-            said.contains(&format!(
-                "own: not said: {} does not say the count's own part: it counts the events \
-                 ``, where the bench asks callgrind for `Ir` alone",
-                kept.display()
-            )),
-            "{name}: {said}"
-        );
-    }
 }
 
 /// Verifies: REQ-CI-804. Technique: scenario. Oracle: specification.

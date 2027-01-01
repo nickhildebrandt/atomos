@@ -111,8 +111,9 @@ pub static SCENARIO_VERIFY: Command = Command {
                   candidate's ci/budgets.tsv; one slower is measured again and fails only \
                   where the same time is slower twice, and one not compared, or whose wall \
                   time is not resolved, is written to left-out.tsv with why. Where every \
-                  scenario is asked, the candidate's validate-instructions-reference is \
-                  counted and judged too.",
+                  scenario is asked, the candidate's validate is counted and judged too, by \
+                  validate-instructions-reference, validate-instructions-many and \
+                  validate-instructions-a-machine.",
     flags: &[
         &BEFORE,
         &CANDIDATE,
@@ -173,12 +174,16 @@ pub static BUDGET_VERIFY: Command = Command {
     description: "validate-instructions-reference: the instructions the atomos of --candidate's \
                   target/release, built as a release builds it, executes over a copy of the \
                   checkout's docs/schema/reference made in --into's directory, counted by \
-                  Valgrind's callgrind and judged by the checkout's own row; its own part said \
-                  beside it, never judged: the instructions of the atomos object itself and the \
-                  calls of memcpy, malloc, calloc, realloc and free; and beside it, never judged, \
-                  the same count of the reference grown by 64 classes of desks and what a \
-                  machine more costs. synthetic-processor-exponent: the synthetic heavy user project at scales 1, \
-                  2, 4 and 8 written into --into's directory and planned by --atomos's \
+                  Valgrind's callgrind and judged by the checkout's own row; beside it the same \
+                  count of the reference grown by 64 classes of desks and what a machine more \
+                  costs, judged by validate-instructions-many and \
+                  validate-instructions-a-machine -- a row holds its figure where the figure is \
+                  within its bound and the bound no more than twice the bench's margin of 0.5 % \
+                  above it; each count's own part said beside it, never judged: the \
+                  instructions of the atomos object itself and the calls of memcpy, malloc, \
+                  calloc, realloc and free. synthetic-processor-exponent: the synthetic heavy \
+                  user project at scales 1, 2, 4 and 8 written into --into's directory and \
+                  planned by --atomos's \
                   validate --plan --rounds times a scale, the scales in turn: each scale's \
                   steps and processor time, and the exponents of their growth, said -- a \
                   measurement, never judged. --into names a directory not there yet.",
@@ -198,7 +203,8 @@ pub static BUDGET_VERIFY: Command = Command {
         atomos_arguments::Example {
             line: "cargo xtask budget verify validate-instructions-reference --candidate . \
                    --into /srv/work/count",
-            says: "validate's instructions over the reference, held to their row",
+            says: "validate's instructions over the reference and over it grown by desks, \
+                   held to their rows",
         },
         atomos_arguments::Example {
             line: "cargo xtask budget verify synthetic-processor-exponent --atomos \

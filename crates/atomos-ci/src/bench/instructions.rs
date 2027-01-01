@@ -3,17 +3,21 @@
 //! The instructions `atomos validate` executes over the schema's reference
 //! project, `docs/schema/reference`, counted by Valgrind's callgrind and
 //! held to their row of `ci/budgets.tsv`, [`ROW`] (roadmap M15.144,
-//! STD-PERF-03, measurement 0492): a count gate, as the count is the work
-//! itself, where the processor time is the work and the machine's load
-//! together. It finds what the reference's other gates cannot -- a fact of
-//! the project read again for every machine, a table scanned again for
-//! every name -- which changes no answer and only the work.
+//! STD-PERF-03, measurement 0492) -- and over the reference grown by
+//! desks, held to two rows of their own (below): count gates, as the count
+//! is the work itself, where the processor time is the work and the
+//! machine's load together. It finds what the reference's other gates
+//! cannot -- a fact of the project read again for every machine, a table
+//! scanned again for every name -- which changes no answer and only the
+//! work.
 //!
 //! `cargo xtask budget verify validate-instructions-reference --candidate
-//! <checkout> --into <directory>` counts the `atomos` of a checkout's `target/release`, built as a release
-//! builds it, over a copy of that checkout's reference -- the command
-//! writes nothing into the checkout -- and judges the count by the
-//! checkout's own row; the `bench` stage of the release tier asks it of the
+//! <checkout> --into <directory>` counts the `atomos` of a checkout's
+//! `target/release`, built as a release builds it, over a copy of that
+//! checkout's reference -- the command writes nothing into the checkout
+//! -- and judges the counts by the checkout's own rows, each bound held
+//! to follow its figure, no more than twice the bench's margin above it
+//! (`holds`); the `bench` stage of the release tier asks it of the
 //! candidate.
 //!
 //! Beside the whole count and its verdict, both callers say the count's
@@ -29,14 +33,18 @@
 //! does not say it is said so with its reason, and the verdict is the
 //! whole count's as before.
 //!
-//! The count (`cargo xtask budget verify validate-instructions-reference`)
-//! counts a second project beside the reference, never
-//! judged ([`many`]): the reference grown by [`atomos_synthetic::DESKS`]
-//! classes of desks, and says in one fixed line, [`Many::said`], its count,
-//! its machines and what a machine more costs, with its own part -- the
-//! reference's seven machines weigh a machine's cost a seventh, and a
-//! change that made each cost twice as much passed the bound there
-//! (archreview-r153 R153-3).
+//! Both callers count a second project beside the reference ([`many`]):
+//! the reference grown by [`atomos_synthetic::DESKS`] classes of desks,
+//! and say in one fixed line, [`Many::said`], its count, its machines and
+//! what a machine more costs, with its own part -- the reference's seven
+//! machines weigh a machine's cost a seventh, and a change that made each
+//! cost twice as much passed the bound there (archreview-r153 R153-3).
+//! Two rows of their own judge it, as [`ROW`] judges the reference's
+//! count: [`MANY_ROW`] the count, and [`MACHINE_ROW`] what a machine more
+//! costs, which a change can raise while the count stays within its bound
+//! -- where it makes the project's own work cheaper by more than the
+//! machines' grows. Its own part is information, as the reference's is;
+//! a grown count not made fails, as a reference's does ([`judged`]).
 //!
 //! [`read`] is the one reader of callgrind's file, in the form the bench
 //! asks callgrind for -- its default event `Ir` alone, by `line` --,
@@ -83,6 +91,18 @@ use crate::process::Program;
 
 /// The row of `ci/budgets.tsv` the count is held to.
 pub const ROW: &str = "validate-instructions-reference";
+
+/// The row of `ci/budgets.tsv` the count of the grown reference ([`many`])
+/// is held to.
+pub const MANY_ROW: &str = "validate-instructions-many";
+
+/// The row of `ci/budgets.tsv` what a machine added to the reference costs
+/// ([`Many::a_machine`]) is held to.
+pub const MACHINE_ROW: &str = "validate-instructions-a-machine";
+
+/// The command that counts a checkout again, as a verdict beyond a bound
+/// names it.
+const RECOUNT: &str = "cargo xtask budget verify validate-instructions-reference --candidate";
 
 /// The project counted over, in the checkout.
 pub const PROJECT: &str = "docs/schema/reference";
@@ -140,48 +160,79 @@ pub struct Counted {
 
 impl Counted {
     /// Whether the count is within its bound, and the bound follows the
-    /// count: no more than twice the bench's margin above it
-    /// (archreview-r139 R139-12) -- a bound further above lets a
-    /// regression of the difference pass unseen.
+    /// count (`holds`).
     #[must_use]
     pub fn held(self) -> bool {
-        self.count <= self.bound && !self.loose()
+        holds(i128::from(self.count), self.bound)
     }
 
     /// Whether the bound lies more than twice the bench's margin above the
-    /// count.
+    /// count (`loose`).
     #[must_use]
     pub fn loose(self) -> bool {
-        self.bound - self.count.min(self.bound) > self.count * 2 * MARGIN / 1000
+        loose(i128::from(self.count), self.bound)
     }
 
     /// The bound its row is to hold where it is [`Counted::loose`]: the
-    /// count and the bench's margin above it, a whole number.
+    /// count and the bench's margin above it, a whole number (`followed`).
     #[must_use]
     pub fn followed(self) -> u64 {
-        self.count + (self.count * MARGIN).div_ceil(1000)
+        followed(self.count)
     }
 
-    /// The count and its verdict, as the bench says them: where the bound
-    /// lies too far above it, the figure its row is to hold.
+    /// The count and its verdict, as the bench says them (`verdict`).
     #[must_use]
     pub fn said(self) -> String {
-        let verdict = if self.count > self.bound {
-            format!("more than its bound of {}", self.bound)
-        } else if self.loose() {
-            format!(
-                "its bound of {} more than twice the bench's margin of {MARGIN} in a thousand \
-                 above it: the row is to hold `<= {}`",
-                self.bound,
-                self.followed()
-            )
-        } else {
-            format!("within its bound of {}", self.bound)
-        };
         format!(
-            "atomos validate {PROJECT}: {} instructions, {verdict} (ci/budgets.tsv, {ROW})\n",
-            self.count
+            "atomos validate {PROJECT}: {} instructions, {} (ci/budgets.tsv, {ROW})\n",
+            self.count,
+            verdict(i128::from(self.count), self.bound)
         )
+    }
+}
+
+/// Whether the bound `bound` holds the figure `figure` and follows it: the
+/// figure within the bound, and the bound no more than twice the bench's
+/// margin above it (archreview-r139 R139-12) -- a bound further above lets
+/// a regression of the difference pass unseen. Every figure of the count
+/// is held so: the reference's count, the grown reference's, and what a
+/// machine more costs.
+fn holds(figure: i128, bound: u64) -> bool {
+    figure <= i128::from(bound) && !loose(figure, bound)
+}
+
+/// Whether the bound `bound` lies more than twice the bench's margin above
+/// the figure `figure`. A figure below nothing -- a machine that costs less
+/// than none -- is followed by a bound of nothing, as a row holds no bound
+/// below it.
+fn loose(figure: i128, bound: u64) -> bool {
+    let (figure, bound) = (figure.max(0), i128::from(bound));
+    bound - figure.min(bound) > figure * 2 * i128::from(MARGIN) / 1000
+}
+
+/// The bound a row is to hold where its bound is [`loose`] above the
+/// figure `figure`: the figure and the bench's margin above it, a whole
+/// number.
+fn followed(figure: u64) -> u64 {
+    figure + (figure * MARGIN).div_ceil(1000)
+}
+
+/// A figure's verdict against the bound its row holds it to, in the words
+/// the bench says it with: where the bound lies too far above the figure,
+/// the bound its row is to hold ([`followed`]).
+fn verdict(figure: i128, bound: u64) -> String {
+    if figure > i128::from(bound) {
+        format!("more than its bound of {bound}")
+    } else if loose(figure, bound) {
+        format!(
+            "its bound of {bound} more than twice the bench's margin of {MARGIN} in a thousand \
+             above it: the row is to hold `<= {}`",
+            // A figure below nothing -- a machine that costs less than
+            // none -- is followed by a bound of nothing.
+            followed(u64::try_from(figure).unwrap_or(0))
+        )
+    } else {
+        format!("within its bound of {bound}")
     }
 }
 
@@ -205,7 +256,7 @@ pub fn counted(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Counted,
             path: atomos,
         });
     }
-    let bound = bound(&checkout.join(budgets::LIST))?;
+    let bound = bound(&checkout.join(budgets::LIST), ROW)?;
     let project = into.join(REFERENCE);
     copied(&checkout.join(PROJECT), &project, |_| true)?;
     let count = count(valgrind, &atomos, &project, &into.join(FILE))?;
@@ -243,19 +294,20 @@ fn summary(text: &str) -> Option<u64> {
         .and_then(|count| count.trim().parse().ok())
 }
 
-/// The bound of [`ROW`] in the table at `table`: a count gate of
-/// instructions, held at most to a whole number.
+/// The bound of the row `row` -- [`ROW`], [`MANY_ROW`] or [`MACHINE_ROW`]
+/// -- in the table at `table`: a count gate of instructions, held at most
+/// to a whole number.
 ///
 /// # Errors
 ///
-/// [`Error::Prepared`]: the table unread, or [`ROW`] not there or not of
+/// [`Error::Prepared`]: the table unread, or `row` not there or not of
 /// that form.
-pub fn bound(table: &Path) -> Result<u64, Error> {
+pub fn bound(table: &Path, row: &str) -> Result<u64, Error> {
     let text = std::fs::read_to_string(table).map_err(file(table, "read"))?;
     budgets::read(&text)
         .into_iter()
         .flatten()
-        .find(|budget| budget.id == ROW)
+        .find(|budget| budget.id == row)
         .and_then(|budget| match (budget.gate, budget.unit, budget.bound) {
             (Gate::Count, Unit::Instructions, Bound::AtMost(most))
                 if most.thousandths() % 1000 == 0 =>
@@ -267,7 +319,7 @@ pub fn bound(table: &Path) -> Result<u64, Error> {
         .ok_or_else(|| Error::Prepared {
             said: format!("reading {}", table.display()),
             why: format!(
-                "it holds no row {ROW} of a count gate of instructions, `<= <n>` a whole number"
+                "it holds no row {row} of a count gate of instructions, `<= <n>` a whole number"
             ),
         })
 }
@@ -344,13 +396,12 @@ fn own_said(checkout: &Path, out: &Path) -> String {
 /// callers say it: its verdict's line, and beside it the line of its own
 /// part ([`own`]) or of why that is not said -- information, which never
 /// changes the verdict.
-#[must_use]
-pub fn report(counted: &Counted, checkout: &Path, into: &Path) -> String {
+fn report(counted: &Counted, checkout: &Path, into: &Path) -> String {
     counted.said() + &own_said(checkout, &into.join(FILE))
 }
 
 /// The count of the reference grown by desks, beside the reference's own:
-/// what a machine more costs.
+/// what a machine more costs, and the bounds their rows hold both to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Many {
     /// The instructions counted over the grown project.
@@ -361,6 +412,10 @@ pub struct Many {
     pub reference: u64,
     /// The machines added to the reference.
     pub added: NonZeroU32,
+    /// The most its row, [`MANY_ROW`], allows the count.
+    pub bound: u64,
+    /// The most its row, [`MACHINE_ROW`], allows a machine added to cost.
+    pub machine_bound: u64,
 }
 
 impl Many {
@@ -372,14 +427,26 @@ impl Many {
         (i128::from(self.count) - i128::from(self.reference)) / i128::from(self.added.get())
     }
 
-    /// The count in its one fixed line, beside the reference's.
+    /// Whether both rows hold their figures (`holds`): the count
+    /// [`MANY_ROW`]'s bound, and what a machine costs [`MACHINE_ROW`]'s,
+    /// each within its bound and followed by it.
+    #[must_use]
+    pub fn held(self) -> bool {
+        holds(i128::from(self.count), self.bound) && holds(self.a_machine(), self.machine_bound)
+    }
+
+    /// The count and what a machine costs, each with its verdict, in its
+    /// one fixed line beside the reference's.
     #[must_use]
     pub fn said(self) -> String {
         format!(
-            "many: {} instructions at {} machines; {} a machine\n",
+            "many: {} instructions at {} machines, {} (ci/budgets.tsv, {MANY_ROW}); {} a \
+             machine, {} (ci/budgets.tsv, {MACHINE_ROW})\n",
             self.count,
             self.machines,
-            self.a_machine()
+            verdict(i128::from(self.count), self.bound),
+            self.a_machine(),
+            verdict(self.a_machine(), self.machine_bound)
         )
     }
 }
@@ -388,15 +455,18 @@ impl Many {
 /// `into` beside the reference's count of `reference` instructions, over
 /// a copy of the reference grown by [`atomos_synthetic::DESKS`] classes of
 /// desks ([`atomos_synthetic::desks_added`]) -- written in [`MANY`], its
-/// file [`MANY_FILE`]: a count no row judges, information on what a
-/// machine more costs (archreview-r153 R153-3 (b)).
+/// file [`MANY_FILE`] -- with the bounds the checkout's own rows,
+/// [`MANY_ROW`] and [`MACHINE_ROW`], give the count and what a machine
+/// more costs (archreview-r153 R153-3 (b); archreview-r170 R170-8).
 ///
 /// # Errors
 ///
-/// [`Error`]: the copy not made or not grown -- its project's file not
-/// read, or listing no machine `desk` ([`Error::Ungrown`]) --, or the run
-/// failed or said no count.
+/// [`Error`]: a row not read ([`bound`]), the copy not made or not grown
+/// -- its project's file not read, or listing no machine `desk`
+/// ([`Error::Ungrown`]) --, or the run failed or said no count.
 pub fn many(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> Result<Many, Error> {
+    let table = checkout.join(budgets::LIST);
+    let (most, most_a_machine) = (bound(&table, MANY_ROW)?, bound(&table, MACHINE_ROW)?);
     let project = into.join(MANY);
     copied(&checkout.join(PROJECT), &project, |_| true)?;
     let listing = project.join(LISTING);
@@ -420,17 +490,77 @@ pub fn many(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> Re
         machines: grown.machines,
         reference,
         added: atomos_synthetic::DESKS,
+        bound: most,
+        machine_bound: most_a_machine,
     })
 }
 
-/// The count of the grown reference ([`many`]) as the count says it: its line and its own part's ([`own`]), or why it is not said --
-/// information, which never changes the reference's verdict.
-#[must_use]
-pub fn many_report(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> String {
-    match many(valgrind, checkout, into, reference) {
+/// What both counts of a checkout come to against their rows ([`judged`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// Every row holds its figure and follows it (`holds`): [`ROW`] the
+    /// reference's count, [`MANY_ROW`] the grown reference's, and
+    /// [`MACHINE_ROW`] what a machine more costs.
+    Held,
+    /// A figure counted is beyond its row's bound, or the bound lies
+    /// further above it than twice the bench's margin.
+    Beyond,
+    /// The grown reference was not counted, the reference's count held by
+    /// its row: a count not made, and no verdict of its rows.
+    Uncounted,
+}
+
+/// Both counts of a checkout, as both callers say and judge them
+/// ([`judged`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Judged {
+    /// The lines said: the reference's verdict and its own part, the grown
+    /// reference's verdicts and its own part or why it was not counted,
+    /// and where a row does not hold its figure, the command that counts
+    /// again.
+    pub said: String,
+    /// What the counts come to against their rows.
+    pub verdict: Verdict,
+}
+
+/// The `atomos` of `checkout` counted over its reference ([`counted`]) and
+/// over the reference grown by desks beside it ([`many`]), both made in
+/// `into`, as both callers -- `cargo xtask budget verify
+/// validate-instructions-reference` and the release tier's `bench` stage
+/// -- say and judge them: every figure with its verdict and its row, each
+/// count's own part beside it, information ([`own`]), and where a row does
+/// not hold its figure (`holds`), the command that counts again. A grown
+/// reference not counted is said with its reason and fails, as the
+/// reference not counted does.
+///
+/// # Errors
+///
+/// [`Error`]: the reference not counted ([`counted`]).
+pub fn judged(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Judged, Error> {
+    let counted = counted(valgrind, checkout, into)?;
+    let many = many(valgrind, checkout, into, counted.count);
+    let many_said = match &many {
         Ok(many) => many.said() + &own_said(checkout, &into.join(MANY_FILE)),
-        Err(error) => format!("many: not said: {}\n", atomos_error::said(&error)),
-    }
+        Err(error) => format!("many: not counted: {}\n", atomos_error::said(error)),
+    };
+    let verdict = match many {
+        _ if !counted.held() => Verdict::Beyond,
+        Ok(many) if !many.held() => Verdict::Beyond,
+        Ok(_) => Verdict::Held,
+        Err(_) => Verdict::Uncounted,
+    };
+    let recount = if verdict == Verdict::Beyond {
+        format!(
+            "recount: {RECOUNT} {} --into <a directory not there yet>\n",
+            checkout.display()
+        )
+    } else {
+        String::new()
+    };
+    Ok(Judged {
+        said: [report(&counted, checkout, into), many_said, recount].concat(),
+        verdict,
+    })
 }
 
 /// Why a callgrind file's own part was not read.
@@ -856,9 +986,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Counted, Error, FILE, MANY, MANY_FILE, Many, Own, PROJECT, Profile, ROW, Refused, Unread,
-        Why, bound, counted, read, report, summary,
+        Counted, Error, FILE, MACHINE_ROW, MANY, MANY_FILE, MANY_ROW, Many, Own, PROJECT, Profile,
+        ROW, Refused, Unread, Why, bound, counted, followed, read, report, summary,
     };
+    use crate::bench::tests as bench;
 
     /// A stand-in for Valgrind in `root`: it writes `said` into the file
     /// `--callgrind-out-file=` names, records the rest of its command line
@@ -889,39 +1020,56 @@ mod tests {
         path
     }
 
+    /// The listing of a reference of two machines, one of them the class
+    /// of desks the count of many machines grows.
+    const LISTED: &str = "name: r\nmachines:\n  - name: gw\n  - name: desk\n    instances: many\n";
+
     /// A checkout in `root` whose `atomos` is built and whose table holds
-    /// `row` alone, with the reference's one file, of one machine and no
-    /// class of desks.
-    fn checkout(root: &Path, row: &str) -> PathBuf {
+    /// `rows` alone, with the reference's one file, [`LISTED`].
+    fn checkout(root: &Path, rows: &[String]) -> PathBuf {
         let checkout = root.join("checkout");
         std::fs::create_dir_all(checkout.join("target/release")).expect("made");
         std::fs::create_dir_all(checkout.join(PROJECT)).expect("made");
         std::fs::create_dir_all(checkout.join("ci")).expect("made");
         std::fs::write(checkout.join("target/release/atomos"), "").expect("written");
-        std::fs::write(
-            checkout.join(PROJECT).join("atomos.project.yaml"),
-            "name: r\nmachines:\n  - name: gw\n",
-        )
-        .expect("written");
+        std::fs::write(checkout.join(PROJECT).join("atomos.project.yaml"), LISTED)
+            .expect("written");
         std::fs::write(
             checkout.join("ci/budgets.tsv"),
             format!(
                 "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-                 instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n{row}\n"
+                 instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n{}\n",
+                rows.join("\n")
             ),
         )
         .expect("written");
         checkout
     }
 
-    /// The row of the count with the bound `bound`.
-    fn row(bound: &str) -> String {
+    /// The row `id` of a count with the bound `bound`.
+    fn row_of(id: &str, bound: &str) -> String {
         format!(
-            "{ROW}\tinstructions\tinstructions\tproject:reference\tcount-gate\t{bound}\tnone\t\
+            "{id}\tinstructions\tinstructions\tproject:reference\tcount-gate\t{bound}\tnone\t\
              crates/atomos-ci/src/bench/instructions.rs::counted\t0492\tSTD-PERF-03\t\
              crates/atomos-ci/src/bench/instructions.rs::\
              a_validate_counting_more_instructions_than_its_bound_fails_the_gate\tcounted"
         )
+    }
+
+    /// The row of the reference's count with the bound `bound`.
+    fn row(bound: &str) -> String {
+        row_of(ROW, bound)
+    }
+
+    /// The three rows of the counts: the reference's count held to
+    /// `reference`, the grown reference's to `many`, a machine's cost to
+    /// `machine`.
+    fn rows(reference: &str, many: &str, machine: &str) -> Vec<String> {
+        vec![
+            row(reference),
+            row_of(MANY_ROW, many),
+            row_of(MACHINE_ROW, machine),
+        ]
     }
 
     /// `cargo xtask budget verify validate-instructions-reference
@@ -947,24 +1095,46 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-6135. Technique: boundary -- the count at its
-    /// bound and one past it. Oracle: the row's own `<= <n>`: the bench's
-    /// status 0 at the bound and 1 one instruction above it, as for every
-    /// gate the bench judges.
+    /// bound and one past it, the grown reference's count and what a
+    /// machine costs within theirs. Oracle: the row's own `<= <n>`: the
+    /// bench's status 0 at the bound and 1 one instruction above it, as for
+    /// every gate the bench judges, the row, both figures and the command
+    /// that counts again said.
     #[test]
     fn a_validate_counting_more_instructions_than_its_bound_fails_the_gate() {
         let root = tempfile::tempdir().expect("a directory");
-        let checkout = checkout(root.path(), &row("<= 1000"));
+        let checkout = checkout(root.path(), &rows("<= 1000", "<= 1010", "<= 0"));
         let at = valgrind(root.path(), "events: Ir\\nsummary: 1000\\ntotals: 1000", 0);
         let past = root.path().join("past");
         std::fs::create_dir_all(&past).expect("made");
         let past = valgrind(&past, "events: Ir\\nsummary: 1001\\ntotals: 1001", 0);
-        assert_eq!(
-            asked(&at, &checkout, &root.path().join("at")).0,
-            ExitCode::SUCCESS
+        let (status, answered) = asked(&at, &checkout, &root.path().join("at"));
+        assert_eq!(status, ExitCode::SUCCESS, "{answered}");
+        assert!(!answered.contains("recount:"), "{answered}");
+        let (status, answered) = asked(&past, &checkout, &root.path().join("past/into"));
+        assert_eq!(status, ExitCode::FAILURE);
+        assert!(
+            answered.starts_with(&format!(
+                "atomos validate {PROJECT}: 1001 instructions, more than its bound of 1000 \
+                 (ci/budgets.tsv, {ROW})\n"
+            )),
+            "{answered}"
         );
-        assert_eq!(
-            asked(&past, &checkout, &root.path().join("past/into")).0,
-            ExitCode::FAILURE
+        assert!(
+            answered.contains(&format!(
+                "many: 1001 instructions at 66 machines, within its bound of 1010 \
+                 (ci/budgets.tsv, {MANY_ROW}); 0 a machine, within its bound of 0 \
+                 (ci/budgets.tsv, {MACHINE_ROW})\n"
+            )),
+            "{answered}"
+        );
+        assert!(
+            answered.ends_with(&format!(
+                "recount: cargo xtask budget verify validate-instructions-reference --candidate \
+                 {} --into <a directory not there yet>\n",
+                checkout.display()
+            )),
+            "{answered}"
         );
         let counted = counted(&at, &checkout, &root.path().join("again")).expect("counted again");
         assert_eq!(
@@ -1003,13 +1173,14 @@ mod tests {
     }
 
     /// Technique: fault injection -- a directory there already, an
-    /// `atomos` not built, a table without the row or with it out of its
-    /// form, a run that fails, one that says no count. Oracle: §6a, each
-    /// an error said, and the bench's status 1.
+    /// `atomos` not built, a table without a row or with one out of its
+    /// form, a run that fails, one that says no count, a reference with no
+    /// class of desks to grow. Oracle: §6a, each an error said, and the
+    /// bench's status 1.
     #[test]
     fn a_count_not_made_or_not_judged_is_said_and_fails() {
         let root = tempfile::tempdir().expect("a directory");
-        let checkout = checkout(root.path(), &row("<= 1000"));
+        let checkout = checkout(root.path(), &rows("<= 5", "<= 5", "<= 0"));
         let good = valgrind(root.path(), "summary: 5", 0);
         // What a failure says; nothing where it counted.
         let said = |result: Result<Counted, Error>| {
@@ -1046,7 +1217,7 @@ mod tests {
             ("shift", row("level")),
             ("other", row("<= 1000").replacen(ROW, "another-count", 1)),
         ] {
-            let checkout = self::checkout(&root.path().join(name), &row);
+            let checkout = self::checkout(&root.path().join(name), &[row]);
             assert!(
                 said(counted(
                     &good,
@@ -1058,18 +1229,187 @@ mod tests {
             );
         }
         assert!(
-            said(bound(&root.path().join("nothing.tsv")).map(|bound| Counted { count: 0, bound }))
-                .contains("could not be read")
+            said(
+                bound(&root.path().join("nothing.tsv"), ROW)
+                    .map(|bound| Counted { count: 0, bound })
+            )
+            .contains("could not be read")
+        );
+        // The grown reference not counted fails the gate, the reference's
+        // verdict said before it: a table without either of its rows, and
+        // a reference that lists no class of desks.
+        for (name, table) in [
+            ("many", vec![row("<= 5"), row_of(MACHINE_ROW, "<= 0")]),
+            ("machine", vec![row("<= 5"), row_of(MANY_ROW, "<= 5")]),
+        ] {
+            let checkout = self::checkout(&root.path().join(name), &table);
+            let (status, answered) = asked(&good, &checkout, &root.path().join(name).join("into"));
+            assert_eq!(status, ExitCode::FAILURE, "{name}");
+            let id = if name == "many" {
+                MANY_ROW
+            } else {
+                MACHINE_ROW
+            };
+            assert!(
+                answered.contains(&format!(
+                    "many: not counted: reading {} failed: it holds no row {id} of a count gate of \
+                     instructions, `<= <n>` a whole number\n",
+                    checkout.join("ci/budgets.tsv").display()
+                )),
+                "{name}: {answered}"
+            );
+        }
+        let desks = root.path().join("desks");
+        let checkout = self::checkout(&desks, &rows("<= 5", "<= 5", "<= 0"));
+        let listing = checkout.join(PROJECT).join("atomos.project.yaml");
+        std::fs::write(&listing, "name: r\nmachines:\n  - name: gw\n").expect("written");
+        let (status, answered) = asked(&good, &checkout, &desks.join("into"));
+        assert_eq!(status, ExitCode::FAILURE);
+        assert!(
+            answered.starts_with(&format!(
+                "atomos validate {PROJECT}: 5 instructions, within its bound of 5"
+            )),
+            "{answered}"
+        );
+        assert!(
+            answered.contains(&format!(
+                "many: not counted: {} is not grown by the desks the count of many machines \
+                 adds: its `machines:` lists no machine `desk`\n",
+                listing.display()
+            )),
+            "{answered}"
+        );
+        // Counting again mends nothing there: no command to count again.
+        assert!(!answered.contains("recount:"), "{answered}");
+    }
+
+    /// Verifies: REQ-CI-6273. Technique: boundary -- the count of the
+    /// grown reference at its bound and one past it, the reference's count
+    /// and what a machine costs within theirs. Oracle: the row's own `<=
+    /// <n>`, validate-instructions-many: the bench's status 0 at the bound
+    /// and 1 one instruction above it, the row, both figures and the
+    /// command that counts again said; and what a machine costs by hand,
+    /// (9,000 - 1,000) / 64 = 125, (9,001 - 1,000) / 64 = 125, 1 left.
+    #[test]
+    fn a_validate_of_many_machines_counting_more_instructions_than_its_bound_fails_the_gate() {
+        let root = tempfile::tempdir().expect("a directory");
+        let checkout = checkout(root.path(), &rows("<= 1000", "<= 9000", "<= 125"));
+        let reference = "events: Ir\\nsummary: 1000\\n";
+        let at = valgrind_of_two(root.path(), (reference, "events: Ir\\nsummary: 9000\\n"), 0);
+        let past = root.path().join("past");
+        std::fs::create_dir_all(&past).expect("made");
+        let past = valgrind_of_two(&past, (reference, "events: Ir\\nsummary: 9001\\n"), 0);
+        let (status, answered) = asked(&at, &checkout, &root.path().join("at"));
+        assert_eq!(status, ExitCode::SUCCESS, "{answered}");
+        assert!(
+            answered.contains(&format!(
+                "many: 9000 instructions at 66 machines, within its bound of 9000 \
+                 (ci/budgets.tsv, {MANY_ROW}); 125 a machine, within its bound of 125 \
+                 (ci/budgets.tsv, {MACHINE_ROW})\n"
+            )),
+            "{answered}"
+        );
+        assert!(!answered.contains("recount:"), "{answered}");
+        let (status, answered) = asked(&past, &checkout, &root.path().join("past/into"));
+        assert_eq!(status, ExitCode::FAILURE);
+        assert!(
+            answered.contains(&format!(
+                "within its bound of 1000 (ci/budgets.tsv, {ROW})\n"
+            )),
+            "{answered}"
+        );
+        assert!(
+            answered.contains(&format!(
+                "many: 9001 instructions at 66 machines, more than its bound of 9000 \
+                 (ci/budgets.tsv, {MANY_ROW}); 125 a machine, within its bound of 125 \
+                 (ci/budgets.tsv, {MACHINE_ROW})\n"
+            )),
+            "{answered}"
+        );
+        assert!(
+            answered.ends_with(&format!(
+                "recount: cargo xtask budget verify validate-instructions-reference --candidate \
+                 {} --into <a directory not there yet>\n",
+                checkout.display()
+            )),
+            "{answered}"
+        );
+    }
+
+    /// Verifies: REQ-CI-6273. Technique: boundary -- what a machine
+    /// costs at its bound and one past it, both counts within theirs; and
+    /// the trade the row is for: the reference made cheaper by 900 and
+    /// each machine dearer, both counts held by their rows still. Oracle:
+    /// the row's own `<= <n>`, validate-instructions-a-machine, and the
+    /// arithmetic by hand: (900,000 - 100,000) / 64 = 12,500; (899,200 -
+    /// 99,100) / 64 = 12,501, 36 left -- the reference 900 below its bound
+    /// and the grown count 800 below its own, each within twice the
+    /// bench's margin (991 and 8,992).
+    #[test]
+    fn a_machine_costing_more_instructions_than_its_bound_fails_the_gate() {
+        let root = tempfile::tempdir().expect("a directory");
+        let asked_of = |name: &str, machine: &str, (reference, many): (u64, u64)| {
+            let place = root.path().join(name);
+            let checkout = checkout(&place, &rows("<= 100000", "<= 900000", machine));
+            let valgrind = valgrind_of_two(
+                &place,
+                (
+                    &format!("events: Ir\\nsummary: {reference}\\n"),
+                    &format!("events: Ir\\nsummary: {many}\\n"),
+                ),
+                0,
+            );
+            asked(&valgrind, &checkout, &place.join("into"))
+        };
+        let (status, answered) = asked_of("at", "<= 12500", (100_000, 900_000));
+        assert_eq!(status, ExitCode::SUCCESS, "{answered}");
+        assert!(
+            answered.contains(&format!(
+                "; 12500 a machine, within its bound of 12500 (ci/budgets.tsv, {MACHINE_ROW})\n"
+            )),
+            "{answered}"
+        );
+        let (status, answered) = asked_of("past", "<= 12499", (100_000, 900_000));
+        assert_eq!(status, ExitCode::FAILURE, "{answered}");
+        assert!(
+            answered.contains(&format!(
+                "many: 900000 instructions at 66 machines, within its bound of 900000 \
+                 (ci/budgets.tsv, {MANY_ROW}); 12500 a machine, more than its bound of 12499 \
+                 (ci/budgets.tsv, {MACHINE_ROW})\nown: "
+            )),
+            "{answered}"
+        );
+        assert!(answered.contains("\nrecount: "), "{answered}");
+        let (status, answered) = asked_of("trade", "<= 12500", (99_100, 899_200));
+        assert_eq!(status, ExitCode::FAILURE, "{answered}");
+        assert!(
+            answered.starts_with(&format!(
+                "atomos validate {PROJECT}: 99100 instructions, within its bound of 100000 \
+                 (ci/budgets.tsv, {ROW})\n"
+            )),
+            "{answered}"
+        );
+        assert!(
+            answered.contains(&format!(
+                "many: 899200 instructions at 66 machines, within its bound of 900000 \
+                 (ci/budgets.tsv, {MANY_ROW}); 12501 a machine, more than its bound of 12500 \
+                 (ci/budgets.tsv, {MACHINE_ROW})\n"
+            )),
+            "{answered}"
         );
     }
 
     /// Technique: example-based, the repository's own table. Oracle: the
-    /// row reads as the count gate the bench judges, its bound a whole
-    /// number of instructions.
+    /// three rows read as the count gates the bench judges, each bound a
+    /// whole number of instructions, and the grown reference's bound above
+    /// what 64 machines at a machine's bound cost beside the reference.
     #[test]
-    fn the_repository_s_row_is_a_count_the_bench_can_judge() {
-        let table = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv");
-        assert!(bound(Path::new(table)).is_ok_and(|bound| bound > 0));
+    fn the_repository_s_rows_are_counts_the_bench_can_judge() {
+        let table = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv"));
+        let [reference, many, machine] =
+            [ROW, MANY_ROW, MACHINE_ROW].map(|row| bound(table, row).expect(row));
+        assert!(reference > 0 && machine > 0, "{reference} {machine}");
+        assert!(many > machine * 64, "{many} {machine}");
         assert_eq!(summary("events: Ir\nsummary: 12\n"), Some(12));
         assert_eq!(summary("summary: twelve\n"), None);
     }
@@ -1575,7 +1915,7 @@ fn=(11)
     #[test]
     fn the_count_says_its_own_part_beside_its_verdict() {
         let root = tempfile::tempdir().expect("a directory");
-        let checkout = checkout(root.path(), &row("<= 1680"));
+        let checkout = checkout(root.path(), &rows("<= 1680", "<= 1680", "<= 0"));
         let resolved =
             std::fs::canonicalize(checkout.join("target/release/atomos")).expect("resolved");
         let text = profiled(1675, PROFILE)
@@ -1589,11 +1929,11 @@ fn=(11)
             answered,
             format!(
                 "atomos validate {PROJECT}: 1675 instructions, within its bound of 1680 \
-                 (ci/budgets.tsv, {ROW})\nown: atomos 130 instructions; memcpy 5 calls; \
-                 malloc 2, calloc 0, realloc 0, free 2 calls\nmany: not said: {} is not grown \
-                 by the desks the count of many machines adds: its `machines:` lists no \
-                 machine `desk`\n",
-                checkout.join(PROJECT).join("atomos.project.yaml").display()
+                 (ci/budgets.tsv, {ROW})\n{own}many: 1675 instructions at 66 machines, within \
+                 its bound of 1680 (ci/budgets.tsv, {MANY_ROW}); 0 a machine, within its bound \
+                 of 0 (ci/budgets.tsv, {MACHINE_ROW})\n{own}",
+                own = "own: atomos 130 instructions; memcpy 5 calls; malloc 2, calloc 0, \
+                       realloc 0, free 2 calls\n"
             )
         );
         // A file of a summary alone says no own part, and the verdict
@@ -1631,26 +1971,67 @@ fn=(11)
         );
     }
 
-    /// Verifies: REQ-CI-6228. Technique: example-based, two small counts
-    /// each. Oracle: the arithmetic by hand -- the grown count less the
-    /// reference's, shared by the 64 desks added, the remainder dropped:
-    /// (9,000 - 1,000) / 64 = 125; (1,255 - 1,000) / 64 = 3, 63 left; and
-    /// (900 - 1,000) / 64, a machine that costs less, -1.
+    /// Verifies: REQ-CI-6228, REQ-CI-6273. Technique: example-based, two
+    /// small counts each, and decision-table, every rule of whether both
+    /// rows hold -- each figure within its bound and followed by it, no more
+    /// than twice the bench's margin above it. Oracle: the arithmetic by
+    /// hand -- the grown count less the reference's, shared by the 64 desks
+    /// added, the remainder dropped: (9,000 - 1,000) / 64 = 125; (1,255 -
+    /// 1,000) / 64 = 3, 63 left; (900 - 1,000) / 64, a machine that costs
+    /// less, -1, followed by a bound of nothing; (1,320 - 1,000) / 64 = 5;
+    /// (9,100 - 8,990) / 64 = 1, 46 left; (9,100 - 1,000) / 64 = 126, 36
+    /// left.
     #[test]
     fn a_machine_costs_the_counts_difference_shared_by_the_machines_added() {
-        let many = |count: u64| Many {
+        let many = |count: u64, bound: u64, machine_bound: u64| Many {
             count,
             machines: 71,
             reference: 1000,
             added: atomos_synthetic::DESKS,
+            bound,
+            machine_bound,
         };
-        assert_eq!(many(9000).a_machine(), 125);
-        assert_eq!(many(1255).a_machine(), 3);
-        assert_eq!(many(900).a_machine(), -1);
+        assert_eq!(many(9000, 9000, 3).a_machine(), 125);
+        assert_eq!(many(1255, 1255, 3).a_machine(), 3);
+        assert_eq!(many(900, 900, 0).a_machine(), -1);
         assert_eq!(
-            many(9000).said(),
-            "many: 9000 instructions at 71 machines; 125 a machine\n"
+            many(9000, 9000, 3).said(),
+            format!(
+                "many: 9000 instructions at 71 machines, within its bound of 9000 \
+                 (ci/budgets.tsv, {MANY_ROW}); 125 a machine, more than its bound of 3 \
+                 (ci/budgets.tsv, {MACHINE_ROW})\n"
+            )
         );
+        // Held where both figures are within their bounds and followed by
+        // them, a machine that costs less than nothing among them; not
+        // where a machine costs more than its bound, the count within its
+        // own: (1,320 - 1,000) / 64 = 5.
+        assert!(many(1255, 1255, 3).held() && many(900, 900, 0).held());
+        assert!(!many(1320, 1320, 3).held() && !many(9000, 9000, 3).held());
+        // A bound further above its figure than twice the margin: the
+        // count's, a machine's, and a machine's of less than nothing, whose
+        // row is to hold nothing.
+        assert!(!many(1255, 1300, 3).held() && !many(1255, 1255, 4).held());
+        assert!(!many(900, 900, 1).held());
+        assert_eq!(
+            many(900, 900, 1).said(),
+            format!(
+                "many: 900 instructions at 71 machines, within its bound of 900 \
+                 (ci/budgets.tsv, {MANY_ROW}); -1 a machine, its bound of 1 more than twice the \
+                 bench's margin of 5 in a thousand above it: the row is to hold `<= 0` \
+                 (ci/budgets.tsv, {MACHINE_ROW})\n"
+            )
+        );
+        // The count beyond its bound, what a machine costs within its own;
+        // and both beyond theirs: (9,100 - 1,000) / 64 = 126, 36 left.
+        let beyond = Many {
+            reference: 8990,
+            ..many(9100, 9000, 1)
+        };
+        assert_eq!(beyond.a_machine(), 1);
+        assert!(!beyond.held());
+        assert_eq!(many(9100, 9000, 3).a_machine(), 126);
+        assert!(!many(9100, 9000, 3).held());
     }
 
     /// Verifies: REQ-CI-6228. Technique: scenario -- the count asked of a
@@ -1661,14 +2042,13 @@ fn=(11)
     /// its machines, the reference's two and the 64 desks, and what a
     /// machine costs by hand, (1,675 - 1,000) / 64 = 10, and its own part
     /// -- the copy grown as `atomos_synthetic::desks_added` grows the
-    /// reference's file, and the verdict the reference's alone.
+    /// reference's file, and each figure's verdict by its own row.
     #[test]
     fn the_count_says_the_reference_grown_by_desks_beside_it() {
         let root = tempfile::tempdir().expect("a directory");
-        let checkout = checkout(root.path(), &row("<= 1000"));
-        let listing = "name: r\nmachines:\n  - name: gw\n  - name: desk\n    instances: many\n";
+        let checkout = checkout(root.path(), &rows("<= 1000", "<= 1675", "<= 10"));
+        let listing = LISTED;
         let file = checkout.join(PROJECT).join("atomos.project.yaml");
-        std::fs::write(&file, listing).expect("written");
         let resolved =
             std::fs::canonicalize(checkout.join("target/release/atomos")).expect("resolved");
         let grown = profiled(1675, PROFILE)
@@ -1684,8 +2064,10 @@ fn=(11)
                 "atomos validate {PROJECT}: 1000 instructions, within its bound of 1000 \
                  (ci/budgets.tsv, {ROW})\nown: not said: {} does not say the count's own \
                  part: its objects' own instructions add up to 0, where its summary says \
-                 1000\nmany: 1675 instructions at 66 machines; 10 a machine\nown: atomos 130 \
-                 instructions; memcpy 5 calls; malloc 2, calloc 0, realloc 0, free 2 calls\n",
+                 1000\nmany: 1675 instructions at 66 machines, within its bound of 1675 \
+                 (ci/budgets.tsv, {MANY_ROW}); 10 a machine, within its bound of 10 \
+                 (ci/budgets.tsv, {MACHINE_ROW})\nown: atomos 130 instructions; memcpy 5 \
+                 calls; malloc 2, calloc 0, realloc 0, free 2 calls\n",
                 into.join(FILE).display()
             )
         );
@@ -1716,7 +2098,7 @@ fn=(11)
         let counting = valgrind(root.path(), "events: Ir\\nsummary: 1000\\ntotals: 1000", 0);
         for (bound, status) in [(1010, ExitCode::SUCCESS), (1011, ExitCode::FAILURE)] {
             let at = root.path().join(bound.to_string());
-            let checkout = checkout(&at, &row(&format!("<= {bound}")));
+            let checkout = checkout(&at, &rows(&format!("<= {bound}"), "<= 1005", "<= 0"));
             assert_eq!(
                 asked(&counting, &checkout, &at.join("into")).0,
                 status,
@@ -1749,5 +2131,178 @@ fn=(11)
         };
         assert!(!left.held());
         assert_eq!(left.followed(), 1_649_150_198);
+    }
+
+    /// Verifies: REQ-CI-6273. Technique: partition, boundary -- the grown
+    /// reference's row and a machine's each at twice the bench's margin
+    /// above its figure and one more, the other rows holding theirs; and
+    /// the breakers, both rows as they were first written, over the counts
+    /// of cut 8's closing tree (archreview-r184 R184-2 (b)). Oracle:
+    /// specification -- archreview-r139 R139-12's rule, held by every row
+    /// of the count alike: a bound further above its figure than twice the
+    /// margin fails the gate, and the bench says the bound the row is to
+    /// hold: 900,000 + 4,500 for the count, 12,500 + 63 for a machine.
+    #[test]
+    fn a_bound_of_many_machines_further_above_its_figure_than_twice_the_margin_fails_the_gate() {
+        let root = tempfile::tempdir().expect("a directory");
+        let reference = "events: Ir\\nsummary: 100000\\n";
+        let cases = [
+            ("many-at", ("<= 909000", "<= 12500"), ExitCode::SUCCESS),
+            ("many-past", ("<= 909001", "<= 12500"), ExitCode::FAILURE),
+            ("machine-at", ("<= 900000", "<= 12625"), ExitCode::SUCCESS),
+            ("machine-past", ("<= 900000", "<= 12626"), ExitCode::FAILURE),
+        ];
+        let mut answers = Vec::new();
+        for (name, (many, machine), status) in cases {
+            let place = root.path().join(name);
+            let checkout = checkout(&place, &rows("<= 100000", many, machine));
+            let counting =
+                valgrind_of_two(&place, (reference, "events: Ir\\nsummary: 900000\\n"), 0);
+            let (came, answered) = asked(&counting, &checkout, &place.join("into"));
+            assert_eq!(came, status, "{name}: {answered}");
+            answers.push(answered);
+        }
+        assert!(
+            answers[1].contains(&format!(
+                "many: 900000 instructions at 66 machines, its bound of 909001 more than twice \
+                 the bench's margin of 5 in a thousand above it: the row is to hold `<= 904500` \
+                 (ci/budgets.tsv, {MANY_ROW}); 12500 a machine, within its bound of 12500"
+            )),
+            "{}",
+            answers[1]
+        );
+        assert!(answers[3].contains(&format!(
+            "; 12500 a machine, its bound of 12626 more than twice the bench's margin of 5 in a \
+             thousand above it: the row is to hold `<= 12563` (ci/budgets.tsv, {MACHINE_ROW})\n"
+        )));
+        // The breakers: the rows as first written, on cut 7's counts, over
+        // what cut 8's closing tree counts -- 3,999,830,269 instructions at
+        // 71 machines, 45,276,483 a machine.
+        let (count, a_machine) = (3_999_830_269_u64, 45_276_483_u64);
+        let first = Many {
+            count,
+            machines: 71,
+            reference: 1_102_135_318,
+            added: atomos_synthetic::DESKS,
+            bound: 8_365_000_000,
+            machine_bound: 105_350_000,
+        };
+        assert_eq!(first.a_machine(), i128::from(a_machine));
+        assert!(!first.held());
+        assert!(
+            !Many {
+                bound: 4_019_829_421,
+                ..first
+            }
+            .held()
+        );
+        assert!(
+            Many {
+                bound: 4_019_829_421,
+                machine_bound: 45_502_866,
+                ..first
+            }
+            .held()
+        );
+        assert_eq!(
+            (followed(count), followed(a_machine)),
+            (4_019_829_421, 45_502_866)
+        );
+    }
+
+    /// Verifies: REQ-CI-6135, REQ-CI-6273. Technique: boundary, scenario.
+    /// Oracle: specification.
+    #[test]
+    fn a_candidate_counting_more_instructions_than_its_row_allows_fails_the_bench() {
+        // Technique: boundary value, the candidate's count of `atomos
+        // validate`'s instructions at its row's bound and one past it, every
+        // scenario asked. Oracle: the row's `<= <n>` -- one past it fails the
+        // bench as a scenario slower does, status 1; at it, the status the
+        // scenarios give, 4 (decision 0424 point 4), as the examples but the
+        // lobby are missing -- and callgrind's file kept in the run's
+        // directory; beside the verdict the count's own part, which the
+        // stand-in's file of a summary alone does not say, said so with its
+        // reason (REQ-CI-6223). And the reference grown by desks counted beside
+        // it, its count and what a machine costs held to their own rows as the
+        // reference's count is (the bench's tests' `COUNTED`): one past either
+        // row's bound fails the bench in turn -- the grown count one past its
+        // own, a machine (1,640,001 - 1,000,000) / 64 = 10,000 within its
+        // bound; and the trade the machine's row is for, the reference made
+        // cheaper by 4,900 and each machine dearer, (1,640,000 - 995,100) / 64
+        // = 10,076, both counts held by their rows still (4,900 within 9,951,
+        // twice the bench's margin) -- and a grown reference not counted, its
+        // reference listing no desk, fails it as a candidate's run that failed.
+        let root = tempfile::tempdir().expect("a directory");
+        let planted = bench::machine(root.path(), "one", "1000000000", bench::Kept::Once);
+        let table = planted.join(atomos_conformance::budgets::LIST);
+        let [bound, many, machine_bound] = [super::ROW, super::MANY_ROW, super::MACHINE_ROW]
+            .map(|row| super::bound(&table, row).expect("the row's bound"));
+        assert_eq!([bound, many, machine_bound], [1_000_000, 1_640_000, 10_000]);
+        for (name, counts, expected) in [
+            ("at", (bound, many), crate::task::INCOMPLETE),
+            ("past", (bound + 1, many), 1),
+            ("many", (bound, many + 1), 1),
+            ("machine", (995_100, many), 1),
+        ] {
+            let into = root.path().join(name);
+            let (status, _, said) =
+                bench::benched_counting(&bench::asked(&into, (&planted, &planted), &[]), counts);
+            assert_eq!(status, expected, "{name}");
+            let (count, grown) = counts;
+            assert!(
+                said.contains(&format!(
+                    "many: {grown} instructions at 65 machines, {} {many} (ci/budgets.tsv, {})",
+                    if grown > many {
+                        "more than its bound of"
+                    } else {
+                        "within its bound of"
+                    },
+                    super::MANY_ROW
+                )),
+                "{name}: {said}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(into.join("into/instructions").join(super::MANY_FILE)).ok(),
+                Some(format!("summary: {grown}\n")),
+                "{name}"
+            );
+            let kept = into.join("into/instructions/callgrind.out");
+            assert_eq!(
+                std::fs::read_to_string(&kept).expect("kept"),
+                format!("summary: {count}\n"),
+                "{name}"
+            );
+            assert!(
+                said.contains(&format!(
+                    "own: not said: {} does not say the count's own part: it counts the events \
+                     ``, where the bench asks callgrind for `Ir` alone",
+                    kept.display()
+                )),
+                "{name}: {said}"
+            );
+            assert_eq!(
+                said.contains(&format!(
+                    "; 10076 a machine, more than its bound of {machine_bound} (ci/budgets.tsv, {})",
+                    super::MACHINE_ROW
+                )),
+                name == "machine",
+                "{name}: {said}"
+            );
+        }
+        let listing = planted.join(super::PROJECT).join("atomos.project.yaml");
+        std::fs::write(&listing, "name: reference\n").expect("written");
+        let into = root.path().join("uncounted");
+        let (status, _, said) = bench::benched_counting(
+            &bench::asked(&into, (&planted, &planted), &[]),
+            (bound, many),
+        );
+        assert_eq!(status, 1, "{said}");
+        assert!(
+            said.contains(&format!(
+                "many: not counted: {} is not grown by the desks",
+                listing.display()
+            )),
+            "{said}"
+        );
     }
 }
