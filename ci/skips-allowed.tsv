@@ -1,10 +1,9 @@
 # The skips a run may make, each with why (CONTRIBUTING §10): <the skip's reason, a pattern of the shell's><TAB><why>. Any other skip fails the run; an allowed one still makes it exit 4, never 0 (2 until 2026-12-28, decision 0424). The list only shrinks: a row is a check that does not run.
-# Exceptions: each row is a check that does not run: the owner's grant (Q-322
-# names three) or a debt.
+# Exceptions: each row is a check that does not run: the owner's grant or a
+# debt. Stage 3's outstanding checks, Q-322's grant among them, are no rows
+# here: each is a row of the driver's one table of stage 3's requirements,
+# its consent its own column (atomos_ci::outstanding).
 # kind: exceptions
 # columns:	reason	why
-the update from the last release, with its fallback: not built yet (M9)	granted: Q-322	stage 3's outstanding, which names each check it asks for and is not built yet; added to only with the owner's consent (§10, Q-322)
-reproducibility: a second build from the first's lock list, in a fresh sandbox with no cache and its surroundings changed, the same byte for byte (Q-328): not built yet (M2)	granted: Q-322	stage 3's outstanding, as above
-the TLS audit beyond the claims a serving machine answers: not built yet (M2.38)	granted: Q-322	stage 3's outstanding, as above
 *: the registry is rate-limiting anonymous callers right now	until: 2027-01-31	row: M0.165	stage 3: the public registry's limit on anonymous pulls, another's service
 L3-L4: * deb.debian.org is not reachable*	until: 2027-01-31	row: M0.165	stage 3: Debian's mirror is another's service; an image built without it is not this run's to make
