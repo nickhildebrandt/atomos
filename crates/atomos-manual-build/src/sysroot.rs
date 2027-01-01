@@ -228,13 +228,6 @@ pub(crate) enum Making<'a> {
     /// (`atomos_engine::line::part`) -- FFmpeg and the libraries it links --
     /// while the line itself cannot yet run (roadmap M24.4, its grounds'
     /// assembly).
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "FFmpeg's component is listed once a build's inputs are laid in one root (brief 00-oneinputroot; the coordinator, 2026-12-30)"
-        )
-    )]
     Line {
         /// The recipes asked for, each built after what it reads.
         names: &'a [&'a str],
@@ -258,13 +251,6 @@ pub(crate) type Environment =
 /// zlib-rs (decision 0399 point 4). What `atomos-media-codec` links and its
 /// binding is generated from (decision 0399 point 5; the coordinator's
 /// order of 2026-12-30 16:10 to the block mediacodec).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "FFmpeg's component is listed once a build's inputs are laid in one root (brief 00-oneinputroot; the coordinator, 2026-12-30)"
-    )
-)]
 pub(crate) const FFMPEG: Component<'static> = Component {
     name: "ffmpeg",
     release: "9.1",
@@ -292,13 +278,6 @@ pub(crate) const FFMPEG: Component<'static> = Component {
 /// for the autotools builds, libvpx's and FFmpeg's; pkgconf, by which
 /// FFmpeg's configure finds what it links; Python, meson's own; and file,
 /// which libtool's configure asks of a library.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "FFmpeg's component is listed once a build's inputs are laid in one root (brief 00-oneinputroot; the coordinator, 2026-12-30)"
-    )
-)]
 const FFMPEG_ENVIRONMENT: &[&str] = &[
     "cargo",
     "clang",
@@ -691,10 +670,12 @@ fn line_part(
     // it yet (its grounds' assembly), so its content stands for its
     // description too, and for its compilers, which it holds.
     let output = line::artefact_of(environment).digests().output;
-    let llvm = llvm_of(component, environment)?;
+    let (llvm, llvm_at) = llvm_of(component, environment)?;
     let alone = line::Alone {
         environment,
         llvm: &llvm,
+        llvm_at: &llvm_at,
+        runtime: ENVIRONMENT_RUNTIME,
         digests: atomos_recipe::key::Environment {
             output,
             description: output,
@@ -710,9 +691,10 @@ fn line_part(
 /// The environment's own LLVM, as [`line::Alone`] takes it: the one
 /// directory `usr/lib/llvm-<major>` of `environment` -- Debian's place for
 /// a release of LLVM, its Clang and its tools in `bin` -- as a tree of its
-/// own, read below that directory alone. A link stays as it is: one out of
-/// the directory names the environment's file, which the build's root has.
-fn llvm_of(component: &'static str, environment: &Rootfs) -> Result<Rootfs, Error> {
+/// own, read below that directory alone, and that directory, below the
+/// environment's root. A link stays as it is: one out of the directory
+/// names the environment's file, which the build's root has.
+fn llvm_of(component: &'static str, environment: &Rootfs) -> Result<(Rootfs, String), Error> {
     let found: Vec<&str> = (environment.under("usr/lib").into_iter())
         .filter(|(_, entry)| matches!(entry.content, Content::Directory))
         .filter_map(|(path, _)| path.strip_prefix("usr/lib/"))
@@ -737,8 +719,20 @@ fn llvm_of(component: &'static str, environment: &Rootfs) -> Result<Rootfs, Erro
         tree.put(&format!("/{within}"), entry)
             .map_err(|source| Error::LlvmTree { component, source })?;
     }
-    Ok(tree)
+    Ok((tree, directory))
 }
+
+/// The libraries a Debian environment's Clang links a program with of its
+/// own runtime that the line's root ships under other names
+/// ([`line::Alone::runtime`]): GCC's C++ library, `libstdc++.so.6`
+/// (Debian's `libstdc++6`), which Debian's Clang links a C++ program with
+/// where the line's links LLVM's `libc++.so.1` -- as `OpenH264`'s library
+/// needs it (the sweep of oneinputroot's fix round 1, 2026-12-31). Exact
+/// names, each with its reason; every result built with them records it,
+/// and neither the line's root nor an image takes one (the coordinator's
+/// ruling of 2026-12-31). It goes when a part builds in the line's own
+/// root (01-buildpath3's cold run).
+const ENVIRONMENT_RUNTIME: &[&str] = &["libstdc++.so.6"];
 
 /// The destinations of `built`, `component`'s recipes, as one tree
 /// ([`line::destinations`]), under the digest of every recipe's key in
@@ -1384,9 +1378,10 @@ mod tests {
     fn every_pin_is_of_the_release_its_recipe_builds() {
         // Requirement: what is linked against is the release an image ships
         // (zfssysroot, item 2). Technique: the shipped pins read. Oracle:
-        // the recipe's own pin of its release, `atomos_modules::zfs`.
+        // the recipe's own pin of its release, `atomos_modules::zfs`, and
+        // FFmpeg's recipe's version (brief 00-oneinputroot, item 5).
         let pins = atomos_sysroot::components().expect("the pins read");
-        let components = [openzfs(&made)];
+        let components = [super::FFMPEG, openzfs(&made)];
         assert_eq!(
             released(&pins, &components)
                 .expect("of the release built")
@@ -1651,6 +1646,7 @@ mod tests {
                 carried: BTreeMap::new(),
             }),
             tagged: String::new(),
+            environment_runtime: Vec::new(),
         }
     }
 
@@ -1805,7 +1801,8 @@ mod tests {
                 "../../x86_64-linux-gnu/libclang-cpp.so.19",
             )
             .expect("a link");
-        let llvm = super::llvm_of("ffmpeg", &environment).expect("one release");
+        let (llvm, at) = super::llvm_of("ffmpeg", &environment).expect("one release");
+        assert_eq!(at, "usr/lib/llvm-19");
         assert!(matches!(
             llvm.entry("/lib/libclang-cpp.so.19").map(|entry| &entry.content),
             Some(atomos_modulekit::rootfs::Content::Symlink(target))
@@ -1939,8 +1936,8 @@ mod tests {
             super::joined("ffmpeg", &twice),
             Err(Error::Joined {
                 component: "ffmpeg",
-                source: atomos_engine::line::Unjoined::Twice(path),
-            }) if path == "usr/include/opus/opus.h"
+                source: atomos_engine::line::Unjoined::Twice { path, first, second },
+            }) if path == "usr/include/opus/opus.h" && first == "libogg" && second == "opus"
         ));
     }
 

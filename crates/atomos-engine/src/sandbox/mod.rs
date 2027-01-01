@@ -148,7 +148,7 @@ pub use lines::{
 };
 pub use probe::{Cause, Failed, Probed, Step, fine_enough};
 pub(crate) use realise::crates_tree;
-pub use realise::{Access, Crate, Laid, Realisation, Realised, Release, clash};
+pub use realise::{Access, Crate, Laid, Realisation, Realised, Release, clash, one};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 

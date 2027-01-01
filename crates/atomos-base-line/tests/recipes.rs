@@ -14,7 +14,9 @@ use std::fmt::Write as _;
 use atomos_recipe::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
-use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
+use atomos_recipe::key::{
+    Compilers, Digests, Environment, Given, Issued, ModuleCertificate, closure,
+};
 use atomos_recipe::plan::{HEAP_STEP, Plan, Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
@@ -392,16 +394,20 @@ fn switch_blocks(text: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
-/// An artefact of each of `recipe`'s inputs, each its own fixed digests:
-/// exactly what its key is given.
+/// The line's recipes, of which a recipe's closure is laid.
+static LINE: std::sync::LazyLock<Vec<Recipe>> =
+    std::sync::LazyLock::new(|| atomos_base_line::recipes().expect("the line's recipes"));
+
+/// An artefact of each recipe of `recipe`'s closure -- its inputs and
+/// theirs -- each its own fixed digests: exactly what its key is given.
 fn built_inputs(recipe: &Recipe) -> std::collections::BTreeMap<String, Digests> {
-    recipe
-        .inputs
-        .iter()
+    closure(recipe, &LINE)
+        .expect("its closure")
+        .into_iter()
         .zip(1u8..)
-        .map(|(input, at)| {
+        .map(|((input, _), at)| {
             (
-                input.recipe.to_string(),
+                input.to_string(),
                 Digests {
                     output: [at; 32],
                     interface: [at.wrapping_add(100); 32],
@@ -413,7 +419,7 @@ fn built_inputs(recipe: &Recipe) -> std::collections::BTreeMap<String, Digests> 
 
 /// The digest of `recipe`'s key in `line`, built in an environment whose
 /// output digest is `environment` by code that carries a plan out at
-/// `protocol`, from each input it declares as `built_inputs` gives it.
+/// `protocol`, from each recipe of its closure as `built_inputs` gives it.
 fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]) -> [u8; 32] {
     let environment = Environment {
         output: *environment,
@@ -430,6 +436,7 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
         environment: &environment,
         root: Some(&[4; 32]),
         compilers: &compilers,
+        recipes: &LINE,
         inputs: &inputs,
         module_certificate: Some(&TEST_CERTIFICATE),
     };
@@ -654,7 +661,7 @@ proptest! {
                 defaults[*at]
             );
         }
-        // Its inputs taken out: their places' flags are the plan's, which the
+        // Its inputs taken out: no input moves the compile line, as the
         // tests of `keys.rs` hold.
         let text = reprofiled(
             &without_block(include_str!("../data/recipes/util-linux.yaml"), "inputs:"),
@@ -685,6 +692,14 @@ proptest! {
         let mut link: Vec<String> = defaults.iter().enumerate().filter(|(at, flag)| stays(*at) && link_flag(flag)).map(|(_, flag)| (*flag).to_owned()).collect();
         link.extend(adds.iter().filter(|flag| link_flag(flag)).map(|flag| (*flag).to_owned()));
         link.extend(ROOTED.into_iter().chain(LINKED).map(str::to_owned));
+        // Then the line's libraries below the root, where its closure lies,
+        // as where the linker looks for what a library it links needs.
+        link.push(format!(
+            "{}{}{}",
+            atomos_recipe::plan::RPATH_LINK,
+            atomos_recipe::plan::ROOT,
+            BASE.layout.libraries
+        ));
         prop_assert_eq!(variable("LDFLAGS"), link);
     }
 }
@@ -2170,6 +2185,60 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         let refused = read("openssl", &text).expect_err(says);
         let said = atomos_error::said(&refused);
         assert!(said.contains(says), "{says}: {said}");
+    }
+}
+
+/// Requirement: a switch's value names a place `/inputs/<recipe>` only of
+/// an input the recipe declares as `run`, the one way an input is laid at a
+/// place of its own; a `link` input lies in the build's one root at the
+/// paths it was built for, and its place is none (the coordinator's ruling
+/// of 2027-01-01 on oneinputroot's lay on cut 8, (a)). Technique:
+/// equivalence partitioning over breakers of the line's own recipe -- a
+/// `link` input's place as the whole value and behind a flag, the place of
+/// no input in a list, after a `run` input's -- and the same values once
+/// the input is run. Oracle: the module's rules.
+#[test]
+fn a_switch_names_the_place_of_a_run_input_alone() {
+    let spirv = include_str!("../data/recipes/spirv-tools.yaml");
+    read("spirv-tools", spirv).expect("a value that names no place");
+    let valued = |value: &str| {
+        spirv.replace(
+            "        value: /usr\n",
+            &format!("        value: {value}\n"),
+        )
+    };
+    let run = |text: String| text.replace("  - link: spirv-headers\n", "  - run: spirv-headers\n");
+    assert_ne!(valued("/x"), spirv, "spirv-tools's value of the headers");
+    for (text, place) in [
+        // A `link` input's place: the whole value, behind a flag.
+        (valued("/inputs/spirv-headers/usr"), "/inputs/spirv-headers"),
+        (
+            valued("-I/inputs/spirv-headers/usr/include"),
+            "/inputs/spirv-headers",
+        ),
+        // The place of no input, one entry of a list.
+        (valued("/usr;/inputs/nowhere/usr"), "/inputs/nowhere"),
+        // A `run` input's place first, then one of no input.
+        (
+            run(valued("/inputs/spirv-headers/usr;/inputs/nowhere/usr")),
+            "/inputs/nowhere",
+        ),
+    ] {
+        let refused = read("spirv-tools", &text).expect_err(place);
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains(&format!(
+                "its value names {place}, the place of an input the recipe does not declare as \
+                 `run`: only a declared `run` input is laid there"
+            )),
+            "{place}: {said}"
+        );
+    }
+    for value in [
+        "/inputs/spirv-headers/usr",
+        "-I/inputs/spirv-headers/usr/include",
+    ] {
+        read("spirv-tools", &run(valued(value))).expect(value);
     }
 }
 

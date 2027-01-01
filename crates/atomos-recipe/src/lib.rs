@@ -80,8 +80,9 @@
 //! every variable it sees: what a golden file holds and a reviewer reads.
 //! A recipe's **key** ([`key`]) is made of exactly what its build reads --
 //! its release, its plan, its line, the code that carries the plan out,
-//! its environment, its compilers, and of each input its interface or all
-//! of it ([`artefact`]) -- and the places its build is laid with are worked
+//! its environment, its compilers, and of each input and, in turn, each of
+//! theirs its interface or all of it ([`artefact`]) -- and what its build
+//! is laid with, those recipes at the paths they were built for, is worked
 //! out from the same value, so that what is laid is what the key holds.
 //!
 //! ```
@@ -160,6 +161,9 @@
 //!     environment: &environment,
 //!     root: Some(&[7; 32]),
 //!     compilers: &compilers,
+//!     // The line's recipes, of which its inputs and theirs are laid: the
+//!     // kernel's headers have none.
+//!     recipes: &[],
 //!     inputs: &BTreeMap::new(),
 //!     module_certificate: Some(&certificate),
 //! };
@@ -434,10 +438,10 @@ pub enum Contradiction {
     )]
     RegeneratedEmpty(String),
     /// A switch whose value names the place of an input the recipe does
-    /// not declare.
+    /// not declare as `run`, the one way an input is laid there.
     #[error(
         "{switch}: its value names {place}, the place of an input the recipe does not \
-         declare: only a declared input is laid there"
+         declare as `run`: only a declared `run` input is laid there"
     )]
     UndeclaredPlace {
         /// The switch, as spelled.
@@ -860,6 +864,43 @@ impl Layout {
     }
 }
 
+/// Every path into a `run` input's place that a switch's value names, held
+/// to an input the recipe declares as `run`, which alone the plan lays
+/// there ([`key::INPUTS`]; a `link` input lies in the build's one root, at
+/// the paths it was built for): every place the value names, wherever it
+/// stands -- the whole value, one entry of a list
+/// (`/usr;/inputs/ninja/usr`) or behind a flag
+/// (`-I/inputs/wayland/usr/include`).
+///
+/// # Errors
+///
+/// [`Contradiction::UndeclaredPlace`]: the first switch naming the place of
+/// an input `inputs` does not declare as `run`.
+fn places_declared(build: &Build, inputs: &Inputs) -> Result<(), Contradiction> {
+    let place = format!("{}/", key::INPUTS);
+    for switch in build.switches() {
+        let Some(value) = switch.toggle().value() else {
+            continue;
+        };
+        for within in value.split(place.as_str()).skip(1) {
+            let named = within
+                .split(|letter: char| !(letter.is_ascii_alphanumeric() || letter == '-'))
+                .next()
+                .unwrap_or_default();
+            if inputs
+                .of(named)
+                .is_none_or(|input| input.used != input::Use::Run)
+            {
+                return Err(Contradiction::UndeclaredPlace {
+                    switch: switch.spelled().to_owned(),
+                    place: format!("{place}{named}"),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A layout of the tests' own making, as a line lays one out: merged
 /// `/usr`, one library directory, the system's state where the FHS puts it.
 #[cfg(test)]
@@ -928,39 +969,6 @@ impl Recipe {
     pub fn keyed(&self, line: &Line, given: &Given<'_>) -> Result<Keyed, Unkeyed> {
         key::keyed(self, line, given)
     }
-}
-
-/// Every path into an input's place that a switch's value names, held to an
-/// input the recipe declares, which the plan lays there: every place the
-/// value names, wherever it stands -- the whole value (SPIRV-Tools'
-/// `SPIRV-Headers_SOURCE_DIR`), one entry of a list
-/// (`/usr;/inputs/pcre2/usr`) or behind a flag
-/// (`-I/inputs/pcre2/usr/include`).
-///
-/// # Errors
-///
-/// [`Contradiction::UndeclaredPlace`]: the first switch naming the place of
-/// an input `inputs` does not declare.
-fn places_declared(build: &Build, inputs: &Inputs) -> Result<(), Contradiction> {
-    let place = format!("{}/", key::INPUTS);
-    for switch in build.switches() {
-        let Some(value) = switch.toggle().value() else {
-            continue;
-        };
-        for within in value.split(place.as_str()).skip(1) {
-            let named = within
-                .split(|letter: char| !(letter.is_ascii_alphanumeric() || letter == '-'))
-                .next()
-                .unwrap_or_default();
-            if inputs.of(named).is_none() {
-                return Err(Contradiction::UndeclaredPlace {
-                    switch: switch.spelled().to_owned(),
-                    place: format!("{place}{named}"),
-                });
-            }
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
