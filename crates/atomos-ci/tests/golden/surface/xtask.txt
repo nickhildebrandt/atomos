@@ -154,6 +154,7 @@ cargo xtask test  exits 0 1 2 3 4 129 130 143
     --seed=SEED
     --first
     --after-landing
+    --build-only
     --record requires --only
     --only requires --record
     --program requires --record
@@ -180,6 +181,12 @@ cargo xtask test  exits 0 1 2 3 4 129 130 143
     --after-landing conflicts with --message
     --after-landing conflicts with --commits
     --after-landing conflicts with --part
+    --build-only conflicts with --record
+    --build-only conflicts with --first
+    --build-only conflicts with --after-landing
+    --build-only conflicts with --part
+    --build-only conflicts with --message
+    --build-only conflicts with --commits
 
 cargo xtask validate  alone  exits 0 1 2 3 4 129 130 143
     -n, --dry-run

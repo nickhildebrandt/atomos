@@ -639,6 +639,7 @@ mod tests {
             base: None,
             cores: None,
             record: None,
+            built_only: false,
         };
         let unread = super::run(root.path(), tempfile::tempfile().expect("a log"), &within);
         assert!(

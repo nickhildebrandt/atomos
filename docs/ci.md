@@ -23,6 +23,7 @@ cargo xtask test --after-landing # after a landing, on develop: what no single c
 cargo xtask publish              # stage 3, everything
 cargo xtask test --bound         # the seconds its jobs' deadlines add up to
 cargo xtask test clippy docbuild # those stages alone
+cargo xtask test --build-only clippy docbuild  # their builds made, nothing built run
 cargo xtask test --dry-run       # what a run would do, nothing started
 cargo xtask stage list           # the stages and the tiers that run each
 cargo xtask publish --part 1/2 effect  # part 1 of 2 of the effect stage, on one machine
@@ -596,6 +597,42 @@ way to a whole verdict, so that a run of the feature tier, stage 2, a
 lane's as a landing's, keeps going whether asked or not (archreview-r48
 R48-5, the coordinator, 2026-12-24 07:05); the plan's jobs depend on none
 of each other, so no job is left unrun by another's failure.
+
+**A run that builds alone** (`cargo xtask test --build-only <stage>...`,
+roadmap M0.817): each job of the stages named makes the builds its stage
+makes -- in the stage's own directories, with its own arguments and
+features -- and runs nothing it built, so that a later run of those
+stages at the same path finds its builds made: the seed a build machine
+keeps of develop's target, at the one path its gates see. The driver says
+what each job does then, never a list written beside it
+(`atomos_ci::plan::Building`): clippy's passes, rustdoc and the
+sanitizers' targets are builds by nature and run as they are, the last
+where the run's base says a change touches them; the affected stage's
+test programs are built for every crate, recorded and not run, of which a
+change's run builds those its crates reach, with the features they ask
+together; the replay's fuzz targets are built and no input replayed; the
+doc tests are listed, not run (`-- --list`: cargo refuses `--no-run`
+beside `--doc`); the documentation's test programs are built with
+`--no-run`; the CLI the examples are read by, every program a release
+ships that says its version -- together, and each alone as its `cargo
+run` builds it -- and the manual's program are built, and the manual's
+diagrams drawn into the target directory, and nothing asked of any of
+them. A job that builds nothing -- the repository's rules, the commit
+messages, rustfmt, the secrets scan, Vale, what cargo resolved, the
+revision's cases -- is left out, and the plan names it; a stage all of
+whose jobs build nothing is refused, and so is a stage one of whose jobs
+builds only where its checks run -- every stage of `ci/legacy.sh` but
+clippy's, the dependencies' tools, the bindings' generator, the budgets,
+mutation -- naming the job, rather than built in part. The run names its
+stages and no tier -- beside `--part`, `--first`, `--after-landing`,
+`--record` or the commit stage's input it is refused -- and `validate`
+and `publish` take no `--build-only`: it behaves as the commit tier's run, which proves
+nothing of a landing's, its times are kept under no tier, where no gate's
+judge reads them, and no stage of it is run again for its time. Each job
+it stops after its builds is told so by `ATOMOS_CI_BUILD_ONLY=1`, which
+the driver hands it itself; the variable in a caller's environment is
+handed to no job, so that no shell turns a gate's tests into builds that
+pass.
 
 **Each test program is an event of the run** (archreview-r76 R76-10): the
 tests job writes, for every program of every step, green or red, a line

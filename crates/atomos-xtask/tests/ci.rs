@@ -11,6 +11,8 @@
 //! `ATOMOS_BLESS=1 cargo test -p atomos-xtask --test ci` writes the golden
 //! plan under `tests/golden/plan/` again.
 
+#[path = "ci/build_only.rs"]
+mod build_only;
 #[path = "ci/character_database.rs"]
 mod character_database;
 #[path = "ci/command_line.rs"]

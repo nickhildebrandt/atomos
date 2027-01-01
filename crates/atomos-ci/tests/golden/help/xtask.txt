@@ -905,7 +905,8 @@ named is run again as its stage ran it in that run; with --condition, under
 that row of the flakes stage's conditions. With --first, the change's first
 answer, in minutes: the crates it affects checked and their tests run nearest
 first, ended at the first red. With --after-landing, the tier after landing,
-which develop's runner runs after each move. The commit hook runs the commit
+which develop's runner runs after each move. With --build-only, the stages
+named make their builds and run nothing built. The commit hook runs the commit
 stage alone with the message it hands over.
 
   -n, --dry-run               check everything, change nothing, and say what
@@ -939,6 +940,8 @@ stage alone with the message it hands over.
                               corpus replayed, the tests of the crates the
                               landed range changed and the whole tree's
                               coverage
+      --build-only            make the builds the stages named make, and run
+                              nothing built: in no tier
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -975,6 +978,8 @@ Examples:
       the tier after landing, as develop's runner runs it
   $ cargo xtask test clippy docbuild
       those stages alone
+  $ cargo xtask test --build-only clippy docbuild
+      what those stages build, built, and nothing run
   $ cargo xtask test --message .git/COMMIT_EDITMSG commit
       the commit stage alone, on a message
 
