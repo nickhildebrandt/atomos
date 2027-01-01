@@ -87,6 +87,9 @@ atomos-syscall-process = { workspace = true }
 # the countdowns' deadlines on the time since boot, which goes on while the
 # machine sleeps -- the desktop's one system clock (decision 0331).
 atomos-system-clock = { workspace = true }
+# The desktop's one writer of a running face and a span: the stopwatch's
+# laps, the timers and the world clocks' offsets (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

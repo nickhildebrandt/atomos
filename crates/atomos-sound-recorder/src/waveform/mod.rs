@@ -23,8 +23,10 @@
 
 mod imp;
 
-use atomos_sound_recorder_model::clock::{Clock, SECOND};
+use atomos_desktop_kit::{calendar, numbers};
+use atomos_sound_recorder_model::clock::SECOND;
 use atomos_sound_recorder_model::playback::NUDGE;
+use atomos_time_notation::duration::{Precision, span};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -99,15 +101,17 @@ impl Waveform {
             clippy::cast_sign_loss,
             reason = "a position within the recording, in nanoseconds"
         )]
-        let clock = Clock::of((position * 1e9) as u64);
+        let at = std::time::Duration::from_nanos((position * 1e9) as u64);
         self.update_property(&[
             gtk::accessible::Property::Label(&translated(messages::POSITION)),
             gtk::accessible::Property::ValueMin(0.0),
             gtk::accessible::Property::ValueMax(seconds),
             gtk::accessible::Property::ValueNow(position),
-            gtk::accessible::Property::ValueText(&format!(
-                "{:02}:{:02}:{:02}",
-                clock.hours, clock.minutes, clock.seconds
+            gtk::accessible::Property::ValueText(&span(
+                at,
+                Precision::Seconds,
+                &calendar::Notation,
+                numbers::radix(),
             )),
         ]);
     }

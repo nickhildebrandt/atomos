@@ -14,7 +14,7 @@
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
-use atomos_system_settings_model::{appearance, datetime, power, sound};
+use atomos_system_settings_model::{appearance, power, sound};
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-system-settings";
@@ -93,12 +93,6 @@ pub fn note(message: Message) -> Option<&'static str> {
         UNKNOWN_PANEL => Some("Translators: %s is the panel name the command line gave."),
         power::messages::HELD_POWER_SAVER | power::messages::HELD_PERFORMANCE => {
             Some("Translators: \"%s\" is an application name")
-        }
-        datetime::messages::NOW_12 => {
-            Some("Translators: This is the full date and time format used in 12-hour mode.")
-        }
-        datetime::messages::NOW_24 => {
-            Some("Translators: This is the full date and time format used in 24-hour mode.")
         }
         appearance::messages::REMOVED_COUNTED => {
             Some("Translators: %d is the number of backgrounds deleted.")

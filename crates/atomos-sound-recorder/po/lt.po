@@ -102,8 +102,8 @@ msgstr "Pervadinti"
 msgid "Delete"
 msgstr "Ištrinti"
 
-msgid "Seek 10s Backward"
-msgstr "Grįžti 10s atgal"
+msgid "Seek 10 s Backward"
+msgstr "Grįžti 10 s atgal"
 
 msgid "Play"
 msgstr "Groti"
@@ -111,8 +111,8 @@ msgstr "Groti"
 msgid "Pause"
 msgstr "Pristabdyti"
 
-msgid "Seek 10s Forward"
-msgstr "Eiti 10s pirmyn"
+msgid "Seek 10 s Forward"
+msgstr "Eiti 10 s pirmyn"
 
 msgid "Export"
 msgstr "Eksportuoti"
@@ -155,46 +155,6 @@ msgstr "Nerasta rezultatų"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "Bandykite kitą paiešką"
-
-msgid "Yesterday"
-msgstr "Vakar"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Prieš %d dieną"
-msgstr[1] "Prieš %d dienas"
-msgstr[2] "Prieš %d dienų"
-
-msgid "Last week"
-msgstr "Praeitą savaitę"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Prieš %d savaitę"
-msgstr[1] "Prieš %d savaites"
-msgstr[2] "Prieš %d savaičių"
-
-msgid "Last month"
-msgstr "Praeitą mėnesį"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Prieš %d mėnesį"
-msgstr[1] "Prieš %d mėnesius"
-msgstr[2] "Prieš %d mėnesių"
-
-msgid "Last year"
-msgstr "Praeitais metais"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Prieš %d metus"
-msgstr[1] "Prieš %d metus"
-msgstr[2] "Prieš %d metų"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"
