@@ -10,8 +10,11 @@
       <object class="GtkBox">
         <property name="orientation">vertical</property>
         <child>
+          <!-- What the place shown leaves out, in the browser's words: its title is -->
+          <!-- bound to the browser's incompleteness (the rulebook, R12.2). -->
           <object class="AdwBanner" id="incomplete_banner">
-            <property name="title" translatable="yes">Only the first results are shown. Search a smaller folder to see every match.</property>
+            <!-- Its sentences name folders by their own names: no markup. -->
+            <property name="use-markup">False</property>
           </object>
         </child>
         <child>

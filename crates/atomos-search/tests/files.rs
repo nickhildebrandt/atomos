@@ -25,7 +25,7 @@ use std::sync::atomic::AtomicBool;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::specified::INVALID_ARGS;
 use atomos_files_model::engine;
-use atomos_files_model::search::{Indexed, Outcome, Query, SearchBounds, indexed, walked};
+use atomos_files_model::search::{Ending, Indexed, Query, SearchBounds, indexed, walked};
 use atomos_search::serving;
 use atomos_search_interface::find::{self, FOUND, Find, Found};
 use atomos_testkit::bus::Bus;
@@ -85,8 +85,8 @@ fn through_index(
         },
     );
     assert_eq!(
-        outcome,
-        Outcome::Complete,
+        outcome.ending,
+        Ending::Complete,
         "{text:?} in {}",
         folder.display()
     );
@@ -113,7 +113,7 @@ fn through_walk(folder: &Path, text: &str, hidden: bool) -> BTreeSet<PathBuf> {
         },
     )
     .expect("walked");
-    assert_eq!(outcome, Outcome::Complete);
+    assert_eq!(outcome.ending, Ending::Complete);
     listed
 }
 
@@ -362,13 +362,13 @@ fn seeded(root: &Path) {
 /// The rows Files lists for `text` in the seeded tree's `folder` beneath
 /// `home`, as Files searches -- [`engine::searched`], the home given as
 /// `home_given` and the session bus at `bus` -- written as the record
-/// writes them, and how the search ended.
+/// writes them, and what ended the search.
 fn as_files_searches(
     home: &Path,
     home_given: &Path,
     bus: Option<&str>,
     (folder, text, hidden): (&str, &str, bool),
-) -> (Vec<String>, Outcome) {
+) -> (Vec<String>, Ending) {
     let bounds = SearchBounds {
         hidden,
         ..SearchBounds::DEFAULT
@@ -388,7 +388,7 @@ fn as_files_searches(
         },
     )
     .expect("searched");
-    (rows, outcome)
+    (rows, outcome.ending)
 }
 
 /// A row of the record: the folder searched, the text, whether hidden
@@ -438,7 +438,7 @@ fn files_finds_through_the_index_what_the_deleted_walk_found_on_the_seeded_tree(
                 let asked = (*folder, *text, hidden);
                 let (rows, outcome) =
                     as_files_searches(home.path(), &given, Some(bus.address()), asked);
-                assert_eq!(outcome, Outcome::Complete, "{asked:?}");
+                assert_eq!(outcome, Ending::Complete, "{asked:?}");
                 through.extend(rows);
                 let walked = through_walk(&home.path().join(folder), text, hidden);
                 walking.extend(walked.iter().map(|path| {
@@ -453,10 +453,10 @@ fn files_finds_through_the_index_what_the_deleted_walk_found_on_the_seeded_tree(
     assert_eq!(through, recorded, "through the index");
     assert_eq!(walking, recorded, "by the walk");
     // Outside the home: walked, with no bus to ask -- one asked would end
-    // the search cut short with nothing found.
+    // the search unasked with nothing found.
     let elsewhere = Path::new("/elsewhere-of-atomos");
     let (rows, outcome) = as_files_searches(home.path(), elsewhere, None, ("", "report", false));
-    assert_eq!(outcome, Outcome::Complete);
+    assert_eq!(outcome, Ending::Complete);
     let mut expected: Vec<String> = recorded
         .iter()
         .filter(|row| row.starts_with("\treport\tfalse\t"))

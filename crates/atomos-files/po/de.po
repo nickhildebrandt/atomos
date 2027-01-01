@@ -10,10 +10,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr "Nur die ersten Ergebnisse werden angezeigt. Durchsuchen Sie einen kleineren Ordner, um alle Treffer zu sehen."
-
 msgid "_Empty Trash"
 msgstr "Papierkorb _leeren"
 
@@ -427,6 +423,10 @@ msgstr "Papierkorb ist leer"
 
 msgid "A disk's trash could not be read. Its files are not shown."
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The search stopped at a fault before it was complete."
+msgstr "Die Suche wurde wegen eines Fehlers abgebrochen, bevor sie vollständig war."
 
 msgid "No Starred Files"
 msgstr "Keine als Favoriten markierte Dateien"
@@ -1123,6 +1123,74 @@ msgstr "Anlegen eines neuen Ordners _rückgängig machen"
 
 msgid "_Redo Create Folder"
 msgstr "Anlegen eines neuen Ordners _wiederholen"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is a number of files and folders a search found.
+msgid "%d result"
+msgid_plural "%d results"
+msgstr[0] "%d Ergebnis"
+msgstr[1] "%d Ergebnisse"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is a number of files and folders a search found.
+msgid "Showing the first %d result; there are more."
+msgid_plural "Showing the first %d results; there are more."
+msgstr[0] "Nur %d Ergebnis (das erste) wird angezeigt; es gibt weitere."
+msgstr[1] "Die ersten %d Ergebnisse werden angezeigt; es gibt weitere."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the most folders a search holds waiting to be searched.
+msgid "The search held %d folder to search next and left the others out; there may be more."
+msgid_plural "The search held %d folders to search next and left the others out; there may be more."
+msgstr[0] "Die Suche hat sich %d Ordner zum Durchsuchen gemerkt und die übrigen ausgelassen; möglicherweise gibt es weitere Treffer."
+msgstr[1] "Die Suche hat sich %d Ordner zum Durchsuchen gemerkt und die übrigen ausgelassen; möglicherweise gibt es weitere Treffer."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The search service did not list every match; there may be more."
+msgstr "Der Suchdienst hat nicht jeden Treffer aufgeführt; möglicherweise gibt es weitere."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Nothing was found, but the search service may have left out folders it could not read."
+msgstr "Es wurde nichts gefunden, doch der Suchdienst hat möglicherweise Ordner ausgelassen, die er nicht lesen konnte."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The search service did not answer, so nothing was searched."
+msgstr "Der Suchdienst hat nicht geantwortet, daher wurde nichts durchsucht."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of seconds a search may run.
+msgid "The search stopped after %d second; these are the results so far."
+msgid_plural "The search stopped after %d seconds; these are the results so far."
+msgstr[0] "Die Suche wurde nach %d Sekunde abgebrochen; dies sind die bis dahin gefundenen Ergebnisse."
+msgstr[1] "Die Suche wurde nach %d Sekunden abgebrochen; dies sind die bis dahin gefundenen Ergebnisse."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of seconds a search may run.
+msgid "The search stopped after %d second and found nothing so far."
+msgid_plural "The search stopped after %d seconds and found nothing so far."
+msgstr[0] "Die Suche wurde nach %d Sekunde abgebrochen und hatte bis dahin nichts gefunden."
+msgstr[1] "Die Suche wurde nach %d Sekunden abgebrochen und hatte bis dahin nichts gefunden."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is a number of folders a search could not read, %s the name of the first of them.
+msgid "%d folder could not be searched: “%s”."
+msgid_plural "%d folders could not be searched, among them “%s”."
+msgstr[0] "%d Ordner konnte nicht durchsucht werden: „%s“."
+msgstr[1] "%d Ordner konnten nicht durchsucht werden, darunter „%s“."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the most files and folders a folder's view lists.
+msgid "This folder holds more than the %d item listed: the one whose name comes first by its bytes."
+msgid_plural "This folder holds more than the %d items listed: those whose names come first by their bytes."
+msgstr[0] "Dieser Ordner enthält mehr als %d Objekt; aufgeführt ist das, dessen Name in Byte-Reihenfolge zuerst kommt."
+msgstr[1] "Dieser Ordner enthält mehr als %d Objekte; aufgeführt sind die, deren Namen in Byte-Reihenfolge zuerst kommen."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the most files and folders the trash's view lists.
+msgid "The trash holds more than the %d item listed: the one first in your home's trash by the bytes of its name."
+msgid_plural "The trash holds more than the %d items listed: your home's trash first, then each disk's, each by the bytes of their names."
+msgstr[0] "Der Papierkorb enthält mehr als %d Objekt; aufgeführt ist das erste aus dem Papierkorb Ihres persönlichen Ordners, in Byte-Reihenfolge der Namen."
+msgstr[1] "Der Papierkorb enthält mehr als %d Objekte; aufgeführt sind zuerst die aus dem Papierkorb Ihres persönlichen Ordners, dann die aus den Papierkörben der einzelnen Datenträger, jeweils in Byte-Reihenfolge der Namen."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
