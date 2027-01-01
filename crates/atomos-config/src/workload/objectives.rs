@@ -25,21 +25,21 @@
 //!   BSI 200-2's standard protection is built for, not a guess.
 //!
 //! Availability's protection need is derived from the tolerable downtime
-//! by BSI 200-2's scale ([`availability`]), never written.
+//! by the bounds atomos fixes after the example of BSI 200-2 §8.2.1's
+//! categories ([`availability`]), never written.
 //!
-//! **The maximum principle** (BSI 200-2 §8.2.1): a
-//! resource carries the strictest need of everything that depends on it.
-//! A workload depends on the workloads it `uses` and on the entries it
-//! keeps its data in -- its database's cluster, its key-value stores, its
-//! buckets, the volumes it mounts -- and on whatever they depend on. Each
-//! resource's effective need is the strictest of its own and of every
-//! resource that depends on it, directly or through others, printed with
-//! the line it follows from ([`strictest`]). That is a consequence, not an
-//! override: nothing is read from another file, and a value written is
-//! never changed; a written need weaker than one the resource inherits
-//! from a line is refused at its line, naming both ([`held`]), and one
-//! stricter stands. An assumed need refuses nothing: the refusal is held
-//! against what is stated alone.
+//! **The maximum principle** (BSI 200-2 §8.2.2): a resource carries the
+//! strictest need of everything that depends on it. A workload depends on
+//! the workloads it `uses` and on the entries it keeps its data in -- its
+//! database's cluster, its key-value stores, its buckets, the volumes it
+//! mounts -- and on whatever they depend on. Each resource's effective need
+//! is the strictest of its own and of every resource that depends on it,
+//! directly or through others, printed with the line it follows from
+//! ([`strictest`]). That is a consequence, not an override: nothing is read
+//! from another file, and a value written is never changed; a written need
+//! weaker than one the resource inherits from a line is refused at its
+//! line, naming both ([`held`]), and one stricter stands. An assumed need
+//! refuses nothing: the refusal is held against what is stated alone.
 //!
 //! What a module ships, it is to state in the values it constructs (Q-442:
 //! "modules prefill it for what they ship"): the plane's Identity, vault
@@ -92,11 +92,13 @@ pub const DETECTION: NonZeroU64 =
     };
 
 /// The longest tolerable downtime whose availability need is very high,
-/// exclusive: less than one hour (BSI 200-2 §8.2.1).
+/// exclusive: less than one hour (atomos's bound, after BSI 200-2 §8.2.1's
+/// example).
 const VERY_HIGH_BELOW: u64 = 3_600_000;
 
 /// The longest tolerable downtime whose availability need is high: up to
-/// 24 hours (BSI 200-2 §8.2.1); beyond it, normal.
+/// 24 hours (atomos's bound, after BSI 200-2 §8.2.1's example); beyond it,
+/// normal.
 const HIGH_UP_TO: u64 = 24 * 3_600_000;
 
 /// A minute, in milliseconds.
@@ -289,9 +291,11 @@ fn carried<T: Need>(own: &[Option<Held<T>>], graph: &Graph<usize>) -> Vec<Option
         .collect()
 }
 
-/// Availability's protection need for a tolerable downtime, by BSI 200-2
-/// §8.2.1: more than 24 hours tolerated, `normal`; from one hour to 24,
-/// `high`; less than one hour, `very_high`.
+/// Availability's protection need for a tolerable downtime, by the bounds
+/// atomos fixes after the example BSI 200-2 §8.2.1 gives of its categories,
+/// which an organisation adapts (D-20261229-2222): more than 24 hours
+/// tolerated, `normal`; from one hour to 24, `high`; less than one hour,
+/// `very_high`.
 #[must_use]
 pub fn availability(tolerable_downtime: &Duration) -> ProtectionNeed {
     match tolerable_downtime.milliseconds() {
@@ -475,17 +479,19 @@ pub struct StatedMinimum {
 }
 
 /// The effective recovery time `recovery_time` of a resource whose
-/// effective tolerable downtime is `tolerable`: none where it is longer --
-/// a recovery that ends after the harm became unacceptable is no recovery
-/// of it. That is so only where the strictest tolerable downtime is no
-/// longer than [`DETECTION`] and leaves none to derive; a written one is
-/// refused before ([`held`]).
+/// effective tolerable downtime is `tolerable`: none where it is not less
+/// -- a recovery that ends no sooner than the harm becomes unacceptable is
+/// no recovery of it (D-20261230-1927-8). That is so only where the
+/// strictest tolerable downtime is no longer than [`DETECTION`] and leaves
+/// none to derive; a written one is refused before ([`held`]).
 fn within(
     tolerable: Option<&Held<Duration>>,
     recovery_time: Option<&Held<Duration>>,
 ) -> Option<Held<Duration>> {
     match (tolerable, recovery_time) {
-        (Some(tolerable), Some(recovery)) if tolerable.value.stricter_than(&recovery.value) => None,
+        (Some(tolerable), Some(recovery)) if !recovery.value.stricter_than(&tolerable.value) => {
+            None
+        }
         _ => recovery_time.cloned(),
     }
 }
@@ -647,11 +653,13 @@ pub fn held(platform: &Platform<'_>) -> Result<(), Error> {
             workload.recovery_time.as_ref(),
             needs.recovery_time.as_ref(),
         )?;
-        // A recovery time beyond the tolerable downtime of what depends on
-        // it: the catalogue's contradiction, carried by the maximum
-        // principle, where that downtime leaves no recovery time to derive.
+        // A recovery time not less than the tolerable downtime of what
+        // depends on it: the catalogue's contradiction, carried by the
+        // maximum principle, whatever recovery time that downtime derives
+        // (D-20261230-1927-8: equal is refused too).
         at.refused_against(
             ("workloads.recovery_time", "workloads.tolerable_downtime"),
+            Owed::Below,
             workload.recovery_time.as_ref(),
             needs.tolerable_downtime.as_ref(),
         )?;
@@ -684,6 +692,17 @@ pub fn held(platform: &Platform<'_>) -> Result<(), Error> {
     Ok(())
 }
 
+/// What a written need owes one inherited from a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Owed {
+    /// At least as strict: a need of the same field, by the maximum
+    /// principle.
+    AtLeast,
+    /// Strictly below: a recovery time against a tolerable downtime, which
+    /// it is to end before (D-20261230-1927-8).
+    Below,
+}
+
 /// One resource's needs, held against what it inherits.
 struct Weaker<'o, 'a> {
     /// Every resource's needs.
@@ -701,24 +720,27 @@ impl Weaker<'_, '_> {
         written: Option<&atomos_yaml::Spanned<T>>,
         effective: Option<&Held<T>>,
     ) -> Result<(), Error> {
-        self.refused_against((field, field), written, effective)
+        self.refused_against((field, field), Owed::AtLeast, written, effective)
     }
 
-    /// The need `written` at the first of `fields` refused where
-    /// `effective`, a need of the second inherited from a line, asks more.
+    /// The need `written` at the first of `fields` refused where it does
+    /// not hold what it `owed` to `effective`, a need of the second
+    /// inherited from a line.
     fn refused_against<T: Need>(
         &self,
         (field, against): (&str, &str),
+        owed: Owed,
         written: Option<&atomos_yaml::Spanned<T>>,
         effective: Option<&Held<T>>,
     ) -> Result<(), Error> {
         let (Some(written), Some(effective)) = (written, effective) else {
             return Ok(());
         };
-        if effective.origin == self.place
-            || !effective.basis.is_stated()
-            || !effective.value.stricter_than(&written.value)
-        {
+        let holds = match owed {
+            Owed::AtLeast => !effective.value.stricter_than(&written.value),
+            Owed::Below => written.value.stricter_than(&effective.value),
+        };
+        if effective.origin == self.place || !effective.basis.is_stated() || holds {
             return Ok(());
         }
         let resource = &self.objectives.resources[self.place];
@@ -744,10 +766,30 @@ impl Weaker<'_, '_> {
             ),
             _ => (against, format!("what {} needs", origin.subject)),
         };
+        let (relation, remedy) = match owed {
+            Owed::AtLeast => (
+                "weaker than",
+                format!(
+                    "write {word} {} or stricter, or take the line out and let it be inherited: \
+                     a resource carries the strictest need of what depends on it (BSI 200-2's \
+                     maximum principle, decision 0084)",
+                    effective.value.text()
+                ),
+            ),
+            Owed::Below => (
+                "not less than",
+                format!(
+                    "write {word} less than {}: a recovery that ends no sooner than the \
+                     disruption becomes unacceptable to what depends on it is a plan to fail \
+                     (BSI 200-4, ISO 22300, decision 0084)",
+                    effective.value.text()
+                ),
+            ),
+        };
         Err(crate::error::Contradiction {
             path: resource.file.to_owned(),
             problem: format!(
-                "{} writes {word} {}, weaker than the {needed} {} needs, which depends on it{}",
+                "{} writes {word} {}, {relation} the {needed} {} needs, which depends on it{}",
                 resource.subject,
                 written.value.text(),
                 origin.subject,
@@ -757,7 +799,7 @@ impl Weaker<'_, '_> {
                 file: None,
                 location: at(written),
                 field: field.to_owned(),
-                note: "its own need, weaker than what depends on it needs".to_owned(),
+                note: format!("its own need, {relation} what depends on it needs"),
             },
             related: effective
                 .basis
@@ -770,16 +812,7 @@ impl Weaker<'_, '_> {
                 })
                 .into_iter()
                 .collect(),
-            remedy: format!(
-                "write {word} {} or stricter{}: a resource carries the strictest need of what \
-                 depends on it (BSI 200-2's maximum principle, decision 0084)",
-                effective.value.text(),
-                if against == field {
-                    ", or take the line out and let it be inherited"
-                } else {
-                    ""
-                }
-            ),
+            remedy,
         }
         .at())
     }
@@ -1002,7 +1035,8 @@ impl Saying<'_, '_> {
     fn availability(&self, needs: &Needs) -> (String, Option<Location>) {
         let Some(tolerable) = &needs.tolerable_downtime else {
             return (
-                "none: no tolerable downtime to derive it from, by which BSI 200-2 defines it"
+                "none: no tolerable downtime to derive it from by the bounds atomos fixes after \
+                 BSI 200-2's example"
                     .to_owned(),
                 None,
             );
@@ -1023,7 +1057,8 @@ impl Saying<'_, '_> {
         };
         (
             format!(
-                "{}: a tolerable downtime of {}{inherited}, {range} (BSI 200-2 §8.2.1)",
+                "{}: a tolerable downtime of {}{inherited}, {range} (atomos's bounds, after \
+                 BSI 200-2 §8.2.1's example)",
                 need.word(),
                 tolerable.value
             ),
