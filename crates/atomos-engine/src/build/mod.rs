@@ -378,6 +378,11 @@ pub enum Error {
     #[error(transparent)]
     Undeclared(#[from] crate::derived::Undeclared),
 
+    /// What the steps' needs resolve to of the base line cannot be taken
+    /// into the image (roadmap M24.21).
+    #[error(transparent)]
+    Taken(Box<crate::taken::Refused>),
+
     /// No step of the build noted how the image's base was laid
     /// (`run::Report::base`): nothing says which accounts and groups the
     /// base fixes, so none is taken for fixed (roadmap M15.108).
@@ -643,6 +648,12 @@ pub struct Delivery<'a> {
     /// roadmap M15.132, which no build makes yet -- none, and a build whose
     /// modules pack an image is refused ([`crate::containers`]).
     pub service_base: Option<&'a atomos_oci::image::Layer>,
+    /// What the base line built ([`crate::taken::Line`]): its recipes, and
+    /// of each whose output an image may take, the line's build, of which
+    /// the build lays the outputs its steps' needs resolve to. Nothing is
+    /// compiled for an image: a need a recipe whose build was not handed
+    /// meets refuses the build.
+    pub line: &'a crate::taken::Line,
 }
 
 impl std::fmt::Debug for Delivery<'_> {
@@ -1095,6 +1106,12 @@ fn held(
     )?;
     signers_laid(&mut assembled.rootfs, delivery.signing)?;
 
+    // What the steps' needs resolve to of the base line, laid above the
+    // base once every step has run and atomos laid its own, so that a path
+    // of theirs a recipe would lay again is refused, and asked before the
+    // audit, which reads it with the rest (roadmap M24.21).
+    let taken = took(&mut assembled, delivery.line)?;
+
     // The last moment at which every rule of the audit can be asked: every
     // step has run, the vault is in, and dpkg's database, which a rule reads,
     // is still there. What follows only takes the package tooling out and
@@ -1159,6 +1176,7 @@ fn held(
 
     let manifest = Manifest {
         tree_bytes: Some(tree_bytes),
+        taken,
         ..the_record(
             (config, registry, moment, &system.version),
             &assembled,
@@ -1503,6 +1521,31 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
 /// The first systemd whose `ProtectSystem=strict` leaves `/run` read-only
 /// (v263's release notes): before it, [`warnings::SYSTEMD_WALLS_OPEN`].
 const WALLS_HOLD_FROM: u32 = 263;
+
+/// What the steps of `assembled` need of `line` laid above its base
+/// ([`crate::taken::taken`]), with the record of each recipe taken.
+///
+/// # Errors
+///
+/// [`Error::Taken`], and [`Error::Unbased`] where no step noted the base.
+fn took(
+    assembled: &mut Assembled,
+    line: &crate::taken::Line,
+) -> Result<Vec<crate::manifest::Taken>, Error> {
+    let stated: Vec<crate::needs::Stated<'_>> = (assembled.plan.steps.iter())
+        .map(|planned| crate::needs::Stated {
+            module: planned.module,
+            step: &planned.step,
+        })
+        .collect();
+    crate::taken::taken(
+        &stated,
+        based(&assembled.report)?,
+        line,
+        &mut assembled.rootfs,
+    )
+    .map_err(|refused| Error::Taken(Box::new(refused)))
+}
 
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian

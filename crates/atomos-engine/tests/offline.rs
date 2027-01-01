@@ -127,6 +127,16 @@ const TESTS: &[common::Named] = &[
         archive_unreachable,
     ),
     (
+        "a step's need on a file of the line's is met by the recipe's output, laid above \
+         Debian's packages and named in the record",
+        takes_the_line_s_output,
+    ),
+    (
+        "a step's need on a file of the line's, the build handed no build of the recipe whose \
+         output meets it, refuses the build naming the recipe",
+        refuses_an_unbuilt_recipe,
+    ),
+    (
         "an acknowledgement nothing answers holds the build before anything is packed",
         acknowledged_in_vain,
     ),
@@ -282,6 +292,9 @@ struct Building {
     /// The base layer the container images are packed on, where the build
     /// packs [`Packing`]'s: none, and it packs none.
     service_base: Option<atomos_oci::image::Layer>,
+    /// The base line the build is handed ([`atomos_engine::taken::Line`]):
+    /// none of its recipes, where the test takes nothing of it.
+    line: atomos_engine::taken::Line,
     /// The container images, each a name and a manifest's digest, of the
     /// record this build is built from (Q-328) -- a record of its own plan
     /// that installed nothing -- or none, for a build from no record.
@@ -311,6 +324,7 @@ impl Building {
             fetcher: None,
             in_a_run: false,
             service_base: None,
+            line: atomos_engine::taken::Line::default(),
             from_record: None,
         }
     }
@@ -354,6 +368,48 @@ impl Module for Keyring {
 
     fn runs(&self, config: &atomos_config::schema::Config, _: &atomos_programs::Program) -> bool {
         config.vault_opened_at_boot().is_some()
+    }
+}
+
+/// A module whose one step's work uses what the line ships of a greeting
+/// ([`GREETED`]), as a typed need (decision 0264), and changes nothing:
+/// what meets it is the composition's to say.
+struct Greets;
+
+/// The file of the line's [`Greets`] needs: data, which either base's
+/// programs read alike.
+const GREETED: &str = "/usr/share/greeting/hello.txt";
+
+impl Module for Greets {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("greets")
+    }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Greets {
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        let greeted = atomos_objects::NormalPath::read(GREETED).expect("a path");
+        let mut step = atomos_modulekit::step::Step::new(self.id(), "greet", Limit::minutes(1))
+            .reads_nothing()
+            .using([atomos_composition::Need::path(greeted)]);
+        step.writes = Some(atomos_modulekit::effects::Places::nothing());
+        Ok(vec![step])
+    }
+
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        _: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        Ok(())
     }
 }
 
@@ -581,6 +637,9 @@ fn built_beside(
     if asked.service_base.is_some() {
         modules.push(Box::new(Packing));
     }
+    if !asked.line.recipes().is_empty() {
+        modules.push(Box::new(Greets));
+    }
     let registry = common::registry(modules, &["installs"]);
     let sources = Sources::new(work);
     let (sandbox, accounting) = measured_in(work);
@@ -636,6 +695,7 @@ fn built_beside(
             accounting: &accounting,
             beside,
             service_base: asked.service_base.as_ref(),
+            line: &asked.line,
         },
         &mut Files(written),
     );
@@ -861,6 +921,93 @@ fn each_step_ran_and_its_programs_spent(outcome: &Outcome) {
 }
 
 // --- the tests ---------------------------------------------------------
+
+/// Verifies: REQ-IMAGE-348. Technique: scenario. Oracle: specification.
+///
+/// An image laid from Debian's packages whose step needs a file a test
+/// recipe declares (D-20261231-2152) takes it from the line's build, and
+/// its record names the file's place, its bytes' SHA-256, the recipe, its
+/// version and the output that declared it.
+fn takes_the_line_s_output(work: &Path) {
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let greeting = greeting();
+    let version = greeting.version.as_str().to_owned();
+    let mut destination = atomos_modulekit::rootfs::Rootfs::new();
+    destination
+        .write(GREETED, b"hello from the line\n", 0o644)
+        .expect("a file");
+    let line = atomos_engine::taken::Line::of(vec![greeting]).built("greeting-data", destination);
+    let built = a_whole_build(
+        work,
+        &cache,
+        Building {
+            line,
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let built = finished(&built);
+    assert_eq!(
+        built.manifest.taken,
+        [atomos_engine::manifest::Taken {
+            recipe: "greeting-data".to_owned(),
+            version,
+            files: vec![atomos_engine::manifest::TakenFile {
+                path: GREETED.to_owned(),
+                sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(
+                    b"hello from the line\n"
+                )),
+                output: GREETED.to_owned(),
+            }],
+            links: Vec::new(),
+        }]
+    );
+}
+
+/// Verifies: REQ-IMAGE-348. Technique: scenario. Oracle: specification.
+///
+/// A step's need a test recipe of the line meets, the build handed no
+/// build of it: the build is refused, naming the recipe -- an image takes
+/// a recipe's output from what the line built, and nothing is compiled for
+/// it (decision 0300).
+fn refuses_an_unbuilt_recipe(work: &Path) {
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            line: atomos_engine::taken::Line::of(vec![greeting()]),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let Err(error) = outcome.built else {
+        panic!("a build went on with no build of greeting-data");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        matches!(&error, build::Error::Taken(refused)
+            if matches!(**refused, atomos_engine::taken::Refused::Unbuilt { .. }))
+            && said.contains("greeting-data"),
+        "{said}"
+    );
+}
+
+/// The test recipe `greeting-data`, of the line's xz's form, whose one
+/// runtime output is [`GREETED`], a file of mode 0644.
+fn greeting() -> atomos_recipe::Recipe {
+    let mut greeting = atomos_base_line::recipes()
+        .expect("the line's recipes")
+        .into_iter()
+        .find(|recipe| recipe.name.as_str() == "xz")
+        .expect("the line has xz");
+    greeting.name = atomos_yaml::read("greeting-data").expect("a name");
+    greeting.project = greeting.name.clone();
+    greeting.outputs =
+        atomos_yaml::read(&format!("runtime:\n- file: {GREETED}\n  mode: \"0644\"\n"))
+            .expect("the outputs");
+    greeting
+}
 
 /// Verifies: REQ-BUILD-742. Technique: scenario. Oracle: differential.
 ///
