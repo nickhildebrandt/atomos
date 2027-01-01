@@ -250,7 +250,7 @@ mod tests {
 
     use super::{App, DraftName, LONGEST_LABEL, LONGEST_NAME, Label, Naming, Part, Unnamed};
 
-    /// Verifies: R22.13 (a draft stays in its app's directory).
+    /// Verifies: R22.13. (a draft stays in its app's directory).
     /// Technique: equivalence partitioning and boundary values -- a word,
     /// an empty one, one of the longest and one longer, a separator, a
     /// dot, an upper-case letter, a hyphen at either edge. Oracle:
@@ -329,7 +329,7 @@ mod tests {
         );
     }
 
-    /// Verifies: R22.13 (a part is never written over). Technique:
+    /// Verifies: R22.13. (a part is never written over). Technique:
     /// boundary values -- zero, one, the largest number, one past it, a
     /// leading zero, a sign. Oracle: specification -- decimal without a
     /// leading zero, from 1 to `u64::MAX`.

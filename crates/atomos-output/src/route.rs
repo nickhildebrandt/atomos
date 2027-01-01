@@ -698,14 +698,16 @@ mod tests {
         assert_eq!(running.outcome(), None);
     }
 
+    /// Verifies: CLI-047. Technique: partition (a step that got no answer
+    /// and one that answered, each in a pipe with colour and without, and
+    /// drawn on a terminal). Oracle: specification (CLI-047 and the
+    /// vocabulary's definitions, `StepOutcome`).
+    ///
     /// A step that asked and got nothing it could use ends
     /// `no answer after` its time, with no check mark and not in the colour
     /// of a failure, the command going on -- in a pipe and on a terminal
     /// that takes colour; one that answered ends done; the timeline's and
     /// the build record's word is `unanswered` (clarity round 6, O12).
-    /// Technique: example, each way a step is asked, in a pipe with
-    /// colour and without, and drawn on a terminal. Oracle: the
-    /// vocabulary's definitions (`StepOutcome`).
     #[test]
     fn a_step_that_got_no_answer_says_so_and_the_route_goes_on() {
         for colour in [false, true] {

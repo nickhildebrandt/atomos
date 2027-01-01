@@ -185,6 +185,7 @@ pub mod partition;
 pub mod password_lists;
 pub mod pdf_corpus;
 pub mod plan;
+mod plan_held;
 pub mod process;
 pub mod programs;
 pub mod protocol_models;

@@ -270,10 +270,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-REPLICATION-23. Technique: boundary -- the record's
-    /// generation and one more. Oracle: CONTRIBUTING §12 (C-KEPT-1): the
-    /// hub is admitted by the copies' one check, so it keeps no highest
-    /// above a record's either.
+    /// Verifies: REQ-REPLICATION-23, C-KEPT-1. Technique: boundary (the
+    /// record's generation and one more). Oracle: specification
+    /// (CONTRIBUTING §12, C-KEPT-1: the hub is admitted by the copies' one
+    /// check, so it keeps no highest above a record's either).
     #[test]
     fn the_hub_pulls_nothing_from_a_home_listing_above_its_record() {
         let listed = listed();

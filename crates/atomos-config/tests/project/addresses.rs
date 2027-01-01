@@ -264,12 +264,12 @@ fn a_class_on_a_provided_network_is_still_handed_its_address_by_dhcp() {
 }
 
 /// Verifies: REQ-SEC-236
+/// Class: C.
+/// Technique: equivalence partitioning, an address the machine holds and
+/// one handed out (oracle: the assembled address above, 192.168.10.252/24
+/// and dhcp; RFC 4632's prefix length is the part after the slash).
 #[test]
 fn a_machine_s_own_address_is_its_host_alone_and_none_where_dhcp_hands_it_out() {
-    // Class: C.
-    // Technique: equivalence partitioning, an address the machine holds and
-    // one handed out (oracle: the assembled address above, 192.168.10.252/24
-    // and dhcp; RFC 4632's prefix length is the part after the slash).
     let machines = office(&[
         ("gw", ROUTER),
         ("files", SERVER),

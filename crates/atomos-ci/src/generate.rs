@@ -35,7 +35,13 @@
 //!   pins, from the toolchain's pin, the list of the host's tools, Vale's
 //!   installer and the crates' manifests of the working tree
 //!   ([`atomos_conformance::pins::listed`]), which the `lint` stage's rule
-//!   C-PINS-1 holds the file to;
+//!   C-PINS-1 holds the file to; and
+//!   `cargo xtask build generated trace-lists`, `ci/untraced-tests.tsv`
+//!   and `ci/unverified-requirements.tsv`, what the tests and the
+//!   requirements owe their traceability, from the crates, the
+//!   specification, the registry's books and the lists before
+//!   ([`atomos_conformance::traceability::owed`]), which the `lint`
+//!   stage's rules C-TRACE-1 and C-TRACE-3 hold the lists to;
 //! - every other `cargo xtask build generated <GENERATOR>`: handed to
 //!   `atomos-manual-build` as `__generate`, which links the product the
 //!   driver does not, told which names are the driver's so that it holds
@@ -70,6 +76,7 @@ use atomos_conformance::dependencies::{self, Licences};
 use atomos_conformance::generated::{REGISTRY, Registered, registered};
 use atomos_conformance::oracles;
 use atomos_conformance::pins;
+use atomos_conformance::traceability::{self, UNTRACED, UNVERIFIED};
 use atomos_output::{Outcome, Output};
 use atomos_task_grammar::generate::{BUILD_GENERATED, SETTLED, VALIDATE_GENERATED};
 
@@ -106,6 +113,10 @@ pub const ORACLES_ASKED: &str = "oracles-asked";
 /// The generator of the file of the tree's pins, the driver's own.
 pub const PINS: &str = "pins";
 
+/// The generator of the two lists of what the tests and the requirements
+/// owe their traceability, the driver's own.
+pub const TRACE_LISTS: &str = "trace-lists";
+
 /// A generator the driver runs itself, without the product.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Driver {
@@ -122,16 +133,21 @@ pub enum Driver {
     OraclesAsked,
     /// The file of the tree's pins, from the files that pin them.
     Pins,
+    /// The lists of the tests that owe their trace and of the techniques no
+    /// test of a requirement uses yet, from the crates, the specification,
+    /// the registry's books and the lists before.
+    TraceLists,
 }
 
 impl Driver {
     /// Every one, in the order the driver runs them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::HostTools,
         Self::Dependencies,
         Self::DevelopmentMachine,
         Self::OraclesAsked,
         Self::Pins,
+        Self::TraceLists,
     ];
 
     /// Its word, as `cargo xtask build generated` takes it.
@@ -143,6 +159,7 @@ impl Driver {
             Self::DevelopmentMachine => DEVELOPMENT_MACHINE,
             Self::OraclesAsked => ORACLES_ASKED,
             Self::Pins => PINS,
+            Self::TraceLists => TRACE_LISTS,
         }
     }
 
@@ -152,15 +169,16 @@ impl Driver {
         Self::ALL.into_iter().find(|driver| driver.word() == name)
     }
 
-    /// The file it writes: a page, or a list.
+    /// The files it writes: a page, or lists.
     #[must_use]
-    pub const fn page(self) -> &'static str {
+    pub const fn pages(self) -> &'static [&'static str] {
         match self {
-            Self::HostTools => tools::PAGE,
-            Self::Dependencies => dependencies::PAGE,
-            Self::DevelopmentMachine => development_machine::PAGE,
-            Self::OraclesAsked => oracles::asked::LIST,
-            Self::Pins => pins::LIST,
+            Self::HostTools => &[tools::PAGE],
+            Self::Dependencies => &[dependencies::PAGE],
+            Self::DevelopmentMachine => &[development_machine::PAGE],
+            Self::OraclesAsked => &[oracles::asked::LIST],
+            Self::Pins => &[pins::LIST],
+            Self::TraceLists => &[UNTRACED, UNVERIFIED],
         }
     }
 
@@ -182,6 +200,7 @@ impl Driver {
             Self::DevelopmentMachine => development_machine(root, write),
             Self::OraclesAsked => oracles_asked(root, write),
             Self::Pins => pinned(root, write),
+            Self::TraceLists => trace_lists(root, write),
         }
     }
 }
@@ -289,7 +308,11 @@ pub enum Error {
         known: String,
     },
     /// A generator of the driver's own has no row.
-    #[error("{REGISTRY} names no file `{GENERATE}{}` writes: its row is {}'s", .0.word(), .0.page())]
+    #[error(
+        "{REGISTRY} names no file `{GENERATE}{}` writes: its row is {}'s",
+        .0.word(),
+        .0.pages().join(" and ")
+    )]
     Unregistered(Driver),
     /// A row's command verifies a list, and writes nothing.
     #[error(
@@ -365,6 +388,10 @@ pub enum Error {
     /// The file of the tree's pins could not be written from them.
     #[error("{} is not written: {}", pins::LIST, joined(.0))]
     Pins(Vec<atomos_conformance::Finding>),
+    /// The lists of what the tests and the requirements owe could not be
+    /// written from them.
+    #[error("{UNTRACED} and {UNVERIFIED} are not written: {}", joined(.0))]
+    TraceLists(Vec<atomos_conformance::Finding>),
     /// No thread could be started to read the crates on.
     #[error("no thread could be started to read the crates on")]
     Thread(#[source] std::io::Error),
@@ -806,6 +833,47 @@ pub fn oracles_asked(root: &Path, write: bool) -> Result<Compared, Error> {
     )
 }
 
+/// Whether `ci/untraced-tests.tsv` and `ci/unverified-requirements.tsv`
+/// of the repository at `root` are what its working tree owes -- the tests
+/// that owe their trace and the techniques no test of a requirement uses
+/// yet, as the rules C-TRACE-1 and C-TRACE-3 hold them -- and each written
+/// where `write` and it is not: held where both were as written, else
+/// what differs, each difference after its list's path. Read on a thread
+/// whose stack holds the deepest file the rules read, as [`oracles_asked`]
+/// reads the crates.
+///
+/// # Errors
+///
+/// What they are written from not read, a file of the crates no Rust the
+/// suite can read, a test or a pair the lists cannot date or carry, or a
+/// list not written.
+pub fn trace_lists(root: &Path, write: bool) -> Result<Compared, Error> {
+    let tree = crate::repository::working(root, &traceability::places()).map_err(Error::Crates)?;
+    let owed = read_on(
+        std::thread::Builder::new().stack_size(atomos_conformance::syntax::STACK),
+        &tree,
+        traceability::owed,
+    )?
+    .map_err(Error::TraceLists)?;
+    let untraced = held_or_written(root, UNTRACED, &owed.untraced, write, lines_differ)?;
+    let unverified = held_or_written(root, UNVERIFIED, &owed.unverified, write, lines_differ)?;
+    let differences: Vec<String> = [(UNTRACED, untraced), (UNVERIFIED, unverified)]
+        .into_iter()
+        .flat_map(|(list, compared)| match compared {
+            Compared::Held => Vec::new(),
+            Compared::Differs(said) => said
+                .into_iter()
+                .map(|difference| format!("{list}: {difference}"))
+                .collect(),
+        })
+        .collect();
+    Ok(if differences.is_empty() {
+        Compared::Held
+    } else {
+        Compared::Differs(differences)
+    })
+}
+
 /// The reading of a tree into the list of the tests that ask
 /// ([`oracles::asked::listed`]).
 type Reading = fn(&atomos_conformance::Tree) -> Result<String, Vec<atomos_conformance::Finding>>;
@@ -827,15 +895,33 @@ fn listed_on(
     read: Reading,
 ) -> Result<Compared, Error> {
     let tree = crate::repository::working(root, &["crates/"]).map_err(Error::Crates)?;
-    let list = std::thread::scope(|scope| {
+    let list = read_on(thread, &tree, read)?.map_err(Error::OraclesAsked)?;
+    held_or_written(root, oracles::asked::LIST, &list, write, lines_differ)
+}
+
+/// What `read` makes of `tree`, read on the thread `thread` makes: the
+/// rules' readings of the crates want a deeper stack than a thread is
+/// given by default.
+///
+/// # Errors
+///
+/// No thread made.
+///
+/// # Panics
+///
+/// Where the reading panics: its panic passed on.
+fn read_on<T: Send>(
+    thread: std::thread::Builder,
+    tree: &atomos_conformance::Tree,
+    read: fn(&atomos_conformance::Tree) -> T,
+) -> Result<T, Error> {
+    std::thread::scope(|scope| {
         thread
-            .spawn_scoped(scope, || read(&tree))
+            .spawn_scoped(scope, || read(tree))
             .map(std::thread::ScopedJoinHandle::join)
     })
-    .map_err(Error::Thread)?
-    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-    .map_err(Error::OraclesAsked)?;
-    held_or_written(root, oracles::asked::LIST, &list, write, lines_differ)
+    .map_err(Error::Thread)
+    .map(|joined| joined.unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
 }
 
 /// `ci/pins.tsv` of the repository at `root` held against the file of the
@@ -901,7 +987,7 @@ pub(crate) fn generated(
     let mut held = true;
     for driver in &plan.driver {
         let (page, compared) = (
-            driver.page(),
+            driver.pages().join(" and "),
             driver.held_or_written(root, !asked.check, runners.licences)?,
         );
         let was = compared.held();
@@ -911,10 +997,16 @@ pub(crate) fn generated(
             (false, false) => (Outcome::Held, "written"),
         };
         held &= was || !asked.check;
-        output.outcome(outcome, page, said);
+        output.outcome(outcome, &page, said);
         if asked.check {
             for difference in compared.said() {
-                output.note(&format!("{page}: {difference}"));
+                // A driver of several lists names the list of each
+                // difference itself.
+                output.note(&if driver.pages().len() == 1 {
+                    format!("{page}: {difference}")
+                } else {
+                    difference
+                });
             }
         }
     }
@@ -1047,8 +1139,8 @@ mod tests {
 
     use super::{
         Asked, Compared, Driver, Error, GENERATE, Licences, ORACLES_ASKED, PINS, Plan, Registered,
-        Runners, Writer, asked, dependencies, development_machine, generated, handed, host_tools,
-        listed_on, metadata, oracles_asked, pinned, plan, row_command,
+        Runners, TRACE_LISTS, Writer, asked, dependencies, development_machine, generated, handed,
+        host_tools, listed_on, metadata, oracles_asked, pinned, plan, row_command, trace_lists,
     };
     use crate::bless::Test;
 
@@ -1059,6 +1151,8 @@ mod tests {
         docs/development-machine.md\tcargo xtask build generated development-machine\tdocs/measurements/0527-one-ordinary-machine.md\tpart: tail\tthe figures\n\
         ci/oracles-asked.tsv\tcargo xtask build generated oracles-asked\tcrates/\tthe tests that ask\n\
         ci/pins.tsv\tcargo xtask build generated pins\tci/tools.tsv\tthe pins\n\
+        ci/untraced-tests.tsv\tcargo xtask build generated trace-lists\tcrates/\tthe tests owed\n\
+        ci/unverified-requirements.tsv\tcargo xtask build generated trace-lists\tdocs/specification/\tthe pairs owed\n\
         docs/r.md\tcargo xtask build generated requirements\tcrates/c/src/r.rs\tpart: tail\tthe table\n\
         manual/a.txt\tcargo xtask build generated vocabulary\tmanual/t.yaml\tthe words\n\
         crates/a/po/a.pot\tcargo xtask build golden --package a --test translations\tcrates/a/\tthe template\n\
@@ -1241,12 +1335,12 @@ mod tests {
         assert_eq!(
             said(handed(false, &[])),
             "__generate build --driver host-tools --driver dependencies --driver \
-             development-machine --driver oracles-asked --driver pins"
+             development-machine --driver oracles-asked --driver pins --driver trace-lists"
         );
         assert_eq!(
             said(handed(true, &names(&["vocabulary", "s3"]))),
             "__generate verify --driver host-tools --driver dependencies --driver \
-             development-machine --driver oracles-asked --driver pins vocabulary s3"
+             development-machine --driver oracles-asked --driver pins --driver trace-lists vocabulary s3"
         );
     }
 
@@ -1339,7 +1433,7 @@ mod tests {
         assert_eq!(
             refused.to_string(),
             "`wayland` is no generator a row of ci/generated.tsv names: host-tools, dependencies, \
-             development-machine, oracles-asked, pins, requirements, vocabulary"
+             development-machine, oracles-asked, pins, trace-lists, requirements, vocabulary"
         );
         let without = ROWS.replace(
             "cargo xtask build generated host-tools",
@@ -1397,7 +1491,7 @@ mod tests {
 
     /// The words the product is told the driver's generators by.
     const DRIVERS: &str = "--driver host-tools --driver dependencies --driver development-machine \
-                       --driver oracles-asked --driver pins";
+                       --driver oracles-asked --driver pins --driver trace-lists";
 
     /// The development machine's page of a test's own, its part written by
     /// hand and its mark.
@@ -1513,6 +1607,7 @@ mod tests {
         assert!(development_machine(root, false).expect("compared").held());
         assert!(oracles_asked(root, false).expect("compared").held());
         assert!(pinned(root, false).expect("compared").held());
+        assert!(trace_lists(root, false).expect("compared").held());
         assert!(generated(root, &checked, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
@@ -1857,6 +1952,92 @@ mod tests {
         ));
         // The rule's command is the generator's.
         assert_eq!(pins::GENERATOR, format!("{GENERATE}{PINS}"));
+    }
+
+    /// Verifies: REQ-CI-6244. Technique: state-transition (no test owed and
+    /// the lists written as their heads; a test without its trace added and
+    /// its row made with the list's last day and its crate's roadmap row;
+    /// the lists held; a row kept as written when they are written again; a
+    /// file of the crates that is no Rust and a test the list cannot date,
+    /// nothing written; a root that is no repository).
+    /// Oracle: specification (the lists are what C-TRACE-1 and C-TRACE-3
+    /// owe, written by the conformance crate's one computation of them, and
+    /// the command the lists name is the generator's).
+    #[test]
+    fn the_trace_lists_are_written_from_the_working_tree() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        let untraced = root.join("ci/untraced-tests.tsv");
+        assert!(!trace_lists(root, true).expect("written").held());
+        assert!(trace_lists(root, false).expect("compared").held());
+        let head = std::fs::read_to_string(&untraced).expect("read");
+        assert!(head.ends_with("# columns:\tpath\ttest\twhy\n"), "{head}");
+        std::fs::create_dir_all(root.join("crates/atomos-a/tests")).expect("made");
+        std::fs::write(
+            root.join("crates/atomos-a/Cargo.toml"),
+            "[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos]\ndomain = \"tools\"\n",
+        )
+        .expect("written");
+        std::fs::write(
+            root.join("crates/atomos-a/tests/kept.rs"),
+            "#[test]\nfn a_test_owes_its_trace() {}\n\n#[test]\nfn another_owes_it() {}\n",
+        )
+        .expect("written");
+        // No row gives a last day to make the new rows with.
+        let unwritten = trace_lists(root, true).expect_err("not written");
+        let said = atomos_error::said(&unwritten);
+        assert!(
+            said.starts_with(
+                "ci/untraced-tests.tsv and ci/unverified-requirements.tsv are not written: \
+                 ci/untraced-tests.tsv:0:0: cannot list the test a_test_owes_its_trace"
+            ),
+            "{said}"
+        );
+        std::fs::write(
+            &untraced,
+            format!(
+                "{head}crates/atomos-a/tests/kept.rs\tanother_owes_it\tuntil: 2027-01-31\trow: \
+                 M0.8\tas it was written\n"
+            ),
+        )
+        .expect("written");
+        assert!(!trace_lists(root, true).expect("written").held());
+        assert!(trace_lists(root, false).expect("compared").held());
+        assert_eq!(
+            std::fs::read_to_string(&untraced).expect("read"),
+            format!(
+                "{head}crates/atomos-a/tests/kept.rs\ta_test_owes_its_trace\tuntil: 2027-01-31\t\
+                 row: M0.480\towes its trace\ncrates/atomos-a/tests/kept.rs\tanother_owes_it\t\
+                 until: 2027-01-31\trow: M0.8\tas it was written\n"
+            )
+        );
+        std::fs::write(
+            root.join("crates/atomos-a/tests/broken.rs"),
+            "fn f() { \"open }",
+        )
+        .expect("written");
+        let before = std::fs::read(&untraced).expect("read");
+        let unwritten = trace_lists(root, true).expect_err("not written");
+        assert!(
+            atomos_error::said(&unwritten)
+                .contains("crates/atomos-a/tests/broken.rs:0:0: is no Rust the rule can read"),
+            "{}",
+            atomos_error::said(&unwritten)
+        );
+        assert_eq!(
+            std::fs::read(&untraced).expect("read"),
+            before,
+            "nothing written"
+        );
+        assert!(matches!(
+            trace_lists(&root.join("absent"), false),
+            Err(Error::Crates(_))
+        ));
+        assert_eq!(
+            atomos_conformance::traceability::GENERATOR,
+            format!("{GENERATE}{TRACE_LISTS}")
+        );
     }
 
     /// Verifies: REQ-DEP-19. Technique: partition over where a member sits

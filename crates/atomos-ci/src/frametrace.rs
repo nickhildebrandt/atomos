@@ -576,7 +576,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+    /// Verifies: CLI-060. As amended for `cargo xtask` (2026-12-29).
     /// Technique: partition -- each recorder's command with tracefs where
     /// it is and where it is not, and a judge, which is no rehearsal's.
     /// Oracle: specification (each step said and none taken; tracefs

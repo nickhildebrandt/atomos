@@ -26,9 +26,6 @@ check_bounded_programs	contract	C-WAITS-3	R	until: 2027-03-29	row: M0.188	a prog
 check_machine_tests	contract	C-COVERAGE-1	T	until: 2027-01-31	row: M0.87	every test ci/coverage-machines.tsv names is a test of its harness, until the coverage and its judge are the driver's
 check_one_hypervisor_command_line	contract	C-HYPERVISOR-1	R	until: 2027-03-29	row: M0.265	one QEMU command line held by a scan, until `atomos_qemu`'s machine is its one construction
 check_one_power_writer	contract	C-ARCHITECTURE-1	R	until: 2027-03-29	row: M12.50	atomos-power the one writer of the power settings held by a scan, until only its units can write them
-check_no_configuration_from_code	contract	C-MODULES-5	R	until: 2027-01-31	row: M0.266	modules calling modules through Rust, never through configuration text, held by a scan, until the modules are handed no type that reads it
-check_modules_resolve_nothing	contract	C-RESOLUTION-1	R	until: 2027-03-29	row: M0.263	everything resolved once, at the start, held by a scan of the modules, until they are handed what is resolved and nothing that resolves
-check_modules_leave_the_record	contract	C-ORDER-4	R	until: 2027-01-31	row: M0.266	the record a step is compared with taken by the engine alone held by a scan, until the modules' refusals are types
 check_test_steps	contract	C-TEST-75, C-TEST-76	P	until: 2027-01-31	row: M0.87	a step's test programs recorded and run side by side as their runner says, until the runner is ported into the driver
 check_left_out_handed	contract	C-OBSOLETE-4	P	until: 2027-01-31	row: M0.87	the words ci/obsolete.tsv leaves out handed the flakes' plan and coverage, its passes one a row, until the runner is ported into the driver
 check_side_by_side	contract	C-TEST-76	P	until: 2027-01-31	row: M0.87	a stage's checks run side by side, each said whole and counted, until the script's machinery goes with the runner's port
@@ -38,12 +35,6 @@ check_skips_allowed	contract	C-PIPELINE-18, C-PIPELINE-19	P	until: 2027-03-29	ro
 check_host_tools	contract	C-MACHINE-2, C-PIPELINE-20	P	until: 2027-03-29	row: M0.89	every cargo tool a stage runs installed and pinned by ci/host-setup.sh, until the script is gone
 ci/fuzz-seeds.py	contract	C-FUZZ-5	B	until: 2027-01-31	row: M0.88	the fuzz stage's reading of ci/fuzz-seeds.py shown to fail by its breakers in every gate, until the fuzz stage is the driver's
 check_adopted_advisories	deps	C-ADOPTED-2	S	until: 2027-03-29	row: M0.83	no advisory stands against a version of upstream an adopting crate follows, the driver's judgement asked by the script, until the deps stage asks it itself
-check_documented_examples	docbuild	C-DOCS-9	P	until: 2027-01-31	row: M0.87	every documented example read by the atomos just built, until the docbuild stage is the driver's
-check_documented_transcripts	docbuild	C-DOCS-10	P	until: 2027-01-31	row: M0.87	every transcript of the documentation run again, until the docbuild stage is the driver's
-check_revision_statement	docbuild	C-CRATES-5	P	until: 2027-01-31	row: M0.87	ci/revision.py held to its cases, until the docbuild stage is the driver's
-check_version_identity	docbuild	C-CRATES-5	P	until: 2027-01-31	row: M0.87	every program built names the revision the run stated, which Git holds, until the docbuild stage is the driver's
-check_manual	docbuild	C-MANUAL-1, C-MANUAL-2, C-MANUAL-3, C-MANUAL-4, C-MANUAL-6, C-MANUAL-7, C-MANUAL-8, C-MANUAL-9, C-MANUAL-10, C-MANUAL-11, C-SITE-2, C-SITE-8, C-SITE-9	P	until: 2027-01-31	row: M0.87	the manual built twice to the same bytes, its pages, links, examples and generated pages held, until the docbuild stage is the driver's
-check_manual_in_a_browser	docbuild	C-MANUAL-8	P	until: 2027-01-31	row: M0.87	what atomos adds to the manual's theme seen in a browser by ci/manual-layout.py, until the docbuild stage is the driver's
 check_property_names	coverage	C-COVERAGE-1	T	until: 2027-01-31	row: M0.87	every property test skipped by a name no other test holds while coverage is measured, until the coverage and its judge are the driver's
 check_sockets_out_of_reach	coverage	C-SOCKETS-3	P	until: 2027-01-31	row: M0.87	the coverage build's directory deeper than a socket's address holds, until the coverage and its judge are the driver's
 ci/fuzz-seeds.py	fuzz	C-FUZZ-5	B	until: 2027-01-31	row: M0.88	every seed of a corpus within its budget of the processor, and every fuzzing run judged, until the fuzz stage is the driver's

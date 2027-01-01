@@ -260,12 +260,12 @@ fn a_key_is_sealed_only_where_pcr_12_holds_noughts_and_otherwise_said() {
     );
 }
 
+/// Verifies: the key a first start made is put on the ESP with the
+/// record of what it is and what it is sealed in. Technique: state
+/// transition (no key, a key and its record). Oracle: the record's own
+/// reader, and the files byte for byte.
 #[test]
 fn a_first_key_is_put_in_place_beside_its_record() {
-    // The key a first start made is put on the ESP with the
-    // record of what it is and what it is sealed in. Technique: state
-    // transition (no key, a key and its record). Oracle: the record's own
-    // reader, and the files byte for byte.
     let machine = Machine::first();
     let kept = keep(&machine.places).expect("kept");
     assert_eq!(
@@ -307,13 +307,13 @@ fn a_first_key_is_put_in_place_beside_its_record() {
     assert_eq!(record.storage_key, None);
 }
 
+/// Verifies: whatever lies at the sealed key's place -- the machine's
+/// key, a damaged file, anything -- no start puts its own key over it
+/// (roadmap M4.276; D-20261223-0423-2, detect and warn, never repair).
+/// Technique: partition over what stands there. Oracle: the files byte
+/// for byte, and the refusal said.
 #[test]
 fn a_sealed_key_on_the_esp_is_never_replaced_by_a_start() {
-    // Whatever lies at the sealed key's place -- the machine's
-    // key, a damaged file, anything -- no start puts its own key over it
-    // (roadmap M4.276; D-20261223-0423-2, detect and warn, never repair).
-    // Technique: partition over what stands there. Oracle: the files byte
-    // for byte, and the refusal said.
     let machine = Machine::new(Some(OLD), NOUGHTS, Some(SEALED));
     let failure = keep(&machine.places).expect_err("kept");
     assert!(
@@ -388,16 +388,16 @@ fn a_sealed_key_on_the_esp_is_never_replaced_by_a_start() {
     );
 }
 
+/// Verifies: a first start that finds the installation's mark and a
+/// record with no sealed key beside it -- a first sealing cut between
+/// its record and its key, or a key taken away and the mark put back --
+/// seals its key, and says the key the record named, or that it is not
+/// known, beside the new one (roadmap M4.276; D-20261227-1526-11, nothing
+/// made silently). Technique: partition over the record left (none,
+/// another key's, this key's, one that does not read, one whose key is
+/// none). Oracle: the keys' lines, and the text said.
 #[test]
 fn a_record_left_without_its_key_beside_the_mark_is_said_as_a_loss_naming_both_keys() {
-    // A first start that finds the installation's mark and a
-    // record with no sealed key beside it -- a first sealing cut between
-    // its record and its key, or a key taken away and the mark put back --
-    // seals its key, and says the key the record named, or that it is not
-    // known, beside the new one (roadmap M4.276; D-20261227-1526-11, nothing
-    // made silently). Technique: partition over the record left (none,
-    // another key's, this key's, one that does not read, one whose key is
-    // none). Oracle: the keys' lines, and the text said.
     let machine = Machine::first();
     let other = Record {
         key: OTHER.to_owned(),
@@ -469,14 +469,14 @@ fn a_record_left_without_its_key_beside_the_mark_is_said_as_a_loss_naming_both_k
     }
 }
 
+/// Verifies: where a step stops on a machine whose record lay without
+/// its key, the failure names what the record said -- the record may be
+/// the new key's by then, and the loss must not go unsaid. Technique:
+/// error guessing (the record's place a directory, which reads as no
+/// record and refuses the record put over it). Oracle: the failure's
+/// variant and its text.
 #[test]
 fn a_loss_is_said_with_a_step_that_stopped_after_the_record_left_was_read() {
-    // Where a step stops on a machine whose record lay without
-    // its key, the failure names what the record said -- the record may be
-    // the new key's by then, and the loss must not go unsaid. Technique:
-    // error guessing (the record's place a directory, which reads as no
-    // record and refuses the record put over it). Oracle: the failure's
-    // variant and its text.
     let machine = Machine::first();
     std::fs::create_dir(&machine.places.record).expect("made");
     let failure = keep(&machine.places).expect_err("refused");
@@ -509,16 +509,16 @@ fn a_loss_is_said_with_a_step_that_stopped_after_the_record_left_was_read() {
     assert!(machine.marked());
 }
 
+/// Verifies: the owner's requirement of 2026-12-30 -- a machine's SSH
+/// identity never changes by itself: a key is sealed only where the
+/// installation's mark says one is to be made, which no start but the
+/// installation's first finds; a machine whose ESP lost its key, its
+/// record or both never seals a new one. Technique: partition over the
+/// mark (there, gone, not to be told) and the record (none, one). Oracle:
+/// the ESP byte for byte, the failure said; the breaker, the mark put
+/// back, seals.
 #[test]
 fn no_key_is_sealed_where_the_installation_s_mark_is_not_on_the_esp() {
-    // The owner's requirement of 2026-12-30 -- a machine's SSH
-    // identity never changes by itself: a key is sealed only where the
-    // installation's mark says one is to be made, which no start but the
-    // installation's first finds; a machine whose ESP lost its key, its
-    // record or both never seals a new one. Technique: partition over the
-    // mark (there, gone, not to be told) and the record (none, one). Oracle:
-    // the ESP byte for byte, the failure said; the breaker, the mark put
-    // back, seals.
     for record in [None, Some(the_record())] {
         let machine = Machine::first();
         std::fs::remove_file(&machine.places.mark).expect("removed");
@@ -575,13 +575,13 @@ fn no_key_is_sealed_where_the_installation_s_mark_is_not_on_the_esp() {
     assert_eq!(machine.state().0.as_deref(), Some(SEALED));
 }
 
+/// Verifies: once the key is on the ESP the mark goes, so that no later
+/// loss of the key reads as a first start; where it cannot be taken away
+/// the failure says so and the key stays. Technique: error guessing (the
+/// mark's place a directory that holds a file), and a mark already gone.
+/// Oracle: the ESP, the failure said.
 #[test]
 fn the_mark_is_taken_away_once_the_key_is_put_and_said_where_it_cannot_be() {
-    // Once the key is on the ESP the mark goes, so that no later
-    // loss of the key reads as a first start; where it cannot be taken away
-    // the failure says so and the key stays. Technique: error guessing (the
-    // mark's place a directory that holds a file), and a mark already gone.
-    // Oracle: the ESP, the failure said.
     let machine = Machine::first();
     let sealed_now = proven(&machine.places).expect("proven");
     Step::Recorded
@@ -686,14 +686,14 @@ fn a_key_made_at_a_start_whose_sealed_key_pid_1_handed_on_is_never_sealed_in_its
     assert_eq!(machine.state(), (None, None, true));
 }
 
+/// Verifies: a version on trial -- whose try may be rolled back -- an
+/// atomos Setup start, and a counted start whose state is not known
+/// seal nothing; a start not counted, or marked good, does. Technique:
+/// partition over the boot loader's states (decision 0067's table).
+/// Oracle: the Boot Loader Interface's assessment, as `Trial::of`
+/// reads it, and the ESP byte for byte.
 #[test]
 fn a_start_on_trial_never_changes_the_machine_s_identity() {
-    // A version on trial -- whose try may be rolled back -- an
-    // atomos Setup start, and a counted start whose state is not known
-    // seal nothing; a start not counted, or marked good, does. Technique:
-    // partition over the boot loader's states (decision 0067's table).
-    // Oracle: the Boot Loader Interface's assessment, as `Trial::of`
-    // reads it, and the ESP byte for byte.
     let version = "atomos_20261229t0800z";
     let on_trial = Machine::first();
     on_trial.counted(
@@ -914,11 +914,11 @@ fn nothing_sealed_is_said_as_that_whatever_pcr_12_holds() {
     }
 }
 
+/// Verifies: no key is put without its record -- its public half and
+/// PCR 7 read, or nothing put, said. Technique: error guessing over each
+/// input of the record. Oracle: the ESP untouched.
 #[test]
 fn a_record_that_cannot_be_read_keeps_the_key_from_being_sealed() {
-    // No key is put without its record -- its public half and
-    // PCR 7 read, or nothing put, said. Technique: error guessing over each
-    // input of the record. Oracle: the ESP untouched.
     for (what, broken) in [
         (
             "public half gone",
@@ -1013,14 +1013,14 @@ fn held(left: &Left) -> Result<(), String> {
     }
 }
 
+/// Verifies: wherever the act is cut -- a stop's SIGKILL, a power cut --
+/// the ESP keeps no key and the installation's mark, so that the next
+/// start makes one again (no key was served before it was sealed), or
+/// the new one whole beside its record; the mark goes only once the key
+/// is put. Technique: state transition, a cut after each step. Oracle:
+/// the record's reader and the files byte for byte.
 #[test]
 fn a_cut_after_any_step_leaves_no_key_and_the_mark_or_the_new_key_beside_its_record() {
-    // Wherever the act is cut -- a stop's SIGKILL, a power cut --
-    // the ESP keeps no key and the installation's mark, so that the next
-    // start makes one again (no key was served before it was sealed), or
-    // the new one whole beside its record; the mark goes only once the key
-    // is put. Technique: state transition, a cut after each step. Oracle:
-    // the record's reader and the files byte for byte.
     let made = Step::ORDER
         .iter()
         .position(|step| *step == Step::Made)

@@ -691,13 +691,13 @@ mod tests {
         at_site(u32::MAX, generation::MOST_IN_SITE)
     }
 
-    /// Verifies: REQ-REPLICATION-23. Technique: boundary -- the record's
-    /// generation, one more in the site, one more site, and the most a
-    /// generation holds -- and attack-r18's probe as a scenario. Oracle:
-    /// CONTRIBUTING §12 (C-KEPT-1): the volume's record is the authority
-    /// over the generation, so a home listing above it is refused, and a
-    /// copy keeps no highest above a record's, by which a later home could
-    /// be refused.
+    /// Verifies: REQ-REPLICATION-23, C-KEPT-1. Technique: boundary (the
+    /// record's generation, one more in the site, one more site, and the
+    /// most a generation holds), scenario (attack-r18's probe). Oracle:
+    /// specification (CONTRIBUTING §12, C-KEPT-1: the volume's record is the
+    /// authority over the generation, so a home listing above it is refused,
+    /// and a copy keeps no highest above a record's, by which a later home
+    /// could be refused).
     #[test]
     fn a_home_listing_a_generation_above_the_record_s_is_refused_and_later_homes_are_taken() {
         let a_home = home("a", 3);
@@ -969,14 +969,14 @@ mod tests {
             prop_assert_eq!(planned.is_err(), listed < highest);
         }
 
-        /// Verifies: REQ-REPLICATION-23, REQ-REPLICATION-6. Technique:
-        /// property, state-based (CONTRIBUTING §7a rule 11, C-KEPT-1): a
+        /// Verifies: REQ-REPLICATION-23, REQ-REPLICATION-6, C-KEPT-1.
+        /// Technique: property (state-based, CONTRIBUTING §7a rule 11: a
         /// series of planned moves and site switches, the home answering at
         /// its record's generation or, hostile, above it -- at the most a
         /// generation holds among them -- the copy keeping the highest
-        /// generation it received. Oracle: invariant: every hostile answer
+        /// generation it received). Oracle: invariant (every hostile answer
         /// is refused, the copy's highest is never above the record's, and
-        /// every genuine home is taken, whatever was answered before.
+        /// every genuine home is taken, whatever was answered before).
         #[test]
         fn a_copy_takes_every_genuine_home_whatever_a_home_listed_above_its_record(
             turns in turns(),

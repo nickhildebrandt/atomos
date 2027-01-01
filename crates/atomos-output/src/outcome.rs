@@ -357,12 +357,16 @@ mod tests {
         words
     }
 
+    /// Verifies: CLI-046. Technique: exhaustive (every variant of every
+    /// vocabulary of outcomes a person reads). Oracle: invariant (a word
+    /// said twice is said with one definition, and none is a status
+    /// verdict's word).
+    ///
     /// One word, one sense across every vocabulary of
     /// outcomes a person reads -- a word said twice is said with one
     /// definition, and none is a status verdict's word (decision 0302's
     /// fine, notice, warning, unknown, fault), so that "failed" and
     /// "fault", or an outcome and "unknown", never name one thing twice.
-    /// Technique: exhaustive over every variant. Oracle: the brief's rule.
     #[test]
     fn every_word_a_person_reads_names_one_sense_and_no_verdict() {
         let mut senses: BTreeMap<String, &str> = BTreeMap::new();
@@ -391,10 +395,12 @@ mod tests {
         assert_eq!(Concluded::Failed.meaning(), Outcome::Failed.meaning());
     }
 
+    /// Verifies: CLI-045. Technique: decision-table (a row per outcome).
+    /// Oracle: specification (the table of outcomes docs/cli/standard.md
+    /// states).
+    ///
     /// Each outcome is its word, its heading, its mark and
     /// whether it fails the run -- the table docs/cli/standard.md states.
-    /// Technique: decision table, a row per outcome. Oracle: the standard's
-    /// table of outcomes.
     #[test]
     fn each_outcome_is_its_word_heading_mark_and_weight() {
         let table = [

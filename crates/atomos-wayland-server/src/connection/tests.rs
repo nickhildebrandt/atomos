@@ -311,7 +311,7 @@ fn a_burst_read_late_gives_its_memory_back_once_all_of_it_was_sent() {
     );
 }
 
-/// Verifies: R22.33 (the memory of a client's queue returned, and no
+/// Verifies: R22.33. (the memory of a client's queue returned, and no
 /// allocation a turn below its mark). Technique: boundary -- a queue of
 /// 16 KiB, of its mark, and of a byte past it, emptied. Oracle: the
 /// independent review of block wlfindings (FL-11: no allocation a frame):

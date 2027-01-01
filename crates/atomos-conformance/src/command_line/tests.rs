@@ -943,7 +943,7 @@ fn a_rehearsal_a_command_above_declares_global_is_taken() {
     assert_eq!(said, ["CLI-035 --dry-run", "CLI-038 atomos --dry-run"]);
 }
 
-/// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+/// Verifies: CLI-060. As amended for `cargo xtask` (2026-12-29).
 /// Technique: decision table -- the verb changes state or not, the command
 /// reaches beyond its project or not, it rehearses or not. Oracle:
 /// specification -- under [`Rehearsed::Beyond`] a command must rehearse

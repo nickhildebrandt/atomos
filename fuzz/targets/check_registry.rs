@@ -72,6 +72,7 @@ fn exercise(data: &[u8]) {
     let history = History {
         start: Some(base.clone()),
         base,
+        based: std::collections::BTreeSet::new(),
         steps: vec![Step {
             name: "the change".to_owned(),
             tree: tree.clone(),

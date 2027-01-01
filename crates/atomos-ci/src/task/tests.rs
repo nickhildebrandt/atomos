@@ -1569,7 +1569,7 @@ fn exits(words: &[&str]) -> ExitCode {
     super::main(arguments)
 }
 
-/// Verifies: M3.221, CLI-041 (review of 2026-12-27, findings 1 and 9).
+/// Verifies: M3.221, CLI-041. (review of 2026-12-27, findings 1 and 9).
 /// Technique: partition -- the version, a command that answers a JSON
 /// document, one that answers none yet, a verb misused each way only the
 /// verb sees, a command its module runs, a task of the driver's own that
@@ -1666,7 +1666,7 @@ fn a_misreading_of_any_command_is_said_by_the_one_dispatch_and_fails() {
     );
 }
 
-/// Verifies: M3.221, CLI-041: `doctor --json` answers what is lacking, and
+/// Verifies: M3.221, CLI-041. `doctor --json` answers what is lacking, and
 /// what cannot be written is said. Technique: partition -- a host lacking
 /// everything, a result that serialises, one that does not. Oracle:
 /// specification (the envelope of docs/cli/standard.md; status 1 where

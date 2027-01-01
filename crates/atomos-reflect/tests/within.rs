@@ -263,6 +263,22 @@ const INSIDE: &str = "ATOMOS_REFLECT_WITHIN_INSIDE";
 /// The test's name, which it runs itself again by.
 const NAME: &str = "a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_its_answer_comes_as_it_asked";
 
+/// Verifies: REQ-NET-863. Technique: a system test of both reflectors over
+/// a switch whose ports are kept apart, three devices in namespaces of
+/// their own, the asker a conforming querier of multicast DNS. Oracle:
+/// decision 0284 (review finding 3) -- the question asked of the server
+/// alone, by unicast from the router, the unicast-response bit set for
+/// multicast DNS (RFC 6762 section 5.4) and a unicast search for SSDP (UDA
+/// 2.0 section 1.3.2) -- as amended 2026-12-30 (mdnsqm-1 (a)): the answer
+/// to a question with the bit clear by multicast into the network, from
+/// port 5353 (RFC 6762 section 6), which a conforming querier takes and
+/// would not take by unicast; with the bit set, by unicast to the asker
+/// alone (section 5.4); SSDP's answer to the asker alone; and the other
+/// client, which isolation keeps from the asker's own multicast, hearing no
+/// question, no search and no SSDP answer, and of multicast DNS the
+/// multicast answer alone. Breaker: the answer to a question with the bit
+/// clear sent by unicast, as before the ruling, which the asker does not
+/// take.
 #[test]
 #[ignore = "an oracle: needs unshare, nsenter, ip, timeout and python3, and the mechanism stage runs it"]
 fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_its_answer_comes_as_it_asked()
@@ -271,22 +287,6 @@ fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_i
         namespaced();
         return;
     }
-    // Verifies: REQ-NET-863. Technique: a system test of both reflectors over
-    // a switch whose ports are kept apart, three devices in namespaces of
-    // their own, the asker a conforming querier of multicast DNS. Oracle:
-    // decision 0284 (review finding 3) -- the question asked of the server
-    // alone, by unicast from the router, the unicast-response bit set for
-    // multicast DNS (RFC 6762 section 5.4) and a unicast search for SSDP (UDA
-    // 2.0 section 1.3.2) -- as amended 2026-12-30 (mdnsqm-1 (a)): the answer
-    // to a question with the bit clear by multicast into the network, from
-    // port 5353 (RFC 6762 section 6), which a conforming querier takes and
-    // would not take by unicast; with the bit set, by unicast to the asker
-    // alone (section 5.4); SSDP's answer to the asker alone; and the other
-    // client, which isolation keeps from the asker's own multicast, hearing no
-    // question, no search and no SSDP answer, and of multicast DNS the
-    // multicast answer alone. Breaker: the answer to a question with the bit
-    // clear sent by unicast, as before the ruling, which the asker does not
-    // take.
     let work = tempfile::Builder::new()
         .prefix("reflect-within-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))

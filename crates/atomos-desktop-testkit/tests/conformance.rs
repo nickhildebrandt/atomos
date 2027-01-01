@@ -1973,7 +1973,7 @@ fn sidebars() {
     window.destroy();
 }
 
-/// Verifies: R23.7 (a pane that works on the content is the kit's
+/// Verifies: R23.7. (a pane that works on the content is the kit's
 /// utility pane; navigation beside it the kit's sidebar, K9). Technique:
 /// equivalence partitioning -- the kit's pane, a split view of the kit's
 /// sidebar, a split view of the app's own beside the content, hidden, and

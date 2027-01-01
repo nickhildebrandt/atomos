@@ -94,7 +94,7 @@ fn held(inode: u64) -> usize {
         .count()
 }
 
-/// Verifies: REQ-SEC-11 (docs/build/sandbox-security.md, R5). Technique:
+/// Verifies: REQ-SEC-11. (docs/build/sandbox-security.md, R5). Technique:
 /// scenario (the handover as the part that makes the namespaces does it,
 /// with the network this test runs in, whose loopback is up). Oracle:
 /// proc(5) -- the descriptors of the handed socket this process holds,

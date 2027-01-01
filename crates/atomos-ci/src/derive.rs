@@ -472,7 +472,7 @@ mod tests {
         }
     }
 
-    /// Verifies: CLI-020; decision 0252 as amended 2026-12-28. Technique:
+    /// Verifies: CLI-020. Decision 0252 as amended 2026-12-28. Technique:
     /// error guessing (the driver's form misused, Git's versions that cannot
     /// be read). Oracle: the program's table -- 3 for a misuse the tree
     /// cannot refuse, said; 1 where the merge cannot be made, ours left.
@@ -507,7 +507,7 @@ mod tests {
         assert!(said.contains("left in conflict as ours had it"), "{said}");
     }
 
-    /// Verifies: CLI-020, CLI-021; decision 0252 as amended 2026-12-28
+    /// Verifies: CLI-020, CLI-021. Decision 0252 as amended 2026-12-28
     /// (one command writes a derived file, a person's or Git's driver's).
     /// Technique: partition (each command; the driver's form, its flags in
     /// any order) and a refusal per kind (a version missing, a path without

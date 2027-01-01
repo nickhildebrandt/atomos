@@ -186,7 +186,7 @@ fn an_untouched_window_does_nothing_but_its_declared_tick() {
     assert_eq!(main_loop.runtime().state().record, ["tick"]);
 }
 
-/// Verifies: R22.11, U28, R47. Technique: state-transition. Oracle: specification.
+/// Verifies: R22.11. Technique: state-transition. Oracle: specification.
 ///
 /// A turn takes its steps in one order: input, flush, then at a frame
 /// layout, paint and commit. A window without a surface keeps its changes
@@ -304,7 +304,7 @@ fn type_a_key(main_loop: &mut MainLoop<Timed>) {
     });
 }
 
-/// Verifies: R47, R12.1. Technique: state-transition. Oracle: specification.
+/// Verifies: R12.1. Technique: state-transition. Oracle: specification.
 ///
 /// A frame committed while a work is in flight -- whose value will change
 /// what is shown -- is no rest; the frame that shows its value, nothing
@@ -340,7 +340,7 @@ fn a_frame_committed_while_a_work_is_in_flight_is_no_rest() {
     assert!(shown.rested, "nothing awaited, nothing waiting");
 }
 
-/// Verifies: R47, R12.1. Technique: state-transition. Oracle: specification.
+/// Verifies: R12.1. Technique: state-transition. Oracle: specification.
 ///
 /// A key that starts a task -- a pause in typing before a search -- and
 /// changes what is shown: the frame drawn while the task waits is no rest,
@@ -572,7 +572,7 @@ fn a_handle_kept_past_its_loop_is_dropped_quietly() {
     assert_eq!(cancelled.recv_timeout(Timeout::Answer.duration()), Ok(true));
 }
 
-/// Verifies: R12.2, R16, R12.5. Technique: partition. Oracle: specification.
+/// Verifies: R12.2, R12.5. Technique: partition. Oracle: specification.
 ///
 /// A worker's value reaches its handler on the loop, an error value as
 /// much as a result, never lost, each counted as handed back; the work ran
@@ -612,7 +612,8 @@ fn a_worker_s_value_and_error_reach_their_handlers() {
     assert!(!main_loop.runtime().state().works[0].is_running());
 }
 
-/// Verifies: R16. Technique: fault-injection. Oracle: specification.
+/// It holds R16 of the user interface library's plan, by fault injection,
+/// against its specification.
 ///
 /// A work that panics on its worker takes the crash path: in this build,
 /// which unwinds, the loop's thread panics at the turn its value was due.
@@ -632,7 +633,8 @@ fn a_worker_s_panic_takes_the_crash_path() {
     until(&mut main_loop, |_| false);
 }
 
-/// Verifies: R16. Technique: fault-injection. Oracle: specification.
+/// It holds R16 of the user interface library's plan, by fault injection,
+/// against its specification.
 ///
 /// A task awaiting a work that panics takes the same path.
 #[test]
@@ -651,7 +653,7 @@ fn a_task_s_work_that_panics_takes_the_crash_path() {
     until(&mut main_loop, |_| false);
 }
 
-/// Verifies: R16, R12.3. Technique: fault-injection. Oracle: specification.
+/// Verifies: R12.3. Technique: fault-injection. Oracle: specification.
 ///
 /// A work that panics after its handle was dropped takes the crash path
 /// all the same: a cancelled work is no work whose panic may be lost.

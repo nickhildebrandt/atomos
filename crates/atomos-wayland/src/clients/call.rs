@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(kept.mark(), Some(start + PART * 2));
     }
 
-    /// Verifies: R22.33 (what the account costs a call that keeps to the
+    /// Verifies: R22.33. (what the account costs a call that keeps to the
     /// protocol). Technique: state-transition. Oracle: the count of the
     /// thread clock's reads -- none at a handler's end while the time that
     /// passed bounds the call's below its part.
@@ -381,7 +381,7 @@ mod tests {
         assert!(most >= began && most <= began + passed, "{most:?}");
     }
 
-    /// Verifies: R22.33 (the clean-up after a dispatch is no client's).
+    /// Verifies: R22.33. (the clean-up after a dispatch is no client's).
     /// Technique: state-transition. Oracle: specification -- a dispatch is
     /// charged up to its release, a clean-up alone nothing; the whole call
     /// measured either way.

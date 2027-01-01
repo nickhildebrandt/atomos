@@ -2352,7 +2352,7 @@ mod tests {
         assert_eq!(heard.said(), [KEYRING_MACHINE_UNNAMED.name], "{heard:?}");
     }
 
-    /// Verifies: REQ-VAULT-367.
+    /// Verifies: REQ-VAULT-367. Technique: decision-table, fault-injection.
     ///
     /// Q-499, M7.34 and the
     /// coordinator's ruling of 2026-12-24 -- `atomos-vault-opened.service`

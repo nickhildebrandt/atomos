@@ -120,12 +120,12 @@ deny = [
     # that none of them comes in alone, with `git-hash` and `git-repository`,
     # the names gitoxide was published under before it was `gix`; and libgit2,
     # by `git2` and by `libgit2-sys`, the C library under any binding of it.
-    { crate = "git-hash", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
-    { crate = "git-repository", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
-    { crate = "git2", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
+    { crate = "git-hash", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20) (C-OWNERS-1)" },
+    { crate = "git-repository", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20) (C-OWNERS-1)" },
+    { crate = "git2", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20) (C-OWNERS-1)" },
     { crate = "gix", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20) (C-CRATES-5)" },
-    { crate = "gix-hash", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
-    { crate = "libgit2-sys", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
+    { crate = "gix-hash", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20) (C-OWNERS-1)" },
+    { crate = "libgit2-sys", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20) (C-OWNERS-1)" },
     # Two crates no crate may bring back (decision 0068, amended 2026-12-20):
     # the SHA-1 with collision detection (sha1dc) and the zlib (zlib-rs) of its
     # own that gitoxide brought, beside OpenSSL's and the one shared zlib every
@@ -136,7 +136,7 @@ deny = [
     # The codec of hexadecimal atomos replaced (decision 0053, amended
     # 2026-12-27): hex, unmaintained since 2021, whose place
     # atomos-hexadecimal took; mdBook's renderer alone still brings it.
-    { crate = "hex", wrappers = ["mdbook-html"], reason = "bytes written and read as hexadecimal are atomos-hexadecimal's, the one codec: hex is mdBook's renderer's alone (decision 0053)" },
+    { crate = "hex", wrappers = ["mdbook-html"], reason = "bytes written and read as hexadecimal are atomos-hexadecimal's, the one codec: hex is mdBook's renderer's alone (decision 0053) (C-OWNERS-1)" },
     # The terminal libraries (§6b, "One terminal interface"): whatever asks a
     # person is atomos-tui, whatever shows status is atomos-output, so a library
     # that draws on a terminal is theirs alone -- no other crate links one,
@@ -165,7 +165,7 @@ deny = [
     # begun before the move is told so by name. atomos-json's tests take the
     # unchanged original as their oracle and baseline, and the manual's
     # toolchain, which atomos-manual-build alone reaches, builds on it.
-    { crate = "serde_json", wrappers = ["atomos-json", "elasticlunr-rs", "handlebars", "mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer"], reason = "one JSON: atomos-json, serde_json adopted, reads and writes it for every crate (decision 0007 as amended 2026-12-26, roadmap M3.104); its tests alone take serde_json as their oracle and baseline, and the manual's toolchain brings it to atomos-manual-build, which links no product" },
+    { crate = "serde_json", wrappers = ["atomos-json", "elasticlunr-rs", "handlebars", "mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer"], reason = "one JSON: atomos-json, serde_json adopted, reads and writes it for every crate (decision 0007 as amended 2026-12-26, roadmap M3.104); its tests alone take serde_json as their oracle and baseline, and the manual's toolchain brings it to atomos-manual-build, which links no product (C-OWNERS-1)" },
     # tracing, replaced by atomos's own events (D-20261227-1953-2, decision
     # 0023 as amended 2026-12-28): what the build side says is an entry of
     # atomos-journal, heard by a person's display and a test's capture, so a
@@ -173,16 +173,16 @@ deny = [
     # the move is told so by name. The manual's toolchain, which
     # atomos-manual-build alone reaches, still brings it; its core and its
     # macros come with it alone, and its subscriber with nothing.
-    { crate = "tracing", wrappers = ["mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-markdown", "mdbook-summary"], reason = "one way to say what the build does: an entry of atomos-journal, said through its events to whoever listens (D-20261227-1953-2, decision 0023 as amended 2026-12-28); the manual's toolchain brings it to atomos-manual-build, which links no product" },
-    { crate = "tracing-core", wrappers = ["tracing"], reason = "tracing's core, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)" },
-    { crate = "tracing-attributes", wrappers = ["tracing"], reason = "tracing's macros, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)" },
-    { crate = "tracing-subscriber", reason = "a listener of tracing's: a person's display and a test's capture hear atomos-journal's events (D-20261227-1953-2, decision 0023 as amended 2026-12-28)" },
+    { crate = "tracing", wrappers = ["mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-markdown", "mdbook-summary"], reason = "one way to say what the build does: an entry of atomos-journal, said through its events to whoever listens (D-20261227-1953-2, decision 0023 as amended 2026-12-28); the manual's toolchain brings it to atomos-manual-build, which links no product (C-OWNERS-1)" },
+    { crate = "tracing-core", wrappers = ["tracing"], reason = "tracing's core, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28) (C-OWNERS-1)" },
+    { crate = "tracing-attributes", wrappers = ["tracing"], reason = "tracing's macros, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28) (C-OWNERS-1)" },
+    { crate = "tracing-subscriber", reason = "a listener of tracing's: a person's display and a test's capture hear atomos-journal's events (D-20261227-1953-2, decision 0023 as amended 2026-12-28) (C-OWNERS-1)" },
     # A crate that forks a program away from its unit, refused with no crate of
     # atomos's to replace it: what replaces it is systemd's units, which start
     # and supervise every service, so the refusal holds a construction of the
     # workspace, not a property of the images (decision 0279 §2, class C; the
     # coordinator's ruling of 2026-12-27).
-    { crate = "daemonize", reason = "a service is started by its unit and supervised by systemd, never forks itself away: systemd's units replace it (decision 0279 §2, class C)" },
+    { crate = "daemonize", reason = "a service is started by its unit and supervised by systemd, never forks itself away: systemd's units replace it (decision 0279 §2, class C) (C-OWNERS-1)" },
     # M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
     # generated once, by `cargo xtask build generated wayland`, into the files
     # atomos-wayland-protocols checks in -- never at build time by a macro, which
@@ -198,18 +198,18 @@ deny = [
     # its format depends on (CONTRIBUTING.md §4, one owner per core technology), so
     # that no crate of atomos's links the C library past the crate that bounds
     # what it decodes.
-    { crate = "bzip2-sys", wrappers = ["bzip2"], reason = "libbz2's binding, reached only through bzip2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
-    { crate = "liblzma-sys", wrappers = ["liblzma"], reason = "liblzma's binding, reached only through liblzma, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
-    { crate = "zstd-safe", wrappers = ["zstd"], reason = "libzstd's safe layer, reached only through zstd, the crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
-    { crate = "zstd-sys", wrappers = ["zstd-safe"], reason = "libzstd's binding, reached only through zstd-safe, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
-    { crate = "libz-sys", wrappers = ["flate2"], reason = "zlib's binding to the shared libz.so.1, built from zlib-rs's C interface (decision 0300), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
+    { crate = "bzip2-sys", wrappers = ["bzip2"], reason = "libbz2's binding, reached only through bzip2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40) (C-OWNERS-1)" },
+    { crate = "liblzma-sys", wrappers = ["liblzma"], reason = "liblzma's binding, reached only through liblzma, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40) (C-OWNERS-1)" },
+    { crate = "zstd-safe", wrappers = ["zstd"], reason = "libzstd's safe layer, reached only through zstd, the crate built on it (CONTRIBUTING.md §4, STD-SEC-40) (C-OWNERS-1)" },
+    { crate = "zstd-sys", wrappers = ["zstd-safe"], reason = "libzstd's binding, reached only through zstd-safe, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40) (C-OWNERS-1)" },
+    { crate = "libz-sys", wrappers = ["flate2"], reason = "zlib's binding to the shared libz.so.1, built from zlib-rs's C interface (decision 0300), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40) (C-OWNERS-1)" },
     # D-20261227-1953-5: libpq is reached through atomos's own binding, and
     # Diesel's connection over it; Diesel's `postgres` feature would bring the
     # foreign binding (pq-sys, and pq-src, which builds libpq from its sources)
     # that the decision rules out. atomos-db takes Diesel's `postgres_backend`
     # alone.
-    { crate = "pq-sys", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
-    { crate = "pq-src", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding built from libpq's sources (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
+    { crate = "pq-sys", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding (D-20261227-1953-5, decision 0230 as amended 2026-12-23) (C-OWNERS-1)" },
+    { crate = "pq-src", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding built from libpq's sources (D-20261227-1953-5, decision 0230 as amended 2026-12-23) (C-OWNERS-1)" },
     # The doubles that stood on develop when the one-technology rule came, each
     # granted in ci/dependencies.tsv by the owner's grant of the doubles (Q-715,
     # D-20261226-2249) until its remover takes it out, and kept in ci/doubles.tsv
@@ -226,16 +226,16 @@ deny = [
     # grant admits (Q-715 grants the doubles that stood, ci/doubles.tsv holds
     # them, and none is one; the coordinator's ruling of 2026-12-30 on
     # coretech-r91 S-1): refused in every graph.
-    { crate = "statrs", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)" },
-    { crate = "statistical", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)" },
-    { crate = "average", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)" },
-    { crate = "hdrhistogram", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)" },
-    { crate = "quantiles", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)" },
-    { crate = "tdigest", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)" },
-    { crate = "streaming-stats", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)" },
-    { crate = "ndarray-stats", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)" },
-    { crate = "medians", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)" },
-    { crate = "criterion", reason = "a bench with its own estimators beside atomos-statistics, whose comparison of two versions the bench says (decision 0343)" },
+    { crate = "statrs", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343) (C-OWNERS-1)" },
+    { crate = "statistical", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343) (C-OWNERS-1)" },
+    { crate = "average", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343) (C-OWNERS-1)" },
+    { crate = "hdrhistogram", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343) (C-OWNERS-1)" },
+    { crate = "quantiles", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343) (C-OWNERS-1)" },
+    { crate = "tdigest", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343) (C-OWNERS-1)" },
+    { crate = "streaming-stats", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343) (C-OWNERS-1)" },
+    { crate = "ndarray-stats", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343) (C-OWNERS-1)" },
+    { crate = "medians", reason = "a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343) (C-OWNERS-1)" },
+    { crate = "criterion", reason = "a bench with its own estimators beside atomos-statistics, whose comparison of two versions the bench says (decision 0343) (C-OWNERS-1)" },
     # One owner per core technology (CONTRIBUTING.md §4, C-TECHNOLOGIES-1):
     # each library and each replaced package of ci/technologies.tsv is
     # refused to every crate but its technology's owner, the crates the
@@ -519,10 +519,10 @@ skip = [
     { crate = "syn@2", reason = "serde_derive, zerocopy-derive and derive_builder's darling, procedural macros compiled for the compiler and in no binary (C-DEPS-7)" },
     { crate = "target-lexicon@0.12", reason = "tss-esapi-sys's build script, in no binary (decision 0074 as amended 2026-12-23) (C-DEPS-7)" },
     { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235) (C-DEPS-7)" },
-    { crate = "darling@0.20", reason = "derive_builder's, beside diesel_derives' 0.24, procedural macros compiled for the compiler and in no binary (D-20261223-0140)" },
-    { crate = "darling_core@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140)" },
-    { crate = "darling_macro@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140)" },
-    { crate = "downcast-rs@1", reason = "wayland-backend's, in the compositor and the Wayland clients, beside diesel's 2 in atomos-db, which a service links; never in one binary (roadmap M5.29)" },
+    { crate = "darling@0.20", reason = "derive_builder's, beside diesel_derives' 0.24, procedural macros compiled for the compiler and in no binary (D-20261223-0140) (C-DEPS-7)" },
+    { crate = "darling_core@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140) (C-DEPS-7)" },
+    { crate = "darling_macro@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140) (C-DEPS-7)" },
+    { crate = "downcast-rs@1", reason = "wayland-backend's, in the compositor and the Wayland clients, beside diesel's 2 in atomos-db, which a service links; never in one binary (roadmap M5.29) (C-DEPS-7)" },
     { crate = "io-lifetimes@1", reason = "udev 0.9's under input 0.10 in the compositor, both the newest (decision 0116), beside vte4 0.10's io-lifetimes 2 in the Console (decision 0104); never in one binary (C-DEPS-7)" },
 ]
 

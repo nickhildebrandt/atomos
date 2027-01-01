@@ -893,30 +893,30 @@ fn taken_by_the_clock_at(site: &Site, seconds: u64) -> (String, String) {
     (said, newest)
 }
 
+/// Verifies: REQ-BACKUP-194, REQ-BACKUP-196, REQ-BACKUP-197,
+/// REQ-BACKUP-198, REQ-BACKUP-201 on real ZFS and sshd (attack-r2-1,
+/// 2026-12-29; the coordinator's ruling 2 of 2026-12-29 on the review).
+/// Technique: fault injection of the clocks -- `files`' wall clock set
+/// ten years ahead by root for one snapshot, then back; the hub, `keeper`,
+/// started with its real-time clock ten years ahead and no time source as
+/// it pulls both, then started again with a time it trusts. Oracle: the
+/// order ZFS took them in, never their names: the hub receives the one
+/// named back after the one named ahead, marks both unjudged and warns of
+/// nothing while it trusts no time; its first trusted pull warns of the
+/// name ahead once, in its own journal, and the next not again -- the mark
+/// taken away; the machine's fetch of `newest` brings back the one it took
+/// last with no word of a moment the hub withholds; the snapshot unit says
+/// the names were given by a clock the time service does not trust. What
+/// would break it: the pull taking what is named after the hub's newest
+/// -- nothing, once the name ten years ahead is its newest -- the fetch
+/// the latest name, and a mark the hub's delegation cannot set or take
+/// away, which ends the pull.
 #[test]
 fn a_snapshot_named_ten_years_ahead_stops_no_later_backup_and_is_never_the_newest() {
     // The site: `files` and the hub -- and the hub started anew twice, whose
     // memory is held as it starts while the one before it, powered off, is
     // let go of only once it stands in its place: three at once.
     let _machines = qemu::declared(Machines::of(3, MEMORY, Display::OF_A_MACHINE));
-    // Verifies: REQ-BACKUP-194, REQ-BACKUP-196, REQ-BACKUP-197,
-    // REQ-BACKUP-198, REQ-BACKUP-201 on real ZFS and sshd (attack-r2-1,
-    // 2026-12-29; the coordinator's ruling 2 of 2026-12-29 on the review).
-    // Technique: fault injection of the clocks -- `files`' wall clock set
-    // ten years ahead by root for one snapshot, then back; the hub, `keeper`,
-    // started with its real-time clock ten years ahead and no time source as
-    // it pulls both, then started again with a time it trusts. Oracle: the
-    // order ZFS took them in, never their names: the hub receives the one
-    // named back after the one named ahead, marks both unjudged and warns of
-    // nothing while it trusts no time; its first trusted pull warns of the
-    // name ahead once, in its own journal, and the next not again -- the mark
-    // taken away; the machine's fetch of `newest` brings back the one it took
-    // last with no word of a moment the hub withholds; the snapshot unit says
-    // the names were given by a clock the time service does not trust. What
-    // would break it: the pull taking what is named after the hub's newest
-    // -- nothing, once the name ten years ahead is its newest -- the fetch
-    // the latest name, and a mark the hub's delegation cannot set or take
-    // away, which ends the pull.
     let at = workspace();
     let (mut site, _) = Site::backed_up(&at);
     let now: u64 = site
