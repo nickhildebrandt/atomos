@@ -765,7 +765,7 @@ impl Machine {
             patience,
         );
         if let Err(why) = broken_as_said(said.as_str(), id) {
-            panic!("{why}");
+            panic!("{}", atomos_error::said(&why));
         }
         said
     }
@@ -1901,11 +1901,11 @@ fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a s
 ///
 /// # Errors
 ///
-/// Where it says the claim broken with no outcome, or with a word that is
-/// no outcome: said, with the line.
+/// [`Unplanned`]: where it says the claim broken with no outcome, or with a
+/// word that is no outcome.
 ///
 /// [`Outcome`]: atomos_test_world::answer::Outcome
-fn broken_as_said(line: &str, id: &str) -> Result<(), String> {
+fn broken_as_said(line: &str, id: &str) -> Result<(), Unplanned> {
     use atomos_test_world::answer::Outcome;
     let after = line
         .trim_end_matches(['\r', '\n'])
@@ -1917,13 +1917,28 @@ fn broken_as_said(line: &str, id: &str) -> Result<(), String> {
     }
     match after.strip_prefix(' ').map(Outcome::read) {
         Some(Some(_)) => Ok(()),
-        _ => Err(format!(
-            "the daemon said {:?}: a claim broken is said with the outcome its breaker plans, \
-             `TESTD broke {id} <outcome>`, the outcome one of {}",
-            line.trim_end(),
-            Outcome::ALL.map(Outcome::word).join(", ")
-        )),
+        _ => Err(Unplanned {
+            line: line.trim_end().to_owned(),
+            id: id.to_owned(),
+        }),
     }
+}
+
+/// A claim the daemon said broken without the outcome its breaker plans
+/// ([`broken_as_said`]).
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the daemon said {line:?}: a claim broken is said with the outcome its breaker plans, \
+     `TESTD broke {id} <outcome>`, the outcome one of {words}",
+    words = atomos_test_world::answer::Outcome::ALL
+        .map(atomos_test_world::answer::Outcome::word)
+        .join(", ")
+)]
+struct Unplanned {
+    /// The daemon's line, as it said it.
+    line: String,
+    /// The claim broken.
+    id: String,
 }
 
 /// The daemon's answer to `woken` in `said`, its line whole.
