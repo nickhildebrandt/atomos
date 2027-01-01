@@ -729,8 +729,15 @@ fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_lay
         assert_eq!(provoked.fields(), ["seccomp", "errno", call]);
         let file = format!("'/run/systemd/system/{unit}.service.d/atomos-broken.conf'");
         assert!(breaks.contains(&file), "{breaks}");
+        // The calls of its own layer alone, so that the one declared is
+        // the one refused whatever layer the helper lays before it.
+        let calls = if layer == "landlock" {
+            "landlock_create_ruleset landlock_add_rule landlock_restrict_self"
+        } else {
+            "seccomp"
+        };
         assert!(
-            breaks.contains("[Service]\nSystemCallFilter=~@sandbox\n"),
+            breaks.contains(&format!("[Service]\nSystemCallFilter=~{calls}\n")),
             "{breaks}"
         );
         assert_eq!(mends, &format!("rm {file} && systemctl daemon-reload"));
