@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! How a tree of a client's surfaces is drawn ([`Desktop::drawn_tree`]):
-//! each surface the caller keeps, by its texture -- the part of it its
+//! each surface the caller keeps, by its pixels -- the part of it its
 //! viewport shows, what of it its client said is opaque, its motion and
 //! its alpha -- placed from the tree's window geometry, or scaled into a
 //! slot of the overview, and shown inside a clip ([`TreeDrawn`]).
 
-use atomos_graphics::{Rect, Texture};
+use atomos_graphics::Rect;
 use atomos_wayland::alpha_modifier;
 use atomos_wayland::compositor::{surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -15,6 +15,7 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::Resource as _;
 
 use super::overview::scaled;
+use super::seen::Pixels;
 use super::{Desktop, Drawn};
 use crate::scene::Opaque;
 
@@ -47,17 +48,18 @@ impl TreeDrawn {
 }
 
 impl Desktop {
-    /// The textures of the surfaces of `root`'s tree that `kept` keeps, its
-    /// window geometry's corner at `at`, drawn as `drawn` says: shown
-    /// inside its clip on its output, scaled so that the window geometry
-    /// fills its slot where there is one, at its alpha.
-    pub(super) fn drawn_tree(
-        &self,
+    /// The pixels of the surfaces of `root`'s tree that `kept` keeps, as `P`
+    /// finds them ([`Pixels`]: the texture a frame draws, or the buffer
+    /// committed), its window geometry's corner at `at`, drawn as `drawn`
+    /// says: shown inside its clip on its output, scaled so that the window
+    /// geometry fills its slot where there is one, at its alpha.
+    pub(super) fn drawn_tree<'a, P: Pixels<'a> + 'a>(
+        &'a self,
         root: &WlSurface,
         at: Point<Logical>,
         drawn: TreeDrawn,
         kept: fn(&WlSurface) -> bool,
-    ) -> Vec<Drawn<'_>> {
+    ) -> Vec<Drawn<'a, P>> {
         let TreeDrawn {
             clip,
             into,
@@ -78,7 +80,7 @@ impl Desktop {
             .into_iter()
             .filter(|(surface, _)| kept(surface))
             .filter_map(|(surface, offset)| {
-                let (texture, size) = self.drawn(&surface)?;
+                let (texture, size) = self.measured::<P>(&surface)?;
                 // Its motion and those of the layers above it, at the frame's
                 // time, and the factor its client set (`alpha_modifier`).
                 let moved = self.motion_effect(&surface);
@@ -94,7 +96,7 @@ impl Desktop {
                 let factor = moved.factor(multiplier);
                 Some(Drawn::Texture {
                     texture,
-                    source: self.source_of(&surface, texture),
+                    source: self.source_of(&surface, texture.size()),
                     anchor,
                     place,
                     shown,
@@ -120,11 +122,11 @@ impl Desktop {
             })
     }
 
-    /// The part of `surface`'s texture shown, in its pixels: the viewport's
-    /// source, at the buffer's scale, where the client cropped it; all of
-    /// it otherwise.
-    fn source_of(&self, surface: &WlSurface, texture: &Texture) -> Rect {
-        let whole = Rect::of(texture.size());
+    /// The part of `surface`'s pixels shown, of a texture or a buffer of
+    /// `size`: the viewport's source, at the buffer's scale, where the
+    /// client cropped it; all of it otherwise.
+    fn source_of(&self, surface: &WlSurface, size: atomos_graphics::Size) -> Rect {
+        let whole = Rect::of(size);
         let scale = self
             .contents
             .get(&surface.id())
