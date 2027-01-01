@@ -2130,7 +2130,7 @@ machine needs.
 
 ### Printing
 
-**Changed 2026-12-16** (owner, voice; [Q-487](../QUESTIONS.md#settled)): the print service stays configuration; a printer is a runtime device of the device directory, named in the YAML only where the print service refers to it.
+**Changed 2026-12-16** (owner, voice; [Q-487](../QUESTIONS.md#settled)): the print service stays configuration; a printer is a runtime device of the device directory, named in the YAML only where the print service refers to it. **Superseded 2026-12-24** by D-20261224-1340-2 and D-20261224-1431: every printer is named in the configuration; a machine bound to a print service prints over it, any other only to USB devices.
 
 **Superseded 2026-12-16** (owner, voice): Caddy is retired, and the print service is atomos's own (Q-366, M12.2).
 
