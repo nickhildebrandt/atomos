@@ -666,22 +666,12 @@ mod tests {
         let mut bus = Bus::serving(directory, listener.into(), Configuration::session());
         // The loop ended by itself: its end of the pair closed, which the
         // other end is told -- before the bus is told to stop.
-        let answer = Timeout::Answer.duration();
-        let bound = atomos_syscall::time::Timespec {
-            tv_sec: i64::try_from(answer.as_secs()).expect("seconds"),
-            tv_nsec: i64::from(answer.subsec_nanos()),
-        };
         let mut drained = [0_u8; 1];
         loop {
-            let ready = atomos_syscall::event::poll(
-                &mut [atomos_syscall::event::PollFd::new(
-                    &other,
-                    atomos_syscall::event::PollFlags::IN,
-                )],
-                Some(&bound),
-            )
-            .expect("polled");
-            assert_eq!(ready, 1, "the loop did not end by itself");
+            assert!(
+                crate::peers::readable(&other, Timeout::Answer),
+                "the loop did not end by itself"
+            );
             // Closed: the end of its stream, or reset, its byte unread.
             if !matches!(std::io::Read::read(&mut other, &mut drained), Ok(1)) {
                 break;

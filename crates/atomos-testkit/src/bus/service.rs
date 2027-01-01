@@ -457,6 +457,10 @@ struct Serving<'a> {
 impl Serving<'_> {
     /// Answers what comes and sends what it is handed, until the doorbell
     /// closes or the bus goes.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn serve(&mut self, early: &VecDeque<Message>, rung: &File, heard: &mpsc::Receiver<Word>) {
         // What came while the name was waited for taken first; then what
         // came -- read already while a call waited for its answer, or on

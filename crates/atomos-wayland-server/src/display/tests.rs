@@ -453,6 +453,10 @@ impl Peer {
     /// [`Timeout::Answer`]: a process another test of this binary spawns
     /// holds a copy of the descriptor until its exec, and the end comes
     /// once that copy is gone too.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     pub(crate) fn ended_once_closed(&mut self) -> bool {
         let deadline = Instant::now() + Timeout::Answer.duration();
         loop {
@@ -1296,6 +1300,10 @@ fn a_client_s_dispatch_runs_no_destructor_of_another_ended_meanwhile() {
 /// crashed client waits (`retained.rs`), whose descriptors a shutdown at
 /// the end itself left open after it, every run of five.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_client_ended_reads_its_end_only_once_its_objects_are_destroyed() {
     let mut display = display();
     let mut served = Served::new(Making::Make);

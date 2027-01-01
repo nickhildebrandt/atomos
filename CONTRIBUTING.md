@@ -8145,6 +8145,18 @@ C, `en_US` and `de_DE` to CLDR 49's.
     make a wait a signal interrupts again with what is left, so no caller
     handles `EINTR` from them, and none wraps them in `retry_on_intr`; a
     program that must wake for a signal while it waits watches a signalfd.
+    And there are two waits (decision 0149): many descriptors are waited
+    on by atomos-event-loop's one loop, one descriptor until a deadline by
+    `atomos_syscall::event::poll_until`, programpolls', once it lands.
+    `clippy.toml` refuses `event::poll` itself in every file, and
+    C-OWNERS-1 holds an `expect` that lifts it to the files ci/owners.tsv
+    grants: atomos-syscall's and the loop's files that call it, and each
+    file that called it when the row came, by its path -- a program's
+    `expect` naming the mover that takes its wait onto one of the two and
+    its day, no later than 2027-03-26; a test's own wait for its peer
+    granted by its file where the file is tests' alone, and in a program's
+    file taken by the test kit's look, `atomos_testkit::peers`, which rests
+    on `poll_until` once 05-programpolls lands it.
     An answer's body is read by
     the one client's bounded read alone (atomos-http-agent's, which
     atomos-https hands on): a request is made

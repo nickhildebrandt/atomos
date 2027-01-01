@@ -224,15 +224,7 @@ mod tests {
     }
 
     fn readable(kea: &Kea) -> bool {
-        use atomos_syscall::event::{PollFd, PollFlags, poll};
-        use atomos_syscall::time::Timespec;
-        let descriptor = kea.descriptor();
-        let mut watched = [PollFd::new(&descriptor, PollFlags::IN)];
-        poll(
-            &mut watched,
-            Some(&Timespec::from(std::time::Duration::ZERO)),
-        )
-        .is_ok_and(|ready| ready > 0)
+        atomos_testkit::peers::readable_now(&kea.descriptor())
     }
 
     #[test]

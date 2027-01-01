@@ -538,6 +538,10 @@ impl Channel {
     /// Whether the peer has hung up: the socket's state, asked once with no
     /// wait. What follows a read of nothing, which is the peer's end or an
     /// empty record.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn hung_up(&self) -> Result<bool, Errno> {
         let no_wait = Duration::ZERO.into();
         let mut asked = [PollFd::new(&self.socket, PollFlags::READ_HANG_UP)];

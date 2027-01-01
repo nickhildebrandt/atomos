@@ -529,6 +529,10 @@ fn pass_of(machine: &Machine) -> std::path::PathBuf {
 /// notify socket it stands in for, until a barrier came: each message, and
 /// the count of descriptors beside it -- the barrier's let go as it is
 /// read, as systemd lets it go (`sd_notify_barrier(3)`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn read_until_the_barrier(
     listening: std::os::unix::net::UnixDatagram,
 ) -> std::thread::JoinHandle<Vec<(Vec<u8>, usize)>> {

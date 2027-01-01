@@ -920,6 +920,10 @@ impl<D: Discovery> Service<D> {
 
     /// The scan `asked` of a scanner `claim`ed for it, its replies sent
     /// through `answering`, as [`Service::scan`] says.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn scanned(
         &self,
         asked: &Asked,

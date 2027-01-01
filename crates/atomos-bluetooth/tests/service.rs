@@ -157,6 +157,10 @@ impl Hosted {
     /// One round as the settings daemon makes it: waited in `poll(2)` on
     /// the client's descriptor and the service's, no longer than the
     /// client wakes, or not at all while the service is ready.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn turn(&mut self) {
         let longest = self
             .service
@@ -1291,6 +1295,10 @@ fn calls_past_a_round_s_share_wait_for_the_next_round_which_comes_at_once() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn calls_are_answered_in_a_round_whose_client_failed() {
     let bus = started();
     let bluetooth = Bluetooth::open(bus.address())

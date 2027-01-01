@@ -7,12 +7,15 @@
 //! whose parent was killed before it could be made to end with it finds
 //! out, and ends before it runs anything. With them goes which sandbox the
 //! run is ([`Shape`]), which every part reads from what it was handed and
-//! from nothing beside it.
+//! from nothing beside it. And back the other way, the byte the first part
+//! says through a pipe of its own once it has a namespace of its own, which
+//! the builder waits for beside the part's end ([`said_ready`]).
 
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use super::Error;
+use super::error::OrUnavailable as _;
 
 /// Which sandbox a run is: what it maps, what it lays under the programs,
 /// and what comes back.
@@ -174,6 +177,10 @@ pub(super) fn framed(to: &mut impl std::io::Write, commands: &[u8]) -> Result<()
 /// ends too, then, before it runs anything -- rather than run a build's
 /// programs to their end for no build, into a tree its warden is taking
 /// away.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 pub(super) fn handed(
     mut from: impl std::io::Read + std::os::fd::AsFd,
 ) -> Result<atomos_secret::Bytes, Error> {
@@ -306,6 +313,45 @@ pub(super) fn told_to_go_on(
     (told, spoken)
 }
 
+/// Whether the sandbox said it has a namespace of its own -- a byte through
+/// `ready` -- before it ended.
+///
+/// Whichever comes first, the kernel says so: the pipe has something to
+/// read, or the descriptor of the process is readable once it has ended. So
+/// nothing here waits against a clock, which on a loaded machine would fail
+/// a sandbox that was merely slow to start. Through a named pipe rather than
+/// the sandbox's standard output, because that is what its programs say, and
+/// a channel that shares a pipe with a program that prints is a channel that
+/// deadlocks when the program prints enough.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
+pub(super) fn said_ready(
+    ready: &std::fs::File,
+    child: &std::process::Child,
+) -> Result<bool, Error> {
+    use atomos_syscall::event::{PollFd, PollFlags};
+
+    let process = atomos_syscall_process::process::Pid::from_child(child.id())
+        .ok_or(atomos_syscall_process::Errno::SRCH)
+        .and_then(|pid| {
+            atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+        })
+        .or_unavailable("the sandbox's process could not be watched")?;
+    let mut asked = [
+        PollFd::new(ready, PollFlags::IN),
+        PollFd::new(&process, PollFlags::IN),
+    ];
+    atomos_syscall::event::poll(&mut asked, None)
+        .or_unavailable("the sandbox could not be waited for")?;
+    // Readable, or written to and closed: what it wrote is what it said. A
+    // sandbox that ended before it said anything has nothing to read.
+    let mut said = [0u8; 1];
+    Ok(!asked[0].revents().is_empty()
+        && matches!(std::io::Read::read(&mut &*ready, &mut said), Ok(1)))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -430,18 +476,8 @@ mod tests {
         // starts a program at this moment holds one until that program
         // starts, so the hang-up is waited for -- as an event, within a
         // bound.
-        let mut hung_up = [atomos_syscall::event::PollFd::new(
-            &reader,
-            atomos_syscall::event::PollFlags::empty(),
-        )];
-        let bound = atomos_syscall::time::Timespec::from(
-            atomos_testkit::timeout::Timeout::Start.duration(),
-        );
-        atomos_syscall::event::poll(&mut hung_up, Some(&bound)).expect("waited for");
         assert!(
-            hung_up[0]
-                .revents()
-                .contains(atomos_syscall::event::PollFlags::HUP),
+            atomos_testkit::peers::hung_up(&reader, atomos_testkit::timeout::Timeout::Start),
             "the writer's copies are gone within the bound"
         );
         let refused = super::handed(&reader).expect_err("the writer is gone");

@@ -228,6 +228,10 @@ fn a_child_is_stopped_continued_ended_and_reaped_once_through_its_pidfd() -> Res
 /// running, then ended); oracle: `pidfd_open(2)`'s `PIDFD_NONBLOCK` --
 /// `EAGAIN` from a wait of a running child -- `WNOHANG`, and poll(2) on
 /// the pidfd, readable once the child ended (rustix's `test_pidfd_poll`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+)]
 fn a_running_child_s_pidfd_waits_for_nothing_where_it_is_asked_not_to() -> Result<(), Failed> {
     let (mut child, process) = sleeping("1", PidfdFlags::NONBLOCK)?;
     assert_eq!(

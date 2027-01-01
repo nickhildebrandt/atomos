@@ -1575,6 +1575,10 @@ fn waits_to_write(connection: &Connection) -> bool {
 }
 
 /// Whether the server hung up `connection`'s socket.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn hung_up(connection: &Connection) -> bool {
     let Some((descriptor, _)) = connection.watched() else {
         return false;

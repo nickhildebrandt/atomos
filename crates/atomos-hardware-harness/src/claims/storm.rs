@@ -563,6 +563,10 @@ fn started<S: AsRef<str>>(argv: &[S]) -> Result<OwnedFd, Refused> {
 
 /// The child `process` waited for within `within`: how it ended, or
 /// `None` where it had not by then.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn waited(process: &OwnedFd, within: Duration) -> Result<Option<ChildStatus>, Errno> {
     let deadline = std::time::Instant::now().checked_add(within);
     loop {

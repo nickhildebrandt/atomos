@@ -19,6 +19,10 @@ use atomos_testkit::timeout::Timeout;
 
 /// Whether `event_loop`'s descriptor is readable now, as a `poll(2)` of
 /// another's sees it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the event loop's own, beside the loop it holds to poll(2) (ci/owners.tsv, decision 0149)"
+)]
 fn polled_ready(event_loop: &EventLoop<u32>) -> bool {
     let descriptor = event_loop.as_fd();
     let mut polled = [PollFd::new(&descriptor, PollFlags::IN)];

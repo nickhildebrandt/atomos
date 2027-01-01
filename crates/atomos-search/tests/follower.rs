@@ -349,6 +349,10 @@ fn a_directory_the_kernel_refuses_to_mark_is_said() {
 /// protocol -- `?`, then frames ended by an empty one -- and the lines
 /// said.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_relayed_feed_is_asked_at_once_after_the_walk() {
     let home = tempfile::tempdir().expect("a home");
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
@@ -518,6 +522,10 @@ fn a_home_that_cannot_be_listed_is_said_as_the_home() {
 
 /// Waits until the follower met asks of `catching_up`, within the bound:
 /// the asks met.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn met(catching_up: &CatchingUp) -> u64 {
     let mut ready = [PollFd::new(catching_up, PollFlags::IN)];
     let bound = Timespec {
@@ -715,6 +723,10 @@ fn a_home_followed_by_nothing_is_caught_up_with_by_its_walk() {
 /// on the other end of a socket pair, answers the first `?` and is gone
 /// at the one the ask makes.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_feed_that_fails_while_catching_up_ends_the_follower_and_meets_no_ask() {
     let home = tempfile::tempdir().expect("a home");
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));

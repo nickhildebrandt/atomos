@@ -102,6 +102,10 @@ fn issuer_pair() -> (Connection, UnixStream) {
 /// The exchange of the instance `cid` over `instance` -- the listener's
 /// end of the instance's connection -- and `asking`, run to its end, each
 /// wait for what it awaits bounded as an answer's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn relayed(instance: &UnixStream, cid: u32, mut asking: Connection) -> Result<Ended, Fault> {
     let mut relay = Relay::new(cid);
     loop {
@@ -351,6 +355,10 @@ fn a_side_that_takes_nothing_is_awaited_for_room_and_sent_to_once_it_reads() {
 /// its answer unread and closes, ends its exchange as its connection's
 /// failure -- with no signal (`MSG_NOSIGNAL`).
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn an_instance_that_hangs_up_ends_its_exchange_as_its_connection_s_failure() {
     let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
     let (asking, issuer_end) = issuer_pair();

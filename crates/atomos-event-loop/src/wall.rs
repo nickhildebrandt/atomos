@@ -463,6 +463,10 @@ mod tests {
 
     /// Waits until `timer` has something to tell, for as long as an answer
     /// may take.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the event loop's own, beside the loop it holds to poll(2) (ci/owners.tsv, decision 0149)"
+    )]
     fn readable(timer: &WallTimer) {
         let mut watched = [PollFd::new(timer, PollFlags::IN)];
         let bound = Timespec::from(Timeout::Answer.duration());

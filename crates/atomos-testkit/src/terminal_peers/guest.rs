@@ -992,6 +992,10 @@ fn connected(listener: UnixListener) -> Result<Option<UnixStream>, Error> {
 impl Session {
     /// `peer` started, running the capture of the test `test`, named
     /// `name`, once it greeted.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn started(name: &str, test: &str, peer: &Peer) -> Result<Self, Error> {
         let path = Path::new(HERE).join(format!("{name}.sock"));
         let _ = std::fs::remove_file(&path);

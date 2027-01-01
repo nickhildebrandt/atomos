@@ -222,6 +222,10 @@ impl Followed {
     /// What the kernel answered to `poll(2)`; a signal handled meanwhile
     /// ([`Errno::INTR`]) is no answer, and the wait goes on for the time
     /// left (the kit's own `polled` module).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     pub fn ended_within(&self, within: Duration) -> Result<bool, Errno> {
         let Some(named) = &self.named else {
             return Ok(true);

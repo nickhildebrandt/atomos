@@ -774,6 +774,10 @@ impl Started {
 /// sent its last message and ended between the two looks is seen ended
 /// with its channel not ready: once it has ended, its channel holds all it
 /// sent, and a second look without waiting finds it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn look<W: Copy>(
     channel: BorrowedFd<'_>,
     events: PollFlags,
@@ -812,6 +816,10 @@ fn look<W: Copy>(
 /// What one look saw made whole: see [`look`]. The cancel first, then the
 /// channel, then the wake -- a caller woken while a message waits hands on
 /// what it has once it has read the message --, then the helper's end.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn looked_again<W>(
     channel: BorrowedFd<'_>,
     events: PollFlags,

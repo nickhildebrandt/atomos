@@ -476,6 +476,10 @@ fn a_cancel_made_before_its_descriptor_rings_it_at_once_and_one_after_rings_it_t
 }
 
 /// `descriptor` waited for until it is readable.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn ready_to_read(descriptor: std::os::fd::BorrowedFd<'_>) {
     let mut waited = [atomos_syscall::event::PollFd::new(
         &descriptor,
@@ -485,6 +489,10 @@ fn ready_to_read(descriptor: std::os::fd::BorrowedFd<'_>) {
 }
 
 /// What `descriptor` is ready for now.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn ready(descriptor: std::os::fd::BorrowedFd<'_>) -> PollFlags {
     let mut waited = [atomos_syscall::event::PollFd::new(
         &descriptor,

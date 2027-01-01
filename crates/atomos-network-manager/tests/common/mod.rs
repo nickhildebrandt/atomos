@@ -1891,6 +1891,10 @@ impl Default for Around {
 }
 
 /// The next frame `socket` hears within [`Timeout::Answer`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn frame_heard(socket: &OwnedFd) -> Vec<u8> {
     let mut ready = [PollFd::new(socket, PollFlags::IN)];
     let within = Timespec::from(Timeout::Answer.duration());

@@ -387,6 +387,10 @@ enum Readable<'a> {
 /// Waits until `changes` -- where there are any -- `asked` or `stop` is
 /// readable, or `due` passed: which, `stop` before an ask and an ask before
 /// the changes. A signal makes it wait again for what is left.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn waited<'a>(
     changes: Option<&'a mut Source>,
     stop: BorrowedFd<'_>,

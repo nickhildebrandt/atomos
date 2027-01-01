@@ -498,6 +498,10 @@ mod tests {
 
     /// Whether `watch` was readable within `longest` -- none: until it is
     /// -- drained where it was.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn told(watch: &mut super::Directory, longest: Option<std::time::Duration>) -> bool {
         use crate::event::{PollFd, PollFlags, poll};
         let timeout = longest.map(crate::time::Timespec::from);

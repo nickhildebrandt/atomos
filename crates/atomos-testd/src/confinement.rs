@@ -279,6 +279,10 @@ fn ended(question: &Question) -> Result<ChildStatus, Error> {
 /// by the one start of a helper (`parent::Started::start`) -- its input the
 /// null device, its channel unused --, and waited for [`PATIENCE`] by its
 /// pidfd; then ended and reaped, which keeps how it ended by itself.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn asked_of(program: &Path, question: &Question) -> Result<ChildStatus, Error> {
     let (layer, attack) = (question.layer, question.attack);
     let arguments = [WITHIN, layer, attack].map(OsStr::new);

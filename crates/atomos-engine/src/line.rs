@@ -582,6 +582,10 @@ pub type Built = BTreeMap<Item, Made>;
 /// gave no token -- what was started finishes first, and nothing more
 /// starts -- or, where every recipe was made, for the first proof that
 /// failed: the builds go on beside a proof.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 05-pollmovers takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 pub fn run(
     planned: &Planned<'_>,
     grounds: &Grounds<'_>,

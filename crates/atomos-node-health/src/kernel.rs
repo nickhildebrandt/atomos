@@ -188,6 +188,10 @@ impl Waiting for Kernel {
         Ok(())
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4b takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(
         &mut self,
         alarms: &[(BorrowedFd<'_>, PollFlags)],

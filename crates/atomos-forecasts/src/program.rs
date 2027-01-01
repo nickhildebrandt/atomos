@@ -171,6 +171,10 @@ fn info() -> Info {
 }
 
 /// Whether `ready` became ready for `events` within `timeout`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn ready(
     ready: &impl std::os::fd::AsFd,
     events: PollFlags,

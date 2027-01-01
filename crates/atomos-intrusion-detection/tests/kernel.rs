@@ -338,6 +338,10 @@ fn sender(card: &str) -> OwnedFd {
 
 /// The payloads `socket` read up to the probe `probe` of the case `case`,
 /// within the bound of an answer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn read_until(socket: &UdpSocket, probe: &[u8], case: &str) -> Vec<Vec<u8>> {
     let deadline = Instant::now() + Timeout::Answer.duration();
     let mut read = Vec::new();

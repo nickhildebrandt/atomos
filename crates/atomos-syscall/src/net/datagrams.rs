@@ -364,6 +364,10 @@ mod tests {
     /// Waits until `socket` has something to read, half a minute at the
     /// most: the loopback hands every datagram of a send over within the
     /// send, so that one readable means all of them came.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn readable(socket: &OwnedFd) {
         let mut fds = [PollFd::new(socket, PollFlags::IN)];
         let within = crate::time::Timespec {

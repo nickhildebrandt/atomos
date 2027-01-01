@@ -115,6 +115,10 @@ const WORDS_AT_MOST: usize = 64;
 /// The next datagram `notify` is told, as text; none where nothing is told
 /// within [`Timeout::Start`], waited for by `poll(2)`, so that a program
 /// that tells nothing fails the test instead of holding it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn told(notify: &UnixDatagram) -> Option<String> {
     let mut asked = [PollFd::new(notify, PollFlags::IN)];
     let ready = atomos_syscall::io::retry_on_intr(|| {

@@ -312,6 +312,10 @@ fn off_the_air(index: usize) -> Result<(), String> {
 /// The process the file `pid` names asked to stop by its pidfd, which
 /// names it whatever takes its number meanwhile, and waited for `within`
 /// until that descriptor says it has ended (`pidfd_open(2)`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 05-testdpolls takes it onto atomos-syscall's one pidfd wait, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn stopped(pid: &Path, within: &atomos_syscall::time::Timespec) -> Result<(), String> {
     use atomos_syscall::event::{PollFd, PollFlags, poll};
     use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};

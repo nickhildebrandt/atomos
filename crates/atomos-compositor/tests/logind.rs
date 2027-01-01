@@ -54,6 +54,10 @@ const CHILD: &str = "ATOMOS_COMPOSITOR_LOGIND_CHILD";
 /// The changes `logind` read, waited for until there are `count`: between
 /// reads the test waits for the connection's socket, readable once the bus
 /// brought something -- as the compositor's loop waits for it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn changes(logind: &mut Logind, count: usize) -> Vec<Change> {
     let started = Instant::now();
     let watched = logind.watch().expect("the socket");
@@ -649,6 +653,10 @@ fn an_ask_logind_does_not_answer_says_what_was_asked() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn the_watched_descriptor_is_readable_when_logind_said_something() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());

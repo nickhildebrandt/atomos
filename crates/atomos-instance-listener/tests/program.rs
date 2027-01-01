@@ -172,6 +172,10 @@ impl Program {
 }
 
 /// Whether `instance` has something to read now.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn readable(instance: &UnixStream) -> bool {
     let mut polled = [PollFd::new(instance, PollFlags::IN)];
     event::poll(&mut polled, Some(&Timespec::from(Duration::ZERO))) == Ok(1)
@@ -1189,6 +1193,10 @@ fn the_program_ends_where_it_cannot_listen_and_says_why() {
 /// does not load of itself: on a machine without it the connection fails,
 /// and the test says what it lacks.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_caller_of_the_node_itself_is_refused_unread() {
     let listener = net::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
     net::bind(

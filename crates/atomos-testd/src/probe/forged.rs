@@ -24,16 +24,14 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
-use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::filter::{self as socket_filter, Filter, Instruction};
-use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, eth, ipproto};
-use atomos_syscall::time::Timespec;
+use atomos_syscall::net::{AddressFamily, SocketType, eth, ipproto};
 use atomos_testd::segment::{self, Segment};
 
 use super::connecting::{connecting_filter, connection, handed_on_to, holding};
 use super::dhcp::Runner;
 use super::speaking::{SPOKEN_TRIES, Spoken, speaking_filter, spoke};
-use super::{Prober, Side, Stand, itself, run};
+use super::{Prober, Side, Stand, handed_until, itself, run};
 use crate::answer::{Answer, value};
 
 /// How long what answers a SYN is waited for, once it is sent: a machine on
@@ -965,40 +963,6 @@ pub(crate) fn watch_segments(
         Err(why) => {
             eprintln!("watch-segments: {why}");
             ExitCode::FAILURE
-        }
-    }
-}
-
-/// Each packet `socket` is handed, given to `each` until it says it was the
-/// last wanted -- or until `until`, once nothing more has come, or until the
-/// socket is shut for reading and what was queued is read: whether one was.
-/// Every wait is `poll`'s, with what is left until `until`. A packet is
-/// never empty: a read of nothing is the socket's end (shutdown(2)), which
-/// `poll` says ready at every ask after, so the wait ends there.
-pub(super) fn handed_until(
-    socket: impl AsFd,
-    until: Instant,
-    mut each: impl FnMut(&[u8]) -> bool,
-) -> Result<bool, std::io::Error> {
-    let mut packet = vec![0_u8; usize::from(u16::MAX)];
-    loop {
-        let left = until.saturating_duration_since(Instant::now());
-        let timeout = Timespec::from(left);
-        let mut ready = [PollFd::new(&socket, PollFlags::IN)];
-        let woke = poll(&mut ready, Some(&timeout))?;
-        if woke > 0 {
-            let (_, length) =
-                atomos_syscall::net::recv(&socket, &mut packet[..], RecvFlags::empty())?;
-            if length == 0 {
-                return Ok(false);
-            }
-            if each(&packet[..length]) {
-                return Ok(true);
-            }
-        }
-        // Nothing more came, and no time is left: what had come is read.
-        if woke == 0 && left.is_zero() {
-            return Ok(false);
         }
     }
 }

@@ -175,6 +175,10 @@ struct Served<'a> {
 
 impl Served<'_> {
     /// Turns of the loop until one of `stops` is readable.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn turns(
         &mut self,
         wake: &File,

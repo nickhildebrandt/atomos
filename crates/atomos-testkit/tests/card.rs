@@ -83,7 +83,7 @@ fn packet_socket(name: &str) -> (OwnedFd, SocketAddrLink) {
 /// other end -- the frame a test sends at once, never dropped.
 #[expect(
     clippy::disallowed_methods,
-    reason = "its test sends a frame out of one end of a wire (ci/raw-datagram-senders.tsv)"
+    reason = "its test sends a frame out of one end of a wire (ci/raw-datagram-senders.tsv), and waits for it as a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
 )]
 fn a_wire_s_end_brought_up_first_transmits_once_waited_for_and_its_frame_arrives() {
     card::wire("first0", "second0").expect("the wire made");
@@ -125,6 +125,10 @@ fn a_wire_s_end_brought_up_first_transmits_once_waited_for_and_its_frame_arrives
 /// The kernel's documentation (`operstates.rst`): a link whose driver sets
 /// no state stays unknown, and is to be used; a dummy card and a
 /// `WireGuard` card are such links, and transmit at once.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_dummy_and_a_wireguard_card_transmit_in_the_unknown_state_they_keep() {
     for (name, kind, read) in [
         ("dummy0", "dummy", KernelKind::Dummy),
@@ -350,6 +354,10 @@ fn a_card_not_there_a_name_taken_and_a_kind_unknown_are_refused() {
 /// there is ended with what it started, and the wait says why; one that
 /// cannot be started is refused. The scripts are this test program, run
 /// again in a part of its own ([`script`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_script_s_cards_are_waited_for_where_it_asks_and_it_is_answered() {
     card::made("script0", "dummy")
         .and_then(|()| card::up("script0"))

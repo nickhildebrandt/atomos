@@ -145,6 +145,10 @@ impl Waker {
 /// the client's: `None` then, the client not ended. An answer the kernel
 /// refuses -- of `poll` or of the buffer's size, neither of which fails
 /// for a socket open -- is no room this turn, asked again the next.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 pub(super) fn room(display: &DisplayHandle, id: &ClientId, socket: &UnixStream) -> Option<usize> {
     match display.backend_handle().flush(Some(id)) {
         Ok(()) => {}

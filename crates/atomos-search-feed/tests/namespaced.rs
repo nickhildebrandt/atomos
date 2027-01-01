@@ -548,6 +548,10 @@ fn the_guard_raises_the_capability_asked_alone_for_its_step_and_lowers_it_on_eve
 /// `CapEff` line) and lets the call run. The calls seen are given once
 /// `calls` came or `within` ran out, whichever is first, so that a call
 /// that never comes is said by its absence rather than waited for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn effective_at_fanotify(
     calls: usize,
     within: Duration,

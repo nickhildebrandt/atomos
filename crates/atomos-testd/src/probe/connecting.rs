@@ -22,7 +22,8 @@ use atomos_syscall_process::Errno;
 use atomos_testd::segment::{self, Segment};
 
 use super::dhcp::Runner;
-use super::forged::{PROXY_WINDOW, handed_until};
+use super::forged::PROXY_WINDOW;
+use super::handed_until;
 use super::speaking::FIRST_BYTE;
 
 /// The filter the socket that hears the flood's connections handed on
@@ -100,6 +101,10 @@ fn hand_on(segment: &Segment, machine: SocketAddrV4) -> Option<Ipv4Addr> {
 /// would not take is passed over: whether the connection was handed on is
 /// heard on the wire. None where it was refused or not made in time; an
 /// error where no socket could be begun at `from`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 pub(super) fn connection(
     from: SocketAddrV4,
     to: SocketAddrV4,

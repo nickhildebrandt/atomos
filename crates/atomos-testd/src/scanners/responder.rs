@@ -299,6 +299,10 @@ pub(crate) fn sent(due: &Due, sent_from: Option<SocketAddr>, why: Option<&str>) 
 /// # Errors
 ///
 /// That the responder is to end, or why the wait or the socket failed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 01-discoveryremoval deletes it, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn next(
     socket: &UdpSocket,
     woken: &impl AsFd,

@@ -1069,6 +1069,10 @@ impl Synchroniser {
     /// clock while it is `awaited` -- which makes it due -- and what came on
     /// them read: the servers' and the kernel's announcements of its routes
     /// ([`Synchroniser::routes_on`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn waited(
         &mut self,
         longest: Duration,

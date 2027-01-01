@@ -1177,8 +1177,6 @@ mod tests {
     /// their names alone.
     #[test]
     fn a_pod_refused_again_and_again_once_said_wakes_the_watcher_not_once() {
-        use atomos_syscall::event::{PollFd, PollFlags};
-        use atomos_syscall::time::Timespec;
         let cgroups = tempfile::tempdir().expect("a directory");
         let root = cgroups.path().join("kubepods");
         let class = root.join("besteffort");
@@ -1202,13 +1200,10 @@ mod tests {
                     .expect("written");
             }
         }
-        let now = Timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        let mut ready = [PollFd::new(&watcher.event_loop, PollFlags::IN)];
-        let woken = atomos_syscall::event::poll(&mut ready, Some(&now)).expect("polled");
-        assert_eq!(woken, 0, "the watcher was woken by the refusals");
+        assert!(
+            !atomos_testkit::peers::readable_now(&watcher.event_loop),
+            "the watcher was woken by the refusals"
+        );
         assert!(!watcher.waited(Some(Duration::ZERO)).expect("waited"));
         assert_eq!(journal.entries.len(), 1, "{:?}", journal.entries);
     }

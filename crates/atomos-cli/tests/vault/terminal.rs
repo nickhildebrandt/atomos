@@ -9,6 +9,10 @@ use atomos_testkit::timeout::Timeout;
 /// `shown` until `question` is in it -- what a person reads before they
 /// type -- or, with none, until the terminal's other side is closed by
 /// every process that had it: within the bound of a start.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn shown_on(controller: &mut std::fs::File, question: Option<&str>, shown: &mut String) {
     use std::io::Read as _;
 
