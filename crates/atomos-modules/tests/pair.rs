@@ -246,7 +246,7 @@ fn the_firewall_lets_the_partner_in_for_the_failover_and_nobody_else() {
             );
             // Its ceiling its own: the partner's heartbeat begins a
             // connection anew every two seconds while this Kea is down,
-            // which SSH's thirty a minute would spend whole.
+            // which a person's thirty a minute would spend whole.
             let ceiling: Vec<&str> = ruleset
                 .lines()
                 .filter(|line| line.contains("dport 8001") && line.contains("limit rate over"))

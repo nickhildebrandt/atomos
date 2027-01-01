@@ -536,7 +536,9 @@ pub enum Check {
     /// proxy answers them -- its SYN-ACK offers the one byte of window the
     /// firewall writes ([`crate::filtering::PROXIED_WINDOW`]), where a
     /// listening socket's offers its receive window, and the window scale
-    /// `scale` -- and keeps no client of the prober's own out.
+    /// `scale` -- and keeps no client of the prober's own out: `crowd`
+    /// connections begun at once from one address beside it, and one after
+    /// them, each handed on at once.
     Synproxied {
         /// The network asked from, and the one whose address is asked.
         network: String,
@@ -544,6 +546,9 @@ pub enum Check {
         port: Port,
         /// The window scale the proxy announces.
         scale: u8,
+        /// How many connections one address begins at once beside the
+        /// flood (`expectations::firewall::crowd`).
+        crowd: u32,
     },
     /// A SYN under no flood, at this TCP port of this machine's address on a
     /// network the internet reaches into, is answered by the listening

@@ -1816,9 +1816,9 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_where_ipv6_is_on() {
     let baseline = rules(&common::build_config(&config, &Recording::default()));
     for guard in [
         "iifname \"home\" tcp dport 7443 ct state new update @receive.home { ip saddr limit \
-         rate over 30/minute burst 5 packets } drop",
+         rate over 600/minute burst 32 packets } drop",
         "iifname \"home\" tcp dport 7443 ct state new update @receive.home.6 { ip6 saddr and \
-         ffff:ffff:ffff:ffff:: limit rate over 30/minute burst 5 packets } drop\t# the same over \
+         ffff:ffff:ffff:ffff:: limit rate over 600/minute burst 32 packets } drop\t# the same over \
          IPv6, per /64, as one host may take any number of addresses of it",
         "update @receive.home.6.seen { ip6 saddr and ffff:ffff:ffff:ffff:: }",
         // And the page's, on the same network, by the address.

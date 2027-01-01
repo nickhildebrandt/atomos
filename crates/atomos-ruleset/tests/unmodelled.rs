@@ -184,13 +184,16 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
              evaluation does not model",
         ),
         (
+            chain("prerouting", "0", "tcp dport 22 reject with tcp reset"),
+            "line 6: a reject outside the input, forward and output hooks, which the evaluation \
+             does not model",
+        ),
+        (
             table(
-                "set s {\ntype ipv4_addr\nsize 16\nflags dynamic\n}\nchain c {\n\
-                 type filter hook input priority 0; policy accept;\n\
-                 update @s { ip saddr } accept\nip saddr @s drop\n}",
+                "chain c {\ntype nat hook postrouting priority srcnat; policy accept;\nreject with \
+                 tcp reset\n}",
             ),
-            "line 10: a set looked up on an arriving packet's way that a rule of its table writes, \
-             which the evaluation does not model",
+            "line 4: a drop in a chain of type nat, which the evaluation does not model",
         ),
         (
             "table inet t {\n}\ntable inet t {\n}\n".to_owned(),

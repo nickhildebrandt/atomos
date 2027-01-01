@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 use atomos_syscall::net::filter::{Instruction, Size};
 use atomos_testd::segment::{self, Segment};
 
-use super::forged::{PROXY_WINDOW, SEQUENCE, handed_until, sent_once};
+use super::connecting::handed_until;
+use super::forged::{PROXY_WINDOW, SEQUENCE, sent_once};
 
 /// How many SYNs the flood's client that speaks first sends, each from the
 /// port after the last's, until the SYN proxy answers one -- a SYN that

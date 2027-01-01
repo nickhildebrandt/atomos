@@ -226,6 +226,9 @@ const RULES: &[&str] = &[
     "tcp window set 1",
     "tcp dport 22 tcp window set 1 accept",
     "tcp window set 1 drop",
+    "update @s { ip saddr } counter",
+    "tcp dport 22 reject with tcp reset",
+    "ip saddr @s reject with tcp reset",
 ];
 
 /// The rules a chain before the connection tracker draws from: no
@@ -313,7 +316,7 @@ fn member(
     field: Field,
     set: &str,
     packet: &Packet,
-    (world, load): (&World, Load),
+    (world, load, written): (&World, Load, &[(String, u128)]),
 ) -> Result<Option<bool>, Unanswered> {
     let declared = ruleset.tables[0]
         .sets
@@ -345,6 +348,12 @@ fn member(
                         .any(|interval| interval.first <= value && value <= interval.last),
                     _ => false,
                 }
+            } else if written
+                .iter()
+                .any(|(named, held)| named == set && *held == value)
+            {
+                // A rule on the packet's way put it there.
+                true
             } else {
                 asked(world, load, Question::Listed(value))?
             }
@@ -352,14 +361,15 @@ fn member(
     }))
 }
 
-/// Whether `test` holds of `packet` in `world` -- the kernel's semantics,
-/// said again.
+/// Whether `test` holds of `packet` in `world`, the rules before it on its
+/// way having put `written` into their sets -- the kernel's semantics, said
+/// again.
 fn holds(
     ruleset: &Ruleset,
     line: usize,
     test: &Match,
     packet: &Packet,
-    (world, load): (&World, Load),
+    (world, load, written): (&World, Load, &[(String, u128)]),
 ) -> Result<bool, Unanswered> {
     let over = |matches_when_over: bool| -> Result<bool, Unanswered> {
         Ok(asked(world, load, Question::Over(line))? == matches_when_over)
@@ -389,7 +399,7 @@ fn holds(
             field,
             negated,
             set,
-        } => member(ruleset, *field, set, packet, (world, load))?
+        } => member(ruleset, *field, set, packet, (world, load, written))?
             .is_some_and(|held| held != *negated),
         Match::Flags {
             mask,
@@ -462,6 +472,9 @@ fn interpreted(
     world: (&World, Load),
 ) -> Result<Concrete, Unanswered> {
     let mut packet = *packet;
+    let (world, load) = world;
+    // What the rules on its way put into their sets: a set's and a value.
+    let mut written: Vec<(String, u128)> = Vec::new();
     let table = &ruleset.tables[0];
     let mut hooked: Vec<(i32, Hook, usize)> = table
         .chains
@@ -489,7 +502,19 @@ fn interpreted(
                 for term in &rule.terms {
                     match term {
                         Term::Match(test) => {
-                            if !holds(ruleset, rule.line, test, &packet, world)? {
+                            let held =
+                                holds(ruleset, rule.line, test, &packet, (world, load, &written))?;
+                            // An update puts the value into its set where it
+                            // matches, and one with a meter below the meter's
+                            // ceiling too: the set's being full is a state
+                            // the domain leaves out.
+                            if let Match::Update { set, key, meter } = test
+                                && let Some(value) = packet.value(*key)
+                                && (held || meter.is_some())
+                            {
+                                written.push((set.clone(), value));
+                            }
+                            if !held {
                                 continue 'rules;
                             }
                         }
@@ -508,8 +533,12 @@ fn interpreted(
                             packet.window = u128::from(*window);
                         }
                         Term::Statement(_) => {}
-                        // What the SYN proxy does not take goes on.
+                        // What the SYN proxy does not take goes on, and a
+                        // reset is for a TCP segment alone.
                         Term::Verdict(Verdict::Synproxy) if !proxied(&packet) => continue 'rules,
+                        Term::Verdict(Verdict::Reject) if packet.protocol != protocols::TCP => {
+                            continue 'rules;
+                        }
                         Term::Verdict(found) => {
                             verdict = Some((*found, number));
                             break 'rules;
@@ -519,7 +548,9 @@ fn interpreted(
             }
             match verdict {
                 Some((Verdict::Accept, _)) => {}
-                Some((Verdict::Drop, number)) => return Ok((1, Some((0, *index, Some(number))))),
+                Some((Verdict::Drop | Verdict::Reject, number)) => {
+                    return Ok((1, Some((0, *index, Some(number)))));
+                }
                 Some((Verdict::Synproxy, number)) => {
                     return Ok((2, Some((0, *index, Some(number)))));
                 }
@@ -748,8 +779,23 @@ fn differing(evaluated: &str, interpreted: &str, bound: Bound) -> Option<String>
                 .or_insert_with(|| evaluation.arriving(&class, load).expect("of its space"));
             let found = symbolic(outcomes, &atoms);
             if found != concrete {
+                // Each of the evaluation's outcomes that holds the packet,
+                // with what its path assumed and wrote: where they part.
+                let ways: Vec<String> = outcomes
+                    .iter()
+                    .filter(|outcome| !symbolic(std::slice::from_ref(*outcome), &atoms).is_empty())
+                    .map(|outcome| {
+                        format!(
+                            "{} assuming {:?} having written {:?}",
+                            evaluation.decision(outcome),
+                            evaluation.assumed(&outcome.trail),
+                            outcome.trail.written
+                        )
+                    })
+                    .collect();
                 return Some(format!(
-                    "{packet:?} under {load:?}: the evaluation {found:?}, the interpreter {concrete:?}"
+                    "{packet:?} under {load:?}: the evaluation {found:?}, the interpreter \
+                     {concrete:?}; its ways {ways:?}"
                 ));
             }
         }
@@ -843,6 +889,29 @@ fn a_set_asked_again_on_one_path_answers_as_it_did() {
     assert_eq!(RULES[3], "ip saddr != @s accept");
     for input in [[2, 3], [3, 2], [2, 2], [3, 3]] {
         agree(&ruleset(&[], &input, &[], (false, true))).expect("agrees");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2, decision 0465. Technique: state transition,
+/// a set a rule writes on the packet's own way asked before the write and
+/// after it, the test turned or not; a reset where a drop would be, and of
+/// what is no TCP segment. Oracle: specification (the interpreter: the set
+/// holds what the rule put into it from there on, and a reset goes no
+/// further than a drop).
+#[test]
+fn a_set_a_rule_writes_holds_what_it_wrote_from_there_on() {
+    assert_eq!(RULES[42], "update @s { ip saddr } counter");
+    assert_eq!(RULES[43], "tcp dport 22 reject with tcp reset");
+    assert_eq!(RULES[44], "ip saddr @s reject with tcp reset");
+    for input in [
+        [42, 2, 3],
+        [42, 3, 2],
+        [3, 42, 2],
+        [2, 42, 3],
+        [42, 43, 2],
+        [44, 42, 44],
+    ] {
+        agree(&ruleset(&[], &input, &[42, 43, 3], (false, true))).expect("agrees");
     }
 }
 

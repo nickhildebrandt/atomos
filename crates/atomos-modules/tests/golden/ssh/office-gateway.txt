@@ -96,6 +96,7 @@ MaxAuthTries 3
 LoginGraceTime 20
 MaxSessions 4
 MaxStartups 10:30:60
+PerSourceMaxStartups 10
 PerSourcePenalties yes
 LogLevel VERBOSE
 ClientAliveInterval 300

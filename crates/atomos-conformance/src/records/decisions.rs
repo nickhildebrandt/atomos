@@ -179,8 +179,9 @@ pub(super) struct Record {
     /// The records each relation names, by the field of each direction:
     /// `(relation, inverse)`, `inverse` false for the newer's field.
     related: BTreeMap<(Relation, bool), BTreeSet<String>>,
-    /// The relations whose inverse field names an owner's answer, or
-    /// something that is no record's file.
+    /// The relations whose inverse field names an owner's answer -- a
+    /// question's `Q-`, or a decision's id, his or one made under his
+    /// delegation -- or something that is no record's file.
     answered: BTreeSet<Relation>,
 }
 
@@ -196,7 +197,9 @@ impl Record {
             for (field, inverse) in [(relation.forward(), false), (relation.inverse(), true)] {
                 if name == field {
                     let named = linked(value);
-                    if inverse && (named.is_empty() || value.contains("Q-")) {
+                    if inverse
+                        && (named.is_empty() || value.contains("Q-") || names_a_ruling(value))
+                    {
                         self.answered.insert(relation);
                     }
                     self.related
@@ -207,6 +210,17 @@ impl Record {
             }
         }
     }
+}
+
+/// Whether `value` names a decision by its id, `D-20261224-0010` -- the
+/// owner's own or one made under his delegation, the coordinator's among
+/// them (docs/QUESTIONS.md) -- which counts as an answer, as a question's
+/// `Q-` does, where a field names a proposed record beside it.
+fn names_a_ruling(value: &str) -> bool {
+    value
+        .split("D-")
+        .skip(1)
+        .any(|after| after.len() >= 8 && after.bytes().take(8).all(|byte| byte.is_ascii_digit()))
 }
 
 /// Every record, by its number.
@@ -1120,6 +1134,47 @@ mod tests {
                  accepted"
             )]
         );
+        // One field that names the owner's decision by its id beside a
+        // proposed record: the decision makes the state, a date alone not.
+        let beside = |answer: &str| {
+            found(&[
+                (
+                    FIRST,
+                    &format!(
+                        "# 0001\n\n**Status:** amended 2026-12-24 · **Amended by:** {answer}, \
+                         and [0002](0002-second.md) (proposed)\n"
+                    ),
+                ),
+                (
+                    SECOND,
+                    "# 0002\n\n**Status:** proposed · **Amends:** [0001](0001-first.md)\n",
+                ),
+                (
+                    "docs/decisions/README.md",
+                    &index(
+                        "| [0001](0001-first.md) | *(amended)* a |\n\
+                         | [0002](0002-second.md) | *(proposed)* b |\n",
+                    ),
+                ),
+            ])
+        };
+        assert_eq!(
+            beside("the owner's decision D-20261224-0010"),
+            Vec::<String>::new()
+        );
+        for short in [
+            "the owner's decision D-2026122",
+            "the owner's decision of 2026-12-24",
+        ] {
+            assert_eq!(
+                beside(short),
+                [format!(
+                    "{FIRST}:3: says it is amended, and no field Amended by names an owner's \
+                     answer or a record that is not itself proposed"
+                )],
+                "{short}"
+            );
+        }
     }
 
     /// Technique: the index's rows -- each kind of row wrong once.

@@ -5,7 +5,16 @@
 
 #![cfg(test)]
 
-use super::{BASELINE, Expiry, IDLE, NEW_KEPT, OWN_KEPT, SLOTS, nft_time, once, ruleset};
+use std::collections::BTreeSet;
+use std::num::NonZeroU32;
+
+use atomos_config::openings::{BACKUP, Limit, RECEIVER, SSH};
+use atomos_config::schema::firewall::Protocol;
+
+use super::{
+    BASELINE, Expiry, Flood, IDLE, IN_FLIGHT, NEW_KEPT, OWN_KEPT, Opening, Proven, SLOTS,
+    in_flight, nft_time, once, proven_ports, refused_for, ruleset, wider,
+};
 
 #[test]
 fn a_set_s_expired_elements_are_collected_every_tenth_of_its_timeout() {
@@ -604,4 +613,173 @@ mod walled {
             assert!(at_the_wall(&over_tls, &fates(&over_tls, named)));
         }
     }
+}
+
+/// An opening of `port` on `from`, at `limit`, answered by the SYN proxy
+/// or not.
+fn opening(from: &str, port: u16, limit: Limit, proxied: bool) -> Opening {
+    Opening {
+        from: from.to_owned(),
+        protocol: Protocol::Tcp,
+        port,
+        because: "a test".to_owned(),
+        flood: Flood {
+            set: format!("{from}.tcp{port}"),
+            limit,
+            by_prefix: false,
+        },
+        proxied,
+        peer: None,
+        countries: None,
+    }
+}
+
+#[test]
+fn a_proxied_port_is_guarded_once_whatever_ways_it_is_opened_on() {
+    // Open-reds 96957b3ea8: one rule per way met every SYN on the loopback,
+    // and each drew a token. One port, one ceiling; the port no proxy
+    // answers has none here.
+    let openings = [
+        opening("fibre", 22, SSH, true),
+        opening("lte", 22, SSH, true),
+        opening("lan", 22, SSH, false),
+        opening("lan", 8080, BACKUP, false),
+        opening("fibre", 443, RECEIVER, true),
+    ];
+    let ports = proven_ports(&openings, &BTreeSet::new());
+    let remembered = |limit| Proven {
+        limit,
+        remembered: true,
+    };
+    assert_eq!(
+        ports.into_iter().collect::<Vec<_>>(),
+        [(22, remembered(SSH)), (443, remembered(RECEIVER))]
+    );
+    // An administrators' way in remembers nobody past its ceiling (A-8
+    // (a)); another port beside it does.
+    let ports = proven_ports(&openings, &BTreeSet::from([22]));
+    assert_eq!(ports.get(&22).map(|port| port.remembered), Some(false));
+    assert_eq!(ports.get(&443).map(|port| port.remembered), Some(true));
+}
+
+#[test]
+fn two_ceilings_on_one_port_give_way_to_the_wider_in_either_order() {
+    let narrow = Limit {
+        rate: NonZeroU32::MIN,
+        ..SSH
+    };
+    for openings in [
+        [
+            opening("fibre", 22, narrow, true),
+            opening("lte", 22, SSH, true),
+        ],
+        [
+            opening("fibre", 22, SSH, true),
+            opening("lte", 22, narrow, true),
+        ],
+    ] {
+        assert_eq!(
+            proven_ports(&openings, &BTreeSet::new())
+                .get(&22)
+                .map(|port| port.limit),
+            Some(SSH)
+        );
+    }
+}
+
+#[test]
+fn the_wider_ceiling_takes_the_greater_rate_and_the_greater_burst_each_on_its_own() {
+    // A second's rate is sixty of a minute's: 2/second is the greater rate
+    // beside 100/minute, and 100/minute's burst of 1000 the greater burst.
+    let per_second = Limit {
+        rate: NonZeroU32::MIN.saturating_add(1),
+        per: atomos_config::openings::Interval::Second,
+        burst: NonZeroU32::MIN,
+        ..SSH
+    };
+    let per_minute = Limit {
+        rate: NonZeroU32::MIN.saturating_add(99),
+        per: atomos_config::openings::Interval::Minute,
+        burst: NonZeroU32::MIN.saturating_add(999),
+        ..SSH
+    };
+    let both = Limit {
+        burst: per_minute.burst,
+        ..per_second
+    };
+    assert_eq!(wider(per_second, per_minute), both);
+    assert_eq!(wider(per_minute, per_second), both);
+    let deeper = Limit {
+        burst: per_minute.burst.saturating_add(1),
+        ..per_minute
+    };
+    assert_eq!(wider(per_minute, deeper), deeper);
+    assert_eq!(wider(deeper, per_minute), deeper);
+    assert_eq!(wider(SSH, SSH), SSH);
+}
+
+#[test]
+fn two_kinds_crossed_in_rate_and_burst_are_held_at_neither_s_lower_part() {
+    // Kind A refills faster, kind B holds more at once: the port's ceiling
+    // is 1200/minute with a burst of 32, below neither kind's own.
+    let a = Limit {
+        rate: NonZeroU32::MIN.saturating_add(1199),
+        per: atomos_config::openings::Interval::Minute,
+        burst: NonZeroU32::MIN.saturating_add(4),
+        ..SSH
+    };
+    let b = Limit {
+        rate: NonZeroU32::MIN.saturating_add(599),
+        per: atomos_config::openings::Interval::Minute,
+        burst: NonZeroU32::MIN.saturating_add(31),
+        ..SSH
+    };
+    let both = Limit {
+        burst: b.burst,
+        ..a
+    };
+    assert_eq!(wider(a, b), both);
+    assert_eq!(wider(b, a), both);
+    let openings = [opening("fibre", 22, a, true), opening("lte", 22, b, true)];
+    assert_eq!(
+        proven_ports(&openings, &BTreeSet::new())
+            .get(&22)
+            .map(|port| port.limit),
+        Some(both)
+    );
+}
+
+#[test]
+fn what_one_address_has_in_flight_is_held_at_the_hub_s_crowd_or_its_own_burst() {
+    assert_eq!(in_flight(&SSH).burst.get(), IN_FLIGHT);
+    assert_eq!(in_flight(&SSH).rate, SSH.rate);
+    let deep = Limit {
+        burst: NonZeroU32::MIN.saturating_add(IN_FLIGHT),
+        ..SSH
+    };
+    assert_eq!(in_flight(&deep), deep);
+}
+
+#[test]
+fn an_address_past_its_ceiling_is_refused_as_long_as_its_burst_takes_to_come_back() {
+    // Decision 0465: short, so that many people behind one address are not
+    // held for long. SSH's 32 at 600 a minute come back in 3.2 s: 4 s.
+    assert_eq!(refused_for(&SSH), Expiry(4));
+    // The receiver's ceiling is SSH's: the same short while.
+    assert_eq!(refused_for(&RECEIVER), Expiry(4));
+    let slow = Limit {
+        rate: NonZeroU32::MIN,
+        per: atomos_config::openings::Interval::Minute,
+        burst: NonZeroU32::MIN.saturating_add(4),
+        ..SSH
+    };
+    assert_eq!(refused_for(&slow), Expiry(300));
+    // A burst that comes back within a second: a second, never none.
+    let quick = Limit {
+        rate: NonZeroU32::MIN.saturating_add(299),
+        per: atomos_config::openings::Interval::Second,
+        burst: NonZeroU32::MIN.saturating_add(49),
+        ..SSH
+    };
+    assert_eq!(refused_for(&quick), Expiry(1));
 }

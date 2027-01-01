@@ -149,20 +149,64 @@ fn each_public_port_has_a_threshold_of_its_own_and_together_they_bound_the_flood
     }
 }
 
+/// Verifies: decision 0465. Technique: inspection of the written
+/// ruleset. Oracle: specification -- the loopback's guard of a port the SYN
+/// proxy answers counts only senders that answered the cookie, once a
+/// handshake whatever way it came by, refuses an address past its ceiling
+/// at its next SYN, before the proxy answers, and drops only past what may
+/// be in flight.
 #[test]
 fn a_public_port_counts_only_the_senders_that_answered_the_cookie() {
     let written = rules(&public(PUBLIC));
     let proxied = written.find("synproxy mss").expect("the proxy's rule");
+    let refused = written
+        .find(
+            "iifname \"uplink\" meta nfproto ipv4 tcp dport 8080 tcp flags & (fin|syn|rst|ack) == \
+             syn fib daddr . iif type local ct state { new, untracked } ip saddr @refused.tcp8080 \
+             counter reject with tcp reset",
+        )
+        .unwrap_or_else(|| panic!("refused before the proxy:\n{written}"));
     let counted = written
         .find(
-            "iif lo tcp dport 8080 ct state new fib saddr type != local update \
-             @service.page.tcp8080.uplink { ip saddr limit rate over 300/second burst 50 packets } \
-             drop",
+            "iif lo tcp dport 8080 ct state new fib saddr type != local counter update \
+             @proven.tcp8080 { ip saddr limit rate over 300/second burst 50 packets } update \
+             @refused.tcp8080 { ip saddr } counter\t",
         )
         .unwrap_or_else(|| panic!("counted on the loopback:\n{written}"));
+    let dropped = written
+        .find(
+            "iif lo tcp dport 8080 ct state new fib saddr type != local update \
+             @proven.tcp8080.flight { ip saddr limit rate over 300/second burst 256 packets } \
+             counter drop\t",
+        )
+        .unwrap_or_else(|| panic!("dropped past what may be in flight:\n{written}"));
     // The input chain's, the last; the early chain has one of its own.
     let accepted = written.rfind("\t\tiif lo accept").expect("the loopback");
-    assert!(proxied < counted && counted < accepted, "{written}");
+    assert!(
+        refused < proxied && proxied < counted && counted < dropped && dropped < accepted,
+        "{written}"
+    );
+    // Once for the port, and its sets declared: the refused for as long as
+    // the ceiling takes to give its burst back, fifty at three hundred a
+    // second, a second at least.
+    assert_eq!(
+        written.matches("iif lo tcp dport 8080 ").count(),
+        2,
+        "{written}"
+    );
+    for set in ["proven.tcp8080", "proven.tcp8080.flight"] {
+        assert!(
+            written.contains(&format!("\tset {set} {{\n\t\ttype ipv4_addr\n")),
+            "{set}"
+        );
+    }
+    assert!(
+        written.contains(
+            "\tset refused.tcp8080 {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags \
+             dynamic,timeout\n\t\ttimeout 1s\n"
+        ),
+        "{written}"
+    );
     // And on the wire, what comes below the threshold, counted as on any
     // network the internet reaches into.
     assert!(
@@ -171,6 +215,94 @@ fn a_public_port_counts_only_the_senders_that_answered_the_cookie() {
         ),
         "{written}"
     );
+}
+
+/// What `behaviour.sh`'s `crowd` said of its `which`th crowd, from 0:
+/// greeted, refused at the SYN, reset, and silent.
+fn crowd(said: &str, which: usize) -> [u32; 4] {
+    let line = said
+        .lines()
+        .filter_map(|line| line.strip_prefix("crowd: "))
+        .nth(which)
+        .unwrap_or_else(|| panic!("no crowd {which}:\n{said}"));
+    let counts: Vec<u32> = line
+        .split(", ")
+        .filter_map(|part| part.split(' ').next()?.parse().ok())
+        .collect();
+    counts
+        .try_into()
+        .unwrap_or_else(|_| panic!("no crowd's four counts: {line}"))
+}
+
+#[test]
+fn a_crowd_s_line_is_read_as_its_four_counts() {
+    let said = "crowd: 120 greeted, 0 refused, 0 reset, 0 silent of 120\n\
+                crowd: 3 greeted, 117 refused, 0 reset, 0 silent of 120\n";
+    assert_eq!(crowd(said, 0), [120, 0, 0, 0]);
+    assert_eq!(crowd(said, 1), [3, 117, 0, 0]);
+    assert!(std::panic::catch_unwind(|| crowd(said, 2)).is_err());
+    assert!(std::panic::catch_unwind(|| crowd("crowd: 1 greeted of 1\n", 0)).is_err());
+}
+
+/// Verifies: decision 0465 (archreview-r173 F2-1). Technique: scenario,
+/// under load -- a hundred and twenty clients of one address that wait for
+/// the server to speak first, at once under a flood, and again at once
+/// after; the breakers the guard as it stood before, one ceiling that
+/// drops, and the same resetting what it would drop. Oracle: the clients' own sockets -- greeted, refused, reset or
+/// silent -- and the guard's counters.
+#[test]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
+fn a_crowd_of_one_address_past_its_ceiling_is_handed_on_or_refused_never_left_silent() {
+    let image = public(PUBLIC);
+    let written = rules(&image);
+    let environment = [("THRESHOLD", "exceeded"), ("CROWD", "120")];
+    let said = behaviour(&image, &written, "crowd", &environment);
+    // Each greeted -- the ceiling's fifty at least, and whatever was in
+    // flight past it, below the 256 that may be -- or refused at its SYN
+    // once its address passed it, where the client sees it: none left
+    // silent, none reset after its handshake.
+    let [greeted, refused, reset, silent] = crowd(&said, 0);
+    assert_eq!((reset, silent), (0, 0), "{said}");
+    assert!(greeted >= 50 && greeted + refused == 120, "{said}");
+    // At once after, the address refused at its SYN -- or let in again,
+    // its burst partly back: none left silent.
+    let [greeted, refused, reset, silent] = crowd(&said, 1);
+    assert_eq!((reset, silent), (0, 0), "{said}");
+    assert!(refused > 0 && greeted + refused == 120, "{said}");
+    assert!(said.contains("dropped: 0\n"), "{said}");
+
+    // The guard as it stood: one ceiling, dropping what is past it, and no
+    // refusal before the proxy -- clients handed a handshake and then
+    // silence.
+    let before: String = written
+        .lines()
+        .filter(|line| !line.contains("@refused.tcp8080 counter"))
+        .map(|line| {
+            if line.contains("iif lo tcp dport 8080 ") && line.contains("@refused.tcp8080") {
+                "\t\tiif lo tcp dport 8080 ct state new fib saddr type != local update \
+                 @proven.tcp8080 { ip saddr limit rate over 300/second burst 50 packets } drop"
+                    .to_owned()
+            } else if line.contains("iif lo tcp dport 8080 ") {
+                String::new()
+            } else {
+                line.to_owned()
+            }
+        })
+        .flat_map(|line| [line, "\n".to_owned()])
+        .collect();
+    let silenced = behaviour(&image, &before, "crowd", &environment);
+    assert!(crowd(&silenced, 0)[3] > 0, "{silenced}");
+    // Nor a reset there in place of the drop: it answers the SYN the proxy
+    // sent the server, whose sequence the client never saw -- its window
+    // refuses it, and it is left as silent (decision 0465).
+    let reset_there = before.replace(
+        "@proven.tcp8080 { ip saddr limit rate over 300/second burst 50 packets } drop",
+        "@proven.tcp8080 { ip saddr limit rate over 300/second burst 50 packets } reject with \
+         tcp reset",
+    );
+    assert_ne!(reset_there, before);
+    let unheard = behaviour(&image, &reset_there, "crowd", &environment);
+    assert!(crowd(&unheard, 0)[3] > 0, "{unheard}");
 }
 
 #[test]
@@ -1378,10 +1510,9 @@ fn a_loss_the_fixture_did_not_count_is_refused() {
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_client_that_speaks_first_is_handed_on_when_a_packet_of_its_handshake_is_lost() {
     let image = public(PUBLIC);
-    let always = rules(&image).replace(
-        " limit name \"handshakes.uplink.tcp8080\" notrack",
-        " notrack",
-    );
+    let written = rules(&image);
+    let always = written.replace(" limit name $handshakes.uplink.tcp8080 notrack", " notrack");
+    assert_ne!(always, written, "every SYN proxied");
     let windowless = always.replace(" tcp window set 1", "");
     assert_ne!(windowless, always);
     for lost in ["ack", "server"] {

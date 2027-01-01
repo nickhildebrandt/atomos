@@ -822,10 +822,22 @@ impl<'t> Reader<'t> {
 
     /// One term of a rule.
     fn term(&mut self) -> Result<Term, Error> {
-        let (word, _) = self.word("a term of the rule")?;
+        let (word, at) = self.word("a term of the rule")?;
         let term = match word.as_str() {
             "accept" => Term::Verdict(Verdict::Accept),
             "drop" => Term::Verdict(Verdict::Drop),
+            "reject" if self.peek_words(&["with", "tcp", "reset"]) => {
+                for word in ["with", "tcp", "reset"] {
+                    self.keyword(word)?;
+                }
+                Term::Verdict(Verdict::Reject)
+            }
+            "reject" => {
+                return Err(Error::Unmodelled {
+                    line: at,
+                    what: "a reject other than `with tcp reset`".to_owned(),
+                });
+            }
             "synproxy" => {
                 self.synproxy()?;
                 Term::Verdict(Verdict::Synproxy)

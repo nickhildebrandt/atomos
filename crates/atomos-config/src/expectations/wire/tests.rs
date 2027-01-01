@@ -1558,8 +1558,9 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
             network: "uplink".to_owned(),
             port,
             scale: 7,
+            crowd: 20,
         })
-        .ends_with("\tsynproxied\tuplink\ttcp/443\t7\n")
+        .ends_with("\tsynproxied\tuplink\ttcp/443\t7\t20\n")
     );
     assert!(
         line(Check::WindowScaled {
@@ -2249,6 +2250,7 @@ fn met_from_outside() -> Vec<Check> {
             network: String::new(),
             port: crate::schema::firewall::Port::tcp(443),
             scale: 7,
+            crowd: 20,
         },
         Check::WindowScaled {
             network: String::new(),

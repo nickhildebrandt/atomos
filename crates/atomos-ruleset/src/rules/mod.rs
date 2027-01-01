@@ -376,6 +376,10 @@ pub enum Verdict {
     Drop,
     /// `synproxy ...`: answered by the SYN proxy, which takes the packet.
     Synproxy,
+    /// `reject with tcp reset`: dropped, and a reset sent back to its
+    /// sender -- a packet of the machine's own, which no claim of what gets
+    /// through is asked of.
+    Reject,
 }
 
 /// A field of a packet, or of its connection, that a rule reads.

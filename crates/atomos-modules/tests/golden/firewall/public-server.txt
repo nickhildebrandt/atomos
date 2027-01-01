@@ -78,6 +78,33 @@ table inet atomos {
 		gc-interval 1m
 	}
 
+	# On every way the SYN proxy answers tcp/80: connections from one client, counted per handshake it handed on at 300/second burst 50 packets.
+	set proven.tcp80 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The same, at 300/second burst 256 packets: past it, what one address has in flight is dropped.
+	set proven.tcp80.flight {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The addresses that passed the first a moment ago: refused at their SYN until it has given its burst back.
+	set refused.tcp80 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1s
+		gc-interval 1s
+	}
+
 	# What no sender on the internet has: the IANA special-purpose
 	# registry's blocks that are not globally reachable (RFC 6890), and
 	# multicast, which is never a source. Constant: nothing changes it
@@ -210,15 +237,19 @@ table inet atomos {
 		# answer to it checked, before the service or the tracker hears of
 		# it; the checked handshake reaches the service over the loopback.
 		# Its segment size is one the narrowest common path holds, as it
-		# answers before it knows the path.
+		# answers before it knows the path. Before it, the SYN of an
+		# address past the port's ceiling a moment ago is refused, where
+		# its client sees it (decision 0465).
+		iifname "home" meta nfproto ipv4 tcp dport 80 tcp flags & (fin|syn|rst|ack) == syn fib daddr . iif type local ct state { new, untracked } ip saddr @refused.tcp80 counter reject with tcp reset	# past its ceiling a moment ago: refused where its client sees it
 		iifname "home" meta nfproto ipv4 tcp dport 80 fib daddr . iif type local ct state { invalid, untracked } synproxy mss 1380 wscale 7 timestamp sack-perm	# service releases (http), which this file asked for
 
 		# How much one client may have of each of these, before what may be
 		# reached at all is decided below. A ceiling one machine can exhaust
 		# would take the service away from everybody else, so each is counted
 		# per client (§12).
-		iif lo tcp dport 80 ct state new fib saddr type != local update @service.releases.tcp80.home { ip saddr limit rate over 300/second burst 50 packets } drop	# connections from one client, once the SYN proxy has checked the handshake
 		iifname "home" tcp dport 80 ct state new update @service.releases.tcp80.home { ip saddr limit rate over 300/second burst 50 packets } drop	# connections from one client
+		iif lo tcp dport 80 ct state new fib saddr type != local counter update @proven.tcp80 { ip saddr limit rate over 300/second burst 50 packets } update @refused.tcp80 { ip saddr } counter	# connections from one client, once the SYN proxy has checked the handshake, on every way it answers: the first counter what was taken in, the second what was past the ceiling, whose sender is refused at its next SYN
+		iif lo tcp dport 80 ct state new fib saddr type != local update @proven.tcp80.flight { ip saddr limit rate over 300/second burst 256 packets } counter drop	# what one address has in flight past that: a flood's, dropped
 
 		# A reply to something this machine asked for. nftables has to be
 		# told this; systems that do it invisibly are systems where nobody

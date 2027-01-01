@@ -65,12 +65,13 @@ const SYN_AGAIN: [u64; 2] = [6, 18];
 const BANNER: u64 = 6;
 
 /// How long a client waits for a machine's banner, in seconds. The product
-/// limits new SSH connections from one address to 30 a minute with a burst
-/// of 5 (the firewall's `update @ssh.<net> { ip saddr limit rate over
-/// 30/minute burst 5 packets } drop`, one more allowed every two seconds),
-/// and a test's quick series of logins, all from 10.0.2.2, spends the
-/// burst: a SYN is dropped, and slirp sends it again six seconds later,
-/// when the limit allows it. A build host can stand still for seconds on
+/// limits new SSH connections from one address to 600 a minute with a
+/// burst of 32 (the firewall's `update @ssh.<net> { ip saddr limit rate
+/// over 600/minute burst 32 packets } drop`, decision 0465), which a test's
+/// series of logins, all from 10.0.2.2, does not spend -- before that
+/// decision, 30 a minute and 5 at once, it did; but a SYN dropped for
+/// another reason is sent again by slirp only six seconds later. A build
+/// host can stand still for seconds on
 /// top of that -- 6.5 s on two build hosts in the look on 8d0b2706f7
 /// (2026-12-28), five machines' logins on one of them ending in the same
 /// half second -- and a bound of ten seconds gave up inside six and six and

@@ -353,6 +353,10 @@ fn every_verdict_and_statement_reads_to_its_term() {
         ),
         ("synproxy", vec![Term::Verdict(Verdict::Synproxy)]),
         (
+            "reject with tcp reset",
+            vec![Term::Verdict(Verdict::Reject)],
+        ),
+        (
             "counter accept",
             vec![Term::Statement(Statement::Counter), ACCEPT],
         ),
@@ -843,6 +847,10 @@ fn a_departure_around_the_tables_is_refused_at_its_line() {
         (
             "add rule inet t c accept".to_owned(),
             "line 1: `add`, which the proof does not model",
+        ),
+        (
+            "table inet t {\nchain c {\nreject with icmp type port-unreachable\n}\n}\n".to_owned(),
+            "line 3: a reject other than `with tcp reset`, which the proof does not model",
         ),
         ("{".to_owned(), "line 1: `{` where a word belongs"),
         (

@@ -681,7 +681,12 @@ fn check(check: &Check) -> Vec<String> {
             network,
             port,
             scale,
-        } => three("synproxied", network, &port.written(), &scale.to_string()),
+            crowd,
+        } => {
+            let mut fields = three("synproxied", network, &port.written(), &scale.to_string());
+            fields.push(crowd.to_string());
+            fields
+        }
         Check::WindowScaled {
             network,
             port,

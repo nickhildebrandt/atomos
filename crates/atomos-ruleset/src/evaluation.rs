@@ -28,6 +28,14 @@
 //!   is bounded in what it may put into it ([`Additions`]), a value outside
 //!   the set's elements and that bound is known not to be held, and only
 //!   the rest is asked.
+//! - **A set a rule writes holds what it wrote**, on the way of the packet
+//!   it wrote it for, from that rule on: where `update @set { <field> ...
+//!   }` matched, the path knows the set holds its value of that field, and
+//!   asks anew what it had assumed of the set's other values; where an
+//!   update with a meter did not match -- below the meter's ceiling, the
+//!   value taken, or the set full, not -- it asks anew all it had assumed
+//!   of the set; where one without a meter did not, the set was full and
+//!   is as it was.
 //! - **A limit or a meter may be over or not**, under [`Load::Any`]; under
 //!   [`Load::Within`], every sender stays within every limit and every
 //!   set has room: what a property that holds "below the ceilings" asks.
@@ -267,6 +275,24 @@ pub struct Trail {
     /// The rules that accepted it, in the order of the chains it met; a
     /// chain whose policy let it through adds none.
     pub accepted_by: Vec<Place>,
+    /// The sets rules on its way wrote, in order: no assumption of run
+    /// time, what the path itself did.
+    pub written: Rc<[Write]>,
+}
+
+/// A set a rule on a path wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Write {
+    /// The table the set is of, its place in the ruleset.
+    pub table: usize,
+    /// The set.
+    pub set: String,
+    /// The field of the packet it now holds, where the write is known to
+    /// have been taken and the value is the field's whole.
+    pub holds: Option<Field>,
+    /// How many assumptions the path had made before it: what those said
+    /// the set did not hold, it may hold now.
+    pub after: usize,
 }
 
 /// A ruleset made ready to evaluate: its tables, with what they include,
@@ -589,13 +615,7 @@ impl Evaluation {
                 }
                 for rule in &chain.rules {
                     for term in &rule.terms {
-                        checked_term(
-                            declared,
-                            (&written, &written_sending),
-                            rule.line,
-                            term,
-                            chain.base,
-                        )?;
+                        checked_term(declared, &written_sending, rule.line, term, chain.base)?;
                     }
                 }
             }
@@ -749,8 +769,10 @@ impl Evaluation {
                     cut_at(*field, elements, cut);
                 }
             }
-            // The flags are a TCP header's, which the SYN proxy reads too.
-            Term::Match(Match::Flags { .. }) | Term::Verdict(Verdict::Synproxy) => {
+            // The flags are a TCP header's, which the SYN proxy and a reset
+            // read too.
+            Term::Match(Match::Flags { .. })
+            | Term::Verdict(Verdict::Synproxy | Verdict::Reject) => {
                 cut.intervals
                     .push((Dimension::Protocol, Interval::of(protocols::TCP)));
             }
@@ -1019,7 +1041,7 @@ impl Evaluation {
             if pending.is_empty() {
                 break;
             }
-            if is_inert(rule) {
+            if is_inert(rule) && !self.writes_looked_up(table, rule) {
                 continue;
             }
             let place = Place {
@@ -1080,6 +1102,38 @@ impl Evaluation {
             let mut still = Vec::new();
             for (class, assumed) in matching {
                 match term {
+                    Term::Match(test @ Match::Update { set, key, meter }) => {
+                        let asked = match kept.take() {
+                            Some(asked) => asked,
+                            None => self.asking(table, rule.line, test, load)?,
+                        };
+                        let (mut holds, mut fails) = (Vec::new(), Vec::new());
+                        asked.tested((class, assumed), (&mut holds, &mut fails))?;
+                        *kept = Some(asked);
+                        // Where it matched, the set took the value. Where a
+                        // meter's did not, it took it below the meter's
+                        // ceiling or was full, either; where an update
+                        // without one did not, the set was full and is as
+                        // it was.
+                        let set = (table, set.as_str());
+                        // An IPv6 key may be a prefix, which holds no
+                        // address a lookup asks about.
+                        let whole = (*key != Field::Ipv6Source).then_some(*key);
+                        still.extend(
+                            holds
+                                .into_iter()
+                                .map(|(class, trail)| (class, written(trail, set, whole))),
+                        );
+                        if meter.is_some() {
+                            next.extend(
+                                fails
+                                    .into_iter()
+                                    .map(|(class, trail)| (class, written(trail, set, None))),
+                            );
+                        } else {
+                            next.extend(fails);
+                        }
+                    }
                     Term::Match(test) => {
                         let asked = match kept.take() {
                             Some(asked) => asked,
@@ -1095,6 +1149,23 @@ impl Evaluation {
                         let mut trail = assumed;
                         trail.accepted_by.push(place.clone());
                         accepted.push((class, trail));
+                    }
+                    // A reset goes back to a TCP segment's sender, which
+                    // goes no further than a dropped one; nftables holds the
+                    // rule to TCP, and what else reaches it goes on.
+                    Term::Verdict(Verdict::Reject) => {
+                        let tcp = self.points(Dimension::Protocol, &[protocols::TCP], false)?;
+                        outcomes.extend(class.and(&tcp)?.map(|segments| Outcome {
+                            class: segments,
+                            fate: Fate::Dropped(place.clone()),
+                            trail: assumed.clone(),
+                        }));
+                        next.extend(
+                            class
+                                .without(&tcp)?
+                                .into_iter()
+                                .map(|rest| (rest, assumed.clone())),
+                        );
                     }
                     Term::Verdict(Verdict::Drop) => outcomes.push(Outcome {
                         class,
@@ -1124,6 +1195,23 @@ impl Evaluation {
         // A rule without a verdict: on to the next.
         next.extend(matching);
         Ok(())
+    }
+
+    /// Whether `rule` writes a set a rule of table `table` looks up: what
+    /// it writes may change a later rule's answer, so it is followed even
+    /// where it changes nothing else.
+    fn writes_looked_up(&self, table: usize, rule: &Rule) -> bool {
+        let looked_up = |name: &str| {
+            self.tables[table]
+                .chains
+                .iter()
+                .flat_map(|chain| &chain.rules)
+                .flat_map(|rule| &rule.terms)
+                .any(|term| matches!(term, Term::Match(Match::Member { set, .. }) if set == name))
+        };
+        rule.terms
+            .iter()
+            .any(|term| matches!(term, Term::Match(Match::Update { set, .. }) if looked_up(set)))
     }
 
     /// What `test`, of the rule on `line` of `table`, asks of every path
@@ -1658,25 +1746,12 @@ impl Asking {
                 Decided::Always => holds.push((class, assumed.clone())),
                 Decided::Never => fails.push((class, assumed.clone())),
                 Decided::Asked(question) => {
-                    let known = assumed.assumed.iter().find_map(|assumption| {
-                        match (assumption, question) {
-                            (
-                                Assumption::Listed {
-                                    table: of,
-                                    set,
-                                    field,
-                                    held,
-                                },
-                                Assumption::Listed {
-                                    table: asked_of,
-                                    set: asked,
-                                    field: about,
-                                    ..
-                                },
-                            ) if of == asked_of && set == asked && field == about => Some(*held),
-                            _ => None,
-                        }
-                    });
+                    let known = match question {
+                        Assumption::Listed {
+                            table, set, field, ..
+                        } => listed(&assumed, (*table, set), *field),
+                        Assumption::Loaded { .. } | Assumption::Carried { .. } => None,
+                    };
                     let holding = match question {
                         Assumption::Listed { held, .. } => *held,
                         Assumption::Loaded { .. } | Assumption::Carried { .. } => true,
@@ -1694,6 +1769,7 @@ impl Asking {
                                         .chain([answered(question, answer)])
                                         .collect(),
                                     accepted_by: assumed.accepted_by.clone(),
+                                    written: assumed.written.clone(),
                                 };
                                 into.push((class.clone(), more));
                             }
@@ -1704,6 +1780,67 @@ impl Asking {
         }
         Ok(())
     }
+}
+
+/// `trail` once a rule wrote the set `set` of table `table`: holding the
+/// packet's value of `holds` where the write is known to have been taken,
+/// and what the path assumed the set did not hold asked anew -- a write
+/// takes nothing out. Shared as it was where the write tells nothing.
+fn written(trail: Trail, (table, set): (usize, &str), holds: Option<Field>) -> Trail {
+    let unheld = trail.assumed.iter().any(|assumption| {
+        matches!(
+            assumption,
+            Assumption::Listed { table: of, set: named, held: false, .. }
+                if *of == table && named == set
+        )
+    });
+    if holds.is_none() && !unheld {
+        return trail;
+    }
+    let write = Write {
+        table,
+        set: set.to_owned(),
+        holds,
+        after: trail.assumed.len(),
+    };
+    Trail {
+        written: trail.written.iter().cloned().chain([write]).collect(),
+        ..trail
+    }
+}
+
+/// Whether the set `set` of table `table` holds the packet's value of
+/// `field` as far as `trail` knows: held where a rule on the way put it
+/// there; else as the path last assumed, but where it assumed the set did
+/// not hold it and a rule wrote the set since; none where it knows nothing.
+fn listed(trail: &Trail, (table, set): (usize, &str), field: Field) -> Option<bool> {
+    let writes = || {
+        trail
+            .written
+            .iter()
+            .filter(move |write| write.table == table && write.set == set)
+    };
+    if writes().any(|write| write.holds == Some(field)) {
+        return Some(true);
+    }
+    let since = writes().map(|write| write.after).max();
+    trail
+        .assumed
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(at, assumption)| match assumption {
+            Assumption::Listed {
+                table: of,
+                set: named,
+                field: about,
+                held,
+            } if *of == table && named == set && *about == field => {
+                Some((*held || since.is_none_or(|write| at >= write)).then_some(*held))
+            }
+            _ => None,
+        })
+        .flatten()
 }
 
 /// `question` answered `answer`.
@@ -1734,7 +1871,7 @@ fn answered(question: &Assumption, answer: bool) -> Assumption {
 
 /// Whether a rule changes nothing whatever it matches: no verdict and no
 /// statement that changes the packet -- a counter, a log line, a set
-/// written.
+/// written (which a later rule may ask: [`Evaluation::writes_looked_up`]).
 fn is_inert(rule: &Rule) -> bool {
     rule.terms.iter().all(|term| match term {
         Term::Match(_) => true,
@@ -1765,14 +1902,16 @@ fn may_drop(base: Base) -> bool {
     base.kind != ChainKind::Nat
 }
 
-/// One term checked against `table`, whose rules write the sets `written`
-/// -- `written_sending` those of the output hook's -- and where its chain
-/// hangs, `base` ([`staged`]): the sets and limits it names declared, a set
-/// looked up none of the rules on its packets' way writes, a source's kind
-/// the evaluation models.
+/// One term checked against `table`, whose output hook's rules write the
+/// sets `written_sending`, and where its chain hangs, `base` ([`staged`]):
+/// the sets and limits it names declared, a set looked up on the output
+/// hook none of that hook's rules writes, a source's kind the evaluation
+/// models. A set the rules on an arriving packet's way write is asked as
+/// one filled at run time, what the packet's own way wrote known
+/// ([`written`]).
 fn checked_term(
     table: &Table,
-    (written, written_sending): (&BTreeSet<&str>, &BTreeSet<&str>),
+    written_sending: &BTreeSet<&str>,
     line: usize,
     term: &Term,
     base: Option<Base>,
@@ -1817,11 +1956,6 @@ fn checked_term(
             if sending && written_sending.contains(set.as_str()) {
                 return Err(construct(
                     "a set looked up on the output hook that a rule of the output hook writes",
-                ));
-            }
-            if !sending && written.contains(set.as_str()) {
-                return Err(construct(
-                    "a set looked up on an arriving packet's way that a rule of its table writes",
                 ));
             }
         }
@@ -2116,7 +2250,7 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
     let reads_the_transport = fields.iter().any(|field| reads_the_transport(*field))
         || matches!(
             term,
-            Term::Match(Match::Flags { .. }) | Term::Verdict(Verdict::Synproxy)
+            Term::Match(Match::Flags { .. }) | Term::Verdict(Verdict::Synproxy | Verdict::Reject)
         );
     if before_the_tracker && fields.iter().any(|field| reads_the_connection(*field)) {
         return refused("a connection's field read before the connection tracker");
@@ -2154,8 +2288,18 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
         ) if leaving => refused(
             "the routing table asked of the interface a packet came in on, on a hook it leaves by",
         ),
-        Term::Verdict(Verdict::Drop) if base.is_some_and(|base| !may_drop(base)) => {
+        Term::Verdict(Verdict::Drop | Verdict::Reject)
+            if base.is_some_and(|base| !may_drop(base)) =>
+        {
             refused(DROP_UNFOLLOWED)
+        }
+        // nftables takes a reject on these hooks alone.
+        Term::Verdict(Verdict::Reject)
+            if base.is_none_or(|base| {
+                !matches!(base.hook, Hook::Input | Hook::Forward | Hook::Output)
+            }) =>
+        {
+            refused("a reject outside the input, forward and output hooks")
         }
         // The kernel runs such a chain for a connection's first packet
         // alone, at its own hook's priority; the evaluation for every one.

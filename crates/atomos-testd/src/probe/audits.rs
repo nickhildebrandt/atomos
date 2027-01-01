@@ -142,7 +142,7 @@ impl Prober {
 
 /// How many new SSH connections the machine's firewall lets one client start
 /// a minute, and how many at once: the rate and burst of atomos-config's
-/// `openings::SSH`, which the firewall's rule says as `30/minute burst 5
+/// `openings::SSH`, which the firewall's rule says as `600/minute burst 32
 /// packets`. The prober may not depend on the build's crates (CONTRIBUTING
 /// §5), so the two are data of its own, `data/ssh-per-minute` and
 /// `data/ssh-burst`, compiled in; atomos-cli's `ssh_limit` test holds them
@@ -606,11 +606,11 @@ mod tests {
     #[test]
     fn an_audit_waits_until_the_connections_it_took_are_given_back() {
         // One audit opens one connection, counted against a server; the
-        // firewall gives one back every 60 / SSH_PER_MINUTE seconds. The
-        // wait must outlast giving back the burst whole, whatever the
+        // firewall gives one back every 60,000 / SSH_PER_MINUTE milliseconds.
+        // The wait must outlast giving back the burst whole, whatever the
         // client's claims before the audit took of it.
         const AUDIT_CONNECTIONS: u32 = 1;
-        const BACK_EVERY: u32 = 60 / super::SSH_PER_MINUTE;
+        const BACK_EVERY_MS: u32 = 60_000 / super::SSH_PER_MINUTE;
         const {
             assert!(
                 AUDIT_CONNECTIONS < super::SSH_BURST,
@@ -619,7 +619,7 @@ mod tests {
         };
         const {
             assert!(
-                super::AUDIT_REFILL.as_secs() > (super::SSH_BURST * BACK_EVERY) as u64,
+                super::AUDIT_REFILL.as_millis() > (super::SSH_BURST * BACK_EVERY_MS) as u128,
                 "the wait outlasts giving back the burst"
             );
         };
