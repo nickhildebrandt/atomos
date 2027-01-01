@@ -2353,6 +2353,114 @@ fn the_watch_of_a_member_s_pods_tasks_is_enforced_and_claimed_with_its_loader() 
     );
 }
 
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9, M9.63. Technique: partition by
+/// whether an administrator signs versions for the machine. Oracle:
+/// specification (the coordinator's rulings of 2027-01-01: the updater's
+/// wait for the moment a machine starts again gets its own profile in
+/// `ENFORCED` and no debt row; its own start pulls the loader in, and its
+/// claim starts the loader, never the wait).
+///
+/// Where an administrator signs versions for a machine, the restart's wait
+/// is enforced and claimed in two parts: from its laid files, that it
+/// names its profile without `-` and wants the one loader and starts after
+/// it; and, once the claim started the loader, that the kernel holds its
+/// profile in enforce mode -- each broken by what it names (the `-` added,
+/// the `Wants=` taken, the profile in complain mode), and none starting,
+/// stopping or restarting the wait. It is held under its ceiling by a
+/// claim of its own, never claimed running, and it is no debt; where no
+/// administrator signs versions, nothing is enforced.
+#[test]
+fn the_restart_s_wait_runs_under_its_profile_enforced_where_versions_are_signed() {
+    use atomos_config::expectations::{
+        PARSER_RUN_BY_THE_LOADER_ALONE, UnitHolding, enforced_on, holding, unprofiled_on,
+    };
+    use atomos_config::schema::update::RESTARTER;
+    let unsigned =
+        alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(enforced_on(&unsigned), Vec::<String>::new());
+    let mut signed = unsigned;
+    signed.published = Some(atomos_config::schema::update::Published {
+        project: "office".to_owned(),
+        at: Location { line: 1, column: 1 },
+        administrators: Vec::new(),
+        brake: atomos_brake::limits::Limits::default(),
+        entries: atomos_brake::kept::Kept::default(),
+    });
+    assert_eq!(enforced_on(&signed), [RESTARTER]);
+    let expectations = atomos_config::expectations::derive(&signed);
+    // Each part's script, and the breaker that names what it takes away.
+    let part = |id: &str, said: &[&str], breaks: &str| {
+        let claimed = claim(&expectations, id);
+        let Check::CommandSucceeds { argv } = &claimed.check else {
+            panic!("{id} is asked by a script: {:?}", claimed.check);
+        };
+        let script = argv.join(" ");
+        for line in said {
+            assert!(script.contains(line), "{id}: {line}:\n{script}");
+        }
+        let Breaker::Commands {
+            breaks: broken,
+            mends,
+            ..
+        } = &claimed.breaker
+        else {
+            panic!("{id} is broken by commands");
+        };
+        assert!(broken.contains(breaks), "{id}: {broken}");
+        // Neither asked nor broken nor mended by a start of the wait.
+        for text in [&script, broken, mends] {
+            for verb in ["start", "stop", "restart"] {
+                let started = format!("systemctl {verb} {RESTARTER}");
+                assert!(!text.contains(&started), "{id}: {text}");
+            }
+        }
+        assert_eq!(claimed.level, Level::Two, "{id}");
+    };
+    part(
+        &format!("hardening:apparmor/attached/{RESTARTER}"),
+        &[
+            "systemctl cat -- atomos-update-restart.service",
+            "AppArmorProfile=",
+        ],
+        "AppArmorProfile=-atomos-update-restart",
+    );
+    part(
+        &format!("hardening:apparmor/loaded_before/{RESTARTER}"),
+        &[
+            "--property=Wants",
+            "--property=After",
+            "atomos-apparmor-profiles.service",
+        ],
+        "grep -vx 'Wants=atomos-apparmor-profiles.service'",
+    );
+    part(
+        "hardening:apparmor/enforced/atomos-update-restart",
+        &[
+            "systemctl start atomos-apparmor-profiles.service",
+            "/sys/kernel/security/apparmor/profiles",
+        ],
+        "--complain",
+    );
+    claim(&expectations, PARSER_RUN_BY_THE_LOADER_ALONE);
+    claim(&expectations, &format!("hardening:confined/{RESTARTER}"));
+    let running = format!("hardening:running/{RESTARTER}");
+    assert!(
+        expectations
+            .iter()
+            .all(|expectation| expectation.id != running),
+        "{running}"
+    );
+    for unit in [RESTARTER, "atomos-apparmor-profiles.service"] {
+        assert_eq!(holding(&signed, unit), UnitHolding::Claimed, "{unit}");
+    }
+    assert!(
+        unprofiled_on(&signed).iter().all(|(pattern, _)| {
+            !atomos_config::expectations::pattern_matches(pattern, RESTARTER)
+        }),
+        "{RESTARTER} is enforced and a debt row"
+    );
+}
+
 /// The parser run by the one loader alone (the coordinator's ruling of
 /// 2026-12-29, its third condition, and of 2026-12-30 on simpler-r31 E2):
 /// on a machine with an enforced unit, every directory systemd reads units
