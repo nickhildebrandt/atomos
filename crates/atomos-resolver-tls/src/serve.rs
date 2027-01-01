@@ -55,12 +55,12 @@ use atomos_event_loop::{EventLoop, Ping, Stop, make_ping};
 use atomos_ip_address::Prefix;
 use atomos_journal::entry::Entry;
 use atomos_journal::field::{Field, Personal};
-use atomos_journal::message::{Message, PEER_ADDRESS};
 use atomos_journal::message::resolver_tls::{
     DNS_OVER_TLS_CLIENT_ENDED, DNS_OVER_TLS_CROWDED, DNS_OVER_TLS_GIVEN_WAY,
     DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN, DNS_OVER_TLS_THREADLESS,
     DNS_OVER_TLS_UNANSWERED,
 };
+use atomos_journal::message::{Message, PEER_ADDRESS};
 use atomos_journal::{Journal, Priority};
 use atomos_secret::credential;
 use atomos_serving::accepting::{Accepted, Accepting, Listener};
@@ -2076,13 +2076,22 @@ mod tests {
         }
 
         /// What it said of its certificate since it was last asked: each
-        /// message by its name, with its priority.
+        /// message by its name, with its priority -- not its words of a
+        /// connection, said in the same journal.
         fn said(&self) -> Vec<(&'static str, Priority)> {
+            let judgement = [
+                DNS_OVER_TLS_NO_VALID_CERTIFICATE.name,
+                DNS_OVER_TLS_SERVING_AGAIN.name,
+            ];
             let named = |entry: Recorded| {
                 let name = entry.message.map_or("-", |message| message.name);
                 (name, entry.priority)
             };
-            self.heard.try_iter().map(named).collect()
+            self.heard
+                .try_iter()
+                .map(named)
+                .filter(|(name, _)| judgement.contains(name))
+                .collect()
         }
 
         /// Whether a client that trusts `authority` alone, and judges the
