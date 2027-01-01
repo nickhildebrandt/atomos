@@ -280,7 +280,7 @@ act through a service of root's that grants each act by a declared right
 | `atomos-backup-undecided-<machine>.service`, after each pull of the machine, on the hub | `atomos-receive-<n>`, the machine's | `pull-a-backup <machine> undecided`: each break no person decided said, failed while one stands | none beyond reading |
 | `atomos-backup-thin.service`, daily at 04:00 UTC, on the hub | `atomos-thin`, no network | `thin-the-backups` | `destroy,mount,userprop` below `atomos-backups` |
 | `atomos-restore-fetch-<pool>.service` | `atomos-restore` | `fetch-a-restore <pool> newest`: what an earlier fetch left taken away once the hub answered, then every dataset of the pool's key received whole from the hub as of **one moment** -- the machine's own newest that the hub holds of every one, by the machine's bookmarks -- below `<pool>/atomos-restore` | `create,destroy,mount,receive:append,userprop` there |
-| `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `atomos-backup check <pool> asked`: each dataset fetched judged alone -- sealed, a filesystem, a snapshot this machine took, of the moment its marker names, and every block that holds data read with the pool's key | -- |
+| `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own, nothing of its memory -- which holds the pool's key -- swapped or dumped | `atomos-backup check <pool> asked`: each dataset fetched judged alone -- sealed, a filesystem, a snapshot this machine took, of the moment its marker names, and every block that holds data read with the pool's key | -- |
 | `atomos-restore-release-<pool>.service`, as the machine starts | `atomos-restore`, no network | `release-a-restore <pool>`: what a fetch left taken away, but what is kept for a restore order not carried out | as the fetch |
 | `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order -- waited for by no target, as the fetch waits for the network and a hub out of reach would hold the boot | as the fetch and the check; the restart no command at all, started by `atomos-restore-order-checked-<pool>.target`, which a path unit reaches as the check's word is there (`/run/atomos-restore/<pool>`, the file it writes last), and run on that word alone (`ConditionPathExists=`) | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |
 | `atomos-restore-<pool>.service`, early, after the pool is imported and before its own key is loaded | root, `Root::Storage`, no network | `restore-a-pool <pool>`: the order carried out, below | -- |
@@ -557,8 +557,17 @@ way into a machine is opened for it. As the machine starts with it:
    dataset it still reads; it has no time limit. Besides its file data it
    reads each file's extended attributes and each link's target, which
    lie in blocks of their own -- a system-attribute spill block where
-   `xattr=sa` -- under the same MACs. Each key and mount is let go of as
-   its dataset's read ends (a stop leaves the key loaded: below).
+   `xattr=sa` -- under the same MACs. What a dataset's read holds is
+   bounded whatever its tree's shape (restorewalkbound, roadmap M10.65):
+   one path, cut back on the way up, and of each directory above the one
+   it reads only where its reading goes on -- never the names it has not
+   read yet --, together at most a mebibyte, some 3 855 names of 255 bytes
+   deep; and the files of several names it read, each read once, at most
+   two and a half million. A tree past either is refused unread, alone,
+   said by its place -- its last three names and its depth, never a whole
+   path --, so that no account's folder takes the check of the pool's
+   other datasets with it. Each key and mount is let go of as its
+   dataset's read ends (a stop leaves the key loaded: below).
    For the order, the check does not wait for the slowest read (the
    coordinator's ruling 3 of 2026-12-30): once it says how far it is and one
    dataset is whole, it stops the reads still running, which follow at a
@@ -603,27 +612,37 @@ ordered after the restore's, but systemd 257 may count `restore-a-pool`
 done while it still runs -- about once in 13,000 starts, for any command
 of a unit with `PrivatePIDs=yes` -- and then kill it and record its
 success (the earlydone study, row D8). So the pool's key reads, in its own
-process and before it loads or makes anything, whether the restore is
-due: the image carries a restore order, the pool marks it begun -- the
-mark `restore-a-pool` sets on `atomos-replaced` before it checks what it
-puts in place --, a dataset of the key is moved aside below
-`atomos-replaced`, the proof of a rename, and the pool does not record the
-order carried out. While it is, the key loads and makes nothing, says so
-at the error level and fails its unit, so that nothing of the pool's key
-is mounted: no service starts on datasets of two moments, or on a dataset
-moved aside and not yet replaced. A start of the machine takes the restore
-up where it was left, and the key loads then. A restore that moved
-nothing holds nothing back: one that refused -- an earlier one kept
-unconfirmed, or, its mark already set, what it was to put in place not
-sealed, not what was checked, or not fetched at all -- fails its own
-unit, saying why, and the key loads the live datasets as they are. Not a
-dataset missing from what was fetched is the proof, which a failed fetch
-leaves too, nor a live dataset with the checked snapshot's GUID, which the
-dataset the backup was taken of carries as well. A restore cut after it
-renamed in only datasets that had no live one, before any that had, is
-not seen: the pool's own live datasets are untouched, and the next start
-puts the rest in place. The early key's datasets, which no restore puts
-back, are loaded as ever (`atomos-pools early-key`).
+process and before it loads or makes anything, whether the restore is due:
+the image carries a restore order, the pool marks it begun -- the mark
+`restore-a-pool` sets on `atomos-replaced` before it checks what it puts
+in place --, a dataset of the key is moved aside below `atomos-replaced`,
+the proof of a rename, and the pool does not record the order carried out.
+While it is, the key loads and makes nothing, says so at the error level
+and fails its unit, so that nothing of the pool's key is mounted: no
+service starts on datasets of two moments, or on a dataset moved aside and
+not yet replaced. A start of the machine takes the restore up where it was
+left, and the key loads then. A restore that put in place every dataset
+its check found whole and left one the check refused or did not finish,
+the order pending for it, records each it put in place as it does
+(`atomos:restore-placed`) and, its pass ended, takes the check's mark away
+from the pool's root (`atomos:restore-order`), as a later pass that
+refuses does too: where the root's mark names the order no more and each
+dataset moved aside is recorded put in place, nothing is due, and the key
+loads -- the datasets in place the backup's moment, the one left as it was
+-- so that their services start (restorewalkbound's review, finding 1). A
+restore stopped before it took the mark away -- right before its record of
+the order carried out among them -- is due, whatever it recorded. A
+restore that moved nothing holds nothing back: one that refused -- an
+earlier one kept unconfirmed, or, its mark already set, what it was to put
+in place not sealed, not what was checked, or not fetched at all -- fails
+its own unit, saying why, and the key loads the live datasets as they are.
+Not a dataset missing from what was fetched is the proof, which a failed
+fetch leaves too, nor a live dataset with the checked snapshot's GUID,
+which the dataset the backup was taken of carries as well. A restore cut
+after it renamed in only datasets that had no live one, before any that
+had, is not seen: the pool's own live datasets are untouched, and the next
+start puts the rest in place. The early key's datasets, which no restore
+puts back, are loaded as ever (`atomos-pools early-key`).
 
 **What a stop in the middle of a restore leaves.** A stop ends the restore
 at once -- by `SIGKILL`, which atomos's unit gives as its stop signal,
@@ -1159,6 +1178,21 @@ the next start says the order is in place (REQ-OBSERVE-391):
   beside it and slowed alike: it reads `notes` and `ledger` whole, stops
   `srv`'s read once a minute passes, marks the two for the order alone,
   says `srv` follows at a later start, refuses nothing, and ends well.
+- `a_tree_deeper_than_a_dataset_s_read_takes_is_refused_alone_and_the_pool_s_other_datasets_are_restored_across_the_order_s_restart`:
+  `notes`' service makes a chain of directories of 255-byte names one
+  level deeper than the read of a dataset takes, by renames alone, and
+  `srv` holds a directory of 3 000 names, one in a hundred a directory
+  holding a file -- a fat ZAP, read in many batches and taken up again at
+  its position after each directory in it; backed up, the witness changed
+  since, and the next image ordered that moment and published. In the
+  start before, the check refuses `notes` unread by its last three names
+  and its depth, reads `ledger` whole and `srv` whole with every regular
+  file its snapshot holds, as `find` counts them, and records `notes`'
+  reason on the pool. In the start after, `srv` and `ledger` are put in
+  place and kept aside, `notes` stays as it is, and the restore says it
+  waits with the check's reason and that the order is in place but for
+  it; the check of that start refuses `notes` again and marks nothing, so
+  the machine starts twice and no more.
 - `a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that_fill_the_pool_every_snapshot`:
   each dataset's quota as the delegation set it, above what it holds and no
   higher than the pool's size less `HEADROOM`. `notes`' service fills its

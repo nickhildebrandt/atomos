@@ -1355,6 +1355,20 @@ left_of() {
 }
 set -- $(mark "$pool")
 if [ "${1:-}" = "$order" ]; then
+    # A refusal, or a command that failed before it moved a dataset aside --
+    # the copy of the live one's properties among them --, once the order
+    # put datasets in place at an earlier start, spends the check's mark as
+    # the end of a pass does: those in place are recorded and their services
+    # start, and the rest is fetched and checked again at a later start. One
+    # that failed while a dataset stands between its rename aside, or its
+    # rename into place, and its record (`moving`) keeps the mark, so that
+    # the next start's restore takes that dataset up where it was, with what
+    # was fetched, as after a stop; a stop by SIGKILL runs no trap: the mark
+    # stays, and the key waits for the next start's restore (REQ-ZFS-21).
+    moving=
+    if [ -n "$done" ]; then
+        trap 'ended=$?; if [ "$ended" -ne 0 ] && [ -z "$moving" ]; then zfs inherit atomos:restore-order "$pool" || true; fi; exit "$ended"' EXIT
+    fi
     moment=$2
     shift 2
     [ -z "$done" ] || [ "${done%% *}" = "$moment" ] ||
@@ -1413,8 +1427,10 @@ if [ "${1:-}" = "$order" ]; then
                     case $property in encryption*|keyformat|keylocation|keystatus|pbkdf2*|atomos:*) continue ;; esac
                     zfs set "$property=$value" "$staged/$name"
                 done
+                moving=$name
                 zfs rename "$live" "$replaced/$name"
             fi
+            moving=$name
             # Never mounted, where a stop came between its rename and this too.
             if zfs list -H -o name "$replaced/$name" >/dev/null 2>&1; then
                 zfs set canmount=off "$replaced/$name"
@@ -1425,8 +1441,10 @@ if [ "${1:-}" = "$order" ]; then
         # Recorded once in place: a stop before this leaves it known by the
         # live one moved aside and the GUID of its snapshot, and recorded at
         # the next start.
+        moving=$name
         placed_now="$placed_now $name"
         zfs set "atomos:restore-placed=$order $placed_now" "$pool"
+        moving=
     done
     left=$(left_of " ${placed_now#* } ")
     if [ -n "$left" ]; then

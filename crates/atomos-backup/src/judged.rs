@@ -9,7 +9,10 @@ use std::fmt;
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{MARKED_MOMENT, NAMESPACE, READ_WHOLE};
+use atomos_error::said;
 use atomos_zfs_model::bookmarks::Marked;
+
+use crate::read::Ended;
 
 /// How many bytes of a moment marker are read: a marker is one line of a
 /// few dozen, and what is longer is no marker.
@@ -181,6 +184,17 @@ pub(crate) enum Refusal {
         /// What failed, and where.
         why: String,
     },
+    /// Its tree holds more than the check's read of a dataset may hold to
+    /// read it ([`crate::read::Beyond`]): refused unread, never judged
+    /// whole.
+    Beyond {
+        /// The live dataset.
+        live: String,
+        /// The moment.
+        moment: String,
+        /// Where, and which bound.
+        why: String,
+    },
     /// A step of the check failed.
     Failed {
         /// The live dataset.
@@ -255,8 +269,34 @@ impl fmt::Display for Refusal {
                 "{live} as of {} is not whole: {why}",
                 said_moment(moment)
             ),
+            Self::Beyond { live, moment, why } => write!(
+                formatter,
+                "{live} as of {} is refused unread: {why}",
+                said_moment(moment)
+            ),
             Self::Failed { live, why } => write!(formatter, "{live} could not be checked: {why}"),
         }
+    }
+}
+
+/// The refusal of `live` as of `moment` whose read ended before the tree's
+/// end, `ended`: a read that failed -- not whole --, or a tree past what
+/// the read of a dataset may hold -- refused unread. A read stopped is
+/// neither, and none: the check leaves it for a later start.
+pub(crate) fn unread(live: String, moment: &str, ended: &Ended) -> Option<Refusal> {
+    let moment = moment.to_owned();
+    match ended {
+        Ended::Unread(unread) => Some(Refusal::Unread {
+            live,
+            moment,
+            why: said(unread),
+        }),
+        Ended::Beyond(beyond) => Some(Refusal::Beyond {
+            live,
+            moment,
+            why: said(beyond),
+        }),
+        Ended::Stopped { .. } => None,
     }
 }
 
@@ -411,7 +451,77 @@ mod tests {
     use super::{
         Known, MARKER_READ, Refusal, Unknown, armoured, bookmarked, how_far, mark_line, marker,
         marker_line, ordered_line, placed, read_line, refused_line, said_moment, signed_message,
+        unread,
     };
+    use crate::read::{Beyond, Ended, Passed, Place, Unread};
+
+    /// Partition: a read that failed, and a tree past its bound. Oracle:
+    /// decision 0058's "each dataset judged alone" -- each refused by its
+    /// name, the first as not whole, the second as unread, each with where
+    /// and why.
+    #[test]
+    fn a_read_that_failed_is_not_whole_and_a_tree_past_its_bound_is_refused_unread() {
+        let failed = Ended::Unread(Unread {
+            at: Place {
+                names: "./a".to_owned(),
+                depth: 1,
+            },
+            why: "Input/output error".to_owned(),
+        });
+        assert_eq!(
+            unread("data/srv".to_owned(), "atomos-20261229T030000Z", &failed)
+                .map(|refusal| refusal.to_string()),
+            Some(
+                "data/srv as of 20261229T030000Z is not whole: reading \"./a\": Input/output \
+                 error"
+                    .to_owned()
+            )
+        );
+        let beyond = Ended::Beyond(Beyond {
+            at: Place {
+                names: "b/c/d".to_owned(),
+                depth: 5_000,
+            },
+            passed: Passed::Deeper,
+            most: 1 << 20,
+        });
+        assert_eq!(
+            unread("data/srv".to_owned(), "atomos-20261229T030000Z", &beyond)
+                .map(|refusal| refusal.to_string()),
+            Some(
+                "data/srv as of 20261229T030000Z is refused unread: reading \"b/c/d\" (the last \
+                 3 of 5000 names below the root): deeper than the check reads: its path and the \
+                 directories above it would hold more than 1048576 bytes"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// Partition: a read stopped, and one that failed saying the words a
+    /// stop says. Oracle: the coordinator's ruling 3 of 2026-12-30 -- a
+    /// read stopped is left for a later start, never refused -- told by
+    /// how the read ended, never by its words (restorewalkbound's review,
+    /// finding 4): the failure is refused all the same.
+    #[test]
+    fn a_read_stopped_is_refused_never_and_a_failure_saying_so_is() {
+        let place = Place {
+            names: "./a".to_owned(),
+            depth: 1,
+        };
+        let stopped = Ended::Stopped { at: place.clone() };
+        assert_eq!(
+            unread("data/srv".to_owned(), "atomos-20261229T030000Z", &stopped),
+            None
+        );
+        let failed = Ended::Unread(Unread {
+            at: place,
+            why: "the read was stopped before it ended".to_owned(),
+        });
+        assert!(matches!(
+            unread("data/srv".to_owned(), "atomos-20261229T030000Z", &failed),
+            Some(Refusal::Unread { .. })
+        ));
+    }
 
     /// Partition: no record, another order's, this order's with none, one
     /// and two datasets, and one cut short. Oracle: what RESTORE writes
@@ -614,6 +724,17 @@ mod tests {
                     why: "reading a: Input/output error".to_owned(),
                 },
                 "data/srv as of 20261229T030000Z is not whole: reading a: Input/output error",
+            ),
+            (
+                Refusal::Beyond {
+                    live: live(),
+                    moment: moment(),
+                    why: "reading \"a/b/c\" (the last 3 of 5000 names below the root): deeper \
+                          than the check reads"
+                        .to_owned(),
+                },
+                "data/srv as of 20261229T030000Z is refused unread: reading \"a/b/c\" (the last \
+                 3 of 5000 names below the root): deeper than the check reads",
             ),
             (
                 Refusal::Failed {

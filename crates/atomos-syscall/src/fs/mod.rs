@@ -61,7 +61,7 @@ pub use descriptor::{
     ioctl_blksszget, ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange, ioctl_fiemap,
     ioctl_fionread, ioctl_getflags, ioctl_setflags, ioctl_vt_openqry, memfd_create, seek, syncfs,
 };
-pub use directory::{Dir, DirEntry};
+pub use directory::{Dir, DirEntry, DirPosition};
 pub use flags::{
     Access, Advice, AtFlags, FallocateFlags, FileType, InodeFlags, MemfdFlags, Mode, OFlags,
     ResolveFlags, SealFlags, SeekFrom, StatxAttributes, StatxFlags,

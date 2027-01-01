@@ -726,3 +726,18 @@ urgent, and the day a person said it read (`cargo xtask component
 confirm --directory DIRECTORY --upstream NAME --release VERSION`, the items file's columns
 `read-by` and `read`); one unread past its read-by day is said once,
 `READ-OVERDUE`, and its deadline is said overdue as before.
+
+## Amendment of 2027-01-01 (block restorewalkbound; roadmap M10.65; archreview-r169 R169-2)
+
+A directory's reading is made anew at a position a reading of the same
+directory gave: each entry keeps the position after it, the record's
+`d_off` (`DirEntry::position_after`, a `DirPosition` no caller reads a
+number from), and `Dir::from_position` moves the descriptor it is handed
+there by lseek(2) before it reads, as telldir(3) and seekdir(3) do
+without the C library's stream. The restore's check walks a read-only
+snapshot depth first, going back up by `..`: with the position of each
+directory above, it holds neither their descriptors nor the names it has
+not read yet, so a directory however wide costs its walk nothing held.
+A position is good while its directory is unchanged, which a snapshot
+is; a walk of a live tree keeps its names, or reads each directory
+whole. No `unsafe` is added: the call is the raw module's `lseek`.

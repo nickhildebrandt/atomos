@@ -1016,8 +1016,8 @@ now=$(@TIME@ @TRUSTED@) || trusted=$?
 /// What carries out a pool's restore order as the machine starts (Q-300,
 /// Q-454), given the pool, before anything of the pool's key is loaded or
 /// mounted: nothing where the image carries no order, or the pool carried it
-/// out; for a restore whose backups were fetched and checked for it, of
-/// each dataset the check found whole -- those its mark names -- the live
+/// out; for a restore whose backups were fetched and checked for it, of each
+/// dataset the check found whole -- those its mark names -- the live
 /// dataset's own properties given to the one fetched, the live one moved
 /// below [`REPLACED`] -- never mounted -- and the fetched one, received
 /// whole with no descendant, renamed into its place and recorded put in
@@ -1027,21 +1027,26 @@ now=$(@TIME@ @TRUSTED@) || trusted=$?
 /// read it stopped, is not put in place: it is said with the check's reason
 /// ([`REFUSED`]), and the order stays pending for it -- fetched and checked
 /// again as of the same moment at the next start, and put in place at the
-/// start after -- while the services of the datasets in place start now.
-/// Taken up again where a start cut short left it: each step is one ZFS
-/// command; a dataset renamed into its place and not yet recorded is
-/// known by its snapshot's GUID and recorded then; and the order is
-/// recorded carried out ([`RESTORED`]) once every dataset is in place,
-/// before the check's mark, the fetch's moment and the records are taken
-/// away, so that a stop at any step leaves either an order not yet
-/// recorded, whose next start takes it up where it was and records it, or
-/// one recorded, which [`PENDING`] reads alone. A mark left beside the
-/// record is read only behind [`PENDING`], once a later order is pending,
-/// whose order it does not name, and the next check marks anew. A moment
-/// left beside it is read only by a check a person starts (atomos-backup's,
-/// given `asked`, which reads no order), which finds nothing below the
-/// staging as of it and fails saying so; the release at the next start
-/// takes it away.
+/// start after -- while the services of the datasets in place start now. A
+/// later pass that refuses, or whose command fails before it moves a dataset
+/// aside, once datasets are in place spends the mark as such a pass does, so
+/// that the key holds back only what it moved aside and did not record
+/// (REQ-ZFS-21); one whose command fails while a dataset stands between its
+/// rename aside, or its rename into place, and its record keeps the mark, so
+/// that the next start takes that dataset up where it was. Taken up again
+/// where a start cut short left it: each step is one ZFS command; a dataset
+/// renamed into its place and not yet recorded is known by its snapshot's
+/// GUID and recorded then; and the order is recorded carried out
+/// ([`RESTORED`]) once every dataset is in place, before the check's mark,
+/// the fetch's moment and the records are taken away, so that a stop at any
+/// step leaves either an order not yet recorded, whose next start takes it
+/// up where it was and records it, or one recorded, which [`PENDING`] reads
+/// alone. A mark left beside the record is read only behind [`PENDING`],
+/// once a later order is pending, whose order it does not name, and the next
+/// check marks anew. A moment left beside it is read only by a check a
+/// person starts (atomos-backup's, given `asked`, which reads no order),
+/// which finds nothing below the staging as of it and fails saying so; the
+/// release at the next start takes it away.
 const RESTORE: &str = r#"#!/bin/sh
 # Written by atomos: carries out a pool's restore order before its datasets
 # are mounted (Q-300, Q-454).
@@ -1088,6 +1093,20 @@ left_of() {
 }
 set -- $(mark "$pool")
 if [ "${1:-}" = "$order" ]; then
+    # A refusal, or a command that failed before it moved a dataset aside --
+    # the copy of the live one's properties among them --, once the order
+    # put datasets in place at an earlier start, spends the check's mark as
+    # the end of a pass does: those in place are recorded and their services
+    # start, and the rest is fetched and checked again at a later start. One
+    # that failed while a dataset stands between its rename aside, or its
+    # rename into place, and its record (`moving`) keeps the mark, so that
+    # the next start's restore takes that dataset up where it was, with what
+    # was fetched, as after a stop; a stop by SIGKILL runs no trap: the mark
+    # stays, and the key waits for the next start's restore (REQ-ZFS-21).
+    moving=
+    if [ -n "$done" ]; then
+        trap 'ended=$?; if [ "$ended" -ne 0 ] && [ -z "$moving" ]; then zfs inherit @ORDERED@ "$pool" || true; fi; exit "$ended"' EXIT
+    fi
     moment=$2
     shift 2
     [ -z "$done" ] || [ "${done%% *}" = "$moment" ] ||
@@ -1146,8 +1165,10 @@ if [ "${1:-}" = "$order" ]; then
                     case $property in encryption*|keyformat|keylocation|keystatus|pbkdf2*|atomos:*) continue ;; esac
                     zfs set "$property=$value" "$staged/$name"
                 done
+                moving=$name
                 zfs rename "$live" "$replaced/$name"
             fi
+            moving=$name
             # Never mounted, where a stop came between its rename and this too.
             if zfs list -H -o name "$replaced/$name" >/dev/null 2>&1; then
                 zfs set canmount=off "$replaced/$name"
@@ -1158,8 +1179,10 @@ if [ "${1:-}" = "$order" ]; then
         # Recorded once in place: a stop before this leaves it known by the
         # live one moved aside and the GUID of its snapshot, and recorded at
         # the next start.
+        moving=$name
         placed_now="$placed_now $name"
         zfs set "@PLACED@=$order $placed_now" "$pool"
+        moving=
     done
     left=$(left_of " ${placed_now#* } ")
     if [ -n "$left" ]; then
