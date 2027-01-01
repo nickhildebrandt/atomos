@@ -2,8 +2,8 @@
 
 //! The person's secret store, as `atomos-secret-service` reads it once its
 //! seal opened (§7: every parser boundary; decision 0242): collections,
-//! items, aliases and the confined apps' secrets, each held to its bound,
-//! read or refused, never a panic.
+//! items and aliases, each held to its bound, read or refused, never a
+//! panic.
 //!
 //! The format has one writing of every store: what reads is written again
 //! as the very bytes it was read from, as long as the store says it is,
@@ -13,7 +13,7 @@
 //! key, opened before the store is read; the reader behind it called
 //! directly, `read`.
 
-use atomos_secret_service::store::{MOST_APPS, MOST_COLLECTIONS, MOST_ITEMS, Store};
+use atomos_secret_service::store::{MOST_COLLECTIONS, MOST_ITEMS, Store};
 
 /// One run: read the input as a store's bytes.
 fn exercise(data: &[u8]) {
@@ -22,7 +22,6 @@ fn exercise(data: &[u8]) {
     };
     assert!(store.collections.len() <= MOST_COLLECTIONS);
     assert!(store.items() <= MOST_ITEMS);
-    assert!(store.apps.len() <= MOST_APPS);
     assert!(
         store
             .aliases

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The person's secrets: their collections, each item's label, attributes,
-//! secret and times, the aliases that name collections, and the secret of
-//! each confined app the Secret portal asked for -- in memory as the
-//! provider serves them, and on disk as one file sealed under the key the
-//! session unlocks ([`crate::unlock`]).
+//! secret and times, and the aliases that name collections -- in memory as
+//! the provider serves them, and on disk as one file sealed under the key
+//! the session unlocks ([`crate::unlock`]).
 //!
 //! **Each secret sealed on its own** ([`Sealed`]), in memory and in the
 //! file alike, under the same key, bound to being one of the store's
@@ -35,7 +34,6 @@
 //!                 modified u64, attributes u32 and each name and value,
 //!                 sealed secret
 //! aliases:      u32, then each: name, collection id
-//! apps:         u32, then each: app id, sealed secret
 //! ```
 //!
 //! The file's seal holds them together: none of them is dropped, swapped
@@ -53,12 +51,16 @@ use atomos_cryptography::seal;
 use atomos_secret::{Bytes, Key};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
-/// What the file's first line says, and what its seal is bound to: each
-/// secret sealed on its own, so that a file of the earlier form, its
-/// secrets in the clear inside its seal and its first line `atomos secret
-/// store`, is refused by name ([`Error::Foreign`]), never read as sealed
-/// secrets that never open. No number says the form (Q-535).
-pub const MAGIC: &[u8] = b"atomos secret store, each secret sealed\n";
+/// What the file's first line says, and what its seal is bound to: the
+/// person's collections and aliases, each secret sealed on its own. A file
+/// of an earlier form is refused by name ([`Error::Foreign`]), never read
+/// as another store: the first, its secrets in the clear inside its seal
+/// and its first line `atomos secret store`; and the second, `atomos
+/// secret store, each secret sealed`, which held the Secret portal's
+/// secrets of confined apps beside the collections (decision 0242 as
+/// amended 2027-01-01; nothing of an older form is carried over before
+/// 1.0, decision 0082). No number says the form (Q-535).
+pub const MAGIC: &[u8] = b"atomos secret store of collections, each secret sealed\n";
 
 /// The file the store is kept in, in the provider's directory.
 pub const FILE: &str = "secrets";
@@ -81,19 +83,9 @@ pub const MOST_ITEMS: usize = 10_000;
 /// The most collections.
 pub const MOST_COLLECTIONS: usize = 64;
 
-/// The most apps the Secret portal keeps a secret for.
-pub const MOST_APPS: usize = 4096;
-
 /// The longest name of a collection's or an alias's, in bytes: an element
 /// of an object path.
 pub const LONGEST_NAME: usize = 64;
-
-/// The longest app id, in bytes: a bus name's longest.
-pub const LONGEST_APP: usize = 255;
-
-/// How long an app's secret is, in bytes, as the Secret portal's back ends
-/// make it.
-pub const APP_SECRET: usize = 64;
 
 /// The longest secret sealed: [`LONGEST_SECRET`], its nonce and its tag.
 pub const LONGEST_SEALED: usize = LONGEST_SECRET + seal::NONCE + seal::TAG;
@@ -189,7 +181,7 @@ pub enum Error {
         /// The most there may be.
         most: usize,
     },
-    /// A name that is no element of an object path, or no app's id.
+    /// A name that is no element of an object path.
     #[error("{name:?} is no {what}")]
     Name {
         /// What it names.
@@ -198,9 +190,9 @@ pub enum Error {
         name: String,
     },
     /// Something out of the order the store is written in, or there
-    /// twice: a collection, an item's number, an attribute, an alias, an
-    /// app. Each is written in the order of its name, so that a store has
-    /// one writing.
+    /// twice: a collection, an item's number, an attribute, an alias. Each
+    /// is written in the order of its name, so that a store has one
+    /// writing.
     #[error("{what} {name:?} is out of order or there twice")]
     Order {
         /// What.
@@ -311,9 +303,6 @@ pub struct Store {
     pub collections: BTreeMap<String, Collection>,
     /// The aliases, each naming a collection's id.
     pub aliases: BTreeMap<String, String>,
-    /// Each confined app's secret, sealed, by its app id: never an item,
-    /// so that no client of the API lists or reads it.
-    pub apps: BTreeMap<String, Sealed>,
 }
 
 impl Collection {
@@ -341,7 +330,6 @@ impl Store {
                 Collection::new("Login".to_owned(), now),
             )]),
             aliases: BTreeMap::from([(DEFAULT.to_owned(), LOGIN.to_owned())]),
-            apps: BTreeMap::new(),
         }
     }
 
@@ -387,11 +375,6 @@ impl Store {
             text(writing, alias);
             text(writing, collection);
         }
-        count(writing, self.apps.len());
-        for (app, secret) in &self.apps {
-            text(writing, app);
-            field(writing, &secret.0);
-        }
         out
     }
 
@@ -429,12 +412,6 @@ impl Store {
                 .aliases
                 .iter()
                 .map(|(alias, collection)| field(alias.len()) + field(collection.len()))
-                .sum::<usize>()
-            + 4
-            + self
-                .apps
-                .iter()
-                .map(|(app, secret)| field(app.len()) + field(secret.0.len()))
                 .sum::<usize>()
     }
 
@@ -489,27 +466,6 @@ impl Store {
                 });
             }
             store.aliases.insert(alias, collection);
-        }
-        for _ in 0..reader.count("the number of apps", MOST_APPS)? {
-            let app = reader.text()?;
-            if !app_id(&app) {
-                return Err(Error::Name {
-                    what: "app's id",
-                    name: app,
-                });
-            }
-            if store
-                .apps
-                .last_key_value()
-                .is_some_and(|(last, _)| *last >= app)
-            {
-                return Err(Error::Order {
-                    what: "the app",
-                    name: app,
-                });
-            }
-            let secret = reader.secret()?;
-            store.apps.insert(app, secret);
         }
         match bytes.len() - reader.at {
             0 => Ok(store),
@@ -617,17 +573,6 @@ pub fn path_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-}
-
-/// Whether `app` is an app's id as the portal hands it: a reverse domain
-/// name, one to [`LONGEST_APP`] bytes of `[A-Za-z0-9._-]`, with a dot.
-#[must_use]
-pub fn app_id(app: &str) -> bool {
-    (1..=LONGEST_APP).contains(&app.len())
-        && app.contains('.')
-        && app
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
 /// A count written as four bytes.
@@ -805,8 +750,8 @@ mod tests {
     use proptest::prelude::{any, prop_assert, proptest};
 
     use super::{
-        APP_SECRET, Collection, Error, FILE, Item, LONGEST_NAME, LONGEST_SEALED, MAGIC, Sealed,
-        Store, app_id, keep, keep_first, path_name,
+        Collection, Error, FILE, Item, LONGEST_NAME, LONGEST_SEALED, MAGIC, Sealed, Store, keep,
+        keep_first, path_name,
     };
 
     fn key(byte: u8) -> Key {
@@ -836,10 +781,6 @@ mod tests {
             .collections
             .insert("other".to_owned(), Collection::new("Other".to_owned(), 7));
         store.aliases.insert("work".to_owned(), "other".to_owned());
-        store.apps.insert(
-            "org.example.App".to_owned(),
-            Sealed::new(&key(1), &[9; APP_SECRET]).expect("sealed"),
-        );
         store
     }
 
@@ -917,7 +858,7 @@ mod tests {
 
     #[test]
     fn what_no_store_holds_is_refused_with_its_reason() {
-        let nothing_after = [0_u8; 8];
+        let nothing_after = [0_u8; 4];
         let refusals = [
             (
                 one_item("login", 2, 0, &[]),
@@ -943,7 +884,7 @@ mod tests {
         super::count(&mut alias, 1);
         super::text(&mut alias, "default");
         super::text(&mut alias, "nothing");
-        let dangling = with_ends(with_ends(login.clone(), &alias), &[0; 4]);
+        let dangling = with_ends(login.clone(), &alias);
         assert_eq!(
             Store::read(&dangling).expect_err("refused").to_string(),
             "the alias default names nothing, which is no collection"
@@ -954,31 +895,10 @@ mod tests {
             super::text(&mut twice, "default");
             super::text(&mut twice, "login");
         }
-        let twice = with_ends(with_ends(login.clone(), &twice), &[0; 4]);
+        let twice = with_ends(login.clone(), &twice);
         assert_eq!(
             Store::read(&twice).expect_err("refused").to_string(),
             "the alias \"default\" is out of order or there twice"
-        );
-        // An app that is none, or there twice.
-        let mut apps = vec![0, 0, 0, 0];
-        super::count(&mut apps, 1);
-        super::text(&mut apps, "noapp");
-        super::field(&mut apps, &SHORTEST);
-        let bad_app = with_ends(login.clone(), &apps);
-        assert_eq!(
-            Store::read(&bad_app).expect_err("refused").to_string(),
-            "\"noapp\" is no app's id"
-        );
-        let mut apps = vec![0, 0, 0, 0];
-        super::count(&mut apps, 2);
-        for _ in 0..2 {
-            super::text(&mut apps, "org.example.App");
-            super::field(&mut apps, &SHORTEST);
-        }
-        let app_twice = with_ends(login.clone(), &apps);
-        assert_eq!(
-            Store::read(&app_twice).expect_err("refused").to_string(),
-            "the app \"org.example.App\" is out of order or there twice"
         );
         // A collection or an item twice.
         let mut collections = Vec::new();
@@ -1093,24 +1013,12 @@ mod tests {
     }
 
     #[test]
-    fn names_are_path_elements_and_app_ids_reverse_domain_names() {
+    fn names_are_path_elements() {
         for name in ["login", "a_b", "C9", &"a".repeat(LONGEST_NAME)] {
             assert!(path_name(name), "{name}");
         }
         for name in ["", "a-b", "a/b", "a.b", &"a".repeat(LONGEST_NAME + 1)] {
             assert!(!path_name(name), "{name}");
-        }
-        for app in ["org.example.App", "org.gnome.Papers", "a.b-c_d"] {
-            assert!(app_id(app), "{app}");
-        }
-        for app in [
-            "",
-            "noapp",
-            "a.b/c",
-            "a .b",
-            &format!("a.{}", "b".repeat(254)),
-        ] {
-            assert!(!app_id(app), "{app}");
         }
     }
 
@@ -1152,11 +1060,24 @@ mod tests {
             .map(|entry| entry.expect("an entry").file_name())
             .collect();
         assert_eq!(names, ["secrets"]);
-        std::fs::write(place.join(FILE), b"something else").expect("written");
-        let said = Store::open(&place, &key(1))
-            .expect_err("foreign")
-            .to_string();
-        assert_eq!(said, "the secrets' store is not of the provider's format");
+        // Something else, and each earlier form, whole under the same key:
+        // refused by its first line, never read as a store.
+        let sealed = |magic: &[u8]| {
+            let mut file = magic.to_vec();
+            file.extend(seal::seal(&key(1), &full().bytes(), magic).expect("sealed"));
+            file
+        };
+        for file in [
+            b"something else".to_vec(),
+            sealed(b"atomos secret store\n"),
+            sealed(b"atomos secret store, each secret sealed\n"),
+        ] {
+            std::fs::write(place.join(FILE), file).expect("written");
+            let said = Store::open(&place, &key(1))
+                .expect_err("foreign")
+                .to_string();
+            assert_eq!(said, "the secrets' store is not of the provider's format");
+        }
     }
 
     /// Verifies: REQ-SEC-250. Technique: partition -- a store that cannot

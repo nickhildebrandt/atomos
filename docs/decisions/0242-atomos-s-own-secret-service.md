@@ -5,9 +5,10 @@
 R22.35, R22.58 · roadmap M12.4, M21.31, M22.2, M6.27 · desktop-quality
 SE-34 · decisions [0032](0032-networkmanager-asks-the-keyring.md),
 [0150](0150-atomos-dbus.md), [0216](0216-a-peer-s-identity-by-its-pidfd.md),
-[0228](0228-the-d-bus-broker-s-core.md) · **Amended by:** [0316](0316-a-person-s-credentials.md),
-[0156](0156-simplification-audit-first-measured-cuts.md) (2026-12-27), the owner's
-decisions of 2026-12-25 (D-20261225-0413)
+[0228](0228-the-d-bus-broker-s-core.md) · **Amended by:**
+[0316](0316-a-person-s-credentials.md) (2026-12-24; 2027-01-01, block
+secretunused), [0156](0156-simplification-audit-first-measured-cuts.md)
+(2026-12-27), the owner's decisions of 2026-12-25 (D-20261225-0413)
 
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md)
 > (accepted; the design of the study personalsecrets, following the
@@ -56,6 +57,26 @@ decisions of 2026-12-25 (D-20261225-0413)
 > says "by its label", that no longer holds; the reason, that the
 > journal tells which program read what, stands.
 
+> **Amended 2027-01-01** by block secretunused, following [decision
+> 0316](0316-a-person-s-credentials.md) (the Secret Service one front end
+> of the person's store; a person's network secrets the Network Manager's
+> own items) and the owner's D-20261227-1555-7 (one way, the modern and
+> safer; study ownsecretway §1.7 item 3): the provider's own socket and the
+> Secret portal's back end are struck, and `plain` with them.
+> - **Points 1 and 2:** the session bus is the one way in; the provider
+>   listens on no socket and makes no directory in the person's runtime
+>   directory. It is started by its bus name alone, wanted by no target.
+> - **Point 3:** every session is keyed: `plain` is refused with
+>   `NotSupported` wherever it is asked for.
+> - **Point 4:** the store keeps no confined app's secret; its magic line
+>   names the new form, and a file of either earlier form is refused as no
+>   store (decision 0082).
+> - **Point 8:** struck: the provider serves the Secret Service's
+>   interfaces alone (roadmap M22.45's note of the same day).
+> - **Point 10:** struck: a person's network secrets are the Network
+>   Manager's own items of the store (point 10 as amended by 0316), kept
+>   by no call of the Secret Service.
+
 ## Context
 
 A desktop's programs keep their passwords, tokens and keys through the
@@ -91,33 +112,29 @@ Three facts shape the design:
 
 1. **One program, `atomos-secret-service`,** a service of the person's own
    service manager, started for the bus name `org.freedesktop.secrets` by
-   D-Bus activation. It is one thread: its session-bus connection, its own
-   socket and each peer of the socket are waited on by one `poll(2)` and
-   answered in order. The bus is spoken through `atomos-dbus` (decision
-   0150); no libdbus, no zbus.
+   D-Bus activation alone, wanted by no target *(amended 2027-01-01, block
+   secretunused)*. It is one thread: its session-bus connection is waited
+   on by one `poll(2)` and its calls are answered in order. The bus is
+   spoken through `atomos-dbus` (decision 0150); no libdbus, no zbus.
 
-2. **Two ways in, one object model.** The same objects and methods -- the
-   Service, its collections and aliases, items, sessions -- are served on
-   two transports:
-   - **the session bus**, for every libsecret client, where a secret is
-     carried only encrypted to its caller's session (point 3);
-   - **the provider's own socket**, `atomos-secret-service/socket` in the
-     person's runtime directory, a D-Bus connection to a peer with no bus
-     between (`atomos_dbus::peer_to_peer`: the EXTERNAL authentication, no
-     `Hello`, no routing). The directory is `0700`, and the kernel's word
-     on the peer (`SO_PEERCRED`) must be the person's, or the connection is
-     refused. No monitor of the bus sees a message on it, so `plain` is
-     spoken there. A client of the socket first makes sure the provider
-     runs by calling it on the bus (`org.freedesktop.DBus.Peer.Ping` on
-     `org.freedesktop.secrets`): the bus starts it, and the call is
-     answered only once the socket listens.
+2. **One way in, one object model** *(amended 2027-01-01, block
+   secretunused, following decision 0316)*. The Service, its collections
+   and aliases, items and sessions are served on the session bus alone, to
+   every libsecret client, and a secret is carried there only encrypted to
+   its caller's session (point 3). The provider's own peer-to-peer socket,
+   `atomos-secret-service/socket` in the person's runtime directory, which
+   spoke `plain` to the person's own processes, is struck: the network
+   agent it was laid for keeps its secrets as the Network Manager's own
+   items of the store (point 10, as amended by 0316 and here), nothing else
+   called it, and a second transport doubled how a caller is told and what
+   a fuzz input reaches.
 
 3. **Which transfer is offered, and why.**
 
-   | Algorithm | On the bus | On the socket | Why |
-   | --- | --- | --- | --- |
-   | `plain` | refused, `NotSupported` | offered | On the bus every monitor would read the secret: the specification lets a provider refuse an algorithm it does not support, and libsecret then tries the next. On the socket, the kernel's socket between two processes of the person is the confidentiality: the encryption would add nothing. |
-   | `dh-ietf1024-sha256-aes128-cbc-pkcs7` | offered | offered | The one encrypted algorithm the specification defines and every client speaks. Diffie-Hellman in RFC 2409's 1024-bit group, HKDF-SHA-256 over the 128-byte shared secret (no salt, no info), AES-128-CBC with PKCS #7 and a fresh IV per secret. A standing exception of the cryptography policy (EX-5, a protocol whose peer dictates). |
+   | Algorithm | Offered | Why |
+   | --- | --- | --- |
+   | `plain` | refused, `NotSupported` | Every monitor of the bus would read the secret: the specification lets a provider refuse an algorithm it does not support, and libsecret then tries the next. Refused everywhere since 2027-01-01 (block secretunused): the socket it was offered on is struck (point 2). |
+   | `dh-ietf1024-sha256-aes128-cbc-pkcs7` | offered | The one encrypted algorithm the specification defines and every client speaks. Diffie-Hellman in RFC 2409's 1024-bit group, HKDF-SHA-256 over the 128-byte shared secret (no salt, no info), AES-128-CBC with PKCS #7 and a fresh IV per secret. A standing exception of the cryptography policy (EX-5, a protocol whose peer dictates). |
 
    What the encrypted transfer protects against is a **reader** of the bus:
    a monitor sees both public values and the ciphertext, and would need a
@@ -149,9 +166,9 @@ Three facts shape the design:
    tells every caller by its unit now. The encrypted transfer stays
    because the standard's clients negotiate it; it stops a passive
    reader of the bus -- the breaker (point 9) proves that and no more --
-   and is not the boundary. Confined apps reach neither the bus's
-   provider nor its socket, and read their own key through the Secret
-   portal (point 8). **Built so far, and the threat still open:** the
+   and is not the boundary. Confined apps do not reach the bus's provider;
+   the Secret portal that read them a key of their own is struck (point
+   8, 2027-01-01). **Built so far, and the threat still open:** the
    access per app waits for the permission store and is the next commit
    after it; until then nothing is locked and nothing prompts (point 6),
    and any unconfined process of the person can call `GetSecrets` and
@@ -160,24 +177,26 @@ Three facts shape the design:
 4. **Kept sealed, the root keyring apart.** The store is one file,
    `atomos-secret-service/secrets` in the person's data directory, sealed
    with `atomos_cryptography::seal` (AES-256-GCM-SIV) and bound to its
-   magic line `atomos secret store, each secret sealed\n`. Inside it is the provider's own
-   format: little-endian counts and length-prefixed fields, every map in
-   order and nothing twice, so that each store has one writing and a
-   store read is written again as the very same bytes (the fuzz target
+   magic line `atomos secret store of collections, each secret sealed\n`
+   *(amended 2027-01-01, block secretunused: the confined apps' secrets of
+   point 8 gone from it, so a file of either earlier form is refused as no
+   store, decision 0082)*. Inside it is the provider's own format:
+   little-endian counts and length-prefixed fields, every map in order and
+   nothing twice, so that each store has one writing and a store read is
+   written again as the very same bytes (the fuzz target
    `read_secret_store` holds it). Each secret inside is sealed on its own
    with the same key, bound to `atomos secret store: a secret\n`, held so
    in memory, and opened into secret memory only while an answer takes it;
-   the magic line says that form, with no number (Q-535), so a file of
-   the earlier one, its secrets in the clear inside the seal, is refused as no store
-   *(amended 2026-12-27, decision 0156, item 4)*. It is written whole beside the old
-   file -- by atomos's one replacement since 2026-12-24
-   (`atomos_syscall_process::replacement::replace`, CONTRIBUTING §5d rule 52; once
-   `secrets.new`) -- synced, renamed over the old file, and the directory
-   synced -- within
-   the call, before its answer is made, so that a change its caller is
-   told of is on disk. A change that cannot be kept is undone, the store
-   in memory again the bytes last kept, and the call is answered `Failed`
-   with nothing signalled. Its bounds:
+   the magic line says that form, with no number (Q-535), so a file of the
+   earlier one, its secrets in the clear inside the seal, is refused as no
+   store *(amended 2026-12-27, decision 0156, item 4)*. It is written whole
+   beside the old file -- by atomos's one replacement since 2026-12-24
+   (`atomos_syscall_process::replacement::replace`, CONTRIBUTING §5d rule
+   52; once `secrets.new`) -- synced, renamed over the old file, and the
+   directory synced -- within the call, before its answer is made, so that
+   a change its caller is told of is on disk. A change that cannot be kept
+   is undone, the store in memory again the bytes last kept, and the call
+   is answered `Failed` with nothing signalled. Its bounds:
 
    | Bound | Value |
    | --- | --- |
@@ -186,10 +205,8 @@ Three facts shape the design:
    | Attributes of an item | 64 |
    | Items in every collection | 10,000 |
    | Collections, and aliases | 64 |
-   | Confined apps' secrets | 4096 |
    | Sessions of one caller, and in all | 64, 1024 |
    | Secret bytes in one answer | 1 MiB |
-   | Connections to the socket | 64 |
 
    The machine's root keyring (`atomos-keyring`, its vault) shares
    nothing with it: another process, another user, another file and
@@ -225,68 +242,62 @@ Three facts shape the design:
    an alias is set and taken away, and one naming no collection is refused
    with `NoSuchObject`; an item is deleted without a prompt.
 
-7. **Sessions are their opener's.** A session answers only the
-   connection that opened it, and closes when it leaves (the bus's
-   `NameOwnerChanged`, or the socket's peer hanging up). Another caller
-   naming it is answered `NoSession`. A session's number is the next no
-   open session holds: once the numbers wrapped, none replaces another's.
+7. **Sessions are their opener's.** A session answers only the connection
+   that opened it, and closes when it leaves (the bus's
+   `NameOwnerChanged`). Another caller naming it is answered `NoSession`. A
+   session's number is the next no open session holds: once the numbers
+   wrapped, none replaces another's.
 
-8. **The Secret portal's back end.** The provider serves
-   `org.freedesktop.impl.portal.Secret.RetrieveSecret` on
-   `/org/freedesktop/portal/desktop`, and answers it only to the portal's
-   front end: a caller told (point 9) to be the person's process in
-   `session.slice/atomos-portal.service`. Each confined app's secret is 64
-   random bytes, kept in the store beside the items but never one of them
-   -- no client of the API lists or reads it -- and written into the
-   descriptor the front end passes, never into a message; a secret made is
-   kept on disk before it is written there, as an app keeps its own
-   secrets under it.
+8. **The Secret portal's back end: struck 2027-01-01** (block
+   secretunused; study ownsecretway §1.7 item 3, roadmap M22.45's note of
+   that day). The provider answered
+   `org.freedesktop.impl.portal.Secret.RetrieveSecret` to the portal's
+   front end alone, with each confined app's 64 random bytes kept in the
+   store. It serves no portal interface now and keeps no app's secret: its
+   objects serve the Secret Service's interfaces alone -- `Service`,
+   `Collection`, `Item` and `Session` of `org.freedesktop.Secret`, beside
+   the bus's own, and no `Prompt`, as point 6 makes none -- which a test
+   holds by walking its introspection from `/`.
 
-9. **Who asked, told by its process; the breaker.** Every caller is told
-   by the unit of the person's service manager its process runs in, read
-   from a pidfd: the bus's (`GetConnectionCredentials`' `ProcessFD`) for a
-   sender, the kernel's (`SO_PEERPIDFD`) for a peer of the socket, placed
-   by `atomos_peer::unit::placed` and still alive once read (decision
-   0216). No new system call is used: the bus and the socket hand the
-   pidfd over, and atomos-peer reads `/proc/self/fdinfo` and the process's
-   `cgroup` file, as it does for the portal's front end (decision 0227). A
-   sender is told at its first call and remembered until its name leaves
-   the bus (at most 4096 at once); a peer when it connects. A process the
-   bus hands no pidfd of, or that runs as another user, is told as such --
-   never by a process number -- and what could not be told is not
-   remembered: the next call asks again. *(Since 2026-12-29: a sender of
-   another user, and one whose user the bus did not say -- it handed no
-   pidfd, or did not answer `GetConnectionCredentials` within the
-   provider's patience --, is refused every call with `AccessDenied` and
-   said in the journal as `secret-service-caller-refused`, the person's-user
-   bound of [0216](0216-a-peer-s-identity-by-its-pidfd.md) as amended that
-   day; the socket admits the person's user alone by the same bound.
-   Neither is remembered: the next call asks again.)* A caller refused the portal's
-   back end is said in the journal too. Every secret handed out or kept is said in
-   the journal by its label, its collection and to which program by its
-   unit and connection -- never the secret. The test
-   `a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unencrypted`
-   is the breaker of R22.58: a monitor of a real bus (`BecomeMonitor`)
-   records everything while a secret is stored on the socket and read on
-   the bus, and finds the secret in none of it -- and finds the item's
-   attribute, the control that it saw the traffic.
+9. **Who asked, told by its process; the breaker.** Every caller is told by
+   the unit of the person's service manager its process runs in, read from
+   a pidfd, the bus's (`GetConnectionCredentials`' `ProcessFD`), placed by
+   `atomos_peer::unit::placed` and still alive once read (decision 0216).
+   No new system call is used: the bus hands the pidfd over, and
+   atomos-peer reads `/proc/self/fdinfo` and the process's `cgroup` file,
+   as it does for the portal's front end (decision 0227). A sender is told
+   at its first call and remembered until its name leaves the bus (at most
+   4096 at once). A process the bus hands no pidfd of, or that runs as
+   another user, is told as such -- never by a process number -- and what
+   could not be told is not remembered: the next call asks again. *(Since
+   2026-12-29: a sender of another user, and one whose user the bus did not
+   say -- it handed no pidfd, or did not answer `GetConnectionCredentials`
+   within the provider's patience --, is refused every call with
+   `AccessDenied` and said in the journal as
+   `secret-service-caller-refused`, the person's-user bound of
+   [0216](0216-a-peer-s-identity-by-its-pidfd.md) as amended that day.
+   Neither is remembered: the next call asks again.)* Every secret handed
+   out or kept is said in the journal by its label, its collection and to
+   which program by its unit and connection -- never the secret. The test
+   `a_secret_stored_and_read_on_the_bus_never_crosses_it_unencrypted` is
+   the breaker of R22.58: a monitor of a real bus (`BecomeMonitor`) records
+   everything while one connection stores a secret and another reads it,
+   and finds the secret in none of it -- and finds the item's attribute,
+   the control that it saw the traffic *(amended 2027-01-01, block
+   secretunused: the socket's peer and the portal's refusals gone with
+   them)*.
 
-10. **The network agent's interface (M21.31).** The desktop's network
-    agent (lane `wifi`) keeps a person's network secrets in the provider
-    through the standard API on the provider's socket, as point 2 says:
-    - `OpenSession("plain", "")` on `/org/freedesktop/secrets`;
-    - to store: `CreateItem` on `/org/freedesktop/secrets/aliases/default`
-      with the label the person reads, the attributes `xdg:schema` =
-      `org.freedesktop.NetworkManager.Connection`, `connection-uuid`,
-      `setting-name` (as `802-11-wireless-security`) and `setting-key` (as
-      `psk`), the secret, content type `text/plain`, and `replace` true;
-    - to read: `SearchItems` with `connection-uuid` and `setting-name`,
-      then `GetSecrets` of the items found;
-    - to forget a connection: `SearchItems` with `connection-uuid`, then
-      `Delete` on each item.
-
-    These are the attributes NetworkManager's own agents and libnm write,
-    so that a secret kept by one is found by the other.
+10. **The network agent's interface (M21.31): struck 2027-01-01** (block
+    secretunused, following this point as decision 0316 amended it). The
+    desktop's network agent was to keep a person's network secrets in the
+    provider over `plain` on its socket, by `CreateItem` on the default
+    alias with the attributes NetworkManager's own agents and libnm write
+    (`xdg:schema` = `org.freedesktop.NetworkManager.Connection`,
+    `connection-uuid`, `setting-name`, `setting-key`). By this point as
+    0316 amended it, those secrets are items of the person's store owned by
+    the Network Manager and never given to another program: no call of the
+    Secret Service keeps them, and the socket that interface named is gone
+    with point 2.
 
 ## Alternatives
 
@@ -307,9 +318,9 @@ Three facts shape the design:
 
 ## Consequences
 
-- Programs confined by a portal read their own key through the portal;
-  unconfined programs read their secrets on the bus, encrypted, and the
-  journal says which program read which secret.
+- Programs confined by a portal reach no secret of the provider's since
+  2027-01-01 (point 8); unconfined programs read their secrets on the bus,
+  encrypted, and the journal says which program read which secret.
 - The stand-in key is the provider's weakest point until the login
   daemon's hand-over (M6.27, M22.16; M6.36 since 2026-12-24, decision
   0316).
@@ -317,14 +328,12 @@ Three facts shape the design:
   unconfined process of the person reads every secret through the API,
   as with gnome-keyring once it is unlocked: the journal names it by its
   unit, and nothing refuses it.
-- **The portal's judgment is a hurdle against the person's own
+- **The portal's judgment was a hurdle against the person's own
   unconfined processes, not a boundary** (as decision 0216 says of every
   judgment within one user): the person's service manager delegates its
-  control groups to the person, so such a process can write itself into
-  the front end's group and then, through a connection it opens there,
-  read any confined app's portal secret. A confined app cannot. Pinning
-  the front end's program (its executable, read through the pidfd) is a
-  row of its own.
+  control groups to the person, so such a process could write itself into
+  the front end's group and read any confined app's portal secret. It
+  went with point 8 on 2027-01-01.
 - A change is undone to the bytes last kept, which the provider holds in
   memory, wiped when replaced: at the bounds above a second copy of the
   store's size. And a change whose file was renamed into place but whose
@@ -335,16 +344,16 @@ Three facts shape the design:
 - A caller is told once a connection: a process that moves itself into
   another unit afterwards keeps what it was told for that connection.
   Moving grants nothing a process of the person's could not take with a
-  new connection (the hurdle above), and telling each call would cost a
-  question to the bus every time.
-- A caller on the socket that never finishes authenticating holds the
-  provider's one thread for up to two seconds, and one that never reads an
-  answer for up to 25 seconds; a person's own process can also open
-  sessions until the bound of all is reached, and a store as large as the
-  bounds allow is several gigabytes, rewritten whole on each change. A
-  person's own process can slow or starve the person's provider, which it
-  could also simply stop; queued, non-blocking answers and a bound on the
-  store's whole size are left as rows.
+  new connection (decision 0216: no judgment within one user is a
+  boundary), and telling each call would cost a question to the bus every
+  time.
+- A person's own process can open sessions until the bound of all is
+  reached, and a store as large as the bounds allow is several gigabytes,
+  rewritten whole on each change. A person's own process can slow or
+  starve the person's provider, which it could also simply stop; a bound
+  on the store's whole size is left as a row. *(Amended 2027-01-01, block
+  secretunused: the socket's waits on a peer that never authenticates or
+  never reads went with it.)*
 
 ## Appendix: the known answers
 

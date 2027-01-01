@@ -26,10 +26,10 @@
 //! `WireGuard` key ([`crate::key::x25519_clamped`]); a key the TPM makes
 //! under a template, the journal's anchor; a secret drawn by
 //! [`crate::random::private`], which is for secrets no row names -- NTS's
-//! cookie keys and the Secret portal's secrets among them, whose purposes
-//! the standard has no row for yet. [`KeyKind::Probe`], a test's key of an
-//! algorithm it names, is made only where the feature `probe` is on, which
-//! a dev-dependency alone turns on (C-CRYPTO-3).
+//! cookie keys among them, whose purposes the standard has no row for yet.
+//! [`KeyKind::Probe`], a test's key of an algorithm it names, is made only
+//! where the feature `probe` is on, which a dev-dependency alone turns on
+//! (C-CRYPTO-3).
 //!
 //! Q-489 puts private keys in three homes alone -- people, the project's
 //! vault, a machine's TPM. A key made at every start and kept nowhere at

@@ -16,7 +16,7 @@ use super::{
     SEARCH_FEED_NAME, SEARCH_FEED_SOCKET, SEARCH_UNIT_NAME,
 };
 use crate::account::{self, Account};
-use crate::systemd::person::{self, Unit};
+use crate::systemd::person::{self, Starter, Unit};
 use crate::systemd::{self, Accepting, Address, Answers, Service};
 use crate::systemfile::{self, SystemFile};
 
@@ -89,10 +89,13 @@ pub fn search_unit() -> Unit {
         arguments: vec!["serve".to_owned()],
         local_sockets_only: true,
         unswapped: false,
-        because: vec![
-            "The session's infrastructure: the person's index of names, and the".to_owned(),
-            "desktop shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),
-        ],
+        starter: Starter::GraphicalSession {
+            because: vec![
+                "The session's infrastructure: the person's index of names, and the".to_owned(),
+                "desktop shell's provider of file names (decision 0205, roadmap M22.48)."
+                    .to_owned(),
+            ],
+        },
     }
 }
 

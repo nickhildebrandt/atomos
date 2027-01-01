@@ -11,6 +11,12 @@
 //! The service holds it in secret memory, none of its memory leaves it for
 //! a swap device or a core dump, and the machine offers no hibernation.
 //!
+//! Nothing starts the service but a call for its name (decision 0242 point
+//! 1, as amended 2027-01-01): her graphical session reached, her service
+//! manager has started it no time, and once the first call for
+//! `org.freedesktop.secrets` is answered, once. The breaker: with its bus
+//! file read as empty, the same call finds no owner and starts nothing.
+//!
 //! `secret-tool` is the test's oracle, laid on the test's machine alone
 //! ([`CLIENT`]): the desktop lays no command-line client of the secrets.
 
@@ -25,6 +31,7 @@ use atomos_config::schema::Target;
 use atomos_journal::message::secret_service::{
     COLLECTION, CONNECTION, PROGRAM, SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
 };
+use atomos_modules::desktop::SECRETS_BUS_FILE;
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::{Desktop, a_desktop_with};
@@ -98,9 +105,111 @@ fn selection() -> String {
     )
 }
 
-/// The step: kept, read, never on the bus in the clear, sealed on disk,
-/// said in the journal; and `plain` refused on the bus.
+/// The Secret Service's unit of the person's service manager.
+const UNIT: &str = "atomos-secret-service.service";
+
+/// The journal's match of a unit's run beginning, said by its service
+/// manager as the start job begins (the catalogue's `UNIT_STARTING`,
+/// systemd's `SD_MESSAGE_UNIT_STARTING`).
+fn unit_starting() -> String {
+    let id = atomos_journal::message::id(&atomos_catalogue::journal::systemd::UNIT_STARTING);
+    format!("MESSAGE_ID={id}")
+}
+
+/// The journal's match of a unit of a person's service manager reached, a
+/// target's included, said by the manager as its start job ends (the
+/// catalogue's `UNIT_STARTED`, systemd's `SD_MESSAGE_UNIT_STARTED`).
+fn unit_started() -> String {
+    let id = atomos_journal::message::id(&atomos_catalogue::journal::systemd::UNIT_STARTED);
+    format!("MESSAGE_ID={id}")
+}
+
+/// The call the bus starts the service for: `plain`, asked for on the
+/// bus, which the service refuses and names; with the line `status=`.
+const OPEN_PLAIN: &str = "busctl --user call org.freedesktop.secrets /org/freedesktop/secrets \
+                          org.freedesktop.Secret.Service OpenSession sv plain s '' 2>&1; \
+                          echo status=$?";
+
+/// `ada`'s bus told to read its service files again (`ReloadConfig`),
+/// which it answers once it has.
+fn bus_files_read_again(desktop: &Desktop) {
+    let said = desktop.as_ada(
+        "busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus \
+         ReloadConfig 2>&1; echo status=$?",
+    );
+    println!("{said}");
+    assert_eq!(value_of(&said, "status"), "0", "{said}");
+}
+
+/// How many times `ada`'s service manager began to start the Secret
+/// Service this boot, as the manager's own records say: one
+/// [`unit_starting`] record each.
+fn secret_service_starts(desktop: &Desktop) -> usize {
+    desktop
+        .journal(&format!("{} USER_UNIT={UNIT}", unit_starting()))
+        .lines()
+        .count()
+}
+
+/// The step: started by its first call alone; kept, read, never on the
+/// bus in the clear, sealed on disk, said in the journal; and `plain`
+/// refused on the bus.
 pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desktop) {
+    // Her graphical session reached, which starts the session's other
+    // infrastructure, and the service not started: no unit wants it.
+    let reached = desktop.line_of(
+        &format!("{} USER_UNIT=graphical-session.target", unit_started()),
+        |_| true,
+        Timeout::Answer.duration(),
+    );
+    println!("{reached}");
+    assert_eq!(
+        secret_service_starts(desktop),
+        0,
+        "started before anything called it"
+    );
+
+    // The breaker: its bus file read as empty -- an empty file bound over
+    // it by root, as the image's own is read-only -- and the bus told to
+    // read its files again. The call finds no owner and starts nothing.
+    let bound = desktop.as_root(&format!(
+        "mount --bind /dev/null {SECRETS_BUS_FILE} && echo bound=yes"
+    ));
+    assert_eq!(value_of(&bound, "bound"), "yes", "{bound}");
+    bus_files_read_again(desktop);
+    let unowned = desktop.as_ada(OPEN_PLAIN);
+    println!("{unowned}");
+    assert!(
+        unowned.contains("org.freedesktop.secrets was not provided by any .service files"),
+        "{unowned}"
+    );
+    assert_eq!(
+        secret_service_starts(desktop),
+        0,
+        "started with its bus file read as empty"
+    );
+    let given_back = desktop.as_root(&format!("umount {SECRETS_BUS_FILE} && echo given-back=yes"));
+    assert_eq!(value_of(&given_back, "given-back"), "yes", "{given_back}");
+    bus_files_read_again(desktop);
+
+    // The first call for its name, which the bus starts it for: `plain`,
+    // asked for on the bus, refused -- by the service, which names it.
+    let plain = desktop.as_ada(OPEN_PLAIN);
+    println!("{plain}");
+    assert!(!plain.contains("status=0"), "{plain}");
+    assert!(plain.contains("plain"), "{plain}");
+    let started = desktop.line_of(
+        &format!("{} USER_UNIT={UNIT}", unit_starting()),
+        |_| true,
+        Timeout::Answer.duration(),
+    );
+    println!("{started}");
+    assert_eq!(
+        secret_service_starts(desktop),
+        1,
+        "the first call started it other than once"
+    );
+
     let said = kept_and_read(desktop);
     println!("{said}");
     assert_eq!(value_of(&said, "read"), SECRET, "{said}");
@@ -155,15 +264,13 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
         "the service's entries name the item by its label: {labelled}"
     );
 
-    // The breaker's other half: asked for on the bus, `plain` is refused.
-    let plain = desktop.as_ada(
-        "busctl --user call org.freedesktop.secrets /org/freedesktop/secrets \
-         org.freedesktop.Secret.Service OpenSession sv plain s '' 2>&1; echo status=$?",
-    );
-    assert!(!plain.contains("status=0"), "{plain}");
-    assert!(plain.contains("plain"), "{plain}");
-
     the_secrets_are_in_memory_nothing_else_reads(desktop);
+    // One start served every call.
+    assert_eq!(
+        secret_service_starts(desktop),
+        1,
+        "started again while it served"
+    );
 }
 
 /// The Secret Service holding the secret it kept: in secret memory, which
@@ -176,10 +283,9 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
 /// (kernel/power/hibernate.c's `hibernation_available`), so `disk` is no
 /// state of `/sys/power/state`.
 fn the_secrets_are_in_memory_nothing_else_reads(desktop: &Desktop) {
-    let unit = "atomos-secret-service.service";
     let ran = desktop.as_ada(&format!(
-        "echo \"pid=$(systemctl --user show -P MainPID {unit})\"\n\
-         echo \"group=$(systemctl --user show -P ControlGroup {unit})\"\n"
+        "echo \"pid=$(systemctl --user show -P MainPID {UNIT})\"\n\
+         echo \"group=$(systemctl --user show -P ControlGroup {UNIT})\"\n"
     ));
     println!("{ran}");
     let (pid, group) = (value_of(&ran, "pid"), value_of(&ran, "group"));

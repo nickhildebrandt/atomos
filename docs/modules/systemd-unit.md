@@ -564,7 +564,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-clocks-alarms.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `de.ts13.atomos.Clocks.Alarms` | The session's infrastructure, where the broker that wakes the machine looks for it (decision 0138). |
 | `atomos-console-host.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.ConsoleHost` |  |
 | `atomos-search.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `de.ts13.atomos.Search` | The session's infrastructure: the person's index of names, and the desktop shell's provider of file names (decision 0205, roadmap M22.48). |
-| `atomos-secret-service.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `org.freedesktop.secrets` | The session's infrastructure, beside the Secret portal's front end it answers (decision 0242). |
+| `atomos-secret-service.service` | a person's | desktop | by its name on the session bus, `org.freedesktop.secrets` |  |
 
 ## Prerequisites
 
