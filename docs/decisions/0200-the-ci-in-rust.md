@@ -89,7 +89,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
 | `atomos-example-operation` | how each example project that builds only with an administrator is operated to its first build, one data and the one loop, which the bench operates its copies by | `thiserror` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-compositor-interface`, `atomos-output`, `atomos-statistics`; `thiserror` |
-| `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342); the one message type (CONTRIBUTING §5d rule 28), by which the driver names a verdict's word, heading and count and says a count with its noun in its plural (§5d rule 55); a message translated, by which `atomos-time-notation` writes its words, the command line's English its translation without a catalogue (amendment of 2026-12-30); and the desktop's one list of languages with the one reader of a `LINGUAS` list, which `atomos-conformance` reads by (amendment of 2026-12-30; roadmap M22.756) | `thiserror` |
+| `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342); the one message type (CONTRIBUTING §5d rule 28), by which the driver names a verdict's word, heading and count and says a count with its noun in its plural (§5d rule 55); a message translated, by which `atomos-time-notation` writes its words, the command line's English its translation without a catalogue (amendment of 2026-12-30); and the desktop's one list of languages with the one reader of a `LINGUAS` list, which `atomos-conformance` reads by (amendment of 2026-12-30; roadmap M22.756); the run-time lookup of a program's messages, each catalogue mapped read-only by `atomos-syscall-process` (amendment of 2026-12-31; roadmap M22.494) | `atomos-syscall-process`; `thiserror` |
 | `atomos-graph` | the one engine of every graph atomos reads ([decision 0159](0159-the-dependency-model-s-engine.md)), on which the driver reads cargo's graph: what a crate's test build is built from, what its library ships, and the reverse (amendment of 2026-12-29) | `thiserror` |
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-journal-export` | systemd's Journal Export Format, read once in both its forms, by which the hardware record names what drew a machine's frames from the session's entries journalctl exports (amendment of 2026-12-30, roadmap M7.114) | `thiserror` |
@@ -1619,3 +1619,15 @@ recipe with that refusal, and no test ran (QA's open-reds row
   from the pipe is out of it until it is written back, and a program
   ended by `SIGKILL` writes nothing. The run goes on with as many fewer
   tokens (measured by the test of the server, 2027-01-01).
+
+## Amendment of 2026-12-31: the catalogues' lookup in the leaf, mapped by `atomos-syscall-process` (M22.494, block uigettextruntime)
+
+`atomos-gettext` looks a program's messages up itself, as the C
+library's `dcigettext.c` does, in place of GNU gettext's run time
+([decision 0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)):
+each catalogue is mapped read-only by `atomos-syscall-process`'s mapping
+of a file of the verified layer, and read where it is another. So the
+leaf links `atomos-syscall-process`, which the driver links already
+(through `atomos-output` and its own row): the driver's closure gains no
+crate, and still nothing of the product beyond its leaves. The driver
+reads catalogues as before and maps none.
