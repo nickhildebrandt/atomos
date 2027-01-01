@@ -1118,6 +1118,11 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-restart-awaited`](#update-restart-awaited) | `atomos-update` | The machine starts again into the version written later |
 | [`brake-clock-unread`](#brake-clock-unread) | `atomos-update` | The TPM's clock was not read for the brake |
 | [`brake-clock-not-left`](#brake-clock-not-left) | `atomos-update` | The brake's clocks could not be handed to its pass |
+| [`standing-installed`](#standing-installed) | `atomos-update` | The table of standing was installed |
+| [`standing-kept`](#standing-kept) | `atomos-update` | The table of standing was not installed, and the last good one answers |
+| [`standing-restricted`](#standing-restricted) | `atomos-update` | The table of standing was installed as the ESP's later table restricted it |
+| [`standing-unkept`](#standing-unkept) | `atomos-update` | The table of standing was installed, and could not be kept on the ESP |
+| [`update-signer-locked`](#update-signer-locked) | `atomos-update` | A version was refused: its signer's key is locked |
 | [`weather-date-menu-not-served`](#weather-date-menu-not-served) | `atomos-weather` | The Weather's entry of the date menu could not be served |
 | [`weather-date-menu-not-updated`](#weather-date-menu-not-updated) | `atomos-weather` | A change of the Weather's date-menu entry could not be signalled |
 | [`weather-places-unread`](#weather-places-unread) | `atomos-weather` | The Weather's table of places could not be read |
@@ -14534,6 +14539,66 @@ The unit that reads the boot and the TPM's clock for the velocity brake was hand
 ### What to do
 
 Mend what the entry names -- the unit's `ATOMOS_BOOT`, or the room or the permissions of the directory it names.
+
+## standing-installed
+
+**The table of standing was installed.** · Said by `atomos-update` · Kind: [information](../../findings.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=4f9d3a11abe3400a8424ac0102d8b912`
+
+### What it says
+
+atomos-update installed the table of standing the image carries -- compiled by the project's command line from the admission register's logged entries as it built the image (decisions 0379 and 0415) -- as the machine's: the keys it holds admitted and unlocked, and the keys it holds locked. The entry says how many of each and the table's moment, the time the register's last entry was logged.
+
+### What to do
+
+Nothing: every reader of standing on the machine reads it.
+
+## standing-kept
+
+**The table of standing was not installed, and the last good one answers.** · Said by `atomos-update` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=4e3f29ebb92843d88723176a87aab6c5`
+
+### What it says
+
+atomos-update did not install the table of standing the image carries: it does not read, it is of an earlier moment than the table installed -- an image fallen back to, whose table would lift what the later one withdrew --, or it could not be written. The table installed before stays and answers every reader of standing, or none does where none was (decision 0379 items 8 and 9: said, never enforced). The entry says why, and how old the table that answers is -- or that its age is not known, where no clock read.
+
+### What to do
+
+Mend what the entry names: a table that does not read is the image's fault, and is mended by building and pushing the version again; one that cannot be written, by the room or the permissions of its directory; an earlier one, by nothing -- the later table answers until a later version brings a later one.
+
+## standing-restricted
+
+**The table of standing was installed as the ESP's later table restricted it.** · Said by `atomos-update` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=364c33d3f303457ca9d3730bf72422cc`
+
+### What it says
+
+On a machine without a pool, the ESP keeps the table of standing a start installed, so that an image fallen back to keeps what a later version locked (decision 0415 item 6, amended 2026-12-31). This start found a table there of a later moment than the image's, and installed the image's as that table restricts it: the rows both hold, the keys either locks -- the image's own first, where the two lock more keys than a table holds --, at the image's moment. Nothing the image's table locks is lifted, and no row is added. The entry says both moments, how many of the image's rows were withheld, and how many of the ESP's locks were left out, where any were.
+
+### What to do
+
+After a fallback, nothing: the later table's restriction holds until a version of its moment or later is installed again. A table on the ESP whose moment no version of the project's reached was planted there: it withholds the image's rows at every start until it is taken away by hand (EFI/ATOMOS/standing on the ESP).
+
+## standing-unkept
+
+**The table of standing was installed, and could not be kept on the ESP.** · Said by `atomos-update` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3bfbd2cf14ca483495a2ff1f0eedf1ad`
+
+### What it says
+
+On a machine without a pool, atomos-update keeps the table of standing it installed on the ESP, so that an image fallen back to keeps what a later version locked (decision 0415 item 6, amended 2026-12-31). The table was installed and answers every reader of standing, but could not be written to the ESP: a later start holds the image's table to the one the ESP still holds, or to none. The entry says why.
+
+### What to do
+
+Mend what the entry names: the room or the permissions of the ESP, or the ESP itself. The next start keeps the table there again.
+
+## update-signer-locked
+
+**A version was refused: its signer's key is locked.** · Said by `atomos-update` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=69526edc9ff04f579e78b582fcdd3294`
+
+### What it says
+
+A version was pushed whose manifest is signed by a key the machine's table of standing holds locked -- an administrator's key the admission register suspended or removed (decision 0379 item 9; a suspended key signs nothing): the velocity brake refused it before judging it, and nothing was written. The entry says the key's fingerprint and the act that locked it.
+
+### What to do
+
+Sign the version with a key that stands; where the key's suspension is to end, its release is logged in the register first.
 
 ## weather-date-menu-not-served
 

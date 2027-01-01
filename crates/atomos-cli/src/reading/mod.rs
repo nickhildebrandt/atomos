@@ -1733,6 +1733,10 @@ pub(crate) fn checked_with(
         };
         Ok::<_, anyhow::Error>((secrets, unused))
     })?;
+    let mut config = config;
+    if let Gathered::Machine(project, ..) = &read {
+        crate::register::standing_into(&mut config, project.file(), route.output())?;
+    }
     // What the record of a build of it names: every variable filled, of
     // every file read -- a file of no project's by its own name.
     let recorded = match read {
