@@ -799,7 +799,10 @@ name = "atomos-db"
 version = "0.1.0"
 dependencies = [
  "atomos-database-terms",
+ "atomos-error",
+ "atomos-journal",
  "atomos-json",
+ "atomos-libpq",
  "atomos-pgwire",
  "atomos-pooler",
  "diesel",
@@ -1539,6 +1542,7 @@ dependencies = [
  "atomos-lease-names",
  "atomos-lease-names-definition",
  "atomos-ledger",
+ "atomos-libpq",
  "atomos-location",
  "atomos-login",
  "atomos-machine-ledger",
@@ -2299,6 +2303,17 @@ dependencies = [
 [[package]]
 name = "atomos-lexical-path"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-libpq"
+version = "0.1.0"
+dependencies = [
+ "atomos-foreign",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-sysroot",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-location"

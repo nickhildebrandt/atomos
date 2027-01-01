@@ -124,6 +124,7 @@ members = [
     "crates/atomos-pooler",
     "crates/atomos-database-terms",
     "crates/atomos-db",
+    "crates/atomos-libpq",
     "crates/atomos-reactor",
     "crates/atomos-gettext",
     "crates/atomos-git-object",
@@ -971,6 +972,7 @@ atomos-wayland-server = { path = "crates/atomos-wayland-server", version = "0.1.
 atomos-weather-model = { path = "crates/atomos-weather-model", version = "0.1.0" }
 atomos-openssl = { path = "crates/atomos-openssl", version = "0.1.0" }
 atomos-foreign = { path = "crates/atomos-foreign", version = "0.1.0" }
+atomos-libpq = { path = "crates/atomos-libpq", version = "0.1.0" }
 atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "0.1.0" }
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
 atomos-s3-generator = { path = "crates/atomos-s3-generator", version = "0.1.0" }
