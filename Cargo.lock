@@ -6721,6 +6721,7 @@ name = "atomos-text-editor"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-checksum",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-directories",

@@ -100,6 +100,9 @@ thiserror = { workspace = true }
 # The one launcher of D-Bus activation, which the tests ask the app by
 # as Files and the dock ask it (decision 0239).
 atomos-activation = { workspace = true }
+# The tree's one FNV-1a, by which the encodings' tables are compared with
+# iconv's frozen answers (§5d rule 28).
+atomos-checksum = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
