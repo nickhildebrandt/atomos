@@ -45,6 +45,9 @@ pub enum Error {
     /// An immediate generic region of unknown length has no end marker
     /// (T.88 section 7.2.7).
     MissingEndMarker,
+    /// A segment other than an immediate generic region leaves its data
+    /// length open, which T.88 section 7.2.7 allows that region alone.
+    UnknownLength,
     /// A halftone region refers to no pattern dictionary.
     MissingPatternDictionary,
     /// A region uses the colour extension (T.88 section 7.4.1.5), a part
@@ -123,6 +126,9 @@ impl Error {
             Self::ForwardReference => "a segment refers to itself or to a segment after it",
             Self::MissingEndMarker => {
                 "an immediate generic region of unknown length has no end marker"
+            }
+            Self::UnknownLength => {
+                "a segment other than an immediate generic region leaves its length open"
             }
             Self::MissingPatternDictionary => "a halftone region refers to no pattern dictionary",
             Self::UnsupportedColourExtension => "a region's colour extension is not supported",
@@ -204,6 +210,7 @@ mod tests {
             Error::ReferredCount,
             Error::ForwardReference,
             Error::MissingEndMarker,
+            Error::UnknownLength,
             Error::MissingPatternDictionary,
             Error::UnsupportedColourExtension,
             Error::CombinationOperator,

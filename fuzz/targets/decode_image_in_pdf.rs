@@ -21,8 +21,10 @@
 //! from the budget comes back once everything is dropped.
 //!
 //! Its seeds are the PDF engine's JPEG seeds, a JPEG 2000 codestream, a
-//! Group 4 and a Group 3 fax picture and a JBIG2 page of symbols. The input
-//! is a PDF from anywhere: every image it holds (decision 0254, M22.188).
+//! Group 4 and a Group 3 fax picture, a JBIG2 page of symbols and one of a
+//! dictionary of 2^20 symbols of no pixels, each held to the budget at its
+//! allocation (attack-r30, pdf.md F7). The input is a PDF from anywhere:
+//! every image it holds (decision 0254, M22.188).
 //!
 //! Checksums: none.
 
