@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use proptest::prelude::*;
 
 use super::{
-    CORE, EXCEPTIONS, Excepted, GAPS, Gap, Lists, MACHINES, Machine, Marking, TestLines, numbers,
-    ranges, written_gaps,
+    CORE, EXCEPTIONS, Excepted, GAPS, Gap, Lists, MACHINES, Machine, Marking, REGIONS, TestLines,
+    numbers, ranges, written_gaps, written_regions,
 };
 use crate::Tree;
 
@@ -295,6 +295,57 @@ fn the_gaps_are_written_as_measured_keeping_what_varies_and_what_is_open() {
     let (again, wrong) = Lists::read(&tree);
     assert!(wrong.is_empty(), "{wrong:?}");
     assert_eq!(again.gaps.len(), 3);
+}
+
+/// Verifies: REQ-CI-425. Technique: partition of what is written --
+/// files short of regions, one short of none -- then a round trip
+/// through the lists' one reader, and a file listed twice. Oracle:
+/// specification -- the regions' list a critical file's measured count of
+/// unrun regions, a file run in every region on no row, read back as
+/// written.
+#[test]
+fn the_regions_are_written_as_measured_and_read_back_by_the_one_reader() {
+    let measured: BTreeMap<String, u64> = [
+        ("crates/a/src/x.rs", 4),
+        ("crates/a/src/whole.rs", 0),
+        ("crates/b/src/y.rs", 1),
+    ]
+    .into_iter()
+    .map(|(path, regions)| (path.to_owned(), regions))
+    .collect();
+    let written = written_regions(&measured);
+    assert!(
+        written
+            .contains("# kind: exceptions\n# columns:\tpath\t#regions\n# subjects:\tpath: path\n"),
+        "{written}"
+    );
+    let rows: Vec<&str> = written
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    assert_eq!(rows, ["crates/a/src/x.rs\t4", "crates/b/src/y.rs\t1"]);
+    let mut tree = Tree::new();
+    tree.insert(REGIONS, written.clone());
+    let (again, wrong) = Lists::read(&tree);
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert_eq!(
+        again.regions,
+        [
+            ("crates/a/src/x.rs".to_owned(), 4),
+            ("crates/b/src/y.rs".to_owned(), 1)
+        ]
+        .into()
+    );
+    tree.insert(REGIONS, format!("{written}crates/a/src/x.rs\t2\n"));
+    let (_, twice) = Lists::read(&tree);
+    assert_eq!(twice.len(), 1, "{twice:?}");
+    assert!(
+        twice[0].contains("crates/a/src/x.rs is listed twice"),
+        "{twice:?}"
+    );
+    // No list: no row, nothing wrong -- the driver says a list it needs
+    // and cannot read.
+    assert_eq!(Lists::read(&Tree::new()).0.regions, BTreeMap::new());
 }
 
 proptest! {

@@ -840,6 +840,38 @@ least, no core path on a list, no file on two, no row of the exceptions or
 the machines naming no file -- and
 `ATOMOS_COVERAGE_GAPS=write` writes the gaps' list from a whole measure.
 
+**Regions of critical code** (`atomos_ci::coverage::regions`; CONTRIBUTING
+§7a rule 11, roadmap M0.132). Where the run hands its llvm-cov JSON
+export (`cargo llvm-cov report --json`, its functions kept) in
+`ATOMOS_COVERAGE_REGIONS`, every file the table of levels of
+`docs/specification/README.md` rates critical is held to every region the
+lines cannot see. That is a code region no test ran, taken once over every
+instance of its function and run where any instance ran it, that begins on
+a line the line measure holds and of whose span no measured line is
+unreached: a `?`'s error, an operand of `&&` or `||`, a match arm on a line
+that runs. A region on an unreached line is that line's, judged by the
+line measure and its lists. A landing fails each such region that begins
+on a line of its own, named by its span, and no row grants it. A landing
+holds each file at the higher of its base's level and its own, so that a
+change that lowers a file's level is held to the level it lowers it from.
+A level follows the file across a move: a file the landing renames or
+moves (Git's rename detection) is held at the higher of its new path's
+level and its old path's level at the base, however the old path was
+levelled -- by its own row or a directory's. Git pairs the move only once
+the new path is tracked, staged or committed, as it is in a landing; a
+file moved and not yet added reads as one removed and one new.
+A critical file whose lines the run measured and of which the export
+holds no region fails where it is judged -- the whole tree's, or one the
+landing touches: the export does not cover it (another checkout, some
+crates alone, another run), and its regions would pass unread. The whole
+tree holds each critical file to its row of `ci/coverage-regions.tsv`,
+the regions it may keep unrun, which only falls. A loss fails, a gain is
+said, and a row of a file not measured or not critical fails.
+`ATOMOS_COVERAGE_GAPS=write` writes the list from the run's export
+beside the gaps. Without an export no region is judged. The stage hands
+one once its port into the driver (01-cirust6c) reports the regions beside
+the lines: `ci/legacy.sh` only shrinks.
+
 **Times** (`atomos_ci::judge`, below): a test or a stage more than twice
 its level, whatever its spread, is `slow`, said -- below a second only
 where it is also more than its margin above it, three of its runs'
@@ -3961,6 +3993,30 @@ each survivor is a row of `ci/mutants-survived.tsv`, a task of its crate.
 What a full pass costs, and the order the crates come in, is measured in
 [measurement 0224](measurements/0224-the-workspace-s-mutants-and-a-full-pass.md).
 
+**By integrity level** (CONTRIBUTING §7a rule 11, roadmap M0.133). The
+import holds the survivors to the levels of
+`docs/specification/README.md`. Each survivor of a critical file that the
+table did not list is a find of its own, named by its place and mutation:
+the next task, with the priority of a red stage-3 run. A row holds every
+survivor of one mutation of one file, so a new survivor of a listed
+mutation joins its row. In critical code a row's survivors are counted by
+their distinct places -- two parts that tested one place at one revision
+count it once -- and a row of more distinct places than it had is a find
+too, named by the places it lacked. A survivor whose place the code moved
+between two parts' revisions reads at both places, as one more: a false
+find, which the next pass at one revision clears, the cost accepted for
+critical code; elsewhere a row's count moves as the parts run at their
+revisions, and is no find. Those it listed already are said by their file
+and count. A module the table of levels names apart from its crate (a file
+or directory of a crate with critical code) has its score in
+`ci/mutation-module-scores.tsv`, counted from its crate's newest complete
+pass (the one the crate's score is), each part's mutants read from that
+part's own run, unviable mutants left out. A major module's score only
+rises (a fall is a find, the row kept), and no commit lowers or drops its
+row by hand: the lists' rule C-LISTS-2 holds the row of a module the table
+of levels levels major to the tree before. A minor or critical module's
+score is measured. A crate levelled as a whole is held by its crate's row.
+
 ## The router's finds
 
 Fuzzing runs on the router's VM, the continuous mutation job on the build
@@ -4196,6 +4252,7 @@ its provenance are written as too. Read from the clock, it is
 | `ci/mutants-survived.tsv` | `path`, `mutation` (as cargo-mutants names it), `mutants` (how many instances the parts' newest runs found surviving; no figure), `at` (each `<line>:<column>`, a space between, at `revision`), `seen` (`YYYY-MM-DD`, the first day), `revision` |
 | `ci/fuzz-crashes.tsv` | `target`, `input` (its file among the router's results, `crashes/<target>/<input>` or `corpus/<target>/<input>`), `seen` (`YYYY-MM-DD`), `revision` (where it was last tried), `says` (the panic -- its place and message -- the hang, or why the corpus cannot hold the input and which test is to hold it; at most 200 characters) |
 | `ci/mutation-scores.tsv` | `crate`, `score` (per cent to two places, at most `100.00`), `caught`, `missed`, `timeout`, `unviable`, `revision` (of the pass's newest part), `ended` (`YYYY-MM-DDTHH:MM:SSZ`) |
+| `ci/mutation-module-scores.tsv` | `module` (its row's path in the table of levels), `level` (`critical`, `major`, `minor`), `score` (per cent to two places), `killed` (caught or timed out), `missed`, `unviable`, `revision` (of the newest part), `ended` (`YYYY-MM-DDTHH:MM:SSZ`) |
 | `ci/fuzz-regressions.tsv` | `input` (its file among the router's results, as in `ci/fuzz-crashes.tsv`), `test` (`<file>::<function>`, the file from the repository's root), `why` (what the input is) |
 
 ## A release of Rust, gated before its day

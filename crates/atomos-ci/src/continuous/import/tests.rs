@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use proptest::prelude::*;
 
 use super::{
-    Error, Held, Judge, Plan, Repository, Selection, Verdict, apply, holdable, packages, plan,
-    strike, write_survivors,
+    Error, Held, Judge, Plan, Repository, Selection, Verdict, apply, critical, holdable, packages,
+    plan, strike, write_survivors,
 };
 use crate::continuous::campaigns::Ended;
 use crate::continuous::results::{self, SanitizerRun, Snapshot, Unjudged};
@@ -104,7 +104,10 @@ fn day(text: &str) -> jiff::civil::Date {
     text.parse().expect("a day")
 }
 
-fn second(text: &str) -> Second {
+/// A second of the fixtures read from its RFC 3339 text: the end of a
+/// campaign's run, which the scoring's tests beside the import stamp theirs
+/// with too.
+pub(super) fn second(text: &str) -> Second {
     Second::read(text).expect("a second")
 }
 
@@ -533,7 +536,14 @@ fn an_open_row_s_input_is_tried_first_and_closes_when_it_passes() {
 }
 
 /// A mutation run's directory of the fixtures.
-fn run(root: &Path, name: &str, baseline: &str, ended: &str, missed: &str, caught: &str) {
+pub(super) fn run(
+    root: &Path,
+    name: &str,
+    baseline: &str,
+    ended: &str,
+    missed: &str,
+    caught: &str,
+) {
     put(
         root,
         &format!("mutants/{name}/outcomes.json"),
@@ -1708,4 +1718,514 @@ fn the_survivors_table_is_written_whole_or_refused_with_why() {
         std::fs::read_to_string(directory.path().join(survivors::PATH)).expect("read back"),
         written
     );
+}
+
+/// A table of levels: `crates/v/` major, its `src/key.rs` and `src/seal/`
+/// critical, `crates/w/` minor.
+fn levelled() -> atomos_conformance::specification::Levels {
+    let mut book = atomos_conformance::Tree::new();
+    book.insert(
+        atomos_conformance::specification::Levels::PATH,
+        "| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+         | crates/v/ | major | Q-1 | x |\n\
+         | crates/v/src/key.rs | critical | Q-1 | x |\n\
+         | crates/v/src/seal/ | critical | Q-1 | x |\n\
+         | crates/w/ | minor | Q-1 | x |\n",
+    );
+    atomos_conformance::specification::Levels::read(&book)
+}
+
+/// Verifies: REQ-CI-441. Technique: partition of a survivor by its file's
+/// level -- critical, major, minor, of no row -- and by whether the table
+/// before the import listed it; the boundary of none and one new critical
+/// survivor. Oracle: CONTRIBUTING section 7a rule 11, the mutants' row:
+/// in critical code none survives, a survivor the next task with a red
+/// stage-3 run's priority; major and minor survivors are tasks, no
+/// threshold of rule 11's breached.
+#[test]
+fn a_survivor_of_critical_code_new_to_the_table_is_a_find_of_its_own() {
+    let standing = survivor(
+        "crates/v/src/key.rs",
+        "replace == with != in open",
+        2,
+        "2026-12-01",
+    );
+    let repository = Repository {
+        survivors: vec![standing.clone()],
+        levels: levelled(),
+        ..Repository::default()
+    };
+    // None new: the standing row said by its file and count, no find.
+    let mut kept = Plan {
+        survivors: vec![standing.clone()],
+        ..Plan::default()
+    };
+    critical(&repository, &mut kept);
+    assert_eq!(kept.found, Vec::<String>::new());
+    assert_eq!(
+        kept.said,
+        [format!(
+            "crates/v/src/key.rs: 2 survivor(s) of critical code stand in {}, each the next task \
+             with the priority of a red stage-3 run (\u{a7}7a rule 11)",
+            survivors::PATH
+        )]
+    );
+    // One new in a critical directory's file, one in a major file, one in
+    // a minor crate, one of no row: the critical one alone a find.
+    let mut found = Plan {
+        survivors: vec![
+            standing,
+            Survivor {
+                at: vec![(41, 9)],
+                ..survivor(
+                    "crates/v/src/seal/wire.rs",
+                    "replace && with || in sealed",
+                    1,
+                    "2026-12-31",
+                )
+            },
+            survivor("crates/v/src/lib.rs", "replace + with -", 1, "2026-12-31"),
+            survivor("crates/w/src/lib.rs", "replace + with -", 1, "2026-12-31"),
+            survivor("crates/x/src/lib.rs", "replace + with -", 1, "2026-12-31"),
+        ],
+        ..Plan::default()
+    };
+    critical(&repository, &mut found);
+    assert_eq!(
+        found.found,
+        [
+            "crates/v/src/seal/wire.rs:41:9: `replace && with || in sealed` survives in critical \
+          code (\u{a7}7a rule 11): the next task, with the priority of a red stage-3 run -- a \
+          test that tells it from the code, or its exclusion in .cargo/mutants.toml with why no \
+          test can"
+        ]
+    );
+    assert_eq!(found.said.len(), 1, "{:?}", found.said);
+    // A checkout without the book rates nothing critical.
+    let unlevelled = Repository {
+        levels: atomos_conformance::specification::Levels::default(),
+        ..repository
+    };
+    let mut none = Plan {
+        survivors: found.survivors.clone(),
+        ..Plan::default()
+    };
+    critical(&unlevelled, &mut none);
+    assert_eq!((none.found.len(), none.said.len()), (0, 0));
+}
+
+/// `critical` over a plan whose one survivor row, `replace == with != in
+/// open` in the critical `crates/v/src/key.rs`, counts `count` at `at`,
+/// against a table before whose row of it counts `before`, a place a line
+/// from `1:1` on.
+fn standing(before: u32, count: u32, at: Vec<(u32, u32)>) -> Plan {
+    let (path, mutation) = ("crates/v/src/key.rs", "replace == with != in open");
+    let repository = Repository {
+        survivors: vec![survivor(path, mutation, before, "2026-12-01")],
+        levels: levelled(),
+        ..Repository::default()
+    };
+    let mut plan = Plan {
+        survivors: vec![Survivor {
+            count,
+            at,
+            ..survivor(path, mutation, 1, "2026-12-01")
+        }],
+        ..Plan::default()
+    };
+    critical(&repository, &mut plan);
+    plan
+}
+
+/// The first find of `plan`, or nothing.
+fn first_find(plan: &Plan) -> String {
+    plan.found.first().cloned().unwrap_or_default()
+}
+
+/// Verifies: REQ-CI-441. Technique: boundary of a standing row of a
+/// critical file's survivors, counted by their distinct places: kept with
+/// its places moved, risen by one at a new place -- which is also what a
+/// place the code moved between two parts' revisions reads as -- risen
+/// with every place moved, and risen where it names no place. Oracle:
+/// CONTRIBUTING section 7a rule 11 and the table's form (a row holds every
+/// survivor of one mutation of one file): in critical code a new survivor
+/// is a find of its own, never lost in a standing row's count; a place
+/// moved between two parts' revisions is a false find, the cost the
+/// coordinator accepted for critical code (interdiff 5, decision 1 (a)).
+#[test]
+fn a_standing_row_of_critical_code_that_gains_a_survivor_is_a_find_by_its_new_places() {
+    // A third survivor, at a new place: a find by that place, the two
+    // before still said as standing. These are also what a place the code
+    // moved between two parts' revisions reads as -- `2:1` found again at
+    // `3:1`, one survivor at both -- the accepted false find.
+    let third = standing(2, 3, vec![(1, 1), (2, 1), (3, 1)]);
+    assert_eq!(
+        third.found,
+        [
+            "crates/v/src/key.rs:3:1 (1 more than the 2 the table held): `replace == with != in \
+             open` survives in critical code (\u{a7}7a rule 11): the next task, with the priority \
+             of a red stage-3 run -- a test that tells it from the code, or its exclusion in \
+             .cargo/mutants.toml with why no test can"
+        ]
+    );
+    assert_eq!(
+        third.said,
+        [format!(
+            "crates/v/src/key.rs: 2 survivor(s) of critical code stand in {}, each the next task \
+             with the priority of a red stage-3 run (\u{a7}7a rule 11)",
+            survivors::PATH
+        )]
+    );
+    // Its places all moved, as a run at another revision finds them: each
+    // place is named.
+    assert!(
+        first_find(&standing(2, 4, vec![(5, 1), (6, 1), (7, 1), (8, 1)])).starts_with(
+            "crates/v/src/key.rs:5:1 (and 6:1 7:1 8:1) (2 more than the 2 the table held): "
+        )
+    );
+    // A rise that names no place says only how many more.
+    assert!(
+        first_find(&standing(2, 3, Vec::new()))
+            .starts_with("crates/v/src/key.rs (1 more than the 2 the table held): ")
+    );
+    // As many as before, moved: no find.
+    assert_eq!(
+        standing(2, 2, vec![(9, 1), (10, 1)]).found,
+        Vec::<String>::new()
+    );
+}
+
+/// Verifies: REQ-CI-441. Technique: boundary of a standing row of a
+/// critical file's survivors read twice at one place: a count risen by a
+/// place two parts both tested, a new place tested twice, and the pass
+/// after a moved place's false find, judged against the row that find's
+/// import wrote. Oracle: the coordinator's ruling of 2026-12-22 (a count
+/// moves as the parts run at their revisions) and its exception for
+/// critical code (interdiff 4 and 5, decision 1 (a)): a place two parts
+/// tested is one survivor, no find; a new one is named once; and the next
+/// pass at one revision clears a moved place's false find.
+#[test]
+fn a_place_two_parts_tested_is_one_survivor_and_the_next_pass_clears_a_moved_one() {
+    // A place two parts both tested raises the count, not the survivors:
+    // no find, the count said as standing.
+    let twice = standing(2, 3, vec![(1, 1), (1, 1), (2, 1)]);
+    assert_eq!(twice.found, Vec::<String>::new());
+    assert_eq!(twice.said.len(), 1, "{:?}", twice.said);
+    // A new place, tested twice besides one tested twice before: one more,
+    // named once.
+    assert!(
+        first_find(&standing(
+            2,
+            5,
+            vec![(1, 1), (1, 1), (2, 1), (3, 1), (3, 1)]
+        ))
+        .starts_with("crates/v/src/key.rs:3:1 (1 more than the 2 the table held): ")
+    );
+    // The next pass at one revision, its two survivors at `2:1 3:1`,
+    // judged against the row the false find's import wrote, count 3 at
+    // `1:1 2:1 3:1`: fewer distinct places, no find -- it clears it.
+    let next = standing(3, 2, vec![(2, 1), (3, 1)]);
+    assert_eq!(next.found, Vec::<String>::new());
+    assert_eq!(next.said.len(), 1, "{:?}", next.said);
+}
+
+/// Verifies: REQ-CI-441. Technique: fault injection -- the table of
+/// levels a link, a directory, and absent. Oracle: the import's rule that no file of
+/// the checkout is read through a link; a checkout with no book rates
+/// nothing critical.
+#[test]
+fn the_table_of_levels_is_read_from_the_checkout_and_never_through_a_link() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    std::fs::create_dir_all(root.join("fuzz/targets")).expect("made");
+    std::fs::create_dir_all(root.join("fuzz/corpus")).expect("made");
+    let absent = Repository::read(root, "0349a0d1".to_owned(), &BTreeSet::new()).expect("read");
+    assert_eq!(absent.levels.of("crates/v/src/key.rs"), None);
+    let book = root.join(atomos_conformance::specification::Levels::PATH);
+    std::fs::create_dir_all(book.parent().expect("a parent")).expect("made");
+    std::fs::write(
+        &book,
+        "| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+         | crates/v/src/key.rs | critical | Q-1 | x |\n",
+    )
+    .expect("written");
+    let read = Repository::read(root, "0349a0d1".to_owned(), &BTreeSet::new()).expect("read");
+    assert_eq!(
+        read.levels.of("crates/v/src/key.rs"),
+        Some(atomos_conformance::specification::Level::Critical)
+    );
+    let elsewhere = root.join("elsewhere.md");
+    std::fs::copy(&book, &elsewhere).expect("copied");
+    std::fs::remove_file(&book).expect("removed");
+    std::os::unix::fs::symlink(&elsewhere, &book).expect("linked");
+    assert!(matches!(
+        Repository::read(root, "0349a0d1".to_owned(), &BTreeSet::new()),
+        Err(Error::Link { path }) if path == book
+    ));
+    // A README that is there and does not read ends the import, named.
+    std::fs::remove_file(&book).expect("removed");
+    std::fs::create_dir(&book).expect("made");
+    assert!(matches!(
+        Repository::read(root, "0349a0d1".to_owned(), &BTreeSet::new()),
+        Err(Error::File { path, .. }) if path == book
+    ));
+}
+
+/// A table of levels of a crate `crates/v/` with critical code: its
+/// `wire/` major, its `key.rs` critical, its `text.rs` and `bits.rs`
+/// minor, its crate's own row major; and a crate `crates/u/` whose
+/// `lib.rs` is a module apart.
+pub(super) fn levelled_modules() -> atomos_conformance::specification::Levels {
+    let mut book = atomos_conformance::Tree::new();
+    book.insert(
+        atomos_conformance::specification::Levels::PATH,
+        "| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+         | crates/v/ | major | Q-1 | x |\n\
+         | crates/v/src/lib.rs | major | Q-1 | x |\n\
+         | crates/v/src/wire/ | major | Q-1 | x |\n\
+         | crates/v/src/key.rs | critical | Q-1 | x |\n\
+         | crates/v/src/text.rs | minor | Q-1 | x |\n\
+         | crates/v/src/bits.rs | minor | Q-1 | x |\n\
+         | crates/u/ | major | Q-1 | x |\n\
+         | crates/u/src/lib.rs | major | Q-1 | x |\n",
+    );
+    atomos_conformance::specification::Levels::read(&book)
+}
+
+/// A module's row.
+pub(super) fn module_row(
+    module: &str,
+    level: atomos_conformance::specification::Level,
+    killed: usize,
+    missed: usize,
+    ended: &str,
+) -> crate::continuous::tables::modules::ModuleScore {
+    crate::continuous::tables::modules::ModuleScore {
+        module: module.to_owned(),
+        level,
+        hundredths: crate::continuous::tables::scores::of(killed, missed, 0).expect("tested"),
+        killed,
+        missed,
+        unviable: 0,
+        revision: "0349a0d1".to_owned(),
+        ended: second(ended),
+    }
+}
+
+/// The two parts of `crates/v/`'s cut at 0442d3ba, each run once: part
+/// 0 with `wire/a.rs` three caught and one missed, `key.rs` one caught,
+/// `lib.rs` one caught and `main.rs`, levelled by the crate's own row, one
+/// caught, and a mutant of another crate's module, `crates/u/src/lib.rs`,
+/// which no pass of v's scores; part 1 with `wire/b.rs` one caught, one unviable, `text.rs` one
+/// missed and `bits.rs` one unviable alone. Beside them, runs no pass at
+/// 0442d3ba reads: part 1 at an older revision, and again after the
+/// record's end.
+pub(super) fn two_parts(root: &Path, with_second: bool) {
+    run(
+        root,
+        "v.0of2-0442d3ba-20261230T0600",
+        "Success",
+        "2026-12-30T07:00:00Z",
+        "crates/v/src/wire/a.rs:4:1: replace + with -\n",
+        "crates/v/src/wire/a.rs:1:1: replace a -> u8 with 0\n\
+         crates/v/src/wire/a.rs:2:1: replace a -> u8 with 1\n\
+         crates/v/src/wire/a.rs:3:1: replace < with >\n\
+         crates/v/src/key.rs:1:1: replace == with !=\n\
+         crates/v/src/lib.rs:1:1: replace f -> bool with true\n\
+         crates/v/src/main.rs:1:1: replace main with ()\n\
+         crates/u/src/lib.rs:1:1: replace u -> bool with true\n",
+    );
+    if with_second {
+        for (name, ended) in [
+            ("v.1of2-0349a0d1-20261229T0700", "2026-12-29T08:00:00Z"),
+            ("v.1of2-0442d3ba-20261230T0900", "2026-12-30T10:00:00Z"),
+        ] {
+            run(
+                root,
+                name,
+                "Success",
+                ended,
+                "crates/v/src/wire/b.rs:1:1: replace && with ||\n",
+                "",
+            );
+        }
+        run(
+            root,
+            "v.1of2-0442d3ba-20261230T0700",
+            "Success",
+            "2026-12-30T08:00:00Z",
+            "crates/v/src/text.rs:2:1: replace s -> String with String::new()\n",
+            "crates/v/src/wire/b.rs:1:1: replace && with ||\n",
+        );
+        put(
+            root,
+            "mutants/v.1of2-0442d3ba-20261230T0700/unviable.txt",
+            b"crates/v/src/wire/b.rs:2:1: replace b -> Box<u8> with Default::default()\n\
+              crates/v/src/bits.rs:1:1: replace c -> u8 with 0\n",
+        );
+    }
+}
+
+/// The mutation record of `crates/v/`'s parts `parts` at 0442d3ba, each
+/// ended as its run in [`two_parts`] did.
+pub(super) fn recorded_parts(root: &Path, parts: &[usize]) {
+    let record: Vec<String> = parts
+        .iter()
+        .map(|index| {
+            format!(
+                "2026-12-30T0{}:00:00Z\tv\tk1\t{index}/2\t0442d3ba\ttested\t1\t1\t0\t0\n",
+                7 + index
+            )
+        })
+        .collect();
+    put(root, "mutation.tsv", record.concat().as_bytes());
+}
+
+/// Verifies: REQ-CI-441. Technique: decision-table, exhaustive, each
+/// condition shown to decide alone (MC/DC, a pair per condition). Oracle:
+/// specification -- CONTRIBUTING section 7a rule 11: in critical code no
+/// survivor; a survivor of critical code new to the table is a find of
+/// its own, one the table listed before a task said by its file; a
+/// survivor of major or minor code, or of code no row levels, no
+/// threshold of the rule's.
+#[test]
+fn a_survivor_is_a_find_exactly_where_it_is_critical_and_new() {
+    use atomos_testkit::decision_table::{Condition, judge};
+    const LEVEL: [&str; 4] = ["critical", "major", "minor", "none"];
+    const LISTED: [&str; 2] = ["new", "listed before"];
+    let paths = [
+        "crates/v/src/key.rs",
+        "crates/v/src/lib.rs",
+        "crates/w/src/lib.rs",
+        "crates/x/src/lib.rs",
+    ];
+    let conditions = [
+        Condition {
+            name: "level",
+            levels: &LEVEL,
+        },
+        Condition {
+            name: "listed",
+            levels: &LISTED,
+        },
+    ];
+    let judged = judge(
+        &conditions,
+        |rule: &[usize]| {
+            let row = survivor(paths[rule[0]], "replace == with !=", 1, "2026-12-31");
+            let repository = Repository {
+                survivors: if rule[1] == 1 {
+                    vec![row.clone()]
+                } else {
+                    Vec::new()
+                },
+                levels: levelled(),
+                ..Repository::default()
+            };
+            let mut plan = Plan {
+                survivors: vec![row],
+                ..Plan::default()
+            };
+            critical(&repository, &mut plan);
+            (plan.found.len(), plan.said.len())
+        },
+        |rule: &[usize]| match (LEVEL[rule[0]], LISTED[rule[1]]) {
+            ("critical", "new") => (1, 0),
+            ("critical", _) => (0, 1),
+            _ => (0, 0),
+        },
+    )
+    .expect("the import agrees with the rule on every rule");
+    assert_eq!(judged.rules(), 8);
+    assert_eq!(
+        judged.pairs().expect("each condition decides alone").len(),
+        2
+    );
+}
+
+/// Verifies: REQ-CI-441. Technique: scenario through the import whole --
+/// `Repository::read` of a checkout with its table of levels, `plan`,
+/// `apply`, and the checkout read and planned again: a survivor of
+/// critical code new to the table, then listed; the modules' scores
+/// written and read back. Oracle: CONTRIBUTING section 7a rule 11 -- a
+/// new survivor of critical code a find of its own, a listed one a task
+/// said by its file -- and the table's definition, written and read by
+/// one pair.
+#[test]
+fn the_import_holds_a_levelled_checkout_to_its_levels_end_to_end() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let checkout = directory.path().join("checkout");
+    let results = directory.path().join("results");
+    put(&checkout, "fuzz/targets/edit.rs", b"");
+    put(&checkout, "fuzz/corpus/edit/a", b"seed");
+    put(
+        &checkout,
+        "crates/v/Cargo.toml",
+        b"[package]\nname = \"v\"\n",
+    );
+    put(&checkout, "crates/v/src/key.rs", b"");
+    std::fs::create_dir_all(checkout.join("ci")).expect("made");
+    put(
+        &checkout,
+        atomos_conformance::specification::Levels::PATH,
+        b"| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+          | crates/v/ | major | Q-1 | x |\n\
+          | crates/v/src/key.rs | critical | Q-1 | x |\n\
+          | crates/v/src/wire/ | major | Q-1 | x |\n",
+    );
+    two_parts(&results, true);
+    recorded_parts(&results, &[0, 1]);
+    // A shard of the workspace's mutants, in which a mutant of the
+    // critical file survives.
+    run(
+        &results,
+        "00-0442d3ba-20261230T0500",
+        "Success",
+        "2026-12-30T05:30:00Z",
+        "crates/v/src/key.rs:9:1: replace < with <=\n",
+        "",
+    );
+    let snapshot = results::read(&results).expect("read");
+    let named = super::named(&snapshot);
+    let read = || Repository::read(&checkout, "0442d3ba".to_owned(), &named).expect("read");
+    let first = planned(&snapshot, &read());
+    let critical_find = "crates/v/src/key.rs:9:1: `replace < with <=` survives in critical code \
+                         (\u{a7}7a rule 11): the next task, with the priority of a red stage-3 \
+                         run -- a test that tells it from the code, or its exclusion in \
+                         .cargo/mutants.toml with why no test can";
+    assert!(
+        first.found.iter().any(|found| found == critical_find),
+        "{:?}",
+        first.found
+    );
+    let modules: Vec<(&str, u32)> = first
+        .module_scores
+        .iter()
+        .map(|row| (row.module.as_str(), row.hundredths))
+        .collect();
+    assert_eq!(
+        modules,
+        [
+            ("crates/v/src/key.rs", 10_000),
+            ("crates/v/src/wire/", 8000)
+        ]
+    );
+    apply(&checkout, &first).expect("applied");
+    let again = read();
+    assert_eq!(again.module_scores, first.module_scores);
+    let second = planned(&snapshot, &again);
+    assert!(
+        !second.found.iter().any(|found| found == critical_find),
+        "{:?}",
+        second.found
+    );
+    assert!(
+        second.said.iter().any(|said| said
+            == "crates/v/src/key.rs: 1 survivor(s) of critical code stand in \
+                ci/mutants-survived.tsv, each the next task with the priority of a red stage-3 \
+                run (\u{a7}7a rule 11)"),
+        "{:?}",
+        second.said
+    );
+    assert_eq!(second.module_scores, first.module_scores);
 }

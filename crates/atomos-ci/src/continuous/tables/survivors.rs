@@ -12,7 +12,14 @@
 //! parts, so that a count may rise with no new survivor. A row new to the
 //! table is the import's find, and each row a task of its crate
 //! (CONTRIBUTING §7, "A mutant that survives is a missing test"; roadmap
-//! M0.10).
+//! M0.10). Critical code is the exception (section 7a rule 11; roadmap
+//! M0.133): there a row's survivors are counted by their distinct places,
+//! which two parts testing one place at one revision do not raise, and a
+//! row of more distinct places than it had is a find too, by the places
+//! it lacked. A survivor whose place the code moved between two parts'
+//! revisions reads at both places, and so as one more: a false find,
+//! which the next pass at one revision clears -- the cost accepted for
+//! critical code, where a survivor lost is worse.
 
 use jiff::civil::Date;
 

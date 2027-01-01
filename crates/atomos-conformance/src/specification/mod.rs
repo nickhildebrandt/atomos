@@ -35,6 +35,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{Finding, Tree, escapes};
 
+pub use levels::{Level, Levels};
+
 /// The book's directory.
 pub(crate) const DIRECTORY: &str = "docs/specification/";
 

@@ -1,0 +1,4 @@
+# kind: data
+# columns:	module	level	score	killed	missed	unviable	revision	ended
+crates/atomos-vault/src/wire/	major	80.00	4	1	1	0442d3ba	2026-12-30T08:00:00Z
+crates/atomos-vault/src/key.rs	critical	100.00	1	0	0	0442d3ba	2026-12-30T08:00:00Z

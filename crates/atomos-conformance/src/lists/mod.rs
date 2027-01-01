@@ -41,7 +41,10 @@
 //!   quarantine's, and the owner's grants of what stood when a rule came,
 //!   which the coordinator ruled citable while they are settled
 //!   (2026-12-27). A list's kind or declaration changes only by a grant its
-//!   base's list cites on no row.
+//!   base's list cites on no row. And a row of
+//!   `ci/mutation-module-scores.tsv` of a module the table of levels
+//!   levels major neither falls nor goes (`majors_held`): its ratchet is
+//!   the import's, never a hand's.
 //! - C-LISTS-3, the rule of [`subjects`], holds every row to the tree: each cell
 //!   of a column whose kind the list's header declares (`# subjects:`)
 //!   names a thing the tree has.
@@ -439,14 +442,19 @@ const OPEN: &[&str] = &[
 /// runs writes three, the sanitizers' reports among them since M0.135,
 /// `cargo xtask build part-times` the effect stage's times (roadmap M0.306);
 /// the crates' mutation scores are written by the same import (M0.220),
-/// `cargo xtask build generated oracles-asked` the tests that ask the
-/// oracles' pinned environment, which C-ORACLES-2 holds to the code
-/// (roadmap M0.691), and `cargo xtask build generated pins` the tree's
-/// pins, which C-PINS-1 holds to their sources (roadmap M0.792).
+/// and the scores of the modules levelled apart from their crates
+/// (M0.133); `cargo xtask build generated oracles-asked` the tests that
+/// ask the oracles' pinned environment, which C-ORACLES-2 holds to the
+/// code (roadmap M0.691), `cargo xtask build generated pins` the tree's
+/// pins, which C-PINS-1 holds to their sources (roadmap M0.792); the
+/// regions critical code keeps unrun where the lines cannot see them by
+/// the coverage's writer of the gaps (M0.132).
 const WRITTEN: &[(&str, &str)] = &[
+    ("ci/coverage-regions.tsv", "cargo xtask build coverage-gaps"),
     ("ci/effect-times.tsv", "cargo xtask build part-times"),
     ("ci/fuzz-crashes.tsv", "cargo xtask __continuous import"),
     ("ci/mutants-survived.tsv", "cargo xtask __continuous import"),
+    (MODULE_SCORES, "cargo xtask __continuous import"),
     ("ci/mutation-scores.tsv", "cargo xtask __continuous import"),
     (
         "ci/oracles-asked.tsv",
@@ -482,13 +490,15 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
             by a grant and a crate's figure rises only by the owner's grant: a question settled \
             on the change's base that names the list and that the list there cites on no row, \
             or one of the owner's standing grants of rows; a debt whose columns go is paid \
-            only where its list's own rule proves from the tree that its breach is over",
+            only where its list's own rule proves from the tree that its breach is over; and a \
+            module the table of levels levels major keeps its mutation score's row, never lower",
     class: Class::Budget,
     // The manifests too: a crate's figure is one crate's by its name, which
     // its manifest may declare it changes with the move -- read in each step
     // as in the tree before it. And the files a list's proof of a debt paid
     // reads (`PAID`): the registry's in each step, the decision records on
-    // the change's base alone, as its grants are.
+    // the change's base alone, as its grants are. And the table of levels,
+    // which says which modules' scores are held major ([`majors_held`]).
     places: &[
         "ci/",
         QUESTIONS,
@@ -497,6 +507,7 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
         generated::PAID_PLACES[0],
         generated::PAID_PLACES[1],
         dependencies::PAID_PLACE,
+        crate::specification::Levels::PATH,
     ],
     compared: Some(Compared {
         subject: "ci/",
@@ -506,6 +517,7 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
             MANIFESTS,
             generated::PAID_PLACES[0],
             generated::PAID_PLACES[1],
+            crate::specification::Levels::PATH,
         ],
         present: declares,
         reads,
@@ -1061,6 +1073,11 @@ fn held_against_before(change: &Change<'_>) -> Vec<Finding> {
         &now,
         &granted,
         &renames,
+    ));
+    findings.extend(majors_held(
+        &lists_before,
+        &now,
+        &crate::specification::Levels::read(change.tree),
     ));
     findings
 }
@@ -1738,6 +1755,135 @@ fn figures_risen(
             ))
         })
         .collect()
+}
+
+/// The list of the mutation scores of the modules the table of levels
+/// names apart from their crates (roadmap M0.133), which `cargo xtask
+/// continuous import` alone writes ([`WRITTEN`]).
+const MODULE_SCORES: &str = "ci/mutation-module-scores.tsv";
+
+/// A module's level and score in a row of [`MODULE_SCORES`] read as
+/// `read`: its `level` and `score` columns, by the declaration its rows
+/// were read by -- the list before's, where the step declares no longer
+/// what that one declares ([`by_the_list_before`]).
+fn level_and_score<'r>(
+    read: &Read,
+    before: &Declaration,
+    row: &'r Row,
+) -> Option<(&'r str, &'r str)> {
+    let declaration = if read.redeclared.is_empty() {
+        &read.declaration
+    } else {
+        before
+    };
+    let named: Vec<&str> = declaration
+        .columns
+        .iter()
+        .filter_map(|column| match column {
+            Column::Named(name) if name != WHY => Some(name.as_str()),
+            Column::Named(_) | Column::Figure(_) | Column::Keyed(_) => None,
+        })
+        .collect();
+    let at = |name: &str| named.iter().position(|column| *column == name);
+    let (level, score) = (at("level")?, at("score")?);
+    let cells: Vec<&str> = row.named().collect();
+    Some((*cells.get(level)?, *cells.get(score)?))
+}
+
+/// A score as [`MODULE_SCORES`] writes it, a per cent to two places, in
+/// hundredths of a per cent; none where it is no such figure.
+fn hundredths(score: &str) -> Option<u64> {
+    let (whole, part) = score.split_once('.').unwrap_or((score, "00"));
+    if whole.is_empty()
+        || part.len() != 2
+        || !whole
+            .bytes()
+            .chain(part.bytes())
+            .all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    whole
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(100)?
+        .checked_add(part.parse().ok()?)
+}
+
+/// The findings of every row of [`MODULE_SCORES`] before, of a module
+/// levelled major, that the step `now` lowers or takes away (section 7a
+/// rule 11; roadmap M0.133; the coordinator's ruling on integritydepth's
+/// review 2, decision 2 (a)): a major module's score only rises, and the
+/// import keeps the row of a fall and says it as a find -- so a commit that
+/// writes it lower, or as another level, or drops it, resets the ratchet by
+/// hand. A row is held while the step's table of levels, `levels`, still
+/// levels its module major apart from its crate, or holds no table at all
+/// (a checkout without the book, whose rows the import keeps): a module
+/// levelled otherwise is the import's to write anew or drop. Class B: a
+/// budget, like the figures held.
+fn majors_held(
+    lists_before: &BTreeMap<String, Read>,
+    now: &BTreeMap<String, Read>,
+    levels: &crate::specification::Levels,
+) -> Vec<Finding> {
+    let Some(before) = lists_before.get(MODULE_SCORES) else {
+        return Vec::new();
+    };
+    let now = now.get(MODULE_SCORES);
+    let held = |module: &str| {
+        levels.is_empty()
+            || matches!(levels.row(module),
+                Some((row, crate::specification::Level::Major)) if row == module)
+    };
+    let ratchet = "a major module's score only rises, and only the import writes it: it keeps the \
+                   row of a fall and says the fall as a find (\u{a7}7a rule 11; roadmap M0.133)";
+    let mut findings = Vec::new();
+    for was in &before.rows {
+        let Some((level, score)) = level_and_score(before, &before.declaration, was) else {
+            continue;
+        };
+        let Some(floor) = hundredths(score) else {
+            continue;
+        };
+        if level != "major" || !held(&was.first) {
+            continue;
+        }
+        let kept = now.and_then(|read| {
+            read.rows
+                .iter()
+                .find(|row| row.first == was.first)
+                .map(|row| (row, level_and_score(read, &before.declaration, row)))
+        });
+        match kept {
+            None => findings.push(finding(
+                BASE_ID,
+                MODULE_SCORES,
+                0,
+                format!(
+                    "drops the row of {}, a module the table of levels levels major, whose score \
+                     was {score} % against the tree before: {ratchet}",
+                    was.first
+                ),
+            )),
+            Some((row, cells)) => {
+                let (level_now, score_now) = cells.unwrap_or(("", ""));
+                if level_now != "major" || hundredths(score_now).is_none_or(|now| now < floor) {
+                    findings.push(finding(
+                        BASE_ID,
+                        MODULE_SCORES,
+                        row.line,
+                        format!(
+                            "lowers the row of {}, a module the table of levels levels major, \
+                             from {level} {score} % to {level_now} {score_now} % against the tree \
+                             before: {ratchet}",
+                            was.first
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    findings
 }
 
 /// Every debt of `tree` whose last day is within [`NOTICE_DAYS`] of
