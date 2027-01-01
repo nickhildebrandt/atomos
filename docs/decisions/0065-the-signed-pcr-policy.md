@@ -236,8 +236,9 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 >   Its digest is the policy `systemd-creds` 257 seals to, byte for byte:
 >   an oracle with `swtpm` and `systemd-creds` holds the two equal
 >   (`crates/atomos-tpm/tests/tpm.rs`); the build's own `PolicyPCR` over
->   PCR 11 (`atomos_image::pcr`) is held equal to its first step by a
->   test, and no other code works the moment out. The storage key it all
+>   PCR 11 (`atomos_image::pcr`) is worked out by the same reckoner
+>   (`atomos_cryptography::tpm_policy`, since 2026-12-31), and no other
+>   code works the moment out. The storage key it all
 >   lives under is the one at `0x81000001`, read and held to a storage
 >   key's attributes, never made, persisted or evicted by atomos.
 > - **The journal's anchor key** is the first such object: an ECC signing

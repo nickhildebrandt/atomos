@@ -39,11 +39,12 @@
 //! message itself; this module is what it calls.
 
 use atomos_cryptography::tpm::{Authorization, Step, Template, Tpm};
+use atomos_cryptography::tpm_policy::{self, Pcr};
 
 use crate::Error;
 use crate::key::{self, ATTRIBUTES, KeyBlob, Public};
 use crate::parent::StorageParent;
-use crate::policy::{PolicyKey, policy_authorise, policy_or, policy_pcr};
+use crate::policy::{PolicyKey, policy_authorise};
 
 /// The `policyRef` of a boot approval.
 pub const BOOT_REFERENCE: &[u8] = b"atomos-boot-approval-v1";
@@ -53,11 +54,11 @@ pub const IMAGE_REFERENCE: &[u8] = b"atomos-image-approval-v1";
 
 /// The PCRs a boot approval binds: the option ROMs, the boot applications,
 /// the Secure Boot state.
-pub const BOOT_PCRS: [u8; 3] = [2, 4, 7];
+pub const BOOT_PCRS: [Pcr; 3] = [Pcr::OPTION_ROMS, Pcr::BOOT_MANAGER, Pcr::SECURE_BOOT];
 
 /// The PCRs an identity approval binds: the UKI's phase, and what
 /// configured the kernel from outside it.
-pub const IMAGE_PCRS: [u8; 2] = [11, 12];
+pub const IMAGE_PCRS: [Pcr; 2] = [Pcr::KERNEL_BOOT, Pcr::KERNEL_CONFIG];
 
 /// The most signers a `TPM2_PolicyOR` names branches for.
 const MOST_SIGNERS: usize = 8;
@@ -105,16 +106,16 @@ impl Approvers {
         let branches = self.branches();
         match branches.as_slice() {
             [one] => *one,
-            _ => policy_or(&branches),
+            _ => tpm_policy::or(&branches),
         }
     }
 }
 
 /// What a boot approval key approves for a device: `PolicyPCR` over
-/// [`BOOT_PCRS`] at `values`, from noughts.
+/// [`BOOT_PCRS`] at `values`, each its PCR's, from noughts.
 #[must_use]
 pub fn boot_policy(values: &[[u8; 32]; 3]) -> [u8; 32] {
-    policy_pcr(&[0; 32], &BOOT_PCRS, values)
+    tpm_policy::pcr(&[0; 32], &BOOT_PCRS.into_iter().zip(*values).collect())
 }
 
 /// What an identity approval key approves for an image:
@@ -123,7 +124,10 @@ pub fn boot_policy(values: &[[u8; 32]; 3]) -> [u8; 32] {
 /// PCR 12 noughts.
 #[must_use]
 pub fn image_policy(boot: &PolicyKey, values: &[[u8; 32]; 2]) -> [u8; 32] {
-    policy_pcr(&policy_authorise(boot, BOOT_REFERENCE), &IMAGE_PCRS, values)
+    tpm_policy::pcr(
+        &policy_authorise(boot, BOOT_REFERENCE),
+        &IMAGE_PCRS.into_iter().zip(*values).collect(),
+    )
 }
 
 /// An approval: the policy approved and the approving key's signature of
@@ -238,14 +242,14 @@ pub fn sign(
     })?;
     let public = check(tpm, parent, blob, approvers)?;
     let mut steps = vec![
-        Step::Pcrs(BOOT_PCRS.to_vec()),
+        Step::Pcrs(BOOT_PCRS.map(Pcr::index).to_vec()),
         Step::Authorise(Authorization {
             approved: boot.approved,
             reference: BOOT_REFERENCE.to_vec(),
             modulus: boot_key.modulus().to_vec(),
             signature: boot.signature.clone(),
         }),
-        Step::Pcrs(IMAGE_PCRS.to_vec()),
+        Step::Pcrs(IMAGE_PCRS.map(Pcr::index).to_vec()),
         Step::Authorise(Authorization {
             approved: image.approved,
             reference: IMAGE_REFERENCE.to_vec(),
@@ -268,6 +272,8 @@ pub fn sign(
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::tpm_policy::Pcr;
+
     use super::{BOOT_PCRS, BOOT_REFERENCE, IMAGE_PCRS, IMAGE_REFERENCE};
 
     /// Verifies: REQ-TPM-29. Technique: partition. Oracle: specification
@@ -275,8 +281,8 @@ mod tests {
     /// references, each its own).
     #[test]
     fn the_two_approvals_bind_their_own_pcrs_under_their_own_references() {
-        assert_eq!(BOOT_PCRS, [2, 4, 7]);
-        assert_eq!(IMAGE_PCRS, [11, 12]);
+        assert_eq!(BOOT_PCRS.map(Pcr::index), [2, 4, 7]);
+        assert_eq!(IMAGE_PCRS.map(Pcr::index), [11, 12]);
         assert_eq!(BOOT_REFERENCE, b"atomos-boot-approval-v1");
         assert_eq!(IMAGE_REFERENCE, b"atomos-image-approval-v1");
     }

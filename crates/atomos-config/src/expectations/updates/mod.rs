@@ -60,7 +60,7 @@
 
 use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
-use atomos_tpm_model::NvIndex;
+use atomos_cryptography::tpm_policy::nv::NvIndex;
 use atomos_uefi_variables::{EFIVARS, Variable, Vendor};
 
 use super::delivery::THE_COMMAND_LINE;
@@ -1114,7 +1114,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_brake::class::Class;
-    use atomos_tpm_model::NvIndex;
+    use atomos_cryptography::tpm_policy::nv::NvIndex;
 
     use super::super::{Breaker, Check, Outcome};
     use super::{

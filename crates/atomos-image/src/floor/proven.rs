@@ -5,12 +5,13 @@
 //! every start, and in the minimum's place while the minimum is ahead of
 //! the clock and so not enforced.
 //!
-//! **An ordinary NV index**, `atomos_tpm_model::NvIndex::Proven`, beside
-//! the counter: the day of that version, counted as the counter counts one
+//! **An ordinary NV index**,
+//! `atomos_cryptography::tpm_policy::nv::NvIndex::Proven`, beside the
+//! counter: the day of that version, counted as the counter counts one
 //! ([`super::count`]), in eight bytes, most significant first. Not a second
-//! counter: a counter defined starts above every count any counter of the
-//! TPM ever had, so a TPM whose counters ran ahead -- the case the record
-//! exists for -- would start this one ahead too.
+//! counter: a counter defined starts above every count any counter of the TPM
+//! ever had, so a TPM whose counters ran ahead -- the case the record exists
+//! for -- would start this one ahead too.
 //!
 //! **Written under a policy alone** (`TPMA_NV_POLICYWRITE`, no
 //! `TPMA_NV_AUTHWRITE`): `TPM2_PolicyPCR` over PCR 7 -- which the

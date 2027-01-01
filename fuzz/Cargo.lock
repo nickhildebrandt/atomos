@@ -660,7 +660,6 @@ dependencies = [
  "atomos-test-world",
  "atomos-text-location",
  "atomos-time-interface",
- "atomos-tpm-model",
  "atomos-tsv",
  "atomos-uefi-variables",
  "atomos-uri",
@@ -1868,6 +1867,7 @@ dependencies = [
  "atomos-fnmatch",
  "atomos-hexadecimal",
  "atomos-init",
+ "atomos-json",
  "atomos-namespace",
  "atomos-update-interface",
  "thiserror",
@@ -4172,7 +4172,6 @@ dependencies = [
  "atomos-time-interface",
  "atomos-time-record",
  "atomos-tpm",
- "atomos-tpm-model",
  "atomos-version",
  "atomos-yaml",
  "jiff",
@@ -4217,17 +4216,8 @@ dependencies = [
  "atomos-monotonic",
  "atomos-secret",
  "atomos-syscall-process",
- "atomos-tpm-model",
  "atomos-vault",
- "serde",
  "thiserror",
-]
-
-[[package]]
-name = "atomos-tpm-model"
-version = "0.1.0"
-dependencies = [
- "atomos-cryptography",
 ]
 
 [[package]]
@@ -4337,7 +4327,6 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-time-record",
  "atomos-tpm",
- "atomos-tpm-model",
  "atomos-uefi-variables",
  "atomos-update-interface",
  "atomos-vault",

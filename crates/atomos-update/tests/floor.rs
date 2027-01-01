@@ -25,6 +25,7 @@ use std::path::Path;
 use std::process::{Child, Output, Stdio};
 
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
+use atomos_cryptography::tpm_policy::nv::{Counter, NvIndex, Record};
 use atomos_image::floor::{Floor, count};
 use atomos_ledger::anchor::{Anchor as _, Asked, Reading};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -35,7 +36,6 @@ use atomos_testkit::tpm::{
 };
 use atomos_tpm::nv::{self, Held};
 use atomos_tpm::parent::{self, StorageParent};
-use atomos_tpm_model::{Counter, NvIndex, Record};
 use atomos_update::floor::{Clock, Error, Lost, Minimum, Proven, held, target};
 use atomos_update::kept::{ANCHOR_FAILED, ANCHOR_READING, Kept, Unkept};
 use atomos_update::machine::Machine as Updater;

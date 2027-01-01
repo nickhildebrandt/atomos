@@ -29,12 +29,12 @@
 use std::path::Path;
 
 use atomos_cryptography::tpm::{Device, Tpm};
+use atomos_cryptography::tpm_policy::nv::{Counter, NvIndex};
 use atomos_image::floor::Floor;
 use atomos_ledger::anchor::{Asked, Reading};
 use atomos_tpm::anchor::{Anchor, Unanchored};
 use atomos_tpm::nv::{self, Held};
 use atomos_tpm::parent::StorageParent;
-use atomos_tpm_model::{Counter, NvIndex};
 use atomos_vault::administrator::Day;
 
 use crate::floor::{Lost, Proven};
