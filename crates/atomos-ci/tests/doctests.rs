@@ -68,7 +68,9 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
         atomos_ci::inputs::Inputs::default(),
     );
     planned.jobs.retain(|job| job.name == "doctests");
-    let jobserver = jobserver::Client::new(2).expect("a jobserver");
+    let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+    let jobserver = atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 2)
+        .expect("a jobserver");
     let directory = root.join(run);
     // The build of the test's own, never instrumented by a coverage run
     // the test may be part of, nor in the target directory of the

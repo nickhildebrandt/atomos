@@ -604,8 +604,8 @@ impl Planned {
                 &self.recorded.program,
                 &self.arguments,
             );
-            // The jobserver's variables name the runner's descriptors,
-            // which no program is handed: kept from it with them, and the
+            // The jobserver's variables name the run's pipe, whose tokens
+            // the runner draws for the program: kept from it, with the
             // driver's word that a job draws on it.
             let program = Program::new(&words[0])
                 .args(&words[1..])

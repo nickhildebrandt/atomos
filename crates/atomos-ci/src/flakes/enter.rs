@@ -8,18 +8,19 @@
 //! driver's.
 //!
 //! Nothing else means no descriptor but the standard streams, and no
-//! jobserver: the job that starts the rounds is handed the run's jobserver
-//! for the cargo it runs -- its two descriptors not closed on exec, and
-//! `CARGO_MAKEFLAGS`, `MAKEFLAGS` and `MFLAGS` naming them --, and every
-//! program it starts would inherit both. So every descriptor above the
-//! standard three is marked close-on-exec here (`close_range(2)`), last
-//! of the conditions, and the jobserver's variables are taken off what
-//! the program is started with. A test program given them held the
-//! driver's pipe: the compositor's leak search, which lists every
-//! descriptor its program holds, counted that pipe in the flakes stage
-//! alone (numbered on the build VMs, 2026-12-26: descriptors 4 and 5, the
-//! run's jobserver, through `unshare` and Valgrind into the compositor;
-//! roadmap M0.438).
+//! jobserver: the job that starts the rounds is told the run's jobserver
+//! for the cargo it runs -- `CARGO_MAKEFLAGS`, `MAKEFLAGS` and `MFLAGS`
+//! naming its named pipe --, and every program it starts would inherit
+//! the variables, and any descriptor it holds open. So every descriptor
+//! above the standard three is marked close-on-exec here
+//! (`close_range(2)`), last of the conditions, and the jobserver's
+//! variables are taken off what the program is started with. A test
+//! program given a descriptor of the driver's held it: the compositor's
+//! leak search, which lists every descriptor its program holds, counted
+//! the run's jobserver, then a pipe handed by its descriptors, in the
+//! flakes stage alone (numbered on the build VMs, 2026-12-26: descriptors
+//! 4 and 5, through `unshare` and Valgrind into the compositor; roadmap
+//! M0.438).
 //!
 //! The kernel makes a user namespace only for a process of one thread
 //! (`unshare(2)`), and a test program starts its threads before any test

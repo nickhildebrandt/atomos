@@ -73,7 +73,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <command>`: the tiers `validate`, `test` and `publish`, `validate times`, `component verify`, `setup` and `doctor`, and `build manual`, `build desktop`, `build site` and `build oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-task-grammar`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-task-grammar`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-task-grammar` | the command line of `cargo xtask` and of `atomos-manual-build`, declared once as data in the one reader's model: the tree both programs read their words by, the words its choices take and the types its arguments are read as, none of the work its commands name (amendment of 2026-12-31) | `atomos-arguments`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-programs`, `atomos-version`; `thiserror` |
 | `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long beneath a command tree declared as data, from which the help, the completion and the surface are written; `cargo xtask`'s tree and the conformance checks over it (decision 0285; amendment of 2026-12-29) | `thiserror` |
@@ -401,6 +401,8 @@ less running.)
   one a client counts as its own, make's rule for a recipe -- and its cargo
   draws the rest. The crate answers a pipe's `try_acquire` with
   `Unsupported`, so tokens are waited for on the crate's helper thread.
+  (Amended 2027-01-01, below: a named pipe of the driver's own, the crate
+  gone.)
 - **The ledger.** A job starts, in the plan's order, where its cores and
   memory fit beside the running ones, no other job runs test programs
   -- each test runner of today admits its programs by the whole machine's
@@ -1556,3 +1558,44 @@ above names it in `atomos-syscall-process`'s links. `atomos-checksum` is
 offered under MIT beside Apache-2.0 for this (the coordinator,
 2026-12-31, D-20261230-0011-4), so that `atomos-syscall-process` stays
 permissive in its whole graph.
+
+## Amendment of 2027-01-01: the run's jobserver a named pipe of the driver's own (roadmap M15.122, block driverfifo)
+
+Since the engine's recipes share one job server (roadmap M15.122), a
+recipe's build finds it by one path, `/run/jobserver`, where its sandbox
+binds it; a pipe handed by its two descriptors has no path, and the
+engine refuses one by name. The driver made its run's jobserver with the
+`jobserver` crate, which makes only such a pipe (`Client::new`): on
+develop 695cd572984 every effect part's `atomos build` ended at OpenZFS's
+recipe with that refusal, and no test ran (QA's open-reds row
+583c10f0). So "One jobserver" above is amended:
+
+- **The named form alone.** The driver makes its run's jobserver as GNU
+  make 4.4 makes its own (`--jobserver-auth=fifo:PATH`): a named pipe,
+  mode `0600`, of a token a core, in a directory of the run's own, mode
+  `0700`, in the run's directory
+  (`atomos_syscall_process::jobserver::Server`; the mutation stage's
+  copies' build has one of a token in its part's directory). Every program
+  a job starts is told it in `CARGO_MAKEFLAGS`, `MAKEFLAGS` and `MFLAGS`,
+  and opens it by its name; no descriptor is handed through an `exec`.
+  The directory is removed as the run ends, the signals the driver notes
+  among its ways out; a run that is killed leaves it in the run's
+  directory, which goes with the run.
+- **The driver waits for its tokens as its clients do.** The allotment
+  asks for a job's token on a thread of its own that waits in a read of
+  the pipe (`Waiter`), as cargo's helper threads wait in theirs, so that
+  the kernel hands it its turn among them for each token given back;
+  looking at the pipe at the run's tick alone, it would find every token
+  taken first by a waiting cargo. It stands where the crate's helper
+  thread stood. The runner of the test programs and the flakes job read
+  the named form alone and refuse a pipe named by its descriptors, which
+  the driver never makes.
+- **The crate leaves the driver.** `jobserver` is no longer a dependency
+  of `atomos-ci` or `atomos-xtask`; it stays in the lock through `cc`.
+  `mknodat(2)` moved from `atomos-syscall`'s `raw::fs` to
+  `atomos-syscall-process`'s `raw::file`, beside `mkdirat`, so that the
+  call is made in one place for both.
+- **A token a killed program held is lost,** as under make: a byte read
+  from the pipe is out of it until it is written back, and a program
+  ended by `SIGKILL` writes nothing. The run goes on with as many fewer
+  tokens (measured by the test of the server, 2027-01-01).

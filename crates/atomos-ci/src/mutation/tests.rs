@@ -851,7 +851,13 @@ fn setting(root: &Path, path: &str) -> super::Setting {
         root: root.to_owned(),
         build: root.join(crate::replay::BUILD),
         environment: vec![("PATH".to_owned(), path.to_owned())],
-        jobserver: Some(jobserver::Client::new(1).expect("a jobserver")),
+        jobserver: Some(
+            atomos_syscall_process::jobserver::Server::new_in(
+                root.parent().expect("a directory above the checkout"),
+                1,
+            )
+            .expect("a jobserver"),
+        ),
         stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     }
 }
@@ -1076,7 +1082,13 @@ fn one_commit_block() -> (
             ("PATH".to_owned(), path),
             ("CARGO_HOME".to_owned(), home.path().display().to_string()),
         ],
-        jobserver: Some(jobserver::Client::new(1).expect("a jobserver")),
+        jobserver: Some(
+            atomos_syscall_process::jobserver::Server::new_in(
+                root.parent().expect("a directory above the checkout"),
+                1,
+            )
+            .expect("a jobserver"),
+        ),
         stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
     let changed = Scope::Changed { base };
