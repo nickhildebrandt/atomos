@@ -2,8 +2,11 @@
 
 //! A target a boot starts into: named on the kernel's line
 //! (`systemd.unit=`), as atomos Setup's is (decision 0260), and so isolated
-//! to -- what it requires runs, and nothing else of the image's.
+//! to -- what it requires runs, and nothing else of the image's. And a
+//! target no boot starts into ([`Point`]): a point of the start other units
+//! are ordered by or stopped at, which runs nothing itself.
 
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_unit_file::written::{Part, Unit};
@@ -94,12 +97,118 @@ pub fn target(rootfs: &mut Rootfs, target: &Target<'_>) -> Result<(), Error> {
     )
 }
 
+/// A target no boot starts into and no default order places
+/// (`DefaultDependencies=no`): neither ordered after `sysinit.target` nor
+/// waited for by a target that wants it -- systemd orders a target after
+/// what it wants only where that has its default dependencies
+/// (systemd.target(5)). It runs nothing: it is reached, or fails, as the
+/// units it names say, and what it starts on its failure starts then.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Point<'a> {
+    /// Its unit's name: `atomos-early-handed.target`.
+    pub name: &'a str,
+    /// What it is, for whoever reads `systemctl` and the journal, which
+    /// says it as the target is reached.
+    pub description: &'a str,
+    /// Units it would like started with it, and does not need (`Wants=`).
+    pub wants: &'a [&'a str],
+    /// Units that must be running already as it starts (`Requisite=`),
+    /// each started by none of its: a start of it where one is not fails
+    /// -- and, where it is ordered after one, where that one's start ends
+    /// without it running.
+    pub requisite: &'a [&'a str],
+    /// Units it is reached after.
+    pub after: &'a [&'a str],
+    /// Units stopped as it starts, and it as they start (`Conflicts=`).
+    pub conflicts: &'a [&'a str],
+    /// Units started where it fails (`OnFailure=`).
+    pub on_failure: &'a [&'a str],
+    /// Why, in one line, for the build log and whoever reads the image.
+    pub because: &'a str,
+    /// What its unit says above its directives, a line each: what a reader
+    /// of the unit is to know of it.
+    pub comment: &'a [&'a str],
+}
+
+/// Write a [`Point`].
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is not a target's, a unit it
+/// names that is not a unit's name, a description, reason or line of its
+/// comment that is not one line, or a value the text of a unit cannot
+/// carry as it is; [`Error::Tree`], naming the unit.
+pub fn point(rootfs: &mut Rootfs, point: &Point<'_>) -> Result<(), Error> {
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the target {}: {problem}", point.name),
+    };
+    if !(unit_name(point.name) && point.name.ends_with(".target")) {
+        return Err(refused("not a target's name".to_owned()));
+    }
+    let named = [
+        point.wants,
+        point.requisite,
+        point.after,
+        point.conflicts,
+        point.on_failure,
+    ];
+    if let Some(unit) = named
+        .iter()
+        .flat_map(|units| units.iter())
+        .find(|unit| !unit_name(unit))
+    {
+        return Err(refused(format!("{unit:?} is not a unit's name")));
+    }
+    if let Some(line) = [point.description, point.because]
+        .into_iter()
+        .chain(point.comment.iter().copied())
+        .find(|line| !sayable_value(line))
+    {
+        return Err(refused(format!("{line:?} is not one line")));
+    }
+    let mut part = Part::new("Unit");
+    part.directive("Description", point.description)
+        .directive("DefaultDependencies", "no");
+    for (directive, units) in [
+        ("Wants", point.wants),
+        ("Requisite", point.requisite),
+        ("Conflicts", point.conflicts),
+        ("After", point.after),
+        ("OnFailure", point.on_failure),
+    ] {
+        if !units.is_empty() {
+            part.directive(directive, units.join(" "));
+        }
+    }
+    let mut unit = Unit::new();
+    for line in point.comment {
+        unit.opening(*line);
+    }
+    unit.push(part);
+    let contents = super::text_or_refusal(&unit, &format!("the target {}", point.name))?;
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{}", point.name),
+            contents,
+            because: point.because.to_owned(),
+        },
+    )
+}
+
+/// What [`point`] writes for the target `name`.
+#[must_use]
+pub fn point_by(name: &str) -> Place {
+    Place::path(format!("{DIRECTORY}/{name}"))
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_modulekit::module::Error;
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{Target, target};
+    use super::{Point, Target, point, target};
 
     fn rescue_like<'a>() -> Target<'a> {
         Target {
@@ -223,6 +332,111 @@ mod tests {
         ] {
             let mut rootfs = Rootfs::new();
             let error = target(&mut rootfs, &given).expect_err("refused");
+            assert!(matches!(error, Error::Unsupported { .. }));
+            let text = atomos_error::said(&error);
+            assert!(text.contains(said) && text.contains(given.name), "{text}");
+            assert!(rootfs.read("/etc/systemd/system/atomos-x.target").is_none());
+        }
+    }
+
+    fn handed<'a>() -> Point<'a> {
+        Point {
+            name: "atomos-x.target",
+            description: "Something handed",
+            wants: &["atomos-held.service"],
+            requisite: &["atomos-taker.service"],
+            after: &["atomos-taker.service"],
+            conflicts: &[],
+            on_failure: &["atomos-ended.target"],
+            because: "a test",
+            comment: &["Why it is there."],
+        }
+    }
+
+    /// Requirement: a target no boot starts into says no default
+    /// dependencies, and each kind of unit it names in its own directive,
+    /// none where it names none. Technique: equivalence partitioning over
+    /// the directives named and not. Oracle: systemd.unit(5)'s directives.
+    #[test]
+    fn a_point_of_the_start_names_its_units_without_default_dependencies() {
+        let mut rootfs = Rootfs::new();
+        point(&mut rootfs, &handed()).expect("written");
+        let text = written(&rootfs);
+        let directives: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.starts_with('#') && line.contains('='))
+            .collect();
+        assert_eq!(
+            directives,
+            [
+                "Description=Something handed",
+                "DefaultDependencies=no",
+                "Wants=atomos-held.service",
+                "Requisite=atomos-taker.service",
+                "After=atomos-taker.service",
+                "OnFailure=atomos-ended.target",
+            ]
+        );
+        assert!(text.contains("# Why it is there.\n"), "{text}");
+        assert!(!text.contains("AllowIsolate"), "{text}");
+        let mut rootfs = Rootfs::new();
+        point(
+            &mut rootfs,
+            &Point {
+                wants: &[],
+                requisite: &[],
+                after: &[],
+                conflicts: &["atomos-held.service"],
+                on_failure: &[],
+                ..handed()
+            },
+        )
+        .expect("written");
+        let text = written(&rootfs);
+        let directives: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.starts_with('#') && line.contains('='))
+            .collect();
+        assert_eq!(
+            directives,
+            [
+                "Description=Something handed",
+                "DefaultDependencies=no",
+                "Conflicts=atomos-held.service",
+            ]
+        );
+    }
+
+    /// Requirement: what a point cannot say is refused, naming it, and
+    /// nothing is written. Technique: equivalence classes of the refusals.
+    /// Oracle: the writer's errors.
+    #[test]
+    fn what_a_point_cannot_say_is_refused_naming_it() {
+        for (given, said) in [
+            (
+                Point {
+                    name: "atomos-x.service",
+                    ..handed()
+                },
+                "not a target's name",
+            ),
+            (
+                Point {
+                    on_failure: &["ended"],
+                    ..handed()
+                },
+                "\"ended\" is not a unit's name",
+            ),
+            (
+                Point {
+                    comment: &["two\nlines"],
+                    ..handed()
+                },
+                "is not one line",
+            ),
+        ] {
+            let mut rootfs = Rootfs::new();
+            let error = point(&mut rootfs, &given).expect_err("refused");
             assert!(matches!(error, Error::Unsupported { .. }));
             let text = atomos_error::said(&error);
             assert!(text.contains(said) && text.contains(given.name), "{text}");

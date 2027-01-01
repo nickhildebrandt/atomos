@@ -44,8 +44,18 @@
 //! (`BindsTo=`): a keyring that ends in failure or is stopped stops this
 //! unit, the unlock key with it, at once -- an unlock key opened once a
 //! start is never given up by a timer while the keyring may still come for
-//! it, however slowly a first start creates and imports its pools. The
-//! keyring starts after `systemd-tmpfiles-setup.service`, so after the
+//! it, however slowly a first start creates and imports its pools. A
+//! keyring whose start ends without it running -- failed, cut short by a
+//! unit it needs, or skipped by a condition -- never ran, so it stops
+//! nothing by `BindsTo=` then: systemd looks at `BindsTo=` again only as
+//! this unit's own state changes or as its units are reloaded, which no
+//! start need do. The target reached once it runs
+//! (`atomos-early-handed.target`) fails then instead, and its failure
+//! starts the one that conflicts with this unit
+//! (`atomos-early-ended.target`), which stops it. Stopped, it ends by
+//! `SIGTERM`'s default action, its keys in secret memory with it, which no
+//! descriptor outside it holds: the kernel zeroes every page it frees
+//! (`init_on_free=1`). The keyring starts after `systemd-tmpfiles-setup.service`, so after the
 //! local filesystems, and the device vault's mount among them waits for
 //! the early key: an early key still held when the keyring takes the
 //! unlock key is asked for by nobody, and given to nobody then.
@@ -54,8 +64,9 @@
 //! once a start: systemd skips it where the barrier before the pools has
 //! made its directory (`ConditionPathExists=!/run/atomos-pools-phase`),
 //! which it makes as it starts, after this unit, and keeps until the
-//! machine stops. A later start -- the keyring restarted, which wants this
-//! unit, or the early key's unit started again, which requires it -- would
+//! machine stops. A later start -- the keyring restarted, which restarts
+//! the target that wants this unit (`atomos-early-handed.target`), or the
+//! early key's unit started again, which requires it -- would
 //! ask the TPM after the moment the seal opens in, be refused, and stop
 //! the machine (`FailureAction=halt`); skipped, it asks nothing, and the
 //! keyring started again is handed nothing and opens no seal itself. A
