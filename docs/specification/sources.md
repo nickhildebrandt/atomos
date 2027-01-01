@@ -2562,6 +2562,7 @@ entered by the block that adds it.
 | M22.94 | amended 2026-12-22 | in force | R23.15 |
 | M22.169 | amended 2026-12-22 | in force | REQ-PERIPHERAL-32, REQ-PERIPHERAL-33, REQ-PERIPHERAL-112 |
 | M22.448 | - | in force | REQ-SYSCALL-107 |
+| M22.613 | - | in force | REQ-BUILD-796, REQ-BUILD-797 |
 | M22.616 | - | in force | REQ-COMPOSITOR-4 |
 | M22.719 | - | in force | R21.9 |
 | M22.722 | - | in force | REQ-TERMINAL-1, REQ-TERMINAL-2, REQ-TERMINAL-3, REQ-TERMINAL-4, REQ-TERMINAL-5, REQ-TERMINAL-6, REQ-TERMINAL-7, REQ-TERMINAL-8 |

@@ -29,6 +29,7 @@ pub mod edges;
 pub mod environment;
 mod executor;
 pub mod facility;
+pub mod git_object;
 pub mod grounds;
 pub mod holder;
 pub mod host;

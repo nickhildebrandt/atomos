@@ -85,6 +85,7 @@ pub const ARCHIVE: Wanted = Wanted {
     template: "https://github.com/etcd-io/etcd/releases/download/v3.7.4/etcd-v3.7.4-linux-amd64.tar.gz",
     most: 23_946_843,
     sha256: Some("a0d47d07d081c12611fe69dc81a16ae8dd758401c0fe3a83d508823a1dac558e"),
+    git: None,
 };
 
 /// The program in [`ARCHIVE`]: `etcd --version` says 3.7.4, the commit
