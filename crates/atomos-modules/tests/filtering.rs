@@ -1266,6 +1266,26 @@ fn the_syn_proxy_s_answer_is_kept_from_the_tracker_on_each_port_it_answers() {
     }
 }
 
+/// `written` with every SYN to the public port proxied, as under a flood:
+/// the port's threshold ([`PUBLIC_PORT`]), which the ruleset writes once,
+/// by its name's variable, taken away -- below it a SYN is tracked, over it
+/// the proxy answers.
+///
+/// # Panics
+///
+/// Where `written` holds the threshold other than once: a ruleset that
+/// writes it otherwise would leave every SYN below it tracked, and a test
+/// of the proxy would ask nothing of it.
+fn proxied_always(written: &str) -> String {
+    let limited = format!(" limit name ${PUBLIC_PORT} notrack");
+    assert_eq!(
+        written.matches(&limited).count(),
+        1,
+        "the threshold {limited:?} once in:\n{written}"
+    );
+    written.replace(&limited, " notrack")
+}
+
 /// Verifies: REQ-FIREWALL-215. Technique: scenario, and fault injection --
 /// the cause put back. Oracle: the kernel's own: the connections a client
 /// makes through the ruleset, and the SYN proxy's counters.
@@ -1282,8 +1302,7 @@ fn the_syn_proxy_s_answer_is_kept_from_the_tracker_on_each_port_it_answers() {
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_client_that_connects_again_from_its_port_is_handed_on_both_times() {
     let image = public(PUBLIC);
-    let always =
-        rules(&image).replace(" limit name $handshakes.uplink.tcp8080 notrack", " notrack");
+    let always = proxied_always(&rules(&image));
     let said = behaviour(&image, &always, "again", &[]);
     assert!(
         said.contains("again: first greeted, second greeted"),
@@ -1385,10 +1404,7 @@ fn a_loss_the_fixture_did_not_count_is_refused() {
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_client_that_speaks_first_is_handed_on_when_a_packet_of_its_handshake_is_lost() {
     let image = public(PUBLIC);
-    let always = rules(&image).replace(
-        " limit name \"handshakes.uplink.tcp8080\" notrack",
-        " notrack",
-    );
+    let always = proxied_always(&rules(&image));
     let windowless = always.replace(" tcp window set 1", "");
     assert_ne!(windowless, always);
     for lost in ["ack", "server"] {
@@ -1619,7 +1635,7 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
     // under no flood.
     let always = flooded_behaviour(
         &image,
-        &written.replace(" limit name $handshakes.uplink.tcp8080 notrack", " notrack"),
+        &proxied_always(&written),
         "timestamps",
         Threshold::Absent,
     );
