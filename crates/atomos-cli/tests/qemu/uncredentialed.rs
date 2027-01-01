@@ -71,7 +71,15 @@ fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_i
     // copy with its default in its place, and its program names it -- the
     // daemon's line cut short after that, past its command.
     let broke = machine.broke(CLAIM, patience);
-    assert_eq!(broke.trim_end(), format!("TESTD broke {CLAIM}"));
+    // Its breaker plans another answer (expectations/updates/
+    // uncredentialed.rs, `breaker`).
+    assert_eq!(
+        broke.trim_end(),
+        format!(
+            "TESTD broke {CLAIM} {}",
+            atomos_test_world::answer::Outcome::Otherwise.word()
+        )
+    );
     let asked = machine.asked_once(CLAIM, patience);
     // Said whether or not it holds: the breaker's red, for the record.
     println!("broken: {asked}");
