@@ -53,6 +53,8 @@ fn element(document: &[u8], path: &str) -> atomos_xml::Element<Space> {
         attributes: 16,
         declarations: 16,
         text: 64 * 1024,
+        namespaces: 16,
+        definitions: 0,
     };
     let mut element = atomos_xml::read::<Space>(document, &bounds)
         .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));

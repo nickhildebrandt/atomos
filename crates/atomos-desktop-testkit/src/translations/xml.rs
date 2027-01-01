@@ -50,6 +50,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 64,
     declarations: 16,
     text: 64 * 1024,
+    namespaces: 16,
+    definitions: 0,
 };
 
 /// An element of an XML file.
@@ -363,42 +365,53 @@ mod tests {
 
     #[test]
     fn a_document_atomos_xml_refuses_says_why() {
-        let refused = "the document is no well-formed XML: ";
-        let unicode = "the document holds a byte that is no UTF-8";
-        // Each refusal at its place, line and column, then why.
+        let unicode = "a byte is no part of a UTF-8 character";
+        // Each refusal at its place, line and column, then why, once.
         for (written, (line, column), why) in [
             (
                 &b"<a><b></a>"[..],
                 (1, 7),
-                "the end tag `</a>` stands where `</b>` is expected",
+                "the end tag of \"a\" stands where that of \"b\" is expected",
             ),
-            (b"<a>", (1, 4), "has no root element, or leaves one open"),
+            (
+                b"<a>",
+                (1, 4),
+                "the document has no root element, or leaves one open",
+            ),
             (
                 b"<a>&nbsp;</a>",
                 (1, 4),
-                "refers to `&nbsp;`, an entity of its own",
+                "the document refers to the entity \"nbsp\", one of its own, which is not read",
             ),
-            (b"<!DOCTYPE a><a/>", (1, 1), "declares a document type"),
-            (b"<a b></a>", (1, 1), refused),
+            (
+                b"<!DOCTYPE a><a/>",
+                (1, 1),
+                "the document declares a document type, and so entities of its own, which are not \
+                 read",
+            ),
+            (
+                b"<a b></a>",
+                (1, 1),
+                "a start tag is not written as XML writes one",
+            ),
             (b"<a>\xff</a>", (1, 4), unicode),
             (b"<a><![CDATA[\xff]]></a>", (1, 13), unicode),
             (b"<a><!-- \xff --></a>", (1, 9), unicode),
             (b"<a b=\"\xff\"/>", (1, 7), unicode),
-            (b"<a>&#xZZ;</a>", (1, 4), refused),
+            (
+                b"<a>&#xZZ;</a>",
+                (1, 4),
+                "a reference is not written as XML writes one",
+            ),
         ] {
             let shown = String::from_utf8_lossy(written);
             match read(written) {
                 Ok(found) => panic!("{shown} was read as {found:?}"),
-                Err(error) => {
-                    let said = atomos_error::said(&error);
-                    assert!(
-                        said.starts_with(&format!(
-                            "the XML document, at line {line}, column {column}: "
-                        )),
-                        "{shown}: {said}"
-                    );
-                    assert!(said.contains(why), "{shown}: {said}");
-                }
+                Err(error) => assert_eq!(
+                    atomos_error::said(&error),
+                    format!("line {line}, column {column}: {why}"),
+                    "{shown}"
+                ),
             }
         }
     }

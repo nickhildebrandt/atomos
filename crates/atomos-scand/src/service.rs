@@ -1513,6 +1513,28 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-FORMAT-73. Technique: the login page of the round's capture. Oracle: the line as the round wrote a person should see it.
+    /// After clarity round 43, N43-2: a scanner's answer that is no XML -- a login
+    /// page in place of its capabilities -- is said once, framed by the service
+    /// alone: whose answer, then the reader's place and reason, never a second
+    /// frame of the client's or the reader's.
+    #[test]
+    fn an_answer_that_is_no_xml_is_said_once_with_its_place() {
+        use atomos_escl::client::Error;
+        let (service, journal) = service();
+        let page = atomos_escl::capabilities::read(b"<html><body>Login<br></body></html>")
+            .expect_err("no capabilities");
+        assert_eq!(
+            service.refusal("uuid:s", &Error::Malformed(page)),
+            Refusal::DeviceFailed("uuid:s".to_owned())
+        );
+        assert_eq!(
+            journal.said(),
+            "<4>atomos-scand: the scanner uuid:s answered as no eSCL scanner does: line 1, \
+             column 22: the end tag of \"body\" stands where that of \"br\" is expected\n"
+        );
+    }
+
     #[test]
     fn the_network_admits_the_local_network_and_never_this_machine() {
         use super::Discovery as _;

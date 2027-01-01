@@ -11,10 +11,12 @@
 //! is UTF-8 throughout, a tree read holds no element, attribute, text or
 //! comment beyond the bounds it was read under, and every element and
 //! every refusal is placed within the text, by a line and a column from
-//! one.
+//! one, and says the document's names and text as another's, no control
+//! or bidirectional character of the input standing in it unescaped.
 //!
 //! Checksums: none.
 
+use atomos_terminal_text::Control;
 use atomos_text_location::Location;
 use atomos_xml::{Bounds, Element, Spaces};
 
@@ -48,6 +50,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 16,
     declarations: 8,
     text: 1024,
+    namespaces: 8,
+    definitions: 16,
 };
 
 /// Whether `element` and everything below it is within the bounds, `depth`
@@ -104,10 +108,19 @@ fn held(data: &[u8], read: Result<Element<Space>, atomos_xml::Error>) {
             assert!(bounded(&root, 1), "a tree read is within its bounds");
             assert!(placed(&root, data), "every element is placed at its tag");
         }
-        Err(refused) => assert!(
-            within(refused.at, data.len()),
-            "a refusal is placed within the text: {refused}"
-        ),
+        Err(refused) => {
+            assert!(
+                within(refused.at, data.len()),
+                "a refusal is placed within the text: {refused}"
+            );
+            let said = atomos_error::said(&refused);
+            assert!(
+                !said
+                    .chars()
+                    .any(|character| Control::of(character).is_some()),
+                "a refusal shows no control unescaped: {said:?}"
+            );
+        }
     }
 }
 

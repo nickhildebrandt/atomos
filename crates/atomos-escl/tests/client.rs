@@ -281,7 +281,7 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
     );
     assert_eq!(
         atomos_error::said(&error),
-        "the scanner's answer could not be read: the document is no scan:ScannerCapabilities"
+        "the document is no scan:ScannerCapabilities"
     );
     let (_held, refusing) = atomos_testkit::listening::refusing();
     let unreachable = Scanner::new(plain(), &format!("http://{refusing}/eSCL"));

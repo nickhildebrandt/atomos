@@ -22,6 +22,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 16,
     declarations: 16,
     text: 64 * 1024,
+    namespaces: 16,
+    definitions: 0,
 };
 
 /// The namespaces the database's documents are read in.
@@ -51,8 +53,8 @@ impl Spaces for Space {
 /// Why a type's document could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum Undescribed {
-    /// It is no XML the reader takes.
-    #[error("the type's document could not be read")]
+    /// What atomos's XML reader refuses; it says where and why.
+    #[error("in the type's document")]
     Unread(#[source] atomos_xml::Error),
     /// Its root is no `mime-type` element of shared-mime-info's namespace.
     #[error("the type's document is rooted in `{0}`, where shared-mime-info's `mime-type` is read")]

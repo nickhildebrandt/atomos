@@ -3,10 +3,13 @@
 //! The reader held to its bounds, to the refusals it states, and to what
 //! it reads; escaping held to reading back as itself.
 
+use std::fmt::Write as _;
+
+use atomos_terminal_text::Control;
 use atomos_text_location::Location;
 use atomos_xml::{
-    Bounds, Construct, Element, Error, Invalid, LONGEST_NAMESPACE, Malformed, Spaces, document,
-    escaped, holds, read,
+    Bounds, Construct, Element, Error, LONGEST_NAMESPACE, Malformed, Refused, Spaces, Unread,
+    document, escaped, holds, read,
 };
 use proptest::prelude::*;
 
@@ -44,6 +47,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 4,
     declarations: 3,
     text: 16,
+    namespaces: 3,
+    definitions: 0,
 };
 
 fn root(text: &str) -> Element<Space> {
@@ -60,9 +65,10 @@ fn refusal(text: &[u8]) -> Error {
 /// -- the line and the column of where the refused construct starts: the
 /// start tag of an element refused for its name, its attributes or their
 /// values, the text, the reference, the declaration, or the `--` of a
-/// comment; the document's end where it ends too soon -- and to the line
-/// it renders.
-fn refused(text: &[u8], at: (u64, u64)) -> Invalid {
+/// comment, a character XML cannot hold itself; the document's end where
+/// it ends too soon -- and to the line it renders: the place once, then
+/// the reason.
+fn refused(text: &[u8], at: (u64, u64)) -> Refused {
     let error = refusal(text);
     let document = String::from_utf8_lossy(text);
     assert_eq!(
@@ -72,12 +78,10 @@ fn refused(text: &[u8], at: (u64, u64)) -> Invalid {
         atomos_error::said(&error)
     );
     let said = atomos_error::said(&error);
-    assert!(
-        said.starts_with(&format!(
-            "the XML document, at line {}, column {}: ",
-            at.0, at.1
-        )),
-        "{document}: {said}"
+    assert_eq!(
+        said,
+        format!("line {}, column {}: {}", at.0, at.1, error.why),
+        "{document}"
     );
     error.why
 }
@@ -135,19 +139,19 @@ fn text_and_values_are_put_together_with_their_references() {
 fn a_document_beyond_its_bounds_is_refused_by_the_bound() {
     assert!(matches!(
         refused(&vec![b' '; 1025], (1, 1)),
-        Invalid::Large { limit: 1024 }
+        Refused::Unread(Unread::Bytes { limit: 1024 })
     ));
     assert!(matches!(
         // The fifth <a>, one too deep.
         refused(b"<a><a><a><a><a/></a></a></a></a>", (1, 13)),
-        Invalid::Deep { limit: 4 }
+        Refused::Unread(Unread::Depth { limit: 4 })
     ));
     assert_eq!(root("<a><a><a><a/></a></a></a>").name, "a");
     let crowded = format!("<a>{}</a>", "<b/>".repeat(8));
     assert!(matches!(
         // The ninth element, the eighth <b/>.
         refused(crowded.as_bytes(), (1, 32)),
-        Invalid::Crowded { limit: 8 }
+        Refused::Unread(Unread::Elements { limit: 8 })
     ));
     assert_eq!(
         root(&format!("<a>{}</a>", "<b/>".repeat(7))).children.len(),
@@ -155,7 +159,7 @@ fn a_document_beyond_its_bounds_is_refused_by_the_bound() {
     );
     assert!(matches!(
         refused(b"<a v=\"1\" w=\"2\" x=\"3\" y=\"4\" z=\"5\"/>", (1, 1)),
-        Invalid::Attributes { limit: 4 }
+        Refused::Unread(Unread::Attributes { limit: 4 })
     ));
     assert_eq!(
         root("<a v=\"1\" w=\"2\" x=\"3\" xmlns:y=\"urn:one\"/>")
@@ -165,17 +169,17 @@ fn a_document_beyond_its_bounds_is_refused_by_the_bound() {
     );
     assert!(matches!(
         refused(b"<a>01234567890123456</a>", (1, 4)),
-        Invalid::Long { limit: 16 }
+        Refused::Unread(Unread::Text { limit: 16 })
     ));
     assert!(matches!(
         // The reference that takes the text past its bound.
         refused(b"<a>0123456789012345&amp;</a>", (1, 20)),
-        Invalid::Long { limit: 16 }
+        Refused::Unread(Unread::Text { limit: 16 })
     ));
     assert_eq!(root("<a>012345678901234&amp;</a>").text.len(), 16);
     assert!(matches!(
         refused(b"<!--01234567890123456--><a/>", (1, 1)),
-        Invalid::Long { limit: 16 }
+        Refused::Unread(Unread::Text { limit: 16 })
     ));
     assert_eq!(
         root("<!--0123456789012345--><a/>").comment.as_deref(),
@@ -224,8 +228,9 @@ fn a_comment_is_the_comment_of_the_element_it_stands_before_alone() {
 
 #[test]
 fn namespace_declarations_are_bounded_in_scope_and_in_length() {
+    // Three namespaces, as many as the bounds allow, four declarations.
     let declared = "<a xmlns:p=\"urn:1\" xmlns:q=\"urn:2\"><b xmlns:r=\"urn:3\"/><c \
-                    xmlns:s=\"urn:4\"/></a>";
+                    xmlns:s=\"urn:3\"/></a>";
     assert_eq!(
         root(declared).children.len(),
         2,
@@ -234,17 +239,17 @@ fn namespace_declarations_are_bounded_in_scope_and_in_length() {
     assert!(matches!(
         // <c>, whose declaration is the fourth in scope.
         refused(
-            b"<a xmlns:p=\"urn:1\" xmlns:q=\"urn:2\"><b xmlns:r=\"urn:3\"><c xmlns:s=\"urn:4\"/></b></a>",
+            b"<a xmlns:p=\"urn:1\" xmlns:q=\"urn:2\"><b xmlns:r=\"urn:3\"><c xmlns:s=\"urn:3\"/></b></a>",
             (1, 55)
         ),
-        Invalid::Declarations { limit: 3 }
+        Refused::Unread(Unread::Declarations { limit: 3 })
     ));
     let at_most = format!("<a xmlns:p=\"{}\"/>", "u".repeat(LONGEST_NAMESPACE));
     assert_eq!(root(&at_most).name, "a");
     let longer = format!("<a xmlns:p=\"{}\"/>", "u".repeat(LONGEST_NAMESPACE + 1));
     assert!(matches!(
         refused(longer.as_bytes(), (1, 1)),
-        Invalid::Namespace { limit: 256 }
+        Refused::Unread(Unread::Uri { limit: 256 })
     ));
     let one_element = format!(
         "<a {}/>",
@@ -256,7 +261,7 @@ fn namespace_declarations_are_bounded_in_scope_and_in_length() {
     assert!(
         matches!(
             refused(one_element.as_bytes(), (1, 1)),
-            Invalid::Declarations { limit: 3 }
+            Refused::Unread(Unread::Declarations { limit: 3 })
         ),
         "the tokeniser refuses more on one element before it hands it over, by the same bound"
     );
@@ -269,15 +274,15 @@ fn an_attribute_given_twice_under_one_expanded_name_is_refused() {
         (1, 1),
     );
     assert!(
-        matches!(&twice, Invalid::Repeated(name) if name == "v"),
+        matches!(&twice, Refused::Malformed(Malformed::Repeated(name)) if name == "v"),
         "{twice:?}"
     );
     assert!(
-        matches!(refused(b"<a v=\"1\" v=\"2\"/>", (1, 1)), Invalid::Repeated(name) if name == "v")
+        matches!(refused(b"<a v=\"1\" v=\"2\"/>", (1, 1)), Refused::Malformed(Malformed::Repeated(name)) if name == "v")
     );
     assert!(matches!(
         refused(b"<a xmlns:p=\"urn:1\" xmlns:p=\"urn:2\"/>", (1, 1)),
-        Invalid::Repeated(name) if name == "xmlns:p"
+        Refused::Malformed(Malformed::Repeated(name)) if name == "xmlns:p"
     ));
     let apart = root("<a xmlns:p=\"urn:one\" xmlns:q=\"urn:two\" p:v=\"1\" q:v=\"2\"/>");
     assert_eq!(apart.attributes.len(), 2);
@@ -286,7 +291,7 @@ fn an_attribute_given_twice_under_one_expanded_name_is_refused() {
         (1, 1),
     );
     assert!(
-        matches!(&respelled, Invalid::Repeated(name) if name == "v"),
+        matches!(&respelled, Refused::Malformed(Malformed::Repeated(name)) if name == "v"),
         "one namespace however spelled: {respelled:?}"
     );
 }
@@ -314,11 +319,11 @@ fn a_namespace_is_its_uri_however_its_declaration_spells_it() {
     assert!(undeclared.children[0].is(Space::None, "b"));
     assert!(matches!(
         refused(b"<a xmlns:p=\"urn:one\"><b xmlns:p=\"\"><p:c/></b></a>", (1, 22)),
-        Invalid::Reserved(name) if name == "xmlns:p"
+        Refused::Malformed(Malformed::Reserved(name)) if name == "xmlns:p"
     ));
     assert!(matches!(
         refused(b"<a><b:c/></a>", (1, 4)),
-        Invalid::Unbound(prefix) if prefix == "b"
+        Refused::Malformed(Malformed::Unbound(prefix)) if prefix == "b"
     ));
     for (text, name) in [
         (
@@ -336,14 +341,14 @@ fn a_namespace_is_its_uri_however_its_declaration_spells_it() {
         (b"<a xmlns=\"http&#58;//www.w3.org/2000/xmlns/\"/>", "xmlns"),
     ] {
         assert!(
-            matches!(refused(text, (1, 1)), Invalid::Reserved(said) if said == name),
+            matches!(refused(text, (1, 1)), Refused::Malformed(Malformed::Reserved(said)) if said == name),
             "{}",
             String::from_utf8_lossy(text)
         );
     }
     assert!(matches!(
         refused(b"<a xmlns:p=\"&x;\"/>", (1, 1)),
-        Invalid::Entity(name) if name == "x"
+        Refused::Unread(Unread::Entity(name)) if name == "x"
     ));
 }
 
@@ -367,33 +372,42 @@ fn processing_instructions_count_against_the_bound_of_elements_where_kept() {
     ] {
         let error = read_whole(&text).expect_err("crowded");
         assert_eq!((error.at.line(), error.at.column()), at, "{text}");
-        assert!(matches!(error.why, Invalid::Crowded { limit: 8 }), "{text}");
+        assert!(
+            matches!(error.why, Refused::Unread(Unread::Elements { limit: 8 })),
+            "{text}"
+        );
         assert_eq!(root(&text).name, "a");
     }
     assert!(matches!(
         refused(b"<a><?p \xff?></a>", (1, 8)),
-        Invalid::Unicode
+        Refused::Malformed(Malformed::Undecodable)
     ));
     assert!(matches!(
-        refused(b"<a><?p \x01?></a>", (1, 4)),
-        Invalid::Character
+        refused(b"<a><?p \x01?></a>", (1, 8)),
+        Refused::Malformed(Malformed::Character)
     ));
 }
 
 #[test]
 fn declarations_entities_encodings_and_prefixes_of_its_own_are_refused() {
     let declared = refused(b"<!DOCTYPE a [<!ENTITY x \"y\">]><a>&x;</a>", (1, 1));
-    assert!(matches!(declared, Invalid::Declared));
-    assert!(matches!(refused(b"<a>&x;</a>", (1, 4)), Invalid::Entity(name) if name == "x"));
+    assert!(matches!(declared, Refused::Unread(Unread::DocumentType)));
+    assert!(
+        matches!(refused(b"<a>&x;</a>", (1, 4)), Refused::Unread(Unread::Entity(name)) if name == "x")
+    );
     // In a value: the start tag the value is of.
-    assert!(matches!(refused(b"<a v=\"&x;\"/>", (1, 1)), Invalid::Entity(name) if name == "x"));
+    assert!(
+        matches!(refused(b"<a v=\"&x;\"/>", (1, 1)), Refused::Unread(Unread::Entity(name)) if name == "x")
+    );
     assert!(matches!(
         refused(b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a/>", (1, 1)),
-        Invalid::Encoding(encoding) if encoding == "ISO-8859-1"
+        Refused::Unread(Unread::Encoding(encoding)) if encoding == "ISO-8859-1"
     ));
-    assert!(matches!(refused(b"<p:a/>", (1, 1)), Invalid::Unbound(prefix) if prefix == "p"));
     assert!(
-        matches!(refused(b"<a>\n <a p:v=\"1\"/></a>", (2, 2)), Invalid::Unbound(prefix) if prefix == "p")
+        matches!(refused(b"<p:a/>", (1, 1)), Refused::Malformed(Malformed::Unbound(prefix)) if prefix == "p")
+    );
+    assert!(
+        matches!(refused(b"<a>\n <a p:v=\"1\"/></a>", (2, 2)), Refused::Malformed(Malformed::Unbound(prefix)) if prefix == "p")
     );
     assert_eq!(
         root("<?xml version=\"1.0\" encoding=\"utf-8\"?><a/>").name,
@@ -404,42 +418,57 @@ fn declarations_entities_encodings_and_prefixes_of_its_own_are_refused() {
 
 #[test]
 fn what_is_no_single_well_formed_element_is_refused_and_said() {
+    // The place once, then the condition, and no frame between them.
     let unclosed = refusal(b"<a><b></a>");
-    assert!(
-        atomos_error::said(&unclosed).starts_with(
-            "the XML document, at line 1, column 7: the document is no well-formed XML: "
-        ),
-        "{}",
-        atomos_error::said(&unclosed)
+    assert_eq!(
+        atomos_error::said(&unclosed),
+        "line 1, column 7: the end tag of \"a\" stands where that of \"b\" is expected"
     );
     // Ended too soon: the document's end.
-    assert!(matches!(refused(b"<a><b>", (1, 7)), Invalid::Unended));
-    assert!(matches!(refused(b"", (1, 1)), Invalid::Unended));
+    assert!(matches!(
+        refused(b"<a><b>", (1, 7)),
+        Refused::Malformed(Malformed::Unended)
+    ));
+    assert!(matches!(
+        refused(b"", (1, 1)),
+        Refused::Malformed(Malformed::Unended)
+    ));
     // The second root.
-    assert!(matches!(refused(b"<a/>\n<b/>", (2, 1)), Invalid::Roots));
+    assert!(matches!(
+        refused(b"<a/>\n<b/>", (2, 1)),
+        Refused::Malformed(Malformed::Roots)
+    ));
     assert!(matches!(
         refused(b"<a>&#0;</a>", (1, 4)),
-        Invalid::Character
+        Refused::Malformed(Malformed::Character)
     ));
     // An attribute that is no attribute: its start tag.
-    assert!(matches!(refused(b"<a v/>", (1, 1)), Invalid::Syntax(_)));
+    assert!(matches!(
+        refused(b"<a v/>", (1, 1)),
+        Refused::Malformed(Malformed::Written(Construct::StartTag))
+    ));
     assert_eq!(root(" <a/> ").name, "a");
 }
 
 #[test]
 fn a_character_xml_cannot_hold_is_refused_wherever_it_stands() {
-    // The text, the reference, the start tag of a value, the section,
-    // the comment.
+    // Each at the character itself -- in text, in a section, in a comment,
+    // in a value -- but one referred to, at its reference, and one a
+    // value's reference refers to, at the start tag of the value.
     for (document, at) in [
         (b"<a>\x01</a>" as &[u8], (1, 4)),
         ("<a>\u{fffe}</a>".as_bytes(), (1, 4)),
         (b"<a>&#xFFFE;</a>", (1, 4)),
         (b"<a v=\"&#1;\"/>", (1, 1)),
-        (b"<a>\n<![CDATA[\x02]]></a>", (2, 1)),
-        (b"<!-- \x03 --><a/>", (1, 1)),
+        (b"<a v=\"x\x01\"/>", (1, 8)),
+        (b"<a>\n<![CDATA[\x02]]></a>", (2, 10)),
+        (b"<!-- \x03 --><a/>", (1, 6)),
     ] {
         assert!(
-            matches!(refused(document, at), Invalid::Character),
+            matches!(
+                refused(document, at),
+                Refused::Malformed(Malformed::Character)
+            ),
             "{}",
             String::from_utf8_lossy(document)
         );
@@ -466,7 +495,7 @@ fn a_byte_that_is_no_utf_8_is_refused_at_its_place_wherever_it_stands() {
     ] {
         let error = atomos_xml::read::<Space>(document, &BOUNDS).expect_err("refused");
         assert!(
-            matches!(error.why, Invalid::Unicode),
+            matches!(error.why, Refused::Malformed(Malformed::Undecodable)),
             "{}: {}",
             String::from_utf8_lossy(document),
             atomos_error::said(&error)
@@ -486,14 +515,15 @@ fn a_byte_that_is_no_utf_8_is_refused_at_its_place_wherever_it_stands() {
 
 #[test]
 fn a_name_of_what_xml_cannot_hold_is_refused() {
+    // At the character.
     for (document, at) in [
-        (b"<a\x01/>" as &[u8], (1, 1)),
-        (b"<a>\n  <a b\x01=\"1\"/></a>", (2, 3)),
-        (b"<p\x01:a/>", (1, 1)),
+        (b"<a\x01/>" as &[u8], (1, 3)),
+        (b"<a>\n  <a b\x01=\"1\"/></a>", (2, 7)),
+        (b"<p\x01:a/>", (1, 3)),
     ] {
         let error = refused(document, at);
         assert!(
-            matches!(error, Invalid::Character),
+            matches!(error, Refused::Malformed(Malformed::Character)),
             "{}: {}",
             String::from_utf8_lossy(document),
             atomos_error::said(&error)
@@ -511,7 +541,10 @@ fn text_outside_the_root_element_is_refused() {
         (b"<a/><![CDATA[ ]]>", (1, 5)),
     ] {
         assert!(
-            matches!(refused(document, at), Invalid::Outside),
+            matches!(
+                refused(document, at),
+                Refused::Malformed(Malformed::Outside)
+            ),
             "{}",
             String::from_utf8_lossy(document)
         );
@@ -521,50 +554,99 @@ fn text_outside_the_root_element_is_refused() {
 
 #[test]
 fn every_refusal_says_what_it_refuses() {
-    let said = [
+    let said: [(Refused, &str); 15] = [
         (
-            Invalid::Large { limit: 1 },
+            Unread::Bytes { limit: 1 }.into(),
             "the document is larger than the 1 bytes it may be",
         ),
         (
-            Invalid::Attributes { limit: 2 },
+            Unread::Attributes { limit: 2 }.into(),
             "the document gives an element more than the 2 attributes it may have",
         ),
         (
-            Invalid::Declarations { limit: 3 },
+            Unread::Declarations { limit: 3 }.into(),
             "the document has more than the 3 namespace declarations in scope it may",
         ),
         (
-            Invalid::Namespace { limit: 4 },
-            "the document declares a namespace longer than the 4 bytes one may be",
+            Unread::Uri { limit: 4 }.into(),
+            "the document declares a namespace whose URI is longer than the 4 bytes one may be",
         ),
         (
-            Invalid::Long { limit: 5 },
-            "the document gives an element more than the 5 bytes of text it may have",
+            Unread::Text { limit: 5 }.into(),
+            "the document gives an element's text, or a comment, more than the 5 bytes it may have",
         ),
         (
-            Invalid::Repeated("v".to_owned()),
-            "the document gives an element its attribute `v` twice",
+            Unread::Namespaces { limit: 6 }.into(),
+            "the document declares more than the 6 distinct namespaces it may",
         ),
         (
-            Invalid::Outside,
-            "the document holds text outside its root element",
+            Unread::Definitions { limit: 7 }.into(),
+            "the document type defines more than the 7 attributes it may",
         ),
         (
-            Invalid::Comment,
-            "the document holds a comment with `--` inside it, which XML forbids",
+            Unread::Entity("x".to_owned()).into(),
+            "the document refers to the entity \"x\", one of its own, which is not read",
         ),
         (
-            Invalid::Placed,
-            "the document declares itself XML other than at its start",
+            Unread::Encoding("latin1".to_owned()).into(),
+            "the document says it is in \"latin1\", and it must be in UTF-8",
         ),
         (
-            Invalid::Version("1.1".to_owned()),
-            "the document declares XML version `1.1`, and only 1.0 is read",
+            Unread::Defaulted {
+                element: "e".to_owned(),
+                declaration: "xmlns:p".to_owned(),
+            }
+            .into(),
+            "the element \"e\" leaves its namespace declaration \"xmlns:p\" to the document \
+             type's default, which is not applied",
+        ),
+        (
+            Malformed::Repeated("v".to_owned()).into(),
+            "an element is given its attribute \"v\" twice",
+        ),
+        (
+            Malformed::Outside.into(),
+            "text stands outside the root element",
+        ),
+        (
+            Malformed::DoubleHyphen.into(),
+            "a comment holds `--` inside it, which XML forbids",
+        ),
+        (
+            Malformed::Placed.into(),
+            "the XML declaration stands other than at the document's start",
+        ),
+        (
+            Malformed::Unbound("p".to_owned()).into(),
+            "the prefix \"p\" is bound by no namespace declaration",
         ),
     ];
     for (error, text) in said {
         assert_eq!(error.to_string(), text);
+    }
+    for (unread, text) in [
+        (
+            Unread::DocumentType,
+            "the document declares a document type, and so entities of its own, which are not read",
+        ),
+        (
+            Unread::EntityDeclaration,
+            "the document type declares an entity of the document's own, which is not read",
+        ),
+        (
+            Unread::NotationDeclaration,
+            "the document type declares a notation, which is not read",
+        ),
+        (
+            Unread::SubsetInstruction,
+            "the document type holds a processing instruction, which is not read there",
+        ),
+        (
+            Unread::ParameterEntity,
+            "the document type refers to a parameter entity, which is not read",
+        ),
+    ] {
+        assert_eq!(unread.to_string(), text);
     }
 }
 
@@ -607,12 +689,12 @@ fn xml_holds_what_its_production_allows_and_nothing_else() {
 fn a_comment_holding_two_hyphens_is_refused_where_it_stands() {
     assert!(matches!(
         refused(b"<a><!-- x -- y --></a>", (1, 11)),
-        Invalid::Comment
+        Refused::Malformed(Malformed::DoubleHyphen)
     ));
     // The first two of the four hyphens after the x.
     assert!(matches!(
         refused(b"<a/>\n<!-- x---->", (2, 7)),
-        Invalid::Comment
+        Refused::Malformed(Malformed::DoubleHyphen)
     ));
     // The place is the two hyphens', where the comment breaks its grammar.
     assert_eq!(place(b"<a>\n  <!-- x -- y --></a>"), (2, 10));
@@ -620,11 +702,11 @@ fn a_comment_holding_two_hyphens_is_refused_where_it_stands() {
 }
 
 /// Verifies: XML 1.0 section 2.8 (production 23, the prolog: an XML
-/// declaration is the first thing a document holds, of version 1.0) and
+/// declaration is the first thing a document holds, of a version 1.x) and
 /// section 4.3.3 (a byte order mark may begin a UTF-8 entity). Technique:
 /// partition and boundary. Oracle: the specification.
 #[test]
-fn an_xml_declaration_stands_first_and_declares_version_1_0() {
+fn an_xml_declaration_stands_first_and_declares_a_version_1_x() {
     // Each the late declaration's place.
     for (late, at) in [
         (b" <?xml version=\"1.0\"?><a/>" as &[u8], (1, 2)),
@@ -637,22 +719,28 @@ fn an_xml_declaration_stands_first_and_declares_version_1_0() {
         (b"<a/><?xml version=\"1.0\"?>", (1, 5)),
     ] {
         assert!(
-            matches!(refused(late, at), Invalid::Placed),
+            matches!(refused(late, at), Refused::Malformed(Malformed::Placed)),
             "{}",
             String::from_utf8_lossy(late)
         );
     }
     assert_eq!(place(b"<!-- c -->\n<?xml version=\"1.0\"?><a/>"), (2, 1));
-    for version in ["1.1", "2.0", "1.0 "] {
+    // A version 1.x is read as 1.0; any other is no VersionNum, and the
+    // declaration is not written as XML writes one.
+    assert_eq!(root("<?xml version=\"1.1\"?><a/>").name, "a");
+    for version in ["2.0", "1.0 "] {
         let document = format!("<?xml version=\"{version}\"?><a/>");
         assert!(
-            matches!(refused(document.as_bytes(), (1, 1)), Invalid::Version(found) if found == version),
+            matches!(
+                refused(document.as_bytes(), (1, 1)),
+                Refused::Malformed(Malformed::Written(Construct::Declaration))
+            ),
             "{document}"
         );
     }
     assert!(matches!(
         refused(b"<?xml encoding=\"UTF-8\"?><a/>", (1, 1)),
-        Invalid::Syntax(_)
+        Refused::Malformed(_)
     ));
     assert_eq!(root("\u{feff}<?xml version=\"1.0\"?><a/>").name, "a");
     assert_eq!(
@@ -703,10 +791,11 @@ fn an_element_and_a_refusal_are_placed_by_line_and_column() {
     assert_eq!(place(b"<a>\n&x;</a>"), (2, 1));
     assert_eq!(place(&vec![b' '; 1025]), (1, 1));
     assert_eq!(place(b"<a>\n\xc3\xa9<b>\xff</b></a>"), (2, 5));
-    let said = atomos_error::said(&refusal(b"<a>\n  <!DOCTYPE a></a>"));
-    assert!(
-        said.starts_with("the XML document, at line 2, column 3: the document declares"),
-        "{said}"
+    // A declaration of the type after the root element's start is out of
+    // the prolog: no XML, not a type declared.
+    assert_eq!(
+        atomos_error::said(&refusal(b"<a>\n  <!DOCTYPE a></a>")),
+        "line 2, column 3: a document type declaration is not written as XML writes one"
     );
 }
 
@@ -805,7 +894,7 @@ fn a_value_declared_of_a_token_type_is_normalised_further() {
                   xmlns:q CDATA #IMPLIED t NMTOKENS #IMPLIED u CDATA #IMPLIED>]>";
     let twice = format!("{subset}<a xmlns:p=' urn:x ' xmlns:q='urn:x'><b p:c='1' q:c='2'/></a>");
     let error = declared(&twice, "a").expect_err("refused");
-    assert!(matches!(error.why, Invalid::Repeated(ref name) if name == "c"));
+    assert!(matches!(error.why, Refused::Malformed(Malformed::Repeated(ref name)) if name == "c"));
     let apart = format!("{subset}<a xmlns:p='urn:x' xmlns:q=' urn:x '><b p:c='1' q:c='2'/></a>");
     declared(&apart, "a").expect("a CDATA value keeps its spaces");
     let values = format!("{subset}<a t='  x   y ' u=' x  y '/>");
@@ -819,7 +908,7 @@ fn a_value_declared_of_a_token_type_is_normalised_further() {
 }
 
 /// What [`declared`] refuses `text` for, where it names the place `at`.
-fn refused_declared(text: &str, taken: &str, at: (u64, u64)) -> Invalid {
+fn refused_declared(text: &str, taken: &str, at: (u64, u64)) -> Refused {
     let error = declared(text, taken)
         .err()
         .unwrap_or_else(|| panic!("{text} was read"));
@@ -832,11 +921,52 @@ fn refused_declared(text: &str, taken: &str, at: (u64, u64)) -> Invalid {
     error.why
 }
 
-/// Room for a declaration's external identifier.
+/// Room for a declaration's external identifier, and an internal subset's
+/// attribute definitions.
 const LARGE: Bounds = Bounds {
     bytes: 4096,
+    definitions: 8,
     ..BOUNDS
 };
+
+/// Verifies: REQ-FORMAT-73. Technique: partition of what a subset holds besides element types and attribute lists -- an entity, a notation, a parameter entity's reference, a processing instruction. Oracle: XML 1.0 section 2.8 (production 29) and the reader's rule.
+/// No entity of the document's own is read, a document type's internal
+/// subset's included.
+#[test]
+fn what_an_internal_subset_holds_besides_types_and_lists_is_refused_at_its_place() {
+    // Refused whatever its type, each by its own condition, at its own
+    // place.
+    for (subset, column, unread) in [
+        (
+            "<!DOCTYPE policyconfig [<!ENTITY x \"y\">]>",
+            25,
+            Unread::EntityDeclaration,
+        ),
+        (
+            "<!DOCTYPE policyconfig [<!NOTATION n SYSTEM \"n\">]>",
+            25,
+            Unread::NotationDeclaration,
+        ),
+        (
+            "<!DOCTYPE policyconfig [<!ELEMENT policyconfig %content;>]>",
+            48,
+            Unread::ParameterEntity,
+        ),
+        (
+            "<!DOCTYPE policyconfig [<?p i?>]>",
+            25,
+            Unread::SubsetInstruction,
+        ),
+    ] {
+        let text = format!("{subset}<policyconfig/>");
+        let refusal = refused_declared(&text, "policyconfig", (1, column));
+        assert_eq!(
+            format!("{refusal:?}"),
+            format!("{:?}", Refused::Unread(unread)),
+            "{subset}"
+        );
+    }
+}
 
 // Requirement: a format whose files declare their type by convention is read
 // with no entity of its own reaching the reader. Technique: partition of the
@@ -875,44 +1005,26 @@ fn a_document_type_is_read_by_its_external_identifier_alone_and_only_the_one_tak
             .unwrap_or_else(|error| panic!("{subset}: {}", atomos_error::said(&error)));
         assert!(root.attributes.is_empty(), "{subset}");
     }
-    // An internal subset that declares an entity or a notation, refers to
-    // a parameter entity, holds a processing instruction, or is not ended:
-    // refused whatever its type, at the declaration.
-    for subset in [
-        "<!DOCTYPE policyconfig [<!ENTITY x \"y\">]>",
-        "<!DOCTYPE policyconfig [<!NOTATION n SYSTEM \"n\">]>",
-        "<!DOCTYPE policyconfig [<!ELEMENT policyconfig %content;>]>",
-        "<!DOCTYPE policyconfig [<?p i?>]>",
-    ] {
-        let text = format!("{subset}<policyconfig/>");
-        assert!(
-            matches!(
-                refused_declared(&text, "policyconfig", (1, 1)),
-                Invalid::Declared
-            ),
-            "{subset}"
-        );
-    }
     // Another type, at the declaration.
     assert!(matches!(
         refused_declared("<!DOCTYPE busconfig PUBLIC \"a\" \"b\"><policyconfig/>", "policyconfig", (1, 1)),
-        Invalid::Typed { taken, found } if taken == "policyconfig" && found == "busconfig"
+        Refused::Unread(Unread::Typed { taken, found }) if taken == "policyconfig" && found == "busconfig"
     ));
     // The type declared, and another root element: at the root element.
     let after = u64::try_from(POLKIT.len()).unwrap_or(u64::MAX) + 1;
     assert!(matches!(
         refused_declared(&format!("{POLKIT}<busconfig/>"), "policyconfig", (1, after)),
-        Invalid::Rooted { declared, found } if declared == "policyconfig" && found == "busconfig"
+        Refused::Unread(Unread::Rooted { declared, found }) if declared == "policyconfig" && found == "busconfig"
     ));
     assert!(matches!(
         refused_declared(&format!("{POLKIT}\n  <busconfig/>"), "policyconfig", (2, 3)),
-        Invalid::Rooted { .. }
+        Refused::Unread(Unread::Rooted { .. })
     ));
     // The type names the root element as written, its prefix too.
     assert!(declared("<!DOCTYPE p:a><p:a xmlns:p='urn:p'/>", "p:a").is_ok());
     assert!(matches!(
         refused_declared("<!DOCTYPE a><p:a xmlns:p='urn:p'/>", "a", (1, 13)),
-        Invalid::Rooted { declared, found } if declared == "a" && found == "p:a"
+        Refused::Unread(Unread::Rooted { declared, found }) if declared == "a" && found == "p:a"
     ));
     // No declaration names no type: any root element reads.
     assert!(declared("<busconfig/>", "policyconfig").is_ok());
@@ -929,7 +1041,7 @@ fn a_document_type_is_read_by_its_external_identifier_alone_and_only_the_one_tak
         assert!(
             matches!(
                 refused_declared(&text, "policyconfig", (1, column)),
-                Invalid::Syntax(Malformed::Written(Construct::DocumentType))
+                Refused::Malformed(Malformed::Written(Construct::DocumentType))
             ),
             "{text}"
         );
@@ -937,29 +1049,29 @@ fn a_document_type_is_read_by_its_external_identifier_alone_and_only_the_one_tak
     // The reader that takes none refuses the declaration it would take.
     assert!(matches!(
         refused(format!("{POLKIT}<policyconfig/>").as_bytes(), (1, 1)),
-        Invalid::Declared
+        Refused::Unread(Unread::DocumentType)
     ));
     // An entity of its own is still refused below a declaration taken.
     let reference = after + u64::try_from("<policyconfig>".len()).unwrap_or(u64::MAX);
     assert!(matches!(
         refused_declared(&format!("{POLKIT}<policyconfig>&x;</policyconfig>"), "policyconfig", (1, reference)),
-        Invalid::Entity(name) if name == "x"
+        Refused::Unread(Unread::Entity(name)) if name == "x"
     ));
     assert_eq!(
-        Invalid::Typed {
+        Refused::Unread(Unread::Typed {
             taken: "a".to_owned(),
             found: "b".to_owned()
-        }
+        })
         .to_string(),
-        "the document declares the document type `b`, where `a` is read"
+        "the document declares the document type \"b\", where \"a\" is read"
     );
     assert_eq!(
-        Invalid::Rooted {
+        Refused::Unread(Unread::Rooted {
             declared: "a".to_owned(),
             found: "b".to_owned()
-        }
+        })
         .to_string(),
-        "the document declares the document type `a` and its root element is `b`"
+        "the document declares the document type \"a\" and its root element is \"b\""
     );
 }
 
@@ -976,6 +1088,8 @@ fn every_malformation_says_its_construct_and_what_breaks_it() {
         (Construct::Instruction, "a processing instruction"),
         (Construct::Declaration, "the XML declaration"),
         (Construct::DocumentType, "a document type declaration"),
+        (Construct::ElementType, "an element type declaration"),
+        (Construct::AttributeList, "an attribute-list declaration"),
         (Construct::Reference, "a reference"),
     ];
     for (construct, named) in constructs {
@@ -994,15 +1108,15 @@ fn every_malformation_says_its_construct_and_what_breaks_it() {
                 expected: "b".to_owned(),
                 found: "a".to_owned(),
             },
-            "the end tag `</a>` stands where `</b>` is expected",
+            "the end tag of \"a\" stands where that of \"b\" is expected",
         ),
         (
             Malformed::Unopened("a".to_owned()),
-            "the end tag `</a>` closes no element",
+            "the end tag of \"a\" closes no element",
         ),
         (Malformed::Angle, "an attribute's value holds a `<`"),
         (
-            Malformed::Section,
+            Malformed::SectionEnd,
             "the text holds `]]>`, which only ends a CDATA section",
         ),
         (
@@ -1011,19 +1125,19 @@ fn every_malformation_says_its_construct_and_what_breaks_it() {
         ),
         (
             Malformed::Target("XML".to_owned()),
-            "a processing instruction's target is `XML`, which XML reserves or forbids",
+            "a processing instruction's target is \"XML\", which XML reserves or forbids",
         ),
         (
             Malformed::Qualified("a:b:c".to_owned()),
-            "`a:b:c` is no qualified name: a prefix and a local name, each a name without a colon, joined by one colon",
+            "\"a:b:c\" is no qualified name: a prefix and a local name, each a name without a colon, joined by one colon",
         ),
     ];
     for (malformed, text) in said {
         assert_eq!(malformed.to_string(), text);
     }
     assert_eq!(
-        Invalid::Reserved("xmlns:xml".to_owned()).to_string(),
-        "the document uses `xmlns:xml` as Namespaces in XML forbids"
+        Malformed::Reserved("xmlns:xml".to_owned()).to_string(),
+        "\"xmlns:xml\" is used as Namespaces in XML forbids"
     );
 }
 
@@ -1033,7 +1147,7 @@ fn every_malformation_says_its_construct_and_what_breaks_it() {
 /// constraints, the place counted by hand.
 #[test]
 fn what_xml_and_its_namespaces_forbid_is_refused_where_it_stands() {
-    let syntax = |document: &[u8], at| matches!(refused(document, at), Invalid::Syntax(_));
+    let syntax = |document: &[u8], at| matches!(refused(document, at), Refused::Malformed(_));
     for (document, at) in [
         (b"<a b='1'c='2'/>" as &[u8], (1, 1)),
         (b"<a b='<'/>", (1, 1)),
@@ -1051,7 +1165,7 @@ fn what_xml_and_its_namespaces_forbid_is_refused_where_it_stands() {
     ] {
         let refusal = refused(document, at);
         assert!(
-            matches!(refusal, Invalid::Syntax(_) | Invalid::Character),
+            matches!(refusal, Refused::Malformed(_)),
             "{}: {refusal:?}",
             String::from_utf8_lossy(document)
         );
@@ -1069,7 +1183,7 @@ fn what_xml_and_its_namespaces_forbid_is_refused_where_it_stands() {
         (b"<xmlns:a/>", "xmlns:"),
     ] {
         assert!(
-            matches!(refused(document, (1, 1)), Invalid::Reserved(found) if found == name),
+            matches!(refused(document, (1, 1)), Refused::Malformed(Malformed::Reserved(found)) if found == name),
             "{}",
             String::from_utf8_lossy(document)
         );
@@ -1081,11 +1195,11 @@ fn what_xml_and_its_namespaces_forbid_is_refused_where_it_stands() {
     assert!(read.children[0].is(Space::None, "b"));
     assert!(matches!(
         refused(b"<a xmlns:p='&x;'/>", (1, 1)),
-        Invalid::Entity(name) if name == "x"
+        Refused::Unread(Unread::Entity(name)) if name == "x"
     ));
     assert!(matches!(
-        refused(b"<a xmlns:p='\x01'/>", (1, 1)),
-        Invalid::Character
+        refused(b"<a xmlns:p='\x01'/>", (1, 13)),
+        Refused::Malformed(Malformed::Character)
     ));
     // The prefix `xml` needs no declaration, and may be declared as itself.
     let xml = root("<a xmlns:xml='http://www.w3.org/XML/1998/namespace' xml:lang='en'/>");
@@ -1098,30 +1212,239 @@ fn what_xml_and_its_namespaces_forbid_is_refused_where_it_stands() {
 #[test]
 fn a_declared_document_holds_only_what_xml_holds_and_declares_in_order() {
     assert!(matches!(
-        refused_declared("<!DOCTYPE a SYSTEM '\u{1}'><a/>", "a", (1, 1)),
-        Invalid::Character
+        refused_declared("<!DOCTYPE a SYSTEM '\u{1}'><a/>", "a", (1, 21)),
+        Refused::Malformed(Malformed::Character)
     ));
     assert!(matches!(
         refused_declared("<!DOCTYPE a SYSTEM><a/>", "a", (1, 1)),
-        Invalid::Syntax(_)
+        Refused::Malformed(_)
     ));
     assert!(matches!(
         refused(
             b"<?xml version='1.0' standalone='yes' encoding='UTF-8'?><a/>",
             (1, 1)
         ),
-        Invalid::Syntax(_)
+        Refused::Malformed(_)
     ));
     assert_eq!(
         root("<?xml version='1.0' encoding='UTF-8' standalone='no'?><a/>").name,
         "a"
     );
     assert!(matches!(
-        refused(b"<a><?p \x01?></a>", (1, 4)),
-        Invalid::Character
+        refused(b"<a><?p \x01?></a>", (1, 8)),
+        Refused::Malformed(Malformed::Character)
     ));
     assert!(matches!(
         refused(b"<a>\n<![CDATA[x</a>", (2, 1)),
-        Invalid::Syntax(_)
+        Refused::Malformed(_)
     ));
+}
+
+/// Whether `said` holds a character a terminal must never be handed as it
+/// is: a C0 or C1 control, DELETE or a bidirectional formatting character.
+fn controlled(said: &str) -> bool {
+    said.chars()
+        .any(|character| Control::of(character).is_some())
+}
+
+/// Verifies: REQ-FORMAT-73. Technique: the two forged answers seen on the journal's stream, and a version 1.x beside them. Oracle: production 26 and the whole text said.
+/// After clarity round 43, N43-1: a scanner's forged version -- a C1 control
+/// sequence, NEL and a right-to-left override in it -- never reaches the
+/// refusal's text: the declaration is not written as XML writes one, and no
+/// version is shown.
+#[test]
+fn a_forged_version_is_refused_as_the_declaration_and_never_shown() {
+    for forged in ["1.\u{9b}31mFORGED\u{9b}0m", "1.\u{85}FORGED\u{202e}txt.exe"] {
+        let document = format!("<?xml version=\"{forged}\"?><scan:ScannerCapabilities/>");
+        let error = refusal(document.as_bytes());
+        assert_eq!(
+            atomos_error::said(&error),
+            "line 1, column 1: the XML declaration is not written as XML writes one"
+        );
+    }
+    assert_eq!(root("<?xml version=\"1.1\"?><a/>").name, "a");
+}
+
+/// Verifies: REQ-FORMAT-73. Technique: one refusal of each kind that shows a name. Oracle: `Foreign::quoted`'s form, written by hand.
+/// Every name a refusal shows is shown as another's text, escaped between
+/// double quotes (CONTRIBUTING §6b): U+061C ARABIC LETTER MARK, which XML's
+/// Name production admits and which reorders the text around it, is written
+/// `\u{61c}`.
+#[test]
+fn a_name_a_refusal_shows_is_escaped_between_double_quotes() {
+    assert_eq!(
+        atomos_error::said(&refusal("</a\u{61c}b>".as_bytes())),
+        "line 1, column 1: the end tag of \"a\\u{61c}b\" closes no element"
+    );
+    assert_eq!(
+        atomos_error::said(&refusal("<a>&x\u{61c};</a>".as_bytes())),
+        "line 1, column 4: the document refers to the entity \"x\\u{61c}\", one of its own, \
+         which is not read"
+    );
+    let typed = declared("<!DOCTYPE \u{61c}b><a/>", "a").expect_err("another type");
+    assert_eq!(
+        atomos_error::said(&typed),
+        "line 1, column 1: the document declares the document type \"\\u{61c}b\", where \"a\" \
+         is read"
+    );
+}
+
+/// A name of XML's production, the bidirectional mark U+061C among its
+/// characters.
+fn marked_name() -> impl Strategy<Value = String> {
+    "[a\\x{61c}\\x{e9}][a\\x{61c}\\x{e9}0-9.-]{0,6}"
+}
+
+/// A document refused for a reason that shows `name`, or a version or a
+/// value of the declaration's -- read by the reader that takes the
+/// document type `x`, and taken from the kinds by `kind`.
+fn naming(kind: usize, name: &str, text: &str) -> String {
+    match kind % 12 {
+        0 => format!("<{name}></x{name}>"),
+        1 => format!("</{name}>"),
+        2 => format!("<a><?{name}:t ?></a>"),
+        3 => format!("<{name}:a/>"),
+        4 => format!("<a {name}=\"1\" {name}=\"2\"/>"),
+        5 => format!("<a>&{name};</a>"),
+        6 => format!("<a xmlns:{name}=\"\"/>"),
+        7 => format!("<{name}:b:c/>"),
+        8 => format!("<!DOCTYPE {name}><x/>"),
+        9 => format!("<!DOCTYPE x><y{name}/>"),
+        10 => format!("<!DOCTYPE x [<!ATTLIST x xmlns:{name} CDATA \"u\">]><x/>"),
+        _ => format!("<?xml version=\"1.{text}\" encoding=\"{text}\"?><x/>"),
+    }
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-FORMAT-73. Technique: property over generated documents of every refusal that shows a name, and over arbitrary bytes. Oracle: `atomos-terminal-text`'s one classification, `Control`, over the whole text said.
+    /// No refusal's text holds a C0 or C1 control or a bidirectional formatting
+    /// character unescaped (CONTRIBUTING §6b; clarity round 43, N43-1),
+    /// whatever the document names -- a name holding U+061C, which XML's Name
+    /// production admits, a version or an encoding holding any character.
+    #[test]
+    fn no_refusal_s_text_holds_a_control_unescaped(
+        kind in 0..12_usize,
+        name in marked_name(),
+        text in "\\PC{0,8}|[\\x00-\\x{9f}\\x{61c}\\x{200e}\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]{1,8}",
+    ) {
+        let document = naming(kind, &name, &text);
+        let error = atomos_xml::read_declared::<Space>(document.as_bytes(), &LARGE, "x")
+            .expect_err("each kind is refused");
+        let said = atomos_error::said(&error);
+        prop_assert!(!controlled(&said), "{document:?}: {said}");
+    }
+
+    /// Verifies: REQ-FORMAT-73. Technique: property over arbitrary bytes. Oracle: `Control::of`, the one judge of what a terminal must not be handed.
+    #[test]
+    fn no_refusal_of_any_bytes_holds_a_control_unescaped(
+        bytes in proptest::collection::vec(any::<u8>(), 0..256),
+    ) {
+        if let Err(error) = atomos_xml::read_declared::<Space>(&bytes, &LARGE, "x") {
+            let said = atomos_error::said(&error);
+            prop_assert!(!controlled(&said), "{said}");
+        }
+    }
+}
+
+/// Verifies: REQ-FORMAT-72. Technique: boundary values over siblings each declaring a namespace, no more than two in scope. Oracle: the bound; the place counted by hand.
+/// After archreview-r174 R174-4 (b): the distinct namespaces a whole document
+/// declares are held to their bound, counted in the walk, so that the table of
+/// a document read with its namespaces open or as written holds no more than
+/// the bound, and every reader refuses alike; a namespace declared again, and
+/// `xmlns=""`, count for none.
+#[test]
+fn the_distinct_namespaces_of_a_document_are_held_to_their_bound() {
+    let three = "<a xmlns:p=\"urn:1\"><b xmlns:q=\"urn:2\"/><c xmlns:q=\"urn:3\"/>\
+                 <d xmlns:r=\"urn:2\" xmlns=\"\"/>";
+    let read = root(&format!("{three}</a>"));
+    assert_eq!(read.children.len(), 3);
+    let four = format!("{three}<e xmlns:s=\"urn:4\"/></a>");
+    let column = u64::try_from(three.len()).expect("short") + 1;
+    assert!(matches!(
+        refused(four.as_bytes(), (1, column)),
+        Refused::Unread(Unread::Namespaces { limit: 3 })
+    ));
+    let opened = atomos_xml::read_open(four.as_bytes(), &BOUNDS).expect_err("refused open");
+    assert!(matches!(
+        opened.why,
+        Refused::Unread(Unread::Namespaces { limit: 3 })
+    ));
+    let written = document::read(four.as_bytes(), &BOUNDS).expect_err("refused as written");
+    assert!(matches!(
+        written.why,
+        Refused::Unread(Unread::Namespaces { limit: 3 })
+    ));
+    let table = atomos_xml::read_open(format!("{three}</a>").as_bytes(), &BOUNDS).expect("read");
+    assert!(table.namespace("urn:3").is_some() && table.namespace("urn:4").is_none());
+}
+
+/// Verifies: REQ-FORMAT-73. Technique: boundary, at the bound a caller allows. Oracle: XML 1.0's "Unique Att Spec". The cost is the unit test's of the set that tells them apart.
+/// After archreview-r174 R174-4 (a) through the whole reader: an element of 4,096
+/// attributes -- XMP's bound -- is read, and one given the same name at its end
+/// is refused, naming it.
+#[test]
+fn an_element_of_many_attributes_is_read_and_a_name_given_twice_among_them_refused() {
+    let wide = Bounds {
+        bytes: 1 << 20,
+        attributes: 4097,
+        ..BOUNDS
+    };
+    let mut attributes = String::new();
+    for n in 0..4096 {
+        write!(attributes, " a{n}=\"{n}\"").expect("written");
+    }
+    let element = read::<Space>(format!("<e{attributes}/>").as_bytes(), &wide).expect("read");
+    assert_eq!(element.attributes.len(), 4096);
+    let twice = read::<Space>(format!("<e{attributes} a7=\"x\"/>").as_bytes(), &wide)
+        .expect_err("a7 twice");
+    assert!(matches!(
+        twice.why,
+        Refused::Malformed(Malformed::Repeated(ref name)) if name == "a7"
+    ));
+}
+
+/// Verifies: REQ-FORMAT-73. Technique: the differential's documents, and shared-mime-info's declaration. Oracle: expat's and libxml2's places and trees, and XML 1.0's productions.
+/// After archreview-r174 R174-4 (c) and (d) through the whole reader, the cases its
+/// differential named: a character XML cannot hold in a comment of the internal
+/// subset at its own column, 19, not the declaration's; an element that leaves
+/// a namespace declaration to the default or the fixed value the subset gives
+/// it refused at its start tag, naming both, never read in no namespace; and
+/// one that makes the declaration itself -- as shared-mime-info's
+/// `freedesktop.org.xml` does under its `#FIXED` `xmlns` -- read in the
+/// namespace it declares, as every other reader reads it.
+#[test]
+fn what_an_internal_subset_holds_is_refused_at_its_own_place() {
+    let refusal = refused_declared("<!DOCTYPE e [<!-- \u{1} -->]><e/>", "e", (1, 19));
+    assert!(matches!(refusal, Refused::Malformed(Malformed::Character)));
+    for (subset, name) in [
+        ("<!DOCTYPE e [<!ATTLIST e xmlns CDATA \"urn:d\">]>", "xmlns"),
+        (
+            "<!DOCTYPE e [<!ATTLIST e xmlns:p CDATA #FIXED \"urn:f\">]>",
+            "xmlns:p",
+        ),
+    ] {
+        let column = u64::try_from(subset.len()).expect("short") + 1;
+        let document = format!("{subset}<e><p:x xmlns:p='urn:f'/></e>");
+        let refusal = refused_declared(&document, "e", (1, column));
+        assert!(
+            matches!(
+                &refusal,
+                Refused::Unread(Unread::Defaulted { element, declaration })
+                    if element == "e" && declaration == name
+            ),
+            "{document}: {refusal:?}"
+        );
+    }
+    let fixed = "<!DOCTYPE e [<!ATTLIST e xmlns CDATA #FIXED \"urn:one\">]>";
+    let made = declared(&format!("{fixed}<e xmlns='urn:one'><x/></e>"), "e").expect("made");
+    assert!(made.is(Space::One, "e") && made.children[0].is(Space::One, "x"));
+    let said = atomos_error::said(
+        &declared("<!DOCTYPE e [<!ELEMENT e ANY>\n  <!ATTLIST e a>]><e/>", "e")
+            .expect_err("refused"),
+    );
+    assert_eq!(
+        said,
+        "line 2, column 3: an attribute-list declaration is not written as XML writes one"
+    );
 }

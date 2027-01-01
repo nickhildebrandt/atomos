@@ -321,7 +321,7 @@ atomos-elf = { path = "../crates/atomos-elf" }
 # An error the journal's reader refuses with, said whole as the shipper
 # says it (`read_journal_entries`, §5d rule 39), and a refusal of JSON and
 # of YAML said whole to hold what it withholds (`read_canonical_json`,
-# `read_yaml`).
+# `read_yaml`), and a refusal of XML said whole (`read_xml`).
 atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
 # (`read_hardware`), what an image needs of it (`read_requirements`), the
@@ -378,7 +378,9 @@ atomos-matching = { path = "../crates/atomos-matching" }
 # (`drive_terminal_input`, roadmap M3.364).
 atomos-terminal-input = { path = "../crates/atomos-terminal-input" }
 # Another's text as a terminal is shown it: its pieces, its escaped and
-# quoted forms and its width (`escape_terminal_text`, archreview R26-9).
+# quoted forms and its width (`escape_terminal_text`, archreview R26-9);
+# the one classifier of the controls a refusal of XML never shows
+# unescaped (`read_xml`).
 atomos-terminal-text = { path = "../crates/atomos-terminal-text" }
 # Any text as the user interface's text segments it and orders its
 # directions: where its lines may end, its graphemes, words and sentences,

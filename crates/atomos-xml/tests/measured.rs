@@ -36,6 +36,8 @@ const ROOMY: Bounds = Bounds {
     attributes: 64,
     declarations: 64,
     text: 1 << 20,
+    namespaces: 1 << 10,
+    definitions: 0,
 };
 
 /// The namespaces the measurement tells apart, as a reader of drawings

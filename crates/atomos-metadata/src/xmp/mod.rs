@@ -214,8 +214,9 @@ impl Eq for Packet {}
 /// packet's document has a place for it, that place.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// No XML that reads, or past the reader's bounds.
-    #[error("the XMP packet is no XML document that reads within its bounds")]
+    /// What atomos's XML reader refuses -- no well-formed XML, or XML past
+    /// the reader's bounds or that it does not read; it says where and why.
+    #[error("in the XMP packet")]
     Xml(#[source] atomos_xml::Error),
     /// A root element that is neither `x:xmpmeta` holding one `rdf:RDF`
     /// nor `rdf:RDF`.

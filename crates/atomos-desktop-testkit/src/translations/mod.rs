@@ -101,8 +101,8 @@ pub enum Error {
         #[source]
         source: atomos_desktop_entry::entry::Error,
     },
-    /// An XML source is one `atomos-xml` refuses.
-    #[error("{path} is no XML the template is made of")]
+    /// An XML source is one `atomos-xml` refuses; it says where and why.
+    #[error("{path}, a source the template is made of")]
     Markup {
         /// The file.
         path: PathBuf,

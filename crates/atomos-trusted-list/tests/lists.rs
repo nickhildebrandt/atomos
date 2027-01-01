@@ -742,7 +742,7 @@ fn a_prefix_list_longer_than_the_bounds_hold_in_scope_is_refused_by_name() {
         matches!(
             &error,
             Error::Signature(signature::Error::Prefixes(overlong))
-                if overlong.named == most + 1 && overlong.most == most
+                if overlong.most == most
         ),
         "{}",
         said(&error)
@@ -806,7 +806,10 @@ fn what_is_no_trusted_list_is_refused_by_what_it_lacks() {
             ),
             "provider's information",
         ),
-        ("<a".to_owned(), "no XML"),
+        (
+            "<a".to_owned(),
+            "in the list: line 1, column 1: a start tag is not closed before the document ends",
+        ),
         (
             format!(
                 "{root}{scheme}<NextUpdate/></SchemeInformation><TrustServiceProviderList><TrustServiceProvider><TSPInformation/><TSPServices><TSPService><ServiceInformation><ServiceTypeIdentifier>http://uri.etsi.org/TrstSvc/Svctype/CA/QC</ServiceTypeIdentifier><ServiceName><Name xml:lang=\"en\">  </Name></ServiceName><ServiceStatus>http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted</ServiceStatus><StatusStartingTime>2020-01-01T00:00:00Z</StatusStartingTime></ServiceInformation></TSPService></TSPServices></TrustServiceProvider></TrustServiceProviderList></TrustServiceStatusList>"

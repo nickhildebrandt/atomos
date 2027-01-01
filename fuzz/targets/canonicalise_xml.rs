@@ -21,6 +21,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 16,
     declarations: 8,
     text: 1024,
+    namespaces: 8,
+    definitions: 0,
 };
 
 /// One run: the document read, rendered whole and in parts.
