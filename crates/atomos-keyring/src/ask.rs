@@ -337,4 +337,37 @@ pub(crate) mod tests {
             proptest::prop_assert!(!given, "the early unit opened by {way:?}: {early:?}");
         }
     }
+
+    /// Verifies: REQ-VAULT-357. Technique: boundary -- every proper prefix
+    /// of each way's word, the empty word among them, and so the words the
+    /// property above found by chance of its seed (`t` and `h`, open-reds
+    /// row `:214`, archreview-r185 R185-5), fixed so that no seed can miss
+    /// them. Oracle: the coordinator's ruling of 2027-01-01 13:55: a way is
+    /// taken by its whole word alone, anything else refused, with the
+    /// refusal naming the word. Escape: ESC-106.
+    #[test]
+    fn a_way_s_first_letters_open_nothing() {
+        use atomos_keyring::command_line::{COMMAND_LINE, Way};
+        let prefixes: Vec<&str> = Way::ALL
+            .into_iter()
+            .flat_map(|way| (0..way.word().len()).filter_map(move |end| way.word().get(..end)))
+            .collect();
+        assert!(
+            prefixes.contains(&"t") && prefixes.contains(&"h"),
+            "{prefixes:?}"
+        );
+        for way in prefixes {
+            for words in [vec![way], vec!["early", way]] {
+                let refused = atomos_testkit::command_line::started(&COMMAND_LINE, &words)
+                    .map(|invocation| atomos_keyring::command_line::role(&invocation))
+                    .err()
+                    .map(|why| why.to_string());
+                let named = format!("'{way}'");
+                assert!(
+                    refused.as_deref().is_some_and(|why| why.contains(&named)),
+                    "{words:?}: {refused:?}"
+                );
+            }
+        }
+    }
 }

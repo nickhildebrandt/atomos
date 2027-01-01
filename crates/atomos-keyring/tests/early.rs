@@ -38,12 +38,12 @@ fn the_early_unit_refuses_a_way_it_does_not_know_before_it_reads_anything() {
     );
     assert!(said.lines().all(|line| line.starts_with(&entry)), "{said}");
     assert!(
-        said.contains("invalid argument 'sideways' for 'WAY'"),
+        said.contains(
+            "invalid argument 'sideways' for 'WAY': a way is taken by its whole word alone: \
+             'tpm', 'passphrase' or 'hypervisor'"
+        ),
         "{said}"
     );
-    for way in ["tpm", "passphrase", "hypervisor"] {
-        assert!(said.contains(&format!("  - '{way}'")), "{said}");
-    }
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     // A way it knows with a word after it that is not `without-early-key`:
     // refused the same, by the tree, the one word it takes there said.
