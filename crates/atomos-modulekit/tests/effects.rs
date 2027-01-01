@@ -3,9 +3,10 @@
 //! What a step declares it reads and writes, and what a tree says was read
 //! (Q-106).
 
-use atomos_modulekit::effects::{Place, Places};
+use atomos_modulekit::effects::{Place, PlaceTrie, Places};
 use atomos_modulekit::rootfs::{Looked, Rootfs};
 use atomos_modulekit::step::Step;
+use proptest::prelude::*;
 
 fn these(places: &[Place]) -> Places {
     places.iter().cloned().fold(Places::nothing(), Places::and)
@@ -227,4 +228,127 @@ fn a_directory_encloses_what_is_inside_it_and_not_itself() {
         "anywhere is no directory"
     );
     assert_eq!(Places::Everything.enclosing(&these), None);
+}
+
+/// What `ask` finds, in order.
+fn found_by(ask: impl FnOnce(&mut Vec<usize>)) -> Vec<usize> {
+    let mut found = Vec::new();
+    ask(&mut found);
+    found.sort_unstable();
+    found
+}
+
+/// Verifies: REQ-BUILD-114.
+#[test]
+fn a_trie_of_places_finds_those_above_at_and_below_a_path_by_its_names() {
+    let entered = [
+        Place::under("etc"),
+        Place::path("etc/ssh"),
+        Place::under("etc/ssh/keys"),
+        Place::path("etc/ssh/keys/one"),
+        Place::path("etc.d"),
+        Place::under(""),
+        Place::path("home/ada"),
+    ];
+    let mut trie = PlaceTrie::default();
+    for (at, place) in entered.iter().enumerate() {
+        trie.insert(place, at);
+    }
+    // A path is held by itself and by every directory above it, the root
+    // among them; a name that begins another's is not it.
+    assert_eq!(found_by(|f| trie.holding("etc/ssh", f)), [0, 1, 5]);
+    assert_eq!(found_by(|f| trie.holding("etc.d", f)), [4, 5]);
+    assert_eq!(
+        found_by(|f| trie.holding("usr/lib/os-release", f)),
+        [5],
+        "where nothing was entered, the directories above it alone"
+    );
+    assert_eq!(
+        found_by(|f| trie.holding("", f)),
+        [5],
+        "the root, by itself"
+    );
+    // A directory meets the directories above it and every place at or
+    // below it -- the paths above it it does not.
+    assert_eq!(
+        found_by(|f| trie.meeting(&Place::under("etc/ssh"), f)),
+        [0, 1, 2, 3, 5]
+    );
+    assert_eq!(
+        found_by(|f| trie.meeting(&Place::path("etc/ssh/keys/one"), f)),
+        [0, 2, 3, 5]
+    );
+    assert_eq!(
+        found_by(|f| trie.meeting(&Place::under("home/grace"), f)),
+        [5],
+        "a directory nothing was entered at or below"
+    );
+    assert_eq!(
+        found_by(|f| trie.meeting(&Place::under(""), f)),
+        [0, 1, 2, 3, 4, 5, 6]
+    );
+    // What encloses a place is every place above it, path or directory,
+    // and not the place itself.
+    assert_eq!(
+        found_by(|f| trie.enclosing(&Place::path("etc/ssh/keys/one"), f)),
+        [0, 1, 2, 5]
+    );
+    assert_eq!(found_by(|f| trie.enclosing(&Place::under("etc"), f)), [5]);
+    assert_eq!(
+        found_by(|f| trie.enclosing(&Place::under(""), f)),
+        Vec::<usize>::new()
+    );
+}
+
+/// A path over a few names, as deep as three, the root among them; names
+/// that begin one another (`etc`, `etc.d`), so that one is never taken
+/// for the other.
+fn any_path() -> impl Strategy<Value = String> {
+    proptest::collection::vec(prop_oneof![Just("etc"), Just("etc.d"), Just("ssh")], 0..4)
+        .prop_map(|names| names.join("/"))
+}
+
+/// A path, or a directory and everything below it.
+fn any_place() -> impl Strategy<Value = Place> {
+    (any_path(), any::<bool>()).prop_map(|(path, under)| {
+        if under {
+            Place::under(path)
+        } else {
+            Place::path(path)
+        }
+    })
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-BUILD-114. Technique: property over generated
+    /// places, differential. Oracle: every place entered asked by itself,
+    /// [`Place::meets`], [`Place::holds`] and [`Place::encloses`] -- each
+    /// value found as many times as its place answers yes, once.
+    #[test]
+    fn a_trie_of_places_finds_what_asking_every_place_finds(
+        entered in proptest::collection::vec(any_place(), 0..12),
+        asked in any_place(),
+    ) {
+        let mut trie = PlaceTrie::default();
+        for (at, place) in entered.iter().enumerate() {
+            trie.insert(place, at);
+        }
+        let every = |answers: &dyn Fn(&Place) -> bool| -> Vec<usize> {
+            entered
+                .iter()
+                .enumerate()
+                .filter(|(_, place)| answers(place))
+                .map(|(at, _)| at)
+                .collect()
+        };
+        let (Place::Path(path) | Place::Under(path)) = &asked;
+        prop_assert_eq!(found_by(|f| trie.meeting(&asked, f)), every(&|place| place.meets(&asked)));
+        prop_assert_eq!(found_by(|f| trie.holding(path, f)), every(&|place| place.holds(path)));
+        prop_assert_eq!(
+            found_by(|f| trie.enclosing(&asked, f)),
+            every(&|place| place.encloses(&asked))
+        );
+    }
 }

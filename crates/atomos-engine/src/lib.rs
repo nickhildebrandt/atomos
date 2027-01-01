@@ -50,7 +50,7 @@ pub mod miss;
 pub mod moment;
 pub mod needs;
 pub mod openpgp;
-mod order;
+pub mod order;
 pub mod outputs;
 pub mod pcr_policy;
 pub mod peers;
