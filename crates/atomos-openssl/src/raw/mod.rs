@@ -127,6 +127,31 @@
 //!   They read and write only the memory the KDF holds for the call, and
 //!   the calling thread writes its output after the last join, so nothing
 //!   lent to `EVP_KDF_derive` is reached once it has returned.
+//! - **OS-13** A provider's function OpenSSL calls runs on the thread
+//!   that made the call into OpenSSL it serves: libcrypto dispatches to
+//!   the provider of an operation's object synchronously
+//!   (`crypto/evp/m_sigver.c`, `crypto/evp/keymgmt_meth.c`), and an
+//!   asynchronous job of libssl's runs on the thread that started or
+//!   resumed it, on a stack of its own (`crypto/async/async.c`,
+//!   `ASYNC_start_job`), until it pauses or ends -- so what such a function
+//!   keeps for its caller in a thread-local slot is read again by the
+//!   caller on its thread once the call has returned. A paused job is
+//!   resumed on the thread it started on alone, as it ends on that
+//!   thread's stack (`async_start_func`): a session refuses a step on
+//!   another (`ssl::Error::Moved`), and let go there leaves its job paused.
+//!   The jobs' stacks are this crate's, of a mebibyte, set before OpenSSL
+//!   makes the first (`forwarding::job_stacks`), as OpenSSL's own 32 KiB
+//!   have no guard page. The provider's tables are static and read alone,
+//!   and the keys and contexts it makes are freed once, by the free
+//!   function of their table, which OpenSSL calls once for each it was
+//!   handed (`forwarding`).
+//! - **OS-14** A descriptor a forwarded key's wait registers on its
+//!   asynchronous job (`ASYNC_WAIT_CTX_set_wait_fd`) stays open while the
+//!   job is paused: the frame that registered it owns it, on the job's
+//!   stack, and clears it from the job's wait context once the job is
+//!   resumed, before it lets it go (`forwarding::Job::pause_until_readable`'s
+//!   caller); a session resumes its job only through a call that borrows it
+//!   mutably.
 
 // The one place this crate lifts the lint, and the reason §3 names this module.
 #![expect(
@@ -183,6 +208,7 @@ pub mod ec;
 pub mod ecdsa;
 pub mod error;
 pub mod ex_data;
+pub mod forwarding;
 pub mod hash;
 pub mod kdf;
 pub mod mac;

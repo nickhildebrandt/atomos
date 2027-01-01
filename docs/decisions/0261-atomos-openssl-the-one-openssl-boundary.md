@@ -50,7 +50,10 @@ amendment of
 2026-12-30](#amendment-2026-12-30-block-normeditions2-the-edition-of-rfc-9846-and-where-the-closure-departs-from-it);
 and block pinnedleaf, 2026-12-30: `tls::Pinned` judged by the same
 callback, a refusal by the key told as `certificate_unknown`, and the
-peer's certificates bounded -- item 10's amendment
+peer's certificates bounded -- item 10's amendment; and block forwardingkey
+(2026-12-31, 07-edgekeys items 2 to 2b, roadmap M5.290): the forwarding
+key object's provider in `raw/forwarding/` -- see [its
+amendment](#amendment-2026-12-31-block-forwardingkey-a-key-whose-signature-its-holder-makes)
 
 > **Amended 2026-12-29** by
 > [decision 0422](0422-one-standard-for-binding-a-c-library.md) (the
@@ -1164,3 +1167,74 @@ closure rule below, which departs from it where a connection fails
 (amendment of 2026-12-30)." No other sentence of this record cites section
 6.1 for the closure: the tests' oracle above judges the reader, and the
 rule of the writers cites no clause.
+
+## Amendment (2026-12-31, block forwardingkey): a key whose signature its holder makes
+
+**Why.** The edge's key process holds the edge's TLS keys apart from the
+programs that serve TLS, and a TPM holds others (07-edgekeys items 2 to
+2b; roadmap M5.290): a TLS server of atomos must present a certificate
+whose private key it never holds. OpenSSL's way to that is its provider
+interface: a key of a provider of the program's own, whose signature the
+provider makes however it will.
+
+**What.** The binding gained, through the generator and `bindings.list`,
+OpenSSL 3.5's provider interface for one built-in provider
+(`OSSL_PROVIDER_add_builtin`, `OSSL_PROVIDER_load` into a library context
+of its own, `OSSL_LIB_CTX_new`; the dispatch tables of a key management
+and of a signature, and the parameters they read and answer), its
+asynchronous jobs (`ASYNC_pause_job` and the wait context's descriptors;
+`SSL_MODE_ASYNC`, `SSL_ERROR_WANT_ASYNC`, `SSL_get_all_async_fds`), and
+the error queue's writers (`ERR_new`, `ERR_set_debug`, `ERR_set_error`), so
+that a holder's refusal is said in the handshake's error. The provider is
+`raw/forwarding/`, beside `raw/quic/` and of its kind: `extern "C"`
+functions in static tables that OpenSSL calls, each `unsafe` with its
+`SAFETY:` comment and each panic contained before it reaches C, then
+resumed on the caller's thread once the call into OpenSSL has returned
+(OS-13); a function's type is cast to the table's one untyped entry as
+`core_dispatch.h` declares every entry, and back by OpenSSL by the entry's
+number alone, each entry written out as `raw/quic/`'s are (D-20261224-1337),
+with no macro. Its key holds a certificate's public part and a holder
+(`forwarding::Forward`) alone, never a private part, and its digest-sign
+hands the holder the whole of what is signed, never a digest; its
+signature's name is the crate's own (`ATOMOS-FORWARDED-ECDSA`), so that
+no key of the default library context reaches it. While the holder
+answers, the handshake's asynchronous job is paused on the holder's
+connection and a deadline's alarm, whose descriptors the session hands
+its caller borrowed for as long as the job waits (OS-14). The key
+management imports a key and answers its parameters, and exports
+nothing: OpenSSL matches it to its certificate by importing the
+certificate's key. A job runs on a stack of the crate's own, a mebibyte
+set by `ASYNC_set_mem_functions` before OpenSSL makes the first, as
+OpenSSL's own 32 KiB have no guard page; it is resumed on the thread it
+paused on alone, as OpenSSL ends a job on that thread's stack -- a step of
+the session on another is refused (`ssl::Error::Moved`); a read or a
+write makes the handshake first (`SSL_is_init_finished`,
+`SSL_do_handshake`), so that no job keeps its buffer, and a session leaves
+the asynchronous mode once its handshake is done (`SSL_CTRL_CLEAR_MODE`);
+a session let go on its thread ends its job (`SSL_waiting_for_async`);
+one let go on another leaves its job paused for ever, holding one of its
+key's signatures in flight (REQ-CRYPTO-287 says it; the edge's workers keep
+a session on one thread).
+
+**The stacks' ruling (the coordinator, 2026-12-31, D-20261227-1526-33:
+`unsafe` in the sanctioned raw modules is the coordinator's to allow).**
+Allowed: the jobs' stacks taken from Rust's allocator, of one fixed
+`Layout`, a mebibyte, and handed to OpenSSL by `ASYNC_set_mem_functions`.
+The reason: OpenSSL's own default is a smaller block of the heap with no
+guard page either, so the allocator's stacks guard no less and are
+thirty-two times larger, while a guard page would need a second syscall
+path (`mmap`, `mprotect`) in this crate, which has none. A stack is zeroed
+when it is made, at no cost where the allocator maps it fresh (its pages
+are zero, and the system backs those a job touches alone), and at a
+mebibyte cleared and resident where it reuses a block of its heap (glibc
+does once a freed mapped block has raised its threshold); either way once
+for each stack, as OpenSSL keeps a thread's ended jobs with their stacks
+for its next. It is zeroed so that how deep a job's calls reached is
+read from it (`forwarding::deepest_job_stack`): a signature on the
+deepest path -- the
+handshake, the provider, the key object and atomos-signer's holder over
+its socket -- reaches less than half of it, which a test of each crate
+holds. No algorithm
+was added: what is signed is ECDSA, by the holder, and what OpenSSL
+verifies is unchanged. `atomos-cryptography`'s `tls::forwarding` is the
+one key object over it (REQ-CRYPTO-286 to REQ-CRYPTO-288).

@@ -64,6 +64,8 @@ pub type __time_t = ::core::ffi::c_long;
 pub type time_t = __time_t;
 /// OpenSSL's `OPENSSL_STACK`, declared in `<openssl/stack.h>`.
 pub type OPENSSL_STACK = stack_st;
+/// OpenSSL's `OSSL_PROVIDER`, declared in `<openssl/types.h>`.
+pub type OSSL_PROVIDER = ossl_provider_st;
 /// OpenSSL's `ASN1_INTEGER`, declared in `<openssl/types.h>`.
 pub type ASN1_INTEGER = asn1_string_st;
 /// OpenSSL's `ASN1_ENUMERATED`, declared in `<openssl/types.h>`.
@@ -160,6 +162,8 @@ pub type CRYPTO_EX_DATA = crypto_ex_data_st;
 pub type OSSL_LIB_CTX = ossl_lib_ctx_st;
 /// OpenSSL's `OSSL_DISPATCH`, declared in `<openssl/types.h>`.
 pub type OSSL_DISPATCH = ossl_dispatch_st;
+/// OpenSSL's `OSSL_ALGORITHM`, declared in `<openssl/types.h>`.
+pub type OSSL_ALGORITHM = ossl_algorithm_st;
 /// OpenSSL's `OSSL_PARAM`, declared in `<openssl/types.h>`.
 pub type OSSL_PARAM = ossl_param_st;
 /// OpenSSL's `OSSL_PARAM_BLD`, declared in `<openssl/types.h>`.
@@ -172,6 +176,18 @@ pub type pem_password_cb = ::core::option::Option<
         size: ::core::ffi::c_int,
         rwflag: ::core::ffi::c_int,
         userdata: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
+>;
+/// OpenSSL's `OSSL_CORE_HANDLE`, declared in `<openssl/core.h>`.
+pub type OSSL_CORE_HANDLE = ossl_core_handle_st;
+/// OpenSSL's `OSSL_provider_init_fn`, declared in `<openssl/core.h>`.
+pub type OSSL_provider_init_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        handle: *const OSSL_CORE_HANDLE,
+        in_: *const OSSL_DISPATCH,
+        out: *mut *const OSSL_DISPATCH,
+        provctx: *mut *mut ::core::ffi::c_void,
     ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `CRYPTO_EX_new`, declared in `<openssl/crypto.h>`.
@@ -214,6 +230,29 @@ pub type CRYPTO_EX_dup = ::core::option::Option<
 pub type BIO_METHOD = bio_method_st;
 /// OpenSSL's `ASN1_VALUE`, declared in `<openssl/asn1.h>`.
 pub type ASN1_VALUE = ASN1_VALUE_st;
+/// OpenSSL's `ASYNC_JOB`, declared in `<openssl/async.h>`.
+pub type ASYNC_JOB = async_job_st;
+/// OpenSSL's `ASYNC_WAIT_CTX`, declared in `<openssl/async.h>`.
+pub type ASYNC_WAIT_CTX = async_wait_ctx_st;
+/// OpenSSL's `ASYNC_stack_alloc_fn`, declared in `<openssl/async.h>`.
+pub type ASYNC_stack_alloc_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(num: *mut usize) -> *mut ::core::ffi::c_void,
+>;
+/// OpenSSL's `ASYNC_stack_free_fn`, declared in `<openssl/async.h>`.
+pub type ASYNC_stack_free_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(addr: *mut ::core::ffi::c_void),
+>;
+/// OpenSSL's `OSSL_FUNC_provider_query_operation_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_provider_query_operation_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        provctx: *mut ::core::ffi::c_void,
+        operation_id: ::core::ffi::c_int,
+        no_store: *mut ::core::ffi::c_int,
+    ) -> *const OSSL_ALGORITHM,
+>;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_crypto_send_fn`, declared in `<openssl/core_dispatch.h>`.
 pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_send_fn = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
@@ -274,6 +313,100 @@ pub type OSSL_FUNC_SSL_QUIC_TLS_alert_fn = ::core::option::Option<
         alert_code: ::core::ffi::c_uchar,
         arg: *mut ::core::ffi::c_void,
     ) -> ::core::ffi::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_keymgmt_new_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_keymgmt_new_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(provctx: *mut ::core::ffi::c_void) -> *mut ::core::ffi::c_void,
+>;
+/// OpenSSL's `OSSL_FUNC_keymgmt_free_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_keymgmt_free_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(keydata: *mut ::core::ffi::c_void),
+>;
+/// OpenSSL's `OSSL_FUNC_keymgmt_get_params_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_keymgmt_get_params_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        keydata: *mut ::core::ffi::c_void,
+        params: *mut OSSL_PARAM,
+    ) -> ::core::ffi::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_keymgmt_gettable_params_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_keymgmt_gettable_params_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(provctx: *mut ::core::ffi::c_void) -> *const OSSL_PARAM,
+>;
+/// OpenSSL's `OSSL_FUNC_keymgmt_query_operation_name_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_keymgmt_query_operation_name_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(operation_id: ::core::ffi::c_int) -> *const ::core::ffi::c_char,
+>;
+/// OpenSSL's `OSSL_FUNC_keymgmt_has_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_keymgmt_has_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        keydata: *const ::core::ffi::c_void,
+        selection: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_keymgmt_match_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_keymgmt_match_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        keydata1: *const ::core::ffi::c_void,
+        keydata2: *const ::core::ffi::c_void,
+        selection: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_keymgmt_import_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_keymgmt_import_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        keydata: *mut ::core::ffi::c_void,
+        selection: ::core::ffi::c_int,
+        params: *const OSSL_PARAM,
+    ) -> ::core::ffi::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_keymgmt_import_types_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_keymgmt_import_types_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(selection: ::core::ffi::c_int) -> *const OSSL_PARAM,
+>;
+/// OpenSSL's `OSSL_FUNC_signature_newctx_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_signature_newctx_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        provctx: *mut ::core::ffi::c_void,
+        propq: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_void,
+>;
+/// OpenSSL's `OSSL_FUNC_signature_digest_sign_init_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_signature_digest_sign_init_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        ctx: *mut ::core::ffi::c_void,
+        mdname: *const ::core::ffi::c_char,
+        provkey: *mut ::core::ffi::c_void,
+        params: *const OSSL_PARAM,
+    ) -> ::core::ffi::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_signature_digest_sign_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_signature_digest_sign_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        ctx: *mut ::core::ffi::c_void,
+        sigret: *mut ::core::ffi::c_uchar,
+        siglen: *mut usize,
+        sigsize: usize,
+        tbs: *const ::core::ffi::c_uchar,
+        tbslen: usize,
+    ) -> ::core::ffi::c_int,
+>;
+/// OpenSSL's `OSSL_FUNC_signature_freectx_fn`, declared in `<openssl/core_dispatch.h>`.
+pub type OSSL_FUNC_signature_freectx_fn = ::core::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
 >;
 /// OpenSSL's `point_conversion_form_t`, declared in `<openssl/ec.h>`.
 pub type point_conversion_form_t = ::core::ffi::c_uint;
@@ -359,6 +492,12 @@ pub struct __BindgenOpaqueArray8<T>(pub T);
 #[repr(C)]
 #[derive(Debug)]
 pub struct stack_st {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct ossl_provider_st`, declared (opaque) in `<openssl/types.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct ossl_provider_st {
     _unused: [u8; 0],
 }
 /// OpenSSL's `struct asn1_object_st`, declared (opaque) in `<openssl/types.h>`.
@@ -523,6 +662,12 @@ pub struct ossl_lib_ctx_st {
 pub struct ossl_param_bld_st {
     _unused: [u8; 0],
 }
+/// OpenSSL's `struct ossl_core_handle_st`, declared (opaque) in `<openssl/core.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct ossl_core_handle_st {
+    _unused: [u8; 0],
+}
 /// OpenSSL's `ossl_dispatch_st`, defined in `<openssl/core.h>`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -530,6 +675,15 @@ pub struct ossl_dispatch_st {
     pub function_id: ::core::ffi::c_int,
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     pub function: ::core::option::Option<unsafe extern "C" fn()>,
+}
+/// OpenSSL's `ossl_algorithm_st`, defined in `<openssl/core.h>`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct ossl_algorithm_st {
+    pub algorithm_names: *const ::core::ffi::c_char,
+    pub property_definition: *const ::core::ffi::c_char,
+    pub implementation: *const OSSL_DISPATCH,
+    pub algorithm_description: *const ::core::ffi::c_char,
 }
 /// OpenSSL's `ossl_param_st`, defined in `<openssl/core.h>`.
 #[repr(C)]
@@ -586,6 +740,18 @@ pub struct asn1_type_st {
 #[repr(C)]
 #[derive(Debug)]
 pub struct stack_st_ASN1_OBJECT {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct async_job_st`, declared (opaque) in `<openssl/async.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct async_job_st {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct async_wait_ctx_st`, declared (opaque) in `<openssl/async.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct async_wait_ctx_st {
     _unused: [u8; 0],
 }
 /// OpenSSL's `struct ec_group_st`, declared (opaque) in `<openssl/ec.h>`.
@@ -689,6 +855,12 @@ pub struct GENERAL_NAME_st {
 pub struct stack_st_GENERAL_NAME {
     _unused: [u8; 0],
 }
+/// OpenSSL's `OSSL_PARAM_INTEGER`, defined in `<openssl/core.h>`.
+pub const OSSL_PARAM_INTEGER: i32 = 1;
+/// OpenSSL's `OSSL_PARAM_UTF8_STRING`, defined in `<openssl/core.h>`.
+pub const OSSL_PARAM_UTF8_STRING: i32 = 4;
+/// OpenSSL's `OSSL_PARAM_OCTET_STRING`, defined in `<openssl/core.h>`.
+pub const OSSL_PARAM_OCTET_STRING: i32 = 5;
 /// OpenSSL's `CRYPTO_EX_INDEX_SSL`, defined in `<openssl/crypto.h>`.
 pub const CRYPTO_EX_INDEX_SSL: i32 = 0;
 /// OpenSSL's `CRYPTO_EX_INDEX_SSL_CTX`, defined in `<openssl/crypto.h>`.
@@ -719,6 +891,8 @@ pub const V_ASN1_OCTET_STRING: i32 = 4;
 pub const V_ASN1_IA5STRING: i32 = 22;
 /// OpenSSL's `MBSTRING_UTF8`, defined in `<openssl/asn1.h>`.
 pub const MBSTRING_UTF8: i32 = 4096;
+/// OpenSSL's `OSSL_FUNC_PROVIDER_QUERY_OPERATION`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_PROVIDER_QUERY_OPERATION: i32 = 1027;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_CRYPTO_SEND`, defined in `<openssl/core_dispatch.h>`.
 pub const OSSL_FUNC_SSL_QUIC_TLS_CRYPTO_SEND: i32 = 2001;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_CRYPTO_RECV_RCD`, defined in `<openssl/core_dispatch.h>`.
@@ -731,6 +905,42 @@ pub const OSSL_FUNC_SSL_QUIC_TLS_YIELD_SECRET: i32 = 2004;
 pub const OSSL_FUNC_SSL_QUIC_TLS_GOT_TRANSPORT_PARAMS: i32 = 2005;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_ALERT`, defined in `<openssl/core_dispatch.h>`.
 pub const OSSL_FUNC_SSL_QUIC_TLS_ALERT: i32 = 2006;
+/// OpenSSL's `OSSL_OP_KEYMGMT`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_OP_KEYMGMT: i32 = 10;
+/// OpenSSL's `OSSL_OP_SIGNATURE`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_OP_SIGNATURE: i32 = 12;
+/// OpenSSL's `OSSL_KEYMGMT_SELECT_PRIVATE_KEY`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_KEYMGMT_SELECT_PRIVATE_KEY: i32 = 1;
+/// OpenSSL's `OSSL_KEYMGMT_SELECT_PUBLIC_KEY`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_KEYMGMT_SELECT_PUBLIC_KEY: i32 = 2;
+/// OpenSSL's `OSSL_KEYMGMT_SELECT_DOMAIN_PARAMETERS`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_KEYMGMT_SELECT_DOMAIN_PARAMETERS: i32 = 4;
+/// OpenSSL's `OSSL_FUNC_KEYMGMT_NEW`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_KEYMGMT_NEW: i32 = 1;
+/// OpenSSL's `OSSL_FUNC_KEYMGMT_FREE`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_KEYMGMT_FREE: i32 = 10;
+/// OpenSSL's `OSSL_FUNC_KEYMGMT_GET_PARAMS`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_KEYMGMT_GET_PARAMS: i32 = 11;
+/// OpenSSL's `OSSL_FUNC_KEYMGMT_GETTABLE_PARAMS`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_KEYMGMT_GETTABLE_PARAMS: i32 = 12;
+/// OpenSSL's `OSSL_FUNC_KEYMGMT_QUERY_OPERATION_NAME`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_KEYMGMT_QUERY_OPERATION_NAME: i32 = 20;
+/// OpenSSL's `OSSL_FUNC_KEYMGMT_HAS`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_KEYMGMT_HAS: i32 = 21;
+/// OpenSSL's `OSSL_FUNC_KEYMGMT_MATCH`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_KEYMGMT_MATCH: i32 = 23;
+/// OpenSSL's `OSSL_FUNC_KEYMGMT_IMPORT`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_KEYMGMT_IMPORT: i32 = 40;
+/// OpenSSL's `OSSL_FUNC_KEYMGMT_IMPORT_TYPES`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_KEYMGMT_IMPORT_TYPES: i32 = 41;
+/// OpenSSL's `OSSL_FUNC_SIGNATURE_NEWCTX`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SIGNATURE_NEWCTX: i32 = 1;
+/// OpenSSL's `OSSL_FUNC_SIGNATURE_DIGEST_SIGN_INIT`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SIGNATURE_DIGEST_SIGN_INIT: i32 = 8;
+/// OpenSSL's `OSSL_FUNC_SIGNATURE_DIGEST_SIGN`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SIGNATURE_DIGEST_SIGN: i32 = 11;
+/// OpenSSL's `OSSL_FUNC_SIGNATURE_FREECTX`, defined in `<openssl/core_dispatch.h>`.
+pub const OSSL_FUNC_SIGNATURE_FREECTX: i32 = 16;
 /// OpenSSL's `ERR_TXT_STRING`, defined in `<openssl/err.h>`.
 pub const ERR_TXT_STRING: i32 = 2;
 /// OpenSSL's `ERR_LIB_SYS`, defined in `<openssl/err.h>`.
@@ -739,6 +949,8 @@ pub const ERR_LIB_SYS: i32 = 2;
 pub const ERR_LIB_PEM: i32 = 9;
 /// OpenSSL's `ERR_LIB_SSL`, defined in `<openssl/err.h>`.
 pub const ERR_LIB_SSL: i32 = 20;
+/// OpenSSL's `ERR_LIB_USER`, defined in `<openssl/err.h>`.
+pub const ERR_LIB_USER: i32 = 128;
 /// OpenSSL's `ERR_LIB_OFFSET`, defined in `<openssl/err.h>`.
 pub const ERR_LIB_OFFSET: i32 = 23;
 /// OpenSSL's `ERR_LIB_MASK`, defined in `<openssl/err.h>`.
@@ -849,6 +1061,8 @@ pub const SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER: i32 = 2;
 pub const SSL_MODE_AUTO_RETRY: i32 = 4;
 /// OpenSSL's `SSL_MODE_RELEASE_BUFFERS`, defined in `<openssl/ssl.h>`.
 pub const SSL_MODE_RELEASE_BUFFERS: i32 = 16;
+/// OpenSSL's `SSL_MODE_ASYNC`, defined in `<openssl/ssl.h>`.
+pub const SSL_MODE_ASYNC: i32 = 256;
 /// OpenSSL's `SSL_SESS_CACHE_OFF`, defined in `<openssl/ssl.h>`.
 pub const SSL_SESS_CACHE_OFF: i32 = 0;
 /// OpenSSL's `OPENSSL_NPN_NEGOTIATED`, defined in `<openssl/ssl.h>`.
@@ -881,6 +1095,8 @@ pub const SSL_ERROR_WANT_WRITE: i32 = 3;
 pub const SSL_ERROR_SYSCALL: i32 = 5;
 /// OpenSSL's `SSL_ERROR_ZERO_RETURN`, defined in `<openssl/ssl.h>`.
 pub const SSL_ERROR_ZERO_RETURN: i32 = 6;
+/// OpenSSL's `SSL_ERROR_WANT_ASYNC`, defined in `<openssl/ssl.h>`.
+pub const SSL_ERROR_WANT_ASYNC: i32 = 9;
 /// OpenSSL's `SSL_CTRL_EXTRA_CHAIN_CERT`, defined in `<openssl/ssl.h>`.
 pub const SSL_CTRL_EXTRA_CHAIN_CERT: i32 = 14;
 /// OpenSSL's `SSL_CTRL_MODE`, defined in `<openssl/ssl.h>`.
@@ -891,6 +1107,8 @@ pub const SSL_CTRL_SET_SESS_CACHE_MODE: i32 = 44;
 pub const SSL_CTRL_SET_MAX_CERT_LIST: i32 = 51;
 /// OpenSSL's `SSL_CTRL_SET_TLSEXT_HOSTNAME`, defined in `<openssl/ssl.h>`.
 pub const SSL_CTRL_SET_TLSEXT_HOSTNAME: i32 = 55;
+/// OpenSSL's `SSL_CTRL_CLEAR_MODE`, defined in `<openssl/ssl.h>`.
+pub const SSL_CTRL_CLEAR_MODE: i32 = 78;
 /// OpenSSL's `SSL_CTRL_SET_GROUPS_LIST`, defined in `<openssl/ssl.h>`.
 pub const SSL_CTRL_SET_GROUPS_LIST: i32 = 92;
 /// OpenSSL's `SSL_CTRL_SET_VERIFY_CERT_STORE`, defined in `<openssl/ssl.h>`.
@@ -944,6 +1162,22 @@ const _: () = {
         [::core::mem::offset_of!(ossl_dispatch_st, function_id) - 0usize];
     ["Offset of field: ossl_dispatch_st::function"]
         [::core::mem::offset_of!(ossl_dispatch_st, function) - 8usize];
+};
+#[expect(
+    clippy::identity_op,
+    reason = "bindgen's layout assertion of ossl_algorithm_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
+)]
+const _: () = {
+    ["Size of ossl_algorithm_st"][::core::mem::size_of::<ossl_algorithm_st>() - 32usize];
+    ["Alignment of ossl_algorithm_st"][::core::mem::align_of::<ossl_algorithm_st>() - 8usize];
+    ["Offset of field: ossl_algorithm_st::algorithm_names"]
+        [::core::mem::offset_of!(ossl_algorithm_st, algorithm_names) - 0usize];
+    ["Offset of field: ossl_algorithm_st::property_definition"]
+        [::core::mem::offset_of!(ossl_algorithm_st, property_definition) - 8usize];
+    ["Offset of field: ossl_algorithm_st::implementation"]
+        [::core::mem::offset_of!(ossl_algorithm_st, implementation) - 16usize];
+    ["Offset of field: ossl_algorithm_st::algorithm_description"]
+        [::core::mem::offset_of!(ossl_algorithm_st, algorithm_description) - 24usize];
 };
 #[expect(
     clippy::identity_op,
@@ -1259,6 +1493,8 @@ unsafe extern "C" {
         opts: u64,
         settings: *const OPENSSL_INIT_SETTINGS,
     ) -> ::core::ffi::c_int;
+    /// OpenSSL's `OSSL_LIB_CTX_new`, declared in `<openssl/crypto.h>`.
+    pub fn OSSL_LIB_CTX_new() -> *mut OSSL_LIB_CTX;
     /// OpenSSL's `BIO_set_flags`, declared in `<openssl/bio.h>`.
     pub fn BIO_set_flags(b: *mut BIO, flags: ::core::ffi::c_int);
     /// OpenSSL's `BIO_clear_flags`, declared in `<openssl/bio.h>`.
@@ -1510,6 +1746,43 @@ unsafe extern "C" {
     ) -> ::core::ffi::c_int;
     /// OpenSSL's `ASN1_TIME_print`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_TIME_print(bp: *mut BIO, tm: *const ASN1_TIME) -> ::core::ffi::c_int;
+    /// OpenSSL's `ASYNC_WAIT_CTX_set_wait_fd`, declared in `<openssl/async.h>`.
+    pub fn ASYNC_WAIT_CTX_set_wait_fd(
+        ctx: *mut ASYNC_WAIT_CTX,
+        key: *const ::core::ffi::c_void,
+        fd: ::core::ffi::c_int,
+        custom_data: *mut ::core::ffi::c_void,
+        cleanup: ::core::option::Option<
+            // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+            unsafe extern "C" fn(
+                arg1: *mut ASYNC_WAIT_CTX,
+                arg2: *const ::core::ffi::c_void,
+                arg3: ::core::ffi::c_int,
+                arg4: *mut ::core::ffi::c_void,
+            ),
+        >,
+    ) -> ::core::ffi::c_int;
+    /// OpenSSL's `ASYNC_WAIT_CTX_clear_fd`, declared in `<openssl/async.h>`.
+    pub fn ASYNC_WAIT_CTX_clear_fd(
+        ctx: *mut ASYNC_WAIT_CTX,
+        key: *const ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
+    /// OpenSSL's `ASYNC_set_mem_functions`, declared in `<openssl/async.h>`.
+    pub fn ASYNC_set_mem_functions(
+        alloc_fn: ASYNC_stack_alloc_fn,
+        free_fn: ASYNC_stack_free_fn,
+    ) -> ::core::ffi::c_int;
+    /// OpenSSL's `ASYNC_pause_job`, declared in `<openssl/async.h>`.
+    pub fn ASYNC_pause_job() -> ::core::ffi::c_int;
+    /// OpenSSL's `ASYNC_get_current_job`, declared in `<openssl/async.h>`.
+    pub fn ASYNC_get_current_job() -> *mut ASYNC_JOB;
+    /// OpenSSL's `ASYNC_get_wait_ctx`, declared in `<openssl/async.h>`.
+    pub fn ASYNC_get_wait_ctx(job: *mut ASYNC_JOB) -> *mut ASYNC_WAIT_CTX;
+    /// OpenSSL's `OSSL_PARAM_locate`, declared in `<openssl/params.h>`.
+    pub fn OSSL_PARAM_locate(
+        p: *mut OSSL_PARAM,
+        key: *const ::core::ffi::c_char,
+    ) -> *mut OSSL_PARAM;
     /// OpenSSL's `OSSL_PARAM_locate_const`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_locate_const(
         p: *const OSSL_PARAM,
@@ -1539,6 +1812,30 @@ unsafe extern "C" {
     ) -> OSSL_PARAM;
     /// OpenSSL's `OSSL_PARAM_construct_end`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_construct_end() -> OSSL_PARAM;
+    /// OpenSSL's `OSSL_PARAM_set_int`, declared in `<openssl/params.h>`.
+    pub fn OSSL_PARAM_set_int(p: *mut OSSL_PARAM, val: ::core::ffi::c_int) -> ::core::ffi::c_int;
+    /// OpenSSL's `OSSL_PARAM_set_utf8_string`, declared in `<openssl/params.h>`.
+    pub fn OSSL_PARAM_set_utf8_string(
+        p: *mut OSSL_PARAM,
+        val: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+    /// OpenSSL's `OSSL_PARAM_set_octet_string`, declared in `<openssl/params.h>`.
+    pub fn OSSL_PARAM_set_octet_string(
+        p: *mut OSSL_PARAM,
+        val: *const ::core::ffi::c_void,
+        len: usize,
+    ) -> ::core::ffi::c_int;
+    /// OpenSSL's `OSSL_PARAM_get_utf8_string_ptr`, declared in `<openssl/params.h>`.
+    pub fn OSSL_PARAM_get_utf8_string_ptr(
+        p: *const OSSL_PARAM,
+        val: *mut *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+    /// OpenSSL's `OSSL_PARAM_get_octet_string_ptr`, declared in `<openssl/params.h>`.
+    pub fn OSSL_PARAM_get_octet_string_ptr(
+        p: *const OSSL_PARAM,
+        val: *mut *const ::core::ffi::c_void,
+        used_len: *mut usize,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `OSSL_PARAM_free`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_free(p: *mut OSSL_PARAM);
     /// OpenSSL's `EC_GROUP_free`, declared in `<openssl/ec.h>`.
@@ -1595,6 +1892,21 @@ unsafe extern "C" {
     pub fn ECDSA_SIG_get0_r(sig: *const ECDSA_SIG) -> *const BIGNUM;
     /// OpenSSL's `ECDSA_SIG_get0_s`, declared in `<openssl/ec.h>`.
     pub fn ECDSA_SIG_get0_s(sig: *const ECDSA_SIG) -> *const BIGNUM;
+    /// OpenSSL's `ERR_new`, declared in `<openssl/err.h>`.
+    pub fn ERR_new();
+    /// OpenSSL's `ERR_set_debug`, declared in `<openssl/err.h>`.
+    pub fn ERR_set_debug(
+        file: *const ::core::ffi::c_char,
+        line: ::core::ffi::c_int,
+        func: *const ::core::ffi::c_char,
+    );
+    /// OpenSSL's `ERR_set_error`, declared in `<openssl/err.h>`.
+    pub fn ERR_set_error(
+        lib: ::core::ffi::c_int,
+        reason: ::core::ffi::c_int,
+        fmt: *const ::core::ffi::c_char,
+        ...
+    );
     /// OpenSSL's `ERR_get_error_all`, declared in `<openssl/err.h>`.
     pub fn ERR_get_error_all(
         file: *mut *const ::core::ffi::c_char,
@@ -1857,6 +2169,12 @@ unsafe extern "C" {
     pub fn EVP_PKEY_free(pkey: *mut EVP_PKEY);
     /// OpenSSL's `EVP_PKEY_eq`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_eq(a: *const EVP_PKEY, b: *const EVP_PKEY) -> ::core::ffi::c_int;
+    /// OpenSSL's `EVP_PKEY_get_default_digest_name`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_get_default_digest_name(
+        pkey: *mut EVP_PKEY,
+        mdname: *mut ::core::ffi::c_char,
+        mdname_sz: usize,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PBE_scrypt`, declared in `<openssl/evp.h>`.
     pub fn EVP_PBE_scrypt(
         pass: *const ::core::ffi::c_char,
@@ -2345,6 +2663,17 @@ unsafe extern "C" {
         cb: pem_password_cb,
         u: *mut ::core::ffi::c_void,
     ) -> ::core::ffi::c_int;
+    /// OpenSSL's `OSSL_PROVIDER_load`, declared in `<openssl/provider.h>`.
+    pub fn OSSL_PROVIDER_load(
+        arg1: *mut OSSL_LIB_CTX,
+        name: *const ::core::ffi::c_char,
+    ) -> *mut OSSL_PROVIDER;
+    /// OpenSSL's `OSSL_PROVIDER_add_builtin`, declared in `<openssl/provider.h>`.
+    pub fn OSSL_PROVIDER_add_builtin(
+        arg1: *mut OSSL_LIB_CTX,
+        name: *const ::core::ffi::c_char,
+        init_fn: OSSL_provider_init_fn,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `RAND_bytes`, declared in `<openssl/rand.h>`.
     pub fn RAND_bytes(
         buf: *mut ::core::ffi::c_uchar,
@@ -2462,6 +2791,8 @@ unsafe extern "C" {
         contextlen: usize,
         use_context: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
+    /// OpenSSL's `SSL_is_init_finished`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_is_init_finished(s: *const SSL) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_get0_group_name`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get0_group_name(s: *mut SSL) -> *const ::core::ffi::c_char;
     /// OpenSSL's `SSL_CTX_set_cipher_list`, declared in `<openssl/ssl.h>`.
@@ -2549,6 +2880,14 @@ unsafe extern "C" {
     ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_free`, declared in `<openssl/ssl.h>`.
     pub fn SSL_free(ssl: *mut SSL);
+    /// OpenSSL's `SSL_waiting_for_async`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_waiting_for_async(s: *mut SSL) -> ::core::ffi::c_int;
+    /// OpenSSL's `SSL_get_all_async_fds`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_get_all_async_fds(
+        s: *mut SSL,
+        fds: *mut ::core::ffi::c_int,
+        numfds: *mut usize,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_accept`, declared in `<openssl/ssl.h>`.
     pub fn SSL_accept(ssl: *mut SSL) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_connect`, declared in `<openssl/ssl.h>`.
