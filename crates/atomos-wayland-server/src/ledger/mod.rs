@@ -24,7 +24,7 @@
 //! as, the count going with it, so a handler keeps what it was handed and
 //! can keep nothing more.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use crate::ClientId;
@@ -35,7 +35,7 @@ use crate::state::locked;
 /// from its first until its last is closed.
 #[derive(Debug, Clone, Default)]
 pub struct Descriptors {
-    held: Arc<Mutex<HashMap<ClientId, usize>>>,
+    held: Arc<Mutex<BTreeMap<ClientId, usize>>>,
 }
 
 impl Descriptors {
@@ -122,7 +122,7 @@ impl<T> Kept<T> {
 /// with its last.
 #[derive(Debug)]
 struct Counted {
-    held: Arc<Mutex<HashMap<ClientId, usize>>>,
+    held: Arc<Mutex<BTreeMap<ClientId, usize>>>,
     client: ClientId,
 }
 

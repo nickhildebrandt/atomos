@@ -87,7 +87,7 @@ pub enum Error {
 pub fn written(names: &Names) -> Vec<u8> {
     let mut bytes = MAGIC.to_vec();
     // The record number each node is written as.
-    let mut numbers: std::collections::HashMap<Node, u32> = std::collections::HashMap::new();
+    let mut numbers: std::collections::BTreeMap<Node, u32> = std::collections::BTreeMap::new();
     numbers.insert(ROOT, 0);
     for (next, node) in (1_u32..).zip(names.in_order()) {
         // A directory is written before what it holds, so its number is

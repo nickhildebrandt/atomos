@@ -13,12 +13,12 @@
 #![cfg(test)]
 
 use std::any::Any;
-use std::collections::HashSet;
 use std::convert::Infallible;
 use std::marker::PhantomData;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_lookup::Members;
 use wayland_backend::protocol::{
     Argument, ArgumentType, Interface, Message, MessageDesc, ProtocolError, same_interface,
 };
@@ -426,7 +426,7 @@ fn a_part_made_through_the_typed_layer_is_reached_by_its_client_and_references_u
     assert_eq!(weak.id(), part.id());
     assert_eq!(weak, part);
     assert_eq!(weak, weak.clone());
-    let distinct: HashSet<_> = [weak.clone(), weak.clone(), made.downgrade()]
+    let distinct: Members<_> = [weak.clone(), weak.clone(), made.downgrade()]
         .into_iter()
         .collect();
     assert_eq!(distinct.len(), 2);

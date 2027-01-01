@@ -39,7 +39,7 @@
 //! request. Every refusal is said to the journal, each kind at most once
 //! every [`SAID_EVERY`], with the count of those passed over.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
@@ -239,7 +239,7 @@ pub struct Sockets {
 }
 
 /// The kinds of line said at most once every [`SAID_EVERY`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     /// A datagram that is no request, dropped.
     Dropped,
@@ -310,7 +310,7 @@ pub struct Journal {
     /// Where the entries go: the process's journal, on the machine.
     out: Mutex<Box<dyn atomos_journal::Journal + Send>>,
     /// Each kind's flood.
-    floods: Mutex<HashMap<Kind, Flood>>,
+    floods: Mutex<BTreeMap<Kind, Flood>>,
 }
 
 impl std::fmt::Debug for Journal {
@@ -325,7 +325,7 @@ impl Journal {
     pub fn new(out: Box<dyn atomos_journal::Journal + Send>) -> Self {
         Self {
             out: Mutex::new(out),
-            floods: Mutex::new(HashMap::new()),
+            floods: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -1014,7 +1014,7 @@ struct Active {
     /// In all.
     all: usize,
     /// Of each address that runs any.
-    of: HashMap<IpAddr, usize>,
+    of: BTreeMap<IpAddr, usize>,
 }
 
 /// Why a key exchange found no slot.

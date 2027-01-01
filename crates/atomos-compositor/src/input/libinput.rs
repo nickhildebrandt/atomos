@@ -37,7 +37,7 @@
 //! (`ci/coverage-machines.tsv`, roadmap M0.101); what it computes is in the
 //! pure functions below, tested here.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
 
@@ -264,7 +264,7 @@ impl std::fmt::Debug for Context {
 /// loop says a device logind refused.
 struct Opener {
     opening: Opening,
-    taken: HashMap<RawFd, DeviceNumber>,
+    taken: BTreeMap<RawFd, DeviceNumber>,
 }
 
 impl LibinputInterface for Opener {
@@ -298,7 +298,7 @@ impl Context {
     pub fn new(opening: Opening, seat: &str) -> Result<Self, Error> {
         let mut libinput = Libinput::new_with_udev(Opener {
             opening,
-            taken: HashMap::new(),
+            taken: BTreeMap::new(),
         });
         libinput
             .udev_assign_seat(seat)

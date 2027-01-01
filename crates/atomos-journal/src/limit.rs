@@ -27,7 +27,7 @@
 //! its function there, so that each check has its share, and no looping
 //! one silences the others.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::panic::Location;
 use std::time::{Duration, Instant};
 
@@ -47,7 +47,7 @@ pub const LONGEST_HEAD: usize = 128;
 /// A line, as the limit keeps it beyond the entry that said it: the
 /// program's own by its place in the source, a library's by what the
 /// library named of it, or where it named nothing, by the message's head.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Line {
     /// A line of the program's own source.
     Source(&'static Location<'static>),
@@ -161,7 +161,7 @@ struct Count {
 #[derive(Debug, Default)]
 pub struct Limiter {
     /// Each line's count.
-    lines: HashMap<Line, Count>,
+    lines: BTreeMap<Line, Count>,
 }
 
 /// A line's entries left out in an interval that is over.

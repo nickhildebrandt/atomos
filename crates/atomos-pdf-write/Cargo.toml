@@ -31,6 +31,9 @@ atomos-colour = { workspace = true }
 atomos-cryptography = { workspace = true }
 # A string written in hexadecimal (section 7.3.4.3).
 atomos-hexadecimal = { workspace = true }
+# The objects a writing has reached, keyed by the numbers a document
+# chooses (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The one reader of PDF, by which every save is proven.
 atomos-pdf-syntax = { workspace = true }
 # The one way a file's content is replaced, synced before it is named.

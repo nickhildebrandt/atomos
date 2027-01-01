@@ -298,6 +298,40 @@ fn content_consumed_before_a_lowered_window_holds_is_granted_again_once_it_does(
     assert_none(&written, RST_STREAM);
 }
 
+/// Verifies: M0.784. Technique: scenario. Oracle: specification.
+#[test]
+fn window_updates_granted_by_one_acknowledgement_go_out_in_ascending_stream_order() {
+    // RFC 9113 section 6.9: the WINDOW_UPDATE frames an acknowledged
+    // setting makes due at once, one a stream, are written in the order of
+    // the streams' identifiers -- never in a hash table's, which differs
+    // from run to run. Partition: five streams, so that another order
+    // would rarely pass, their content coming highest stream first. Oracle:
+    // the WINDOW_UPDATE frames, in the order written.
+    let mut asking = unacknowledged_client(windows(1_024, 1 << 20), &[]);
+    for _ in 0..5 {
+        asking.request(&get("/"), Content::Empty).expect("a stream");
+    }
+    written_by(&mut asking);
+    let mut answers = Vec::new();
+    for stream in [9, 7, 5, 3, 1] {
+        answers.extend(status(stream, "200", false));
+        answers.extend(data(stream, &vec![b'a'; 16_384], false));
+    }
+    let (_, written) = feed_client(&mut asking, &answers);
+    assert_none(&written, WINDOW_UPDATE);
+    let (_, written) = feed_client(&mut asking, &settings_ack());
+    assert_eq!(
+        increments(&written),
+        [
+            (1, 16_384),
+            (3, 16_384),
+            (5, 16_384),
+            (7, 16_384),
+            (9, 16_384)
+        ]
+    );
+}
+
 // Ports h2 0.4.21: tests/h2-tests/tests/flow_control.rs goaway_ignores_data_but_returns_connection_capacity
 #[test]
 fn content_on_a_stream_passed_over_after_going_away_is_discarded_and_its_window_given_back() {

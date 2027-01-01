@@ -14,7 +14,7 @@
 //! modules of a symbol read are its own.
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::Error;
 use crate::decode::{self, Decoded, FormatCopies};
@@ -191,7 +191,7 @@ fn said(
     taken: &mut Taken,
     (budget, groups): (&mut SearchBudget, &mut Groups),
 ) {
-    let mut conformities: HashMap<[usize; 3], Conformity> = HashMap::new();
+    let mut conformities: BTreeMap<[usize; 3], Conformity> = BTreeMap::new();
     while taken.symbols.len() < MOST {
         let mut best: Option<(Candidate, Conformity)> = None;
         for (corner, pattern) in patterns.iter().enumerate() {
@@ -384,7 +384,7 @@ impl Tried {
 
 /// The groups tried in one image, by their patterns: below the corner,
 /// the corner, beside it.
-type Groups = HashMap<[usize; 3], Tried>;
+type Groups = BTreeMap<[usize; 3], Tried>;
 
 /// The group whose corner is the pattern at `corner` the pass would take:
 /// a pair of its neighbours within the pass's lopsidedness, free for the

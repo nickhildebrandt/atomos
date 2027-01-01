@@ -79,7 +79,7 @@
 //! the list names a test more, which a run by name gives an environment it
 //! does not ask (roadmap M0.695).
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::groups::{Group, ORACLES, Row, rows};
 use crate::calls::{Index, TestFunction};
@@ -446,7 +446,7 @@ struct Read<'t> {
     seed: Option<usize>,
     /// Every item that reaches the constant, with the item it names next
     /// on its way there; none without the constant.
-    reached: HashMap<usize, usize>,
+    reached: BTreeMap<usize, usize>,
     /// The tests each test function of [`Index::tests`] is, in its order,
     /// by the lists' one identity, as the module walk of the programs names
     /// them: none for a function no program's modules reach.
@@ -682,7 +682,7 @@ fn held_to_the_groups(tree: &Tree, read: &Read<'_>, found: &mut Vec<Finding>) {
         }
         return;
     }
-    let mut asking: HashSet<usize> = HashSet::new();
+    let mut asking: BTreeSet<usize> = BTreeSet::new();
     for (test, names) in read.index.tests.iter().zip(&read.names) {
         let Some(ignored) = test.oracle else {
             continue;
@@ -757,7 +757,7 @@ fn running<'g>(groups: &'g [Group], names: &BTreeSet<TestIdentity>) -> Vec<&'g G
 
 /// The way from the item at `from` to the environment, as a finding says
 /// it: each item it names on its way, `a -> b -> c`.
-fn way(index: &Index<'_>, reached: &HashMap<usize, usize>, from: usize) -> String {
+fn way(index: &Index<'_>, reached: &BTreeMap<usize, usize>, from: usize) -> String {
     let mut said = vec![index.items[from].said()];
     let mut at = from;
     while let Some(next) = reached.get(&at).copied().filter(|next| *next != at) {

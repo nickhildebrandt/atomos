@@ -43,7 +43,7 @@
 //! Upstream ranks its hits for a relevance a view may sort by; Files'
 //! views sort search results as any folder's, so no relevance is reckoned.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::ops::ControlFlow;
 use std::os::fd::OwnedFd;
@@ -227,8 +227,8 @@ pub fn indexed(
         found,
         hits: 0,
     };
-    let mut lists: HashMap<PathBuf, BTreeSet<OsString>> = HashMap::new();
-    let mut open: HashMap<PathBuf, OwnedFd> = HashMap::new();
+    let mut lists: BTreeMap<PathBuf, BTreeSet<OsString>> = BTreeMap::new();
+    let mut open: BTreeMap<PathBuf, OwnedFd> = BTreeMap::new();
     let mut whole = answer.complete;
     for uri in answer.found {
         if let Some(ended) = reporting.ended() {
@@ -278,8 +278,8 @@ pub fn indexed(
 /// gone.
 fn read_in(
     path: &Path,
-    open: &mut HashMap<PathBuf, OwnedFd>,
-    lists: &mut HashMap<PathBuf, BTreeSet<OsString>>,
+    open: &mut BTreeMap<PathBuf, OwnedFd>,
+    lists: &mut BTreeMap<PathBuf, BTreeSet<OsString>>,
 ) -> Option<Entry> {
     let (parent, name) = (path.parent()?, path.file_name()?);
     if !open.contains_key(parent) {
@@ -307,7 +307,7 @@ fn beneath(
     folder: &Path,
     uri: &str,
     bounds: &SearchBounds,
-    lists: &mut HashMap<PathBuf, BTreeSet<OsString>>,
+    lists: &mut BTreeMap<PathBuf, BTreeSet<OsString>>,
 ) -> Option<PathBuf> {
     let path = file::read(uri)
         .ok()
@@ -329,7 +329,7 @@ fn beneath(
 fn hidden_beneath(
     folder: &Path,
     beneath: &Path,
-    lists: &mut HashMap<PathBuf, BTreeSet<OsString>>,
+    lists: &mut BTreeMap<PathBuf, BTreeSet<OsString>>,
 ) -> bool {
     let mut at = folder.to_path_buf();
     for name in beneath {

@@ -4,7 +4,7 @@
 //! and its list.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -61,7 +61,7 @@ pub struct ProcessesPage {
     #[property(get)]
     pub(super) single_own: Cell<bool>,
     /// Every process of the last table, by its ID and start.
-    pub(super) items: RefCell<HashMap<(u32, u64), Process>>,
+    pub(super) items: RefCell<BTreeMap<(u32, u64), Process>>,
     /// The processes at the tree's top: every one shown in the flat list.
     pub(super) roots: gio::ListStore,
     /// The selection over the sorted tree.

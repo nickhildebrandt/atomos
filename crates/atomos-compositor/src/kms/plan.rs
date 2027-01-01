@@ -321,7 +321,7 @@ fn plane_for(inventory: &Inventory, taken: &[bool], crtc: usize, kind: PlaneKind
 
 /// An object a commit sets a property of, by its place in the device's
 /// lists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Object {
     /// A connector.
     Connector(usize),

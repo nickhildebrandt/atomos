@@ -29,7 +29,7 @@
 //! ESP's healer takes the class from here and heals by it; a person's
 //! repair plans by it. Nothing here mends anything.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::boot::{Directory, FIRST_CLUSTER, Geometry, Kind, Link, Owners, State, Unusable};
 use crate::entry::{self, Found, Listed};
@@ -459,8 +459,8 @@ pub fn check(source: &dyn Source, volume: Volume) -> Result<Report, std::io::Err
         report,
         owners: Owners::of(&geometry),
         directories: match geometry.root {
-            Directory::Chain(first) => HashMap::from([(0, first)]),
-            Directory::Region { .. } => HashMap::new(),
+            Directory::Chain(first) => BTreeMap::from([(0, first)]),
+            Directory::Region { .. } => BTreeMap::new(),
         },
         table: Vec::new(),
         label: None,
@@ -487,7 +487,7 @@ struct Checking<'s> {
     owners: Owners,
     /// The places that are directories, each with its first cluster: the
     /// root's among them where it is a chain.
-    directories: HashMap<Place, u32>,
+    directories: BTreeMap<Place, u32>,
     /// The label the boot sector carries, where its extended signature says
     /// it carries one.
     label: Option<[u8; 11]>,
@@ -752,8 +752,8 @@ impl Checking<'_> {
                 _ => 0,
             };
             self.dots(place, &entries, dots);
-            let mut shorts = HashSet::new();
-            let mut longs = HashSet::new();
+            let mut shorts = BTreeSet::new();
+            let mut longs = BTreeSet::new();
             let mut labels = 0;
             for found in entry::walked(&entries) {
                 let listed = match found {
@@ -975,7 +975,7 @@ impl Checking<'_> {
         if lost.is_empty() {
             return;
         }
-        let pointed: HashSet<u32> = lost
+        let pointed: BTreeSet<u32> = lost
             .iter()
             .filter_map(
                 |cluster| match kind.link(self.table[*cluster as usize], clusters) {

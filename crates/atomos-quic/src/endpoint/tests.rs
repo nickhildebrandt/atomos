@@ -2191,7 +2191,7 @@ mod endpoint_state {
                 .reset_tokens
                 .0
                 .get(&server)
-                .map_or(0, std::collections::HashMap::len)
+                .map_or(0, atomos_lookup::Lookup::len)
         };
         assert_eq!(tokens(&pair), 2);
         for (handle, left) in [(first, 1), (second, 0)] {
@@ -2502,5 +2502,31 @@ mod texts {
         for (said, expected) in texts {
             assert_eq!(said, expected);
         }
+    }
+}
+
+/// The endpoint's table of the reset tokens peers gave: written by address,
+/// in order, with how many tokens each routes, and never a token itself.
+mod reset_tokens {
+    use std::net::SocketAddr;
+
+    use super::super::ResetTokenTable;
+    use crate::ConnectionHandle;
+    use crate::token::ResetToken;
+
+    /// Verifies: M0.784. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_table_writes_each_address_in_order_with_its_count_of_tokens() {
+        let near: SocketAddr = "[::1]:4433".parse().expect("an address");
+        let far: SocketAddr = "192.0.2.7:443".parse().expect("an address");
+        let mut table = ResetTokenTable::default();
+        assert_eq!(format!("{table:?}"), "{}");
+        table.insert(near, ResetToken::from([1; 16]), ConnectionHandle(0));
+        table.insert(far, ResetToken::from([2; 16]), ConnectionHandle(1));
+        table.insert(near, ResetToken::from([3; 16]), ConnectionHandle(2));
+        assert_eq!(format!("{table:?}"), "{192.0.2.7:443: 1, [::1]:4433: 2}");
+        table.remove(near, ResetToken::from([1; 16]));
+        table.remove(far, ResetToken::from([2; 16]));
+        assert_eq!(format!("{table:?}"), "{[::1]:4433: 1}");
     }
 }

@@ -14,7 +14,7 @@
 //! folder's time set after what it holds. A file cut short by a failure or
 //! by Stop is removed, never left half-written.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{self, Write};
 use std::time::{Duration, UNIX_EPOCH};
@@ -40,7 +40,7 @@ pub enum Replace {
     #[default]
     Nothing,
     /// Those the person chose, by the name they have in the destination.
-    Chosen(HashSet<Name>),
+    Chosen(BTreeSet<Name>),
 }
 
 /// What to extract, and how.
@@ -141,7 +141,7 @@ pub fn conflicts(
     clock: &dyn Clock,
 ) -> Result<Vec<Conflict>, Error> {
     let mut found = Vec::new();
-    let mut seen = HashSet::new();
+    let mut seen = BTreeSet::new();
     for (entry, target) in plan(archive, request) {
         if entry.is_folder() || !seen.insert(target.clone()) {
             continue;
@@ -199,8 +199,8 @@ pub fn extract(
                 .map_err(|source| written(destination, target, source))?;
         }
     }
-    let mut made: HashSet<Name> = HashSet::new();
-    let mut made_files: HashSet<Name> = HashSet::new();
+    let mut made: BTreeSet<Name> = BTreeSet::new();
+    let mut made_files: BTreeSet<Name> = BTreeSet::new();
     let mut batch = destination.batch(control.register());
     let said =
         |unpublished: Unpublished| written(destination, &unpublished.path, unpublished.source);
@@ -278,9 +278,9 @@ struct Writes {
     /// Each file's place, and where it goes.
     files: BTreeMap<usize, Name>,
     /// Each entry's place, and where it goes.
-    targets: HashMap<usize, Name>,
+    targets: BTreeMap<usize, Name>,
     /// The places of the hard links written as a copy.
-    copies: HashSet<usize>,
+    copies: BTreeSet<usize>,
     /// The bytes the files say they take.
     needed: u64,
 }
@@ -294,7 +294,7 @@ fn writes(archive: &Archive, planned: &[(&Entry, Name)], report: &mut Report) ->
         copies,
         needed,
     } = &mut writes;
-    let chosen: HashSet<usize> = planned.iter().map(|(entry, _)| entry.position).collect();
+    let chosen: BTreeSet<usize> = planned.iter().map(|(entry, _)| entry.position).collect();
     for (entry, target) in planned {
         match &entry.kind {
             EntryKind::Special => report.skipped.push((target.clone(), Skip::Special)),
@@ -328,8 +328,8 @@ fn writes(archive: &Archive, planned: &[(&Entry, Name)], report: &mut Report) ->
 fn unchosen_file<'a>(
     archive: &'a Archive,
     original: &Name,
-    chosen: &HashSet<usize>,
-    targets: &HashMap<usize, Name>,
+    chosen: &BTreeSet<usize>,
+    targets: &BTreeMap<usize, Name>,
 ) -> Option<&'a Entry> {
     archive
         .listing
@@ -349,8 +349,8 @@ fn unchosen_file<'a>(
 fn made_original<'a>(
     archive: &Archive,
     original: &Name,
-    targets: &'a HashMap<usize, Name>,
-    made_files: &HashSet<Name>,
+    targets: &'a BTreeMap<usize, Name>,
+    made_files: &BTreeSet<Name>,
 ) -> Option<&'a Name> {
     archive
         .listing
@@ -384,7 +384,7 @@ fn decided(
     target: &Name,
     entry: &Entry,
     request: &Request,
-    made: &HashSet<Name>,
+    made: &BTreeSet<Name>,
     clock: &dyn Clock,
 ) -> Result<Result<bool, Skip>, Error> {
     // A name this extraction wrote already is the archive's own: its later
