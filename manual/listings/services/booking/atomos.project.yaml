@@ -48,3 +48,7 @@ workloads:
     minimum_replicas: 2
     maximum_replicas: 4
     memory: 256MiB
+
+# The site's cluster makes the project a managed one, whose Management
+# Plane runs whole on one machine: the cluster's own.
+plane: node
