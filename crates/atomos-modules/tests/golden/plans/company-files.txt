@@ -15,7 +15,6 @@ keyboard	Set keyboard layout: de
 networks	Install NetworkManager to manage the interfaces
 networks	Configure DNS forwarding (Unbound) over TLS to the project's resolvers: gw-berlin.berlin.meridian.example.com
 hostname	Set hostname: files
-ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early
 journal	Configure the journal: on the pool data, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 sleep	Install the power service: the power profiles and the empty battery's power-off
