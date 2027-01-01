@@ -94,8 +94,9 @@ pub trait EventSource {
     /// the same dispatch, before what the wait brought: as readable, by the
     /// token of its first part, the first its registration took -- together
     /// with what the wait found that part ready for, once (calloop's
-    /// `before_sleep`). A source out of the polling ([`crate::LoopHandle::disable`])
-    /// holds nothing: its events would be handed to no part.
+    /// `before_sleep`). A source out of the polling
+    /// ([`crate::LoopHandle::disable`]) is not asked: its events would be
+    /// handed to no part.
     ///
     /// # Errors
     ///

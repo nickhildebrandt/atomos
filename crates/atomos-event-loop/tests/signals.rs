@@ -9,10 +9,13 @@
 //! says what it finds rather than what it assumes.
 
 use std::process::ExitCode;
-use std::time::Duration;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
-use atomos_event_loop::{EventLoop, Signals};
+use atomos_event_loop::{EventLoop, Signals, TimeoutAction, Timer};
 use atomos_syscall::process;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::timeout::Timeout;
@@ -48,6 +51,15 @@ fn main() -> ExitCode {
             "a_child_started_by_the_standard_library_inherits_the_block",
             || {
                 a_child_started_by_the_standard_library_inherits_the_block();
+                Ok(())
+            },
+        ),
+        // Last: it starts threads, which the next case's source would count
+        // for a while after they are joined.
+        Trial::test(
+            "a_flood_of_signals_is_read_32_a_dispatch_and_keeps_no_timer_waiting",
+            || {
+                a_flood_of_signals_is_read_32_a_dispatch_and_keeps_no_timer_waiting();
                 Ok(())
             },
         ),
@@ -202,4 +214,127 @@ fn a_child_started_by_the_standard_library_inherits_the_block() {
     assert!(inherited.status.success(), "{inherited:?}");
     let inherited = mask(&String::from_utf8_lossy(&inherited.stdout), "SigBlk:");
     assert_eq!(inherited & bit(Signal::TERM), bit(Signal::TERM));
+}
+
+/// What a loop flooded with signals is handed: how many its last dispatch
+/// read, and when its timer fired.
+#[derive(Debug, Default)]
+struct Flooded {
+    read: usize,
+    fired: Option<Instant>,
+}
+
+/// Verifies: decision 0149 §3 (signals read from a descriptor) within its
+/// §4 (the loop hands every source's events, its timers' on time): a
+/// dispatch reads at most 32 signals, as many as a wait takes in ready
+/// descriptors, and leaves the rest for the next. Technique: boundary --
+/// 100 signals queued, three dispatches' share and four more --, then
+/// stress, four threads sending without a pause, and once a dispatch read a
+/// full share of them a timer due at once armed. Oracle: specification,
+/// signal(7): real-time signals are queued, each read once; and
+/// observation: the first dispatch after the timer came due fires it and
+/// reads signals beside it, while the flood goes on. Read until none was
+/// left, one dispatch read all 100, and the flood held one dispatch, and
+/// the timer with it, for as long as it lasted (archreview-r156). What the
+/// flood left queued is read to the end before the case ends.
+fn a_flood_of_signals_is_read_32_a_dispatch_and_keeps_no_timer_waiting() {
+    let flood = Signal::realtime(1);
+    let signals = Signals::new(&[flood]).expect("blocked");
+    let us = process::getpid().expect("our ID");
+    for _ in 0..100 {
+        kill_process(us, flood).expect("queued");
+    }
+    let mut event_loop = EventLoop::<Flooded>::new().expect("a loop");
+    let handle = event_loop.handle();
+    handle
+        .insert_source(signals, move |signal, flooded: &mut Flooded| {
+            assert_eq!(signal, flood);
+            flooded.read += 1;
+        })
+        .expect("inserted");
+    let mut shares = Vec::new();
+    for _ in 0..4 {
+        let mut flooded = Flooded::default();
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut flooded)
+            .expect("dispatched");
+        shares.push(flooded.read);
+    }
+    assert_eq!(shares, [32, 32, 32, 4]);
+    // The flood, until the timer fired or the test's patience ended.
+    let end = Instant::now() + Timeout::Answer.duration();
+    let sending = Arc::new(AtomicBool::new(true));
+    let senders: Vec<_> = (0..4)
+        .map(|_| {
+            let sending = Arc::clone(&sending);
+            std::thread::spawn(move || {
+                // Ordering: Relaxed -- the flag only ends the sending; no
+                // value is handed through it.
+                while sending.load(Ordering::Relaxed) && Instant::now() < end {
+                    // A full queue refuses the signal (kill(2)): sent again.
+                    match kill_process(us, flood) {
+                        Ok(()) | Err(Errno::AGAIN) => {}
+                        Err(errno) => panic!("not sent: {}", atomos_error::said(&errno)),
+                    }
+                }
+            })
+        })
+        .collect();
+    // The flood under way before the timer is armed: the senders outpace
+    // the reader once a dispatch reads a full share.
+    let mut flooded = Flooded::default();
+    let mut most = 0;
+    while flooded.read < 32 {
+        assert!(Instant::now() < end, "no dispatch read a full share");
+        flooded.read = 0;
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut flooded)
+            .expect("dispatched");
+        most = most.max(flooded.read);
+    }
+    handle
+        .insert_source(
+            Timer::from_duration(Duration::ZERO),
+            |_, flooded: &mut Flooded| {
+                flooded.fired = Some(Instant::now());
+                TimeoutAction::Drop
+            },
+        )
+        .expect("the timer");
+    // Due as it is inserted: the first dispatch fires it, the flood's share
+    // read beside it; the flood's next shares read by dispatches after it.
+    flooded.read = 0;
+    event_loop.dispatch(None, &mut flooded).expect("dispatched");
+    most = most.max(flooded.read);
+    let fired = flooded
+        .fired
+        .expect("the first dispatch after the timer came due did not fire it");
+    assert!(fired < end, "the timer fired once the flood had ended");
+    assert!(flooded.read > 0, "the timer fired with no flood beside it");
+    for _ in 0..16 {
+        flooded.read = 0;
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut flooded)
+            .expect("dispatched");
+        most = most.max(flooded.read);
+    }
+    // Ordering: Relaxed -- the flag only ends the sending, and the join
+    // below waits for each sender.
+    sending.store(false, Ordering::Relaxed);
+    for sender in senders {
+        sender.join().expect("the sender ended well");
+    }
+    // What the flood left queued read to the end: the queue of real-time
+    // signals is the user's (`RLIMIT_SIGPENDING`), not this process's alone.
+    loop {
+        flooded.read = 0;
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut flooded)
+            .expect("dispatched");
+        most = most.max(flooded.read);
+        if flooded.read == 0 {
+            break;
+        }
+    }
+    assert!(most <= 32, "one dispatch read {most} signals");
 }
