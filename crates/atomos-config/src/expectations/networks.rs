@@ -2410,7 +2410,7 @@ mod tests {
 
     #[test]
     fn only_commands_and_units_held_stopped_take_the_voter() {
-        // Requirement: decision 0148, amended 2026-12-26 -- on the network a
+        // Decision 0148, amended 2026-12-26 -- on the network a
         // member's cluster speaks on, only a module's commands and its units
         // held stopped take the voter; the daemon's own breaker, which
         // changes a file and keeps the link, and a claim left unbroken stay

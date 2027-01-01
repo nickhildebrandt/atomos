@@ -581,7 +581,7 @@ mod tests {
         verdict.reds.iter().map(String::as_str).collect()
     }
 
-    // Requirement: M0.306, the stage passes when every part of one
+    // M0.306, the stage passes when every part of one
     // division of one tree ran and passed. Technique: the passing case.
     // Oracle: status 0, a line a part saying its share.
     #[test]
@@ -600,7 +600,7 @@ mod tests {
         assert!(said(&verdict).ends_with("every part passed: the stage passed\n"));
     }
 
-    // Requirement: M0.306, a missing part is a red, and a part run twice is
+    // M0.306, a missing part is a red, and a part run twice is
     // no verdict either. Technique: boundary on the parts present -- none,
     // one of two, a part twice. Oracle: the rule's words.
     #[test]
@@ -641,7 +641,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306 and decision 0424 point 1, one tree, one
+    // M0.306 and decision 0424 point 1, one tree, one
     // revision, one tier, one count. Technique: partition, one field
     // changed at a time. Oracle: each named with both values.
     #[test]
@@ -707,7 +707,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, the parts ran one division, each its own part.
+    // M0.306, the parts ran one division, each its own part.
     // Technique: partition over the ways divisions differ. Oracle: each
     // named.
     #[test]
@@ -789,7 +789,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306 and decision 0424 point 4, every job of every
+    // M0.306 and decision 0424 point 4, every job of every
     // part ended and passed; a failure its run classified is said and gives
     // 2, a skip is said and gives 4, as one run of the stage would.
     // Technique: partition over the outcomes and a run cut short. Oracle:
@@ -883,7 +883,7 @@ mod tests {
         assert_eq!(reds(&overran), ["run2: effect/legacy overran: past 9 s"]);
     }
 
-    // Requirement: decision 0424 point 4, a part failed by tests its run
+    // Decision 0424 point 4, a part failed by tests its run
     // classified alone, each named, gives 2; a classification that names
     // nothing is a red, and a skip beside it keeps the stage incomplete.
     // Technique: decision table over a quarantined end. Oracle: the
@@ -938,7 +938,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, evidence out of its form is a red, never passed
+    // M0.306, evidence out of its form is a red, never passed
     // over. Technique: error guessing -- a line no event, a run opened
     // without all it is or twice, a division of no target. Oracle: each
     // named with its line.
@@ -977,7 +977,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, a part outside the count, or a division that
+    // M0.306, a part outside the count, or a division that
     // names another part than its run's, is a red. Technique: boundary on
     // the part's number -- 0, one past the count -- and partition over what
     // a division names. Oracle: each named.
@@ -1031,7 +1031,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, the tree that lands is the tree the parts ran:
+    // M0.306, the tree that lands is the tree the parts ran:
     // the verdict holds the runs' tree against the checkout's. Technique:
     // partition -- the runs agree with each other, not with the checkout.
     // Oracle: each run named with both trees.
@@ -1048,7 +1048,7 @@ mod tests {
         assert_eq!(elsewhere.status(), 1);
     }
 
-    // Requirement: M0.306, a strict run fails on a skip, as one strict run
+    // M0.306, a strict run fails on a skip, as one strict run
     // of the stage would. Technique: the decision's two sides, strict and
     // not, with a skip. Oracle: the red, and status 1.
     #[test]
@@ -1078,7 +1078,7 @@ mod tests {
         assert_eq!(passed_strict.status(), 0);
     }
 
-    // Requirement: M0.306 (review effectparts, 3), a part ran exactly its
+    // M0.306 (review effectparts, 3), a part ran exactly its
     // share of the division: a part that lost its share on the way to its
     // tests, ran another's or said nothing of what it ran is a red.
     // Technique: partition over what a part says it ran. Oracle: each named
@@ -1132,7 +1132,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306 (review effectparts, 4) and decision 0424 point
+    // M0.306 (review effectparts, 4) and decision 0424 point
     // 1, the tree a part names is the tree it held to its end: read again
     // as the run closes, a tree that changed beneath it, a tree that could
     // not be read or a run that never closed is a red. Technique:

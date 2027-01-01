@@ -11,7 +11,7 @@ use super::{packaged, starting};
 
 #[test]
 fn a_command_a_drop_in_empties_is_not_asked_of_the_unit_and_what_it_sets_after_is() {
-    // Requirement: the image starts what it has -- and only what systemd
+    // The image starts what it has -- and only what systemd
     // would start: a package's reload a module's drop-in clears is never
     // run, as smartmontools' `ExecReload=/bin/kill` in an image without
     // procps. Technique: decision table over the drop-in -- none, one that

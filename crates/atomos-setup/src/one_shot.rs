@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn setup_names_itself_the_next_start_and_spends_it_through_what_made_it() {
-        // Requirement: the one-shot entry is spent only once the disks were
+        // The one-shot entry is spent only once the disks were
         // found (setupinstall review, finding 4). Technique: example of
         // each step on the stand-in for efivarfs, and the partition -- the
         // variable there already, a place it cannot be made. Oracle:

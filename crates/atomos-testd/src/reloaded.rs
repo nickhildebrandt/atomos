@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_name_answered_after_the_reload_as_before_it_is_said_reloaded() {
-        // Requirement: networks:lease_names_reloaded (decision 0076) -- the
+        // Networks:lease_names_reloaded (decision 0076) -- the
         // name a lease holds is answered as before once the resolver was
         // reloaded and systemd's propagated reload of the service that
         // names the leases is done.
@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn a_name_lost_with_the_reload_or_never_there_is_said_with_why() {
-        // Requirement: networks:lease_names_reloaded -- a name the reload
+        // Networks:lease_names_reloaded -- a name the reload
         // took away fails, said with both answers; one nobody held before
         // is no reload to judge, and says so; a resolver that answers
         // nothing, and a reload systemd refuses, say why.
@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn reloaded_on_the_line_is_answered_here_and_every_other_command_handed_on() {
-        // Requirement: networks:lease_names_reloaded -- the daemon answers
+        // Networks:lease_names_reloaded -- the daemon answers
         // `reloaded <name>` on its line, read by the line's own parser, and
         // hands on what is not its. Technique: state transition over two
         // lines of the harness's. Oracle: docs/boot/testd.md, "Asked on its
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn a_command_is_heard_where_it_ends_well_and_said_with_how_it_ended_where_not() {
-        // Requirement: what the machine's half runs is judged by how it
+        // What the machine's half runs is judged by how it
         // ends. Technique: two real programs, one that ends well and one
         // that does not. Oracle: POSIX `true(1)` and `false(1)`.
         let within = Timeout::Start.duration();

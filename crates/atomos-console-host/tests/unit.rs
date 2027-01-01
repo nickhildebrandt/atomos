@@ -11,7 +11,7 @@
 /// through the person's service manager.
 const ACTIVATION: &str = include_str!("../data/de.ts13.atomos.ConsoleHost.service");
 
-/// Requirement: the unit the Console checks, the unit the bus starts and
+/// The unit the Console checks, the unit the bus starts and
 /// the unit the image lays are one, named by the program (the coordinator's
 /// ruling of 2026-12-22; atomos's one table of programs). Technique: an
 /// inspection of the names. Oracle: the table's facts of the service: its

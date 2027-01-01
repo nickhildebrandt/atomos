@@ -1861,7 +1861,7 @@ mod tests {
         reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
     )]
     fn a_connection_begun_without_waiting_says_its_end_once_and_then_nothing() {
-        // Requirement: a connection begun without waiting says, once the
+        // A connection begun without waiting says, once the
         // socket is writable, whether it was made. Technique: one to a
         // loopback port bound and held by the test but listened on by
         // nothing -- refused at once by the kernel, and no other test's --

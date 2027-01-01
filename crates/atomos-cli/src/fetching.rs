@@ -256,7 +256,7 @@ mod tests {
         move |name| map.get(name).cloned()
     }
 
-    /// Requirement: the doctor names the proxy an archive is asked through
+    /// The doctor names the proxy an archive is asked through
     /// as the fetcher takes it (Q-568, M15.54 B3): one decision, one path.
     /// Technique: partition over the scheme, the port named or not, a host
     /// `no_proxy` spares, no proxy and no address. Oracle: the fetcher's own

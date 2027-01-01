@@ -268,7 +268,7 @@ mod tests {
         Client::connecting(policy, Box::new(Loopback), None)
     }
 
-    // Requirement: a wait given up for silence is said as such however
+    // A wait given up for silence is said as such however
     // deep it is carried (`stood_still`). Technique: each wrapping. Oracle:
     // the silence said.
     #[test]

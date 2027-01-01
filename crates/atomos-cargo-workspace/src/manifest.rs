@@ -773,12 +773,12 @@ mod tests {
         assert_eq!(manifest.linked, Vec::<String>::new());
     }
 
-    /// Requirement: the one table of programs is derived from what each
+    /// The one table of programs is derived from what each
     /// package's manifest declares (`atomos-programs`). Technique:
     /// equivalence classes of the three forms a fact is written in, with
     /// the tables around them that say nothing of the program. Oracle: the
     /// manifest as Cargo's reference documents its fields.
-    /// Requirement: the one table of programs is derived from what each
+    /// The one table of programs is derived from what each
     /// package's manifest declares (`atomos-programs`). Technique:
     /// equivalence classes of the four forms a fact is written in, with
     /// the tables around them and the keys of the crate's place beside them
@@ -830,7 +830,7 @@ mod tests {
         assert_eq!(workspace.version, None);
     }
 
-    /// Requirement: the workspace's version is `[workspace.package]`'s
+    /// The workspace's version is `[workspace.package]`'s
     /// `version`, which every member takes and every release is named by
     /// (`docs/releases.md`), and the landing rule until 1.0 ends by
     /// (decision 0438). Technique: equivalence classes -- the version in
@@ -854,7 +854,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a library's fence of the features only the fuzz targets,
+    /// A library's fence of the features only the fuzz targets,
     /// or only the tests, may turn on (`fuzzing-only`, `testing-only`,
     /// C-CRYPTO-3) is no fact of a program, so that the crate that names it
     /// declares no program it does not build. Technique: equivalence
@@ -881,7 +881,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a fact the derivation cannot read is refused, never
+    /// A fact the derivation cannot read is refused, never
     /// passed over -- a program read without it would be placed or carried
     /// otherwise than its crate declares. Technique: one breaker per
     /// refusal. Oracle: the reader's own contract, as its documentation
@@ -955,7 +955,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the crate's origin, declared under
+    /// The crate's origin, declared under
     /// `[package.metadata.atomos]` in its own two tables, is read past and
     /// changes no fact of the program; any other table under it is still
     /// refused. Technique: partition -- the facts with and without the
@@ -1000,7 +1000,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a program's facts are read beside every other form a
+    /// A program's facts are read beside every other form a
     /// manifest's tables take, and what names no program is no fact.
     /// Technique: partition -- the facts beside tables by header and
     /// inline, an array of inline tables and one of strings; a `[package.metadata]` without them; targets of
@@ -1038,7 +1038,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a key said twice outside the program's facts is TOML's
+    /// A key said twice outside the program's facts is TOML's
     /// refusal, never named a fact declared twice. Technique: boundary --
     /// the key of a fact repeated in the table after the facts' own.
     /// Oracle: TOML's own refusal of a duplicate key, at its line.
@@ -1154,7 +1154,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the workspace's members and what it excludes are each a
+    /// The workspace's members and what it excludes are each a
     /// list of strings, and its version a string, or the manifest is
     /// refused by its line.
     #[test]
@@ -1188,7 +1188,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the Debian package's assets are read as cargo-deb reads
+    /// The Debian package's assets are read as cargo-deb reads
     /// them, a list or a table each, each source and destination where it
     /// is a string.
     #[test]
@@ -1222,7 +1222,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a fact's table of strings holds strings under plain
+    /// A fact's table of strings holds strings under plain
     /// names, each written once, or it is refused by its line.
     #[test]
     fn a_fact_s_table_of_another_form_is_refused() {
@@ -1255,10 +1255,11 @@ mod tests {
         }
     }
 
-    /// Requirement: a manifest TOML does not read is refused, never read in
+    /// A manifest TOML does not read is refused, never read in
     /// part (decision 0159). Technique: fault injection, a text TOML does
     /// not read and a key or a table said twice outside the program's
     /// facts. Oracle: TOML's refusal, by the line it is on.
+    ///
     /// Verifies: REQ-CI-24. Technique: equivalence partitioning over a
     /// setting of `[package]` written as a string, as another value, left
     /// out, and in a text TOML refuses. Oracle: specification (TOML and

@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn a_message_s_arguments_are_escaped_and_its_own_markup_kept() {
-        // Requirement: a row's text is markup in which only what fills a
+        // A row's text is markup in which only what fills a
         // message is escaped. Technique: example-based, an argument that is
         // markup; oracle: GLib's escaping of the five characters.
         let text = Text::Message(Message::new("%s remaining"), vec!["<1 & 2>".to_owned()]);

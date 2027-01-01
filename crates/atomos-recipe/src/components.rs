@@ -459,7 +459,7 @@ mod tests {
                        h264\n    from: pool\n    purpose: H.264 playback\n    reason: {decision: \
                        \"0399\"}\n    verified_in: [a:2]\n";
 
-    /// Requirement: a build carries the components carried from it and from
+    /// A build carries the components carried from it and from
     /// every smaller build, selected ones among them, and its set is said
     /// in one order whatever the list's (decision 0399, point 8: the pool
     /// build adds H.264 to the royalty-free one). Technique: example per
@@ -485,7 +485,7 @@ mod tests {
         assert_eq!(list.components()[0].purpose.as_str(), "VP9 playback");
     }
 
-    /// Requirement: a list is refused where a component names no class or
+    /// A list is refused where a component names no class or
     /// two, a name that would be two options or none, a build it does not
     /// list, or comes twice, and where its builds are none or named twice
     /// (the list is the allow-list of 0399 point 9: what it says must be
@@ -534,7 +534,7 @@ mod tests {
         assert!(refused(&unpurposed).contains("purpose says what needs it"));
     }
 
-    /// Requirement: the component a definition of configure's header names
+    /// The component a definition of configure's header names
     /// is read back as the list names it, and a definition of no component
     /// is none (the hold compares the header's set with the list's).
     /// Technique: examples, one of each kind. Oracle: configure's header.
@@ -560,7 +560,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: every class's definition of a name configure's
+        /// Every class's definition of a name configure's
         /// grammar takes is read back as that class and name (the hold
         /// compares the header's set with the list's). Technique: property
         /// over names of configure's grammar and every class. Oracle:

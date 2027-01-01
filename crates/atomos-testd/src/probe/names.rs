@@ -110,7 +110,7 @@ mod tests {
 
     #[test]
     fn a_name_kept_is_given_to_the_client_that_asked_and_its_lease_is_not_given_back() {
-        // Requirement: networks:lease_names_reloaded (decision 0076) -- the
+        // Networks:lease_names_reloaded (decision 0076) -- the
         // prober's half: a client of its own address asks for the label,
         // holds once the router answers the name with its address, and
         // keeps the lease for the machine's reload after.
@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn a_name_kept_that_is_never_given_or_a_client_not_leased_is_said_so() {
-        // Requirement: networks:lease_names_reloaded -- a client the router
+        // Networks:lease_names_reloaded -- a client the router
         // never names fails the prober's half, and one handed no address is
         // not asked. Technique: stand-ins that never answer the name, and
         // that refuse the DHCP client. Oracle: docs/boot/testd.md.
@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn each_name_s_claim_is_read_by_its_kind_and_asked_as_its_line_says() {
-        // Requirement: networks:lease_name_never_given, lease_name_held and
+        // Networks:lease_name_never_given, lease_name_held and
         // lease_names_reloaded (decision 0076) -- each name's claim, as the
         // claims file writes it, asked by the probe its kind names, from the
         // hardware addresses its fields name. Technique: a claims file read

@@ -1294,7 +1294,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a broker that says what is none of its reports, or
+    /// A broker that says what is none of its reports, or
     /// that cannot be told its verdicts, is taken for ended -- its unit
     /// starts the bus again (roadmap M22.37, one life). Technique: fault
     /// injection, each way the controller fails the launcher. Oracle: the
@@ -1379,7 +1379,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a release's buses are monitored as P2 says, a test
+    /// A release's buses are monitored as P2 says, a test
     /// image's by anybody. Technique: decision table, scope by image.
     /// Oracle: P2.
     #[test]

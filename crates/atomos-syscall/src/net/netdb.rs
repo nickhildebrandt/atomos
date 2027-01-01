@@ -102,7 +102,7 @@ mod tests {
 
     use super::{Error, getaddrinfo};
 
-    // Requirement: item 6 of the brief httpsclient (coretech-r17) -- the C
+    // Item 6 of the brief httpsclient (coretech-r17) -- the C
     // library's resolver is asked itself, an address written as one its
     // own answer on the port asked, and a failure kept by its code.
     // Technique: equivalence partition -- IPv4 and IPv6 written, a name

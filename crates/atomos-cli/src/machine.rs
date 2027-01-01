@@ -1981,7 +1981,7 @@ mod tests {
 
     #[test]
     fn a_configuration_bound_for_the_atomos_network_manager_is_bound_with_its_plan_instead() {
-        // Requirement: decision 0338 item 2 -- the binding writes the files
+        // Decision 0338 item 2 -- the binding writes the files
         // of the subsystem the configuration is built for: the network plan
         // and the cards' `.link` files in place of NetworkManager's keyfiles.
         // Technique: the same machine, both subsystems. Oracle: the
@@ -2143,7 +2143,7 @@ mod tests {
 
     #[test]
     fn a_configuration_is_bound_by_its_own_sockets_or_a_file_as_build_and_validate_bind_it() {
-        // Requirement: `atomos build` and `atomos validate` bind by one
+        // `atomos build` and `atomos validate` bind by one
         // function (benchgate item 2), each refusal at the file or the line
         // it is about (Q-119). Technique: partition -- nothing to bind, a
         // file that binds, a file the socket rule refuses, a file binding a
@@ -2267,7 +2267,7 @@ mod tests {
 
     #[test]
     fn a_refusal_of_the_settings_rules_names_the_network_bond_or_socket_it_is_about() {
-        // Requirement: a binding the settings' rules refuse is said at the
+        // A binding the settings' rules refuse is said at the
         // line of what the refusal is about. Technique: one example of each
         // refusal. Oracle: the refusal's own fields.
         use atomos_settings::{Error, Named};
@@ -2343,7 +2343,7 @@ mod tests {
 
     #[test]
     fn a_refusal_is_said_at_what_it_names_else_at_the_first_binding_else_at_the_name() {
-        // Requirement: a refusal points at a line of the configuration.
+        // A refusal points at a line of the configuration.
         // Technique: partition of what the name is -- a network, a bond, a
         // socket in a bond, nothing the configuration has, none -- and a
         // configuration that binds nothing. Oracle: the location the
@@ -2379,7 +2379,7 @@ mod tests {
 
     #[test]
     fn a_settings_file_is_told_as_the_shape_of_the_machine_it_binds() {
-        // Requirement: `atomos machine check` says what a file means.
+        // `atomos machine check` says what a file means.
         // Technique: one file with each kind of binding -- a bond with a
         // network untagged beside one tagged, a bond of one network, a
         // socket with a network untagged beside one tagged, one tagged on a
@@ -2553,7 +2553,7 @@ mod tests {
 
     #[test]
     fn the_network_manager_s_preview_refuses_what_it_does_not_hold_yet_and_holds_the_rest() {
-        // Requirement: decision 0338 item 2 -- a preview machine with what
+        // Decision 0338 item 2 -- a preview machine with what
         // the atomos Network Manager neither builds nor claims yet is
         // refused at its binding, naming it and the row that builds it,
         // rather than tested by NetworkManager's breakers or by a lease
@@ -2766,7 +2766,7 @@ mod tests {
 
     #[test]
     fn the_network_manager_s_preview_refuses_the_six_ways_its_enforced_profile_was_not_traced_on() {
-        // Requirement: roadmap M4.9 as amended 2026-12-30 (the coordinator's
+        // Roadmap M4.9 as amended 2026-12-30 (the coordinator's
         // ruling on the atomos Network Manager's enforced profile, condition
         // 1) -- the profile is traced on what the preview holds alone, so
         // each of the six ways it was not traced on -- a lease, Wi-Fi,
@@ -2803,7 +2803,7 @@ mod tests {
 
     #[test]
     fn the_network_manager_s_preview_of_a_machine_with_no_network_is_refused_where_nothing_binds() {
-        // Requirement: decision 0338 item 2 -- the preview has the atomos
+        // Decision 0338 item 2 -- the preview has the atomos
         // Network Manager own a machine's networks by its plan; a machine
         // that declares none has nothing to plan and is refused rather than
         // built without it, and NetworkManager's build binds nothing there,

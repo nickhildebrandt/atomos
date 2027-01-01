@@ -1027,7 +1027,7 @@ mod tests {
 
     #[test]
     fn each_machine_a_medium_carries_is_given_its_settings_once_held_to_it_before_anything() {
-        // Requirement: atomos Setup, started from the medium for a machine,
+        // Atomos Setup, started from the medium for a machine,
         // installs it onto the disks its settings name (M8.29, decision 0133
         // as amended 2026-12-26): every machine the medium carries is given
         // its settings, held to its configuration as Setup holds them where

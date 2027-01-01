@@ -300,7 +300,7 @@ fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_wai
     assert!(took < ending::ENDING, "{took:?}: {said:?}");
 }
 
-/// Requirement: decision 0256 -- the journal's limit is a line of the
+/// Decision 0256 -- the journal's limit is a line of the
 /// source's, so the debug detail of a busy session, said at a line of its
 /// own, never spends the share of the end's steps a person and a test
 /// read. Technique: the end of a session with its debug detail on, whose
@@ -472,7 +472,7 @@ fn a_holder_while_no_manager_is_loaded_is_not_asked_to_end_the_session() {
     );
 }
 
-/// Requirement: a session's end waits for its apps alone; the shell's
+/// A session's end waits for its apps alone; the shell's
 /// components are not waited for, their units stopping them as the
 /// compositor says it stops (`STOPPING=1`) (roadmap M0.209;
 /// D-20261222-2030, the coordinator's ruling of 2026-12-23 22:15). Technique:

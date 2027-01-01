@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn a_namespace_and_qualifiers_are_read_to_their_bound_and_refused_past_it() {
-        // Requirement: a document's memory is bounded by its entries, so a
+        // A document's memory is bounded by its entries, so a
         // package URL is read with a bounded number of segments and
         // qualifiers (roadmap M4.104's review; M4.105). Technique: boundary
         // values -- at the bound, one past it. Oracle: the bounds as

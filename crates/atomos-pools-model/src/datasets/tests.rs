@@ -163,6 +163,7 @@ fn said(told: &Told) -> Vec<(Priority, String)> {
 /// The classes of a record -- its root alone, datasets of each stage,
 /// nested ones, a thing made in one -- read as written (the module's
 /// grammar), each key at its stage, and none it does not hold.
+///
 /// Verifies: the owner's D-20261224-0145/-0146 (people's files made with
 /// names in form D, UTF-8 alone; programs' data made as ZFS makes it, by a
 /// rule from what the dataset holds) and the review of poolhardening

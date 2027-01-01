@@ -106,7 +106,7 @@ pub(super) const fn divided(room: usize, others: usize, members: usize) -> usize
 mod tests {
     use super::{divided, share};
 
-    /// Requirement: each level's share is `dbus-broker`'s,
+    /// Each level's share is `dbus-broker`'s,
     /// `(n + 1) * (h + c) - h <= left` (decision 0240): the most a member
     /// may hold is what the others leave, shared among the members and
     /// one to come. Technique: boundary -- each share at its last byte --,
@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(share(usize::MAX, 0, 0), usize::MAX);
     }
 
-    /// Requirement: a unit's share is divided evenly among its connections,
+    /// A unit's share is divided evenly among its connections,
     /// with no room kept for one to come (decision 0240, amended
     /// 2026-12-26). Technique: boundary. Oracle: `(room - others) / n`.
     #[test]

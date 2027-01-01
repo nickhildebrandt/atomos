@@ -51,7 +51,7 @@ const BUSY: &str = "for i in $(seq 0 $(( $(nproc) - 1 ))); do systemd-run --quie
 /// [`BUSY`]'s processes stopped.
 const STILL: &str = "systemctl stop 'atomos-busy-*'";
 
-/// Requirement: REQ-TEST-894 -- a failed answer on a virtual machine says
+/// REQ-TEST-894 -- a failed answer on a virtual machine says
 /// first what the machine's host took while it was asked, as the values
 /// `steal=` and `unaccounted=` and in the reason's first words, and a held
 /// one says nothing of it. Technique: fault injection on the host, both

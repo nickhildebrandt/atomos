@@ -571,7 +571,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a refusal names the line it is on, as every reader of
+    /// A refusal names the line it is on, as every reader of
     /// this crate says one. Technique:
     /// boundary value -- a place at the
     /// start, within, at a line's break and past the text's end. Oracle:

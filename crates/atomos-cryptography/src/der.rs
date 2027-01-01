@@ -448,7 +448,7 @@ mod tests {
         }
     }
 
-    /// Requirement: an integer and a length are written as X.690 says, the
+    /// An integer and a length are written as X.690 says, the
     /// TPM block's vectors kept byte for byte now the crate has one writer
     /// of DER (an ECDSA signature's integers, a PKCS #1 key's). Technique:
     /// boundary values of the length's forms and of an integer's first bit
@@ -478,7 +478,7 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: an integer is written in its one shortest form,
+        /// An integer is written in its one shortest form,
         /// whatever leading zeros it is handed with. Technique: property
         /// over its bytes and a run of zeros before them. Oracle: the
         /// value read back from the contents as an unsigned number, and

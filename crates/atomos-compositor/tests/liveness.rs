@@ -721,7 +721,7 @@ fn force_quit_ends_an_app_s_whole_unit_by_its_group_and_nothing_beside_it() {
     if held_still() {
         return;
     }
-    // Requirement: Force Quit ends the app's whole unit, in one write to
+    // Force Quit ends the app's whole unit, in one write to
     // its group's `cgroup.kill`, read from the control group the kernel
     // names for the client's process, never from what the client says:
     // its window says it is another app, whose unit beside it is not
@@ -816,7 +816,7 @@ fn force_quit_ends_the_whole_unit_of_a_client_whose_connecting_process_forked_an
     if held_still() {
         return;
     }
-    // Requirement: an app whose process connected, handed its connection
+    // An app whose process connected, handed its connection
     // to a process it forked and ended (mutter#1822) is still ended whole:
     // the unit it ran in is read once, as it connected, and its run is
     // killed at Force Quit, though no process of the connection's is left
@@ -865,7 +865,7 @@ fn a_program_of_a_terminal_ends_alone_and_its_shell_stays() {
     if held_still() {
         return;
     }
-    // Requirement: a program started from a terminal runs in its shell's
+    // A program started from a terminal runs in its shell's
     // unit, which other programs share: Force Quit ends the program's
     // process alone, and the shell and its unit run on. Technique: the
     // program and its shell placed in a unit named as the Console's host

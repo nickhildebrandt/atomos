@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn every_card_bound_by_its_hardware_address_is_listed_once_with_its_networks() {
-        // Requirement: what a virtual machine's hypervisor is to give it is
+        // What a virtual machine's hypervisor is to give it is
         // every card it is bound to by an address, each once (roadmap M11.8,
         // REQ-CONFIG-504). Technique: one of each way a network is on a
         // socket -- a card of its own, a card it shares tagged, a bond of

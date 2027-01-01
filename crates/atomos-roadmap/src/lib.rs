@@ -1079,6 +1079,7 @@ mod tests {
     /// (`at stage B5`), the mark's word without its day, an id's second
     /// line naming the row again. The oracle is the roadmap's own marks, as
     /// its rule for dropped and changed items writes them.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_roadmap_row_says_whether_the_plan_closed_it_unbuilt() {
@@ -1234,6 +1235,7 @@ mod tests {
     /// by the peripheral rows that carry its work, M3.4 merged into the
     /// command-line standard's row, M15.64 superseded at the exit from
     /// Debian. The oracle is the rulings.
+    ///
     /// Verifies: REQ-CI-482. Technique: scenario. Oracle: the coordinator's
     /// rulings.
     #[test]
@@ -1271,6 +1273,7 @@ mod tests {
     /// mark is named; with a mark, with days, with a share done, or with no
     /// columns, it is not. The oracle is the roadmap's rule, amended
     /// 2026-12-25: a row the plan counts nothing for is closed by its mark.
+    ///
     /// Verifies: REQ-CI-795. Technique: partition.
     #[test]
     fn a_row_the_plan_counts_no_days_for_and_no_mark_closes_is_named() {
@@ -1290,6 +1293,7 @@ mod tests {
     /// 0 that no mark closes is one whose own work goes on, named with why
     /// ([`OPEN_WITHOUT_DAYS`]); a new one is named here, to be marked or
     /// named (the coordinator's ruling of 2026-12-25, fix round 2).
+    ///
     /// Verifies: REQ-CI-795. Technique: scenario. Oracle: the roadmap's
     /// rule for dropped and changed items.
     #[test]
@@ -1310,6 +1314,7 @@ mod tests {
         /// text, its lines built of a row's id, the marks' words, days and
         /// cells' bars in any order, is read without a panic, and every
         /// mark read names a day the calendar has and, for a merge, rows.
+        ///
         /// Verifies: C-LISTS-1
         #[test]
         fn any_roadmap_text_is_read_without_a_panic(

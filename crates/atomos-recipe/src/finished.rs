@@ -375,7 +375,7 @@ lays:
       verified_in: [\"install.sh:13,63\"]
 ";
 
-    /// Requirement: a directory is laid whole under its place, but for
+    /// A directory is laid whole under its place, but for
     /// what it leaves, wherever below it (brief: "SOF ... `intel-signed`
     /// only"). Technique: equivalence partitioning of an archive's paths.
     /// Oracle: the shape's rule, by hand.
@@ -408,7 +408,7 @@ lays:
         assert_eq!(finished.table_laid(), "/usr/share/doc/firmware/files.tsv");
     }
 
-    /// Requirement: what is left out is one thing, said with why and
+    /// What is left out is one thing, said with why and
     /// where; a field the shape does not have is refused. Technique: error
     /// guessing. Oracle: the reader's refusal.
     #[test]
@@ -436,7 +436,7 @@ lays:
         }
     }
 
-    /// Requirement: a finished release says the moment it was released as
+    /// A finished release says the moment it was released as
     /// a recipe says it -- RFC 3339 in UTC to the second, and always (brief
     /// kernelfirmware2: "the same type, the same rule ... no second form,
     /// no default"). Technique: equivalence partitioning -- the moment,
@@ -463,7 +463,7 @@ lays:
         }
     }
 
-    /// Requirement: a finished release lays its catalogue's files or its
+    /// A finished release lays its catalogue's files or its
     /// directories, one of the two, and something. Technique: equivalence
     /// partitioning -- both, and an empty list. Oracle: the reader's
     /// refusal.
@@ -486,7 +486,7 @@ lays:
         }
     }
 
-    /// Requirement: a release under one expression says it for every file;
+    /// A release under one expression says it for every file;
     /// one whose files are each their catalogue's says none (decision 0282,
     /// S3). Technique: equivalence partitioning, each kind of licence.
     /// Oracle: the release's own words.

@@ -1525,6 +1525,7 @@ mod tests {
         }
 
         /// Verifies: REQ-SCAN-78. Technique: syntax. Oracle: specification.
+        ///
         /// Verifies: REQ-SCAN-78. Technique: partition. Oracle: specification.
         #[test]
         fn a_rule_of_an_extension_is_found_among_that_extension_s_rules() {

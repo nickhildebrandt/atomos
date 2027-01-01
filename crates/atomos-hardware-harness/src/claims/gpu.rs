@@ -783,7 +783,7 @@ mod tests {
         assert_eq!(nodes, ["/dev/dri/card0"]);
     }
 
-    /// Requirement: decision 0293's amendment of 2026-12-28, the frames
+    /// Decision 0293's amendment of 2026-12-28, the frames
     /// drawn on the card logind hands the compositor. Technique:
     /// equivalence partitioning of the DRM nodes a compositor holds -- a
     /// render node beside the card, a control node, a name that is no

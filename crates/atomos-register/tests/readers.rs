@@ -262,7 +262,7 @@ fn an_act_is_written_in_its_one_way() {
 
 #[test]
 fn an_admission_made_in_setup_names_its_checkpoint_in_its_one_writing() {
-    // Requirement: an admission atomos Setup makes names the register's
+    // An admission atomos Setup makes names the register's
     // checkpoint it was made against, by its size and root (decision 0379
     // item 16), in one writing, which reads back as it was written.
     // Technique: equivalence classes of the line -- its one writing, a size
@@ -374,7 +374,7 @@ fn made_in_setup(device: Device) -> Act {
 
 #[test]
 fn an_admission_made_in_setup_carries_its_device_and_a_quote_over_every_other_line() {
-    // Requirement: the admission act carries the machine ID whole, the
+    // The admission act carries the machine ID whole, the
     // endorsement key's certificate and chain or its acknowledgement, the
     // storage root key's public area and handle, the attestation key's
     // public area, the administrator's list entry, the escrow's digest and
@@ -1073,7 +1073,7 @@ fn an_act_unsigned_or_signed_past_the_form_s_count_or_in_a_scheme_unknown_is_ref
 
 #[test]
 fn an_act_is_held_to_the_form_s_bounds_of_signatures_and_of_length() {
-    // Requirement: an act is a signed statement of the one form, held to
+    // An act is a signed statement of the one form, held to
     // its one pair of bounds -- at most `atomos_statement::SIGNATURES`
     // signatures, at most `atomos_statement::LONGEST` bytes -- before any
     // signature is checked or a line read (decision 0349 as amended by
@@ -1178,7 +1178,7 @@ fn an_act_with_a_value_no_field_holds_is_never_signed() {
 
 #[test]
 fn a_name_validate_refuses_is_refused_in_an_act_at_its_line() {
-    // Requirement: every name an act carries follows the one grammar every
+    // Every name an act carries follows the one grammar every
     // name the operator gives follows, so that the register takes no name
     // `validate` refuses (archreview addendum R117-11). Technique:
     // equivalence classes of a name -- a digit first, a hyphen last -- in
@@ -1253,7 +1253,7 @@ fn a_name_validate_refuses_is_refused_in_an_act_at_its_line() {
 
 #[test]
 fn a_statement_of_another_ledger_or_of_a_kind_that_is_no_name_is_no_act() {
-    // Requirement: an act is a statement in the namespace of one of the
+    // An act is a statement in the namespace of one of the
     // register's kinds, `atomos-register/<kind>`, its kind a name by the one
     // grammar. Technique: equivalence classes of the namespace -- another
     // ledger's, a kind the form's namespace takes and no name is (a `.`
@@ -1312,7 +1312,7 @@ fn a_statement_of_another_ledger_or_of_a_kind_that_is_no_name_is_no_act() {
 
 #[test]
 fn an_unknown_kind_s_values_and_fields_are_held_to_their_bounds() {
-    // Requirement: a kind this reader does not know carries at most
+    // A kind this reader does not know carries at most
     // `act::FIELDS` fields, each value at most `act::VALUE` bytes -- below
     // the form's own bound of a value. Technique: boundary values, the most
     // and one more. Oracle: the act's bounds, and the line the reader

@@ -93,7 +93,7 @@ mod tests {
 
     use crate::{Concluded, Outcome, StepOutcome};
 
-    /// Requirement: the standard's generated part is written from the
+    /// The standard's generated part is written from the
     /// vocabulary, every word in it, and the page's own part is kept as it
     /// is; a page without the line has none. Technique: example. Oracle:
     /// the vocabulary itself.

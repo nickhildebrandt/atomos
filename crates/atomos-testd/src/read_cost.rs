@@ -1283,7 +1283,7 @@ mod tests {
         );
     }
 
-    // Requirement: the boot's moments as systemd states them. Technique:
+    // The boot's moments as systemd states them. Technique:
     // partition (a target with both fields, one without its moment).
     // Oracle: systemctl(1)'s `show` output, blocks parted by an empty line.
     #[test]
@@ -1297,7 +1297,7 @@ mod tests {
         );
     }
 
-    // Requirement: the page cache and its neighbours as the kernel states
+    // The page cache and its neighbours as the kernel states
     // them. Technique: partition (asked keys, an unasked key, an unreadable
     // value). Oracle: proc_meminfo(5).
     #[test]
@@ -1306,7 +1306,7 @@ mod tests {
         assert_eq!(read.into_iter().collect::<Vec<_>>(), vec![("Cached", 12)]);
     }
 
-    // Requirement: a device's reads and sectors are read from its `stat`
+    // A device's reads and sectors are read from its `stat`
     // as `Documentation/block/stat.rst` lays it out. Technique: example
     // and partition (a whole line, a short one, none). Oracle: the first
     // and third fields; an error where they are not there.
@@ -1321,7 +1321,7 @@ mod tests {
         assert!(stat(&at.path().join("none")).is_err());
     }
 
-    // Requirement: what a device read between two looks. Technique:
+    // What a device read between two looks. Technique:
     // partition (a device seen before, one new). Oracle: subtraction.
     #[test]
     fn what_each_device_read_is_the_difference_of_two_looks() {
@@ -1332,7 +1332,7 @@ mod tests {
         assert_eq!(difference(&before, &after), "dm-0=2/16,vda3=2/16");
     }
 
-    // Requirement: files whose pages dropping the cache keeps are left
+    // Files whose pages dropping the cache keeps are left
     // out. Technique: partition (a file, an anonymous map, a deleted file,
     // a path with a space). Oracle: proc_pid_maps(5).
     #[test]
@@ -1350,7 +1350,7 @@ mod tests {
         );
     }
 
-    // Requirement: the tree is drawn from in an order that does not depend
+    // The tree is drawn from in an order that does not depend
     // on the directories' listing. Technique: partition (a file, an empty
     // file, a directory, a link). Oracle: the paths' order.
     #[test]
@@ -1375,7 +1375,7 @@ mod tests {
         assert!(regular_files(&at.path().join("none")).is_err());
     }
 
-    // Requirement: the system's files are told from the writable layer's
+    // The system's files are told from the writable layer's
     // by the device an overlay gives each layer. Technique: partition (a
     // majority, a tie, nothing). Oracle: overlayfs.rst's inode properties
     // and the rule stated in `of_the_system`.
@@ -1395,7 +1395,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        // Requirement: every read is a page of a file, at most one within
+        // Every read is a page of a file, at most one within
         // a mebibyte of a file, and the same seed draws the same pages.
         // Technique: property. Oracle: the invariants stated in `drawn`.
         #[test]
@@ -1430,7 +1430,7 @@ mod tests {
         }
     }
 
-    // Requirement: a draw is uniform over the pages, not over the files.
+    // A draw is uniform over the pages, not over the files.
     // Technique: statistical (a large and a small file). Oracle: the
     // share of pages, within four standard deviations.
     #[test]
@@ -1445,14 +1445,14 @@ mod tests {
         assert!((265..=335).contains(&large), "{large} of 400");
     }
 
-    // Requirement: a tree without pages is said to be one. Technique:
+    // A tree without pages is said to be one. Technique:
     // boundary (no files). Oracle: the error `drawn` names.
     #[test]
     fn no_pages_are_too_few_for_any_read() {
         assert!(drawn(&[], 1, 0).is_err_and(|why| why.contains("hold 0 pages")));
     }
 
-    // Requirement: the read times' distribution, REQ-TEST-769 and
+    // The read times' distribution, REQ-TEST-769 and
     // REQ-CI-628. Technique:
     // known answer. Oracle: R's `quantile(1:1000, type = 8)` -- 100.3667,
     // 500.5, 900.6333, 990.6633 and 999.6663 at 0.1, 0.5, 0.9, 0.99 and
@@ -1494,7 +1494,7 @@ mod tests {
             .collect()
     }
 
-    // Requirement: starts to readiness said on the report beside a start
+    // Starts to readiness said on the report beside a start
     // to its end, each three rounds, in the order they were named.
     // Technique: state transition on a test's machine and managers.
     // Oracle: the report's grammar in docs/boot/testd.md.
@@ -1540,7 +1540,7 @@ mod tests {
         assert!(first_ready < first_start, "in the order named:\n{report}");
     }
 
-    // Requirement: the whole measurement said on the report, in order, the
+    // The whole measurement said on the report, in order, the
     // cache dropped as proc(5) says. Technique: state transition (boot,
     // starts, reads, end) on a test's machine. Oracle: the report's
     // grammar in docs/boot/testd.md.
@@ -1645,7 +1645,7 @@ mod tests {
         assert_eq!(lines.last(), Some(&"end"));
     }
 
-    // Requirement: a program named to start cold that does not end by
+    // A program named to start cold that does not end by
     // itself costs the boot none of its other answers. Technique:
     // partition (a program that never ends within its time). Oracle: its
     // start is said `timed-out` once the time it is given has passed, and
@@ -1668,7 +1668,7 @@ mod tests {
         );
     }
 
-    // Requirement: a measurement that cannot be taken says why rather
+    // A measurement that cannot be taken says why rather
     // than a partial report. Technique: partition (an unwritable report, a
     // manager that fails, a target or a person's session never up within
     // its time, a program that cannot start, a cache that cannot
@@ -1765,7 +1765,7 @@ mod tests {
         );
     }
 
-    // Requirement: what each program is timed to, as docs/boot/testd.md
+    // What each program is timed to, as docs/boot/testd.md
     // states the words. Technique: partition (a program run to its end, a
     // service, a window, each readiness form without its parts). Oracle:
     // the grammar.
@@ -1824,7 +1824,7 @@ mod tests {
         [1.020] {Default Queue} wl_callback#31.done(10)\n\
         [1.021] {Default Queue}  -> wl_surface#8.frame(new id wl_callback#34)\n";
 
-    // Requirement: what a program said is one field of the report, every
+    // What a program said is one field of the report, every
     // control of it escaped, and reads back as it was said (§6b); a text
     // past the bound is cut before it is quoted, at a character's boundary.
     // Technique: partition (a tab, a line feed, an escape and a letter
@@ -1850,7 +1850,7 @@ mod tests {
         );
     }
 
-    // Requirement: a window's start says how it came out, and a reader of
+    // A window's start says how it came out, and a reader of
     // its log that ended without a word is said as such, never taken for a
     // start that timed out. Technique: partition (a frame; an end without
     // and with last words; nothing within the patience; the reader gone).
@@ -1889,7 +1889,7 @@ mod tests {
         path.display().to_string()
     }
 
-    // Requirement: a program of a person's session timed from its start to
+    // A program of a person's session timed from its start to
     // its first window's first frame, every app of the session stopped
     // before and after, and every way it cannot be said said in its line.
     // Technique: partition (a window shown, a program that ends without
@@ -2008,7 +2008,7 @@ mod tests {
         );
     }
 
-    // Requirement: the account's database that names the person must be
+    // The account's database that names the person must be
     // there. Technique: partition (no database). Oracle: the error names
     // the file.
     #[test]
@@ -2024,7 +2024,7 @@ mod tests {
         );
     }
 
-    // Requirement: a system service timed from its start to its readiness
+    // A system service timed from its start to its readiness
     // as its manager says it, stopped and left stopped first, and a start
     // or stop its manager refuses, or a unit active again after its stop,
     // said with the manager's words on the line and not started. Technique:

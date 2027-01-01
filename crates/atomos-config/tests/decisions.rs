@@ -203,6 +203,7 @@ fn a_machine_with_a_pool_is_told_its_filesystem_is_zfs_and_one_without_is_told_n
     );
 }
 
+/// Verifies: C-TARGETS-3.
 #[test]
 fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
     let stateless = decided("");
@@ -343,6 +344,7 @@ fn the_journal_says_where_it_is_kept_and_how_long() {
     assert!(said.because.contains("atomos's standard"), "{said:?}");
 }
 
+/// Verifies: S-REACH-2.
 #[test]
 fn the_detail_is_normal_unless_the_image_raises_it() {
     // Decision 0352: absent, the block is the standard and says why; written,
@@ -552,6 +554,7 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
     assert!(kept.because.contains("data partition"), "{kept:?}");
 }
 
+/// Verifies: S-DERIVE-1, S-DERIVE-2.
 #[test]
 fn a_machine_s_host_name_is_its_name_in_the_project_and_a_class_s_device_s_is_derived() {
     // No file writes a host name: a single machine's is its entry's name,
@@ -739,6 +742,7 @@ fn a_machine_of_no_project_says_it_has_no_plane_and_why() {
     }
 }
 
+/// Verifies: S-DERIVE-1, S-DERIVE-2.
 #[test]
 fn an_address_nothing_writes_and_no_name_leads_to_is_said_with_where_it_comes_from() {
     // A provider's is its range's first host; one on somebody else's
@@ -794,6 +798,7 @@ fn an_address_nothing_writes_and_no_name_leads_to_is_said_with_where_it_comes_fr
     );
 }
 
+/// Verifies: S-DERIVE-2, S-CLASS-8.
 #[test]
 fn a_way_out_the_project_derives_is_said_and_one_of_the_machine_s_own_is_not() {
     // The desk is on one network whose provider routes it to the internet:
@@ -1025,7 +1030,7 @@ fn a_desktop_choosing(choice: &str) -> String {
 
 #[test]
 fn a_desktop_says_the_applications_it_takes_what_came_with_them_and_what_nothing_opens() {
-    // Requirement: what a desktop takes is said where it is decided, with
+    // What a desktop takes is said where it is decided, with
     // what came with each application unasked -- the programs it needs --
     // and each media type no application of the atomos Desktop on the image
     // opens because the one that would was left out (the owner, 2026-12-22:

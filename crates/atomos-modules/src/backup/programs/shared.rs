@@ -135,7 +135,7 @@ mod tests {
     }
 
     /// Verifies: REQ-BACKUP-220.
-    /// Requirement: a pull and a fetch make one connection each, however many
+    /// A pull and a fetch make one connection each, however many
     /// datasets go over it: past five at once the firewall resets a new one,
     /// and the pull would end there. Technique: boundary (eight datasets, over
     /// the five), differential against the program that shares none. Oracle:
@@ -170,7 +170,7 @@ mod tests {
     }
 
     /// Verifies: REQ-BACKUP-221.
-    /// Requirement: a transfer that ends empty or early is never a snapshot
+    /// A transfer that ends empty or early is never a snapshot
     /// pulled, and a pull whose connection cannot be made, or ends, touches
     /// nothing the hub holds. Technique: fault injection (the connection ended
     /// before the list, in it, and at the first and a later transfer, each
@@ -212,7 +212,7 @@ mod tests {
     }
 
     /// Verifies: REQ-BACKUP-221. Escape: ESC-97.
-    /// Requirement: a fetch destroys nothing because a connection failed: what
+    /// A fetch destroys nothing because a connection failed: what
     /// an earlier fetch left stays where the hub is not reached or ends within
     /// its list, and what this one fetched stays where the connection ends
     /// later; none of a stream cut short is there. Technique: fault injection,

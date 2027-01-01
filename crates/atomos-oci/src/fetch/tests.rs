@@ -988,7 +988,7 @@ fn a_request_nobody_answers_is_given_up_after_one_hop_and_asked_again_after_the_
     );
 }
 
-/// Requirement: a small file's bytes are had within the time they are
+/// A small file's bytes are had within the time they are
 /// given, every wait for a connection among it; a connection that
 /// comes with none of it left makes no request and is given back.
 /// Technique: boundary value, no time left. Oracle: the host hears no

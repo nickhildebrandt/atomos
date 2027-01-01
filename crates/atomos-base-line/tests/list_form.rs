@@ -58,7 +58,7 @@ fn refusal(text: &str) -> String {
     }
 }
 
-// Requirement: a library is named as DT_NEEDED names it: a stem,
+// A library is named as DT_NEEDED names it: a stem,
 // `.so`, its version's numbers each after a dot. Technique: boundary
 // values of each part. Oracle: the System V ABI's soname, as
 // ld.so(8) and the line's recipes write them.
@@ -99,7 +99,7 @@ fn a_library_is_a_stem_so_and_its_version_s_numbers() {
     }
 }
 
-// Requirement: a source and a package are named as Debian Policy 5.6.1
+// A source and a package are named as Debian Policy 5.6.1
 // allows. Technique: one valid and one invalid name of each class.
 // Oracle: the policy's sentence, as atomos-debian reads it.
 #[test]
@@ -116,7 +116,7 @@ fn a_source_and_a_package_are_named_as_debian_policy_allows() {
     }
 }
 
-// Requirement: an entry says what becomes of its source by exactly one
+// An entry says what becomes of its source by exactly one
 // kind, a recipe entry names a recipe, what is taken finished or left
 // out holds no host package, and a source is left out for a reason
 // decided -- a decision, a row or a measurement --, never for a
@@ -255,7 +255,7 @@ fn of_each_kind() -> atomos_recipe::list::RecipeList {
     .expect("a list")
 }
 
-// Requirement: every kind reads into its disposition, and every source an
+// Every kind reads into its disposition, and every source an
 // image carries has its entry or is named. Technique: one entry of each
 // kind ([`of_each_kind`]). Oracle: the module's grammar.
 #[test]
@@ -315,7 +315,7 @@ fn each_kind_reads_into_its_disposition() {
     assert_eq!(list.unlisted([]), Vec::<&str>::new());
 }
 
-// Requirement: the libraries a recipe ships are its runtime files' and
+// The libraries a recipe ships are its runtime files' and
 // links' that are libraries -- not its development part, its directories
 // or its other files --, a source built by several recipes provides each
 // one's; a plan's libraries are provided but unbuilt; a replaced source
@@ -379,7 +379,7 @@ fn a_recipe_provides_the_libraries_it_ships_and_a_replacement_none() {
     assert_eq!(list.developed_by("zlib1g"), None);
 }
 
-// Requirement: the list is held to the line -- each recipe it names is
+// The list is held to the line -- each recipe it names is
 // the line's, each recipe of the line is named, and a library and a
 // development package are one source's. Technique: one breaker each.
 // Oracle: the module's contradictions.
@@ -433,7 +433,7 @@ fn a_list_that_contradicts_the_line_is_refused_naming_the_entries() {
     );
 }
 
-// Requirement: an entry names each recipe, each library and each
+// An entry names each recipe, each library and each
 // development package once. Technique: a repeat in each list. Oracle:
 // the module's grammar.
 #[test]
@@ -451,7 +451,7 @@ fn an_entry_that_names_a_library_or_a_package_twice_is_refused() {
     }
 }
 
-// Requirement: a list held to a line whose recipe is refused says the
+// A list held to a line whose recipe is refused says the
 // recipe's refusal, as its own. Technique: one refused recipe.
 // Oracle: the recipe reader's refusal.
 #[test]
@@ -461,7 +461,7 @@ fn a_refused_recipe_of_the_line_is_said_as_the_list_s_refusal() {
     assert_eq!(Refused::from(refused).to_string(), said);
 }
 
-// Requirement: the line's own list reads against the line, and names
+// The line's own list reads against the line, and names
 // the line's every recipe. Technique: the repository's data. Oracle:
 // the line's recipes.
 #[test]
@@ -481,7 +481,7 @@ fn the_line_s_list_is_read() {
     }
 }
 
-// Requirement: a module entry names a recipe the build registers and the
+// A module entry names a recipe the build registers and the
 // libraries it ships, which are provided and never unbuilt: built today,
 // from their pinned release (the coordinator's ruling of 2026-12-28 on
 // C-RECIPES-1). Technique: one module entry beside a plan, read against
@@ -521,7 +521,7 @@ fn a_module_s_libraries_are_provided_and_not_unbuilt() {
     );
 }
 
-// Requirement: a module's library is provided only on an image that
+// A module's library is provided only on an image that
 // carries the module its recipe is registered with -- each module's for
 // itself, never any module's for every other: a second module's library
 // lacks on an image with `zfs` alone, and OpenZFS's on one with the second
@@ -556,7 +556,7 @@ fn a_module_s_library_is_provided_only_where_its_own_module_is_carried() {
     assert_eq!(list.laid_by("libzfs.so.7"), Some("zfs"));
 }
 
-// Requirement: a module entry names the libraries its recipe ships, each
+// A module entry names the libraries its recipe ships, each
 // once, and is one kind alone. Technique: an empty list, a repeat, a
 // module beside a plan. Oracle: the module's grammar.
 #[test]
@@ -578,7 +578,7 @@ fn a_module_entry_names_what_its_recipe_ships_and_nothing_beside() {
     );
 }
 
-// Requirement: the form is taken only for a source whose recipe the build
+// The form is taken only for a source whose recipe the build
 // registers as a module's, its release pinned by its content and built in
 // the build sandbox: a Debian package under it is refused (the
 // coordinator's ruling of 2026-12-28), and one module's recipe is one
@@ -618,7 +618,7 @@ fn a_debian_package_is_no_module_s_recipe() {
     ));
 }
 
-// Requirement: a module's recipe is registered only with its release's
+// A module's recipe is registered only with its release's
 // content pin, a SHA-256: a version or a package's name is none.
 // Technique: the line's own registration, a version in the pin's place, a
 // name no recipe's. Oracle: the recipe format's values.
@@ -651,7 +651,7 @@ fn a_module_s_recipe_is_pinned_by_its_release_s_content() {
     );
 }
 
-// Requirement: a source the base keeps only for the sources that link it
+// A source the base keeps only for the sources that link it
 // names them, one at least, each one the base keeps: it leaves with the
 // last of them, and the refusal says which still link it (the
 // coordinator's ruling of 2026-12-29 on glib2.0). A replacement names the
@@ -715,7 +715,7 @@ fn a_source_kept_for_its_linkers_leaves_with_the_last_of_them() {
     assert!(rowless.contains("row"), "{rowless}");
 }
 
-// Requirement: an example that asks by name for a package of a source the
+// An example that asks by name for a package of a source the
 // list takes away -- left out or replaced -- contradicts the list, unless
 // the entry says the example still asks and the brief that changes it;
 // such an entry is unsettled, and one that names an example no longer

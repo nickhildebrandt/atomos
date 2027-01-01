@@ -943,7 +943,7 @@ mod tests {
 
     #[test]
     fn a_name_or_a_card_the_check_step_refuses_is_refused_by_the_writer_too() {
-        // Requirement: the file of names has one typed writer, which writes
+        // The file of names has one typed writer, which writes
         // nothing a reader would refuse (decision 0076). Technique:
         // equivalence partitioning on each word the writer is given.
         // Oracle: the names file's grammar, atomos-dns's name type and Kea's

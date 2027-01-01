@@ -273,6 +273,7 @@ mod tests {
     /// first look is not waited for; one a thread makes after the watch
     /// wakes the wait by its change; one nothing makes is given up on at its
     /// bound; a directory that is gone is looked at once.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_state_is_looked_at_again_as_its_directory_changes() {
@@ -307,6 +308,7 @@ mod tests {
     /// State transition, oracle `inotify(7)`'s `IN_DELETE_SELF`, told by
     /// the watch as its end: a directory removed while the wait watches it
     /// is looked at once more and not waited for to the bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_directory_that_goes_while_it_is_watched_ends_the_wait() {
@@ -343,6 +345,7 @@ mod tests {
     /// Decision table, oracle `inotify(7)`: a file another thread creates
     /// and one it moves in are each found made; a name nothing makes is
     /// not, at its bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_file_created_or_moved_in_is_found_made() {
@@ -446,6 +449,7 @@ mod tests {
     /// it is told ended -- at its end: an overrun is the bound's answer --
     /// and one that neither makes it nor ends is given up on at its bound,
     /// and runs on.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_file_a_process_makes_is_told_from_the_process_s_end() {
@@ -484,6 +488,7 @@ mod tests {
     /// waits for its standard input to end, which a thread ends once it is
     /// started, and then starts a program of its own -- are each told by
     /// the kernel's word, not by a look at the bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_file_made_or_an_end_after_the_first_look_wakes_the_wait() {

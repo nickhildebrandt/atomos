@@ -80,7 +80,7 @@ fn its_end(mut child: std::process::Child) -> (Option<i32>, String) {
 const FOUND: &str = "<6>atomos-power: 0 frequency policies (no driver), 0 processors with a bias, \
                      a platform profile none; it offers no profile\n";
 
-/// Requirement: the program serves the socket systemd hands it as its
+/// The program serves the socket systemd hands it as its
 /// standard input (`StandardInput=socket`, roadmap M12.50), and ends with
 /// status 1, said, where its standard input is none -- it binds nothing.
 /// Technique: equivalence classes -- no socket handed. Oracle:
@@ -99,7 +99,7 @@ fn the_program_says_where_systemd_handed_it_no_socket() {
     );
 }
 
-/// Requirement: handed a listening socket as its standard input, the
+/// Handed a listening socket as its standard input, the
 /// program answers on it -- a call made before it accepted waits in the
 /// socket's queue and is answered, as a call to systemd's socket is while
 /// the service starts -- and ends with status 0, said, at `SIGTERM`, which

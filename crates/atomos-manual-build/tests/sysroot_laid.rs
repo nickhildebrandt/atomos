@@ -38,7 +38,7 @@ fn laid(cache: &Path, sysroot: &Path) -> (bool, String) {
 
 #[test]
 fn a_machine_with_no_store_and_no_sysroot_lays_one_as_its_pins_in_one_step() {
-    // Requirement: the one setup step lays the sysroot on a machine that
+    // The one setup step lays the sysroot on a machine that
     // has nothing of it, by itself (zfssysroot, item 3 and Tests).
     // Technique: an empty store and no sysroot, the real recipe and the
     // real archive. Oracle: every component's pin, by every file's

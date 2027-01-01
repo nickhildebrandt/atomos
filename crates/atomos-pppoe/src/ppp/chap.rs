@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn a_value_holds_what_its_size_byte_can_say_and_never_nothing() {
-        // Requirement: a Value follows a size byte and is one octet or
+        // A Value follows a size byte and is one octet or
         // more (RFC 1994 section 4.1). Technique: boundary (0, 1, 255,
         // 256); oracle: specification.
         let bytes = [7; 256];
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn a_name_fits_beside_the_longest_value_in_what_every_pppoe_peer_receives() {
-        // Requirement: a Challenge or Response atomos writes, as the
+        // A Challenge or Response atomos writes, as the
         // control packet that carries it, is no longer than the 1492 bytes
         // every peer of a PPPoE session receives whatever MRU it asked for
         // (RFC 2516 section 7, RFC 1661 section 6.1). Technique: boundary

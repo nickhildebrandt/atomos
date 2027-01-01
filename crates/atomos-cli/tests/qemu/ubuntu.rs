@@ -756,7 +756,7 @@ fn during(said: &str, unit: &str) -> String {
         .collect()
 }
 
-/// Requirement: what a unit said is read by the unit that said it, never by
+/// What a unit said is read by the unit that said it, never by
 /// where the console wrote it. Technique: a capture's order -- look 2 of
 /// 8d7aa35e0fa's console on 2026-12-28, where the line the `ready` unit's
 /// `wc` wrote came 1.8 ms before the line in which `configured`, the unit

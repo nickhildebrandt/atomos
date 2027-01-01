@@ -32,7 +32,7 @@ fn claims(arguments: &[&str]) -> Said {
     )
 }
 
-// Requirement: roadmap M0.268, widened 2026-12-24 (passingproof) -- the
+// Roadmap M0.268, widened 2026-12-24 (passingproof) -- the
 // effect stage ends with the claims its machine tests judged, counted by
 // kind, and fails a test whose record does not keep what its machines
 // answered.
@@ -117,7 +117,7 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     assert_eq!(said.code, Some(0), "{said:?}");
 }
 
-// Requirement: the driver's misused command line ends in three, its use
+// The driver's misused command line ends in three, its use
 // said (decision 0200), for the claims job too.
 // Technique: equivalence partitioning of a misused command line -- no
 // verb, no records, no count, an empty directory's name, a count that is

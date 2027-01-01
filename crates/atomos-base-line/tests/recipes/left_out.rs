@@ -8,7 +8,9 @@ use atomos_recipe::reason::Reason;
 
 use super::{HERE, recipe};
 
-/// Verifies: REQ-PERM-279. Requirement: systemd's `home.conf`, whose two
+/// Verifies: REQ-PERM-279.
+///
+/// Systemd's `home.conf`, whose two
 /// lines make `/home` and `/srv` and set their mode again at every start
 /// on whatever dataset or mount is there, is installed by the build and
 /// laid by no image -- left out by the recipe's own statement, never a

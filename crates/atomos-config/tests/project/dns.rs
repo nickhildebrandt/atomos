@@ -405,9 +405,9 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn every_machine_of_the_project_asks_its_router_over_tls_under_its_name_there() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Q-634 and D-20261224-0545 (from 2027-01-15 always encrypted): a
     // machine on a network its project's router runs, naming no resolvers
@@ -531,9 +531,9 @@ fn a_machine_another_s_network_hands_a_resolver_asks_that_one_as_it_is_told() {
     ));
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_machine_that_runs_its_own_resolver_asks_the_project_s_zones_over_tls_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // A server that provides no network but forwards to the resolvers its
     // `dns` block names runs a resolver of its own, asks over TLS, and asks

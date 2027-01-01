@@ -812,7 +812,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
     assert!(!again.holds_a_kept_one() && again.get(&certificate).is_some());
 }
 
-/// Requirement: the coordinator's K3 of 2026-12-30 with decision 0128 (F11)
+/// The coordinator's K3 of 2026-12-30 with decision 0128 (F11)
 /// -- a pair member whose certificate was not issued as the keyring
 /// started, and which the watch issued before the device vault was placed,
 /// is kept as issued once it is placed: never given the one kept from
@@ -878,7 +878,7 @@ fn a_member_issued_again_before_the_device_vault_is_placed_is_kept_as_issued() {
     );
 }
 
-/// Requirement: the coordinator's K3 of 2026-12-30 with decision 0128 (F11)
+/// The coordinator's K3 of 2026-12-30 with decision 0128 (F11)
 /// -- a pair member's certificate the watch issues again while the device
 /// vault is not placed yet is given, and left for the placement to keep
 /// (`decided::placed`): never said as not kept for a device vault that is

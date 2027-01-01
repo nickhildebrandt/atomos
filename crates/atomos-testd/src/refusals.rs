@@ -1662,7 +1662,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: M4.283 -- the refusals the browser bears by design, as
+    /// M4.283 -- the refusals the browser bears by design, as
     /// its walls declare them (`atomos_program_manifest::A_BROWSER_BEARS`),
     /// fail no claim and are counted; the same calls by another program, or
     /// another call of the browser's, fail it. Technique: partition, each

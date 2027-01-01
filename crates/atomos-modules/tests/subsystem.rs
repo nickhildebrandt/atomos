@@ -235,7 +235,7 @@ fn steps_compared<'a>(others: &'a mut [Planned], previewed: &'a mut [Planned]) -
 
 #[test]
 fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and_no_other() {
-    // Requirement: decision 0338 item 2 -- one function chooses and every
+    // Decision 0338 item 2 -- one function chooses and every
     // step that differs reads it; without the parameter nothing changes.
     // Technique: metamorphic -- the same machine, the same files, bound
     // once for each subsystem: every step but the backend's the same, its
@@ -305,7 +305,7 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
 
 #[test]
 fn every_configuration_planned_under_the_preview_differs_only_where_the_subsystem_is_read() {
-    // Requirement: decision 0338 item 2 -- without the parameter nothing
+    // Decision 0338 item 2 -- without the parameter nothing
     // changes, and under it only the steps that read the one function
     // differ. Technique: metamorphic over every configuration there is --
     // each example's and fixture project's machine, each machine file the
@@ -417,7 +417,7 @@ fn previewed() -> Rootfs {
 
 #[test]
 fn the_preview_s_image_carries_the_atomos_network_manager_s_account_unit_and_resolver() {
-    // Requirement: decision 0338 items 2 and 3. Technique: scenario -- the
+    // Decision 0338 items 2 and 3. Technique: scenario -- the
     // router of the QEMU claim, built. Oracle: the decision's list -- its
     // account in the account databases, its unit where systemd reads it,
     // its boot check, the bonding driver's option, and the resolver this
@@ -468,7 +468,7 @@ fn the_preview_s_image_carries_the_atomos_network_manager_s_account_unit_and_res
 
 #[test]
 fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_before_it() {
-    // Requirement: roadmap M4.9, the coordinator's ruling of 2026-12-30 --
+    // Roadmap M4.9, the coordinator's ruling of 2026-12-30 --
     // the atomos Network Manager holds CAP_NET_ADMIN and reads what
     // strangers send: its profile is enforced from its first start, with no
     // debt row. Technique: scenario -- the router of the QEMU claim, built.
@@ -539,7 +539,7 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
 
 #[test]
 fn the_places_its_unit_lets_it_read_are_the_ones_the_program_reads() {
-    // Requirement: decision 0411 -- a read the trace shows goes into the
+    // Decision 0411 -- a read the trace shows goes into the
     // program's description: the places the manifest names are the
     // program's own. Technique: model equality with the program's
     // constants. Oracle: atomos-network-manager's own places.
@@ -569,7 +569,7 @@ fn the_places_its_unit_lets_it_read_are_the_ones_the_program_reads() {
 
 #[test]
 fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
-    // Requirement: decided.md's reconciler section and roadmap M21.3 and
+    // Decided.md's reconciler section and roadmap M21.3 and
     // M21.4's units (decision 0338 item 3). Technique: one assertion per
     // decided directive, over the unit as systemd reads it. Oracle: the
     // decision's list, and systemd.exec(5)/systemd.service(5)'s spelling.
@@ -766,7 +766,7 @@ fn the_atomos_network_manager_reads_its_plan_its_traced_paths_and_a_member_s_pod
 
 #[test]
 fn a_machine_that_asks_whoever_answers_is_refused_under_the_preview() {
-    // Requirement: decision 0338 item 2 -- no resolver's file linked to one
+    // Decision 0338 item 2 -- no resolver's file linked to one
     // nobody writes: the reconciler learns no resolver before its engines
     // take leases. Technique: partition -- the machine that joins a network
     // somebody else runs. Oracle: the refusal's words.

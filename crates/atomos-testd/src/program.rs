@@ -2547,7 +2547,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: what an accept loop of the prober's says is the
+    /// What an accept loop of the prober's says is the
     /// message the loop names (decision 0256). Technique: example. Oracle:
     /// the journal handed, which records the message.
     #[test]

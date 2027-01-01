@@ -85,7 +85,7 @@ fn sourced(image: &Rootfs, path: &str, fields: &[&str]) -> String {
     String::from_utf8(output.stdout).expect("text")
 }
 
-/// Requirement: M24.56 (the owner, 2026-12-23 04:09), the system names
+/// M24.56 (the owner, 2026-12-23 04:09), the system names
 /// itself atomos with atomos's version. Technique: the file built on
 /// Debian's, read by a shell. Oracle: os-release(5) -- `NAME`, `ID`,
 /// `VERSION_ID`, `PRETTY_NAME`, `IMAGE_ID`, `HOME_URL`, `BUG_REPORT_URL`
@@ -125,7 +125,7 @@ fn the_system_names_itself_atomos_with_atomos_s_version() {
     );
 }
 
-/// Requirement: M24.56, nothing of the packages' base names the system.
+/// M24.56, nothing of the packages' base names the system.
 /// Technique: every field Debian's file says, looked for after the build.
 /// Oracle: os-release(5)'s fields, by name.
 #[test]
@@ -143,7 +143,7 @@ fn nothing_the_distribution_said_about_itself_is_kept() {
     }
 }
 
-/// Requirement: M24.56 and os-release(5), every line once. Technique:
+/// M24.56 and os-release(5), every line once. Technique:
 /// whole file, as written. Oracle: the specification's fields in the
 /// module's order, each once, under the header every system file has.
 #[test]
@@ -263,7 +263,7 @@ const DEBIAN_GREETING: &str = "\nThe programs included with the Debian GNU/Linux
                                ABSOLUTELY NO WARRANTY, to the extent\npermitted by applicable \
                                law.\n";
 
-/// Requirement: roadmap M18.55, an SSH login is greeted by atomos -- the
+/// Roadmap M18.55, an SSH login is greeted by atomos -- the
 /// machine's name and its description where it has one; the system's line
 /// below them is the build's, which knows the image's version
 /// (`atomos_engine::deliver::greeted`) -- in place of Debian's text, with
@@ -298,7 +298,7 @@ fn an_ssh_login_is_greeted_by_the_machine() {
     }
 }
 
-/// Requirement: M24.56, the description is the machine's name for a
+/// M24.56, the description is the machine's name for a
 /// person, not the system's. Technique: with and without one. Oracle:
 /// machine-info(5)'s `PRETTY_HOSTNAME`, read by a shell.
 #[test]
@@ -338,7 +338,7 @@ proptest::proptest! {
     // than a tier's count: 64 still reach both forms' lengths.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Requirement: M24.56, one source of the version. Technique: property
+    /// M24.56, one source of the version. Technique: property
     /// over versions of os-release(5)'s `VERSION_ID` form and names of the
     /// schema's. Oracle: the file read by a shell gives back the version and
     /// the name, and the pretty name the two together.

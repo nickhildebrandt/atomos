@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn a_side_re_centred_raises_no_channel_above_the_norm() {
-        // Requirement: the owner's ruling D-20261224-0550 (point 3), no
+        // The owner's ruling D-20261224-0550 (point 3), no
         // volume above 100 %. Technique: boundary (a channel scaled to
         // 120 %, one above the norm before).
         // Oracle: libpulse's pa_cvolume_set_balance sets the right front
@@ -463,7 +463,7 @@ mod tests {
             set in atomos_testkit::floats::within(-1.0_f64..=1.0),
             fading in any::<bool>(),
         ) {
-            // Requirement: the owner's ruling D-20261224-0550 (point 3).
+            // The owner's ruling D-20261224-0550 (point 3).
             // Technique: property over every quadraphonic volume to half
             // again the norm, and either lean.
             let leaned = if fading {

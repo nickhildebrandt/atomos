@@ -671,7 +671,7 @@ mod snapshots {
         assert!(!taken("data/atomos-journal@atomos-20261215T020000Z").exists());
     }
 
-    /// Requirement: a dataset whose moment marker cannot be written -- its
+    /// A dataset whose moment marker cannot be written -- its
     /// dataset full, or no directory of the backup's in its place -- holds
     /// back that dataset alone (attack-r5-1, every dataset judged alone):
     /// every dataset is snapshotted at the one moment all the same, the
@@ -750,7 +750,7 @@ mod snapshots {
 mod endpoint {
     use super::{MONDAY, days_after, files, pulled, site, snapshotted, told};
 
-    /// Requirement: nothing is sent back from what a hub holds that is not
+    /// Nothing is sent back from what a hub holds that is not
     /// sealed (attack-r5-2: a hub's received tree passes on nothing it
     /// refused). Technique: partition -- a generation sealed, and the same
     /// under a key of another format. Oracle: the endpoint's refusal and
@@ -918,7 +918,7 @@ mod pulls {
         undecided, with_notes,
     };
 
-    /// Requirement: a hub never keeps as a backup, nor pulls onto, what a
+    /// A hub never keeps as a backup, nor pulls onto, what a
     /// machine sent as none -- here a dataset in the clear -- and says
     /// which machine sent it (attack-r5-2; the receiving account holds no
     /// `destroy`, so the thinning takes it away). Technique: state
@@ -982,7 +982,7 @@ mod pulls {
         assert!(!hub.holds(first));
     }
 
-    /// Requirement: what a pull refused is taken away whatever its type and
+    /// What a pull refused is taken away whatever its type and
     /// whatever the time, so that nothing a machine sent as no backup lies
     /// on the hub, and never a generation's history for a property a later
     /// stream could change (attack-r5-2). Technique: partition -- a
@@ -1085,7 +1085,7 @@ mod pulls {
         hub
     }
 
-    /// Requirement: one machine's destroy that fails never stops another's
+    /// One machine's destroy that fails never stops another's
     /// thinning; it is said at the error's priority naming the machine and
     /// the generation, and the run ends non-zero (attack-r22-3). Technique:
     /// fault injection (the model refusing one generation's destroy),
@@ -1153,7 +1153,7 @@ mod pulls {
         );
     }
 
-    /// Requirement: a received generation is held to every snapshot's name
+    /// A received generation is held to every snapshot's name
     /// being a backup's (attack-r28-2), and an honest machine's backups
     /// still arrive whole where its administrator took a snapshot by hand
     /// (the coordinator's word of 2026-12-30). Technique: partition (a
@@ -2544,7 +2544,7 @@ mod restores {
             .collect()
     }
 
-    /// Requirement: each dataset is fetched alone -- one the hub sends as
+    /// Each dataset is fetched alone -- one the hub sends as
     /// other than what it listed holds back nothing but itself, and is
     /// taken away whole, so that the next fetch into its name works
     /// (attack-r5-1, -2). Technique: fault injection (the hub's list
@@ -2711,7 +2711,7 @@ mod restores {
         }
     }
 
-    /// Requirement: the restore puts in place each dataset the check
+    /// The restore puts in place each dataset the check
     /// found whole, and leaves each other as it is, said with the check's
     /// reason, the order pending for it -- fetched anew as of the moment
     /// the others are, checked and put in place at a later start (the
@@ -2761,7 +2761,7 @@ mod restores {
         notes_put_in_place(&machine);
     }
 
-    /// Requirement: a dataset whose read the check stopped -- the slow one,
+    /// A dataset whose read the check stopped -- the slow one,
     /// once the others were read whole -- stays fetched for the next check,
     /// and the services of those put in place start meanwhile (the
     /// coordinator's ruling 3 of 2026-12-30, review finding 3). Technique:
@@ -2798,7 +2798,7 @@ mod restores {
         notes_put_in_place(&machine);
     }
 
-    /// Requirement: the release takes away what a fetch left of every
+    /// The release takes away what a fetch left of every
     /// type, a volume a hub sent too, so that it is never left to the
     /// kernel and the next fetch into its name works (attack-r5-2).
     /// Technique: partition (a filesystem and a volume below the staging).

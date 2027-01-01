@@ -590,7 +590,7 @@ impl Dispatch<AtomosClipboardHistoryV1, ()> for State {
 
 #[cfg(test)]
 mod tests {
-    //! Requirement: a line names what happened to a copy, never its text
+    //! A line names what happened to a copy, never its text
     //! (the crate's documentation; decision 0256's journal). Technique:
     //! equivalence partitioning of the lines said of a copy. Oracle: the
     //! lines as written, which carry a length or a reason and no more.
@@ -611,7 +611,7 @@ mod tests {
 
     #[test]
     fn a_paste_goes_on_while_bytes_are_left_and_ends_with_its_last() {
-        // Requirement: a paste is written at most `ATOMIC_WRITE` bytes at a
+        // A paste is written at most `ATOMIC_WRITE` bytes at a
         // time until it is whole (the module's documentation). Technique:
         // boundary, a paste of one write and a byte more. Oracle:
         // the bytes the pipe's reader reads, and where the paste stands.
@@ -630,7 +630,7 @@ mod tests {
 
     #[test]
     fn a_paste_whose_reader_is_gone_ends() {
-        // Requirement: a paste whose reader is gone ends, written no further
+        // A paste whose reader is gone ends, written no further
         // (the module's documentation). Technique: fault-injection, the
         // reading end closed: `EPIPE` (pipe(7); the test harness, as every
         // Rust program, ignores `SIGPIPE`). Oracle: the paste ends where it
@@ -644,7 +644,7 @@ mod tests {
 
     #[test]
     fn a_paste_into_a_full_pipe_is_tried_again() {
-        // Requirement: a paste into a pipe that holds no more goes on, to be
+        // A paste into a pipe that holds no more goes on, to be
         // written once its reader takes some (the module's documentation).
         // Technique: fault-injection, a non-blocking pipe filled to its
         // capacity: `EAGAIN` (pipe(7)). Oracle: the paste goes on where it

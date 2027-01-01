@@ -285,7 +285,7 @@ mod tests {
         text.parse().expect("a prefix")
     }
 
-    /// Requirement: an address is what its most specific block says (RFC
+    /// An address is what its most specific block says (RFC
     /// 6890 section 2.2.1's longest match). Technique: the nested blocks --
     /// an anycast address in a block the internet does not reach, a block
     /// in a deprecated one, IPv6 reserved space around its special rows.
@@ -311,7 +311,7 @@ mod tests {
         assert!(globally_reachable(address("64:ff9b::192.0.2.1")));
     }
 
-    /// Requirement: each block the crate names by itself is a row of the
+    /// Each block the crate names by itself is a row of the
     /// table, with the scope its name says (decision 0364). Technique: one
     /// case per named block. Oracle: RFC 4291 sections 2.5.5.2 and 2.5.6,
     /// RFC 3879.
@@ -341,7 +341,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a public address is globally reachable and an address
+    /// A public address is globally reachable and an address
     /// of each block the registry marks not reachable, or of multicast, is
     /// not (RFC 6890, RFC 8190). Technique: one address of each partition,
     /// and the addresses just outside two blocks. Oracle: the registry.
@@ -374,7 +374,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a host is numbered only with an address it may hold
+    /// A host is numbered only with an address it may hold
     /// (RFC 1122 section 3.2.1.3; the usable host of archreview-r11).
     /// Technique: one address of each scope. Oracle: RFC 1122's
     /// forbidden forms and RFC 4291's.
@@ -405,7 +405,7 @@ mod tests {
         }
     }
 
-    /// Requirement: an IPv6 link-local address needs its zone, an IPv4 one
+    /// An IPv6 link-local address needs its zone, an IPv4 one
     /// does not (RFC 4007 section 6; scand's rule, found.rs). Technique:
     /// both families' link-local addresses and a unique local one.
     /// Oracle: RFC 4007.
@@ -417,7 +417,7 @@ mod tests {
         assert!(!zoned(address("ff02::1")));
     }
 
-    /// Requirement: the local network is the private, shared and
+    /// The local network is the private, shared and
     /// link-local blocks of both families, seven networks (M12.75, decision
     /// 0224). Technique: the derived cover against the RFCs' networks.
     /// Oracle: RFC 1918, 6598, 3927, 4193 and 4291 section 2.5.6.
@@ -440,7 +440,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the addresses no internet sender has are the
+    /// The addresses no internet sender has are the
     /// registry's blocks marked not globally reachable, less those inside
     /// marked reachable or not applicable, and multicast (RFC 6890, RFC
     /// 8190) -- the firewall's bogons. Technique: the derived cover against

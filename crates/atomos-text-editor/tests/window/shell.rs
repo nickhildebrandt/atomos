@@ -2030,6 +2030,8 @@ fn help() {
 }
 
 /// The program without its schema says so and fails, before any window.
+///
+/// Verifies: R13.3.
 fn without_schema() {
     let empty = scratch();
     let output = Run::new(PROGRAM)
@@ -2656,6 +2658,8 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
 /// modification time in the person's zone as the locale writes it (`%c`);
 /// each names every control it shows: the button that closes each is
 /// named, not merely given a tooltip, which names nothing. Escape: ESC-70.
+///
+/// Verifies: R11.1.
 fn info_bar_named() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");

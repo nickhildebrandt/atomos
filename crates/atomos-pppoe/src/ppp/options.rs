@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn a_value_holds_what_its_option_s_length_byte_can_say_beside_the_type_and_itself() {
-        // Requirement: an option's Length counts its Type, itself and the
+        // An option's Length counts its Type, itself and the
         // value (RFC 1661 section 6), so a value is 253 bytes at the most.
         // Technique: boundary (0, 253, 254); oracle: specification.
         let bytes = [9; 254];

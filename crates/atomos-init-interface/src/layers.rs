@@ -395,7 +395,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §5 as amended 2026-12-26 (memorystall,
+    /// Decision 0152 §5 as amended 2026-12-26 (memorystall,
     /// measurement 0412) -- the workload's bound leaves room for every floor
     /// and protection the image declares for a top-level slice beside the
     /// base and the workload, read from its own drop-ins as systemd reads
@@ -478,7 +478,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0152 as amended 2026-12-26 -- a share is read
+    /// Decision 0152 as amended 2026-12-26 -- a share is read
     /// one way, as the claim reads it: its whitespace left out, `<n>%` in
     /// decimal digits with no zero leading another, or `0`; a line that is
     /// no assignment of either is none. Technique: boundary values and the

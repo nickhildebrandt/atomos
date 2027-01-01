@@ -490,7 +490,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the machine's resolver is asked as the standard library
+    /// The machine's resolver is asked as the standard library
     /// asks the C library, within the caller's bound or without one.
     /// Technique: equivalence partition -- bounded and unbounded, IPv4 and
     /// IPv6, a host no C string carries, remembered or not. Oracle:
@@ -524,7 +524,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a temporary failure is asked again after a pause.
+    /// A temporary failure is asked again after a pause.
     /// Technique: state transition -- a failure the resolver says is
     /// temporary, then its answer -- on a clock the test moves. Oracle:
     /// the answer, two asks and one pause of a second.
@@ -539,7 +539,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a name whose failure is temporary each time is asked
+    /// A name whose failure is temporary each time is asked
     /// three times at most, a second and then two between. Oracle: the
     /// last failure, the asks counted and the pauses noted.
     #[test]
@@ -554,7 +554,7 @@ mod tests {
         );
     }
 
-    /// Requirement: any failure but a temporary one is said at once.
+    /// Any failure but a temporary one is said at once.
     /// Oracle: the resolver's own words, one ask, no pause.
     #[test]
     fn a_failure_that_is_not_temporary_is_said_at_once() {
@@ -570,7 +570,7 @@ mod tests {
         assert_eq!(scripted.pauses(), Vec::<Duration>::new());
     }
 
-    /// Requirement: the asks and the pauses end by one deadline. Technique:
+    /// The asks and the pauses end by one deadline. Technique:
     /// boundary value on a clock the test moves -- three seconds: the
     /// first pause, a second, ends before the deadline; the second, two
     /// more, would end exactly at it. Oracle: the temporary failure said
@@ -603,7 +603,7 @@ mod tests {
         error.get_ref()?.downcast_ref()
     }
 
-    /// Requirement: a lookup ends by its caller's deadline, though the C
+    /// A lookup ends by its caller's deadline, though the C
     /// library's call cannot be cancelled. Technique: a resolver that
     /// answers only once the test lets it, after the verdict, so that
     /// nothing can come within the 30 ms -- the bound under test, handed to
@@ -636,7 +636,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a client that remembers asks each host and port once
+    /// A client that remembers asks each host and port once
     /// for as long as it lasts, and never remembers a failure. Technique:
     /// state transition over one host on two ports and another that fails
     /// first. Oracle: the asks counted and the addresses answered.
@@ -708,7 +708,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a client asks its resolver as its policy says -- at
+    /// A client asks its resolver as its policy says -- at
     /// every connection, or once a host and port -- never for an address
     /// written as one, and one address stands for every host where it is
     /// given. Technique: equivalence partition of the policies and of the
@@ -753,7 +753,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a client of IPv4 alone is handed no IPv6 address, and a
+    /// A client of IPv4 alone is handed no IPv6 address, and a
     /// host that has none of its family is said as found nowhere; a lookup
     /// past its deadline as late; a name the resolver says unknown as
     /// unknown, by its code; any other failure in the resolver's words.

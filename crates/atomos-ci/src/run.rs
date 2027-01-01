@@ -1761,7 +1761,7 @@ mod tests {
         }
     }
 
-    // Requirement: the work a job of the driver's own said in its slot is
+    // The work a job of the driver's own said in its slot is
     // read as it ends (roadmap M0.440), and what is no count is none, which
     // judges its time by nothing. Technique: partition of the slot's file
     // (a count as the job writes it, nought, none there, empty, a word, a
@@ -1784,7 +1784,7 @@ mod tests {
         }
     }
 
-    // Requirement: each job's processor time is kept beside its wall time
+    // Each job's processor time is kept beside its wall time
     // (CONTRIBUTING §5d rule 45, decision 0279 section 4): what its
     // program spent, read as the job is reaped. Technique: state transition
     // (running, ended and accounted). Oracle: getrusage(2)'s definition --
@@ -2006,7 +2006,7 @@ mod tests {
         );
     }
 
-    // Requirement: decision 0154, a finding names what failed and how;
+    // Decision 0154, a finding names what failed and how;
     // the CI's, the job, its deadline, how long it ran and its log.
     // Technique: partition over the outcomes. Oracle: the outcome's words.
     #[test]
@@ -2045,7 +2045,7 @@ mod tests {
         }
     }
 
-    // Requirement: every public type says itself for a debugger
+    // Every public type says itself for a debugger
     // (`missing_debug_implementations`); a rule of deadlines, a closure,
     // has nothing to say. Technique: partition. Oracle: the fields shown.
     #[test]
@@ -2247,7 +2247,7 @@ mod tests {
         assert!(lines[0].get("target").is_none());
     }
 
-    // Requirement: M0.306 and REQ-CI-6196, a part's division, the tests it
+    // M0.306 and REQ-CI-6196, a part's division, the tests it
     // ran and a selection's reach reach the events as written, each with its
     // job; any other line is kept as text the verdict finds no target in.
     // Technique: partition over the lines a stage may write. Oracle: the
@@ -2294,7 +2294,7 @@ mod tests {
         assert_eq!(lines[3]["text"], "garbled");
     }
 
-    // Requirement: M0.306 and decision 0424 point 1, a run closes its
+    // M0.306 and decision 0424 point 1, a run closes its
     // events with its tree read again, or why it could not be. Technique:
     // error guessing, a tree that is gone. Oracle: the closing line's
     // fields.
@@ -2846,7 +2846,7 @@ mod tests {
         }
     }
 
-    // Requirement: roadmap M0.268, review finding 8 -- the records' place
+    // Roadmap M0.268, review finding 8 -- the records' place
     // and their timeline's name said once: the driver names the directory,
     // the test harness writes into what it is told, the effect stage hands
     // the judge what it is told, and the judge reads the file the harness

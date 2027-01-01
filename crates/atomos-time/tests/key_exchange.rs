@@ -129,7 +129,7 @@ fn a_key_exchange_agrees_the_keys_the_server_draws_too() {
     );
 }
 
-/// Requirement: the clock of a machine of the project -- `nearby` -- is
+/// The clock of a machine of the project -- `nearby` -- is
 /// asked as atomos's machines ask each other, in the highest post-quantum
 /// exchange alone, and agrees keys so (D-20261227-1555-8). Technique: the
 /// same exchange asked nearby. Oracle: the keys agreed, which the server

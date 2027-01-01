@@ -1994,7 +1994,7 @@ mod tests {
         assert_eq!(esp.aliased(), Vec::<PathBuf>::new());
     }
 
-    /// Requirement: decisions 0067 and 0078 -- the updater reads the
+    /// Decisions 0067 and 0078 -- the updater reads the
     /// boot's state as a version on trial by the one reader PID 1 and the
     /// trial's generator ask, over the entries the mounted ESP lists.
     /// Technique: state transition through the filesystem -- never counted,
@@ -2503,7 +2503,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FILE-3 for a UKI put in place. Technique: equivalence
+    /// Verifies: REQ-FILE-3.
+    ///
+    /// For a UKI put in place. Technique: equivalence
     /// partitioning -- the name free and taken. Oracle: specification --
     /// a taken name is refused (`AlreadyExists`), the file there left as it
     /// was, the staged one taken away, and no entry written.

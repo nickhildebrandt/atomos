@@ -994,7 +994,7 @@ mod tests {
     /// server is told them.
     const SERVING: &str = atomos_cryptography::policy::TLS_SERVING.groups;
 
-    /// Requirement: a server is held to D-20261227-1555-8 -- the highest
+    /// A server is held to D-20261227-1555-8 -- the highest
     /// level to a client that asks for it, the middle level to one that
     /// sent its share alone, never sent back, a classical client refused.
     /// Technique: equivalence partitions of OpenSSL's server, each told
@@ -1264,7 +1264,7 @@ mod tests {
 
     #[test]
     fn a_connection_that_nothing_answers_is_no_answer() {
-        // Requirement: M3.226. Technique: error guessing -- an address
+        // M3.226. Technique: error guessing -- an address
         // of TEST-NET-1 (RFC 5737), which nothing answers, its wait cut to
         // nothing. Oracle: the outcome rules: a wait run out is no answer.
         let at = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 443);

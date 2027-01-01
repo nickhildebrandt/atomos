@@ -402,7 +402,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0148, amended 2026-12-27 (the review of block
+    /// Decision 0148, amended 2026-12-27 (the review of block
     /// k3sordered, finding 3) -- a start whose cluster's other members are
     /// gone asks none of its cluster's claims and says each so, and asks
     /// every other claim as any start does. Technique: equivalence
@@ -470,7 +470,7 @@ mod tests {
         after.iter().map(|unit| (*unit).to_owned()).collect()
     }
 
-    /// Requirement: decision 0148, amended 2026-12-27, and roadmap M5.244
+    /// Decision 0148, amended 2026-12-27, and roadmap M5.244
     /// -- at a start alone, a claim that starts a unit ordered after the
     /// turn's rejoin, an update's writer, is its cluster's and said asked
     /// elsewhere, as the unit's own order says it; a claim that starts a
@@ -531,7 +531,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a claim's started units are the services named after
+    /// A claim's started units are the services named after
     /// `systemctl start` in its fields, as a script writes them. Technique:
     /// equivalence partitioning of how a start is written -- with options,
     /// several units, quoted, after a separator, a stop, a socket, none.
@@ -562,7 +562,7 @@ mod tests {
         assert_eq!(started(&["true"]), Vec::<String>::new());
     }
 
-    /// Requirement: a unit's order is read from systemd's manager, and
+    /// A unit's order is read from systemd's manager, and
     /// nothing where it cannot be asked, so that the claim is asked.
     /// Technique: a stand-in `systemctl` that knows one unit and refuses
     /// every other. Oracle: the stand-in's answer and its record of what
@@ -600,7 +600,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the rejoin is the unit the configuration names.
+    /// The rejoin is the unit the configuration names.
     /// Technique: the one name. Oracle:
     /// `atomos_config::schema::update::REJOIN`.
     #[test]
@@ -608,7 +608,7 @@ mod tests {
         assert_eq!(REJOIN, atomos_config::schema::update::REJOIN);
     }
 
-    /// Requirement: the mark is read where k3s keeps the cluster's data.
+    /// The mark is read where k3s keeps the cluster's data.
     /// Technique: the one path, as the configuration says it. Oracle:
     /// `atomos_config::project::CLUSTER_DATA`.
     #[test]
@@ -616,7 +616,7 @@ mod tests {
         assert_eq!(DATA, atomos_config::project::CLUSTER_DATA);
     }
 
-    /// Requirement: `state <unit>` says the unit's state as systemd has it,
+    /// `state <unit>` says the unit's state as systemd has it,
     /// and why where it has none to say (docs/boot/testd.md). Technique:
     /// equivalence partitioning of what `systemctl show` came to -- a
     /// state, nothing, a failure. Oracle: the specification's line.
@@ -636,7 +636,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0148, amended 2026-12-27 -- a start alone says
+    /// Decision 0148, amended 2026-12-27 -- a start alone says
     /// before any claim each unit's state, each that has to be active once
     /// systemd said it started, and why not where it never did
     /// (docs/boot/testd.md). Technique: a stand-in journal that has the
@@ -671,7 +671,7 @@ mod tests {
         assert_eq!(unstarted[3], "TESTD state k3s.service\tread");
     }
 
-    /// Requirement: `ready <unit>` holds once systemd's journal has the
+    /// `ready <unit>` holds once systemd's journal has the
     /// unit's start, and says why not where it never does within its wait
     /// (docs/boot/testd.md). Technique: a stand-in journal that has an
     /// entry -- `echo`, printing what it was asked -- and one that has
@@ -695,7 +695,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0148, amended 2026-12-27 -- `alone` marks the
+    /// Decision 0148, amended 2026-12-27 -- `alone` marks the
     /// next start on the dataset k3s keeps the cluster's data on, and that
     /// start reads the mark and takes it away, so that the start after asks
     /// everything again; a machine with no cluster's data is never alone
@@ -745,7 +745,7 @@ mod tests {
         assert!(!log.exists(), "zfs is not asked where there is no cluster");
     }
 
-    /// Requirement: a mark that cannot be set says why and starts nothing
+    /// A mark that cannot be set says why and starts nothing
     /// again; one that cannot be read says why, and the start is not taken
     /// as alone (docs/boot/testd.md). Technique: partition of what `zfs`
     /// comes to -- a refusal, no one dataset named (none, two), no program
@@ -787,7 +787,7 @@ mod tests {
         assert!(why.contains("/nonexistent/zfs could not be run"), "{why}");
     }
 
-    /// Requirement: `state <unit>` reads the unit's `ActiveState` from
+    /// `state <unit>` reads the unit's `ActiveState` from
     /// systemd, and says why where systemd cannot be asked
     /// (docs/boot/testd.md). Technique: a stand-in `systemctl` that knows
     /// one unit and refuses every other. Oracle: the specification's line,
@@ -826,7 +826,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0148, amended 2026-12-27 -- a start marked
+    /// Decision 0148, amended 2026-12-27 -- a start marked
     /// alone says so first, then each unit's state it reached alone, and
     /// takes the mark away; a start not marked, or with no cluster's data,
     /// says nothing of it; one whose mark cannot be read says why and is

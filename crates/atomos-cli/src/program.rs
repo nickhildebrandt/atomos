@@ -1459,7 +1459,7 @@ mod tests {
 
     #[test]
     fn a_build_s_subsystem_is_the_atomos_network_manager_only_where_a_test_asks_its_preview() {
-        // Requirement: decision 0338 items 1 and 2 -- the one choice follows
+        // Decision 0338 items 1 and 2 -- the one choice follows
         // what the build was asked: the preview only by a test that asks for
         // it. Technique: partition over what is wanted. Oracle: the
         // decision's words.
@@ -1488,7 +1488,9 @@ mod tests {
         );
     }
 
-    /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
+    /// Verifies: REQ-SEC-11.
+    ///
+    /// Under the sandbox's profile, a refusal
     /// ends the program before its words are read, and anything else lets
     /// it go on. Equivalence partition: the guard's two answers.
     #[test]

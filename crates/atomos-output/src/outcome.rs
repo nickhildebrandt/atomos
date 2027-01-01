@@ -357,7 +357,7 @@ mod tests {
         words
     }
 
-    /// Requirement: one word, one sense across every vocabulary of
+    /// One word, one sense across every vocabulary of
     /// outcomes a person reads -- a word said twice is said with one
     /// definition, and none is a status verdict's word (decision 0302's
     /// fine, notice, warning, unknown, fault), so that "failed" and
@@ -391,7 +391,7 @@ mod tests {
         assert_eq!(Concluded::Failed.meaning(), Outcome::Failed.meaning());
     }
 
-    /// Requirement: each outcome is its word, its heading, its mark and
+    /// Each outcome is its word, its heading, its mark and
     /// whether it fails the run -- the table docs/cli/standard.md states.
     /// Technique: decision table, a row per outcome. Oracle: the standard's
     /// table of outcomes.
@@ -460,7 +460,7 @@ mod tests {
         }
     }
 
-    /// Requirement: what a run's conclusion means is written from
+    /// What a run's conclusion means is written from
     /// `Outcome::fails`, which decides it: FAILED names every outcome that
     /// fails a run, passed every other but held, each a gap it lists --
     /// never "each check held" where a claim was not asked (the review of
@@ -486,7 +486,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a run concludes failed exactly where something it
+    /// A run concludes failed exactly where something it
     /// asked fails, and its title says so in its words. Technique:
     /// boundary. Oracle: the standard's table.
     #[test]
@@ -499,7 +499,7 @@ mod tests {
         );
     }
 
-    /// Requirement: each step's ending has its person's word and the
+    /// Each step's ending has its person's word and the
     /// timeline's, and every ending told to `Route::end` is one of them.
     /// Technique: decision table. Oracle: the standard's table; the
     /// timeline's words as the build record has written them since

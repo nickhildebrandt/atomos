@@ -512,7 +512,7 @@ mod tests {
     use crate::deb::Unnamed;
     use crate::deb::tests::{deb, package};
 
-    /// Requirement: archreview-r16 R16-5 -- what a package ships in
+    /// Archreview-r16 R16-5 -- what a package ships in
     /// systemd's directories is the package's, laid as the package manager
     /// lays it: a unit and a link the tree refuses to every module are laid
     /// whole, through the links the packages ship, and none of them is the
@@ -735,7 +735,7 @@ mod tests {
         ])
     }
 
-    /// Requirement: archreview-r16 R16-5 -- in systemd's directories as
+    /// Archreview-r16 R16-5 -- in systemd's directories as
     /// anywhere, a file where a package laid a directory is refused, not laid
     /// over it. Technique: error guessing. Oracle: dpkg's unpacking (deb(5)),
     /// which replaces no directory by a file.

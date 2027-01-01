@@ -136,7 +136,7 @@ fn judged(case: &Value) -> Option<Verdict> {
 #[test]
 #[ignore = "an oracle: needs the network, and the mechanism stage runs it"]
 fn the_verifier_judges_x509_limbo_s_cases_as_the_corpus_does_but_where_it_says_why() {
-    // Requirement: decision 0346, 7 -- chain verification held to an
+    // Decision 0346, 7 -- chain verification held to an
     // external oracle. Technique: a corpus of specified cases (x509-limbo,
     // whose verdicts follow RFC 5280 and the CA/Browser Forum's profile).
     // Fetched as every pinned download is, through the workspace's one

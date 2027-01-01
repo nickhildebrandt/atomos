@@ -1575,7 +1575,7 @@ mod tests {
         assert_eq!(nothing.state(), Ok(None));
     }
 
-    /// Requirement: the sources of an image are what its record names of
+    /// The sources of an image are what its record names of
     /// each package's source -- the recipe list of the base line is held
     /// to them for every example image (roadmap M24.8, C-RECIPES-4) --
     /// each once, in name order; a package's own name where it names

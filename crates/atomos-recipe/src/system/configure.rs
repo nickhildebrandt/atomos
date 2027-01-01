@@ -453,7 +453,7 @@ mod tests {
         )
     }
 
-    /// Requirement: a configure switch is spelled as FFmpeg's and libvpx's
+    /// A configure switch is spelled as FFmpeg's and libvpx's
     /// scripts take it and held to the definition their header writes for
     /// the option -- `CONFIG_<NAME>`, 1 on and 0 off, `-` an `_` -- or to the
     /// definition or make variable it names with the value it records, a
@@ -503,7 +503,7 @@ mod tests {
         assert!(own.components().is_none() && build.unlisted().is_none());
     }
 
-    /// Requirement: a configure build refuses what its record could not
+    /// A configure build refuses what its record could not
     /// hold or its plan and profile decide: a name that makes no definition,
     /// a value held to nothing, a symbol of autoconf's, a record that is
     /// neither header nor make fragment, none, components without turning
@@ -598,7 +598,7 @@ mod tests {
                         from: pool\n    purpose: H.264 playback\n    reason: {decision: \"0399\"}\n    \
                         verified_in: [a:2]\n";
 
-    /// Requirement: a build's components are its switches only once its
+    /// A build's components are its switches only once its
     /// recipe is read with its list, each passed but a selected one, and
     /// `disable: everything` is then held to the build's whole set; before,
     /// it is held to nothing and says so, and a hold of its record fails
@@ -710,7 +710,7 @@ mod tests {
                           ALL_TARGETS += libs\nALL_TARGETS += examples\nEMPTY=\nEMPTY += a\n\
                           TOOLCHAIN := x\nDIST_DIR?=y\n";
 
-    /// Requirement: a configure's record is read as its files say it --
+    /// A configure's record is read as its files say it --
     /// every definition of a header, every plain assignment of a make
     /// fragment, and with a component list the set of every component its
     /// header of components defines as 1 (one of a class no list names, an

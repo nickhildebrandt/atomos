@@ -168,7 +168,7 @@ fn short_secrets_share_a_region_and_a_long_one_has_its_own() {
     );
 }
 
-/// Requirement: a shared region no living secret holds a part of is cut
+/// A shared region no living secret holds a part of is cut
 /// again from its start rather than another laid (the review of
 /// 2026-12-27, finding 3). Technique: state transition -- full with a part
 /// living, then with none. Oracle: the parts' places and the bytes, all

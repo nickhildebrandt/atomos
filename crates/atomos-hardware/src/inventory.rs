@@ -1648,7 +1648,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: D-20261224-0220 -- a summary says each capability not
+    /// D-20261224-0220 -- a summary says each capability not
     /// known with why, and each flaw unmitigated with the kernel's words.
     /// Technique: equivalence partitioning over the flaws' states. Oracle:
     /// [`crate::fact::Reading::why_not`] and the kernel's lines.
@@ -1899,7 +1899,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: decision 0099 as amended 2026-12-24 -- the record writes
+    /// Decision 0099 as amended 2026-12-24 -- the record writes
     /// each capability not known and the flaws in their state, and its
     /// reader reads them back or refuses them at their line. Technique:
     /// equivalence partitioning over the four states, and boundary values
@@ -2140,7 +2140,7 @@ pub(crate) mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: the record is the hardware unit's to write and the
+        /// The record is the hardware unit's to write and the
         /// updater's to read (decision 0099): every reading written reads
         /// back -- a why that quotes a file's whole contents as well, cut to
         /// the longest field. Technique: property-based, write then read,

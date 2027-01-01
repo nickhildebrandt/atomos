@@ -238,7 +238,7 @@ fn granted(
 
 #[cfg(test)]
 mod tests {
-    //! Requirement: a role of the shell's is granted to its component's
+    //! A role of the shell's is granted to its component's
     //! unit, directly in the person's session slice, and the greeter's to
     //! the login screen's unit by a greeter's compositor alone, and to
     //! nothing else (D-20261222-2030, D-20261223-0720-3; block greeterunit;
@@ -409,7 +409,7 @@ mod tests {
         }
     }
 
-    /// Requirement: D-20261224-1413-13 (the clipboard history keeps what
+    /// D-20261224-1413-13 (the clipboard history keeps what
     /// was copied, a program of its own) and decision 0303, item 6 (its
     /// role alone reads the selections). Technique: equivalence
     /// partitioning of the places and the compositors. Oracle: the unit's

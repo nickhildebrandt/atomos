@@ -1438,7 +1438,7 @@ pub(crate) const RECORD: Rule = Rule {
 pub(crate) const VERIFIER: Rule = Rule {
     id: VERIFIER_ID,
     statement: "systemd's verifier is started through atomos_testkit::systemd::verify alone",
-    verifies: &["REQ-CI-55"],
+    verifies: &["REQ-CI-55", "C-ORACLE-4"],
     // A construction (decision 0279): the testkit's systemd::verify is the
     // one way, and this holds every other source to it. Measurement 0182:
     // "systemd::verify in the testkit"; the program is named by a string,

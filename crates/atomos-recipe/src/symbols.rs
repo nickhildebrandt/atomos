@@ -237,7 +237,7 @@ mod tests {
         atomos_yaml::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
-    /// Requirement: a program's symbols are read as `go tool nm` prints
+    /// A program's symbols are read as `go tool nm` prints
     /// them -- an address eight wide or wider, eight spaces for an
     /// undefined symbol, a kind, a name that may hold spaces or be empty --
     /// and its data symbols kept (brief k3srecipe, item 2). Technique:
@@ -291,7 +291,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a string's variable is looked up by the name the
+    /// A string's variable is looked up by the name the
     /// linker gives it, its import path escaped -- a dot of the last
     /// element, `%`, `"`, a space, a control byte and a byte above ASCII as
     /// `%xx` -- so that a string the link set is not refused (second
@@ -314,7 +314,7 @@ mod tests {
         }
     }
 
-    /// Requirement: every string a Go build's link sets names a data
+    /// Every string a Go build's link sets names a data
     /// symbol of one of its programs, or the build is refused naming each
     /// that names none; a build of another kind sets none (brief
     /// k3srecipe, item 2; CONTRIBUTING: no switch the build ignores

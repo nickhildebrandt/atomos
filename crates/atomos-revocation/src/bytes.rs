@@ -194,6 +194,7 @@ mod tests {
     /// specification (a count no larger than what remains could hold).
     /// A count is taken where its items fit in what remains, and refused
     /// one item beyond, before anything is reserved.
+    ///
     /// Verifies: REQ-REVOCATION-12. Technique: boundary. Oracle:
     /// specification (the window held, and a place read anew past it).
     /// Fields are read from a place laid at a base, through the window and

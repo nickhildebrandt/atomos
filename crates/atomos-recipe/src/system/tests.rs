@@ -38,7 +38,7 @@ fn word(text: &str) -> super::Word {
     super::Word::try_from(text.to_owned()).expect("a word")
 }
 
-/// Requirement: each kind spells a switch as its build system takes it
+/// Each kind spells a switch as its build system takes it
 /// (the module's table). Technique: decision table over kind and
 /// toggle. Oracle: autoconf's, meson's, `CMake`'s, OpenSSL's `Configure`,
 /// cargo's and Kconfig's documented spellings.
@@ -126,7 +126,7 @@ fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
     assert!(make.spelled(&toggles[5]).is_err());
 }
 
-/// Requirement: cargo's and Go's builds spell their own switches as their
+/// Cargo's and Go's builds spell their own switches as their
 /// tools take them -- cargo's default features turned off, Go's cgo
 /// turned on and off -- and a Go build turns off cgo alone (the module's
 /// table). Technique: one case per spelling and the refusal. Oracle:
@@ -159,7 +159,7 @@ fn cargo_and_go_spell_their_own_switches_as_their_tools_take_them() {
     );
 }
 
-/// Requirement: a string option is set to nothing by a switch of its
+/// A string option is set to nothing by a switch of its
 /// own, `clear`, which takes no value -- a [`Word`] is never empty -- and
 /// is held to the empty value in its build's record (systemd's
 /// `dns-servers` and `sbat-distro`: no fallback DNS server, no SBAT
@@ -205,7 +205,7 @@ fn a_cleared_option_is_set_to_nothing_and_held_to_the_empty_value() {
     }
 }
 
-/// Requirement: a build is exactly one kind, and its switches are each
+/// A build is exactly one kind, and its switches are each
 /// one toggle its kind spells, cited (decision 0282, S3; decision
 /// 0300). Technique: equivalence partitioning of malformed input.
 /// Oracle: the shapes' rules.
@@ -265,7 +265,7 @@ fn a_build_is_one_kind_whose_switches_are_each_one_cited_toggle_it_spells() {
     assert_eq!(read.toggle, Toggle::With(word("a"), Some(word("b"))));
 }
 
-/// Requirement: every switch states its reason, so that a builder's
+/// Every switch states its reason, so that a builder's
 /// choice is told from a decision; a switch without one does not parse
 /// (brief recipeeffective, item 1). Technique: construction -- the
 /// switch's one constructor -- shown by the missing field and by each
@@ -300,7 +300,7 @@ fn a_switch_without_its_reason_is_refused() {
     assert!(!switch.turns_on());
 }
 
-/// Requirement: an autotools switch names what of `config.log` it
+/// An autotools switch names what of `config.log` it
 /// decides -- an automake conditional or a `config.h` definition -- or
 /// why its package records none, and no other kind's switch names one
 /// (brief recipeeffective, item 2: "the define each switch decides
@@ -383,7 +383,7 @@ fn an_autotools_switch_names_what_of_config_log_it_decides() {
     );
 }
 
-/// Requirement: a switch is held by the output variable it sets or by
+/// A switch is held by the output variable it sets or by
 /// the definition it decides, with the text config.log records of it
 /// where that is not the switch's own -- and a recorded text only where
 /// a symbol holds one (the review of gnupart, finding 5: glibc's one
@@ -475,7 +475,7 @@ fn a_switch_is_held_by_its_output_or_the_definition_it_records() {
     );
 }
 
-/// Requirement: a recorded text is said only where a definition or an
+/// A recorded text is said only where a definition or an
 /// output variable holds one, printable ASCII and spaces, at most 256
 /// characters, empty among them, and
 /// a switch that sets a value names a symbol that holds it (the review
@@ -527,7 +527,7 @@ fn a_recorded_text_is_one_a_symbol_holds() {
     }
 }
 
-/// Requirement: a meson recipe sets no `auto_features` of its own:
+/// A meson recipe sets no `auto_features` of its own:
 /// every meson plan sets `-Dauto_features=disabled` itself and holds
 /// it, so that no feature is the build host's and one a recipe wants
 /// is a switch of its own (brief recipeeffective, item 2; review of
@@ -559,7 +559,7 @@ fn a_meson_recipe_sets_no_auto_features_of_its_own() {
     .expect("a cmake option of that name");
 }
 
-/// Requirement: no switch sets the build type the plan passes and
+/// No switch sets the build type the plan passes and
 /// holds, nor a setting of the build system's own -- the compiler, the
 /// flags, which are the profile's, instrumentation, what the build
 /// system includes; a switch of the release's level, LTO, PGO or
@@ -664,7 +664,7 @@ fn the_build_type_and_the_flags_are_no_switch_s_and_the_release_s_options_are_me
     }
 }
 
-/// Requirement: an autotools build of the toolchain says how its
+/// An autotools build of the toolchain says how its
 /// project builds it -- a cache variable on configure's command line,
 /// a directory apart, the option of the line's level, releases beside
 /// it, the autoconf of an older configure, and why its record is unread
@@ -753,7 +753,7 @@ fn a_toolchain_build_says_how_its_project_builds_it() {
     }
 }
 
-/// Requirement: a Go build says once whether it builds with cgo -- Go's
+/// A Go build says once whether it builds with cgo -- Go's
 /// own default is whether the build host has a C compiler -- builds a
 /// program at least, gives each tag and each variable once, names each
 /// variable as `importpath.name`, and adds to its cgo's C compile only
@@ -866,7 +866,7 @@ fn a_go_build_says_its_cgo_once_and_each_of_its_parts_once() {
     }
 }
 
-/// Requirement: a Go build names each program once, as the file its
+/// A Go build names each program once, as the file its
 /// build makes in `bin` -- no slash, not `.` or `..` -- since the plan
 /// builds, captures and installs each by that name (second
 /// self-review, finding 6). Technique: equivalence partitioning of
@@ -897,7 +897,7 @@ fn a_go_build_names_each_program_once_as_a_file_of_bin() {
     }
 }
 
-/// Requirement: what a build is given as a path inside the release --
+/// What a build is given as a path inside the release --
 /// a Go program's package, an embedded directory's `from` and `into`,
 /// a Go or cargo build's directory -- neither leaves the release nor is
 /// read as an option of the build: `go build` reads a package
@@ -1003,7 +1003,7 @@ fn every_path_a_build_is_given_stays_inside_the_release() {
     );
 }
 
-/// Requirement: a `set` writes its value, or takes it from the release
+/// A `set` writes its value, or takes it from the release
 /// -- its tag, its commit or the first digits of it, its date -- one
 /// way, and a Go `set` that is a module's version or replacement says
 /// which, held to that module in Go's record of the build as well
@@ -1074,7 +1074,7 @@ fn a_set_writes_its_value_or_takes_it_from_the_release_one_way() {
     }
 }
 
-/// Requirement: a value taken from the release is the recipe's tag, or
+/// A value taken from the release is the recipe's tag, or
 /// its source's commit -- whole, or its first digits -- or date, and a
 /// part the recipe does not say is refused; a Go string that is a
 /// module's version or replacement is held to that module as well
@@ -1174,7 +1174,7 @@ fn a_value_from_the_release_is_its_tag_commit_or_date() {
     );
 }
 
-/// Requirement: a Go build said well holds its parts as said -- its
+/// A Go build said well holds its parts as said -- its
 /// directory, programs, definitions and whether it builds with cgo --
 /// and its switches are held by Go's record under the names Go writes
 /// there (brief k3srecipe, item 2). Technique: example, with cgo and
@@ -1576,7 +1576,7 @@ fn a_makefile_s_switch_is_one_variable_and_its_value() {
     );
 }
 
-/// Requirement: the layout gives each directory a Makefile reads
+/// The layout gives each directory a Makefile reads
 /// relative to the prefix as a path from it in any layout -- below it,
 /// beside it, the prefix itself -- and each in its place.
 ///
@@ -2066,7 +2066,7 @@ fn a_kernel_s_fragments_are_one_at_least_each_named_once() {
     }
 }
 
-/// Requirement: a kernel names the directories of its module tree whose
+/// A kernel names the directories of its module tree whose
 /// modules only the tests load, each a path within the tree -- since the
 /// plan moves them from there -- and none by default (the review of
 /// kernelline, finding 2; roadmap M24.16). Technique: equivalence
@@ -2103,7 +2103,7 @@ fn a_kernel_s_test_modules_are_paths_within_its_module_tree() {
     }
 }
 
-/// Requirement: a kernel switch's value reaches `.config` as Kconfig reads
+/// A kernel switch's value reaches `.config` as Kconfig reads
 /// it -- a module and a number as they stand, every other value a string
 /// in double quotes, a double quote and a backslash in it escaped -- since
 /// Kconfig takes no string out of quotes (brief kernelline: the LSM order;
@@ -2162,7 +2162,7 @@ fn gn_with(more: &str, switches: &[&str]) -> Result<Build, atomos_yaml::Error> {
     ))
 }
 
-/// Requirement: a GN build spells an enable `N=true`, a disable `N=false`
+/// A GN build spells an enable `N=true`, a disable `N=false`
 /// and a set `N="V"`, a string in GN's quotes; a set of a boolean's value
 /// is refused for the enable or disable that says it; it is read, its
 /// release its own, its compiler its project's, and it lays nothing
@@ -2234,7 +2234,7 @@ fn gn_refused(more: &str, switches: &[&str]) -> String {
         .expect_err("refused")
 }
 
-/// Requirement: a GN build says what its release configuration implies
+/// A GN build says what its release configuration implies
 /// as GN's record writes it, each argument once -- by a switch or as
 /// implied, never both -- and leaves the plan, the release and the build
 /// system theirs: the official build and the executor the plan passes
@@ -2349,7 +2349,7 @@ fn a_gn_build_says_each_argument_once_and_leaves_the_owners_theirs() {
     .expect("an argument of the project's own");
 }
 
-/// Requirement: a GN build never switches a protection of the release's
+/// A GN build never switches a protection of the release's
 /// configuration -- CFI, `MiraclePtr` and its allocator, the hardened
 /// libc++, initialised stack variables -- on or off, whatever the reason,
 /// a measurement's too (decision 0300: the release unpatched, its
@@ -2395,7 +2395,7 @@ fn a_gn_build_never_switches_a_protection_of_the_release() {
     }
 }
 
-/// Requirement: a GN build may hold a target's link to flags, the target
+/// A GN build may hold a target's link to flags, the target
 /// named by its GN label and each flag one word beginning with `-`, and at
 /// least one; the plan captures what GN gives that link and holds it
 /// (the review of chromiumbuild, finding 4: `--lto-O2` read from the
@@ -2467,7 +2467,7 @@ fn defined_autotools(definitions: &str, records: &str) -> Result<Build, atomos_y
     ))
 }
 
-/// Requirement: an autotools build whose release takes a setting by a C
+/// An autotools build whose release takes a setting by a C
 /// definition alone is given the definitions in `CPPFLAGS` and held to the
 /// value configure's log keeps of `CPPFLAGS`, each definition a word of it
 /// -- Kvazaar's `KVZ_BIT_DEPTH`, which no option of its `configure` sets

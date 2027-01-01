@@ -6,7 +6,7 @@
 
 use super::recipe;
 
-/// Requirement: the line's Mesa builds the drivers of the hardware atomos
+/// The line's Mesa builds the drivers of the hardware atomos
 /// supports and no other, for Wayland alone, without LLVM and without a
 /// software rasteriser, and makes its internal shaders with the mesa-clc
 /// recipe's tools, which ship nothing (D-20261223-0556: graphics before
@@ -64,7 +64,7 @@ fn mesa_builds_the_supported_hardware_s_drivers_for_wayland_without_llvm() {
     assert!(clc.outputs.runtime.is_empty(), "a build tool ships nothing");
 }
 
-/// Requirement: the line's Mesa builds today's codecs, each named -- AV1
+/// The line's Mesa builds today's codecs, each named -- AV1
 /// and VP9 (D-20261222-2338) and JPEG -- and no codec of a patent pool yet
 /// (the coordinator's ruling of 2026-12-27 on mesarecipe's review); every
 /// image carries what its hardware decodes (D-20261229-1147-10), the pools'
@@ -96,7 +96,7 @@ fn mesa_builds_the_codecs_outside_a_patent_pool_each_named() {
     }
 }
 
-/// Requirement: a release its project signs is taken by that signature,
+/// A release its project signs is taken by that signature,
 /// never as unsigned (brief: signatures checked; mesarecipe's review,
 /// finding 1). Technique: example of the line's own recipe, libva, whose
 /// signing key's first self-signature had expired before the release was
@@ -120,7 +120,7 @@ fn libva_is_taken_by_its_project_s_signature() {
     }
 }
 
-/// Requirement: no write-and-execute path ships without a user -- the
+/// No write-and-execute path ships without a user -- the
 /// dispatch's entry points are not patched at run time, which only a
 /// vendor library that registers patch callbacks asks for (mesarecipe's
 /// review, finding 4). Technique: example of the line's own recipe, and
@@ -141,7 +141,7 @@ fn libglvnd_patches_no_entry_point_and_keeps_its_assembly_stubs() {
     assert!(spelled.contains(&"-Dasm=enabled"), "{spelled:?}");
 }
 
-/// Requirement: no recipe of Mesa's chain builds its project's own suite
+/// No recipe of Mesa's chain builds its project's own suite
 /// where the release has a switch for it, and none runs it, which a recipe
 /// cannot ask for (M24.91) -- foreign projects' own test suites are neither
 /// built nor run (D-20261225-0414-8; the coordinator's r93 note,

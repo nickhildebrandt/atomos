@@ -711,7 +711,7 @@ mod tests {
         }
     }
 
-    // Requirement: every row has the one form, the ten fields its header
+    // Every row has the one form, the ten fields its header
     // names -- a stage's processor time beside its wall time (CONTRIBUTING
     // §5d rule 45), its work where it counts it (roadmap M0.440), a whole
     // run's load (the coordinator's ruling on rulescost's history rows,
@@ -782,7 +782,7 @@ mod tests {
         assert_eq!(rows(&counted.line()), [counted]);
     }
 
-    // Requirement: a field that says nothing of its run is the one
+    // A field that says nothing of its run is the one
     // placeholder, read back as none, and a line of any other form is no
     // run (the coordinator's ruling: nothing told apart by the number of
     // fields). Technique: partition by each field that may say nothing
@@ -836,7 +836,7 @@ mod tests {
         );
     }
 
-    // Requirement: a whole run keeps the machine's load a core at its
+    // A whole run keeps the machine's load a core at its
     // start and end in its history row (the coordinator's ruling 2 of the
     // rulescost review, 2026-12-27). Technique: boundary values of the
     // cores counted (none, one, several). Oracle: proc(5)'s loadavg and
@@ -897,7 +897,7 @@ mod tests {
         assert_eq!(read[1].name, "docs");
     }
 
-    // Requirement: a name is the bytes it was kept with, whatever they are
+    // A name is the bytes it was kept with, whatever they are
     // (the shell script's awk compared bytes), and two names that are no
     // UTF-8 stay two. Technique: partition (bytes that are UTF-8, bytes
     // that are not). Oracle: the bytes written.
@@ -924,7 +924,7 @@ mod tests {
         assert_eq!(fields(measured.line().as_bytes()), [measured.fields()]);
     }
 
-    // Requirement: a history is made with its header, its rows appended
+    // A history is made with its header, its rows appended
     // after it, each whole. Technique: state transition (none, made,
     // added to) and error guessing (a directory where the file should be,
     // no name, a file where a directory should be). Oracle: the bytes the
@@ -971,7 +971,7 @@ mod tests {
         ));
     }
 
-    // Requirement: a history a machine kept in an older form -- no header,
+    // A history a machine kept in an older form -- no header,
     // or another one -- is not read and not added to: its history begins
     // anew, and the file is kept aside, never replaced (the coordinator's
     // ruling on rulescost's history rows, 2026-12-27; decision 0082: no
@@ -1037,7 +1037,7 @@ mod tests {
         assert!(!read_file(&empty).expect("read").left_behind);
     }
 
-    // Requirement: a history of an older form its writer cannot move aside
+    // A history of an older form its writer cannot move aside
     // -- its name with the aside's ending longer than a name may be -- is
     // neither added to nor replaced: the row is refused, the history kept
     // as it was. Technique: fault-injection. Oracle: the error; the bytes.
@@ -1058,7 +1058,7 @@ mod tests {
         assert_eq!(names_in(directory.path()).len(), 1);
     }
 
-    // Requirement: a writer that finds the history moved or made by others
+    // A writer that finds the history moved or made by others
     // at every attempt gives up after [`ATTEMPTS`] and says so, never
     // trying for good. Technique: fault-injection (the aside's name taken
     // before every move). Oracle: the error's words; the bytes of both.
@@ -1080,7 +1080,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&aside).expect("read"), "another's");
     }
 
-    // Requirement: what a run says where a history it judges by was left
+    // What a run says where a history it judges by was left
     // behind holds "its level begins anew" once per program, however many
     // histories were. Technique: partition (none, one, two). Oracle: the
     // words the coordinator's ruling asks.
@@ -1098,7 +1098,7 @@ mod tests {
         assert_eq!(two.matches("its level begins anew").count(), 1, "{two}");
     }
 
-    // Requirement: writers that find an older file at once move it aside
+    // Writers that find an older file at once move it aside
     // once and keep every row whole in the one new file (the module's
     // words: every worktree of a machine adds to the same files). Technique:
     // a race, eight threads let go at once by a barrier. Oracle: every row
@@ -1134,7 +1134,7 @@ mod tests {
         );
     }
 
-    // Requirement: the shell script's readers of a history pass over a file
+    // The shell script's readers of a history pass over a file
     // of an older form by the one header the driver writes (its awk reads
     // what the driver keeps for it, `cargo xtask history add`). Technique:
     // comparison of the two places the header is written. Oracle: this
@@ -1146,6 +1146,7 @@ mod tests {
         assert_eq!(script.matches(&said).count(), 1, "{said}");
     }
 
+    /// Verifies: C-PIPELINE-8.
     #[test]
     fn the_history_s_directories_are_made_the_user_s_alone_beside_atomos_s() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -1235,7 +1236,7 @@ mod tests {
             }
         }
 
-        // Requirement: every row the driver keeps reads back as it was
+        // Every row the driver keeps reads back as it was
         // kept in the one form, its processor time, work and load among
         // them, each said or unsaid (roadmap M0.440; the coordinator's
         // ruling on rulescost's history rows). Technique: property over

@@ -241,7 +241,9 @@ mod tests {
         Answer, KIND, RECORD, about, answered, held, into_the_start, judged, record, unrecorded,
     };
 
-    /// Requirement: STD-STRUCT-27 -- what a start wrote is every entry of
+    /// Verifies: STD-STRUCT-27.
+    ///
+    /// What a start wrote is every entry of
     /// the writable layer but a directory that holds something. Technique:
     /// equivalence partitioning over the kinds of entry -- a file, a link,
     /// an empty directory, a directory holding something, a nested file --
@@ -278,7 +280,9 @@ mod tests {
         assert!(why.contains("could not be read"), "{why}");
     }
 
-    /// Requirement: STD-STRUCT-27 -- a start writes below `/var`, at or
+    /// Verifies: STD-STRUCT-27.
+    ///
+    /// A start writes below `/var`, at or
     /// below a declared path, and a test image's own parts beside, and
     /// nowhere else. Technique: equivalence partitioning and boundary
     /// values -- `/var` itself and below it, a path that only begins with
@@ -338,7 +342,9 @@ mod tests {
         ));
     }
 
-    /// Requirement: STD-STRUCT-27 -- the record holds each path the layer
+    /// Verifies: STD-STRUCT-27.
+    ///
+    /// The record holds each path the layer
     /// holds as one line, and no two paths alike: a tab, a line break and a
     /// backslash in a name each escaped as the test world's fields are.
     /// Technique: equivalence partitioning of the name -- a tab, a line
@@ -371,7 +377,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a failed answer says how far into the start each path
+    /// A failed answer says how far into the start each path
     /// came into the layer, to find its writer by. Technique: equivalence
     /// partitioning -- a file written now, a path the layer does not hold.
     /// Oracle: `/proc/uptime`, the system's time since the start, which a
@@ -398,7 +404,9 @@ mod tests {
         assert_eq!(when("/etc/gone"), None);
     }
 
-    /// Requirement: STD-STRUCT-27 -- the start is recorded once, as the
+    /// Verifies: STD-STRUCT-27.
+    ///
+    /// The start is recorded once, as the
     /// daemon starts, and every asking reads that record, never the layer
     /// as it is later: what a test does after is not the start's; a record
     /// not made fails the claim, with why where that is known. Technique:
@@ -457,7 +465,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the daemon answers its kind and no other, of the
+    /// The daemon answers its kind and no other, of the
     /// machine's layer, and of a layer the test lays: judged against what
     /// the claim declares and the test's parts, recorded once. Technique:
     /// equivalence partitioning of the kind, and of the layer -- one beside

@@ -425,7 +425,7 @@ fn every_byte() -> Vec<u8> {
     bytes
 }
 
-/// Requirement: the coordinator's ruling of 2026-12-28 on the review's
+/// The coordinator's ruling of 2026-12-28 on the review's
 /// finding 1: a file of every byte value survives an open and a save
 /// unchanged, in a German, a Japanese and a Chinese session -- read in the
 /// session's legacy set where it reads it, else in ISO 8859-1, the last
@@ -487,7 +487,7 @@ fn every_byte_kept() {
     window.destroy();
 }
 
-/// Requirement: the coordinator's ruling on U+0000 of 2026-12-29: opening
+/// The coordinator's ruling on U+0000 of 2026-12-29: opening
 /// and saving a file never changes it, a zero byte included; where GTK's
 /// buffer cannot hold a character, the file opens read-only, says why, and
 /// is never saved over. A text whose bytes are shown as their codes -- a

@@ -88,7 +88,7 @@ struct Pair<'a> {
 
 #[test]
 fn of_two_entries_the_later_moment_is_the_one_systemd_boot_starts() {
-    // Requirement: decision 0078 as amended 2026-12-23 -- systemd-boot
+    // Decision 0078 as amended 2026-12-23 -- systemd-boot
     // ranks atomos's entries by the version each says, the moment.
     // Technique: equivalence partition, a later moment. Oracle:
     // systemd-boot itself, by the command line it handed the kernel.
@@ -149,7 +149,7 @@ fn an_entry_named_later_whose_version_says_an_earlier_moment_is_not_the_one_syst
 
 #[test]
 fn of_two_entries_of_one_moment_the_later_name_starts_though_it_counts_its_boots() {
-    // Requirement: decision 0067 as amended 2026-12-24 -- of two entries of
+    // Decision 0067 as amended 2026-12-24 -- of two entries of
     // one version systemd-boot 257 starts the later ID first, whether it
     // counts its boots or not (`boot_entry_compare`: the ID before the
     // count). Technique: equivalence partition, the counted one the later
@@ -207,7 +207,7 @@ fn of_two_entries_of_one_moment_the_later_name_starts_though_the_other_counts_no
 
 #[test]
 fn of_one_version_and_name_counted_and_uncounted_the_first_the_directory_lists_starts() {
-    // Requirement: decision 0067 as amended 2026-12-25 -- of one name as
+    // Decision 0067 as amended 2026-12-25 -- of one name as
     // atomos writes it, all in digits and small letters (REQ-BOOT-207), the
     // entry that counts no boots and the one that does have one ID:
     // systemd-boot 257 folds an entry's ID to lower case, writes it anew
@@ -246,7 +246,7 @@ fn of_one_version_and_name_counted_and_uncounted_the_first_the_directory_lists_s
 
 #[test]
 fn of_one_version_one_with_no_tries_left_starts_after_the_uncounted_though_listed_first() {
-    // Requirement: decision 0067 -- an entry with no tries left is ranked
+    // Decision 0067 -- an entry with no tries left is ranked
     // last, before anything else is compared: a version that failed its
     // three tries never starts before the one it falls back to. Technique:
     // boundary, no tries left; the spent one listed first and the later

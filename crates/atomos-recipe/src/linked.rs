@@ -89,7 +89,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a link that takes every flag named holds, whatever
+    /// A link that takes every flag named holds, whatever
     /// else GN gives it; one that lacks a flag is refused naming the
     /// target and the flag, the first lacking; GN printing nothing is
     /// refused as such (the coordinator's check of `--lto-O2`, 2026-12-27;

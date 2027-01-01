@@ -264,6 +264,7 @@ fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
     }
 }
 
+/// Verifies: C-HARDENING-15.
 #[test]
 fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
     // Q-099: `replaces_atomos` lets a copy replace a file atomos writes -- not
@@ -325,7 +326,7 @@ fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
     assert_eq!(also, [("files.replaces_atomos", 4)]);
 }
 
-/// Requirement: Q-099 and roadmap M18.55, an operator's test is no second
+/// Q-099 and roadmap M18.55, an operator's test is no second
 /// answer in a file: it checks the machine as built, so a copy that
 /// replaces atomos's greeting may be tested to be there. Technique: the
 /// reference project's pair, a greeting of its own and its test. Oracle:

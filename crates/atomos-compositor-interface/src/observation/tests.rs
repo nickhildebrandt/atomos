@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Requirement: the compositor's observation (D-20261227-1526-4, the
+//! The compositor's observation (D-20261227-1526-4, the
 //! session road): every event written by the compositor reads back as
 //! itself, every length bounded both ways. Technique: example of every
 //! event, boundary values of each bound, and a property over any event.

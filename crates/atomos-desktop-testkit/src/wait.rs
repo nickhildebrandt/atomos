@@ -1162,6 +1162,7 @@ mod tests {
         /// first look that finds the effect visible -- every look before it
         /// found it not, so never before it is visible and never a look
         /// later -- and the bound, never reached, ends nothing.
+        ///
         /// Verifies: STD-TEST-12
         #[test]
         fn a_wait_returns_exactly_when_its_effect_is_visible(
@@ -1195,6 +1196,7 @@ mod tests {
         /// oracle the bound's specification: a wait whose effect never
         /// comes is ended by its bound alone, out, every look having found
         /// the effect not visible.
+        ///
         /// Verifies: STD-TEST-12
         #[test]
         fn only_the_bound_ends_a_wait_whose_effect_never_comes(
@@ -1215,6 +1217,7 @@ mod tests {
     /// State transition of a wait, oracle GLib's contract of
     /// `g_main_context_iteration` with `may_block`: blocked in the poll, the
     /// wait ends with the one dispatch that makes it hold, never the bound's.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_wait_ends_with_the_dispatch_that_makes_it_hold() {
@@ -1236,6 +1239,7 @@ mod tests {
     /// State transition across threads, oracle GLib's contract of
     /// `g_source_attach` (it wakes the context's poll): a source another
     /// thread attaches ends the wait, never the bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_wait_is_woken_by_what_another_thread_attaches_to_its_context() {
@@ -1266,6 +1270,7 @@ mod tests {
     /// not block next): a state another thread changes and announces ends
     /// the wait as held, never late, whether the wait was blocked by then or
     /// not yet.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_change_announced_from_another_thread_is_held_not_late() {
@@ -1291,6 +1296,7 @@ mod tests {
     /// Boundary value of the bound, nought, oracle the timeout
     /// source's dispatch: a wait whose state never holds is out after one
     /// look before the poll and one after the bound's dispatch.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_wait_whose_bound_passes_first_fails() {
@@ -1313,6 +1319,7 @@ mod tests {
     /// Error guessing, oracle the bound's mark: a state that changes
     /// with nothing dispatched on the context is found only at the bound,
     /// and the wait fails as late rather than passing.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn what_holds_unannounced_is_found_late_not_held() {
@@ -1331,6 +1338,7 @@ mod tests {
     /// State transition of a bound's source, oracle
     /// `g_source_is_destroyed`: destroyed when its wait ends, and a dropped
     /// bound wakes no later wait.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_bound_s_source_is_gone_when_its_wait_ends() {
@@ -1364,6 +1372,7 @@ mod tests {
     /// Boundary value of a window, nought, oracle
     /// `g_main_context_pending`: what was ready is dispatched, and the
     /// window's own source is not left behind.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_window_dispatches_what_comes_in_it_and_ends_at_its_end() {
@@ -1378,6 +1387,7 @@ mod tests {
     /// only lengthens), oracle the monotonic clock and the timers' order: a
     /// window lasts its length at the least, a timer due within it is
     /// dispatched, and one due after it is not.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_window_lasts_its_length_and_runs_only_what_is_due_in_it() {
@@ -1405,6 +1415,7 @@ mod tests {
     /// Breaker of a drain, oracle the panic's words: a drain whose bound
     /// is out while a source is still ready fails the test, saying what is
     /// still ready.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(
@@ -1424,6 +1435,7 @@ mod tests {
     /// headers (gmain.h, gtkenums.h's `GTK_PRIORITY_RESIZE`, gdkevents.h's
     /// `GDK_PRIORITY_REDRAW`): each named priority, and one of each range
     /// between them, says its kind of work.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn each_priority_says_its_kind_of_work() {
@@ -1450,6 +1462,7 @@ mod tests {
     /// State transition of the windows' frames, oracle the counts given: a
     /// window drawn before and since is said by the frames between, one
     /// first drawn since by all of its own, one gone since not at all.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn the_frames_drawn_since_are_each_window_s_own() {
@@ -1470,6 +1483,7 @@ mod tests {
     /// Equivalence partitioning of what an undrained context says, oracle
     /// the words: work ready with windows drawing, and nothing ready before
     /// a poll with no window.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn an_undrained_context_says_its_work_and_its_windows_frames() {
@@ -1498,6 +1512,7 @@ mod tests {
 
     /// Breaker of a future's wait, oracle the bound's mark: a future that
     /// never completes is ended by the bound, out, with no output.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_future_that_never_completes_is_ended_by_the_bound() {
@@ -1517,6 +1532,7 @@ mod tests {
 
     /// Equivalence partitioning of the misses, oracle the words
     /// [`Missed`] documents: each says its bound's category and length.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn what_a_wait_missed_says_its_bound() {
@@ -1534,6 +1550,7 @@ mod tests {
     /// State transition to drained, oracle `g_main_context_pending`:
     /// every ready source dispatched, what it made ready after it too,
     /// nothing left, within the bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_drained_context_has_nothing_pending() {
@@ -1566,6 +1583,7 @@ mod tests {
     /// Breaker of the drain's liveness bound, oracle the bound's mark: a
     /// source that never stops being ready -- an idle that runs on -- is
     /// drained until the bound, which ends the drain, and no further.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_source_that_never_stops_being_ready_is_ended_by_the_bound() {
@@ -1583,6 +1601,7 @@ mod tests {
     /// Equivalence partitioning of the ends of a wait, oracle [`Missed`]'s
     /// variants: held is no miss; late and out are each said with the bound
     /// the wait had.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn each_end_of_a_wait_is_said_with_its_bound() {
@@ -1602,6 +1621,7 @@ mod tests {
     /// Error guessing, oracle the panic's words: a wait that missed fails
     /// the test where it waited, saying what it waited for and how it
     /// missed it.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "the window shown did not happen within 30s, Answer's bound")]
@@ -1612,6 +1632,7 @@ mod tests {
     /// Error guessing, oracle the panic's words: a wait that missed and
     /// tells fails the test where it waited, saying what it waited for, how
     /// it missed it, and the state it ended on.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(
@@ -1628,6 +1649,7 @@ mod tests {
     /// contract (handlers run in the emission): an emission the act brings
     /// at once, before the wait, is heard, and the wait ends at its first
     /// look.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_signal_the_act_emits_at_once_is_heard() {
@@ -1643,6 +1665,7 @@ mod tests {
     /// State transition across a dispatch, oracle the wait's
     /// specification: an emission a later dispatch brings ends the wait,
     /// never the bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_signal_a_later_dispatch_emits_ends_the_wait() {
@@ -1666,6 +1689,7 @@ mod tests {
     /// two emissions of one act ends once, the next waits for an emission
     /// of a later act -- its breaker: none comes, and its bound ends it --
     /// and one comes after the next act.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn an_arrival_waits_for_an_emission_after_the_last_one_ended() {
@@ -1686,6 +1710,7 @@ mod tests {
     /// Breaker of a property's wait, oracle `GAction`'s `enabled`, notified
     /// only where it changes: a property set to the value it has is not
     /// notified, and the wait for its change is ended by its bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_property_set_unchanged_is_not_heard_and_its_bound_ends_the_wait() {
@@ -1701,6 +1726,7 @@ mod tests {
     /// State transition of a property, oracle GObject's `notify`
     /// contract: a property set to another value is notified, and the wait
     /// for it hears it.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_changed_property_is_heard() {
@@ -1715,6 +1741,7 @@ mod tests {
     /// State transition of a dropped wait, oracle
     /// `g_signal_handler_is_connected`: the handler an armed event connected
     /// is disconnected with it, and hears nothing after.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_dropped_wait_hears_nothing_more() {
@@ -1729,6 +1756,7 @@ mod tests {
     /// State transition of a spawned future, oracle the future's own
     /// output: an asynchronous call that completes on a later dispatch is
     /// awaited to its end, and its output handed back.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_future_is_awaited_to_its_output() {
@@ -1753,6 +1781,7 @@ mod tests {
     /// other that fails the test, which all wait by this one -- oracle the
     /// panic's words: a state that never holds fails the test by the bound,
     /// saying what it waited for and the bound's category.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "the state did not happen within 30s, Answer's bound")]
@@ -1770,6 +1799,7 @@ mod tests {
     /// Breaker of an arrival ([`Awaited::arrived`]), oracle the panic's
     /// words: an event armed for that never comes fails the test by the
     /// bound, saying what it waited for.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "the activation did not happen within 30s, Answer's bound")]
@@ -1788,6 +1818,7 @@ mod tests {
     /// [`Awaited::arrived`]: the emission heard ends it, what the drain
     /// after it brings -- a byte's source, ready by then -- is taken with it, and a later arrival waits for an
     /// emission after both.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn an_arrival_takes_what_its_drain_brings() {
@@ -1815,6 +1846,7 @@ mod tests {
     /// Breaker of a future's wait ([`completed`](super::completed)), oracle
     /// the panic's words: a future that never completes fails the test by
     /// the bound, saying what it waited for.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "the reply did not happen within 30s, Answer's bound")]
@@ -1833,6 +1865,7 @@ mod tests {
     /// State transition of a quiet wait, oracle its specification: what
     /// does not change in the first window ends the wait with that window,
     /// counted once before it and once after it.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_quiet_wait_ends_with_the_first_window_that_brings_nothing() {
@@ -1856,6 +1889,7 @@ mod tests {
     /// State transition across windows, oracle the timers' order: a burst
     /// that brings something in the first window is waited out by a second,
     /// which brings nothing, and the wait ends with it.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_quiet_wait_runs_windows_until_one_brings_nothing_new() {
@@ -1891,6 +1925,7 @@ mod tests {
     /// Breaker of a quiet wait, oracle the panic's words: a burst that
     /// never ends -- a timer that comes again in every window -- fails the
     /// test by the bound, saying what it waited for.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "the burst's end did not happen within 30s, Answer's bound")]
@@ -1922,6 +1957,7 @@ mod tests {
     /// property is notified under its name with dashes): a property armed
     /// for by its name with underscores, which GObject finds, is heard when
     /// it changes.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_property_named_with_underscores_is_heard_by_its_canonical_name() {
@@ -1936,6 +1972,7 @@ mod tests {
 
     /// Error guessing, oracle the panic's words: a signal the object does
     /// not have is refused, naming it.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "GSimpleAction has no signal \"activated\"")]
@@ -1945,6 +1982,7 @@ mod tests {
 
     /// Error guessing, oracle the panic's words: a signal that returns a
     /// value is refused, since the wait would have to answer it.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "GApplication's signal \"handle-local-options\" returns a gint")]
@@ -1955,6 +1993,7 @@ mod tests {
 
     /// Error guessing, oracle the panic's words: a property the object does
     /// not have is refused, naming it.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "GSimpleAction has no property \"enable\"")]

@@ -469,6 +469,7 @@ fn unbuilt_list() -> String {
 /// `ci/` is what the register says, written again under `ATOMOS_BLESS=1`
 /// (`cargo xtask build golden --package atomos-config --test unbuilt`). The oracle is the register
 /// itself; the list's rules judge what the list says.
+///
 /// Verifies: REQ-CI-788, STD-UNI-05. Technique: differential. Oracle: the
 /// register.
 #[test]
@@ -485,6 +486,7 @@ fn the_register_is_the_list_the_base_commit_holds_it_by() {
 /// in the catalogue's order -- so that nothing is said as not built
 /// without its debt, and no debt stands for nothing said. The oracle is
 /// the catalogue's own category.
+///
 /// Verifies: REQ-CI-788. Technique: partition. Oracle:
 /// the catalogue's category.
 #[test]

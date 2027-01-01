@@ -221,7 +221,7 @@ fn a_run_hands_its_connection_over_where_its_variable_says() {
     atomos_testkit::peers::hand_over_where_asked(HANDING);
 }
 
-// Requirement: a grant is judged for the user the connection was made as
+// A grant is judged for the user the connection was made as
 // (`SO_PEERCRED`, named by atomos-peer, decision 0216), never refused for
 // a process that has ended since. Technique: a connection whose process
 // ended before the service took it; oracle: the service answers it -- here
@@ -266,7 +266,7 @@ fn a_connection_whose_process_ended_before_it_was_taken_is_judged_as_its_user_s(
     );
 }
 
-// Requirement: what any person may cause never fails the feed's unit; a
+// What any person may cause never fails the feed's unit; a
 // fault of the service's own does (CONTRIBUTING §6). Technique: every
 // refusal and every error of the exchange, each with the side it is.
 // Oracle: decision 0205 point 6 -- a home that is not the person's own

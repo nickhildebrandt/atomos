@@ -41,7 +41,7 @@ fn names<'a>(modules: impl IntoIterator<Item = &'a dependencies::Module>) -> Vec
 
 #[test]
 fn linux_7_3_s_files_are_read_whole() {
-    // Requirement: M15.71 -- one reader of `modules.dep`, the soft
+    // M15.71 -- one reader of `modules.dep`, the soft
     // dependencies and the aliases, seeded from the kernel atomos builds.
     // Technique: example-based; oracle: the files' own line counts.
     let tree = tree();
@@ -63,7 +63,7 @@ fn linux_7_3_s_files_are_read_whole() {
 
 #[test]
 fn linux_7_3_s_boot_modules_load_in_modprobe_s_order() {
-    // Requirement: M15.71 -- `atomos-init` loads as `modprobe` would.
+    // M15.71 -- `atomos-init` loads as `modprobe` would.
     // Technique: example-based; oracle: kmod 34.2's `modprobe -d <tree>
     // --show-depends` over this tree (2026-12-23).
     let tree = tree();
@@ -91,7 +91,7 @@ fn linux_7_3_s_boot_modules_load_in_modprobe_s_order() {
 
 #[test]
 fn the_disks_roots_carry_what_each_needs_and_nothing_else() {
-    // Requirement: M15.71 -- the initramfs's module set is the closure of
+    // M15.71 -- the initramfs's module set is the closure of
     // its roots. Technique: example-based; oracle: `modules.dep`'s lines of
     // the roots, by hand.
     let tree = tree();
@@ -132,7 +132,7 @@ fn the_disks_roots_carry_what_each_needs_and_nothing_else() {
 
 #[test]
 fn a_tree_depmod_would_not_write_is_refused_by_its_line() {
-    // Requirement: M15.71 -- strict reading of the kernel's files.
+    // M15.71 -- strict reading of the kernel's files.
     // Technique: partition over the line forms; boundary: an empty file, a
     // module with no needs.
     use dependencies::Error;
@@ -253,7 +253,7 @@ proptest::proptest! {
     fn every_module_loads_after_everything_it_needs_each_once(
         (dependencies_text, soft_text) in any_tree(),
     ) {
-        // Requirement: M15.71 -- the load order. Technique: property;
+        // M15.71 -- the load order. Technique: property;
         // oracle: the invariant `modprobe`'s order keeps -- a module after
         // each it needs, every file once, the module itself in it.
         // Precondition: no soft dependency leads from a module's needs back
@@ -290,7 +290,7 @@ proptest::proptest! {
         (dependencies_text, soft_text) in any_tree(),
         roots in proptest::collection::vec(0_usize..12, 0..4),
     ) {
-        // Requirement: M15.71 -- the initramfs's files hold its modules
+        // M15.71 -- the initramfs's files hold its modules
         // together on their own. Technique: metamorphic; oracle: the whole
         // tree's load order of every module kept.
         let read = dependencies::read(&dependencies_text).expect("modules.dep");
@@ -316,7 +316,7 @@ proptest::proptest! {
 
     #[test]
     fn any_text_is_read_or_refused_and_what_is_read_reads_back(text in "\\PC{0,200}") {
-        // Requirement: §7, every parser boundary. Technique: property over
+        // §7, every parser boundary. Technique: property over
         // any text; the fuzz target `read_module_tree` runs the same.
         if let Ok(read) = dependencies::read(&text) {
             proptest::prop_assert_eq!(&dependencies::read(&read.written()).expect("again"), &read);
@@ -336,7 +336,7 @@ proptest::proptest! {
 #[test]
 #[ignore = "an oracle: needs the pinned modprobe, and the mechanism stage runs it"]
 fn every_module_of_the_running_kernel_loads_in_the_order_modprobe_shows() {
-    // Requirement: M15.71 -- `atomos-init` and the build load and carry as
+    // M15.71 -- `atomos-init` and the build load and carry as
     // `modprobe` would. Technique: differential; oracle: kmod's `modprobe
     // --show-depends` -- the image's, Debian's pinned (decision 0077) --
     // with no configuration but the tree's own files, over every module of

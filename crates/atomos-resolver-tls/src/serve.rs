@@ -1321,7 +1321,7 @@ mod tests {
         ))
     }
 
-    /// Requirement: no client of a served network holds the service by
+    /// No client of a served network holds the service by
     /// opening connections (the coordinator's condition of 2026-12-30 for
     /// serving by `atomos_serving::accepting::serve`): a listener, as
     /// [`serve`] runs it, carries [`PER_PEER`] connections of one address
@@ -1400,7 +1400,7 @@ mod tests {
         }
     }
 
-    /// Requirement: no record's text says what a `Personal` field of it
+    /// No record's text says what a `Personal` field of it
     /// carries (D-20261231-0708; coretech-r148 P148-2): a client is a
     /// device on a network the machine serves. Technique: one case of the
     /// partition of the front's words of a connection -- a client of no
@@ -1502,7 +1502,7 @@ mod tests {
         drop(slots);
     }
 
-    /// Requirement: one device of many addresses on a served network of
+    /// One device of many addresses on a served network of
     /// IPv6 (the coordinator's condition of 2026-12-30) neither fills the
     /// table nor locks out its neighbours: it is held by its network's
     /// share, never by [`PER_PEER`], and a neighbour of its network finds a

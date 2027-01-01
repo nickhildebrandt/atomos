@@ -96,7 +96,7 @@ fn every_atomos_command_the_readme_shows_is_one_the_command_line_takes() {
 }
 
 /// Verifies: REQ-CI-493.
-/// Requirement: the README builds the programs as a release builds them,
+/// The README builds the programs as a release builds them,
 /// by the one entry point (decision 0318): its `build` step's first command
 /// is that command, whole, and the only one of the step that builds --
 /// never a `cargo build` of a part of the set, which cargo would resolve

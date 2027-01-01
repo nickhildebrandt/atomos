@@ -2024,7 +2024,7 @@ pub(crate) const THE_MINIMUM_S_CHECK: &str = "atomos-update-floor.service";
 pub(crate) const A_WAIT_ENDED: [&str; 2] =
     ["the clock is synchronised", "the clock is not synchronised"];
 
-/// Requirement: the check's waits are read up to its own last line, its
+/// The check's waits are read up to its own last line, its
 /// verdict, never only to systemd's "Started", which the console can
 /// write first. Technique: equivalence partitioning -- a wait said before
 /// systemd's line, one said between it and the verdict, one said after
@@ -2064,7 +2064,7 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
         memory_on_trial(),
         machine::Display::OF_A_MACHINE,
     ));
-    // Requirement: the brief trialoffline, and decision 0078 as amended
+    // The brief trialoffline, and decision 0078 as amended
     // 2026-12-26 (REQ-UPDATE-230) -- a version on trial proves itself
     // without a clock: the check of the minimum, which needs the clock for
     // a version of an earlier day than the minimum alone, gives its verdict
@@ -2120,7 +2120,7 @@ fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
         memory_on_trial(),
         machine::Display::OF_A_MACHINE,
     ));
-    // Requirement: the brief trialoffline -- a person whose laptop starts
+    // The brief trialoffline -- a person whose laptop starts
     // offline three times, and stops it a minute after switching it on each
     // time, keeps the version on trial: the fourth start is the version's,
     // not the version before's. A measurement, run by hand on a quiet
@@ -2182,7 +2182,7 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
         A_DESKTOP_S_MEMORY,
         machine::Display::OF_A_MACHINE,
     ));
-    // Requirement: the brief trialoffline, item 3, and decision 0078 as
+    // The brief trialoffline, item 3, and decision 0078 as
     // amended 2026-12-26 (REQ-UPDATE-230) -- on a desktop, whose default
     // target is `graphical.target`, which `systemd-boot-check-no-failures`
     // waits for as for `multi-user.target`, the check of the minimum calls

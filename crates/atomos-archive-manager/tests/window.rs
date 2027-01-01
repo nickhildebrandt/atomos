@@ -599,6 +599,8 @@ fn activate_row(window: &Window, name: &str) {
     drained();
 }
 
+/// Verifies: R11.1.
+///
 /// The window drawn and its tree once no work that ended shows in it
 /// ([`atomos_desktop_testkit::operations::settled`]) -- an archive opened
 /// shows its loading where the machine is slow --, compared with the
@@ -622,6 +624,8 @@ fn compared(window: &Window, topic: &str) {
 
 /// A dialog's tree compared with `golden(topic, "tree.txt")`, the
 /// scratch folder `under` written as `<scratch>`; no control unnamed.
+///
+/// Verifies: R11.1.
 #[track_caller]
 fn dialog_compared(
     shown: &(impl IsA<adw::Dialog> + IsA<gtk::Accessible>),
@@ -1154,6 +1158,8 @@ fn enumerations() {
 
 /// The program, as a person starts it: `--version` and `--help` answer
 /// without a display; without its schema it says so and fails.
+///
+/// Verifies: R13.3.
 fn command_line() {
     let program = env!("CARGO_BIN_EXE_atomos-archive-manager");
     let run = |arguments: &[&str], schemas: Option<&Path>| {
@@ -1197,6 +1203,8 @@ fn command_line() {
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
+///
+/// Verifies: R8.4.
 fn compiled_schema() {
     atomos_desktop_testkit::compiled::schemas(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("data"),

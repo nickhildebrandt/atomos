@@ -164,14 +164,14 @@ mod tests {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
     }
 
-    /// Requirement: os-release(5) on `NAME=` and `ID=` (M24.56). Technique:
+    /// Os-release(5) on `NAME=` and `ID=` (M24.56). Technique:
     /// specification check. Oracle: os-release(5)'s `ID` characters.
     #[test]
     fn the_name_is_one_an_id_may_be() {
         assert!(of_an_id(NAME), "{NAME}");
     }
 
-    /// Requirement: os-release(5) on `VERSION_ID` (M24.56), which the
+    /// Os-release(5) on `VERSION_ID` (M24.56), which the
     /// identity module writes this version into, and a name with it.
     /// Technique: specification check. Oracle: os-release(5)'s `VERSION_ID`
     /// characters, and the pretty name the two said apart by one space.
@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(bug_report_url(), "mailto:info@ts13.de");
     }
 
-    /// Requirement: roadmap M18.55, a login is greeted by the machine's
+    /// Roadmap M18.55, a login is greeted by the machine's
     /// name, its description where it has one, and the system's name and
     /// the image's version (the coordinator's ruling of 2026-12-29 19:08,
     /// item 6). Technique: equivalence partitioning, with a description and
@@ -252,7 +252,7 @@ mod tests {
         );
     }
 
-    /// Requirement: roadmap M18.55, the system's line aligned with the
+    /// Roadmap M18.55, the system's line aligned with the
     /// lines above it whatever they are. Technique: boundary value analysis
     /// -- no line above, and a first line whose label is no longer than
     /// the system's. Oracle: the label at its own width, by hand.
@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(system_line("Name: x\n", "1"), "System: atomos 1\n");
     }
 
-    /// Requirement: os-release(5) on `HOME_URL=`, an address a person opens
+    /// Os-release(5) on `HOME_URL=`, an address a person opens
     /// (M24.56). Technique: specification check. Oracle: an `https` address
     /// with a host after the scheme.
     #[test]

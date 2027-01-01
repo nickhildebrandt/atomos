@@ -18,7 +18,7 @@
 //! that holds the name as systemd's does, and is re-executed once the name
 //! is let go, and the word to give it back.
 //!
-//! Requirement: REQ-PERM-98 (the brief of personsmanager, its QEMU claim).
+//! REQ-PERM-98 (the brief of personsmanager, its QEMU claim).
 //! Technique: state transition -- held by the manager, taken, let go, held
 //! by the manager re-executed.
 

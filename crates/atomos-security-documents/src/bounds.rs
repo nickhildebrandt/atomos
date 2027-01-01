@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn every_element_of_every_array_is_counted_and_nothing_else() {
-        // Requirement: a document's entries are every element of every
+        // A document's entries are every element of every
         // array it holds, read or not (decision 0281, R2; M4.105).
         // Technique: partitions -- no array, an empty one, one of one and of
         // several elements, nested arrays, arrays within objects. Oracle:
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn what_a_string_holds_is_no_structure() {
-        // Requirement: brackets, braces, commas and escaped quotation marks
+        // Brackets, braces, commas and escaped quotation marks
         // within a string count for nothing (decision 0281, R2). Technique:
         // a hostile partition of strings. Oracle: the elements, counted by
         // hand.
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn the_count_holds_at_its_limit_and_refuses_one_past_it() {
-        // Requirement: a document of more entries than allowed is refused
+        // A document of more entries than allowed is refused
         // before anything of it is built (decision 0281, R2). Technique:
         // boundary values, at the limit and one past. Oracle: the limit.
         let text = b"[1, 2, [3]]";
@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn a_text_that_is_no_json_is_counted_as_far_as_it_goes() {
-        // Requirement: the count never fails on what is no JSON; the reader
+        // The count never fails on what is no JSON; the reader
         // after it refuses that (decision 0281, R2). Technique: malformed
         // partitions -- unclosed, closed too often, a string never ended, a
         // trailing comma. Oracle: the brackets and commas as written.
@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn arrays_deeper_than_json_is_read_are_counted_by_their_first_elements() {
-        // Requirement: the count is bounded in its own memory, whatever the
+        // The count is bounded in its own memory, whatever the
         // nesting (decision 0281, R2). Technique: boundary values of depth,
         // at atomos-json's limit and past it. Oracle: within the limit each
         // array's elements; past it, each array's first, which atomos-json
@@ -226,7 +226,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_count_is_what_atomos_json_s_tree_holds(value in values()) {
-            // Requirement: the count over the bytes is every element of
+            // The count over the bytes is every element of
             // every array the document holds (decision 0281, R2). Technique:
             // property over generated values, written compact and indented.
             // Oracle: atomos-json's own tree of the same value.

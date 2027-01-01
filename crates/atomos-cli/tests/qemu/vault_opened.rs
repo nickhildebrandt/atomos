@@ -777,7 +777,7 @@ fn ran_on_without_its_secrets(
     (machine, said)
 }
 
-/// Requirement: Q-499, roadmap M7.34 -- a machine whose vault does not open
+/// Q-499, roadmap M7.34 -- a machine whose vault does not open
 /// keeps running without its secrets: its LAN served by DHCP, its resolver
 /// and firewall up, and exactly what needs a secret of the vault down.
 /// Technique: scenario -- the vaulted machine, its office served by DHCP,

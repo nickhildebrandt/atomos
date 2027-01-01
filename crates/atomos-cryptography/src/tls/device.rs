@@ -835,7 +835,7 @@ pub(in crate::tls) mod tests {
         }
     }
 
-    // Requirement: item 3 of the brief httpsclient -- a device's client
+    // Item 3 of the brief httpsclient -- a device's client
     // offers by ALPN as the machine's does, and a device that speaks none
     // of it agrees none and is spoken to. Oracle: RFC 7301 section 3.2,
     // the stream's own word.

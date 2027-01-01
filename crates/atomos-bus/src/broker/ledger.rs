@@ -496,7 +496,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a count is kept as descriptors are held and let go of,
+    /// A count is kept as descriptors are held and let go of,
     /// in every count it is in, until the last holder lets go. Technique:
     /// state transition. Oracle: the counts.
     #[test]

@@ -425,7 +425,7 @@ mod tests {
 
     #[test]
     fn a_bill_names_the_record_of_its_build_beside_it() {
-        // Requirement: a bill is read as atomos's only where the record of
+        // A bill is read as atomos's only where the record of
         // the build beside it names it (decision 0281, R2; roadmap M4.105):
         // the record is the one of the same stem. Technique: partitions --
         // a bill of the build's ending in a directory and alone, another
@@ -536,7 +536,7 @@ mod tests {
 
     #[test]
     fn a_file_an_earlier_build_wrote_and_this_one_does_not_is_taken_away_once_its_own_are_placed() {
-        // Requirement: what stays beside an image is of that image -- the
+        // What stays beside an image is of that image -- the
         // settings an earlier build of a virtual machine derived, where this
         // one derives none (roadmap M11.8). Technique: partition -- a file
         // there, none there, a directory there. Oracle: the files there
@@ -731,7 +731,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FILE-4 for a build's files. Technique: state
+    /// Verifies: REQ-FILE-4.
+    ///
+    /// For a build's files. Technique: state
     /// transition -- a build killed on a file system without unnamed files
     /// left its file under a name of its own; the next build of that file
     /// begins. Oracle: specification -- what it left is gone, another

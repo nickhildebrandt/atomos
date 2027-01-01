@@ -419,6 +419,7 @@ mod tests {
     /// Partitions of a path: in a test's directory, deep or the directory
     /// itself, under any place; in a directory merely named alike, or in
     /// none. Oracle: the names `named_for` makes.
+    ///
     /// Verifies: M0.572
     #[test]
     fn the_test_s_directory_a_path_lies_in_is_found_by_its_name() {

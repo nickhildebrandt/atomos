@@ -148,8 +148,10 @@ pub const QEMU_PACKAGE: &str = "qemu-system-x86";
 ///   priority and the processors it runs on, which nothing here asks of
 ///   QEMU and which a QEMU taken over could turn against the host.
 ///
-/// Verifies: STD-SEC-46 (the hypervisor's half; follow-ups 2026-12-17, the
-/// W-1 discussion) -- class P, by the golden command lines
+/// Verifies: STD-SEC-46.
+///
+/// The hypervisor's half; follow-ups 2026-12-17, the
+/// W-1 discussion -- class P, by the golden command lines
 /// (`tests/golden/machine/`) and by the running QEMU's own seccomp mode,
 /// read back by `atomos-testkit`'s QEMU tests.
 pub const SANDBOX: &str = "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny";

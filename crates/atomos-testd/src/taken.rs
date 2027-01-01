@@ -252,7 +252,7 @@ mod tests {
         std::fs::write(root.join("proc/stat"), stat).expect("written");
     }
 
-    /// Requirement: REQ-TEST-894 -- a machine of its own hardware says
+    /// REQ-TEST-894 -- a machine of its own hardware says
     /// nothing of a host. Technique: partition by the signs of a hypervisor
     /// -- none, the processor's bit, the firmware's maker. Oracle: the
     /// hardware reader's signs, each a veto by itself.
@@ -284,7 +284,7 @@ mod tests {
         assert_eq!(Watch::machine().root, Path::new("/"));
     }
 
-    /// Requirement: REQ-TEST-894 -- the reading against a stopped and a
+    /// REQ-TEST-894 -- the reading against a stopped and a
     /// throttled machine, both planted. Technique: scenario: the kernel's
     /// files written as a stopped QEMU leaves them -- the accounting stands
     /// still while the clock goes on -- and as one throttled by its host's
@@ -336,7 +336,7 @@ mod tests {
         );
     }
 
-    /// Requirement: REQ-TEST-894. Technique: fault injection -- the
+    /// REQ-TEST-894. Technique: fault injection -- the
     /// kernel's file gone, or going back, between the two readings. Oracle:
     /// the failed answer says why nothing was read, never a figure.
     #[test]
@@ -366,7 +366,7 @@ mod tests {
         assert!(matches!(watch.ended(unread), Hosted::Unread(_)));
     }
 
-    /// Requirement: REQ-TEST-894. Technique: partition: a machine of its
+    /// REQ-TEST-894. Technique: partition: a machine of its
     /// own hardware and a virtual one, asked through the one way answers
     /// are timed. Oracle: the answer handed back whole, how long it took
     /// counted, and what the host took read on a virtual machine alone.
@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(answered, 7);
     }
 
-    /// Requirement: REQ-TEST-894. Technique: partition of a reason: empty
+    /// REQ-TEST-894. Technique: partition of a reason: empty
     /// and not. Oracle: the one form, first.
     #[test]
     fn what_was_taken_stands_before_any_reason() {

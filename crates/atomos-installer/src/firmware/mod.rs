@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn the_firmware_is_its_variables_where_efivarfs_is_mounted() {
-        // Requirement: boot entries are written only where UEFI started the
+        // Boot entries are written only where UEFI started the
         // machine and efivarfs holds its variables (decision 0102).
         // Technique: partition -- no directory, a directory of another
         // filesystem, efivarfs mounted. Oracle: the mount table's type.
@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn the_firmware_is_read_from_the_mount_table_and_one_that_does_not_read_is_said() {
-        // Requirement: whether the variables are there is never guessed
+        // Whether the variables are there is never guessed
         // from a table that did not read (setupinstall review, finding 2).
         // Technique: partition -- the kernel's table naming efivarfs there,
         // no table. Oracle: mountinfo's fields (proc_pid_mountinfo(5)) and

@@ -150,7 +150,7 @@ impl Waiting for Glancing {
     }
 }
 
-/// Requirement: every wait of a launch bounded by the caller's measure,
+/// Every wait of a launch bounded by the caller's measure,
 /// looked at again while it lasts. Technique: state transition -- looked
 /// at, not ended, then spent. Oracle: how it was spent, with the program
 /// still running.
@@ -170,7 +170,7 @@ fn a_program_s_end_is_looked_for_until_its_patience_is_spent() {
     assert!(matches!(looked, Ok(Ok(()))), "{looked:?}");
 }
 
-/// Requirement: typed errors, each naming what it is about. Technique:
+/// Typed errors, each naming what it is about. Technique:
 /// specification check of the error made. Oracle: the program's path,
 /// and the cause under it.
 #[test]
@@ -183,7 +183,7 @@ fn a_program_that_cannot_be_started_is_said_by_its_path() {
     );
 }
 
-/// Requirement: a fresh TPM lives no longer than its machine (§15.9), and
+/// A fresh TPM lives no longer than its machine (§15.9), and
 /// its machine stopped twice -- ended, then dropped -- leaves the TPM the
 /// next machine of the same name made alone; a kept one stays.
 /// Technique: state transition -- stopped, made again by another, stopped
@@ -208,7 +208,7 @@ fn a_fresh_tpm_is_taken_away_once_and_the_next_machine_s_left_alone() {
     assert!(tpm.state().is_dir(), "kept, as its disk is");
 }
 
-/// Requirement: §15.9, a machine's TPM is as fresh as its disk; the
+/// §15.9, a machine's TPM is as fresh as its disk; the
 /// harness keeps a disk with its TPM. Technique: partition of the disk it
 /// starts from -- none, thrown away, kept, kept with its writes recorded;
 /// first in its boot order, or its first where it orders none -- and of the
@@ -256,7 +256,7 @@ fn a_tpm_lives_as_long_as_the_disk_its_machine_starts_from() {
     }
 }
 
-/// Requirement: every wait of a launch bounded by the caller's measure,
+/// Every wait of a launch bounded by the caller's measure,
 /// and a wait over says by how much. Technique: boundary -- no patience at
 /// all, and a patience longer than the test. Oracle: [`Waiting::rest`]'s
 /// contract.
@@ -293,7 +293,7 @@ fn a_line_still_being_written_is_not_read() {
     assert_eq!(whole_lines(""), "");
 }
 
-/// Requirement: an error about a program quotes its last lines, and
+/// An error about a program quotes its last lines, and
 /// nothing where it said nothing. Technique: boundary -- nothing, only
 /// blank lines, more lines than are quoted. Oracle: the last [`QUOTED`]
 /// lines, labelled.
@@ -315,7 +315,7 @@ fn what_was_said_last_is_its_last_lines_and_nothing_when_nothing_was() {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: the serial line read in whole lines, a line still
+    /// The serial line read in whole lines, a line still
     /// being written left for the next look. Technique: property. Oracle:
     /// a prefix of what was said, ending at a line's end or empty, with no
     /// line's end after it.
@@ -355,7 +355,7 @@ fn a_refused_line_is_a_qemu_that_ended_and_another_failure_a_line_unopened() {
     }
 }
 
-/// Requirement: one wait for what a machine says, woken by its log's
+/// One wait for what a machine says, woken by its log's
 /// growth. Technique: state transition -- looked at first with nothing
 /// said, then at a write that ends the line looked for. Oracle: what the
 /// look found, and the files it names.
@@ -391,7 +391,7 @@ fn a_watch_ends_at_the_look_that_finds_what_it_looks_for() {
     assert_eq!(launched.said(), "login: \nup\n");
 }
 
-/// Requirement: a watch ends at QEMU's end, at the machine's halt and at
+/// A watch ends at QEMU's end, at the machine's halt and at
 /// its patience, each named, never past them. Technique: partition of how
 /// a watch ends without what it looks for. Oracle: [`Unsaid`].
 #[test]
@@ -667,7 +667,7 @@ fn a_machine_heard_that_then_ends_does_not_end_the_wait_for_another() {
     assert!(first.ended().expect("asked").is_some(), "the first ended");
 }
 
-/// Requirement: a watch begun before the machines it is for have started
+/// A watch begun before the machines it is for have started
 /// waits on what it is told alone, within its patience. Technique: state
 /// transition -- a word said at the first look, then the patience spent.
 /// Oracle: the look the word wakes, long before the patience, and the
@@ -714,7 +714,7 @@ fn a_watch_of_no_machine_is_woken_by_a_word_it_was_told_to_listen_to() {
     );
 }
 
-/// Requirement: a patience longer than the clock reaches is no wait cut
+/// A patience longer than the clock reaches is no wait cut
 /// short and no clock overrun: each moment of it is a day at the most.
 /// Technique: boundary. Oracle: the rest it gives.
 #[test]
@@ -726,7 +726,7 @@ fn a_patience_longer_than_the_clock_reaches_is_waited_a_day_at_a_time() {
     assert_eq!(rest, MOMENT);
 }
 
-/// Requirement: a line to the machine is one it was described with: a
+/// A line to the machine is one it was described with: a
 /// machine described without one says so, and a line whose socket is not
 /// there is said as unopened, never as a QEMU that ended. What is typed
 /// and told on a line is read at its other end by `atomos test`'s tests,
@@ -766,7 +766,7 @@ fn a_machine_without_a_line_or_with_one_not_there_says_so() {
     );
 }
 
-/// Requirement: a line said within a bound waits for its turn on the line
+/// A line said within a bound waits for its turn on the line
 /// within that bound too -- never without one behind a line said before --
 /// and is said once the line before is done. Technique: state transition
 /// -- the line busy with another's line throughout, then done while one
@@ -815,7 +815,7 @@ fn a_line_said_within_a_bound_waits_for_its_turn_within_it() {
     assert_eq!(heard, "ask c:d");
 }
 
-/// Requirement: every socket of a machine this process reaches -- the line
+/// Every socket of a machine this process reaches -- the line
 /// it types on, the line to its daemon, QMP -- is reached at its address
 /// through the machine's directory, however deep that lies (CONTRIBUTING
 /// §5d rule 40), and what a machine before left at its name is taken away
@@ -884,7 +884,7 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
     );
 }
 
-/// Requirement: a machine whose socket has no address is found before
+/// A machine whose socket has no address is found before
 /// anything is started. Technique: error guessing, a name QEMU could be
 /// told which the directory's descriptor leaves no address. Oracle: the
 /// error's words.
@@ -900,7 +900,7 @@ fn a_machine_whose_socket_has_no_address_is_not_launched() {
     assert!(said.contains("and a socket's address holds 107"), "{said}");
 }
 
-/// Requirement: decision 0063 and §15.9 -- every machine starts on a TPM of
+/// Decision 0063 and §15.9 -- every machine starts on a TPM of
 /// its own, manufactured as a PC's, as fresh as its disk, and gone with it.
 /// `swtpm`, which the mechanism and coverage stages require
 /// (ci/host-setup.sh installs it). Technique: state transition -- what an
@@ -974,7 +974,7 @@ fn a_fresh_tpm_is_manufactured_anew_emulated_on_its_socket_and_gone_with_it() {
     );
 }
 
-/// Requirement: a TPM that cannot be made is said, as its file's, before
+/// A TPM that cannot be made is said, as its file's, before
 /// anything of it runs. Technique: error guessing -- its state a file, a
 /// directory where its log goes, a name whose socket has no address.
 /// Oracle: the error's words, and a kept TPM's state left made.

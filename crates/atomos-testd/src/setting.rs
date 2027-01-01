@@ -375,7 +375,7 @@ mod tests {
         }
     }
 
-    /// Requirement: what the kernel writes itself as IPv4's forwarding of
+    /// What the kernel writes itself as IPv4's forwarding of
     /// every interface changes is put back after it. Technique: equivalence
     /// partition -- IPv4's global forwarding by both its names, IPv6's, an
     /// interface's own, another setting. Oracle: Linux's `inet_forward_change`, shown

@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn a_test_s_steps_and_each_step_are_left_to_the_run_and_every_other_claim_to_a_round() {
-        // Requirement: decision 0277 §3 -- a test's steps are asked one by
+        // Decision 0277 §3 -- a test's steps are asked one by
         // one by the run, never in a round. Technique: example-based,
         // partitions of the id and the kind; oracle: docs/boot/testd.md's
         // rule (a step's id is tests:<name>/<number>, a name holds no `/`).

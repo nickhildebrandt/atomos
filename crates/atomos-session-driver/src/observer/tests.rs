@@ -217,7 +217,7 @@ fn a_wait_reads_until_what_it_waits_for_is_seen() {
     assert_eq!(observer.seen().idle, Some(false));
 }
 
-/// Requirement: the driver types on a virtual device only once the
+/// The driver types on a virtual device only once the
 /// session took it -- the compositor's word that libinput added the
 /// node's device, told after the observer saw the session as
 /// it is -- and never on a word of another node, or of the same node taken

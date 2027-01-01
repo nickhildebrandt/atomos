@@ -1016,7 +1016,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a part of the session is the system unit the image
+    /// A part of the session is the system unit the image
     /// installs directly in the person's session slice (D-20261223-0720-3,
     /// D-20261222-2030). Technique: equivalence partitioning of
     /// the places a process's group can name. Oracle: systemd's nesting of
@@ -1375,7 +1375,7 @@ mod tests {
         );
     }
 
-    // Requirement: a group names the path it was read from, the one a
+    // A group names the path it was read from, the one a
     // placement is checked against (the fuzz target `check_polkit_request`,
     // decision 0216 amended 2026-12-22). Technique: equivalence classes -- the root, a nested group, the
     // unified line after a legacy one; oracle: the path of the `0::` line,
@@ -1394,7 +1394,7 @@ mod tests {
         }
     }
 
-    // Requirement: the keyring gives a system unit's secret to that unit
+    // The keyring gives a system unit's secret to that unit
     // alone (Q-128, decision 0216 amended 2026-12-22). Technique:
     // equivalence classes of systemd's group layout (systemd.unit(5),
     // "Slice=", "Delegate="); oracle: the unit whose own group systemd
@@ -1454,7 +1454,7 @@ mod tests {
         }
     }
 
-    // Requirement: the polkit agent places a request's subject in a session
+    // The polkit agent places a request's subject in a session
     // as sd_pid_get_session(3) does (decision 0244). Technique: boundary
     // values of the session scope's path; oracle: logind's layout
     // (systemd-logind(8): session-<id>.scope in user-<uid>.slice).
@@ -1495,7 +1495,7 @@ mod tests {
         }
     }
 
-    // Requirement: the manager's own groups that are no unit's are refused,
+    // The manager's own groups that are no unit's are refused,
     // and a person's groups outside the manager are not the manager's.
     // Technique: equivalence classes; oracle: systemd's user manager layout
     // (user@.service(5)).
@@ -1611,7 +1611,7 @@ mod tests {
             }
         }
 
-        /// Requirement: the group a service reads a session's unit's
+        /// The group a service reads a session's unit's
         /// processes at is the place a process of that unit reads as its
         /// own (D-20261223-0720-3; block greeterunit). Technique: property.
         /// Oracle: relation -- [`session_group`] read back by [`group`]
@@ -1641,7 +1641,7 @@ mod tests {
             }
         }
 
-        /// Requirement: the person's bus activates an app by the app's own
+        /// The person's bus activates an app by the app's own
         /// unit, as a person's instance of it (decision 0239,
         /// D-20261223-0822): the one mapping and the app's name function
         /// agree. Technique: property, metamorphic -- the mapping of the
@@ -1656,7 +1656,7 @@ mod tests {
             prop_assert_eq!(super::person_instance(&app_unit(&app), uid), Ok(app_unit_for(&app, uid)));
         }
 
-        /// Requirement: whatever a service file names is mapped to a
+        /// Whatever a service file names is mapped to a
         /// unit's name of the person's, or refused (decision 0228's
         /// amendment of 2026-12-26). Technique: property over arbitrary
         /// text. Oracle: the instance's form and systemd's bound of a
@@ -1673,7 +1673,7 @@ mod tests {
             }
         }
 
-        /// Requirement: a session service checked once names every
+        /// A session service checked once names every
         /// person's instance [`person_instance`] names of it, and is
         /// refused where that refuses it for some user (review of
         /// 01-sessionunits, finding 7). Technique: property over arbitrary
@@ -1696,7 +1696,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a session service checked once is refused at the
+    /// A session service checked once is refused at the
     /// boundaries [`person_instance`] refuses for the largest user ID, and
     /// named at those it names (review of 01-sessionunits, finding 7).
     /// Technique: boundary-value analysis -- the stem's length at systemd's
@@ -1729,7 +1729,7 @@ mod tests {
         assert_eq!(pipewire.instance_stem(1000), "pipewire@1000");
     }
 
-    /// Requirement: a session's activatable name is started as the
+    /// A session's activatable name is started as the
     /// person's instance of the unit its service file names, Debian's own
     /// files alike (decision 0228's amendment of 2026-12-26; the brief
     /// sessionactivation, item 1). Technique: equivalence partitioning --

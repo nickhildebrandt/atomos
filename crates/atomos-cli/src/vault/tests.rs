@@ -48,7 +48,7 @@ fn a_machine_s_vault_never_holds_the_backup_key_or_the_ssh_host_authority() {
 
 #[test]
 fn yes_at_the_terminal_names_each_answer_it_would_read_in_its_number() {
-    // Requirement: §6b, a refusal says what it needed; the plural said
+    // §6b, a refusal says what it needed; the plural said
     // per word (R9-2). Technique: one answer and two; oracle: the
     // message's two forms.
     assert_eq!(
@@ -120,7 +120,7 @@ pub(crate) fn secret(text: &str) -> Buffer {
     Buffer::from(text.as_bytes())
 }
 
-/// Requirement: `vault set` keeps what a file or standard input gives,
+/// `vault set` keeps what a file or standard input gives,
 /// every byte to its end, and says a read's failure (CLI-026). The
 /// bytes are read into secret memory alone: atomos-secret's
 /// `a_whole_is_read_into_secret_memory_alone_and_kept_where_it_lies`.

@@ -1562,7 +1562,7 @@ fn a_server_of_a_cluster_restarts_once_it_admits_it_and_each_hop_waits_until_it_
 
 #[test]
 fn the_risk_quorum_option_hands_over_the_word_that_risks_it() {
-    // Requirement: roadmap M5.244 -- the named option alone risks it.
+    // Roadmap M5.244 -- the named option alone risks it.
     // Oracle: the word handed over, which the machine's writer reads.
     assert_eq!(super::on_quorum(true), OnQuorum::Risked);
     assert_eq!(super::on_quorum(false), OnQuorum::Kept);
@@ -1930,7 +1930,7 @@ fn a_publication_cut_off_goes_on_where_the_machine_is() {
 
 #[test]
 fn a_hop_restarted_into_after_the_patience_ends_the_run_written_and_the_next_run_goes_on() {
-    // Requirement: M9.63 -- publish waits per hop until the machine runs
+    // M9.63 -- publish waits per hop until the machine runs
     // the version, and a machine whose person or an inhibitor holds the
     // restart is said "written" at the end of its patience and the run
     // ends with no failure; run again, it goes on where the machine is,
@@ -2011,7 +2011,7 @@ fn a_hop_restarted_into_after_the_patience_ends_the_run_written_and_the_next_run
 
 #[test]
 fn a_hop_written_whose_restart_nothing_waits_for_fails_the_run_by_the_wait_s_name() {
-    // Requirement: the coordinator's choice A of 2027-01-01 -- a version
+    // The coordinator's choice A of 2027-01-01 -- a version
     // written whose restart's wait does not run (its start refused for want
     // of its profile, 231/APPARMOR; killed; failed and not yet started
     // again) is never a hop that waits for its person: the publication

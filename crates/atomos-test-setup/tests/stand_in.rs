@@ -1042,7 +1042,9 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
     );
 }
 
-/// Verifies: REQ-CLUSTER-322, REQ-TPM-22. Requirement: simpler-r55 E1 --
+/// Verifies: REQ-CLUSTER-322, REQ-TPM-22.
+///
+/// Simpler-r55 E1 --
 /// the sites' agreement member's two indices laid beside atomos's on a
 /// machine whose image holds a seat alone, unwritten, never by the lay
 /// every machine's installation asks. Technique: equivalence partitioning

@@ -533,9 +533,9 @@ fn the_apps_opened_run(port: u16, key: &Path, units: &[String]) {
     );
 }
 
+/// Verifies: R22.63. Technique: equivalence classes of systemd's
 #[test]
 fn a_session_unit_runs_where_systemd_says_it_active_or_ended_idle_and_any_other_is_named() {
-    // Verifies: R22.63. Technique: equivalence classes of systemd's
     // `Type`, `ActiveState` and `Result`: active; activating; inactive; a
     // bus's service, which ends once idle, ended with success after its
     // start, ended with a failure, and never started; a service of another
@@ -589,9 +589,9 @@ fn a_session_unit_runs_where_systemd_says_it_active_or_ended_idle_and_any_other_
     }
 }
 
+/// Verifies: R22.63. Technique: equivalence classes of what `systemctl
 #[test]
 fn the_session_s_units_are_read_each_once_in_the_order_said() {
-    // Verifies: R22.63. Technique: equivalence classes of what `systemctl
     // show --value` says: two properties of one unit, the second empty;
     // one property of two units, a unit named by both; nothing. Oracle:
     // systemctl(1)'s `--value`, the names.
@@ -612,9 +612,9 @@ fn the_session_s_units_are_read_each_once_in_the_order_said() {
     assert_eq!(names("\n"), Vec::<String>::new());
 }
 
+/// Verifies: R22.63. Technique: decision table over what the two
 #[test]
 fn an_app_ran_where_the_journal_names_its_unit_s_start_after_the_moment_asked() {
-    // Verifies: R22.63. Technique: decision table over what the two
     // managers say: the compositor's process started at 5 s; the
     // Calculator's unit started after it, twice, the Clocks' before it, a
     // unit of no app after it, an app no table of the kit names -- by its

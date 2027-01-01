@@ -129,7 +129,7 @@ mod tests {
         }
     }
 
-    /// Requirement: M3.226 -- the claim's own read of the network's
+    /// M3.226 -- the claim's own read of the network's
     /// Kea finding it not running, where the interface is there, is a
     /// stopped unit. Technique: equivalence partitioning (another
     /// network's Kea alone runs). Oracle: the outcome the answer names.

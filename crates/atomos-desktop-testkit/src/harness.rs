@@ -1002,6 +1002,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R15.2.
     #[test]
     fn the_child_is_given_a_run_s_switches_and_nothing_of_a_session() {
         let environment = [
@@ -1121,6 +1122,7 @@ mod tests {
         assert_eq!(kept(environment.into_iter()).count(), 0);
     }
 
+    /// Verifies: R15.2.
     #[test]
     fn each_test_is_a_trial_ignored_as_it_says() {
         fn nothing() {}
@@ -1228,6 +1230,7 @@ mod tests {
     /// kernel's word (proc(5)): one still running when its bound passes is
     /// left unreaped, and its one thread said by its ID and its name; once
     /// ended, it is reaped.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_child_not_ended_within_its_bound_is_left_and_its_threads_said() {
@@ -1271,6 +1274,7 @@ mod tests {
     /// holding a space and a parenthesis, a thread that waits in no
     /// function, a thread whose files say nothing, said the lowest ID
     /// first; and a process that is not there.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_thread_is_said_by_its_name_its_state_and_where_it_waits() {
@@ -1309,6 +1313,7 @@ mod tests {
     /// A killed child is late, or -- its threads said -- not ended by the
     /// signal, and the words of such a run: how long it ran, the test, the
     /// bound after the signal and its threads.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_child_the_signal_did_not_end_is_said_with_its_threads() {

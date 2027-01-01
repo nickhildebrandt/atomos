@@ -291,7 +291,7 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
     }
 }
 
-/// Requirement: the owner's D-20261225-0413-3 -- etcd's data are recorded
+/// The owner's D-20261225-0413-3 -- etcd's data are recorded
 /// made on the pool that holds the member's state, and nothing is founded
 /// on a record nobody can read. Technique: a member's configuration with
 /// its pools taken away, which the project's coherence refuses, handed to
@@ -299,6 +299,7 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
 /// (`atomos_config::project`'s cluster: "a member without a pool that holds
 /// its state") -- the module plans no step for what the project never
 /// produces, rather than a record's act named for no pool.
+///
 /// Verifies: D-20261225-0413-3
 #[test]
 fn a_member_without_a_pool_that_holds_its_state_is_planned_no_step() {
@@ -329,7 +330,7 @@ fn a_member_without_a_pool_that_holds_its_state_is_planned_no_step() {
     );
 }
 
-/// Requirement: acts-r8's corollary 3 to the owner's D-20261225-0413-3 --
+/// Acts-r8's corollary 3 to the owner's D-20261225-0413-3 --
 /// no founder after the first founding: the founding record lives on a
 /// member's pool, so a founder whose disk was replaced finds it planned
 /// again; once any member reported the cluster founded, the next version
@@ -339,6 +340,7 @@ fn a_member_without_a_pool_that_holds_its_state_is_planned_no_step() {
 /// member with a new disk -- its record holds etcd's data planned, which
 /// answers `never` -- whom nobody answers. Oracle: corollary 3, and the
 /// coordinator's decision 2 of 2026-12-30 on madeonce.
+///
 /// Verifies: D-20261225-0413-3
 #[test]
 fn a_version_built_after_the_founding_lets_no_member_with_a_new_disk_found() {
@@ -1446,7 +1448,7 @@ fn a_member_that_serves_the_cluster_s_network_answers_its_pods_there_too() {
     assert!(told.contains("\nnameserver 10.9.1.12\n"), "{told}");
 }
 
-/// Requirement: decision 0148, amended 2026-12-27 (the review of block
+/// Decision 0148, amended 2026-12-27 (the review of block
 /// k3sordered, finding 4) -- the claim `k3s:with_its_authorities` holds a
 /// failed start of the authorities' unit to naming the credential it was
 /// not handed, by the name `atomos-node cluster-authorities` reads it

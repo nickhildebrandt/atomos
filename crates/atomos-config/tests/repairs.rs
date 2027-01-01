@@ -49,6 +49,7 @@ fn debts_list() -> String {
 /// (`cargo xtask build golden --package atomos-config --test repairs`).
 /// The oracle is the register itself; the list's rules judge what the
 /// list says.
+///
 /// Verifies: REQ-CI-788, STD-UNI-05. Technique: differential. Oracle: the
 /// register.
 #[test]
@@ -61,6 +62,7 @@ fn the_register_of_repairs_is_the_list_the_base_commit_holds_it_by() {
 /// roadmap row, and no grant, which none of them has on record (Q-R33-3: a
 /// grant is written only where a question grants that very debt). The day
 /// itself is the lists' rule's to judge, by its one calendar (C-LISTS-1).
+///
 /// Verifies: REQ-CI-788. Technique: partition. Oracle: the coordinator's
 /// ruling Q-R33-3 and the carriers' claimed rows.
 #[test]

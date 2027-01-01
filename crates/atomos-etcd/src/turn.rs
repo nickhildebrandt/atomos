@@ -708,7 +708,7 @@ mod tests {
 
     #[test]
     fn a_restart_is_admitted_with_the_turn_held_and_the_others_keeping_the_quorum() {
-        // Requirement: roadmap M5.244 -- a member restarts only while the
+        // Roadmap M5.244 -- a member restarts only while the
         // other voters keep the quorum without it, holding the cluster's
         // one turn. Technique: state transitions, a question a step, in
         // the order the module gives. Oracle: the questions asked, by key,
@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn a_risked_restart_takes_the_turn_where_it_is_free_with_one_try() {
-        // Requirement: roadmap M5.244 -- a restart an administrator risked
+        // Roadmap M5.244 -- a restart an administrator risked
         // waits for nothing, and still holds the turn where it is free, so
         // that another server's admission waits for it. Technique:
         // equivalence partitioning over what etcd says: the turn free, held
@@ -851,7 +851,7 @@ mod tests {
 
     #[test]
     fn a_turn_another_member_holds_is_waited_for_and_named() {
-        // Requirement: of two members that ask at once, exactly one goes:
+        // Of two members that ask at once, exactly one goes:
         // the second finds the first's key. Technique: the transaction
         // failing with the holder's value. Oracle: what it says it waits
         // for, naming the holder as etcd writes an ID.
@@ -953,7 +953,7 @@ mod tests {
 
     #[test]
     fn an_admission_without_the_quorum_waits_its_bound_then_gives_the_turn_back_and_says_why() {
-        // Requirement: roadmap M5.244 -- it waits, bounded by one start of
+        // Roadmap M5.244 -- it waits, bounded by one start of
         // k3s, saying what it waits for, then refuses with the counts; and
         // the turn it took is given back. Technique: state transitions on a
         // clock that moves only by the pauses: a member gone for good.
@@ -1111,7 +1111,7 @@ mod tests {
 
     #[test]
     fn a_member_started_again_gives_the_turn_back_once_it_is_back_and_the_quorum_whole() {
-        // Requirement: roadmap M5.244 -- the turn is held until the member
+        // Roadmap M5.244 -- the turn is held until the member
         // is back and the quorum whole; then the next may go. Technique:
         // state transitions over its look once it starts: its etcd not yet
         // answering, the others not yet reached, a refusal to give back,
@@ -1171,7 +1171,7 @@ mod tests {
 
     #[test]
     fn a_member_that_answered_once_is_never_read_as_down_at_the_bound() {
-        // Requirement: decision 0148, amended 2026-12-26 -- a restart is
+        // Decision 0148, amended 2026-12-26 -- a restart is
         // admitted for a voter down only where its etcd took no connection
         // for all of its wait. Technique: fault injection -- the quorum
         // short while another voter is away, and k3s on this server
@@ -1200,7 +1200,7 @@ mod tests {
 
     #[test]
     fn a_member_back_puts_the_turn_it_holds_again_under_a_lease_of_its_own() {
-        // Requirement: decision 0148, amended 2026-12-26 -- once its etcd
+        // Decision 0148, amended 2026-12-26 -- once its etcd
         // answers on a start, the member that restarted holding the turn
         // holds it under a lease granted then, so that the lease outlasts
         // its trial and its rejoin however long its start took. Technique:

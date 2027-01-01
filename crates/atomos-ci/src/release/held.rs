@@ -397,7 +397,7 @@ pub(in crate::release) mod tests {
 
     #[test]
     fn this_tree_s_generator_file_records_the_release_set_as_a_root() {
-        // Requirement: the publication's precondition holds on this tree
+        // The publication's precondition holds on this tree
         // (the coordinator, 2026-12-22; archreview-r16 R16-4): the epoch
         // generator records the release set as its root `release`.
         // Technique: consistency check against the repository. Oracle: the

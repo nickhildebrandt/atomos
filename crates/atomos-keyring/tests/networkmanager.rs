@@ -855,7 +855,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     }
 }
 
-/// Requirement: Q-499 and roadmap M7.34 -- where the vault did not open,
+/// Q-499 and roadmap M7.34 -- where the vault did not open,
 /// the keyring still makes itself known and answers NetworkManager at
 /// once, for every network the table names, that it has no secret and
 /// why, so that exactly the networks needing a secret stay down -- and
@@ -1830,7 +1830,7 @@ fn credential_given(socket: &Path) -> Vec<u8> {
     given
 }
 
-/// Requirement: the owner, 2026-12-23 07:20 (no makeshift: the keyring's
+/// The owner, 2026-12-23 07:20 (no makeshift: the keyring's
 /// agent asks the system bus once, never again every second) and decision
 /// 0031 (the keyring holds the vault for as long as the machine runs) -- an
 /// agent whose connection to the bus ended has ended: a bus that ended it

@@ -81,7 +81,7 @@ fn written() -> String {
     part
 }
 
-/// Requirement: the page's table of the servers approved below the strict
+/// The page's table of the servers approved below the strict
 /// exchange is the registry's, every entry and the category with their
 /// reasons and measurements, below the page's own words. Technique: golden
 /// file. Oracle: the registry, as blessed.

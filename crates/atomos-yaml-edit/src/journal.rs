@@ -1694,7 +1694,7 @@ mod tests {
 
     #[test]
     fn a_read_interrupted_by_a_signal_is_read_again_and_bounded_still() {
-        // Requirement: recovery reads a file whole however often a signal
+        // Recovery reads a file whole however often a signal
         // interrupts its reads, and still refuses it past the bound.
         // Technique: a reader interrupted before each byte it gives.
         // Oracle: the bytes, and the refusal.

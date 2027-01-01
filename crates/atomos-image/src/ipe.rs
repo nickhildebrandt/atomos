@@ -81,7 +81,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-578 and roadmap M4.9 -- the policy permits execution,
+    /// Q-578 and roadmap M4.9 -- the policy permits execution,
     /// modules and firmware from the image's own volume alone and refuses
     /// everything else. Technique: example. Oracle: the text the line's
     /// kernel 7.3.10 took and systemd 257's loader activated in measurement
@@ -109,7 +109,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: the same, for every image: its header names the
+        /// The same, for every image: its header names the
         /// policy and the version given, its default refuses, and each
         /// permitted operation is allowed from the volume of its root hash
         /// alone, nothing else said. Technique: property over every root
@@ -141,7 +141,7 @@ mod tests {
             }
         }
 
-        /// Requirement: a policy replaces the active one only at a higher
+        /// A policy replaces the active one only at a higher
         /// version, as the kernel compares them. Technique: property over
         /// pairs of versions. Oracle: the kernel's `ver_to_u64`
         /// (`security/ipe/policy.c@v7.3.10`): the three numbers as one of 48

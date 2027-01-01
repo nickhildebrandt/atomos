@@ -37,7 +37,7 @@ acknowledge:
 
 #[test]
 fn an_image_declares_its_machine_and_each_pool_as_its_configuration_says_them() {
-    // Requirement: M8.29, Setup lays disks out as `atomos install` does,
+    // M8.29, Setup lays disks out as `atomos install` does,
     // from what the image declares, which is derived once from the
     // configuration. Technique: example of two pools, the second external.
     // Oracle: the configuration's own fields and its `least_member`, the one
@@ -189,7 +189,7 @@ fn turning(asked: &atomos_hardware::asked::Asked) -> Vec<u64> {
 
 #[test]
 fn setup_holds_every_machine_to_what_its_build_records_whatever_its_uki() {
-    // Requirement: ruling (a) of the setupinstall fold, through decision
+    // Ruling (a) of the setupinstall fold, through decision
     // 0099 and measurement 0240 -- what atomos Setup holds a machine to,
     // from the files its image carries alone, is what the build records
     // for the same UKI. Technique: boundary-value over every configuration
@@ -224,7 +224,7 @@ fn setup_holds_every_machine_to_what_its_build_records_whatever_its_uki() {
 
 #[test]
 fn a_network_addressed_by_pppoe_is_declared_a_session_and_no_other() {
-    // Requirement: the settings on the ESP are held to the socket rule,
+    // The settings on the ESP are held to the socket rule,
     // which only the image can say (Q-121), on the machine itself
     // (setupinstall review, finding 1). Technique: example, a machine that
     // dials its uplink and has a network it does not dial. Oracle: the
@@ -244,7 +244,7 @@ fn a_network_addressed_by_pppoe_is_declared_a_session_and_no_other() {
 
 #[test]
 fn a_vault_that_opens_at_boot_is_declared_keyed_and_no_other() {
-    // Requirement: decision 0258 as amended 2026-12-27, the vault opens at
+    // Decision 0258 as amended 2026-12-27, the vault opens at
     // boot with the device's own key, which only atomos Setup makes as it
     // installs -- and until it does (roadmap M8.30), no installation writes
     // such a machine's disks, Setup's no more than the build PC's.
@@ -263,7 +263,7 @@ fn a_vault_that_opens_at_boot_is_declared_keyed_and_no_other() {
 
 #[test]
 fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() {
-    // Requirement: M8.29, a program of its own in every image, wanted by
+    // M8.29, a program of its own in every image, wanted by
     // `atomos-setup.target`, installing the image onto the disks the
     // settings name. Technique: example, the smallest image. Oracle:
     // systemd.service(5) and systemd.exec(5) -- what each line asks of
@@ -359,7 +359,7 @@ fn encrypted_first(way: &str) -> String {
 
 #[test]
 fn setup_s_service_stays_active_once_its_program_ended_so_an_early_count_stops_nothing() {
-    // Requirement: M8.53, the half of Setup's unit that keeps an early
+    // M8.53, the half of Setup's unit that keeps an early
     // count from cutting the install short: active still once its program
     // ended, so that an end systemd 257 counts while the program runs (the
     // earlydone study, row S2) stops nothing of it. Technique: example,
@@ -371,7 +371,7 @@ fn setup_s_service_stays_active_once_its_program_ended_so_an_early_count_stops_n
 
 #[test]
 fn setup_s_service_is_started_as_its_program_runs_so_its_last_line_is_the_program_s() {
-    // Requirement: M8.50, the half of Setup's unit that leaves the
+    // M8.50, the half of Setup's unit that leaves the
     // program's own last line the last on the console: started as its
     // program runs, its start over before the program is, so that systemd
     // has no status line of it to show after the program's own, as a unit
@@ -386,7 +386,7 @@ fn setup_s_service_is_started_as_its_program_runs_so_its_last_line_is_the_progra
 
 #[test]
 fn every_unit_only_a_unit_kept_out_of_setup_pulls_in_is_kept_out_of_setup_itself() {
-    // Requirement: decision 0260 point 4 and M8.29 -- Setup reaches
+    // Decision 0260 point 4 and M8.29 -- Setup reaches
     // nothing past `sysinit.target`: nothing of a pool's (Q-370), no keyring
     // and no vault. Its initialisation pulls in the local filesystems, and
     // with them every unit of a pool's, each skipped by its condition; a
@@ -479,7 +479,7 @@ fn every_unit_only_a_unit_kept_out_of_setup_pulls_in_is_kept_out_of_setup_itself
 
 #[test]
 fn a_unit_started_where_only_a_skipped_unit_pulls_it_in_is_found() {
-    // Requirement: the walk above finds what it is for. Technique: error
+    // The walk above finds what it is for. Technique: error
     // guessing, a breaker of each kind of pull, each unit pulled in by one
     // kind alone -- a requirement, a want, a binding, an upholding, each
     // link `[Install]` makes, a mount a path needs and a mount above another

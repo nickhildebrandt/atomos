@@ -416,7 +416,7 @@ mod tests {
 
     use super::{handed_over, refuse, refusing};
 
-    /// Requirement: Q-499 and M7.34 -- a keyring whose vault did not open
+    /// Q-499 and M7.34 -- a keyring whose vault did not open
     /// answers a hand-over with a typed refusal that says why, never a hang
     /// or a socket closed under the writer, and keeps nothing. Technique:
     /// state transition -- two hand-overs answered in turn by the shut
@@ -445,7 +445,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-499 and M7.34 -- the shut keyring's answering ends,
+    /// Q-499 and M7.34 -- the shut keyring's answering ends,
     /// said, once its socket is shut for reading, rather than turning
     /// without end. Technique: state transition, the socket shut before the
     /// first wait. Oracle: `atomos_serving::accepting`'s word of a shut
@@ -464,7 +464,7 @@ mod tests {
         assert_eq!(said.said(), [SOCKET_SHUT.name]);
     }
 
-    /// Requirement: CONTRIBUTING §6a (every failure said). Technique:
+    /// CONTRIBUTING §6a (every failure said). Technique:
     /// fault-injection, a descriptor epoll refuses: a regular file in place
     /// of the socket. Oracle: `epoll_ctl(2)`, `EPERM` for a file that does not
     /// support poll; the loop's error, and `refuse` returning once it said

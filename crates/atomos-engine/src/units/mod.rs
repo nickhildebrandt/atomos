@@ -1573,7 +1573,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: the directories
+    /// Verifies: REQ-BUILD-13, STD-DIAG-04.
+    ///
+    /// The directories
     /// the two managers read units from are, together, every directory of
     /// an image systemd reads units from, each read by one manager.
     /// Technique: equivalence of two definitions. Oracle:

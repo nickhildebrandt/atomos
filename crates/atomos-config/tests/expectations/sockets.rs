@@ -14,7 +14,7 @@ use super::common::claims::{claim, claims_on};
 use super::common::projects::on;
 use super::{COHERENT, HOME};
 
-// Requirement: every TCP listener on an address of a network the machine
+// Every TCP listener on an address of a network the machine
 // serves is held to the TCP ports `openings` opens on the networks it
 // listens on (roadmap M3.170: the inventory verifies the derivation, of
 // which `openings` is the projection): every network the machine is on is
@@ -82,7 +82,7 @@ fn the_listeners_claim_carries_each_network_and_the_tcp_ports_opened_there() {
     assert!(ports("private").contains(&22));
 }
 
-// Requirement: the tunnels the configuration declares -- each WireGuard
+// The tunnels the configuration declares -- each WireGuard
 // access by its network, each link by its name -- are named with their UDP
 // ports, which the kernel holds their sockets at (roadmap M3.170;
 // the brief's rule for sockets the kernel makes for an interface).
@@ -152,7 +152,7 @@ fn the_attribution_claim_names_each_declared_tunnel_with_its_port() {
     }
 }
 
-// Requirement: a machine that serves no network makes no claim of the
+// A machine that serves no network makes no claim of the
 // listeners on a served network's address -- there is no such address, so
 // the claim could neither fail nor be broken (Q-230: a claim is proven by
 // its breaking) -- and still the claim that every socket is attributed.
@@ -215,7 +215,7 @@ fn vpn_server() -> Config {
     .expect("accepted")
 }
 
-// Requirement: a claim names the declaration it exists by (CONTRIBUTING
+// A claim names the declaration it exists by (CONTRIBUTING
 // §6; the review of roadmap M3.170, finding 8): the attribution claim is
 // every image's and written by no field, so its origin is the default; the
 // listeners claim exists by the networks the machine serves, so its origin

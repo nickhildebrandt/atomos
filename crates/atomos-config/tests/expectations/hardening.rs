@@ -57,6 +57,7 @@ fn every_image_claims_the_standing_hardening() {
     );
 }
 
+/// Verifies: C-HARDENING-28.
 #[test]
 fn the_blocklist_is_asked_of_the_kernel_and_squashfs_stays_loadable() {
     let expectations = claims("");
@@ -1029,7 +1030,7 @@ fn stops_against(units: &[(&str, bool, &str, &str, &str)]) -> (bool, String) {
     )
 }
 
-/// Requirement: REQ-PERM-265 on the running machine -- no unit whose
+/// REQ-PERM-265 on the running machine -- no unit whose
 /// commands each run the first process of a PID namespace of its own is
 /// stopped by a signal that never reaches them (measurement 0358).
 /// Technique: decision table over the namespace (its own, the machine's),
@@ -1241,7 +1242,9 @@ fn processes_saying(
     ]
 }
 
-/// Verifies: STD-SEC-38 (the server half). Technique: partition -- a
+/// Verifies: STD-SEC-38.
+///
+/// The server half. Technique: partition -- a
 /// process under an enforcing profile, one unconfined of a unit the
 /// debt row knows, one in complain mode of a unit nobody knows, one with
 /// no `AppArmor` label at all. Oracle: the kernel's label format
@@ -1401,7 +1404,7 @@ fn every_machine_lets_an_nvidia_card_no_driver_takes_sleep() {
 /// the answer each `hardening:credentials_refused/` claim asks for.
 const SAID_OF_A_UNIT_CLOSED: &str = "ImportCredential=\nLoadState=loaded\n";
 
-/// Requirement: decision 0337 -- a claim that a unit imports no credential
+/// Decision 0337 -- a claim that a unit imports no credential
 /// holds of a unit systemd loaded alone. Technique: equivalence classes of
 /// systemd's answers, as systemd 257.13 gives them (read on Debian 13 for
 /// `getty@tty1.service`, `systemd-journald.service` and a name no unit has).
@@ -1433,7 +1436,7 @@ fn a_unit_imports_nothing_only_where_systemd_loaded_it_and_imports_nothing() {
     }
 }
 
-/// Requirement: decision 0337 -- its lists, read at one systemd version, are
+/// Decision 0337 -- its lists, read at one systemd version, are
 /// read again at the next (standards as hard checks): each claim asks a
 /// name, and a unit that comes with a newer systemd and imports credentials,
 /// or a mitigation that systemd 261 makes needless, would hold green.
@@ -1684,7 +1687,7 @@ fn every_image_claims_the_importers_it_does_not_carry_absent_with_a_breaker_each
 
 // --- no text login on any console (D-20261226-1715) -------------------------
 
-/// Requirement: REQ-LOGIN-169 -- no text login on any console, held on the
+/// REQ-LOGIN-169 -- no text login on any console, held on the
 /// running machine. Technique: equivalence partitioning of what starts a
 /// login on a console in systemd 257: logind's switch to a virtual
 /// terminal, read from its file and from logind itself, and the getty
@@ -1746,7 +1749,7 @@ fn every_image_claims_no_login_on_any_console_and_a_breaker_for_each() {
     );
 }
 
-/// Requirement: REQ-BOOT-229, REQ-LOGIN-169 -- emergency and rescue mode
+/// REQ-BOOT-229, REQ-LOGIN-169 -- emergency and rescue mode
 /// run atomos-init's message on the running machine, a drop-in laid at run
 /// time read too. Technique: equivalence partitioning of the two modes.
 /// Oracle: systemd 257's `systemctl show` (`systemctl-show.c`, an
@@ -1793,7 +1796,7 @@ fn every_image_claims_what_emergency_and_rescue_mode_run_and_a_breaker_for_each(
     }
 }
 
-/// Requirement: REQ-LOGIN-169 -- no image announces "Login Prompts" as it
+/// REQ-LOGIN-169 -- no image announces "Login Prompts" as it
 /// starts: systemd knows no target of the logins on a console, since none
 /// is there to reach it (D-20261226-1715; roadmap M4.235). Technique:
 /// error guessing -- the one target of systemd 257's that only the logins
@@ -1830,7 +1833,7 @@ fn every_image_claims_systemd_knows_no_target_of_logins_and_breaks_it_by_one() {
     );
 }
 
-/// Requirement: REQ-LOGIN-169 -- the declared consoles name the units as
+/// REQ-LOGIN-169 -- the declared consoles name the units as
 /// their writers name them. Technique: equivalence partitioning of the
 /// declared set -- systemd's own, every image's, the holders of the
 /// sessions' consoles and the keyring's agent, a module's. Oracle: the
@@ -1913,7 +1916,7 @@ fn the_declared_consoles_name_their_units_and_what_each_carries() {
 
 #[test]
 fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_manager() {
-    // Requirement: decision 0327, the manager's sockets out of reach of
+    // Decision 0327, the manager's sockets out of reach of
     // every unit of root's that may open a local socket, on every image.
     // Technique: the claim's shape, against an empty configuration, the
     // least an image is. Oracle: the decision -- asked from inside by the

@@ -331,7 +331,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 fn the_atomos_network_manager_s_step_and_an_unknown_backend_are_refused() {
     use atomos_modulekit::step::Step;
 
-    // Requirement: decision 0338 item 2 and Q-053 -- the atomos Network
+    // Decision 0338 item 2 and Q-053 -- the atomos Network
     // Manager's step without who answers the machine's questions about
     // names is refused, and so is a backend nothing knows. Technique: error
     // guessing, one input missing or unknown at a time. Oracle: the

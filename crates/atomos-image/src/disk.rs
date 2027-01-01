@@ -1010,7 +1010,7 @@ mod tests {
 
     #[test]
     fn a_system_owned_is_borrowed_for_its_slot_part_for_part() {
-        // Requirement: one system for a slot, held once and borrowed for the
+        // One system for a slot, held once and borrowed for the
         // disk (decision 0061). Technique: example. Oracle: the parts it
         // owns.
         let image = vec![3; 2 * crate::verity::BLOCK];

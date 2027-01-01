@@ -1273,7 +1273,7 @@ const PASSWORD: usize = 48;
 /// grown a byte at a time leaves behind among them.
 const PIECE: usize = 12;
 
-/// Requirement: a frame that carries a password leaves no copy of it in the
+/// A frame that carries a password leaves no copy of it in the
 /// daemon's memory outside the wiped buffer it was read into -- after it is
 /// answered, through PAM where an authentication is under way and by the
 /// daemon alone where none is, when its connection is cut half way through
@@ -1713,7 +1713,7 @@ fn failures(text: &str) -> Option<(u64, u64)> {
     ))
 }
 
-/// Requirement: a connection the daemon has no descriptor for is refused
+/// A connection the daemon has no descriptor for is refused
 /// and asked for again after a pause, never at once, and said at the
 /// error level at each doubling of that pause, never at each failure;
 /// once a descriptor is free, it is accepted and answered, and the run's
