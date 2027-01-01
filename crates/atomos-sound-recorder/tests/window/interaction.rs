@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::about;
+use atomos_desktop_kit::{about, program};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 use atomos_layout::MINIMUM_SIZE;
@@ -85,6 +85,10 @@ fn labels(model: &gio::MenuModel) -> Vec<Vec<String>> {
 /// of the manual, and its empty page at the smallest size.
 fn conforms() {
     let application = registered();
+    // The settings a launch opens, which the kit hands an activation: the
+    // check's Activate shows a window only where the app has them, whatever
+    // test ran before.
+    program::set_settings(&application, &fresh_settings());
     let root = scratch("conforms-");
     let (window, found) = conformance::violations(
         &PROGRAM,
