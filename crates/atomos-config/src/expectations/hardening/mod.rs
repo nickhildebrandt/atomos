@@ -96,7 +96,11 @@ const KERNEL_COMMAND_LINE: &[&str] = &[
     super::blocklist::WORD,
     // Memory is wiped as it is handed out and as it is given back: what a
     // freed page held is not there for whoever is given it next. Debian
-    // wipes it as it is handed out already.
+    // wipes it as it is handed out already. The early unit's keys rest on
+    // the wipe as it is given back: stopped where the keyring it held them
+    // for never ran, it ends by `SIGTERM`'s default action and wipes
+    // nothing itself (`atomos-early-ended.target`) -- so neither word is
+    // taken off for speed.
     "init_on_alloc=1",
     "init_on_free=1",
     // Every kind of object in a cache of its own: an overflow in one cannot

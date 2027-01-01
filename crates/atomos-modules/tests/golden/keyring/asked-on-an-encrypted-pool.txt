@@ -551,6 +551,38 @@ X-AtomosExposure=1.2
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=the device vault's entry in its pool's record is told the keyring once a start
+== /etc/systemd/system/atomos-early-ended.target  file, 0644, 0:0
+# Written by atomos: what stops the early unit where the keyring it held the unlock key for never ran.
+# Changes here are replaced on the next build; change the configuration instead.
+# The early unit's keys end with its process: held in secret memory, no descriptor
+# of which leaves it -- it writes the keys' bytes on its socket, starts no child, and
+# hands systemd no descriptor to keep -- so its end frees their pages, which the
+# kernel zeroes as it frees any (init_on_free=1, claimed of the kernel's line). It
+# runs among the machine's processes, no PID namespace of its own, so SIGTERM ends
+# it by its default action at once; what does not end is killed five seconds after.
+[Unit]
+Description=The early unit ended, as the keyring's start ended without a running keyring
+DefaultDependencies=no
+Conflicts=atomos-early-unlock.service
+== /etc/systemd/system/atomos-early-handed.target  file, 0644, 0:0
+# Written by atomos: the point the early unit's keys are held to: reached once the keyring runs.
+# Changes here are replaced on the next build; change the configuration instead.
+# Without default dependencies: multi-user.target, which wants it, is ordered after
+# it by none, and waits for the keyring no more than before. A later start of
+# multi-user.target -- an isolate by hand, or Enter in the emergency mode, which
+# starts default.target again -- tries the keyring and this target again, and
+# where the keyring then does not run, ends the early unit again: meant, a person's
+# own try. Nothing of atomos starts multi-user.target by itself, on a timer or an
+# update. A soft reboot keeps /run and the TPM's PCRs: where the TPM opens the vault
+# the early unit is skipped then, as the moment its seal opens in is over, the
+# keyring is handed nothing, and the vault stays shut, said on the console; a full
+# restart, the machine started again, opens it.
+[Unit]
+Description=The keyring running, which the early unit held the vault's unlock key for
+DefaultDependencies=no
+Requisite=atomos-keyring.service
+After=atomos-keyring.service
+OnFailure=atomos-early-ended.target
 == /etc/systemd/system/atomos-early-unlock.service  file, 0644, 0:0
 # Written by atomos: the atomos-early-unlock service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -575,6 +607,7 @@ StandardError=journal+console
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-keyring --keyboard us early passphrase
 Restart=no
+TimeoutStopSec=5s
 SuccessExitStatus=69
 TimeoutStartSec=infinity
 # As root (§12b): this unit opens the vault's unlock key, and derives from it the early key of the first pool's encrypted datasets where it has any, both root's, before the local filesystems are mounted.
@@ -835,6 +868,13 @@ X-AtomosExposure=0.7
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=what needs a secret of the vault is held back at every start until the vault is open
+== /etc/systemd/system/multi-user.target.d/20-atomos-early-handed.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of multi-user.target.
+# Changes here are replaced on the next build; change the configuration instead.
+# the point the early unit's keys are held to, wanted where the keyring is: its
+# failure, the keyring's start ended without a running keyring, ends the early unit.
+[Unit]
+Wants=atomos-early-handed.target
 == /etc/systemd/system/multi-user.target.wants/atomos-device-vault-kept.service  link to ../atomos-device-vault-kept.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-device-vault-record.service  link to ../atomos-device-vault-record.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
