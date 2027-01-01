@@ -3034,7 +3034,7 @@ can test.
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-git-object` | One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- reading only, the transport the caller's |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
-| `atomos-selinux-compiler` | atomos's SELinux policy compiler: the typed policy model's names resolved as CIL resolves them, its attributes expanded to their types and its rules to the pairs of types they reach, and every neverallow proven over what the policy grants, a violation refused naming both rules by their reasons; linked by the policy module alone |
+| `atomos-selinux-compiler` | atomos's SELinux policy compiler: the base policy every image holds, written as values of the typed policy model -- the kernel's classes and permissions, its initial security identifiers, the policy capabilities, the labelling of every file system atomos mounts and the categories' skeleton --; the typed policy model's names resolved as CIL resolves them, its attributes expanded to their types and its rules to the pairs of types they reach, and every neverallow proven over what the policy grants, a violation refused naming both rules by their reasons; linked by the policy module alone |
 | `atomos-web-model` | The browser's model, without an engine or a window: windows and tabs with their entries and page states, restored lazily and reopened, the policy that freezes and discards, the history as an append-only CBOR log with its index, bookmarks and their tags, downloads, each site's permissions and exceptions, the search engines, the address field's ranking and most visited, and the import of a Netscape bookmark file and a GNOME Web profile |
 | `atomos-collection` | A person's end-to-end collection, generic over its content and without input or output: device-signed batches as the leaves of a log of atomos-ledger, records sealed under keys used once, the collection's key per generation wrapped to the roster's devices and the recovery key with its commitment, the reseal and its pruning statement, and local collections in the same form |
 | `atomos-lookup` | A table looked up by its keys and a set asked for its members, the standard library's hash table under its keyed SipHash, walked only in the order of their keys or by a reduction no order changes, so that no output of atomos is ordered by a hash -- a leaf on the standard library alone, which every crate reaches |
@@ -5737,13 +5737,19 @@ inherited from the workspace, each by the crate it is:
   (04-cilresolve, 05-cilbinary) are to link it from above and never lie
   below it. Nothing links it yet.
 - `atomos-selinux-compiler` depends of this project on
-  `atomos-selinux-policy` alone, whose model it takes (roadmap M4.329,
-  D-20261229-2247): the names resolved as CIL resolves them, the
+  `atomos-selinux-policy` alone, whose model it takes and whose values the
+  base policy is (roadmap M4.327, M4.329, D-20261229-2247): the base every
+  image's policy holds -- the kernel's classes and permissions held to the
+  line kernel's `classmap.h`, its initial security identifiers, the policy
+  capabilities, the labelling of every file system atomos mounts, the
+  categories' skeleton --; the names resolved as CIL resolves them, the
   attributes and rules expanded to types, every neverallow proven over
-  what the policy grants -- and the compiler's steps that follow
+  what the policy grants; and the compiler's steps that follow
   (05-cilbinary, 06-cilmls). Only the policy module is to link it, so that
   a change of the compiler moves that step's key alone (simpler-r22-2);
-  nothing links it yet.
+  nothing of the product links it yet, and the command line's tests of the
+  policy a test image with `SELinux` first loads are its one development
+  dependent.
 - `atomos-rollout` depends on `atomos-cryptography`, whose SHA-256 names
   a plan, on `atomos-update-interface` for the grammar of a version and a
   digest, which the updater's manifest is written in -- one grammar, read

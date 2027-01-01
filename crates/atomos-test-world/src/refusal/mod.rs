@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The refusals of every enforcer on an atomos machine -- `AppArmor`, a
-//! system-call filter, Landlock, the service manager and atomos's
-//! mediators -- as one [`Refusal`] (D-20261227-1526-6; roadmap M4.97,
-//! M4.283), and the kernel's audit records most of them are said in: read
-//! by one definition wherever a test reads them -- the test daemon in the
-//! machine's journal, the harness on a machine's serial line, and a
-//! breaker's own declared refusal ([`Provoked`]), which the build writes and
-//! the daemon reads.
+//! The refusals of every enforcer on an atomos machine -- `AppArmor`,
+//! `SELinux`, a system-call filter, Landlock, the service manager and
+//! atomos's mediators -- as one [`Refusal`] (D-20261227-1526-6; roadmap
+//! M4.97, M4.283, M4.327), and the kernel's audit records most of them are
+//! said in: read by one definition wherever a test reads them -- the test
+//! daemon in the machine's journal, the harness on a machine's serial line,
+//! and a breaker's own declared refusal ([`Provoked`]), which the build
+//! writes and the daemon reads.
 //!
 //! ## The record
 //!
@@ -58,6 +58,22 @@
 //! whose text names no `apparmor=` is another security module's, and no
 //! refusal of `AppArmor`'s.
 //!
+//! ## `SELinux`'s fields
+//!
+//! `SELinux` says each decision it audits in a record of the same type,
+//! 1400, its text `avc:  denied  { <permissions> } for  <fields>`
+//! (`security/selinux/avc.c`): the verdict, `denied` or `granted` (an
+//! `auditallow`'s), the permissions by name, then `common_lsm_audit`'s
+//! fields of the process and the object and `SELinux`'s own last --
+//! `scontext=`, `tcontext=`, `tclass=` and `permissive=`. A refusal is a
+//! denial the kernel enforced, `permissive=0`, named by the refused
+//! process's context, its wall; a denial of a permissive domain was let
+//! through, and is no refusal, as `AppArmor`'s `ALLOWED` is not. A record
+//! of type 1400 that begins `avc:` and does not read so is unreadable. A
+//! program's own `SELinux` decision, a `USER_AVC` whose text begins `avc:`,
+//! is not read here: the denial reader of the policy reads it
+//! (10-selinuxdenials).
+//!
 //! ## A system-call filter's fields
 //!
 //! The kernel records a filter's decision as `AUDIT_SECCOMP`, 1326, where
@@ -90,6 +106,8 @@
 use std::fmt::{self, Write as _};
 
 use crate::clock::decimal;
+
+mod selinux;
 
 /// The type of the records `AppArmor` says its decisions in:
 /// `AUDIT_AVC` (`include/uapi/linux/audit.h`).
@@ -135,10 +153,12 @@ const UNTRUSTED: &[&str] = &[
     "exe",
 ];
 
-/// The fields every refusal of `AppArmor`'s shares, which its
-/// [`Refusal::object`] passes over when it names what was refused.
+/// The fields every refusal of `AppArmor`'s or `SELinux`'s shares, which
+/// its [`Refusal::object`] passes over when it names what was refused.
 const COMMON: &[&str] = &[
     "apparmor",
+    "scontext",
+    "permissive",
     "operation",
     "class",
     "profile",
@@ -383,6 +403,10 @@ impl Record {
                 &Fields::read(&self.body)?,
                 domains,
             ))),
+            AUDIT_AVC => match self.body.strip_prefix(selinux::OPENS) {
+                Some(decision) => self.selinux_s(decision),
+                None => self.apparmor_s(),
+            },
             _ => self.apparmor_s(),
         }
     }
@@ -488,6 +512,8 @@ pub enum Enforcer {
     /// A profile of `AppArmor`'s, in the kernel or in a program that
     /// mediates by its profiles.
     AppArmor,
+    /// `SELinux`'s policy, in the kernel: a domain refused a permission.
+    Selinux,
     /// A system-call filter, as systemd lays a unit's.
     Seccomp,
     /// A Landlock domain, as a program lays its own.
@@ -502,8 +528,9 @@ pub enum Enforcer {
 
 impl Enforcer {
     /// Every enforcer.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::AppArmor,
+        Self::Selinux,
         Self::Seccomp,
         Self::Landlock,
         Self::Systemd,
@@ -515,6 +542,7 @@ impl Enforcer {
     pub const fn word(self) -> &'static str {
         match self {
             Self::AppArmor => "apparmor",
+            Self::Selinux => "selinux",
             Self::Seccomp => "seccomp",
             Self::Landlock => "landlock",
             Self::Systemd => "systemd",
@@ -527,6 +555,7 @@ impl Enforcer {
     pub const fn wall(self) -> &'static str {
         match self {
             Self::AppArmor => "profile",
+            Self::Selinux => "context",
             Self::Seccomp => "system-call filter answering",
             Self::Landlock => "domain",
             Self::Systemd => "start refused with",
@@ -584,12 +613,14 @@ pub struct Refusal {
     /// Who refused.
     pub enforcer: Enforcer,
     /// The wall that refused, as its enforcer names it: `AppArmor`'s
-    /// profile; the filter's answer (`errno`, `kill-process`,
-    /// `kill-thread`, `trap`); Landlock's domain and the rights it lacked;
-    /// the error systemd's start met; the mediator's unit.
+    /// profile; the refused process's context of `SELinux`'s; the filter's
+    /// answer (`errno`, `kill-process`, `kill-thread`, `trap`); Landlock's
+    /// domain and the rights it lacked; the error systemd's start met; the
+    /// mediator's unit.
     pub wall: String,
-    /// What was refused: an operation and its object, a system call, an
-    /// access and its object, a program to start, a verb and its object.
+    /// What was refused: an operation and its object, the permissions and
+    /// their object, a system call, an access and its object, a program to
+    /// start, a verb and its object.
     pub object: String,
     /// The program refused, as the record names it -- its command or its
     /// executable -- or `-` where it names none.
@@ -733,15 +764,11 @@ impl fmt::Display for Provoked {
     }
 }
 
-/// `AppArmor`'s refusal in `fields`, a record's of `stamp`: named by its
-/// profile -- or the label, where the process ran under a stack of
-/// profiles -- the operation and the object's name, or else every field
-/// beyond those all refusals share (a capability's name, a socket's
-/// family, a signal and its peer); its command and process; the masks
-/// asked and refused and `AppArmor`'s word on why.
-fn apparmor_s(stamp: Stamp, fields: &Fields) -> Refusal {
-    let operation = fields.first_named("operation").unwrap_or("-");
-    let object = fields.first_named("name").map_or_else(
+/// What a refusal in `fields` refused: the object's name -- a path, for a
+/// file -- or else every field beyond those all refusals of `AppArmor`'s
+/// and `SELinux`'s share ([`COMMON`]).
+fn refused_object(fields: &Fields) -> String {
+    fields.first_named("name").map_or_else(
         || {
             fields
                 .0
@@ -752,7 +779,18 @@ fn apparmor_s(stamp: Stamp, fields: &Fields) -> Refusal {
                 .join(" ")
         },
         str::to_owned,
-    );
+    )
+}
+
+/// `AppArmor`'s refusal in `fields`, a record's of `stamp`: named by its
+/// profile -- or the label, where the process ran under a stack of
+/// profiles -- the operation and the object's name, or else every field
+/// beyond those all refusals share (a capability's name, a socket's
+/// family, a signal and its peer); its command and process; the masks
+/// asked and refused and `AppArmor`'s word on why.
+fn apparmor_s(stamp: Stamp, fields: &Fields) -> Refusal {
+    let operation = fields.first_named("operation").unwrap_or("-");
+    let object = refused_object(fields);
     let mut detail = String::new();
     if let (Some(requested), Some(denied)) = (
         fields.first_named("requested_mask"),
@@ -1892,7 +1930,7 @@ mod tests {
             assert!(!refusal.is(&other), "{other}");
         }
         // An enforcer atomos has none of declares nothing.
-        assert_eq!(Provoked::of("selinux", "a", "b"), None);
+        assert_eq!(Provoked::of("smack", "a", "b"), None);
         for enforcer in Enforcer::ALL {
             assert_eq!(Enforcer::of(enforcer.word()), Some(enforcer));
             assert_eq!(enforcer.to_string(), enforcer.word());
@@ -2609,7 +2647,7 @@ mod tests {
             Borne::of(browser, "seccomp", "errno", "mincore").expect("declared"),
             Borne::of(browser, "seccomp", "errno", "socket").expect("declared"),
         ];
-        assert_eq!(Borne::of(browser, "selinux", "errno", "mincore"), None);
+        assert_eq!(Borne::of(browser, "smack", "errno", "mincore"), None);
         // The browser's own errors to the calls it bears: nothing fails.
         let bearing = said(&[
             record(2, 27, browser, "code=0x50000"),
