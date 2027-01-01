@@ -133,8 +133,10 @@ file of quinn-proto it follows and what is atomos's own.
   `grease_quic_bit`, `min_reset_interval` and `rng_seed`; `ServerConfig`'s
   `incoming_buffer_size` and `incoming_buffer_size_total` (their bounds
   stay); `TransportConfig`'s `send_fairness`, `packet_threshold`,
-  `time_threshold`, `initial_rtt`, `persistent_congestion_threshold`,
-  `crypto_buffer_size` and `allow_spin`; `MtuDiscoveryConfig`'s
+  `time_threshold`, `initial_rtt`, `persistent_congestion_threshold` and
+  `crypto_buffer_size` (`allow_spin`, trimmed with them, is back: the
+  link's profile sets it, decision 0382 item 8 as amended);
+  `MtuDiscoveryConfig`'s
   `interval`, `black_hole_cooldown` and `minimum_change`. Conversions and
   forms nothing uses: `Misconfigured` from `TryFromIntError` and
   `VarIntBoundsExceeded`; `Display` of `Dir` and `StreamId`; `StreamId`
@@ -374,6 +376,7 @@ changed`.
 - `quinn-proto:src/connection/assembler.rs` -> `src/connection/assembler/mod.rs` -- its storage written anew, blocks of 4,096 bytes with arrival bitmaps bounded by the receive window, in place of a heap of chunks bounded by their count: it holds any arrangement of a stream's data within the window granted (REQ-QUIC-4)
 - `quinn-proto:src/connection/assembler.rs` -> `src/connection/assembler/tests.rs` -- the tests of defragmentation and of the count of chunks hold the same reads of the storage written anew, and atomos's own properties of any arrangement and of the memory bound join them: the assembler has no defragmentation, and its bound is the window (REQ-QUIC-4)
 - `quinn-proto:src/connection/cid_state.rs` -> `src/connection/cid_state.rs` -- tracing gone, an ordered set in place of `FxHashSet`: no log line is the caller's view, and the set holds only this endpoint's own few sequence numbers
+- own -> `src/connection/forged.rs`
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/handshake.rs` -- the handshake and its keys split out, a key the provider could not make ending the connection with INTERNAL_ERROR: the file is cut along its seams, and no panic is reachable (REQ-QUIC-8)
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/migration.rs` -- migration and the connection IDs split out, a path challenge drawn from the system's random source: the file is cut along its seams, and randomness is `atomos-cryptography`'s
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/mod.rs` -- split along its seams into the transmission, reception, recovery, handshake and migration of its child modules, without 0-RTT, qlog, tracing or the deprecated `initiate_key_update`, `ConnectionError` named `Lost`: the file is cut by concern, and what the link never uses is gone
@@ -408,6 +411,8 @@ changed`.
 - `quinn-proto:src/tests/mod.rs` -> `src/endpoint/tests.rs` -- the end-to-end tests of streams, acknowledgements and MTU beside the endpoint, each renamed for what it verifies: CONTRIBUTING §7
 - `quinn-proto:src/frame.rs` -> `src/frame/mod.rs` -- lengths and types converted checked, `arbitrary` and `FrameStruct` gone, `IterErr` named `Refusal`, the `DATAGRAM`, `ACK_FREQUENCY` and `IMMEDIATE_ACK` frames gone: no frame a peer sends reaches a panic, and nothing sends a datagram or asks a peer's acknowledgement frequency
 - `quinn-proto:src/frame.rs` -> `src/frame/tests.rs` -- its tests renamed for what each verifies, with atomos's own: CONTRIBUTING §7
+- own -> `src/harness/mod.rs`
+- own -> `src/harness/tests.rs`
 - `quinn-proto:src/lib.rs` -> `src/lib.rs` -- unsafe code forbidden, the modules and their exports trimmed to what atomos calls: CONTRIBUTING §5d rule 47
 - own -> `src/link/mod.rs`
 - `quinn-proto:src/packet.rs` -> `src/packet/mod.rs` -- lengths computed checked, `ProtectedInitialHeader`'s `token_pos` gone, `PacketDecodeError` named `Undecoded`: no peer's header reaches a panic, and the header holds its token

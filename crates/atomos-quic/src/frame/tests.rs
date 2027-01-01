@@ -361,6 +361,7 @@ fn an_empty_payload_is_a_protocol_violation() {
 }
 
 /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
+/// Regression: RUSTSEC-2023-0063.
 ///
 /// RFC 9000 section 12.4: a frame of a type the endpoint does not know is
 /// a `FRAME_ENCODING_ERROR`, which names the type. The type past the

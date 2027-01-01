@@ -1724,6 +1724,7 @@ mod acknowledgements {
 /// bounds of what it keeps of an attempt that waits, the stateless resets
 /// it sends, and what it routes once a connection is gone.
 mod endpoint_state {
+    use std::io::Cursor;
     use std::net::{Ipv4Addr, SocketAddr};
     use std::sync::Arc;
 
@@ -1736,12 +1737,13 @@ mod endpoint_state {
     use crate::shared::{ConnectionEventInner, EndpointEventInner};
     use crate::tests::pair::{
         IncomingConnectionBehaviour, OTHER_CONTACT_KEY, Pair, client_config, cryptography,
-        endpoint_config, link_of, server_config, server_config_with, version,
+        endpoint_config, link_of, server_config, server_config_with, validate_incoming, version,
     };
     use crate::{
-        ConnectionEvent, ConnectionId, DatagramEvent, Endpoint, EndpointEvent, Instant,
-        MIN_INITIAL_SIZE, ResetToken, ServerConfig, Side, TransportError, TransportErrorCode,
-        VarInt, crypto::Cryptography,
+        Connection, ConnectionEvent, ConnectionId, DatagramEvent, Endpoint, EndpointEvent,
+        FixedLengthConnectionIdParser, Instant, MIN_INITIAL_SIZE, ProtectedHeader,
+        ProtectedInitialHeader, ResetToken, ServerConfig, Side, TransportError, TransportErrorCode,
+        VarInt, cid_generator, crypto::Cryptography,
     };
 
     /// A client's Initial of the link's version to the destination ID of 8
@@ -2226,6 +2228,176 @@ mod endpoint_state {
             shown.ends_with("all_incoming_buffers_total_bytes: 0, .. }"),
             "{shown}"
         );
+    }
+
+    /// Verifies: REQ-QUIC-9, REQ-QUIC-7. Technique: state-transition. Oracle: specification.
+    /// Regression: RUSTSEC-2024-0373.
+    ///
+    /// An attempt kept waiting while the rest of its first flight -- the
+    /// link's `ClientHello` fills two Initials -- is buffered for it, then
+    /// retried, which drops what was buffered; the server accepts one
+    /// connection of the client's Initials that carry the token, which
+    /// completes; once it is closed, the endpoint holds no connection, no
+    /// ID and no buffer of it. quinn-proto before 0.11.7 left the attempt's
+    /// routes and buffers behind in `Endpoint::retry`, and panicked at the
+    /// datagrams that came to them.
+    #[test]
+    fn a_waiting_attempt_retried_with_its_flight_buffered_leaves_one_connection_and_then_none() {
+        let mut pair = Pair::default();
+        pair.server.handle_incoming = Box::new(|_| IncomingConnectionBehaviour::Wait);
+        let client_handle = pair.begin_connect(client_config());
+        pair.drive_client();
+        let (now, client_address) = (pair.time, pair.client.address);
+        pair.server.drive_incoming(now, client_address);
+        let incoming = pair
+            .server
+            .waiting_incoming
+            .pop()
+            .expect("the attempt waits");
+        assert!(pair.server.waiting_incoming.is_empty(), "one attempt");
+        let buffered = pair.server.endpoint.all_incoming_buffers_total_bytes;
+        assert!(buffered > 0, "the flight's rest waits");
+        pair.server.retry(incoming);
+        assert_eq!(pair.server.endpoint.all_incoming_buffers_total_bytes, 0);
+        pair.server.handle_incoming = Box::new(validate_incoming);
+        pair.drive();
+        let server_handle = pair.server.assert_accept();
+        assert_eq!(pair.server.known_connections(), 1);
+        pair.finish_connect(client_handle, server_handle);
+
+        let now = pair.time;
+        pair.client_connection(client_handle)
+            .close(now, VarInt(0), Bytes::new());
+        pair.drive();
+        for end in [&pair.client, &pair.server] {
+            assert_eq!((end.known_connections(), end.known_cids()), (0, 0));
+        }
+        assert_eq!(pair.server.endpoint.all_incoming_buffers_total_bytes, 0);
+    }
+
+    /// A client's connection to `address`, begun at `now` on `endpoint`,
+    /// which has sent its first Initial; and that Initial's header as read.
+    fn first_initial(
+        endpoint: &mut Endpoint,
+        now: Instant,
+        address: SocketAddr,
+    ) -> (Connection, ProtectedInitialHeader) {
+        let (_, mut connection) = endpoint
+            .connect(now, client_config(), address)
+            .expect("the client starts its connection");
+        let mut buffer = Vec::new();
+        let _ = connection
+            .poll_transmit(now, 1, &mut buffer)
+            .expect("the client sends its first Initial");
+        let ProtectedHeader::Initial(initial) = ProtectedHeader::decode(
+            &mut Cursor::new(BytesMut::from(&buffer[..])),
+            &FixedLengthConnectionIdParser::new(cid_generator::LENGTH),
+            &[version()],
+            true,
+        )
+        .expect("the client's Initial reads") else {
+            panic!("expected an Initial packet");
+        };
+        (connection, initial)
+    }
+
+    /// A Retry from `source` answering `initial`, its token `token_length`
+    /// bytes of nought, its tag the link's for the Initial's destination ID.
+    fn retry_answering(
+        initial: &ProtectedInitialHeader,
+        source: ConnectionId,
+        token_length: usize,
+    ) -> Vec<u8> {
+        let mut retry = Vec::new();
+        let _ = Header::Retry {
+            src_cid: source,
+            dst_cid: initial.src_cid,
+            version: initial.version,
+        }
+        .encode(&mut retry);
+        retry.resize(retry.len() + token_length, 0);
+        let tag = server_config()
+            .crypto
+            .retry_tag(initial.version, &initial.dst_cid, &retry)
+            .expect("the link tags the Retry");
+        retry.extend_from_slice(&tag);
+        retry
+    }
+
+    /// `retry` from `address` handed at `now` to `endpoint`, and on to the
+    /// client's `connection` it is routed to.
+    fn take_retry(
+        endpoint: &mut Endpoint,
+        connection: &mut Connection,
+        now: Instant,
+        address: SocketAddr,
+        retry: &[u8],
+    ) {
+        let mut buffer = Vec::new();
+        let event = endpoint.handle(now, address, None, None, BytesMut::from(retry), &mut buffer);
+        let Some(DatagramEvent::ConnectionEvent(_, event)) = event else {
+            panic!("the Retry is routed to the client's connection: {event:?}");
+        };
+        connection.handle_event(event);
+    }
+
+    /// Verifies: REQ-QUIC-9. Technique: partition. Oracle: specification.
+    ///
+    /// RFC 9000 section 17.2.5.1: a client discards a Retry whose Source
+    /// Connection ID is the Destination Connection ID of its first Initial
+    /// -- its Initial sent again, when its loss timer runs out, carries no
+    /// token -- and takes one from any other ID, its next Initial carrying
+    /// the Retry's token to the Retry's ID.
+    #[test]
+    fn a_retry_from_the_clients_first_destination_id_is_discarded() {
+        for from_first_destination in [true, false] {
+            let address = "[::1]:4433".parse().expect("an address");
+            let mut endpoint = Endpoint::new(Arc::new(endpoint_config()), None, true)
+                .expect("the endpoint is made");
+            let now = Instant::now();
+            let (mut connection, initial) = first_initial(&mut endpoint, now, address);
+            let source = if from_first_destination {
+                initial.dst_cid
+            } else {
+                ConnectionId::new(&[1; 20])
+            };
+            take_retry(
+                &mut endpoint,
+                &mut connection,
+                now,
+                address,
+                &retry_answering(&initial, source, 64),
+            );
+
+            // A Retry taken queues the Initial again at once; one discarded
+            // leaves it to the loss timer.
+            let now = if from_first_destination {
+                let due = connection.poll_timeout().expect("the loss timer runs");
+                connection.handle_timeout(due);
+                due
+            } else {
+                now
+            };
+            let mut buffer = Vec::new();
+            let _ = connection
+                .poll_transmit(now, 1, &mut buffer)
+                .expect("the client sends an Initial");
+            let ProtectedHeader::Initial(next) = ProtectedHeader::decode(
+                &mut Cursor::new(BytesMut::from(&buffer[..])),
+                &FixedLengthConnectionIdParser::new(cid_generator::LENGTH),
+                &[version()],
+                true,
+            )
+            .expect("the client's Initial reads") else {
+                panic!("expected an Initial packet");
+            };
+            assert_eq!(next.dst_cid, source);
+            assert_eq!(
+                next.token.is_empty(),
+                from_first_destination,
+                "the Retry from {source:?} taken"
+            );
+        }
     }
 }
 

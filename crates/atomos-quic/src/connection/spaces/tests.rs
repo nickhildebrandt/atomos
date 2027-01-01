@@ -455,6 +455,7 @@ mod queued {
     }
 
     /// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
+    /// Regression: RUSTSEC-2026-0339.
     ///
     /// Retired connection IDs are queued up to the bound, and a peer that
     /// makes more wait is refused with `CONNECTION_ID_LIMIT_ERROR`, nothing

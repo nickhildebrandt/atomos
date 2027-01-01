@@ -1,6 +1,6 @@
 # 0382 -- QUIC's transport, `atomos-quic`, adopted from quinn-proto: what is taken, trimmed and watched
 
-**Date:** 2026-12-25, amended 2026-12-29 (item 8) · **Status:** accepted · **Paragraphs:** §3, §4, §5,
+**Date:** 2026-12-25, amended 2026-12-29 and 2027-01-01 (item 8) · **Status:** accepted · **Paragraphs:** §3, §4, §5,
 §5d, §6, §7 · follows [decision 0149](0149-the-event-loop-adopted-from-calloop.md)
 (adoption the one way to take in another's code), [decision
 0125](0125-atomos-syscall.md) §6 (adopted code watched), [decision
@@ -156,6 +156,19 @@ buffer" on a real path.
    link turns discovery off (`link/mod.rs`); migration stays until
    05-http3's item 3a decides it, on or off, against the cBPF steering of
    its connection IDs.
+   *Amended 2027-01-01 (quicharden; norms-r8's finding norms-r8-8, RFC 9000
+   section 17.4):* the spin bit's setting returns,
+   `TransportConfig::allow_spin`, which the link's transport profile
+   calls: the section has an implementation let an administrator switch
+   the bit off, which removing the setter had taken away, and the link,
+   silent to everyone without the contact key, lets no observer on the
+   path time its round trips. The link's connections run that profile
+   (`link::profile`, REQ-QUIC-19) in place of the defaults every
+   application gets -- one bidirectional stream the starting end opens, no
+   unidirectional one, windows of 16 KiB -- so that one keyholder holds a
+   window's worth of the answering end, not the 325.5 MB the defaults let
+   it take (archreview-r160's figure; measurement 0594, in the same form,
+   320,848 kB); an HTTP/3 server sets a profile of its own.
 9. **Logging.** quinn's `tracing` calls are removed, not translated: the
    transport is a library without input or output, and what it sees is
    returned to its caller -- an event, an error, a drop with its reason

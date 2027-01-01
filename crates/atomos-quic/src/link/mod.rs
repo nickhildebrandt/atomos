@@ -12,6 +12,16 @@
 //! It holds no socket and reads no clock, as the endpoint does not: the
 //! service hands it each datagram with the time and its addresses, and
 //! sends what it answers.
+//!
+//! Its connections run the link's transport profile ([`profile`]), sized to
+//! the one bidirectional stream the starting end opens and the evidence of
+//! at most 8 KiB each way it carries: a peer that opens what the profile
+//! allows and never lets it be read holds one window of 16 KiB of the
+//! answering end, at most 27,984 bytes with the assembler's blocks, where
+//! quinn's defaults for every application -- 100 streams of each kind, each
+//! 1.25 MB -- let one keyholder raise the answering process's peak by
+//! 320,848 kB (measurement 0594; archreview-r160 measured 325.5 MB). An
+//! HTTP/3 server needs a profile of its own, never this one.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -24,7 +34,43 @@ use crate::crypto::Cryptography;
 use crate::endpoint::{ConnectionHandle, DatagramEvent, Endpoint, Unstarted};
 use crate::prefilter::{Budgets, Dropped, Prefilter};
 use crate::shared::{ConnectionEvent, EcnCodepoint, EndpointEvent};
-use crate::{Instant, Transmit};
+use crate::{Instant, Side, Transmit, VarInt};
+
+/// The flow-control windows of the link's one stream, each way, and of the
+/// connection: 16 KiB, twice the 8 KiB of evidence a renewal carries each
+/// way by the host key's attestation's size budget, with room for the
+/// register's slot after both proofs. The figure is provisional until the
+/// link attestation's service measures its stream's real sizes: it is the
+/// one place that changes then.
+pub const WINDOW: u32 = 16 * 1024;
+
+/// The transport profile of the link's connections at the end of `side`:
+/// the answering end (the server) accepts the one bidirectional stream the
+/// starting end opens, the starting end accepts none, and neither accepts a
+/// unidirectional stream; the streams' and the connection's receive windows
+/// and the send window are [`WINDOW`]; path MTU discovery is off; and the
+/// latency spin bit is switched off (RFC 9000 section 17.4), so that an
+/// observer on the path cannot time the round trips of a port that is
+/// silent to it. A peer past these limits is closed as RFC 9000 says: a
+/// stream past the count with `STREAM_LIMIT_ERROR` (section 4.6), data past
+/// a window with `FLOW_CONTROL_ERROR` (section 4.1).
+#[must_use]
+pub fn profile(side: Side) -> TransportConfig {
+    let streams = match side {
+        Side::Server => 1_u32,
+        Side::Client => 0,
+    };
+    let mut profile = TransportConfig::default();
+    profile
+        .max_concurrent_bidi_streams(streams.into())
+        .max_concurrent_uni_streams(VarInt::from_u32(0))
+        .stream_receive_window(WINDOW.into())
+        .receive_window(WINDOW.into())
+        .send_window(WINDOW.into())
+        .mtu_discovery_config(None)
+        .allow_spin(false);
+    profile
+}
 
 /// Why a link's transport could not be made.
 #[derive(Debug, thiserror::Error)]
@@ -71,24 +117,41 @@ pub struct Transport {
 impl Transport {
     /// The transport of an end that answers and starts `crypto`'s links,
     /// its pre-filter holding `budgets`, its Retry tokens counted from
-    /// `now`.
+    /// `now`, its connections on the link's [`profile`].
     ///
     /// # Errors
     ///
     /// [`Error`]: no key, seed or connection ID key could be drawn.
     pub fn new(crypto: &Cryptography, budgets: Budgets, now: Instant) -> Result<Self, Error> {
+        let seed = Endpoint::drawn_seed().map_err(Error::Unseeded)?;
+        Self::seeded(crypto, budgets, now, seed)
+    }
+
+    /// [`Transport::new`] with the endpoint's draws -- where nothing needs
+    /// to be unpredictable: the lengths of its padding, when a connection's
+    /// key update begins, whether its spin bit spins -- made from `seed`, so
+    /// that a fuzz target's connections run alike from run to run. Which
+    /// packet numbers a connection skips stays the machine's draw, which a
+    /// peer must not predict.
+    pub(crate) fn seeded(
+        crypto: &Cryptography,
+        budgets: Budgets,
+        now: Instant,
+        seed: u64,
+    ) -> Result<Self, Error> {
         let mut endpoint_config =
             EndpointConfig::new(crypto.versions()).map_err(Error::Configured)?;
         endpoint_config.stateless_reset(false);
-        let mut transport = TransportConfig::default();
-        transport.mtu_discovery_config(None);
-        let transport = Arc::new(transport);
         let mut server = ServerConfig::new(crypto.clone(), now).map_err(Error::Configured)?;
-        server.transport_config(transport.clone());
+        server.transport_config(Arc::new(profile(Side::Server)));
         let mut client = ClientConfig::new(crypto.clone());
-        client.transport_config(transport);
-        let endpoint = Endpoint::new(Arc::new(endpoint_config), Some(Arc::new(server)), false)
-            .map_err(Error::Unseeded)?;
+        client.transport_config(Arc::new(profile(Side::Client)));
+        let endpoint = Endpoint::seeded(
+            Arc::new(endpoint_config),
+            Some(Arc::new(server)),
+            false,
+            seed,
+        );
         Ok(Self {
             endpoint,
             prefilter: Prefilter::new(crypto.clone(), budgets),
