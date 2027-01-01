@@ -56,6 +56,7 @@ mod pdf_lab;
 mod pictures;
 mod rust;
 mod site;
+mod stylesheet;
 mod sysroot;
 mod wayland;
 
