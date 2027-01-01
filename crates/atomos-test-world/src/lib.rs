@@ -499,6 +499,13 @@ pub const JOURNAL_ON_THE_CONSOLE: (&str, &str) = (
 /// alone.
 pub const JOURNAL_HANDED: &str = "atomos-test-journal.socket";
 
+/// What a breaker's drop-in over a unit is named, under
+/// `/run/systemd/system/<unit>.d/` with `.conf` after it: the breakers the
+/// build writes lay it, and the test daemon finds by it the unit a break
+/// holds broken, whose own refusals while it is broken belong to the
+/// breaking round (row d5f9030a48).
+pub const BROKEN_DROP_IN: &str = "atomos-broken";
+
 /// The beginning of the name of each instance of the copier
 /// [`JOURNAL_HANDED`] starts for journald's connection, which writes what
 /// journald forwards onto the port: its start, too, says the hand-over
