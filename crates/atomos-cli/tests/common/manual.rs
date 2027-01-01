@@ -380,13 +380,13 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
     project
 }
 
-/// `program`, an `atomos` -- the tests' own ([`super::released::alone`]),
-/// or one a test installed as a release installs it -- run as a reader of
-/// the manual runs it: in `directory`, with `home` the home -- its state,
-/// cache and configuration there too -- under a login of the reader's,
-/// with no key and no limit of the person running the tests, and what it
-/// says to standard output and standard error together, as a terminal
-/// shows them.
+/// `program`, an `atomos` -- the tests' own as a release installs it
+/// ([`super::released::installed`]), or one a test installed from a
+/// release -- run as a reader of the manual runs it: in `directory`, with
+/// `home` the home -- its state, cache and configuration there too --
+/// under a login of the reader's, with no key and no limit of the person
+/// running the tests, and what it says to standard output and standard
+/// error together, as a terminal shows them.
 #[must_use]
 pub(crate) fn reader(program: impl AsRef<std::ffi::OsStr>, directory: &Path, home: &Path) -> Run {
     Run::new(program)

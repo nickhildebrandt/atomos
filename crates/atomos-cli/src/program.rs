@@ -1070,6 +1070,22 @@ fn built(
     // What is proprietary in an image, said once for the command, before
     // its first machine is read.
     build::proprietary_said(output);
+    let asked = Where {
+        output: named.as_ref(),
+        programs: crate::shipped::Directory::of(programs),
+        cache: cache.as_ref(),
+        cache_size: *cache_size,
+        keys: keys.as_ref(),
+        findings,
+    };
+    let wanted = Wanted::asked(*for_a_test);
+    // What every machine reads that this computer provides, each input
+    // not there said at once with what provides it, before anything is
+    // asked, made, brought up to date, built or collected -- after what
+    // the build is refused for whatever it builds, which each machine's
+    // build says again before it reads anything.
+    build::before_anything()?;
+    build::provided::every_machine(&places, (&asked, wanted))?;
     // One asker for the command -- the project's vault's passphrase, asked
     // once for every machine it builds -- and one store of the proofs of
     // the firewall's rulesets, for every machine it builds (D-20261230-0330).
@@ -1090,19 +1106,6 @@ fn built(
         (&places, *cache_size),
         Some(output),
         |command| {
-            let asked = Where {
-                output: named.as_ref(),
-                programs: crate::shipped::Directory::of(programs),
-                cache: cache.as_ref(),
-                cache_size: *cache_size,
-                keys: keys.as_ref(),
-                findings,
-            };
-            let wanted = if *for_a_test {
-                Wanted::ATest(None)
-            } else {
-                Wanted::WhatShips
-            };
             let inputs = Inputs {
                 fresh: *fresh,
                 record,
@@ -1220,6 +1223,16 @@ pub(crate) enum Wanted {
 }
 
 impl Wanted {
+    /// What `atomos build` is asked for: the image, and its test where
+    /// `--test` asks for one (no preview: `atomos test` alone asks that).
+    pub(crate) const fn asked(for_a_test: bool) -> Self {
+        if for_a_test {
+            Self::ATest(None)
+        } else {
+            Self::WhatShips
+        }
+    }
+
     /// What owns the image's interfaces: the atomos Network Manager where a
     /// test asks for its preview, NetworkManager everywhere else.
     pub(crate) const fn subsystem(self) -> atomos_config::machine::Subsystem {

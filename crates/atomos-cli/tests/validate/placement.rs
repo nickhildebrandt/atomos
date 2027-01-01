@@ -5,7 +5,7 @@
 //! tests/golden/placement, a seam of its own.
 
 use super::as_golden;
-use super::{atomos, directory};
+use super::{as_installed, directory};
 
 /// The flat's project file: `gw` serving `lan` behind `uplink`, which the
 /// internet reaches, and two laptops on `lan`, each `instances: one`.
@@ -72,7 +72,7 @@ pub(super) fn a_home_s_plane_is_recommended_on_its_router_before_the_laptops() {
             kept
         });
     std::fs::write(&project_file, unwritten).expect("the plane taken out");
-    let out = atomos()
+    let out = as_installed()
         .args(["validate", "gw"])
         .current_dir(at)
         .output()

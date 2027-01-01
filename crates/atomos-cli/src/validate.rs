@@ -505,6 +505,8 @@ pub(crate) struct ReadAndPlanned {
 /// sides of `atomos diff`, whose baseline is a checkout, which has none.
 /// The firewall's proof is the one `proofs`, the command's, kept of the
 /// same ruleset and all it is proved with, where it kept one.
+/// Where `providing`, its reading says too what a build on this computer
+/// would lack ([`Reading::providing`]): `validate`'s.
 ///
 /// # Errors
 ///
@@ -512,10 +514,14 @@ pub(crate) struct ReadAndPlanned {
 pub(crate) fn read_and_planned(
     place: &Place,
     (keys, settings): (&reading::Keys, Option<&std::path::Path>),
-    route: &atomos_output::Route,
+    (route, providing): (&atomos_output::Route, bool),
     proofs: &Kept,
 ) -> Result<ReadAndPlanned, Error> {
-    let reading = Reading::on(route);
+    let reading = if providing {
+        Reading::providing(route)
+    } else {
+        Reading::on(route)
+    };
     let gathering = route.add("Gather the files and values the build reads");
     let deriving = route.add("Derive build plan");
     route.plan();
@@ -635,7 +641,7 @@ pub(crate) fn validate(
     } = read_and_planned(
         place,
         (&place.bound_by(), machine.settings()),
-        &route,
+        (&route, true),
         proofs,
     )?;
     // The keys a value not run feeds, where the plan is shown: those of
@@ -650,17 +656,11 @@ pub(crate) fn validate(
                 read_and_planned(
                     second,
                     (&second.bound_by(), machine.settings()),
-                    &route,
+                    (&route, false),
                     proofs,
                 )
             })?;
-            let keys = |plan: &atomos_engine::plan::Plan| -> Vec<String> {
-                plan.steps
-                    .iter()
-                    .map(|planned| planned.key.to_string())
-                    .collect()
-            };
-            keyed_at_the_build(&keys(&plan), &keys(&again.plan))
+            keyed_at_the_build(&keys_of(&plan), &keys_of(&again.plan))
         }
         _ => Vec::new(),
     };
@@ -688,6 +688,7 @@ pub(crate) fn validate(
     // The commands the image carries are said with why, as what the
     // modules pull in is (decision 0409 point 7).
     commands(&mut summary, &atomos_config::commands::carried(config));
+    lacking_said(&mut summary, &read.lacking);
 
     if show_plan {
         summary.section("Build plan");
@@ -744,6 +745,14 @@ pub(crate) fn validate(
             .map(|decision| (config.name.value.to_string(), decision.decided)),
         answered,
     })
+}
+
+/// The keys of `plan`'s steps, in its order.
+fn keys_of(plan: &atomos_engine::plan::Plan) -> Vec<String> {
+    plan.steps
+        .iter()
+        .map(|planned| planned.key.to_string())
+        .collect()
 }
 
 /// What the plan's table says in place of a key a value not run feeds.
@@ -838,6 +847,21 @@ fn commands(summary: &mut Summary, carried: &[atomos_config::commands::Carried])
             .collect();
         let why: Vec<String> = why.iter().map(ToString::to_string).collect();
         summary.row([typed.join(", "), why.join(", ")]);
+    }
+}
+
+/// What a build of the machine on this computer would lack of what this
+/// computer provides ([`crate::build::provided`]), in a section of its own
+/// where it lacks anything: each input, with what is not there and what
+/// provides it. A statement of what a build here still needs, never a
+/// refusal: the configuration is valid whichever computer holds its keys.
+fn lacking_said(summary: &mut Summary, lacking: &[crate::build::provided::Lacking]) {
+    if lacking.is_empty() {
+        return;
+    }
+    summary.section("A build on this computer lacks");
+    for lacking in lacking {
+        summary.row([lacking.input.word(), lacking.said.as_str()]);
     }
 }
 
@@ -1519,6 +1543,79 @@ mod tests {
                     assert_eq!(kept, afresh, "{case}");
                 }
             }
+        }
+
+        /// Verifies: REQ-BUILD-802. Technique: partition -- the example
+        /// project `office`, none of its keys there, read as `validate`
+        /// reads it and as every other command does; a summary of what
+        /// lacks, and of nothing. Oracle: specification -- REQ-BUILD-802:
+        /// `validate`'s reading alone looks, finds what a build here lacks
+        /// and reads on, and its summary says each input in a row of a
+        /// section of its own.
+        #[test]
+        fn validate_alone_says_what_a_build_here_lacks_and_reads_on() {
+            use atomos_output::Summary;
+
+            use crate::build::provided::{Input, Lacking};
+
+            let directory = tempfile::Builder::new()
+                .prefix("atomos-lacking-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            atomos_testkit::tree::copied(Path::new("../../examples/office"), directory.path());
+            let located = located(Some(directory.path()))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            let place = located.places.first().expect("a machine of the project");
+            let route = atomos_output::Output::new(false).route("Validate");
+            let (_, read) = checked(place, &route, &Reading::providing(&route))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            let inputs: Vec<Input> = read.lacking.iter().map(|lacking| lacking.input).collect();
+            assert!(
+                inputs.starts_with(&[Input::DbKey, Input::PcrPolicyKeys]),
+                "{inputs:?}"
+            );
+            let (_, other) = checked(place, &route, &Reading::on(&route))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            assert_eq!(other.lacking, []);
+            // Each said with the command that provides it.
+            let name = place.name().expect("a machine of the project");
+            assert!(
+                read.lacking[0]
+                    .said
+                    .contains("`atomos key create secure-boot-db"),
+                "{:?}",
+                read.lacking
+            );
+            assert!(
+                read.lacking[1]
+                    .said
+                    .contains(&format!("`atomos key create pcr-policy --machine {name}")),
+                "{:?}",
+                read.lacking
+            );
+
+            // A row each, the input's name first and what is said of it
+            // after.
+            let lacking = |input, said: &str| Lacking {
+                input,
+                said: said.to_owned(),
+            };
+            let mut said = Summary::new("Configuration valid");
+            super::super::lacking_said(
+                &mut said,
+                &[
+                    lacking(Input::DbKey, "no db key here"),
+                    lacking(Input::PcrPolicyKeys, "no keys of the machine"),
+                ],
+            );
+            let mut expected = Summary::new("Configuration valid");
+            expected.section("A build on this computer lacks");
+            expected.row(["Secure Boot db key", "no db key here"]);
+            expected.row(["PCR policy keys", "no keys of the machine"]);
+            assert_eq!(said, expected);
+            let mut none = Summary::new("Configuration valid");
+            super::super::lacking_said(&mut none, &[]);
+            assert_eq!(none, Summary::new("Configuration valid"));
         }
 
         /// Verifies: REQ-BUILD-770, REQ-BUILD-774. Technique: exhaustive --

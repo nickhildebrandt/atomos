@@ -52,7 +52,10 @@ The checks then run at three levels:
   no account creates, or a service reachable from a network nothing
   declares, is refused, and a contradiction names both of its lines.
 - **Inputs**: every path the configuration names is resolved and looked
-  at.
+  at, and so is everything a build on this computer reads that is not the
+  configuration's: the project's Secure Boot db key, the machine's PCR
+  policy keys, the atomos programs its images carry, and the atomos Manual
+  and Desktop a machine with a desktop session carries.
 
 Because of the third level, `atomos validate` needs the files the
 configuration refers to, and there is no option to skip that. Secrets are
@@ -139,6 +142,26 @@ one. So the cells `atomos protection show` shows hold the claims that
 `atomos validate --expectations` lists of the same files, which an image
 built of them carries where its build is given no `--keys` or `--settings`
 of its own.
+
+### What a build on this computer lacks
+
+Where a build of the machine on this computer would lack one of the keys
+or programs the third step looks for, the section **A build on this
+computer lacks** names each, where it was looked for, and what provides
+it: the command that makes a key, the move that gives a machine the keys
+`atomos init` made for the project's first machine where the project no
+longer lists it, and what builds atomos's programs. It is no refusal. A
+configuration is valid whichever computer holds its keys, so a copy of an
+example, which holds none, is valid; the section says what a build here
+still needs.
+
+`atomos build` looks for the same, one way, for every machine it is given,
+and for the directory `--output` puts the files in, before it asks a
+passphrase, makes or brings up to date anything of the project or its
+vault, collects its cache or builds anything. Where a machine lacks
+anything, it refuses, naming every input of every machine at once, each
+with what provides it, so that a build of several machines is not refused
+one input and one machine at a time.
 
 ### Risk
 

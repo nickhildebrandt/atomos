@@ -4,7 +4,7 @@
 //! copies under tests/golden/storage: what `atomos validate` says of each
 //! example's pools, a seam of its own.
 
-use super::{as_golden, atomos, directory, one};
+use super::{as_golden, as_installed, directory, one};
 
 pub(super) fn the_storage_design_s_examples_validate_as_their_golden_copies_say() {
     // The storage design's §5.2, its storage parts as `atomos validate`
@@ -37,7 +37,7 @@ pub(super) fn the_storage_design_s_examples_validate_as_their_golden_copies_say(
             "box",
             &std::fs::read_to_string(&example).expect("the example"),
         );
-        let out = atomos()
+        let out = as_installed()
             .args(["validate", "box.atomos.yaml"])
             .current_dir(at)
             .output()

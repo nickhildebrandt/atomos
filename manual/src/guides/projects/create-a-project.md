@@ -140,10 +140,14 @@ never sleeps.
 
 ## Give each machine its keys
 
-`atomos init` made the keys of the machine it wrote: the Secure Boot key
-its images are signed with and the key of its TPM policy. Every machine you
-add gets its own policy key, and takes a copy of the project's Secure Boot
-key:
+`atomos init` made the project's Secure Boot key, which signs the images
+of every machine of the project, and the TPM policy keys of the machine it
+wrote, `office`, in `atomos.project.keys/office/`. The project lists no
+`office` now, so neither machine has policy keys of its own. `atomos
+validate` says so in each machine's summary, with what provides them: the
+keys init made, moved to the first machine without any --
+`mv atomos.project.keys/office atomos.project.keys/gw` -- or keys made for
+each machine, as a machine never installed takes them:
 
 ```console
 $ atomos key create pcr-policy --machine gw

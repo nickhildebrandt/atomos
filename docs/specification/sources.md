@@ -2724,6 +2724,7 @@ entered by the block that adds it.
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
 | M0.767 | - | in force | REQ-CI-6245 |
 | M0.795 | - | in force | REQ-CONFIG-734, REQ-SEC-286 |
+| M3.424 | - | in force | REQ-BUILD-801, REQ-BUILD-802, REQ-BUILD-803 |
 | M22.797 | - | in force | REQ-CBOR-12, REQ-WEBPROTOCOL-15, REQ-WEBPROTOCOL-16, REQ-WEBPROTOCOL-17 |
 | M22.842 | - | in force | REQ-BUS-174, REQ-BUS-175, REQ-PERM-296, REQ-PERM-297, REQ-PERM-298 |
 | M22.843 | - | in force | REQ-COLOUR-12, REQ-COLOUR-13 |

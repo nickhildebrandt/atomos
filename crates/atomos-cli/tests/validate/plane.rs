@@ -5,7 +5,7 @@
 //! validate` says of its Management Plane, with no reason for one and with
 //! a service of the router's own (D-20261229-2348-3), a seam of its own.
 
-use super::{as_golden, atomos, directory};
+use super::{as_golden, as_installed, directory};
 
 /// The home's project file: its router serving `lan` behind `uplink`,
 /// which the internet reaches, and its two laptops on `lan`.
@@ -77,7 +77,7 @@ pub(super) fn a_home_s_router_and_laptops_need_no_plane_until_a_service_asks_one
         "{project}"
     );
     let validated = || {
-        atomos()
+        as_installed()
             .args(["validate", "router"])
             .current_dir(at)
             .output()
@@ -150,7 +150,7 @@ pub(super) fn a_home_s_router_ending_a_wireguard_access_is_asked_no_plane_and_re
         !written.lines().any(|line| line.starts_with("plane:")),
         "{written}"
     );
-    let validated = atomos()
+    let validated = as_installed()
         .args(["validate", "router"])
         .current_dir(at)
         .output()
