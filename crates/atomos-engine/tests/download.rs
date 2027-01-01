@@ -1283,6 +1283,97 @@ mod archives {
         );
     }
 
+    /// A tar of `files`, each its name and its bytes, in a gzip stream: a
+    /// release as etcd's is.
+    fn tarred(files: &[(&str, &[u8])]) -> Vec<u8> {
+        use std::io::Write as _;
+
+        use atomos_archive::tar;
+        use atomos_archive_encoder::{Encoder, Encoding};
+        use atomos_archive_methods::Gzip;
+
+        let mut archive = tar::Writer::new(Vec::new(), tar::Format::Pax);
+        archive
+            .put(&tar::Header::directory(b"AFace/"), &mut &b""[..])
+            .expect("added");
+        for (name, mut data) in files.iter().copied() {
+            let header = tar::Header::file(name.as_bytes(), data.len() as u64);
+            archive.put(&header, &mut data).expect("added");
+        }
+        let mut gzip = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
+        gzip.write_all(&archive.finish().expect("a tar"))
+            .expect("compressed");
+        gzip.finish().expect("compressed")
+    }
+
+    #[test]
+    fn a_file_of_a_gzipped_tar_is_taken_by_its_whole_name_and_held_to_its_pins() {
+        // Technique: example and equivalence partitioning -- the file, a
+        // directory and a part of its name, which are no file, another
+        // size, and bytes that are not the gzip stream they begin as.
+        // Oracle: the bytes put in the archive, and the readers' refusals.
+        let archive = tarred(&[("AFace/OFL.txt", b"the licence"), (face_entry().name, FACE)]);
+        let pin = pinned_at("https://faces.example/AFace-v1.tar.gz", &archive);
+        assert_eq!(
+            entry_of(&mut Cursor::new(&archive), &pin, &face_entry()).map_err(|refusal| refusal.0),
+            Ok(FACE.to_vec())
+        );
+        for name in ["AFace/", "AFace", "AFace[wght].ttf"] {
+            let entry = Entry {
+                name,
+                ..face_entry()
+            };
+            assert_eq!(
+                refusal(&archive, &pin, &entry),
+                format!(
+                    "{name}, in {}: the archive holds no entry of that name",
+                    pin.url
+                )
+            );
+        }
+        let larger = Entry {
+            size: FACE.len() as u64 + 1,
+            ..face_entry()
+        };
+        assert_eq!(
+            refusal(&archive, &pin, &larger),
+            format!(
+                "{}, in {}: its entry is {} bytes, and its module pins {}: it is not read",
+                larger.name,
+                pin.url,
+                FACE.len(),
+                larger.size
+            )
+        );
+        let unpinned = Entry {
+            sha256: String::leak(common::sha256(b"another face")),
+            ..face_entry()
+        };
+        assert!(
+            refusal(&archive, &pin, &unpinned).ends_with(&format!(
+                "and its module pins {} bytes with {}",
+                FACE.len(),
+                unpinned.sha256
+            )),
+            "{}",
+            refusal(&archive, &pin, &unpinned)
+        );
+        let broken = [&GZIP_START[..], b"no deflate stream at all"].concat();
+        let pin = pinned_at("https://faces.example/AFace-v1.tar.gz", &broken);
+        assert!(
+            refusal(&broken, &pin, &face_entry()).starts_with(&format!(
+                "{}, in {}: ",
+                face_entry().name,
+                pin.url
+            )),
+            "{}",
+            refusal(&broken, &pin, &face_entry())
+        );
+    }
+
+    /// The first bytes of a gzip stream, its magic and its method, deflate.
+    const GZIP_START: [u8; 3] = [0x1f, 0x8b, 8];
+
     /// A reader of an archive that notes where it was sought and the most
     /// it was asked for at once.
     struct Noting {
