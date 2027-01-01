@@ -45,7 +45,8 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
 /// plaintext before it is closed ([`in_the_clear`]). Each `held/<port>` is
 /// a UDP echo that answers as a server does, out of memory of its own
 /// taken for the request ([`answered_holding`]): the runaway's sibling
-/// (`exhaustion:runaway_service`).
+/// (`exhaustion:runaway_service`, taken off until it is typed: roadmap
+/// M4.331).
 ///
 /// # Errors
 ///
