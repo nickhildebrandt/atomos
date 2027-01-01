@@ -481,11 +481,12 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
             hours(1).saturating_mul(work.rounds),
             hours(8).saturating_mul(work.rounds),
         ),
-        // A change's eleven rounds of its own tests (stage 2): no program
-        // starts past their budget, and one started before it runs to its
-        // own bound, a test step's ([`STEP`]); so the job ends within the
-        // budget and that bound, twice that at the least, and within the
-        // tests' build before them too where never measured.
+        // A change's rounds of its own tests (stage 2,
+        // [`crate::flakes::CHANGE_ROUNDS`]): no program starts past their
+        // budget, and one started before it runs to its own bound, a test
+        // step's ([`STEP`]); so the job ends within the budget and that
+        // bound, twice that at the least, and within the tests' build
+        // before them too where never measured.
         Stage::Flakes => {
             let started = crate::flakes::CHANGE_BUDGET.saturating_add(STEP.unmeasured);
             Bounds::new(
@@ -931,9 +932,9 @@ mod tests {
         for tier in [Tier::Commit, Tier::Feature] {
             let change = Work::asked(tier, |_| None);
             assert_eq!(change, Work::default());
-            // A change's rounds asked count by its own default of eleven.
+            // A change's rounds asked count by its own default of twelve.
             let twice = Work::asked(tier, |name| {
-                (name == "ATOMOS_FLAKES_ROUNDS").then(|| "14".to_owned())
+                (name == "ATOMOS_FLAKES_ROUNDS").then(|| "24".to_owned())
             });
             assert_eq!(twice.rounds, 2);
             let bounds = bounds_of(Stage::Flakes, &change);

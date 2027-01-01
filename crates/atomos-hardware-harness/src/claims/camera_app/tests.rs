@@ -1860,8 +1860,10 @@ fn the_camera() -> crate::starts::App {
 
 /// A machine whose compositor runs for the user `uid`, at home in
 /// `/home/ada`.
-fn session(uid: u32) -> (tempfile::TempDir, Machine) {
-    let directory = tempfile::tempdir().expect("a directory");
+fn session(uid: u32) -> (atomos_testkit::shallow::Directory, Machine) {
+    // The kit's directory: the person's manager's socket is bound below it
+    // (§5d rule 31).
+    let directory = atomos_testkit::shallow::directory("camera-session").expect("a directory");
     let machine = Machine::under(directory.path());
     std::fs::create_dir_all(machine.path("/proc/2999")).expect("laid out");
     std::os::unix::fs::symlink(COMPOSITOR, machine.path("/proc/2999/exe")).expect("linked");

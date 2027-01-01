@@ -116,7 +116,7 @@ atomos-wayland-server = { workspace = true }
 # its translator note.
 atomos-xml = { workspace = true }
 gtk = { workspace = true }
-# The display's directory, removed with the display (§5d rule 31).
+# The compiled programs' and the harness's scratch directories, removed with them.
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 

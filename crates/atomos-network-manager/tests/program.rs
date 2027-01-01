@@ -728,7 +728,8 @@ fn what_a_wait_found_to_warn_of_is_said_at_warning() {
     reason = "its test plays udev's monitor through a datagram socket connected to the manager's (ci/datagram-senders.tsv)"
 )]
 fn every_event_queued_is_read_and_only_root_s_card_is_taken() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("network-program")
+        .expect("a directory of the test's own");
     let reader = UnixDatagram::bind(directory.path().join("udev")).expect("bound");
     // Given udev's filter for the cards, as the service's socket is.
     udev::restrict(&reader, NET).expect("restricted");
@@ -1248,7 +1249,8 @@ fn an_enforcement_call_waits_for_the_firewall_s_writer() {
 
 #[test]
 fn a_plan_that_cannot_be_read_ends_the_service() {
-    // Shallow (§5d rule 31): the service binds its socket by its path.
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the service binds its socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("network-plan.json");
     let places = Places {
@@ -1394,7 +1396,8 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
 
 #[test]
 fn a_socket_that_cannot_be_bound_ends_the_service() {
-    // Shallow (§5d rule 31): the service binds its socket by its path.
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the service binds its socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("network-plan.json");
     std::fs::write(&path, gateway().json()).expect("the plan");
@@ -1443,7 +1446,8 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
 
 #[test]
 fn a_start_that_can_draw_no_lineage_does_not_serve() {
-    // Shallow (§5d rule 31): the service binds its socket by its path.
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the service binds its socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("network-plan.json");
     std::fs::write(&path, gateway().json()).expect("the plan");
@@ -1483,7 +1487,8 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
 
 #[test]
 fn systemd_s_store_is_where_the_service_keeps_its_model() {
-    // Shallow (§5d rule 31): the store sends to systemd's socket by its path.
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the store sends to systemd's socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("notify");
     let systemd = std::os::unix::net::UnixDatagram::bind(&path).expect("systemd's socket");

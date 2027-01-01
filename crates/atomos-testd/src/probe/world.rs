@@ -1180,7 +1180,8 @@ mod tests {
         use super::timekept;
         use crate::probe::clock::Keeping;
 
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::shallow::directory("testd-world")
+            .expect("a directory of the test's own");
         let at = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
         // Leaked: the daemon's socket and port outlive the test's own names.
         let leaked = |name: &str| -> &'static str { Box::leak(at(name).into_boxed_str()) };

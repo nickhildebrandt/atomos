@@ -623,7 +623,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn shallow() -> (tempfile::TempDir, Machine) {
+    fn shallow() -> (atomos_testkit::shallow::Directory, Machine) {
         // A socket's path holds 107 bytes: a shallow directory (§5d rule 31).
         let directory = atomos_testkit::shallow::directory("manager").expect("a directory");
         let machine = Machine::under(directory.path());

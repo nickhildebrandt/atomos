@@ -157,7 +157,8 @@ fn ipptool_holds_the_printer_simulator_to_rfc_8011_and_cups_s_standard_tests() {
 #[ignore = "an oracle: needs ipptool, and the mechanism stage runs it"]
 fn ipptool_holds_the_print_service_to_rfc_8011_and_cups_s_standard_tests() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("printd-ipptool")
+        .expect("a directory of the test's own");
     let served = Served::office(&simulated, QUICK);
     let (socket, _serving) = on_a_socket(
         &served,

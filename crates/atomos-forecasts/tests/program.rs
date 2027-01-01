@@ -50,7 +50,7 @@ const SERVING: Serving = Serving {
 
 /// The loop, serving on a socket of a directory of its own.
 struct Served {
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
     socket: PathBuf,
     first: Option<Client>,
     thread: JoinHandle<()>,
@@ -60,8 +60,9 @@ impl Served {
     /// The loop with `service`, and one client connected before it starts
     /// -- so that it does not end before the test calls.
     fn start(service: Service, said: &Said) -> Self {
-        // Short, as the client and the loop reach the socket by its path, which
-        // must fit an address (CONTRIBUTING.md §5d rule 31).
+        // The kit's directory (CONTRIBUTING.md §5d rule 31), whose path is
+        // short wherever it lies: the client and the loop reach the socket by
+        // its path, which must fit an address.
         let directory = atomos_testkit::shallow::directory("forecasts").expect("a directory");
         let socket = directory.path().join("socket");
         let listener = UnixListener::bind(&socket).expect("the socket");
@@ -90,7 +91,7 @@ impl Served {
     }
 
     /// The loop's end once every client is gone.
-    fn ended(mut self) -> tempfile::TempDir {
+    fn ended(mut self) -> atomos_testkit::shallow::Directory {
         drop(self.first.take());
         self.thread.join().expect("the loop");
         self.directory
@@ -342,8 +343,9 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let passwd = std::path::Path::new(atomos_forecasts::accounts::PASSWD);
     assert_eq!(serving_alone(None, (None, passwd), &said.journal()), 1);
     not_started(&said);
-    // Short, as the client and the loop reach the socket by its path, which
-    // must fit an address (CONTRIBUTING.md §5d rule 31).
+    // The kit's directory (CONTRIBUTING.md §5d rule 31), whose path is
+    // short wherever it lies: the client and the loop reach the socket by
+    // its path, which must fit an address.
     let directory = atomos_testkit::shallow::directory("forecasts").expect("a directory");
     let socket = directory.path().join("socket");
     let said = Said::default();
@@ -453,8 +455,9 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
         &Moved::new(),
         &said,
     ));
-    // Short, as the client and the loop reach the socket by its path, which
-    // must fit an address (CONTRIBUTING.md §5d rule 31).
+    // The kit's directory (CONTRIBUTING.md §5d rule 31), whose path is
+    // short wherever it lies: the client and the loop reach the socket by
+    // its path, which must fit an address.
     let directory = atomos_testkit::shallow::directory("forecasts").expect("a directory");
     let socket = directory.path().join("socket");
     let listener = UnixListener::bind(&socket).expect("the socket");

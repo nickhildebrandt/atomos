@@ -67,6 +67,9 @@ pub enum Event {
     Ended(Account, std::time::Instant, Option<String>),
 }
 
+/// Where the broker's directory is made where no directory is named.
+const SHORT: &str = "/tmp";
+
 /// The broker's socket, listening in a directory of its own.
 #[derive(Debug)]
 pub struct Broker {
@@ -79,8 +82,9 @@ pub struct Broker {
 impl Broker {
     /// A socket listening in a directory of its own below `parent` -- the
     /// user's runtime directory, short enough for a socket's address --
-    /// or the temporary directory's where none is named, each request
-    /// handed to `events`.
+    /// or `/tmp` where none is named, each request handed to `events`:
+    /// the system's own temporary directory, and not `TMPDIR`, which may
+    /// lie deeper than a socket's address holds (archreview-r128 R128-2).
     ///
     /// # Errors
     ///
@@ -94,7 +98,7 @@ impl Broker {
         builder.prefix("atomos-memory-");
         let directory = match parent {
             Some(parent) => builder.tempdir_in(parent)?,
-            None => builder.tempdir()?,
+            None => builder.tempdir_in(SHORT)?,
         };
         let socket = directory.path().join("broker");
         let listener = UnixListener::bind(&socket)?;
@@ -179,7 +183,8 @@ mod tests {
     /// the run to refuse, and no end follows it.
     #[test]
     fn a_request_and_its_end_or_a_line_that_is_no_request_are_handed_to_the_run() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            atomos_testkit::shallow::directory("ci-broker").expect("a directory of the test's own");
         let (sender, events) = std::sync::mpsc::channel();
         let broker = Broker::listening(Some(directory.path()), sender).expect("listening");
         let within = atomos_testkit::timeout::Timeout::Answer.duration();
@@ -211,6 +216,60 @@ mod tests {
             panic!("a request");
         };
         assert_eq!(said, "release 2\n");
+    }
+
+    /// The variable that tells the test's binary, run again, that it is
+    /// the child of [`a_broker_named_no_directory_listens_in_tmp_whatever_tmpdir_says`].
+    const CHILD: &str = "ATOMOS_CI_BROKER_CHILD";
+
+    /// Verifies: REQ-CI-641. Technique: partition over the directory
+    /// named, in a child whose `TMPDIR` lies 150 bytes deep. Oracle:
+    /// specification -- named none, the broker's directory lies in `/tmp`
+    /// whatever `TMPDIR` says, and its socket is bound and reached there
+    /// and goes with it; named one, below it.
+    #[test]
+    fn a_broker_named_no_directory_listens_in_tmp_whatever_tmpdir_says() {
+        if std::env::var_os(CHILD).is_some() {
+            let (sender, _events) = std::sync::mpsc::channel();
+            let broker = Broker::listening(None, sender).expect("listening");
+            let socket = broker.socket().to_owned();
+            let directory = socket.parent().expect("its directory");
+            assert_eq!(directory.parent(), Some(std::path::Path::new("/tmp")));
+            assert!(
+                directory
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("atomos-memory-")),
+                "{}",
+                socket.display()
+            );
+            assert!(UnixStream::connect(&socket).is_ok(), "listening there");
+            drop(broker);
+            assert!(!socket.exists(), "its directory goes with it");
+            let named = atomos_testkit::shallow::directory("ci-broker").expect("a directory");
+            let (sender, _events) = std::sync::mpsc::channel();
+            let broker = Broker::listening(Some(named.path()), sender).expect("listening");
+            assert_eq!(
+                broker.socket().parent().and_then(std::path::Path::parent),
+                Some(named.path())
+            );
+            return;
+        }
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let deep = crate::flakes::places::deepened(temporary.path());
+        std::fs::create_dir_all(&deep).expect("made");
+        let name = "admission::broker::tests::a_broker_named_no_directory_listens_in_tmp_whatever_tmpdir_says";
+        let ran =
+            atomos_testkit::run::Run::new(std::env::current_exe().expect("the test's binary"))
+                .args(["--exact", name, "--test-threads=1"])
+                .env(CHILD, "1")
+                .env("TMPDIR", &deep)
+                .timeout(atomos_testkit::timeout::Timeout::Answer)
+                .stderr_to_stdout()
+                .output()
+                .expect("the test again");
+        let said = String::from_utf8_lossy(&ran.stdout);
+        assert!(ran.status.success() && said.contains("1 passed"), "{said}");
     }
 
     /// Verifies: REQ-CI-641. Technique: partition over the request's

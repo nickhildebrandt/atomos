@@ -98,7 +98,8 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     // to its end, reset, powered off and asked again. Oracle: the
     // record's phases (crate::evidence) in the order the machine went
     // through them, and QMP's commands for its buttons.
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    // The kit's: the machine's QMP socket is bound below it (rule 31).
+    let temporary = crate::shallow::directory("qemu-phases").expect("a directory");
     let workspace = temporary.path().join("workspace");
     std::fs::create_dir(&workspace).expect("made");
     let record = temporary.path().join("record");
@@ -288,7 +289,7 @@ fn a_machine_whose_directory_is_not_there_is_not_prepared() {
 #[test]
 #[should_panic(expected = "could not be asked")]
 fn a_machine_whose_run_s_broker_cannot_be_asked_is_not_prepared() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::shallow::directory("no-broker").expect("a directory of the test's own");
     let broker = temporary.path().join("no-broker");
     let _ = prepared_in(&described(temporary.path()), |variable| {
         Some(match variable {
@@ -325,7 +326,7 @@ fn one_answer_broker(
 /// machine reserves the whole memory it is given and QEMU's own beside it.
 #[test]
 fn a_machine_reserves_all_it_is_given_and_its_qemu_s_own() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::shallow::directory("broker").expect("a directory of the test's own");
     let socket = temporary.path().join("broker");
     let broker = one_answer_broker(&socket, "granted\n");
     let described = described(temporary.path());
@@ -354,7 +355,7 @@ fn a_machine_reserves_all_it_is_given_and_its_qemu_s_own() {
                            refused"
 )]
 fn a_machine_its_run_refuses_is_named_and_not_started() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::shallow::directory("broker").expect("a directory of the test's own");
     let socket = temporary.path().join("broker");
     let _broker = one_answer_broker(&socket, "refused it never fits\n");
     let _ = prepared_in(&described(temporary.path()), |variable| {
@@ -622,8 +623,9 @@ fn a_monitor_plugged_into_a_machine_s_head_is_told_its_gpu_over_its_bus() {
     // stand-in of QEMU's interface hears it.
     use super::monitors::tests::{DENSE, console, qemu, said};
 
-    // Shallow (§5d rule 31): the bus and the stand-in of QEMU each
-    // reach the socket by its path.
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the bus and the stand-in of QEMU each reach the socket by its
+    // path.
     let workspace = crate::shallow::directory("monitors").expect("a directory of the test's own");
     let socket = workspace.path().join("display.bus");
     let mut bus = super::MonitorBus::serving(&socket);
@@ -1166,7 +1168,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     );
     // A start measured to a moment of its boot: powered off by its button,
     // its session never made.
-    let measured = tempfile::tempdir().expect("a directory of the test's own");
+    let measured = crate::shallow::directory("qemu-measured").expect("a directory");
     let serving: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
     let machine = ended_before_its_line(measured.path(), serving);
     let qemu = answering(machine.launched.monitor(), 1);
@@ -1205,7 +1207,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary = crate::shallow::directory("watched").expect("a directory of the test's own");
     let said: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
     let machine = running_having_said(temporary.path(), said);
     let listener =
@@ -1438,10 +1440,7 @@ fn a_workspace_s_tpm_is_manufactured_as_a_pc_s_and_kept_for_its_next_start() {
     // swtpm -- which ci/host-setup.sh installs, and the mechanism and
     // coverage stages, which run this, and the effect stage require. Its
     // emulator's start is the launch's (atomos_qemu::launch).
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-tpm-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = crate::shallow::directory("tpm").expect("a directory of the test's own");
     let at = temporary.path();
     let tpm = manufactured(at);
     assert!(at.join("tpm").is_dir(), "its state in the workspace");
@@ -1467,7 +1466,8 @@ fn a_workspace_s_tpm_is_manufactured_as_a_pc_s_and_kept_for_its_next_start() {
     let said = std::fs::read_to_string(at.join("tpm.log")).expect("its log");
     assert_eq!(manufacturing_took(&said).len(), 2, "{said}");
     // Served to a tool instead: both its sockets there, and the tool
-    // started in its directory, told where to ask it.
+    // started in its directory, told where to ask it; there, the shell's
+    // working directory is where the directory lies.
     let served = Served::of(&manufactured(at));
     let [commands, control] = Tpm::named(at, "tpm").expect("a name").served_sockets();
     assert!(commands.exists() && control.exists());
@@ -1478,7 +1478,7 @@ fn a_workspace_s_tpm_is_manufactured_as_a_pc_s_and_kept_for_its_next_start() {
         .expect("sh runs");
     assert_eq!(
         String::from_utf8_lossy(&asked.stdout),
-        format!("swtpm:path=tpm.served {}", at.display())
+        format!("swtpm:path=tpm.served {}", temporary.place().display())
     );
     let pid = served.process.id();
     drop(served);
@@ -2777,11 +2777,11 @@ mod quitting {
     fn played(
         taken: Taken,
     ) -> (
-        tempfile::TempDir,
+        crate::shallow::Directory,
         Machine,
         std::thread::JoinHandle<Option<ChildStdin>>,
     ) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = crate::shallow::directory("played").expect("a directory of the test's own");
         let socket = directory.path().join("qmp.sock");
         let serial = directory.path().join("serial.log");
         std::fs::write(&serial, "said\n").expect("its serial line");

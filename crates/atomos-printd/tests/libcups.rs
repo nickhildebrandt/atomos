@@ -98,15 +98,21 @@ fn contained(socket: &Path, files: &Path, command: &[&str]) -> (bool, String) {
 #[ignore = "an oracle: needs lp, lpstat and bwrap, and the mechanism stage runs it"]
 fn libcups_s_lp_and_lpstat_print_from_a_development_environment() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("printd-libcups")
+        .expect("a directory of the test's own");
     let served = Served::office(&simulated, QUICK);
-    let (socket, _serving) = on_a_socket(
+    let (bound, _serving) = on_a_socket(
         &served,
         directory.path(),
         true,
         Timeout::Scenario.duration(),
     );
-    let files = directory.path().join("files");
+    // bwrap binds them in a mount namespace of its own, whose /tmp holds
+    // no link of the test's: by where they lie.
+    let socket = directory
+        .place()
+        .join(bound.file_name().expect("the socket's name"));
+    let files = directory.place().join("files");
     std::fs::create_dir(&files).expect("a directory");
     std::fs::write(files.join("page.pdf"), PAGE).expect("the page");
     // The printers, as CUPS-Get-Printers lists them, and the default.

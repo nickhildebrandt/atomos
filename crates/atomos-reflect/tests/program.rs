@@ -140,8 +140,10 @@ fn a_network_whose_socket_cannot_be_joined_ends_it_said() {
 fn the_program_tells_systemd_it_is_ready_and_ends_at_sigterm() {
     // State transition (started, ready, terminated); oracle: sd_notify(3)
     // -- READY=1 once serving, STOPPING=1 as it ends -- and exit 0 at
-    // SIGTERM, a card that is not there said at Warning.
-    let directory = tempfile::tempdir().expect("a directory");
+    // SIGTERM, a card that is not there said at Warning. The kit's
+    // directory (§5d rule 31), whose path is short wherever it lies.
+    let directory =
+        atomos_testkit::shallow::directory("reflect").expect("a directory of the test's own");
     let path = table_file(directory.path(), vec![absent()]);
     let notify = UnixDatagram::bind(directory.path().join("notify")).expect("a socket");
     let mut notify = Uninterrupted::new(notify, Timeout::Answer.duration());

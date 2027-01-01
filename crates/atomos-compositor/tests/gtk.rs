@@ -79,9 +79,9 @@ fn client() {
 }
 
 /// A runtime directory with the display's socket listening in it.
-fn listening() -> (tempfile::TempDir, UnixListener) {
-    // Shallow (§5d rule 31): GTK connects to the display's socket by its
-    // path.
+fn listening() -> (atomos_testkit::shallow::Directory, UnixListener) {
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: GTK connects to the display's socket by its path.
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let listener = UnixListener::bind(runtime.path().join("wayland-0")).expect("the socket bound");
     listener
@@ -109,7 +109,7 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
 /// display in `runtime`, launched by `session`'s launcher.
 fn client_started<S: atomos_compositor::session::Screen>(
     session: &mut Session<S>,
-    runtime: &tempfile::TempDir,
+    runtime: &atomos_testkit::shallow::Directory,
     test: &str,
 ) -> Child {
     rerun_as_client(
@@ -128,7 +128,7 @@ fn client_started<S: atomos_compositor::session::Screen>(
 /// shell's launcher starts an app the person chose -- GTK hands it back as
 /// it presents its window, which is focused as it shows (R22.88).
 fn rerun_as_client(
-    runtime: &tempfile::TempDir,
+    runtime: &atomos_testkit::shallow::Directory,
     display: &std::path::Path,
     test: &str,
     told: (&str, &str),
@@ -936,7 +936,7 @@ fn steady<T: PartialEq>(mut next: impl FnMut() -> T) -> T {
 /// The scene's client started on `display`, handed `launched` where it is
 /// given, and the lines it says ([`lines_of`]).
 fn scene_started(
-    runtime: &tempfile::TempDir,
+    runtime: &atomos_testkit::shallow::Directory,
     display: &std::path::Path,
     backdrop: &str,
     launched: Option<&str>,
@@ -1036,7 +1036,7 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
 /// The scene under Mutter, on the display `WAYLAND_DISPLAY` names, read
 /// from `framebuffer`, the Xvfb screen nested Mutter shows on.
 fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit::screen::Picture {
-    let runtime = tempfile::tempdir().expect("a runtime directory");
+    let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let display = std::path::PathBuf::from(
         std::env::var_os("WAYLAND_DISPLAY").expect("Mutter's display, as WAYLAND_DISPLAY"),
     );

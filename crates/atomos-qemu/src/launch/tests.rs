@@ -776,7 +776,8 @@ fn a_machine_without_a_line_or_with_one_not_there_says_so() {
 fn a_line_said_within_a_bound_waits_for_its_turn_within_it() {
     use std::io::BufRead as _;
 
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary =
+        atomos_testkit::shallow::directory("qemu-line").expect("a directory of the test's own");
     let listener = std::os::unix::net::UnixListener::bind(temporary.path().join("asked.sock"))
         .expect("the line");
     let launched = adopted(temporary.path());

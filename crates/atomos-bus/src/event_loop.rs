@@ -1435,7 +1435,7 @@ mod tests {
     /// finds closed once the round is over.
     #[test]
     fn an_end_is_told_before_its_socket_closes() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let (mut breaking, broken) = joined(&mut driven);
         let _welcome = received(&mut breaking);
@@ -1481,7 +1481,7 @@ mod tests {
     /// ends.
     #[test]
     fn a_connection_that_refuses_the_round_s_last_write_is_told_in_that_round() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let (mut client, peer) = joined(&mut driven);
         let _welcome = received(&mut client);
@@ -1510,7 +1510,7 @@ mod tests {
     /// once, as the broker's, never a second time as let go.
     #[test]
     fn a_connection_ended_while_it_is_let_go_is_told_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let (mut client, peer) = joined(&mut driven);
         let _welcome = received(&mut client);
@@ -1592,7 +1592,7 @@ mod tests {
     /// Oracle: specification.
     #[test]
     fn a_refusal_and_its_connection_s_end_in_one_round_are_told_in_that_order() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let mut options = driven.state.broker.options().clone();
         options.policy = atomos_bus_policy::Policy::of(Scope::System);
@@ -1636,7 +1636,7 @@ mod tests {
     /// the batch whose next word stops the bus. Oracle: specification.
     #[test]
     fn a_refusal_made_as_the_bus_stops_is_told_before_it_stops() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let mut options = driven.state.broker.options().clone();
         options.policy = atomos_bus_policy::Policy::of(Scope::System);
@@ -1686,7 +1686,7 @@ mod tests {
     /// `ReloadConfig`.
     #[test]
     fn a_test_s_bus_judges_its_connections_and_reloads_as_it_was_made() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let (stop, _stopped) = UnixStream::pair().expect("a pair");
         let mut ended = |_: PeerId, _: &crate::broker::Ending| {};
@@ -1741,7 +1741,7 @@ mod tests {
     /// socket. Oracle: the constant, and fcntl(2)'s status flags.
     #[test]
     fn at_most_awaiting_connections_wait_for_their_verdict() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let mut unjudging = Recording::new(None);
         let clients: Vec<UnixStream> = (0..=AWAITING)
@@ -1795,7 +1795,7 @@ mod tests {
     /// answered.
     #[test]
     fn a_connection_is_read_only_while_what_it_holds_admits_a_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let (mut client, peer) = joined(&mut driven);
         let _welcome = received(&mut client);
@@ -1835,7 +1835,7 @@ mod tests {
     /// sockets the loop holds.
     #[test]
     fn a_connection_beyond_its_user_s_cap_is_closed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = bounded(
             directory.path(),
             Limits {
@@ -1869,7 +1869,7 @@ mod tests {
         // it: the sender's signal, sent as it closes its socket, is still
         // unread when that write fails (EPIPE) -- as `dbus-send` closes
         // while the bus has its welcome to write.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let (mut listener, listening) = joined(&mut driven);
         sent(
@@ -1924,7 +1924,7 @@ mod tests {
         // to it fails, its reading is shut down there, its next write
         // fails, and what it queued before is still read and routed -- so
         // the bus's thread reads no more than a socket's buffer of it.
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let (mut listener, listening) = joined(&mut driven);
         sent(
@@ -2174,7 +2174,7 @@ mod tests {
     /// (`POLLERR`), which a client that only shut its reading never does.
     #[test]
     fn a_reading_shut_is_told_as_a_hang_up_once_its_client_closed() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let (mut staying, stays) = joined(&mut driven);
         let (mut closing, closes) = joined(&mut driven);
@@ -2288,7 +2288,7 @@ mod tests {
     /// specification, `RESERVED_DESCRIPTORS`'s account.
     #[test]
     fn a_connection_accepted_is_counted_before_the_controller_is_read() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let mut driven = driven(directory.path());
         let _client = UnixStream::connect(directory.path().join("bus")).expect("connected");
         let mut ordering = Recording::new(None);
@@ -2307,7 +2307,7 @@ mod tests {
     /// in the round after the close.
     #[test]
     fn a_pause_after_a_failure_to_accept_ends_once_a_connection_closes() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let path = directory.path().join("bus");
         let socket = UnixListener::bind(&path).expect("a listening socket");
         let _waiting = UnixStream::connect(&path).expect("connected");
@@ -2391,7 +2391,7 @@ mod tests {
     /// which leaves it readable with nothing to accept (`POLLRDHUP`).
     #[test]
     fn a_bus_whose_socket_was_shut_says_so_and_ends() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("bus-loop").expect("a directory");
         let options = driven(directory.path()).state.broker.options().clone();
         let listener = UnixListener::bind(directory.path().join("shut")).expect("listening");
         listener.set_nonblocking(true).expect("not blocking");

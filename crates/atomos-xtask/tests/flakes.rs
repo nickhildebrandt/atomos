@@ -71,7 +71,7 @@ type Fixture = (
 
 /// The breakers of the conditions: each fixture's name, when it fails,
 /// what it does more, and what the stage must name of it -- the test, or
-/// the program's why with its numbers as `N` -- in which rounds of eleven,
+/// the program's why with its numbers as `N` -- in which rounds of twelve,
 /// one a row. No bound of the clock is met here, however loaded the
 /// machine is: each program's bound is an hour, and the bounds' own
 /// breakers ([`BOUNDED`]) learn theirs from the load they run under.
@@ -94,6 +94,15 @@ const FIXTURES: &[Fixture] = &[
         "[ $((high - low)) -lt 2000 ]",
         "",
         &[("ports", &[6])],
+    ),
+    // A test whose temporary directory lies deep: its program, which lies
+    // in the test's own temporary directory, is not below it -- whatever
+    // the temporary directory the test is run in.
+    (
+        "deep",
+        "[ ${#TMPDIR} -ge 150 ] && [ \"${0#\"$TMPDIR\"/}\" = \"$0\" ]",
+        "",
+        &[("deep", &[12])],
     ),
     // A test that fails one run in five: caught, in the fifth.
     ("fifth", "[ \"$times\" = 5 ]", "", &[("fifth", &[5])]),
@@ -337,8 +346,8 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
     );
     let setting = Setting {
         units: &units,
-        rounds: 11,
-        rows: (1..=11).collect(),
+        rounds: 12,
+        rows: (1..=12).collect(),
         jobs: units.len(),
         unmeasured: HOUR,
         floor: HOUR,
@@ -362,9 +371,9 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         &mut Admission::default(),
     )
     .expect("ran");
-    assert_eq!(ran.whole, 11, "{said:#?}");
+    assert_eq!(ran.whole, 12, "{said:#?}");
     assert_eq!(ran.cut, None);
-    assert_eq!(said.len(), 11);
+    assert_eq!(said.len(), 12);
     assert_eq!(seen(&units, &ran.failures), wanted(FIXTURES), "{said:#?}");
     // The starved fixture saw its quota put on in a window, and taken off.
     let quota = std::fs::read_to_string(directory.join("starved.seen")).expect("read");
@@ -387,7 +396,7 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         .find(|line| line.starts_with("flakes: fixtures test/zone zone\t"))
         .expect("the zone's line");
     assert!(
-        zone.contains("\tin 5 of 11 rounds: 2 (row 2: one thread, Pacific/Kiritimati"),
+        zone.contains("\tin 5 of 12 rounds: 2 (row 2: one thread, Pacific/Kiritimati"),
         "{zone}"
     );
     assert!(zone.contains("\tits log: "), "{zone}");
@@ -404,7 +413,7 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         .expect("the buses' row's line");
     assert!(
         delayed.contains(
-            "\tin 1 of 11 rounds: 11 (row 11: threads as processors, UTC, umask 022, the buses of its own"
+            "\tin 1 of 12 rounds: 11 (row 11: threads as processors, UTC, umask 022, the buses of its own"
         ) && delayed.contains("; its buses' delays drawn from \"breakers/11.1/fixtures test/bus_delays\")"),
         "{delayed}"
     );
@@ -651,7 +660,7 @@ fn no_program_starts_once_the_budget_is_spent() {
     assert_eq!(ran.whole, 0);
     assert_eq!(ran.cut, Some((1, 1)), "{said:#?}");
     assert_eq!(ran.runs, [0, 1, 0], "{said:#?}");
-    assert_eq!(ran.under[1], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(ran.under[1], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     assert!(
         said[0].ends_with(", the budget spent after 1 of its 3 programs"),
         "{said:#?}"
@@ -1595,7 +1604,7 @@ fn the_job_repeats_the_tests_a_change_adds_or_edits() {
     .expect("written");
     let (_, log) = job(root, "", "1");
     assert!(
-        log.contains(" under rows 2 3 4 5 6 7 8 9 10 11 1 in turn, ")
+        log.contains(" under rows 2 3 4 5 6 7 8 9 10 11 12 1 in turn, ")
             && log.contains("round 1 of 1 (row 2: one thread"),
         "{log}"
     );
@@ -1605,10 +1614,10 @@ fn the_job_repeats_the_tests_a_change_adds_or_edits() {
         log.contains("  FAIL  flakes: atomos-alpha lib/atomos_alpha tests::zone\tin 1 of 2 rounds: 2 (row 2: one thread, Pacific/Kiritimati"),
         "{log}"
     );
-    let (status, log) = job(root, "12", "2");
+    let (status, log) = job(root, "13", "2");
     assert_eq!(status, Some(1), "{log}");
     assert!(
-        log.contains("ATOMOS_FLAKES_ROWS names \"12\", no row: the rows are 1 to 11"),
+        log.contains("ATOMOS_FLAKES_ROWS names \"13\", no row: the rows are 1 to 12"),
         "{log}"
     );
     let (status, log) = job(root, "1", "none");

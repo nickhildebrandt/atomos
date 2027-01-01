@@ -37,9 +37,10 @@
 //! busy mark into account.
 //!
 //! The runtime directory -- the daemon's socket, its configuration, its
-//! log -- is a shallow one ([`atomos_testkit::shallow`]), never under
-//! `CARGO_TARGET_TMPDIR`: at the coverage stage's depth the socket's path
-//! is longer than an address holds, and the daemon cannot bind it.
+//! log -- is the kit's ([`atomos_testkit::shallow`]), whose path is short
+//! wherever it lies, never under `CARGO_TARGET_TMPDIR`: at the coverage
+//! stage's depth the socket's path is longer than an address holds, and
+//! the daemon cannot bind it.
 
 use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::net::UnixStream;
@@ -127,7 +128,7 @@ pub(crate) struct Daemon {
     /// goes, as fields are dropped in their order.
     process: Followed,
     /// Its runtime directory: its socket, its configuration, its log.
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
     /// The camera's pipeline, and its connection to the daemon.
     camera: Option<(gstreamer::Pipeline, UnixStream)>,
 }
@@ -149,9 +150,10 @@ impl Daemon {
 
     /// A daemon started with `objects` beside its driver.
     fn started_with(objects: &str) -> Self {
-        // A shallow directory (CONTRIBUTING.md §5d rules 31 and 40): the
-        // daemon binds its socket by its path, which deep in a checkout's
-        // build directory is longer than a socket's address holds.
+        // The kit's directory (CONTRIBUTING.md §5d rules 31 and 40), whose
+        // path is short wherever it lies: the daemon binds its socket by its
+        // path, which deep in a checkout's build directory is longer than a
+        // socket's address holds.
         let directory = atomos_testkit::shallow::directory("camera-pipewire")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let configuration = directory.path().join("pipewire.conf");

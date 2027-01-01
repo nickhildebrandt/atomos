@@ -2539,9 +2539,9 @@ ATOMOS_FLAKES_PLACES: the directory whose tmpfs, xfs and ext4 directories the fl
   set for a machine whose places of the flakes stage lie elsewhere, or a test of the stage's own
 ATOMOS_FLAKES_PROGRAMS: the programs the flakes stage runs alone, <crate> <kind>/<name> with a comma between (default: every program of the scope)
   set for a test that failed in a flakes run, run again by itself
-ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42 in the release tier, 11 otherwise)
+ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42 in the release tier, 12 otherwise)
   set for a machine given more time, or less, than a release's run
-ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, by number (default: all eleven)
+ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, by number (default: all twelve)
   set for a flaky test hunted under the conditions it failed in
 ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (default: drawn anew)
   set for a failure of a flakes run, run again as it ran

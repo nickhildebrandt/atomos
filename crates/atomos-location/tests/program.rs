@@ -133,7 +133,7 @@ fn texts<'a>(said: &'a Recording, message: &Message, priority: Priority) -> Vec<
 
 /// The loop, serving on a socket of a directory of its own.
 struct Served {
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
     socket: PathBuf,
     first: Option<Client>,
     thread: JoinHandle<(u8, Recording)>,
@@ -161,7 +161,8 @@ impl Served {
         callers: &[Caller],
         state: Option<&str>,
     ) -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory =
+            atomos_testkit::shallow::directory("location").expect("a directory of the test's own");
         let socket = directory.path().join("socket");
         let listener = UnixListener::bind(&socket).expect("the socket");
         let first = Client::connect(&socket, 1 << 16, Timeout::Answer.duration())
@@ -199,7 +200,7 @@ impl Served {
 
     /// The loop's end once every client is gone: its status and what it
     /// said.
-    fn ended(mut self) -> (u8, Recording, tempfile::TempDir) {
+    fn ended(mut self) -> (u8, Recording, atomos_testkit::shallow::Directory) {
         drop(self.first.take());
         let (code, said) = self.thread.join().expect("the loop");
         (code, said, self.directory)
@@ -764,7 +765,8 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
     if ran_alone("a_connection_that_cannot_be_accepted_is_waited_out_and_said") {
         return;
     }
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("location").expect("a directory of the test's own");
     let path = directory.path().join("socket");
     let listener = UnixListener::bind(&path).expect("listening");
     let running = Running {
@@ -1145,7 +1147,8 @@ fn why_not_started(said: &Recording) -> &str {
 
 #[test]
 fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("location").expect("a directory of the test's own");
     let mut journal = Recording::default();
     let machine = Places::machine();
     assert_eq!(machine.settings, PathBuf::from("/etc/atomos/location"));

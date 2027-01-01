@@ -163,7 +163,7 @@ struct Socket {
     plan: Plan,
     model: Model,
     path: std::path::PathBuf,
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
 }
 
 impl Socket {
@@ -1503,9 +1503,11 @@ fn the_socket_is_bound_in_place_of_what_a_stop_left_behind() {
     );
     assert_eq!(reply.error, None);
     // A directory in its place is not taken away.
-    // Shallow (§5d rule 31): the server binds its socket by its path.
+    // The kit's (§5d rule 31): the server binds its socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
-    let error = Server::bind(directory.path(), Scopes::default()).expect_err("a directory");
+    let taken = directory.path().join("socket");
+    std::fs::create_dir(&taken).expect("a directory in the socket's place");
+    let error = Server::bind(&taken, Scopes::default()).expect_err("a directory");
     assert_eq!(
         error.raw_os_error(),
         Some(21),

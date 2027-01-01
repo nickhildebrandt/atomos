@@ -97,7 +97,8 @@ fn bound(directory: &std::path::Path) -> Result<(OwnedFd, OwnedFd, SocketAddrUni
 )]
 fn a_datagram_cut_to_the_buffer_is_said_cut_with_and_without_asking_its_length()
 -> Result<(), Failed> {
-    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    let directory =
+        atomos_testkit::shallow::directory("syscall-datagram").map_err(|error| said(&error))?;
     let (receiver, sender, name) = bound(directory.path())?;
     let message = [7_u8; 64];
     let mut buffer = [0_u8; 16];

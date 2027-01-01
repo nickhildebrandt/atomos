@@ -85,8 +85,11 @@ fn held(missing: bool) {
         ),
     )
     .expect("written");
-    // systemd's side of the readiness protocol, the test's.
-    let notify = directory.path().join("notify");
+    // systemd's side of the readiness protocol, the test's: its socket in
+    // the kit's directory (§5d rule 31), whose path is short wherever it
+    // lies.
+    let systemd = atomos_testkit::shallow::directory("resident-notify").expect("a directory");
+    let notify = systemd.path().join("notify");
     let notified = UnixDatagram::bind(&notify).expect("bound");
     // Its standard output none of the harness's, and the program ended
     // with the test however the test ends: a program that holds until it is

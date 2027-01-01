@@ -264,6 +264,16 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// A program's deep temporary directory could not be made
+    /// ([`super::places::made_deep`]).
+    #[error("its deep temporary directory, below {}, could not be made", path.display())]
+    Deepened {
+        /// The temporary directory it was to be made below.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
     /// A program could not be started.
     #[error(transparent)]
     Start(#[from] crate::process::Error),
@@ -875,6 +885,21 @@ fn start(
         }),
         _ => None,
     };
+    // The row's place, or the driver's own where the run holds none --
+    // and, where the row lies deep, a directory of the program's own far
+    // below it (archreview-r128 R128-2).
+    let temporary = setting.temporaries.get(&condition.place).cloned();
+    let temporary = if condition.deep {
+        let below = temporary.unwrap_or_else(|| crate::process::temporary().0);
+        Some(
+            super::places::made_deep(&below).map_err(|source| Error::Deepened {
+                path: below,
+                source,
+            })?,
+        )
+    } else {
+        temporary
+    };
     let conditions = Conditions {
         group: starved.as_ref().map(|starved| starved.group.clone()),
         umask: Some(condition.umask),
@@ -885,7 +910,7 @@ fn start(
         },
         ports: own_network.then_some(OWN_PORTS),
         zone: Some(condition.zone.to_owned()),
-        temporary: setting.temporaries.get(&condition.place).cloned(),
+        temporary,
         descriptors: condition.descriptors,
         bus_delays: drawn.clone().filter(|_| condition.bus_delays),
     };

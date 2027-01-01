@@ -97,14 +97,14 @@ pub const INPUTS: &[Input] = &[
     Input {
         name: "ATOMOS_FLAKES_ROUNDS",
         reason: "a machine given more time, or less, than a release's run",
-        effect: "how many rounds the flakes stage runs (default: 42 in the release tier, 11 \
+        effect: "how many rounds the flakes stage runs (default: 42 in the release tier, 12 \
                  otherwise)",
     },
     Input {
         name: "ATOMOS_FLAKES_ROWS",
         reason: "a flaky test hunted under the conditions it failed in",
         effect: "the rows of its conditions the flakes stage's rounds take, by number (default: \
-                 all eleven)",
+                 all twelve)",
     },
     Input {
         name: "ATOMOS_FLAKES_SEED",

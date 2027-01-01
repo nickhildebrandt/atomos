@@ -192,10 +192,12 @@ mod tests {
 
     use super::{LINKS_FOLLOWED, names, not_listening, watched};
 
-    /// A directory of the test's own, shallow (§5d rule 31): the code
-    /// under test watches the way to a socket by the socket's path, which
-    /// it is given, and the test binds the socket by that path.
-    fn directory() -> tempfile::TempDir {
+    /// A directory of the test's own, the kit's (§5d rule 31), whose path
+    /// is short wherever it lies: the code under test watches the way to a
+    /// socket by the socket's path, which it is given, and the test binds
+    /// the socket by that path. That path is a link of `/proc`'s, which
+    /// the watch follows as one more link.
+    fn directory() -> atomos_testkit::shallow::Directory {
         atomos_testkit::shallow::directory("listening").expect("a directory of the test's own")
     }
 
@@ -365,16 +367,19 @@ mod tests {
 
     #[test]
     fn a_cycle_of_links_is_refused_past_the_links_followed() {
-        let at = directory();
-        std::os::unix::fs::symlink("b", at.path().join("a")).expect("linked");
-        std::os::unix::fs::symlink("a", at.path().join("b")).expect("linked");
-        assert_eq!(watched(&at.path().join("a/bus")).err(), Some(Errno::LOOP));
+        let directory = directory();
+        // Where it lies, no socket bound: its path is a link, which would
+        // be followed and counted too.
+        let at = directory.place();
+        std::os::unix::fs::symlink("b", at.join("a")).expect("linked");
+        std::os::unix::fs::symlink("a", at.join("b")).expect("linked");
+        assert_eq!(watched(&at.join("a/bus")).err(), Some(Errno::LOOP));
         // A chain of exactly as many links as are followed is followed.
         for link in 0..LINKS_FOLLOWED {
             let (link, target) = (format!("chain{link}"), format!("chain{}", link + 1));
-            std::os::unix::fs::symlink(target, at.path().join(link)).expect("linked");
+            std::os::unix::fs::symlink(target, at.join(link)).expect("linked");
         }
-        assert!(watched(&at.path().join("chain0/bus")).is_ok());
+        assert!(watched(&at.join("chain0/bus")).is_ok());
     }
 
     #[test]

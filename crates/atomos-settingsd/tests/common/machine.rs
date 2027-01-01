@@ -161,7 +161,7 @@ pub(crate) struct Machine {
     pub(crate) client: Connection,
     /// The machine's directory: its devices by class -- the backlights
     /// beneath `backlight` -- and the power service's socket.
-    pub(crate) directory: tempfile::TempDir,
+    pub(crate) directory: atomos_testkit::shallow::Directory,
     daemon: Option<JoinHandle<Result<Infallible, Error>>>,
     /// The system bus.
     pub(crate) system: Bus,
@@ -224,9 +224,10 @@ impl Machine {
     /// The machine laid out as `setup` says, the daemon started on it --
     /// and not waited for.
     pub(crate) fn start(mut setup: Setup) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-settingsd-")
-            .tempdir()
+        // The kit's directory (§5d rule 31), whose path is short wherever
+        // it lies: the power service's, the sound server's and Bluetooth's
+        // sockets are bound below it.
+        let directory = atomos_testkit::shallow::directory("settingsd-machine")
             .expect("a directory of the test's own");
         let classes = directory.path().join("classes");
         let backlights = classes.join("backlight");

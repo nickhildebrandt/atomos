@@ -557,11 +557,11 @@ fn while_locked_the_overview_is_left_and_not_opened_again() {
 // --- the lock kept across a restart ------------------------------------------
 
 /// A socket of the test's own that systemd's notification socket is, in a
-/// directory of the test's own -- a shallow one, a socket's path being
-/// short (§5d rule 31).
+/// directory of the test's own -- the kit's (§5d rule 31), whose path is
+/// short wherever it lies.
 struct Systemd {
     socket: UnixDatagram,
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
     path: String,
 }
 

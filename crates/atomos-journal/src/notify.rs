@@ -1247,9 +1247,7 @@ mod tests {
 
     #[test]
     fn the_state_reaches_a_socket_by_its_path() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-journal-notify-")
-            .tempdir()
+        let temporary = atomos_testkit::shallow::directory("journal-notify")
             .expect("a directory of the test's own");
         let path = temporary.path().join("notify");
         let listening = UnixDatagram::bind(&path).expect("a socket to tell");
@@ -1275,9 +1273,7 @@ mod tests {
 
     #[test]
     fn systemd_is_told_on_its_socket_and_its_watchdog_read_from_the_environment() {
-        let root = tempfile::Builder::new()
-            .prefix("atomos-journal-notify-")
-            .tempdir()
+        let root = atomos_testkit::shallow::directory("journal-notify")
             .expect("a directory of the test's own");
         let path = root.path().join("notify");
         let listening = UnixDatagram::bind(&path).expect("a socket");
@@ -1311,9 +1307,7 @@ mod tests {
 
     #[test]
     fn descriptors_go_beside_the_state_as_one_datagram() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-journal-notify-")
-            .tempdir()
+        let temporary = atomos_testkit::shallow::directory("journal-notify")
             .expect("a directory of the test's own");
         let path = temporary.path().join("notify");
         let listening = UnixDatagram::bind(&path).expect("a socket to tell");
@@ -1347,7 +1341,7 @@ mod tests {
     /// A socket of the test's own that stands in for systemd's, in a
     /// directory of the test's own: the socket, its path and the
     /// directory, gone with it.
-    fn listening() -> (UnixDatagram, String, tempfile::TempDir) {
+    fn listening() -> (UnixDatagram, String, atomos_testkit::shallow::Directory) {
         // Shallow (§5d rule 31): the socket is bound by its path, which
         // `sockaddr_un` holds to 108 bytes.
         let temporary = atomos_testkit::shallow::directory("notify").expect("a directory");

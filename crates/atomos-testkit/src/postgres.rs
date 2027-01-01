@@ -36,7 +36,6 @@ use atomos_pgwire::backend::{self, Message};
 use atomos_pgwire::frame;
 use atomos_pgwire::frontend;
 use atomos_pgwire::startup::{self, Startup, Version};
-use tempfile::TempDir;
 
 use crate::said_lines;
 use crate::timeout::Timeout;
@@ -68,10 +67,8 @@ pub type Reported = Vec<(Vec<u8>, Vec<u8>)>;
 pub struct Postgres {
     /// The namespaces' first process, the server under it.
     child: Child,
-    /// The data directory.
-    data: TempDir,
-    /// The directory of its socket.
-    socket: TempDir,
+    /// The directory of the cluster and of its socket beside it.
+    data: crate::shallow::Directory,
     /// Every line unshare, the shell and the server said, as they said it.
     said: Arc<Mutex<Vec<String>>>,
     /// The lines said, each handed over as it is said, for a test that
@@ -121,26 +118,22 @@ impl Postgres {
                 pinned.display()
             );
         }
-        let data = tempfile::Builder::new()
-            .prefix("atomos-postgres-")
-            .tempdir()
-            .expect("a data directory under the system's temporary one");
         // PostgreSQL binds its socket by its path, and a socket's path is
-        // cut at 107 bytes: the directory is under the system's temporary
-        // one, whose paths are short.
-        let socket = tempfile::Builder::new()
-            .prefix("atomos-postgres-")
-            .tempdir()
-            .expect("a socket directory under the system's temporary one");
+        // cut at 107 bytes: the test connects to it in the kit's directory
+        // (§5d rule 31), whose path is short wherever it lies. The server
+        // sees another /proc than the test's, so it is handed where the
+        // directory lies, and binds its socket beside the cluster by a
+        // path relative to the cluster, its working directory.
+        let data = crate::shallow::directory("postgres").expect("a directory of the test's own");
         let server = format!(
             "{PROGRAMS}/initdb -D \"$0\" -U {SUPERUSER} --auth=trust -E UTF8 --locale=C.UTF-8 \
              >\"$0.initdb\" 2>&1 || exit 1; \
-             exec {PROGRAMS}/postgres -D \"$0\" -k \"$1\" -c listen_addresses= \
+             exec {PROGRAMS}/postgres -D \"$0\" -k .. -c listen_addresses= \
              -c track_commit_timestamp=on -c fsync=off -c max_connections=40"
         );
         let script = format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; \
-             exec unshare --user --map-user=1000 --map-group=1000 sh -c '{server}' \"$0\" \"$1\"",
+             exec unshare --user --map-user=1000 --map-group=1000 sh -c '{server}' \"$0\"",
             crate::oracle::laid_over_at(root)
         );
         // The server lives as long as the tests ask it, bounded by the
@@ -163,8 +156,7 @@ impl Postgres {
                 "-c",
                 &script,
             ])
-            .arg(data.path().join("cluster"))
-            .arg(socket.path())
+            .arg(data.place().join("cluster"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -182,7 +174,6 @@ impl Postgres {
         let server = Postgres {
             child,
             data,
-            socket,
             said,
             lines: Mutex::new(lines),
         };
@@ -229,7 +220,7 @@ impl Postgres {
 
     /// The server's socket.
     fn path(&self) -> PathBuf {
-        self.socket.path().join(".s.PGSQL.5432")
+        self.data.path().join(".s.PGSQL.5432")
     }
 
     /// A connection logged in as `user` to `database`, and the settings the
@@ -770,16 +761,15 @@ mod tests {
     /// listens in, its process one that waits: what a [`Postgres`] holds
     /// once started, without PostgreSQL.
     fn played() -> (Postgres, UnixListener) {
-        let socket = tempfile::tempdir().expect("a directory");
-        let listener = UnixListener::bind(socket.path().join(".s.PGSQL.5432")).expect("bound");
+        let data = crate::shallow::directory("postgres").expect("a directory of the test's own");
+        let listener = UnixListener::bind(data.path().join(".s.PGSQL.5432")).expect("bound");
         let child = crate::run::command("sleep")
             .arg("60")
             .spawn()
             .expect("sleep runs");
         let server = Postgres {
             child,
-            data: tempfile::tempdir().expect("a directory"),
-            socket,
+            data,
             said: Arc::new(Mutex::new(vec!["a line".to_owned()])),
             lines: Mutex::new(mpsc::channel().1),
         };

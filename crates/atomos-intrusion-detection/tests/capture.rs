@@ -395,7 +395,7 @@ fn mapping_attempt(confinement: &str, asked: Asked) -> ExitCode {
 /// the directory of their sockets, and the socket that stands in for
 /// journald's, where the engine says its entries.
 struct Kept {
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
     journal: UnixDatagram,
 }
 
@@ -417,7 +417,10 @@ fn engine_started(attempt: Option<&str>) -> (Kept, Connection, Child) {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn engine_with(environment: &[(&str, &str)], said: Stdio) -> (Kept, Connection, Child) {
-    let directory = tempfile::tempdir().expect("a directory");
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies.
+    let directory =
+        atomos_testkit::shallow::directory("capture").expect("a directory of the test's own");
     let path = directory.path().join("engine");
     let listener = UnixListener::bind(&path).expect("listening");
     let at = directory.path().join("journal");

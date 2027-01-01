@@ -321,7 +321,7 @@ mod tests {
     /// (the protocol in the module's documentation).
     #[test]
     fn a_granted_reservation_is_held_until_it_is_dropped_and_asks_by_its_account() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("qemu-broker").expect("a directory");
         for (beside, asked) in [
             (Beside::Held, "reserve 7 16384\n"),
             (Beside::Apart, "reserve 7 16384 apart\n"),
@@ -369,7 +369,7 @@ mod tests {
     /// the environment names.
     #[test]
     fn machines_reserve_what_they_are_given_under_the_account_their_environment_names() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("qemu-broker").expect("a directory");
         let socket = directory.path().join("broker");
         let broker = broker(&socket, "granted\n");
         let reservation = Reservation::named_by((17_920, Beside::Apart), |name| match name {
@@ -392,7 +392,7 @@ mod tests {
     /// broker's answers. Oracle: specification.
     #[test]
     fn a_refusal_an_end_without_an_answer_and_a_foreign_answer_are_each_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("qemu-broker").expect("a directory");
         let asked = |name: &str, answer: &'static str| {
             let socket = directory.path().join(name);
             let broker = broker(&socket, answer);
@@ -426,7 +426,7 @@ mod tests {
     /// specification: a broker named is asked, or the start fails.
     #[test]
     fn a_broker_named_without_an_account_or_out_of_reach_fails_the_start() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("qemu-broker").expect("a directory");
         let socket = directory.path().join("nobody");
         let unaccounted =
             Reservation::taken((1, Beside::Held), Some(&socket), None).expect_err("no account");

@@ -1048,8 +1048,9 @@ fn run(test: &str, lowered_by: usize) -> Ran {
     // The compositor's process inherits this one's hard limit: one below
     // its unit's limit fails here, saying so, before it is started.
     assert_hard_limit_admits(quota::DESCRIPTOR_LIMIT - lowered_by);
-    // Short, as the compositor binds its sockets in it and the test reaches
-    // them by their paths (§5d rule 31).
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies, as the compositor binds its sockets in it and the test reaches
+    // them by their paths.
     let directory = atomos_testkit::shallow::directory("wayland-full").expect("a directory");
     let mut started = started(test, directory.path(), lowered_by);
     let pid = Pid::from_child(started.child.id()).expect("its process");

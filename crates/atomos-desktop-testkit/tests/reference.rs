@@ -655,8 +655,9 @@ fn run_in_several(variants: &str, faces: &str) -> (bool, String) {
         std::fs::remove_dir_all(SEVERAL).unwrap_or_else(said);
     }
     let binary = std::env::current_exe().unwrap_or_else(said);
-    // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule 31): the
-    // displays' sockets are bound by path under it.
+    // The kit's directory, not CARGO_TARGET_TMPDIR (§5d rule 31), whose
+    // path is short wherever it lies: the displays' sockets are bound by
+    // path under it.
     let temporary = atomos_testkit::shallow::directory("several").unwrap_or_else(said);
     // A harness's own run, not this child's: it starts a display for each
     // variant.

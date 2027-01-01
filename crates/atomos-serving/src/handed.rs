@@ -58,7 +58,7 @@ mod tests {
     /// errno.
     #[test]
     fn only_a_listening_unix_stream_socket_is_taken() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("serving-handed").expect("a directory");
         let listener = UnixListener::bind(directory.path().join("socket")).expect("listening");
         assert!(handed(OwnedFd::from(listener)).is_ok());
         let (stream, _peer) = UnixStream::pair().expect("a pair");

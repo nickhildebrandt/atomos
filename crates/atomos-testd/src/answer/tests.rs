@@ -409,7 +409,7 @@ fn claim(kind: &str, fields: &[&str]) -> Claim {
 /// A directory of one test's own, or a file in one, gone when the test
 /// is.
 struct Scratch {
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
     path: String,
 }
 
@@ -422,12 +422,12 @@ impl std::ops::Deref for Scratch {
 }
 
 fn directory(name: &str) -> Scratch {
-    let directory = tempfile::Builder::new()
-        .prefix(&format!("atomos-testd-{name}-"))
-        .tempdir()
+    // In /tmp itself (§5d rule 31): an answer says a path whole, and a
+    // report line is cut at its width.
+    let directory = atomos_testkit::shallow::read_back(&format!("testd-{name}"))
         .expect("a directory of the test's own");
     Scratch {
-        path: directory.path().to_string_lossy().into_owned(),
+        path: directory.place().to_string_lossy().into_owned(),
         directory,
     }
 }
@@ -435,7 +435,7 @@ fn directory(name: &str) -> Scratch {
 /// A file called `name`, with these contents, in a directory of its own.
 fn file(name: &str, contents: &str) -> Scratch {
     let mut scratch = directory(name);
-    let path = scratch.directory.path().join(name);
+    let path = scratch.directory.place().join(name);
     std::fs::write(&path, contents).expect("a writable temporary directory");
     scratch.path = path.to_string_lossy().into_owned();
     scratch
@@ -1235,7 +1235,7 @@ fn a_failure_quotes_the_answer_it_did_get() {
 #[test]
 fn a_link_that_points_where_it_should() {
     let target = file("link-target", "x");
-    let path = target.directory.path().join("link");
+    let path = target.directory.place().join("link");
     std::os::unix::fs::symlink(&*target, &path).expect("a symbolic link");
     let path = path.to_string_lossy().into_owned();
 
@@ -1317,7 +1317,7 @@ fn an_owner_given_as_a_number_is_compared_as_one() {
 #[test]
 fn a_private_key_under_the_directory_is_found_and_named() {
     let root = directory("keys");
-    let deeper = root.directory.path().join("deeper");
+    let deeper = root.directory.place().join("deeper");
     std::fs::create_dir_all(&deeper).expect("a writable temporary directory");
     let key = deeper.join("id_ed25519");
     std::fs::write(&key, "-----BEGIN OPENSSH PRIVATE KEY-----\nnot really\n")
@@ -1398,7 +1398,7 @@ fn a_log_file_of_its_own_is_found_and_named_and_the_journal_is_not_one() {
     // that is a link to /dev/null, directories a package made and nothing
     // writes into.
     let root = directory("logs");
-    let log = |path: &str| root.directory.path().join(path);
+    let log = |path: &str| root.directory.place().join(path);
     for directory in ["journal/0123", "apt", "runit/ssh"] {
         std::fs::create_dir_all(log(directory)).expect("a writable temporary directory");
     }
@@ -1468,7 +1468,7 @@ fn key_under(root: &std::path::Path, own: &[&str]) -> Result<Option<String>, Ans
 #[test]
 fn a_host_key_in_etc_ssh_is_a_leak_like_any_other() {
     let scratch = directory("hostkey");
-    let root = scratch.directory.path().to_path_buf();
+    let root = scratch.directory.place().to_path_buf();
     let made = root.join("run/atomos-ssh-host-key");
     std::fs::create_dir_all(&made).expect("a writable temporary directory");
     std::fs::write(
@@ -1498,7 +1498,7 @@ fn a_snakeoil_key_is_a_leak_like_any_other() {
     // No machine makes one (the cryptography standard of 2026-12-13):
     // found where ssl-cert would have put it, it is found, and named.
     let scratch = directory("snakeoil");
-    let root = scratch.directory.path().to_path_buf();
+    let root = scratch.directory.place().to_path_buf();
     let private = root.join("etc/ssl/private");
     std::fs::create_dir_all(&private).expect("a writable temporary directory");
     std::fs::write(
@@ -1530,14 +1530,14 @@ fn a_host_key_in_a_root_filesystem_kept_inside_this_one_is_not_excused() {
     // kept inside it has an etc/ssh of its own, and a key there was put
     // there by something.
     let scratch = directory("nested-hostkey");
-    let nested = scratch.directory.path().join("var/lib/machines/c/etc/ssh");
+    let nested = scratch.directory.place().join("var/lib/machines/c/etc/ssh");
     std::fs::create_dir_all(&nested).expect("a writable temporary directory");
     std::fs::write(
         nested.join("ssh_host_ed25519_key"),
         "-----BEGIN OPENSSH PRIVATE KEY-----\nshipped\n",
     )
     .expect("a writable file");
-    let found = key_under(scratch.directory.path(), &[])
+    let found = key_under(scratch.directory.place(), &[])
         .expect("readable")
         .expect("a key that is not this machine's");
     assert!(found.contains("var/lib/machines"), "{found}");
@@ -1549,11 +1549,11 @@ fn a_pipe_in_the_walk_is_passed_rather_than_waited_on() {
     // held the daemon until it was killed, with no summary.
     let scratch = directory("pipe");
     let made = atomos_testkit::run::command("mkfifo")
-        .arg(scratch.directory.path().join("a-pipe"))
+        .arg(scratch.directory.place().join("a-pipe"))
         .status()
         .expect("mkfifo runs");
     assert!(made.success());
-    assert_eq!(key_under(scratch.directory.path(), &[]), Ok(None));
+    assert_eq!(key_under(scratch.directory.place(), &[]), Ok(None));
 }
 
 #[test]
@@ -1662,7 +1662,7 @@ fn every_kind_the_one_judgement_knows_is_found_on_the_machine() {
         ),
     ] {
         let scratch = directory("kinds");
-        let root = scratch.directory.path();
+        let root = scratch.directory.place();
         std::fs::write(root.join(name), contents).expect("written");
         let found = key_under(root, &[])
             .expect("readable")

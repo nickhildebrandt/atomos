@@ -257,7 +257,7 @@ pub(crate) struct Fake {
     /// The directory of its socket, held open.
     directory: File,
     ended: mpsc::Receiver<std::thread::Result<()>>,
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
 }
 
 /// The name of the fake daemon's socket.

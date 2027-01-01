@@ -196,7 +196,7 @@ mod tests {
     use super::{Failure, kept_at_start, tables};
 
     /// A directory of the test's own, shallow (§5d rule 31).
-    fn directory() -> tempfile::TempDir {
+    fn directory() -> atomos_testkit::shallow::Directory {
         atomos_testkit::shallow::directory("keyring-answering")
             .expect("a directory of the test's own")
     }

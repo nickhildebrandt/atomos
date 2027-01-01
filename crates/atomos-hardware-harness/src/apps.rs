@@ -93,9 +93,9 @@ mod tests {
     use crate::session::COMPOSITOR;
 
     /// A machine whose compositor runs as process 4229 in the slice of
-    /// the person 1000, under a shallow directory (a socket's path holds
-    /// 107 bytes).
-    fn seated() -> (tempfile::TempDir, Machine) {
+    /// the person 1000, under the kit's directory, whose path is short
+    /// wherever it lies (a socket's path holds 107 bytes).
+    fn seated() -> (atomos_testkit::shallow::Directory, Machine) {
         let directory = atomos_testkit::shallow::directory("apps").expect("a directory");
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/proc/4229")).expect("laid out");

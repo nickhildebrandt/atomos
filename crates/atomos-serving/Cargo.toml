@@ -45,12 +45,10 @@ thiserror = { workspace = true }
 # arguments and output, on the one thread they need (decision 0104).
 atomos-test-harness = { workspace = true }
 # How long a test waits for a connection: one of the named categories (§5d
-# rule 35).
+# rule 35); a test's directory for its sockets (§5d rule 31).
 atomos-testkit = { workspace = true }
 # The backoff and the census held to their arithmetic over every run (§7).
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

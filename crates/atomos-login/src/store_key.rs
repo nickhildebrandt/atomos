@@ -2263,7 +2263,7 @@ mod tests {
     /// Verifies: REQ-SECRETS-78. Technique: partition. Oracle: specification.
     #[test]
     fn a_store_not_there_or_not_taking_it_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("login-store").expect("a directory");
         let socket = directory.path().join("key");
         let roots = roots(directory.path(), Some(STORE));
         let key = SecretBox::new(Box::new([0x5a; KEY]));
@@ -2294,7 +2294,7 @@ mod tests {
     /// kernel answers at once (unix(7)), and the person's login goes on.
     #[test]
     fn a_store_whose_queue_is_full_is_not_waited_for() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("login-store").expect("a directory");
         let socket = directory.path().join("key");
         let roots = roots(directory.path(), Some(STORE));
         let listening =

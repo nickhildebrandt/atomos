@@ -75,7 +75,7 @@ pub(crate) const DEVICES: &str = r#"    { factory = adapter
 /// A daemon of the test's own, ended with it.
 pub(crate) struct Daemon {
     /// Its runtime directory: its sockets, its configuration, its log.
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
     /// The daemon.
     child: Child,
 }
@@ -102,7 +102,7 @@ impl Daemon {
 
     /// A daemon started in `directory` with `devices`, its `PulseAudio`
     /// socket accepting: a place a page may already be told of.
-    pub(crate) fn started_at(directory: tempfile::TempDir, devices: &str) -> Self {
+    pub(crate) fn started_at(directory: atomos_testkit::shallow::Directory, devices: &str) -> Self {
         let socket = directory.path().join("native");
         let configuration = directory.path().join("pipewire.conf");
         std::fs::write(
