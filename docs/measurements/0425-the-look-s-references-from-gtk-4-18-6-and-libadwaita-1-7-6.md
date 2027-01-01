@@ -28,7 +28,9 @@ the window tests themselves draw in high contrast are in the record,
 marked `high-contrast true` in their layout. They are not to be used.
 **Consequence:** the UI library's comparison (uicalculatorproof and its
 successors) reads this record, not GTK. atomos-style (uistyle) is
-generated from `libadwaita-1.7.6/`. The record's place is under Evidence.
+written by hand and held to an extract of `libadwaita-1.7.6/` by its
+differential test (since 2026-12-31; planned as generated from it, roadmap
+M22.505). The record's place is under Evidence.
 The capture stays in `atomos-desktop-testkit` (the `reference` module and
 targets) for as long as GTK draws, so the record can be made again.
 
