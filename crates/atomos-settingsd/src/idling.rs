@@ -165,6 +165,10 @@ impl Idling {
 
     /// Reads what is on the socket into the queues, waiting until
     /// `deadline` for something where it is set.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn read(guard: ReadEventsGuard, deadline: Option<Instant>) -> Result<(), Error> {
         if let Some(deadline) = deadline {
             let timeout = Timespec::from(deadline.saturating_duration_since(Instant::now()));

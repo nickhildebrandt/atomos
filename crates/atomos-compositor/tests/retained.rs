@@ -208,6 +208,10 @@ impl Client {
     /// what the client was told, within [`WITHIN`] -- the bound of a
     /// program under memcheck --; [`Ended`] where the
     /// connection ended first.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn until(&mut self, done: impl Fn(&Told) -> bool, what: &str) -> Result<(), Ended> {
         let deadline = Instant::now() + WITHIN.duration();
         loop {
@@ -324,6 +328,10 @@ impl Client {
     /// holds each list to the first); [`Ended`] where it does not come in
     /// time. A shut socket is shut whether its peer is there or not: a
     /// compositor that ended the connection first ends the stream at once.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn gone(self) -> Result<(), Ended> {
         let Self {
             connection,

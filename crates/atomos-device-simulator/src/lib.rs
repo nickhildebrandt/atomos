@@ -862,7 +862,7 @@ fn passing(error: &std::io::Error) -> bool {
 /// the oldest waited for.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+    reason = "a debt of ci/listeners.tsv, and a wait of its own over poll(2) standing when its row of ci/owners.tsv came, both granted until lane servingusers6 takes them onto the event loop, by 2027-03-26 (decisions 0381 and 0149)"
 )]
 fn accepting<S: Send + 'static>(
     bound: Bound,

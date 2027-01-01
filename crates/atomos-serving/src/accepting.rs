@@ -906,6 +906,10 @@ impl<L: Listener> AsFd for Polled<L> {
 
 /// Whether `listener` was shut for reading, or hung up, or fails: a look
 /// that fails cannot say it lives.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn shut(listener: &impl AsFd) -> bool {
     let mut polled = [PollFd::new(
         listener,
@@ -1387,17 +1391,6 @@ mod tests {
         assert!(!closing.closed());
     }
 
-    /// Whether `polled`'s descriptor is readable within `within`, as a
-    /// program's `poll(2)` sees it: the wait ends at its bound where not.
-    fn ready_within(polled: &impl AsFd, within: Duration) -> bool {
-        let mut watched = [atomos_syscall::event::PollFd::new(
-            polled,
-            atomos_syscall::event::PollFlags::IN,
-        )];
-        let within = atomos_syscall::time::Timespec::from(within);
-        atomos_syscall::event::poll(&mut watched, Some(&within)).expect("polled") == 1
-    }
-
     /// A listening socket of the test's own in `directory`, made not to
     /// wait, and its path.
     fn listening(directory: &TempDir) -> (UnixListener, std::path::PathBuf) {
@@ -1418,16 +1411,16 @@ mod tests {
         let (listener, path) = listening(&directory);
         let mut polled = Polled::new(Accepting::new(listener, "socket")).expect("held");
         assert_eq!(format!("{polled:?}"), "Polled { .. }");
-        assert!(!ready_within(&polled, Duration::ZERO));
+        assert!(!atomos_testkit::peers::readable_now(&polled));
         assert!(polled.taken().expect("looked").is_empty());
         let _client = UnixStream::connect(&path).expect("connected");
-        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        assert!(atomos_testkit::peers::readable(&polled, Timeout::Answer));
         let taken = polled.taken().expect("looked");
         assert!(
             matches!(taken.as_slice(), [Accepted::Connection(_)]),
             "{taken:?}"
         );
-        assert!(!ready_within(&polled, Duration::ZERO));
+        assert!(!atomos_testkit::peers::readable_now(&polled));
     }
 
     /// The test that runs alone in a child, its table of descriptors full.
@@ -1465,7 +1458,7 @@ mod tests {
         let mut polled = Polled::new(Accepting::new(listener, "socket")).expect("held");
         let _client = UnixStream::connect(&path).expect("connected");
         let mut full = atomos_testkit::descriptors::Full::held();
-        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        assert!(atomos_testkit::peers::readable(&polled, Timeout::Answer));
         let taken = polled.taken().expect("looked");
         let [
             Accepted::Refused {
@@ -1489,13 +1482,13 @@ mod tests {
             .left(std::time::Instant::now())
             .expect("the pause bounds the wait");
         assert!(left <= FIRST_PAUSE, "{left:?}");
-        assert!(!ready_within(&polled, left));
+        assert!(!atomos_testkit::peers::readable_within(&polled, left));
         full.free();
         // The pause past: the socket is watched again, and its connection
         // taken.
         assert!(polled.taken().expect("looked").is_empty());
         assert_eq!(polled.left(std::time::Instant::now()), None);
-        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        assert!(atomos_testkit::peers::readable(&polled, Timeout::Answer));
         let taken = polled.taken().expect("looked");
         let [
             Accepted::Resumed((Priority::Info, message, line)),

@@ -369,6 +369,10 @@ impl Handed {
     }
 
     /// Whether its holder holds it still: its far end not readable now.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn held(&self) -> bool {
         let now = atomos_syscall::time::Timespec {
             tv_sec: 0,
@@ -680,6 +684,10 @@ impl Drop for Logind {
 ///
 /// `ended` is logind's doorbell rung as it stops; the caller holds the lock
 /// of `whole`, which the thread takes once its holder let go.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn watch(
     whole: &Arc<Mutex<Kept>>,
     ended: Arc<File>,

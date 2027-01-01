@@ -167,6 +167,10 @@ fn names(path: &Path) -> VecDeque<OsString> {
 /// # Errors
 ///
 /// What the kernel answered: poll(2) fails for its memory alone here.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 03-watchkinds takes it onto atomos-event-loop's FileWatch, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn told(watch: &OwnedFd) -> Result<(), Errno> {
     atomos_syscall::event::poll(&mut [PollFd::new(watch, PollFlags::IN)], None).map(drop)
 }
@@ -201,16 +205,7 @@ mod tests {
 
     /// Whether `watch` was told something: it does not wait.
     fn was_told(watch: &OwnedFd) -> bool {
-        let mut polled = [atomos_syscall::event::PollFd::new(
-            watch,
-            atomos_syscall::event::PollFlags::IN,
-        )];
-        atomos_syscall::event::poll(
-            &mut polled,
-            Some(&Timespec::from(std::time::Duration::ZERO)),
-        )
-        .expect("polled")
-            > 0
+        atomos_testkit::peers::readable_now(watch)
     }
 
     /// What `watch` was told so far, read without waiting: each event's

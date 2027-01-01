@@ -353,6 +353,10 @@ pub(crate) fn microseconds(time: Timespec) -> u64 {
 
 /// Whether `watch` told anything within `left`: what it told read away,
 /// so that the next wait waits for what comes after.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 03-watchkinds takes it onto atomos-event-loop's FileWatch, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn told(watch: &OwnedFd, left: Duration) -> Result<bool, Error> {
     let mut ready = [PollFd::new(watch, PollFlags::IN)];
     // Readable, or `left` passed: what was told is read either way, and a

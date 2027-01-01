@@ -22,6 +22,10 @@ pub(crate) const UNANSWERED: Duration = Duration::from_millis(20);
 /// # Panics
 ///
 /// Where the wait itself fails, but for a signal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn readable(descriptors: &[BorrowedFd<'_>], until: Instant) -> bool {
     let mut polled: Vec<PollFd<'_>> = descriptors
         .iter()

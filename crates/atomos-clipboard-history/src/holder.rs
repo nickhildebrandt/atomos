@@ -248,6 +248,10 @@ impl Holder {
 
     /// The rest of a turn: the connection, read under `guard`, and the
     /// pipes waited on, and what is ready read or written.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn waited(&mut self, guard: ReadEventsGuard) -> Result<(), Error> {
         let (connection_ready, reader_ready, writable) = {
             let connection = guard.connection_fd();

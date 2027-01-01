@@ -1095,6 +1095,10 @@ enum Reading {
 /// ways shut), a pending error (`POLLERR`) -- by a wait that asks for
 /// nothing, which `poll(2)` answers unasked, and does not wait; `None`
 /// where the wait failed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until lane servingusers5 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn shown(socket: &impl AsFd) -> Option<PollFlags> {
     let mut state = [PollFd::new(socket, PollFlags::empty())];
     let now = Timespec {

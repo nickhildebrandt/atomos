@@ -531,6 +531,10 @@ fn served(
 /// `timeout`: whether a lookup answered, which connections are ready, and
 /// whether the lists changed. What the socket brought is taken after every
 /// wait, ready or not ([`accepted`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until lane servingusers3 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn wait(
     polled: &Polled<UnixListener>,
     wakes: &PipeReader,
@@ -890,7 +894,6 @@ fn read(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::os::fd::AsFd;
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
@@ -1014,17 +1017,6 @@ mod tests {
         }
     }
 
-    /// Whether `polled`'s descriptor is readable within `within`, as the
-    /// loop's poll(2) sees it: the wait ends at its bound where not.
-    fn ready_within(polled: &impl AsFd, within: Duration) -> bool {
-        let mut watched = [atomos_syscall::event::PollFd::new(
-            polled,
-            atomos_syscall::event::PollFlags::IN,
-        )];
-        let within = atomos_syscall::time::Timespec::from(within);
-        atomos_syscall::event::poll(&mut watched, Some(&within)).expect("polled") == 1
-    }
-
     /// The test that runs alone in a child, its table of descriptors full.
     const CHILD: &str = "ATOMOS_LOCATION_PROGRAM_CHILD";
 
@@ -1078,7 +1070,7 @@ mod tests {
         let mut journal = Recording::default();
         let _client = UnixStream::connect(&path).expect("connected");
         let mut full = atomos_testkit::descriptors::Full::held();
-        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        assert!(atomos_testkit::peers::readable(&polled, Timeout::Answer));
         accepted(
             &mut polled,
             (&mut held, &mut next),
@@ -1104,7 +1096,7 @@ mod tests {
             .left(Instant::now())
             .expect("the pause bounds the wait");
         assert!(left <= FIRST_PAUSE, "{left:?}");
-        assert!(!ready_within(&polled, left));
+        assert!(!atomos_testkit::peers::readable_within(&polled, left));
         full.free();
         // The pause past: the socket is watched again, and nothing more is
         // said yet.
@@ -1117,7 +1109,7 @@ mod tests {
         .expect("looked");
         assert_eq!(polled.left(Instant::now()), None);
         assert_eq!(journal.entries.len(), 1, "{journal:?}");
-        assert!(ready_within(&polled, Timeout::Answer.duration()));
+        assert!(atomos_testkit::peers::readable(&polled, Timeout::Answer));
         accepted(
             &mut polled,
             (&mut held, &mut next),

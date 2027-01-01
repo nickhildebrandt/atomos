@@ -268,6 +268,10 @@ fn refused(what: impl Into<String>) -> impl FnOnce(Errno) -> Error {
 /// Whether the line typed on `terminal` within `within` is `word`, in
 /// full: a terminal hands a line over once it is ended, so that a line
 /// begun and never ended is none.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn answered_within(
     question: &str,
     word: &str,
@@ -540,19 +544,10 @@ mod tests {
     /// side hands over: a pseudo-terminal passes what is typed on in its
     /// own time, and a test that flushes or asks before then races it.
     fn arrived(side: &std::fs::File) {
-        let fd = side.as_fd();
-        let mut waited = [atomos_syscall::event::PollFd::new(
-            &fd,
-            atomos_syscall::event::PollFlags::IN,
-        )];
-        let ready = atomos_syscall::event::poll(
-            &mut waited,
-            Some(&atomos_syscall::time::Timespec::from(
-                atomos_testkit::timeout::Timeout::Answer.duration(),
-            )),
-        )
-        .expect("waited for the line");
-        assert_eq!(ready, 1, "the line typed arrived");
+        assert!(
+            atomos_testkit::peers::readable(side, atomos_testkit::timeout::Timeout::Answer),
+            "the line typed arrived"
+        );
     }
 
     #[test]

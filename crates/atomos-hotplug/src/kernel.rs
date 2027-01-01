@@ -174,14 +174,9 @@ mod tests {
         let kernel = Kernel::open().expect("listening");
         assert!(kernel.drained().is_ok());
         assert!(Announcements::drained(&kernel).is_ok());
-        let mut watched = [atomos_syscall::event::PollFd::new(
-            &kernel,
-            atomos_syscall::event::PollFlags::IN,
-        )];
-        let none = atomos_syscall::time::Timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        assert!(atomos_syscall::event::poll(&mut watched, Some(&none)).is_ok());
+        // A descriptor a look can be asked of: the kit's look fails the test
+        // where poll(2) refuses it; whether an announcement came meanwhile is
+        // the kernel's.
+        let _announced = atomos_testkit::peers::readable_now(&kernel);
     }
 }

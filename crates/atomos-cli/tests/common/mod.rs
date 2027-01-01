@@ -389,6 +389,10 @@ fn at_a_terminal_answering(
 /// is shown after the answer before it, within [`Timeout::Start`] of this
 /// call. A question not shown by then, or a terminal the run closed first,
 /// ends the typing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn typed_as_asked(controller: &mut std::fs::File, answers: &[(&str, &str)]) -> Vec<u8> {
     use std::io::{Read as _, Write as _};
 

@@ -167,6 +167,10 @@ fn sent_whole(sender: &OwnedFd, frame: &[u8]) -> Result<(), String> {
 /// them came, within the bound of an answer, each known and marked by
 /// `marked`: each frame's mark, the index of the socket that heard it and
 /// its tag; why not, where they did not all come.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+)]
 fn heard_by(
     sockets: &[&OwnedFd],
     count: usize,

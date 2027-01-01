@@ -68,6 +68,10 @@ fn started(socket: &OwnedFd) -> Child {
 /// A connection on the socket at `path`, which the program accepts and
 /// acts on: a peer of no vsock address, closed unread -- once the program
 /// has closed it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn refused(path: &std::path::Path) {
     let mut caller = UnixStream::connect(path).expect("connected");
     caller.write_all(b"atomos-instance").expect("sent");

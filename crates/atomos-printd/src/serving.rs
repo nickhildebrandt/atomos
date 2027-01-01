@@ -300,6 +300,10 @@ pub fn serve(
 }
 
 /// `waited` polled for `within` at most.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until lane servingusers3 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn polled(waited: &mut [PollFd<'_>], within: Duration) -> Result<usize, Errno> {
     atomos_syscall::event::poll(waited, Some(&Timespec::from(within)))
 }

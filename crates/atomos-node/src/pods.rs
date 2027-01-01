@@ -318,6 +318,10 @@ impl Watch {
     }
 
     /// Until something is told, or `left` has passed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(&self, left: Duration) -> Result<(), Error> {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
         let timeout = atomos_syscall::time::Timespec::from(left);

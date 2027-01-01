@@ -107,6 +107,10 @@ impl Drop for Compositor {
 }
 
 /// The compositor's thread: its clients served until it is told to end.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn serve(program: UnixStream, history: UnixStream, commands: &Receiver<Command>, wake: &File) {
     let mut display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
     let mut harness = Harness::new(&display.handle()).expect("the reference compositor");
@@ -345,6 +349,10 @@ fn gone(said: &Receiver<usize>, thread: JoinHandle<()>) {
 
 /// What `reader` is written until its end, each wait for it within
 /// [`Timeout::Answer`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn read_whole(reader: &mut std::io::PipeReader) -> Vec<u8> {
     let deadline = Instant::now() + Timeout::Answer.duration();
     let mut read = Vec::new();
@@ -383,6 +391,10 @@ impl Program {
 
     /// What it is told read until `done` holds of it, within
     /// [`Timeout::Answer`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn until(&mut self, done: impl Fn(&Heard) -> bool) {
         let deadline = Instant::now() + Timeout::Answer.duration();
         loop {

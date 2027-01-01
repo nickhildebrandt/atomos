@@ -362,6 +362,10 @@ pub(crate) mod tests {
         assert_eq!(answered, Err(Errno::INTR));
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn polled_for_nothing(timeout: &Timespec) -> Result<usize, Errno> {
         let (quiet, _writer) = std::io::pipe().expect("a pipe");
         super::poll(&mut [PollFd::new(&quiet, PollFlags::IN)], Some(timeout))
@@ -408,6 +412,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn an_eventfd_counts_what_is_written_and_is_ready_until_it_is_read() {
         use std::io::{Read as _, Write as _};
 
@@ -434,6 +442,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn a_descriptor_with_something_to_read_is_ready_and_one_without_times_out() {
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
         let (quiet, _quiet_writer) = std::io::pipe().expect("a pipe");
@@ -465,6 +477,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn a_descriptor_that_can_be_written_is_ready_for_it_and_a_full_one_is_not() {
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
         let mut asked = [PollFd::new(&writer, PollFlags::OUT)];
@@ -488,6 +504,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn a_socket_shut_down_both_ways_is_hung_up() {
         let (socket, _peer) = std::os::unix::net::UnixStream::pair().expect("a pair");
         socket

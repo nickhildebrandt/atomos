@@ -164,6 +164,10 @@ impl Broker {
     }
 
     /// Waits until the listener, a connection or a timer is ready.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until lane servingusers3 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(&self) -> Result<Vec<Ready>, std::io::Error> {
         let mut watched = vec![PollFd::new(&self.listener, PollFlags::IN)];
         let connections: Vec<Connection> = self.connections.keys().copied().collect();

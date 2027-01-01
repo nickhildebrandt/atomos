@@ -225,6 +225,10 @@ impl DeviceFamilies {
     /// The regulatory core's announcements waited on until the kernel
     /// holds `country`, [`TAKEN`] at most: the next reading finds what the
     /// core did with it, not the domain before it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn taken(&mut self, country: Country) -> Result<(), Error> {
         let deadline = Instant::now() + TAKEN;
         while self.domain()?.as_deref() != Some(country.code())

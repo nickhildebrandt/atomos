@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 use atomos_dhcp::message::Kind;
 use atomos_syscall::net::{self, AddressFamily, SocketAddrLink, SocketAddress, SocketType, eth};
 
-use super::forged::handed_until;
+use super::handed_until;
 use super::hardware::Card;
 use super::starvation::{SharedRunner, packet_socket};
 use super::{Prober, Stand, announcing, itself};

@@ -192,6 +192,10 @@ pub fn pidfd_ended(process: impl AsFd) -> Result<bool, Errno> {
 ///
 /// What the kernel answered to `ppoll(2)` but [`Errno::INTR`], which it
 /// answers for no descriptor of a pidfd.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-syscall's own wait, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+)]
 pub fn pidfd_ended_within(process: impl AsFd, within: Duration) -> Result<bool, Errno> {
     let deadline = Instant::now().checked_add(within);
     crate::io::retry_on_intr(|| {
@@ -868,6 +872,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn a_process_s_end_is_seen_through_its_pidfd_before_it_is_reaped() {
         let mut child = atomos_testkit::run::command("sleep")
             .arg("30")

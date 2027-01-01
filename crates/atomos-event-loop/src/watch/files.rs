@@ -1252,6 +1252,10 @@ mod tests {
     /// directory asked for its names alone, and wakes one whose watch asked
     /// for every change.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the event loop's own, beside the loop it holds to poll(2) (ci/owners.tsv, decision 0149)"
+    )]
     fn a_file_written_again_and_again_wakes_no_loop_that_hears_the_names_alone() {
         use atomos_syscall::event::{PollFd, PollFlags};
 

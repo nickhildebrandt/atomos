@@ -61,6 +61,10 @@ fn drawn_offscreen(renderer: &mut Renderer, size: Size, colour: Colour) -> Offsc
 
 /// Whether `readbacks`' descriptor says a wait ended within `within`: the
 /// loop's own wait, which the renderer's thread never makes on the GPU.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn told(readbacks: &Readbacks, within: Duration) -> bool {
     let timeout = Timespec {
         tv_sec: i64::try_from(within.as_secs()).expect("seconds"),

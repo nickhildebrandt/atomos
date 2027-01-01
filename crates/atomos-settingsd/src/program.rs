@@ -661,6 +661,10 @@ impl Daemon {
     /// Waits until a connection or the timer is ready: which of the system
     /// bus, the session bus, the power service, the compositor and the
     /// showing's timer.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(&mut self) -> Result<[bool; 5], Error> {
         if self.system.pending() || self.session.pending() {
             return Ok([

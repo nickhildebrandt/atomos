@@ -232,6 +232,10 @@ pub(crate) fn announcements() -> Result<OwnedFd, io::Error> {
 /// # Errors
 ///
 /// Whatever the kernel said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn readable(socket: impl AsFd, longest: Duration) -> Result<bool, io::Error> {
     let mut asked = [PollFd::new(&socket, PollFlags::IN)];
     Ok(atomos_syscall::event::poll(&mut asked, Some(&longest.into()))? > 0)
@@ -348,6 +352,10 @@ pub(crate) fn console(path: &Path) -> Result<std::fs::File, io::Error> {
 /// # Errors
 ///
 /// Whatever the kernel said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn hung_up(console: impl AsFd) -> Result<bool, io::Error> {
     let mut asked = [PollFd::new(&console, PollFlags::empty())];
     atomos_syscall::event::poll(&mut asked, Some(&Duration::ZERO.into()))?;

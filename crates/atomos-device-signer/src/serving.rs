@@ -153,6 +153,10 @@ impl Signer {
     ///
     /// What the kernel said where the socket could not be waited on, or
     /// that it was shut down.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until lane servingusers3 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn called_within(&self, idle: Duration) -> Result<bool, std::io::Error> {
         let mut watched = [PollFd::new(&self.listener, PollFlags::IN)];
         let count = atomos_syscall::event::poll(&mut watched, Some(&Timespec::from(idle)))?;

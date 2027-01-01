@@ -965,6 +965,10 @@ fn read_by_the_peer(stream: &UnixStream, write: impl FnOnce()) {
 /// `ping` written down `stream`, a peer's socket that reads no more: the
 /// provider's answer fails and it lets the peer go -- its end closed hangs
 /// the socket up -- and what the peer writes then is refused.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn let_go_once_deaf(mut stream: UnixStream, ping: &[u8]) {
     stream
         .shutdown(std::net::Shutdown::Read)
@@ -1103,6 +1107,10 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
 
 /// Verifies: REQ-SECRETS-76. Technique: fault-injection. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_peer_s_first_call_written_with_its_authentication_is_answered() {
     // A client may send its first call right behind `BEGIN`, and the
     // provider reads whatever came by then in one read: the call is read

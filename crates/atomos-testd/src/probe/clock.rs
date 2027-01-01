@@ -538,6 +538,10 @@ fn time_of(line: &str, number: u64) -> Result<u128, String> {
 /// A virtio port whose host side is not connected blocks a write for as long
 /// as it stays so and says so by a hang-up (`virtio_console`): it is asked
 /// only once it takes a write, and a hang-up is a closed port.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn exchanged(
     port: &mut Lines<impl Read + Write + AsFd>,
     number: u64,

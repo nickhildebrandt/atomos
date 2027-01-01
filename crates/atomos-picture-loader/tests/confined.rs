@@ -497,6 +497,10 @@ enum Short {
 /// the work helper's first thread asleep on the bands of its resize counts
 /// none of their wait. Its end is taken, and its processor time read before
 /// it is reaped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn heard(channel: &Channel, helper: &mut Helper, bound: &mut Bound) -> Result<(), Short> {
     loop {
         let rest = Timespec::from(bound.rest().map_err(Short::Overran)?);
@@ -547,6 +551,10 @@ fn ended_short(helper: &mut Helper) -> Short {
 }
 
 /// Whether `channel` has something to read now, without waiting.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn readable_now(channel: &Channel) -> bool {
     let mut waited = [PollFd::new(channel, PollFlags::IN)];
     poll(&mut waited, Some(&Timespec::from(Duration::ZERO))).expect("polled");

@@ -1078,7 +1078,6 @@ mod tests {
 
     #[test]
     fn what_a_command_started_does_not_outlive_it() {
-        use atomos_syscall::event::{PollFd, PollFlags, poll};
         use atomos_syscall::fs::{CWD, FileType, Mode, OFlags};
         let temporary = tempfile::Builder::new()
             .prefix("atomos-helper-")
@@ -1110,11 +1109,8 @@ mod tests {
         assert_eq!(said.trim(), "1.0");
         // Ended with the command's group: the helper's end of the pipe gone
         // with it.
-        let waited = atomos_syscall::time::Timespec::from(Timeout::Answer.duration());
-        let mut polled = [PollFd::new(&reader, PollFlags::IN)];
-        let ready = poll(&mut polled, Some(&waited)).expect("polled");
         assert!(
-            ready > 0 && polled[0].revents().contains(PollFlags::HUP),
+            atomos_testkit::peers::hung_up(&reader, Timeout::Answer),
             "the helper is still running"
         );
     }
