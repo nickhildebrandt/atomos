@@ -11,7 +11,6 @@
 use std::process::ExitCode;
 
 use atomos_cli::command_line::arguments::Cli;
-use atomos_output::Output;
 use clap::FromArgMatches as _;
 
 /// The command line, parsed by the library's grammar: as clap's own
@@ -43,6 +42,6 @@ fn main() -> ExitCode {
     let first = std::env::args_os().nth(1);
     atomos_cli::program::before_the_words(first.as_deref()).unwrap_or_else(|| {
         let cli = parsed();
-        atomos_cli::program::run(&cli, &Output::new(cli.verbose))
+        atomos_cli::program::run(&cli, &atomos_cli::program::display(cli.verbose))
     })
 }

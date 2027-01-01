@@ -60,6 +60,19 @@ pub enum Streams {
     },
     /// Both to `/dev/null`.
     Discarded,
+    /// All three, its standard input too, a pseudo-terminal's `side`, as
+    /// a person's shell gives a program, and what it says -- and the
+    /// terminal's echo of what is typed -- read from the terminal's
+    /// `controller` as its output ([`Started::output`]): a test of what it
+    /// asks a person. Its caller types on the controlling side, so that
+    /// [`Program::input`] is not given, and the program's end of input is
+    /// the terminal's end-of-file its caller types.
+    Terminal {
+        /// The terminal side, the program's three streams.
+        side: File,
+        /// The controlling side, read as its output.
+        controller: File,
+    },
 }
 
 /// Where one of a started program's streams goes, apart from the other
@@ -268,6 +281,13 @@ impl Started {
             }
             Streams::Discarded => {
                 command.stdout(Stdio::null()).stderr(Stdio::null());
+            }
+            Streams::Terminal { side, controller } => {
+                command
+                    .stdin(side.try_clone()?)
+                    .stdout(side.try_clone()?)
+                    .stderr(side);
+                merged = Some(OwnedFd::from(controller));
             }
         }
         // Before it starts, so that the time it ran is no less than its own.
@@ -849,9 +869,16 @@ impl Started {
         let heard = &mut self.heard[index];
         let start = heard.len();
         heard.resize(start + CHUNK, 0);
-        let read = self.streams[index]
+        // A terminal's controlling side answers `EIO` once no process holds
+        // its terminal side any more ([`Streams::Terminal`]): its end, as a
+        // pipe's is a read of nought. A pipe never answers it.
+        let read = match self.streams[index]
             .as_mut()
-            .map_or(Ok(0), |stream| stream.read(&mut heard[start..]));
+            .map_or(Ok(0), |stream| stream.read(&mut heard[start..]))
+        {
+            Err(error) if error.raw_os_error() == Some(Errno::IO.raw_os_error()) => Ok(0),
+            read => read,
+        };
         let room = kept.saturating_sub(start).min(*read.as_ref().unwrap_or(&0));
         heard.truncate(start + room);
         if read? == 0 {
