@@ -34,10 +34,12 @@ use std::process::ExitCode;
 
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Xz;
+use atomos_build_signer::Keys;
+use atomos_build_signer::secure_boot::DbKey;
 use atomos_debian::status;
 use atomos_engine::build::{self, Assembled};
 use atomos_engine::lock::{Lock, Locking, Mode};
-use atomos_engine::secure_boot::Signer;
+use atomos_engine::signing::Signing;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sources::Sources;
@@ -59,6 +61,10 @@ const MAGIC: &[u8] = b"~Module signature appended~\n";
 
 /// A db key and its self-signed certificate, in PEM: the key as PKCS #8,
 /// as the build reads it; RSA-3072, for a month.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn db_key() -> (String, String) {
     use atomos_cryptography::certificate::Issuer;
     use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
@@ -85,11 +91,23 @@ fn db_key() -> (String, String) {
     )
 }
 
-/// `POOLED`, built with `signer` in a store and a sandbox under `at`, the
+/// The signer of the test's own, on a thread: the db key `key`, whose
+/// certificate is `certificate`, which signs the modules -- and no PCR
+/// policy key, which no step of a build asks for.
+fn signing_with(key: &str, certificate: &str) -> Signing {
+    let db = DbKey::new(key, certificate).expect("a key and its certificate");
+    let keys = Keys::new(
+        Ok(db),
+        Err("the test's signer holds no PCR policy key".to_owned()),
+    );
+    Signing::new(keys.on_a_thread().expect("a thread"))
+}
+
+/// `POOLED`, built with `signing` in a store and a sandbox under `at`, the
 /// downloads shared under `downloads`, of the lock list `lock`: the
 /// archive's state it names, or the archive as it is now where it names
 /// none, the list the build leaves in [`Assembled::lock`].
-fn built(at: &Path, downloads: &Path, signer: &Signer, lock: Lock) -> Assembled {
+fn built(at: &Path, downloads: &Path, signing: &Signing, lock: Lock) -> Assembled {
     let config = atomos_config::recommended::alone("pooled.atomos.yaml", "pooled", POOLED)
         .expect("it parses");
     let registry = atomos_modules::registry().expect("the standard library");
@@ -115,7 +133,7 @@ fn built(at: &Path, downloads: &Path, signer: &Signer, lock: Lock) -> Assembled 
     };
     build::assemble_locked(
         (&config.clone().into(), &registry, &Sources::new(".")),
-        (&sandbox, signer),
+        (&sandbox, signing),
         &cache,
         (&atomos_engine::material::Given::new(), Some(locking)),
         &atomos_engine::progress::Silent,
@@ -228,7 +246,7 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
     let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let downloads = root.path().join("downloads");
     let (key, certificate) = db_key();
-    let signer = Signer::new(&key, &certificate).expect("a key and its certificate");
+    let signing = signing_with(&key, &certificate);
 
     let first = root.path().join("first");
     std::fs::create_dir_all(&first).expect("a place");
@@ -236,7 +254,7 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
     let assembled = built(
         &first,
         &downloads,
-        &signer,
+        &signing,
         Lock::of(Vec::new(), Vec::new()),
     );
     println!("cold, a store of its own: {:.1?}", started.elapsed());
@@ -278,7 +296,7 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
     let second = root.path().join("second");
     std::fs::create_dir_all(&second).expect("a place");
     let started = std::time::Instant::now();
-    let again = built(&second, &downloads, &signer, lock.clone());
+    let again = built(&second, &downloads, &signing, lock.clone());
     println!("cold again, another store: {:.1?}", started.elapsed());
     let (_, modules_again) = self::modules(&again);
     for ((name, once), (_, twice)) in modules.iter().zip(&modules_again) {
@@ -300,7 +318,7 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
     // the build's record says of every recipe the step asked for, never a
     // time on a shared machine's clock (measuring-order item 2).
     let (key, other) = db_key();
-    let another = Signer::new(&key, &other).expect("a key and its certificate");
+    let another = signing_with(&key, &other);
     let started = std::time::Instant::now();
     let resigned = built(&first, &downloads, &another, lock);
     println!("the result kept, signed anew: {:.1?}", started.elapsed());

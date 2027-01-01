@@ -1047,7 +1047,7 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
                 &three(),
                 &Sources::new("/nonexistent"),
             ),
-            (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
+            (&atomos_modulekit::sandbox::Refusing, common::signing()),
             &Cache::none(),
             &atomos_engine::material::Given::new(),
             &atomos_engine::progress::Silent,

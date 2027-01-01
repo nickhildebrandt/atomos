@@ -224,6 +224,10 @@ fn a_pkcs7_openssl_signed_with_a_chain_is_read_in_its_order_and_verifies() {
 
 /// A key of `kind`, made as the register's first kind of its algorithm is:
 /// a test of this crate's own reaches no probe (C-CRYPTO-3).
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn a_key(kind: Kind) -> PrivateKey {
     let registered = KeyKind::ALL
         .into_iter()

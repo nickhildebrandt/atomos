@@ -952,20 +952,21 @@ $B poweroff -f
 /// machine starts under Secure Boot (decision 0063) -- and which the guest
 /// that installs beside another system holds its firmware's `db` to, as the
 /// project's.
-fn signing() -> &'static (atomos_engine::secure_boot::Signer, String) {
-    static SIGNING: std::sync::OnceLock<(atomos_engine::secure_boot::Signer, String)> =
+fn signing() -> &'static (atomos_build_signer::secure_boot::DbKey, String) {
+    static SIGNING: std::sync::OnceLock<(atomos_build_signer::secure_boot::DbKey, String)> =
         std::sync::OnceLock::new();
     SIGNING.get_or_init(|| {
-        let (key, certificate) = atomos_engine::secure_boot::made_for_a_project("acceptance")
+        let (key, certificate) = atomos_build_signer::secure_boot::made_for_a_project("acceptance")
             .expect("a key of the run's own");
-        let signer = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
-            .expect("the key and its certificate");
+        let signer =
+            atomos_build_signer::secure_boot::DbKey::new(key.expose_secret(), &certificate)
+                .expect("the key and its certificate");
         (signer, certificate)
     })
 }
 
 /// [`signing`]'s key.
-fn signer() -> &'static atomos_engine::secure_boot::Signer {
+fn signer() -> &'static atomos_build_signer::secure_boot::DbKey {
     &signing().0
 }
 
@@ -2207,7 +2208,7 @@ fn finished_builds(
     ];
     // Every UKI laid out as a build lays one out, atomos Setup's profile
     // beside the system's (decision 0260), which a medium's entry starts.
-    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
+    let policy = setup::policy_of_the_run();
     for (name, hostname) in machines {
         let (archive, line, image, held) =
             the_shipped_init_starting(parts, &root_named(&parts.busybox, hostname));

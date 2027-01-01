@@ -156,6 +156,10 @@ anyhow = { workspace = true }
 atomos-backup-moment = { workspace = true }
 # What `atomos brake` signs, and holds to the project (decision 0097).
 atomos-brake = { workspace = true }
+# The signer beside a build (roadmap M15.155): the keys a build never
+# holds, opened by this program started again as the signer, or made for a
+# test run.
+atomos-build-signer = { workspace = true }
 # How much a cache may keep where nothing says otherwise (Q-213).
 atomos-cache = { workspace = true }
 # The catalogue's entries every finding is said by, and their kinds

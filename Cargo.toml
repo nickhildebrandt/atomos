@@ -204,6 +204,7 @@ members = [
     "crates/atomos-peer",
     "crates/atomos-tpm",
     "crates/atomos-signer",
+    "crates/atomos-build-signer",
     "crates/atomos-device-signer",
     "crates/atomos-test-setup",
     "crates/atomos-permissions",
@@ -884,6 +885,7 @@ atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }
 atomos-tpm = { path = "crates/atomos-tpm", version = "0.1.0" }
 atomos-signer = { path = "crates/atomos-signer", version = "0.1.0" }
+atomos-build-signer = { path = "crates/atomos-build-signer", version = "0.1.0" }
 atomos-polkit-agent-model = { path = "crates/atomos-polkit-agent-model", version = "0.1.0" }
 atomos-power = { path = "crates/atomos-power", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }

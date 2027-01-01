@@ -69,6 +69,7 @@ pub mod run;
 pub mod sandbox;
 pub mod sbom;
 pub mod secure_boot;
+pub mod signing;
 pub mod snapshot;
 pub mod spent;
 pub mod standalone;

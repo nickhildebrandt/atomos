@@ -22,7 +22,7 @@ use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, 
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::{initramfs_modules, measured_line};
-use super::setup::every_image_s_uki;
+use super::setup::{every_image_s_uki, policy_of_the_run};
 use super::setup_entry::{ACT, ACT_VARIABLES, root_probing_the_entries};
 use super::{
     GUEST_MEMORY, LOADER_VARIABLES, Parts, VERSION, add_the_init, add_the_line, add_these_modules,
@@ -96,7 +96,7 @@ fn evidence(said: String) -> String {
 /// as one build writes both -- naming a root hash no slot's verity
 /// partition hashes to; and the version before's line.
 fn two_versions(parts: &Parts, at: &Path) -> (std::path::PathBuf, String) {
-    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
+    let policy = policy_of_the_run();
     let (archive, line, system, written) =
         the_shipped_init_starting(parts, &root_probing_the_entries(parts, &[]));
     let before = every_image_s_uki(parts, &archive, &line, &policy);

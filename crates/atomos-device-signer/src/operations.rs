@@ -86,6 +86,16 @@ pub enum Refusal {
         /// This one.
         running: String,
     },
+    /// A purpose whose key the device signer does not hold: a build's,
+    /// which the signer that answers a build holds (roadmap M15.155).
+    #[error(
+        "the device signer holds no key of the purpose {purpose}: that is a build's, answered by \
+         the signer beside the build"
+    )]
+    NotHeld {
+        /// The purpose's word.
+        purpose: &'static str,
+    },
 }
 
 impl Machine {
@@ -173,6 +183,17 @@ impl Machine {
                     signature: quoted.signature,
                 })
             }
+            Request::DbCertificate
+            | Request::SignAuthenticode { .. }
+            | Request::ModuleCertificate
+            | Request::SignModule { .. }
+            | Request::PolicyPublic
+            | Request::SignPolicy { .. }
+            | Request::PairSsh { .. }
+            | Request::ReadyPolicyPublic
+            | Request::SignReadyPolicy { .. } => Err(Refusal::NotHeld {
+                purpose: request.operation().purpose().word(),
+            }),
         }
     }
 
@@ -481,6 +502,51 @@ mod tests {
                     ))
                 ),
                 "{refused:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: partition. Oracle: specification
+    /// (atomos-signer's table: purposes 4 to 6, 10 and 11 are a build's). Every
+    /// operation of a build's purpose is refused naming its purpose, before
+    /// any TPM is asked: the device signer holds none of a build's keys.
+    #[test]
+    fn a_build_s_purpose_is_refused_naming_it_and_no_tpm_is_asked() {
+        // No TPM answers here: a refusal of the TPM's would say so.
+        let (machine, _root, _held) = machine(true, true);
+        let policy = Request::SignPolicy {
+            length: 3,
+            banks: atomos_signer::protocol::Banks::sha256(),
+        };
+        for (request, purpose) in [
+            (Request::DbCertificate, "secure-boot-db"),
+            (Request::SignAuthenticode { length: 1 }, "secure-boot-db"),
+            (Request::ModuleCertificate, "kernel-module"),
+            (Request::SignModule { length: 2 }, "kernel-module"),
+            (Request::PolicyPublic, "pcr-policy"),
+            (policy, "pcr-policy"),
+            (
+                Request::PairSsh {
+                    name: "ssh-nick".to_owned(),
+                    comment: String::new(),
+                },
+                "machine-key",
+            ),
+            (Request::ReadyPolicyPublic, "pcr-policy-ready"),
+            (
+                Request::SignReadyPolicy {
+                    length: 4,
+                    banks: atomos_signer::protocol::Banks::sha256(),
+                    pools: true,
+                },
+                "pcr-policy-ready",
+            ),
+        ] {
+            let refused = machine.done(&request).expect_err("refused");
+            assert!(
+                matches!(refused, Refusal::NotHeld { purpose: said } if said == purpose),
+                "{}",
+                atomos_error::said(&refused)
             );
         }
     }

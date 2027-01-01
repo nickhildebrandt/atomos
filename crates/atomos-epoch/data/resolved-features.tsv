@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	ea00f514553e25ba
+inputs	f5a02d542807f437
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -41,6 +41,7 @@ workspace	atomos-base-line 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
 workspace	atomos-brake 0.1.0	-
 workspace	atomos-budget 0.1.0	-
+workspace	atomos-build-signer 0.1.0	-
 workspace	atomos-bus 0.1.0	-
 workspace	atomos-bus-launch 0.1.0	-
 workspace	atomos-bus-policy 0.1.0	-
@@ -759,6 +760,7 @@ workspace-tests	atomos-base-line 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
 workspace-tests	atomos-budget 0.1.0	-
+workspace-tests	atomos-build-signer 0.1.0	-
 workspace-tests	atomos-bus 0.1.0	-
 workspace-tests	atomos-bus-launch 0.1.0	-
 workspace-tests	atomos-bus-policy 0.1.0	-
@@ -1479,6 +1481,7 @@ release	atomos-backup-moment 0.1.0	-
 release	atomos-base-line 0.1.0	-
 release	atomos-brake 0.1.0	-
 release	atomos-budget 0.1.0	-
+release	atomos-build-signer 0.1.0	-
 release	atomos-bus-policy 0.1.0	-
 release	atomos-cache 0.1.0	-
 release	atomos-calculator 0.1.0	-
@@ -2020,6 +2023,7 @@ atomos-cli	atomos-backup-moment 0.1.0	-
 atomos-cli	atomos-base-line 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-budget 0.1.0	-
+atomos-cli	atomos-build-signer 0.1.0	-
 atomos-cli	atomos-bus-policy 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
@@ -2298,6 +2302,7 @@ atomos-manual-build	atomos-backup-moment 0.1.0	-
 atomos-manual-build	atomos-base-line 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-budget 0.1.0	-
+atomos-manual-build	atomos-build-signer 0.1.0	-
 atomos-manual-build	atomos-bus-policy 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-

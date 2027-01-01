@@ -209,11 +209,15 @@ environment by name, version, architecture and checksum; the engine adds the
 epoch of the facility -- the environment it lays, the sandbox it runs the
 recipe in, what it takes back out -- so that a change there builds the
 module again rather than serving what the old code built. So a step whose own
-key changed -- an earlier step's result, the archive's state, the db key it
-signs with -- runs again and still takes the module from the store: what was
-compiled once for a kernel is compiled once, whoever signs it and whatever
-else changed in the image. The step's own result is kept under the db
-certificate's digest as well, and so is every result after it: a later step
+key changed -- an earlier step's result, the archive's state, the key its
+module is signed with -- runs again and still takes the module from the
+store: what was compiled once for a kernel is compiled once, whoever signs it
+and whatever else changed in the image. The build holds no key: the step hands
+the module itself, sealed, to the build's signer, which checks and hashes it
+and answers its signature -- never a digest or a key (roadmap M15.155) -- and
+its own result is kept under the digest of the module certificate the
+signer's answer was made under, and so is every result after it -- no step
+before it is (D16): a later step
 is made on a tree that holds what the first signed -- a copy of it, an index
 of the modules, an initramfs -- and the chain of keys is the plan's, which
 names no signer, so it is never served to a build that signs with another

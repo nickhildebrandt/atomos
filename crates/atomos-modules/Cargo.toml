@@ -389,6 +389,9 @@ atomos-archive-encoder = { features = ["deflate", "xz"], workspace = true }
 # Every start line of the program a module writes, read by the
 # program's command line's tree (tests/started.rs, D-20261223-0659-4).
 atomos-archive-manager-model = { workspace = true }
+# The keys a test's build signs with, held by a signer of the test's own on
+# a thread, as a build asks its signer (roadmap M15.155).
+atomos-build-signer = { workspace = true }
 # What a file of the package pool ends with, which a test finds the file
 # the build pooled by: the one table of the cache's places.
 atomos-cache = { workspace = true }

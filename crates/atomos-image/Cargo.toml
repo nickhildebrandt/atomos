@@ -51,6 +51,10 @@ atomos-fnmatch = { workspace = true }
 # verity partition's root hash and salt, as the kernel command line writes
 # them.
 atomos-hexadecimal = { workspace = true }
+# Where the `ready` phase's PCR policy key lies in the initramfs, which
+# the archive that carries it names (decision 0065): the test-image
+# names' one place, a leaf.
+atomos-image-names = { workspace = true }
 # A boot counter's name read as PID 1 reads it, and the hash dm-verity is
 # set up with: atomos-init's (§5, as atomos-pools reads a partition table by
 # PID 1's reader).

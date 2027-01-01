@@ -25,6 +25,11 @@
 //! (RFC 7301 section 3.2), and one that offers none, which OpenSSL's server
 //! completes the handshake with as RFC 7301 says, is closed at once.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+
 use std::fmt;
 use std::io::{Read, Write};
 use std::sync::atomic::{self, AtomicBool, AtomicI64};

@@ -379,6 +379,10 @@ fn a_public_area_s_mode_kdf_and_size_are_refused_where_they_are_none() {
 /// Verifies: REQ-TPM-28. Technique: partition. Oracle: reference (OpenSSL
 /// reads the key a public area holds as a certificate would hold it).
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn a_public_area_s_key_is_the_subject_public_key_info_any_verifier_takes() {
     let private = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let spki = private.public().expect("public").der().expect("DER");
@@ -614,6 +618,10 @@ fn an_attestation_is_refused_at_its_first_fault_named() {
 /// Verifies: REQ-TPM-28. Technique: partition. Oracle: reference (OpenSSL
 /// signs; TPM 2.0 Part 2, §11.3.4's `TPMT_SIGNATURE`).
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn a_signature_verifies_over_the_bytes_signed_by_the_signer_s_curve_digest_alone() {
     let private = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let signer = ecc_area(&private.public().expect("public").der().expect("DER"));
@@ -730,6 +738,10 @@ fn a_certificate_is_cut_from_its_index_s_padding_by_its_own_length() {
 /// The profile's RSA template `template` (L-1, H-6, H-7) as a key of it:
 /// the modulus of a key of its size, `bits`, made here, the exponent left
 /// nought.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn rsa_endorsement(template: Template, bits: RsaBits) -> Public {
     let (modulus, _) = PrivateKey::made(KeyKind::probe(Kind::Rsa(bits)))
         .and_then(|key| key.public())
@@ -748,6 +760,10 @@ fn rsa_endorsement(template: Template, bits: RsaBits) -> Public {
 /// `TPM2B_ENCRYPTED_SECRET`: an ECC key's point, an RSA key's OAEP
 /// ciphertext as long as its modulus).
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn a_credential_is_made_for_an_ecc_or_rsa_storage_key_and_marshalled_as_the_tpm_takes_it() {
     let private = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let mut endorsement = Template::EccP384.public();

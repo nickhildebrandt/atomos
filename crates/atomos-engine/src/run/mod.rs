@@ -1531,8 +1531,9 @@ fn taken_over(
 }
 
 /// What signs the result of a step of `module`: none for a module that signs
-/// nothing; for one that does, the db certificate's digest, so that a result
-/// is never served to a build that signs with another key.
+/// nothing; for one that does, the module certificate's digest, as the
+/// build's signer answered it, so that a result is never served to a build
+/// that signs with another key.
 fn signed_by(
     module: &dyn atomos_modulekit::module::Module,
     supplies: Option<&Supplies<'_>>,
@@ -1540,7 +1541,7 @@ fn signed_by(
     supplies
         .and_then(|supplies| supplies.recipes)
         .filter(|_| module.signs_kernel_modules())
-        .map(crate::facility::Recipes::signed_by)
+        .and_then(crate::facility::Recipes::signed_by)
 }
 
 /// What the result of a step is kept under besides its key, from one step
@@ -1551,7 +1552,8 @@ struct Beyond {
     /// the archive as well as on its key: everything after it is built on
     /// whatever that step installed (Q-082).
     past_packages: bool,
-    /// The db key that signed what a step installed, from the first step
+    /// The key that signed what a step installed, by its certificate's
+    /// digest as the build's signer answered it, from the first step
     /// that signs on: a result signed with one key, and every result made
     /// on a tree that holds what it signed, is never served to a build with
     /// another. The chain of keys is the plan's, which no signer is part
