@@ -15554,7 +15554,10 @@ its row, its grant, its reason and its keyed columns -- but in
 `ci/doubles.tsv` and `ci/hardening-unprofiled.tsv`, whose rows are never
 paired as renamed (`UNRENAMED`), so that no double stands in for another
 under a gone one's debt, nor a unit without a profile of its own for
-another. A debt's last day moved later, dropped or written as no day, a
+another; a unit that list gains stands only by a settled question that
+names it, cites D-20261231-1857-3 and one of its SELinux carriers
+(`07-selinuxmanifest1`, `09-selinuxenforce`, or the ruling
+D-20270101-0213 that names them). A debt's last day moved later, dropped or written as no day, a
 debt tied to another roadmap row, a breach made data, a list of
 exceptions declared data, a keyed column that holds a ceiling --
 `ci/doubles.tsv`'s `owners:` (`NARROWING`) -- naming one name more, and,
