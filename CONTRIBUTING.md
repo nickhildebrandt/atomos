@@ -2830,6 +2830,7 @@ can test.
 | `atomos-lexical-path` | A path made lexically normal, its `.` and `..` resolved by its words alone and never through the file system, one answer for each case, for the CI's driver, its rules and the command line tool alike |
 | `atomos-layer-memory` | The memory of decision 0152's layers on a machine of a given size -- the base's floor, the room kept beside it, and the workload's swap, bound, throttle and tasks -- worked out by one rule, written once, for atomos-init, which lays it at every start, the build's requirements, the claims and the kubelet's reservation alike |
 | `atomos-uefi-variables` | The firmware's UEFI variables, read, made, replaced, appended to with an authentication and deleted at one place, through efivarfs: each variable's name and vendor typed, its attributes a set, the immutable flag the kernel lays lifted and laid again by the call that writes, and a variable made kept open to be spent; the leaf every reader and writer of them shares |
+| `atomos-device-place` | Whether a kernel device is part of the machine, read from its place in sysfs's tree of devices: below what the firmware describes, with no USB device on its way that is not fixed in the machine, no Bluetooth link and no removable PCI device; the one fact the power service's supplies, the hardware's census and PID 1's admission of USB devices are judged by |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the lock, read strictly line by line as cargo writes it, the workspace's one reader of a Cargo.lock; the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused; and what of a caller's environment a build never inherits: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner, the repository's rules and a project's pinned dependencies (atomos-ecosystem) read and write with, and the harness reads |
@@ -3215,6 +3216,16 @@ inherited from the workspace, each by the crate it is:
   systemd-boot and `bootctl` write of their own stays systemd's. Its
   stand-in for efivarfs, which holds a write to the kernel's rules, is a
   testing-only feature, `stand-in`, which no build of a program turns on.
+- `atomos-device-place` depends on nothing of the workspace: whether a
+  kernel device is part of the machine, read from its place in sysfs's
+  tree -- the top of its path what the firmware describes, every USB
+  device on it fixed in the machine (decision 0310), no Bluetooth link and
+  no removable PCI device on it -- one fact, added by the finding
+  attack-r70-1. A leaf, so that the power service counts only the
+  machine's own supplies, the census only its own batteries, and PID 1
+  admits a USB device fixed in the machine by one definition, which no
+  reader writes again; its testing-only feature `laying` lays a test's
+  devices where the kernel lays them, for every reader's tests.
 - `atomos-image` depends on `atomos-init`, whose reading of a boot
   counter's name and whose hash dm-verity is set up with PID 1 reads by.
   The lower crate holds what both need, as `atomos-pool-members` reads a
@@ -4779,12 +4790,12 @@ inherited from the workspace, each by the crate it is:
   `atomos-varlink`, over which it serves `de.ts13.atomos.Power`, on
   `atomos-peer`, by which it names who connected (decision 0216), on
   `atomos-dbus`, whose connection reaches systemd's manager over the
-  system bus, and on `atomos-systemd-client`, by whose call it asks
-  that manager to power the machine off at an empty battery (roadmap
-  M22.73),
-  and on `atomos-version` (decision 0202). It runs on the target, the one
-  writer of the knobs its profiles set, and nothing from the build side
-  reaches it.
+  system bus, and on `atomos-systemd-client`, by whose call it asks that
+  manager to power the machine off at an empty battery (roadmap M22.73), on
+  `atomos-device-place`, by whose one fact it counts a supply only where the
+  firmware places it in the machine (the finding attack-r70-1), and on
+  `atomos-version` (decision 0202). It runs on the target, the one writer of
+  the knobs its profiles set, and nothing from the build side reaches it.
 - `atomos-secret-service` depends on `atomos-cryptography`, which seals
   the store and holds the Secret Service API's transfer, on `atomos-dbus`,
   over which it serves the session bus and its own socket, on
@@ -5108,7 +5119,9 @@ inherited from the workspace, each by the crate it is:
   record writes identifiers and digests, and `atomos-uefi-variables`, the
   one reader of the firmware's variables, by which it reads Secure Boot's
   state and the signature databases (roadmap M8.67) -- `atomos-syscall`
-  beneath it -- and is handed the one cryptography library's SHA-256 by
+  beneath it --, and `atomos-device-place`, a leaf by whose one fact a
+  battery is the machine's only where the firmware places it (the finding
+  attack-r70-1), and is handed the one cryptography library's SHA-256 by
   the program that reads a machine's parts (decision 0308) rather than
   reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line

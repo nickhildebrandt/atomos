@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	ad222384a1b9bb3c
+inputs	3ac9ba4f475bc139
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -93,6 +93,7 @@ workspace	atomos-debian 0.1.0	-
 workspace	atomos-desktop-entry 0.1.0	-
 workspace	atomos-desktop-kit 0.1.0	-
 workspace	atomos-desktop-testkit 0.1.0	-
+workspace	atomos-device-place 0.1.0	-
 workspace	atomos-device-plugin 0.1.0	-
 workspace	atomos-device-signer 0.1.0	-
 workspace	atomos-device-simulator 0.1.0	-
@@ -813,6 +814,7 @@ workspace-tests	atomos-debian 0.1.0	-
 workspace-tests	atomos-desktop-entry 0.1.0	-
 workspace-tests	atomos-desktop-kit 0.1.0	-
 workspace-tests	atomos-desktop-testkit 0.1.0	-
+workspace-tests	atomos-device-place 0.1.0	laying
 workspace-tests	atomos-device-plugin 0.1.0	-
 workspace-tests	atomos-device-signer 0.1.0	-
 workspace-tests	atomos-device-simulator 0.1.0	-
@@ -1523,6 +1525,7 @@ release	atomos-dbus 0.1.0	-
 release	atomos-debian 0.1.0	-
 release	atomos-desktop-entry 0.1.0	-
 release	atomos-desktop-kit 0.1.0	-
+release	atomos-device-place 0.1.0	-
 release	atomos-device-simulator 0.1.0	-
 release	atomos-dhcp 0.1.0	-
 release	atomos-diff 0.1.0	-
@@ -2052,6 +2055,7 @@ atomos-cli	atomos-database-terms 0.1.0	-
 atomos-cli	atomos-dbus 0.1.0	-
 atomos-cli	atomos-debian 0.1.0	-
 atomos-cli	atomos-desktop-entry 0.1.0	-
+atomos-cli	atomos-device-place 0.1.0	-
 atomos-cli	atomos-directories 0.1.0	-
 atomos-cli	atomos-display-scale 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
@@ -2335,6 +2339,7 @@ atomos-manual-build	atomos-database-terms 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
 atomos-manual-build	atomos-desktop-entry 0.1.0	-
+atomos-manual-build	atomos-device-place 0.1.0	-
 atomos-manual-build	atomos-diff 0.1.0	-
 atomos-manual-build	atomos-directories 0.1.0	-
 atomos-manual-build	atomos-display-scale 0.1.0	-

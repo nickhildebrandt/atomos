@@ -153,13 +153,14 @@ fn room(place: &Path) -> Result<Room, Unread> {
     })
 }
 
-/// What powers the machine, by every supply under `sysfs`: unread where
-/// one of them could not be read, as a battery among them may be.
+/// What powers the machine, by the supplies under `sysfs` the machine
+/// itself holds: unread where one of them could not be read, as a battery
+/// among them may be.
 fn supply(sysfs: &Path) -> Result<atomos_power::supply::Supply, Unread> {
-    let (sources, unread) = atomos_power::supply::listed(sysfs);
-    match unread.into_iter().next() {
+    let listed = atomos_power::supply::listed(sysfs);
+    match listed.unread.into_iter().next() {
         Some(unread) => Err(Unread::Supply(unread)),
-        None => Ok(atomos_power::supply::Supply::of(&sources)),
+        None => Ok(atomos_power::supply::Supply::of(&listed.sources)),
     }
 }
 
@@ -167,6 +168,7 @@ fn supply(sysfs: &Path) -> Result<atomos_power::supply::Supply, Unread> {
 mod tests {
     use std::path::Path;
 
+    use atomos_device_place::laying;
     use atomos_error::said;
 
     use super::{Places, RECORD, Room, clock, read, room, supply};
@@ -212,7 +214,8 @@ mod tests {
     }
 
     /// Verifies: REQ-STATUS-18. Technique: partition -- no supply, a
-    /// battery, one unreadable. Oracle: the power service's reader.
+    /// battery of the machine's, one unreadable. Oracle: the power
+    /// service's reader.
     #[test]
     fn the_power_is_the_power_service_s_reading_and_unread_where_a_supply_is() {
         let sysfs = tempfile::tempdir().expect("a directory");
@@ -221,8 +224,8 @@ mod tests {
             supply(sysfs.path()).expect("no supply"),
             atomos_power::supply::Supply::MAINS
         );
-        let battery = class.join("BAT0");
-        std::fs::create_dir_all(&battery).expect("the battery");
+        let battery = laying::member(sysfs.path(), "power_supply", "BAT0", laying::ACPI_BATTERY)
+            .expect("the battery");
         std::fs::write(
             battery.join("uevent"),
             "POWER_SUPPLY_NAME=BAT0\nPOWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_SCOPE=System\n\

@@ -15,10 +15,21 @@
 //! ([`threshold`], [`behaviour`], [`charge_type`]). What the batteries hold
 //! and how fast that changes is the fuel gauge's ([`crate::gauge`]).
 //!
-//! Only the machine's own supplies count. A battery the kernel scopes to a
-//! device (`POWER_SUPPLY_SCOPE=Device`: a mouse's, a headset's) powers that
-//! device and not the machine, as `UPower` reads it too; a battery that
-//! says it is not present is not there.
+//! Only the machine's own supplies count (amended 2027-01-01, the finding
+//! attack-r70-1): a supply whose device the machine's firmware places in
+//! the machine, by the one fact of a device's place
+//! ([`atomos_device_place::part_of_the_machine`]) -- an ACPI battery or
+//! adapter, UCSI's and the embedded controller's supplies, a fuel gauge on
+//! the machine's own bus. A supply whose device a person plugs in, pairs
+//! or tunnels, or that has none, is left out whatever it says, and said
+//! once where its scope would not leave it out ([`Excluded`]): a driver may
+//! leave its scope unsaid, and the kernel then calls it the system's -- a
+//! 1-Wire adapter at any USB port brings a battery-monitor chip's
+//! `ds2760_battery`, which says `Discharging` and the chip's charge. Of the
+//! machine's, a battery the kernel scopes to a device
+//! (`POWER_SUPPLY_SCOPE=Device`: a built-in stylus's) powers that device
+//! and not the machine, as `UPower` reads it too; a battery that says it
+//! is not present is not there.
 //!
 //! Several batteries are one: their energies summed, as `UPower`'s
 //! composite device sums them, so that a full small battery and an empty
@@ -75,6 +86,17 @@ pub enum Kind {
     Battery,
     /// Anything else the kernel names: an unknown supply, a UPS it drives.
     Other,
+}
+
+/// Whether a supply is the machine's, by its device's place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Place {
+    /// Its device is part of the machine: the firmware places it there.
+    Machine,
+    /// Its device is not known to be part of the machine: a person plugs
+    /// it in, pairs or tunnels it, it has none, or its place was not read
+    /// -- as [`read`] leaves every supply, the `uevent` saying no place.
+    Apart,
 }
 
 /// Whom a supply powers.
@@ -182,6 +204,8 @@ pub struct Amount {
 pub struct Source {
     /// What it is.
     pub kind: Kind,
+    /// Whether it is the machine's, by its device's place ([`listed`]).
+    pub place: Place,
     /// Whom it powers.
     pub scope: Scope,
     /// Whether it supplies power now: said by a supply from outside.
@@ -300,7 +324,9 @@ fn status(value: &str) -> Status {
 }
 
 /// One supply's `uevent` file, `POWER_SUPPLY_*` lines among others; the
-/// keys it does not need are passed over, and so is an empty line.
+/// keys it does not need are passed over, and so is an empty line. The
+/// file says no place: the supply is [`Place::Apart`] until [`listed`]
+/// finds its device in the machine.
 ///
 /// # Errors
 ///
@@ -312,6 +338,7 @@ pub fn read(input: &[u8]) -> Result<Source, Error> {
     let mut kind_said = None;
     let mut source = Source {
         kind: Kind::Other,
+        place: Place::Apart,
         scope: Scope::System,
         online: None,
         present: None,
@@ -448,31 +475,38 @@ pub fn charge_type(input: &[u8]) -> Result<ChargeType, Error> {
     }
 }
 
-/// The machine's own batteries among `sources`: those that power the
-/// machine, not a device of its, and that are there.
+/// The machine's own batteries among `sources`: those the firmware places
+/// in the machine, that power it and not a device of its, and that are
+/// there.
 #[must_use]
 pub fn batteries(sources: &[Source]) -> Vec<&Source> {
     sources
         .iter()
         .filter(|source| {
-            source.scope == Scope::System
-                && source.kind == Kind::Battery
-                && source.present != Some(false)
+            source.owned() && source.kind == Kind::Battery && source.present != Some(false)
         })
         .collect()
 }
 
 /// Whether a supply from outside the machine among `sources` is online:
 /// an adapter, a USB port, a dock or a wireless charger of the machine's
-/// own that says it supplies power now.
+/// own, the firmware placing it in the machine, that says it supplies
+/// power now.
 #[must_use]
 pub fn outside(sources: &[Source]) -> bool {
-    sources.iter().any(|source| {
-        source.scope == Scope::System && source.kind == Kind::Mains && source.online == Some(true)
-    })
+    sources
+        .iter()
+        .any(|source| source.owned() && source.kind == Kind::Mains && source.online == Some(true))
 }
 
 impl Source {
+    /// Whether it is the machine's own: placed in the machine by its
+    /// firmware first, and then powering the machine, not a device of its.
+    #[must_use]
+    pub fn owned(&self) -> bool {
+        self.place == Place::Machine && self.scope == Scope::System
+    }
+
     /// How full it says it is, in whole percent rounded to the nearest:
     /// its energy's share of full, its charge's where it says no energy,
     /// and its capacity where it says neither; none where it says none.
@@ -666,6 +700,10 @@ pub enum Unread {
     /// It could not be understood.
     #[error("the power supply {0} could not be understood")]
     Malformed(String, #[source] Error),
+    /// Where its device is could not be read: the supply is read, and left
+    /// out of the machine's.
+    #[error("the power supply {0} is left out of the machine's")]
+    Place(String, #[source] atomos_device_place::Error),
     /// A file of its charge control could not be read: the supply is read
     /// without that part.
     #[error("the charge control {1} of the power supply {0} could not be read")]
@@ -674,6 +712,33 @@ pub enum Unread {
     /// is read without that part.
     #[error("the charge control {1} of the power supply {0} could not be understood")]
     ControlMalformed(String, &'static str, #[source] Error),
+}
+
+/// A supply left out of the machine's, its device placed outside the
+/// machine or nowhere ([`Place::Apart`]), and why.
+#[derive(Debug, thiserror::Error)]
+#[error("the power supply {name} is not the machine's and does not count")]
+pub struct Excluded {
+    /// Its name under the class.
+    pub name: String,
+    /// Why its device is not part of the machine.
+    #[source]
+    pub source: atomos_device_place::Error,
+}
+
+/// What [`listed`] found: every supply understood, the machine's and those
+/// left out alike, each with its place; those left out by their place
+/// alone -- not scoped to a device, which leaves a supply out as ever --,
+/// each with why; and those passed over, each with why.
+#[derive(Debug, Default)]
+pub struct Listed {
+    /// Every supply understood, each with its place ([`Source::place`]).
+    pub sources: Vec<Source>,
+    /// The supplies among them not placed in the machine, and not scoped
+    /// to a device, and why.
+    pub excluded: Vec<Excluded>,
+    /// The supplies, or parts of them, that could not be read.
+    pub unread: Vec<Unread>,
 }
 
 impl fmt::Display for Supply {
@@ -702,34 +767,51 @@ impl fmt::Display for Supply {
 
 /// Every supply listed under `sysfs`'s [`CLASS`], read through the one
 /// bounded read (`atomos_syscall_process::bounded`), refused past
-/// [`LONGEST`]: the supplies understood, and those passed over with why.
-/// The listing's order changes nothing (§5d rule 41): [`Supply::of`] takes
-/// them in any.
+/// [`LONGEST`]: the supplies understood, each with its device's place,
+/// those left out of the machine's with why, and those passed over with
+/// why. The listing's order changes nothing (§5d rule 41): [`Supply::of`]
+/// takes them in any.
 #[must_use]
-pub fn listed(sysfs: &Path) -> (Vec<Source>, Vec<Unread>) {
-    let (mut sources, mut unread) = (Vec::new(), Vec::new());
+pub fn listed(sysfs: &Path) -> Listed {
+    let mut listed = Listed::default();
     let Ok(entries) = std::fs::read_dir(sysfs.join(CLASS)) else {
         // No class at all: a kernel built without it, a container.
-        return (sources, unread);
+        return listed;
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let read_whole = bounded::read_file(&entry.path().join("uevent"), LONGEST as u64)
             .map_err(std::io::Error::from);
         match read_whole {
-            Err(error) => unread.push(Unread::Io(name, error)),
+            Err(error) => listed.unread.push(Unread::Io(name, error)),
             Ok(bytes) => match read(&bytes) {
                 Ok(mut source) => {
-                    if source.kind == Kind::Battery {
-                        source.control = controlled(&entry.path(), &name, &mut unread);
+                    let device = entry.path().join("device");
+                    match atomos_device_place::part_of_the_machine(sysfs, &device) {
+                        Ok(()) => source.place = Place::Machine,
+                        // A place that does not read is said as a file
+                        // that does not (REQ-POWER-8).
+                        Err(error @ atomos_device_place::Error::Unread { .. }) => {
+                            listed.unread.push(Unread::Place(name.clone(), error));
+                        }
+                        // A supply its driver scopes to a device is left
+                        // out by that as ever, and not said.
+                        Err(_) if source.scope == Scope::Device => {}
+                        Err(error) => listed.excluded.push(Excluded {
+                            name: name.clone(),
+                            source: error,
+                        }),
                     }
-                    sources.push(source);
+                    if source.kind == Kind::Battery {
+                        source.control = controlled(&entry.path(), &name, &mut listed.unread);
+                    }
+                    listed.sources.push(source);
                 }
-                Err(error) => unread.push(Unread::Malformed(name, error)),
+                Err(error) => listed.unread.push(Unread::Malformed(name, error)),
             },
         }
     }
-    (sources, unread)
+    listed
 }
 
 /// The file `file` of the supply at `directory`, read through the one
@@ -788,7 +870,7 @@ fn controlled(directory: &Path, name: &str, unread: &mut Vec<Unread>) -> Control
 
 #[cfg(test)]
 mod tests {
-    use super::{Amount, Control, Error, Kind, Scope, Source, Status, Supply, read, share};
+    use super::{Amount, Control, Error, Kind, Place, Scope, Source, Status, Supply, read, share};
 
     #[test]
     fn a_laptop_battery_s_file_reads_whole() {
@@ -802,6 +884,7 @@ mod tests {
             source,
             Ok(Source {
                 kind: Kind::Battery,
+                place: Place::Apart,
                 scope: Scope::System,
                 online: None,
                 present: Some(true),
