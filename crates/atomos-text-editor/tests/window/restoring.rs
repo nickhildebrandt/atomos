@@ -2365,21 +2365,24 @@ fn second_read_refused() {
             })
             .collect::<Vec<_>>()
     };
-    assert_eq!(reads().len(), atomos_text_editor::page::READS.len());
+    // Every read has a button -- Discard Changes two, the restored file's
+    // bar's and the changed bar's Discard Changes and Reload.
+    let mut offering: Vec<String> = reads()
+        .iter()
+        .filter_map(|button| button.action_name().map(|name| name.to_string()))
+        .collect();
+    offering.sort();
+    offering.dedup();
+    assert_eq!(offering.len(), atomos_text_editor::page::READS.len());
     // Each read is offered while the page is idle, Discard Changes and
-    // Reopen With Encoding not for a draft without a file, Retry and Reload
-    // only while their bar shows (the review's finding 4): neither does.
+    // Reopen With Encoding not for a draft without a file, Retry only while
+    // its bar shows (the review's finding 4): it does not.
     let offered = || {
         reads().iter().all(|button| {
             button.is_sensitive()
                 != matches!(
                     button.action_name().as_deref(),
-                    Some(
-                        "page.discard-changes"
-                            | "page.reopen-with-encoding"
-                            | "page.retry"
-                            | "page.reload"
-                    )
+                    Some("page.discard-changes" | "page.reopen-with-encoding" | "page.retry")
                 )
         })
     };

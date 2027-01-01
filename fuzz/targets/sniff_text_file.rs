@@ -8,7 +8,9 @@
 //!
 //! - the first bytes are judged without a panic, a byte order mark naming a
 //!   Unicode encoding, bytes with a NUL early and no such mark judged not
-//!   text, and a file judged not text read in no way;
+//!   text, and a file judged not text read in no way; a file without a mark
+//!   read by the loader, the UTF-8 step, where it is UTF-8, else converted
+//!   from the legacy set, the legacy step;
 //! - the bytes checked part after part are UTF-8 exactly where the standard
 //!   library reads them whole as UTF-8, however they are cut;
 //! - bytes shown as UTF-8, each other byte and each NUL as its code, hold
@@ -18,7 +20,8 @@
 //! Checksums: none.
 
 use atomos_text_editor_model::encoding::{
-    HEAD, Reading, Sniffed, Utf8Check, WINDOWS_1252, escaped, nul_escaped, reading, sniff,
+    Choice, HEAD, Reading, Sniffed, Step, Utf8Check, WINDOWS_1252, escaped, nul_escaped, reading,
+    sniff,
 };
 
 /// One run.
@@ -48,9 +51,15 @@ fn exercise(data: &[u8]) {
     );
     if let Sniffed::Unmarked = sniffed {
         let expected = if whole.is_ok() {
-            Reading::Loader
+            Choice {
+                reading: Reading::Loader,
+                step: Step::Utf8,
+            }
         } else {
-            Reading::Converted(WINDOWS_1252)
+            Choice {
+                reading: Reading::Converted(WINDOWS_1252),
+                step: Step::Legacy,
+            }
         };
         assert_eq!(
             reading(sniffed, whole.is_ok(), WINDOWS_1252),
