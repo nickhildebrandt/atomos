@@ -1211,6 +1211,12 @@ atomos-scene = { path = "../crates/atomos-scene" }
 # A trash's information file, read for every entry a listing finds
 # (`read_trash_info`).
 atomos-trash = { path = "../crates/atomos-trash" }
+# The font index the image builder writes and every program of ours maps:
+# read, written back and asked (`read_font_index`, decision 0393).
+atomos-font-index = { path = "../crates/atomos-font-index" }
+# The one LEB128 of atomos's formats and protobuf's wire, read in both
+# forms at every width (`read_leb128`).
+atomos-leb128 = { path = "../crates/atomos-leb128" }
 
 # The PDF engine's interpreter (decision 0254): a PostScript calculator
 # function read, and evaluated with its bounded stack and fuel
@@ -4316,3 +4322,11 @@ path = "targets/read_git_answer.rs"
 [[bin]]
 name = "read_git_pack"
 path = "targets/read_git_pack.rs"
+
+[[bin]]
+name = "read_font_index"
+path = "targets/read_font_index.rs"
+
+[[bin]]
+name = "read_leb128"
+path = "targets/read_leb128.rs"

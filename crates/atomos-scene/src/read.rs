@@ -10,6 +10,7 @@
 //! bounds, whichever is less.
 
 use atomos_display_scale::Scale;
+use atomos_leb128::{Fault as Leb128Fault, Form};
 
 use crate::write::tag;
 use crate::{
@@ -92,30 +93,21 @@ impl Reader<'_> {
         Ok(byte)
     }
 
-    /// A number in LEB128, no wider than `bits` and in its fewest bytes.
+    /// A number in LEB128, no wider than `bits` and in its fewest bytes,
+    /// read by the one reader of the encoding: refused at its first byte,
+    /// or at the input's end where it is cut short there.
     fn unsigned(&mut self, bits: u32) -> Result<u64, Error> {
         let start = self.at;
-        let mut value: u64 = 0;
-        let mut shift = 0;
-        loop {
-            let byte = self.byte()?;
-            let low = u64::from(byte & 0x7f);
-            let shifted = low.checked_shl(shift).unwrap_or(0);
-            if shift >= bits
-                || shifted >> shift != low
-                || shifted.checked_shr(bits).is_some_and(|high| high != 0)
-            {
-                return Err(Error::new(start, Fault::Overflow));
-            }
-            value |= shifted;
-            if byte & 0x80 == 0 {
-                if byte == 0 && shift > 0 {
-                    return Err(Error::new(start, Fault::Overlong));
-                }
-                return Ok(value);
-            }
-            shift += 7;
-        }
+        let rest = self.input.get(start..).unwrap_or_default();
+        let (value, length) = atomos_leb128::read_unsigned(rest, bits, Form::Shortest).map_err(
+            |fault| match fault {
+                Leb128Fault::CutShort => Error::new(self.input.len(), Fault::CutShort),
+                Leb128Fault::Overflow { .. } => Error::new(start, Fault::Overflow),
+                Leb128Fault::Overlong => Error::new(start, Fault::Overlong),
+            },
+        )?;
+        self.at += length;
+        Ok(value)
     }
 
     /// A number of 32 bits.
@@ -128,16 +120,18 @@ impl Reader<'_> {
     }
 
     /// A signed number of 32 bits, zigzagged.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a zigzagged number of 32 bits is a signed number of 32 bits"
+    )]
     fn i32(&mut self) -> Result<i32, Error> {
-        let zigzag = self.u32()?;
-        Ok((zigzag >> 1).cast_signed() ^ -(zigzag & 1).cast_signed())
+        Ok(atomos_leb128::unzigzag(self.unsigned(32)?) as i32)
     }
 
     /// A step between two 32-bit places: a signed number of at most 33
     /// bits, zigzagged, which no 32-bit place plus it overflows.
     fn step(&mut self) -> Result<i64, Error> {
-        let zigzag = self.unsigned(33)?;
-        Ok((zigzag >> 1).cast_signed() ^ -(zigzag & 1).cast_signed())
+        Ok(atomos_leb128::unzigzag(self.unsigned(33)?))
     }
 
     /// `value` as a coordinate, or unrepresentable at `start`.

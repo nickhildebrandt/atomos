@@ -62,12 +62,12 @@
 //!
 //! **The order by language** ([`ORDER`], [`order`]) is written once, the
 //! image's one order of faces: the interface's face, the monospace face and
-//! the serif face ([`SERIF`]) first for what they hold, then
+//! the serif face first for what they hold, then
 //! for Han the region's own forms -- a Japanese, a Korean, a Simplified and
-//! a Traditional Chinese text each the face of its region ([`HAN`]) --
+//! a Traditional Chinese text each the face of its region --
 //! where fontconfig, by coverage alone, gives every one of them the first
 //! face of the collection, the Japanese. Urdu, Pashto and Sindhi take Noto
-//! Sans Arabic first ([`ARABIC`]), so that a word is drawn in one face:
+//! Sans Arabic first, so that a word is drawn in one face:
 //! `DejaVu` Sans, which fontconfig ranks first for Sindhi, lacks a letter of
 //! each of them, and every other Arabic-script language of the catalogues
 //! keeps `DejaVu` Sans, which has every letter of theirs. Every other script
@@ -79,25 +79,38 @@
 //! with the image's others at the build's end
 //! ([`atomos_modulekit::sandbox::Cache::Fonts`]).
 //!
-//! The order is one table of typed data: [`INTERFACE`], [`MONOSPACE`],
-//! [`preferences`] -- each language tag's face in order -- and each face's
-//! scripts in [`FACES`]. Today [`order`] is its one renderer, as fontconfig
-//! reads it. The UI library's font index is to be its second: the queued
-//! brief uifontindex reads these same items for it (roadmap M22.613), and
-//! keeps no order of its own. Until that index is built, nothing reads
-//! [`Face::scripts`] but this library's tests.
+//! The order is one table of typed data, the font index's crate's
+//! [`atomos_font_index::order`] -- each generic family's first face and
+//! each language tag's face in order -- so that the image builder, which
+//! links no module, renders the same table into the font index's chains
+//! (roadmap M22.477). [`order`] is its rendering as fontconfig reads it;
+//! a test holds the two renderings equal for every language tag the table
+//! names. Each face's scripts in [`FACES`] say what the set is carried for;
+//! the faces' coverage, which the font index reads of every file, says
+//! which face draws a character.
 
 use atomos_config::error::Location;
+use atomos_font_index::Generic;
+use atomos_font_index::order::{first, preferences};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Entry, GitObject, Wanted};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
 
 /// Where the faces are laid, beside the image's others.
 pub const DIRECTORY: &str = "/usr/share/fonts/noto";
+
+/// Where the image's faces are, the packages' and this library's: what
+/// the step reads for a package's face of a family it lays
+/// ([`no_second_face`]).
+pub const FONTS: &str = "/usr/share/fonts";
+
+/// The ends of a font file's name, as the font index finds the faces.
+const FONT_FILES: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
 
 /// Where their copyright and licence are kept, as every package of the
 /// image keeps its own under `/usr/share/doc`.
@@ -114,32 +127,6 @@ pub const LICENCE: &str = "/usr/share/doc/noto/OFL-1.1";
 /// `49-sansserif.conf`, which gives a request without a generic family
 /// `sans-serif`, so that every request has the generic it names.
 pub const ORDER: &str = "/etc/fonts/conf.d/56-atomos-faces.conf";
-
-/// The interface's face, which every app of the desktop asks for by name,
-/// and the first face of `sans-serif`, which a web page asks for: first for
-/// what it holds -- Latin, Greek, Cyrillic -- the language's face after it.
-/// Chromium asks with the page's language only for what a run's first face
-/// lacks, and a first face with every script's letters would keep them all:
-/// `DejaVu` Sans would draw a page's Urdu, and its smileys, which it holds in
-/// black, as it draws them in every other language.
-pub const INTERFACE: &str = "Cantarell";
-
-/// The monospace face: first for what it holds wherever monospace is asked
-/// for, the language's face after it. fontconfig would otherwise put a face
-/// that covers the language before it, a Latin letter of a Japanese
-/// terminal in the CJK face's form.
-pub const MONOSPACE: &str = "DejaVu Sans Mono";
-
-/// The serif face: first for what it holds wherever `serif` is asked for,
-/// the language's face after it, as the monospace face is: fontconfig
-/// would otherwise rank a face that covers the language before it, a Latin
-/// letter of a Hebrew or a Thai text in a serif face the image carries for
-/// documents ([`DOCUMENT_FACES`]).
-pub const SERIF: &str = "DejaVu Serif";
-
-/// The generic families the order is written for: whatever a program asks
-/// for comes to one of them (`49-sansserif.conf` makes it `sans-serif`).
-pub const GENERICS: [&str; 3] = ["sans-serif", "serif", "monospace"];
 
 /// The release of Noto Sans CJK: its tag.
 pub const CJK_RELEASE: &str = "Sans2.004";
@@ -818,80 +805,22 @@ pub const LICENCE_TEXT: Entry = Entry {
 /// The download the licence's text is an entry of: Noto Sans CJK's.
 pub const LICENCE_ARCHIVE: &str = CJK.download.name;
 
-/// A face put first for the languages whose text it draws in their own
-/// forms, or whole: the face, and the language tags as fontconfig is handed
-/// them -- GTK's (Pango's) from the locale, `zh-cn`; Chromium's from a
-/// page's or the browser's language, `zh-CN`, `zh-Hans` -- compared whole,
-/// as fontconfig compares a language without regard to case.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Preference {
-    /// The face.
-    pub family: &'static str,
-    /// The language tags whose text takes it, lower-case.
-    pub languages: &'static [&'static str],
-}
-
-/// Han by region: each language's own forms, the Japanese for every other
-/// text, as the collection opens first.
-pub const HAN: [Preference; 5] = [
-    Preference {
-        family: "Noto Sans CJK JP",
-        languages: &["ja", "ja-jp"],
-    },
-    Preference {
-        family: "Noto Sans CJK KR",
-        languages: &["ko", "ko-kr", "ko-kp"],
-    },
-    Preference {
-        family: "Noto Sans CJK SC",
-        languages: &[
-            "zh",
-            "zh-cn",
-            "zh-sg",
-            "zh-hans",
-            "zh-hans-cn",
-            "zh-hans-sg",
-        ],
-    },
-    Preference {
-        family: "Noto Sans CJK TC",
-        languages: &["zh-tw", "zh-hant", "zh-hant-tw"],
-    },
-    Preference {
-        family: "Noto Sans CJK HK",
-        languages: &["zh-hk", "zh-mo", "zh-hant-hk", "zh-hant-mo"],
-    },
-];
-
-/// The Arabic-script languages whose letters `DejaVu` Sans has not all of --
-/// Urdu's `\u{6c1}`, `\u{6d2}` and `\u{6d3}`, Pashto's `\u{6cd}`, Sindhi's
-/// `\u{6fe}`, read from the catalogues (2026-12-26) -- drawn whole in Noto
-/// Sans Arabic, so that no word of theirs changes face: fontconfig ranks it
-/// first for Urdu and Pashto by its coverage, but `DejaVu` Sans first for
-/// Sindhi.
-pub const ARABIC: Preference = Preference {
-    family: "Noto Sans Arabic",
-    languages: &[
-        "ur", "ur-pk", "ur-in", "ps", "ps-af", "ps-pk", "sd", "sd-pk", "sd-in",
-    ],
-};
-
-/// Every face put first for its languages: Han by region, then [`ARABIC`].
-pub fn preferences() -> impl Iterator<Item = &'static Preference> {
-    HAN.iter().chain(std::iter::once(&ARABIC))
-}
+/// The generic families in the order [`order`] writes their first faces:
+/// monospace first, so that a request for it meets its own face before a
+/// rule of another generic's.
+const RULED: [Generic; 3] = [Generic::Monospace, Generic::SansSerif, Generic::Serif];
 
 /// Why the image holds [`ORDER`], as its header says.
 const ORDER_BECAUSE: &str = "the order of the faces by language";
 
 /// The order by language, as fontconfig reads it ([`ORDER`]): the monospace
 /// face first wherever monospace is asked for, the interface's wherever
-/// `sans-serif` is and [`SERIF`] wherever `serif` is, then, for each
-/// preference's languages
-/// ([`preferences`]), its face before the generic family -- after the face a
-/// program asked for by name, or the interface's, and before every face the
-/// generic stands for. Each a strong binding, so that it ranks above
-/// fontconfig's own reckoning of a face's coverage of the language.
+/// `sans-serif` is and the serif face wherever `serif` is ([`first`]),
+/// then, for each preference's languages ([`preferences`]), its face
+/// before the generic family -- after the face a program asked for by
+/// name, or the interface's, and before every face the generic stands for.
+/// Each a strong binding, so that it ranks above fontconfig's own
+/// reckoning of a face's coverage of the language.
 #[must_use]
 pub fn order() -> String {
     let mut written = format!(
@@ -902,13 +831,17 @@ pub fn order() -> String {
          here are replaced on the next build. -->\n\
          <fontconfig>\n",
     );
-    written.push_str(&prepended("monospace", None, MONOSPACE));
-    written.push_str(&prepended("sans-serif", None, INTERFACE));
-    written.push_str(&prepended("serif", None, SERIF));
+    for generic in RULED {
+        written.push_str(&prepended(generic.word(), None, first(generic)));
+    }
     for preference in preferences() {
-        for generic in GENERICS {
+        for generic in Generic::ALL {
             for language in preference.languages {
-                written.push_str(&prepended(generic, Some(language), preference.family));
+                written.push_str(&prepended(
+                    generic.word(),
+                    Some(language),
+                    preference.family,
+                ));
             }
         }
     }
@@ -1031,6 +964,7 @@ pub fn faces_step(module: ModuleId, field: &str, declared: Location, shown: Show
         .into_iter()
         .map(Place::path)
         .fold(step, Step::writes)
+        .reads(Place::under(FONTS))
 }
 
 /// Whether `step` is a [`faces_step`].
@@ -1048,8 +982,9 @@ pub fn lays(step: &Step) -> bool {
 /// # Errors
 ///
 /// [`Error`] naming the step's module: a step that says no faces, a
-/// download the build does not have, an archive or a file that is not the
-/// one pinned, or a file it could not lay.
+/// package's face of a family it lays ([`no_second_face`]), a download the
+/// build does not have, an archive or a file that is not the one pinned,
+/// or a file it could not lay.
 pub fn laid(build: &mut Build<'_>, step: &Step) -> Result<(), Error> {
     let module = step.module;
     let shown = step
@@ -1060,6 +995,7 @@ pub fn laid(build: &mut Build<'_>, step: &Step) -> Result<(), Error> {
             module,
             problem: format!("a step laying the faces that says none: {SHOWS} is not one of its inputs as `faces_step` writes them"),
         })?;
+    no_second_face(build.image, module, shown)?;
     let entries = shown
         .faces()
         .map(|face| (face.path(), face.download.name, face.entry))
@@ -1094,9 +1030,69 @@ pub fn laid(build: &mut Build<'_>, step: &Step) -> Result<(), Error> {
     )
 }
 
+/// Refuse a face a package laid beneath [`FONTS`] -- anywhere but the very
+/// paths `shown` lays, which the step writes over, and so in
+/// [`DIRECTORY`] too -- of a family `shown` lays: the library is the image's
+/// one source of its families (D-20261226-2153; the coordinator's ruling
+/// of 2026-12-27), and fontconfig and the font index would each hold two
+/// faces of one family from two releases, the one they took unsaid. Each
+/// family as atomos-font, the one reader of TrueType and OpenType, reads it
+/// for the font index, every face of a collection; a file it cannot read
+/// is the font index's to refuse, at the build's end.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] naming `module`, the file, its family and the
+/// library's face of it.
+pub fn no_second_face(image: &Rootfs, module: ModuleId, shown: Shown) -> Result<(), Error> {
+    let own: Vec<String> = shown
+        .faces()
+        .map(|face| face.path().trim_start_matches('/').to_owned())
+        .collect();
+    for (key, _) in image.under(FONTS) {
+        let is_font_file = key.rsplit_once('.').is_some_and(|(_, end)| {
+            FONT_FILES
+                .iter()
+                .any(|known| end.eq_ignore_ascii_case(known))
+        });
+        if own.iter().any(|laid| *laid == key) || !is_font_file {
+            continue;
+        }
+        let path = format!("/{key}");
+        let Some(faces) = image
+            .read(&path)
+            .and_then(|bytes| atomos_font::facts::faces(&path, bytes).ok())
+        else {
+            continue;
+        };
+        for face in faces {
+            if let Some(laid) = shown
+                .faces()
+                .find(|laid| laid.families.contains(&face.family.as_str()))
+            {
+                return Err(Error::Unsupported {
+                    module,
+                    problem: format!(
+                        "{path}, a package's face, is of {}, which the fonts library lays from \
+                         its project's release as {}: the image takes each of those families \
+                         from the library alone, so the package that lays it is to be left out",
+                        face.family,
+                        laid.path()
+                    ),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_config::error::Location;
+    use atomos_font_index::Generic;
+    use atomos_font_index::order::{
+        ARABIC, HAN, INTERFACE, MONOSPACE, SERIF, asked, chains, first, preferences,
+    };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Error;
     use atomos_modulekit::rootfs::Rootfs;
@@ -1105,9 +1101,8 @@ mod tests {
     use atomos_modulekit::written::Written;
 
     use super::{
-        ARABIC, CJK, DOCUMENT_FACES, EMOJI, FACES, GENERICS, HAN, INTERFACE, LICENCE_ARCHIVE,
-        LICENCE_TEXT, MONOSPACE, ORDER_BECAUSE, SERIF, SHOWS, Shown, copyright, entry_input,
-        faces_step, laid, order, preferences, prepended,
+        CJK, DOCUMENT_FACES, EMOJI, FACES, LICENCE_ARCHIVE, LICENCE_TEXT, ORDER_BECAUSE, SHOWS,
+        Shown, copyright, entry_input, faces_step, laid, no_second_face, order, prepended,
     };
 
     /// Whether `text` is a SHA-256 as a module pins one.
@@ -1287,11 +1282,11 @@ mod tests {
         let written = order();
         assert!(written.starts_with("<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig"));
         assert!(written.ends_with("</fontconfig>\n"));
-        let first = prepended("monospace", None, MONOSPACE);
-        let second = prepended("sans-serif", None, INTERFACE);
-        let third = prepended("serif", None, SERIF);
+        let monospace = prepended("monospace", None, MONOSPACE);
+        let sans = prepended("sans-serif", None, INTERFACE);
+        let serif = prepended("serif", None, SERIF);
         assert!(
-            written.contains(&format!("<fontconfig>\n{first}{second}{third}")),
+            written.contains(&format!("<fontconfig>\n{monospace}{sans}{serif}")),
             "{written}"
         );
         assert_eq!(
@@ -1304,7 +1299,7 @@ mod tests {
         );
         let mut rules = 3;
         for preference in preferences() {
-            for generic in GENERICS {
+            for generic in Generic::ALL.map(Generic::word) {
                 for language in preference.languages {
                     assert!(
                         written.contains(&prepended(generic, Some(language), preference.family)),
@@ -1315,6 +1310,100 @@ mod tests {
             }
         }
         assert_eq!(written.matches("<match ").count(), rules);
+    }
+
+    /// The families fontconfig asks for `generic` in a text of `language`
+    /// under the rules `written` holds, before the faces the generic stands
+    /// for: each rule whose family test is the generic, and whose language
+    /// test, if any, is the language, puts its family before the generic,
+    /// after the families earlier rules put there -- fontconfig's `prepend`
+    /// (fonts-conf(5), "edit": insert before the matching value).
+    fn fontconfig_asks(written: &str, generic: &str, language: &str) -> Vec<String> {
+        let mut asked = Vec::new();
+        for rule in written.split("<match target=\"pattern\">").skip(1) {
+            let between = |open: &str, close: &str| {
+                rule.split_once(open)
+                    .and_then(|(_, rest)| rest.split_once(close))
+                    .map(|(inside, _)| inside.to_owned())
+            };
+            let ruled_language =
+                between("<test name=\"lang\" compare=\"eq\"><string>", "</string>");
+            let ruled_generic = between("<test name=\"family\"><string>", "</string>");
+            let family = between(
+                "<edit name=\"family\" mode=\"prepend\" binding=\"strong\"><string>",
+                "</string>",
+            )
+            .expect("every rule puts a family first");
+            if ruled_generic.as_deref() == Some(generic)
+                && ruled_language
+                    .as_deref()
+                    .is_none_or(|ruled| ruled == language)
+            {
+                asked.push(family);
+            }
+        }
+        asked
+    }
+
+    /// Verifies: R9.7, REQ-FONTINDEX-7. Technique: exhaustive. Oracle:
+    /// specification (addendum A of the font index's brief: the fontconfig
+    /// file and the font index are two renderings of one table, held equal).
+    ///
+    /// For every generic family and every language tag the table names --
+    /// and no language, and tags it does not name -- the families
+    /// fontconfig's order asks first are the families of the font index's
+    /// chain for that language, or of its chain of no language where the
+    /// table names none: the same faces first in both.
+    #[test]
+    fn fontconfig_s_order_and_the_font_index_s_chains_are_one_table() {
+        let written = order();
+        let carried: Vec<&str> = Generic::ALL
+            .into_iter()
+            .map(first)
+            .chain(preferences().map(|preference| preference.family))
+            .collect();
+        let chains = chains(&carried);
+        let named: Vec<&str> = preferences()
+            .flat_map(|preference| preference.languages.iter().copied())
+            .collect();
+        let languages = named
+            .iter()
+            .copied()
+            .chain(["", "de", "en-gb", "pt-br", "ar", "fa", "he", "th", "hi"]);
+        let mut compared = 0;
+        for language in languages {
+            for generic in Generic::ALL {
+                let chain = chains
+                    .iter()
+                    .find(|chain| chain.generic == generic && chain.language == language)
+                    .or_else(|| {
+                        chains
+                            .iter()
+                            .find(|chain| chain.generic == generic && chain.language.is_empty())
+                    })
+                    .expect("every generic has a chain of no language");
+                assert_eq!(
+                    fontconfig_asks(&written, generic.word(), language),
+                    chain.families,
+                    "{} in {language:?}",
+                    generic.word()
+                );
+                assert_eq!(chain.families, asked(generic, language));
+                compared += 1;
+            }
+        }
+        assert_eq!(compared, 3 * (named.len() + 9));
+        // The breaker: a rule fontconfig reads that the table does not hold
+        // is seen.
+        let broken = written.replacen(
+            "<string>Noto Sans CJK TC</string>",
+            "<string>Noto Sans CJK JP</string>",
+            1,
+        );
+        assert_ne!(
+            fontconfig_asks(&broken, "sans-serif", "zh-tw"),
+            asked(Generic::SansSerif, "zh-tw")
+        );
     }
 
     /// Verifies: R9.7. Technique: exhaustive. Oracle: specification.
@@ -1420,5 +1509,165 @@ mod tests {
         assert_eq!(module, crate::desktop::ID);
         assert!(problem.contains(SHOWS), "{problem}");
         assert!(image.changes().is_empty());
+    }
+
+    /// The tables of a face of `family`: Liberation Sans's own, its `name`
+    /// table one record, the family (name 1) in Windows' Unicode for
+    /// English.
+    fn tables_of(family: &str) -> Vec<([u8; 4], Vec<u8>)> {
+        let text: Vec<u8> = family.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        let length = u16::try_from(text.len()).expect("a short name");
+        let mut name = Vec::new();
+        for field in [0_u16, 1, 18, 3, 1, 0x0409, 1, length, 0] {
+            name.extend_from_slice(&field.to_be_bytes());
+        }
+        name.extend_from_slice(&text);
+        // The table directory of ISO/IEC 14496-22 section 5.1.2: a count at
+        // byte 4, then sixteen bytes a table -- its tag, checksum, offset
+        // and length.
+        let program = atomos_font::Face::SansRegular.program();
+        let word = |at: usize, width: usize| {
+            program[at..at + width]
+                .iter()
+                .fold(0_usize, |value, byte| value << 8 | usize::from(*byte))
+        };
+        (0..word(4, 2))
+            .map(|table| {
+                let record = 12 + 16 * table;
+                let tag: [u8; 4] = program[record..record + 4].try_into().expect("a tag");
+                let (offset, length) = (word(record + 8, 4), word(record + 12, 4));
+                let bytes = if &tag == b"name" {
+                    name.clone()
+                } else {
+                    program[offset..offset + length].to_vec()
+                };
+                (tag, bytes)
+            })
+            .collect()
+    }
+
+    /// A collection of a face of each of `families`, in order, laid out by
+    /// atomos-font's one writer of a font file; one family is a lone face.
+    fn of_families(families: &[&str]) -> Vec<u8> {
+        use atomos_font::sfnt;
+        let owned: Vec<Vec<([u8; 4], Vec<u8>)>> =
+            families.iter().map(|family| tables_of(family)).collect();
+        let tables: Vec<Vec<([u8; 4], &[u8])>> = owned
+            .iter()
+            .map(|font| {
+                font.iter()
+                    .map(|(tag, bytes)| (*tag, bytes.as_slice()))
+                    .collect()
+            })
+            .collect();
+        match tables.as_slice() {
+            [one] => sfnt::write(sfnt::TRUETYPE, one),
+            many => sfnt::collection(
+                &many
+                    .iter()
+                    .map(|font| (sfnt::TRUETYPE, font.as_slice()))
+                    .collect::<Vec<_>>(),
+            ),
+        }
+        .expect("written")
+    }
+
+    /// Verifies: R9.7. Technique: partition. Oracle: specification
+    /// (D-20261226-2153: the fonts library is the image's one source of the
+    /// families it lays; coretech-r59).
+    ///
+    /// A package's face of a family the step lays -- a collection's
+    /// second face as well as its first, and in the library's own folder
+    /// under a name the step does not lay -- is refused, naming the file,
+    /// the family and the library's face; a face of another family, a file
+    /// that is no font, a font file the reader cannot read (the font
+    /// index's to refuse) and the very paths the step lays are not; a
+    /// family of the documents' faces only where the step lays them.
+    /// Through the step, the refusal comes before any download.
+    #[test]
+    fn a_package_s_face_of_a_family_the_library_lays_is_refused() {
+        let mut image = Rootfs::new();
+        for (path, bytes) in [
+            (
+                "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+                atomos_font::Face::SansRegular.program().to_vec(),
+            ),
+            ("/usr/share/fonts/truetype/README", b"a text".to_vec()),
+            ("/usr/share/fonts/truetype/broken.TTF", b"no font".to_vec()),
+            (
+                "/usr/share/fonts/noto/NotoSansArabic[wdth,wght].ttf",
+                of_families(&["Noto Sans Arabic"]),
+            ),
+            (
+                "/usr/share/fonts/truetype/noto/NotoSerifHebrew-Regular.ttf",
+                of_families(&["Noto Serif Hebrew"]),
+            ),
+        ] {
+            image.write(path, &bytes, 0o644).expect("written");
+        }
+        let module = crate::desktop::ID;
+        assert!(no_second_face(&image, module, Shown::Screen).is_ok());
+        let Err(Error::Unsupported { problem, .. }) =
+            no_second_face(&image, module, Shown::ScreenAndDocuments)
+        else {
+            panic!("the documents' Hebrew serif from a package is refused where the step lays it");
+        };
+        assert!(
+            problem.starts_with(
+                "/usr/share/fonts/truetype/noto/NotoSerifHebrew-Regular.ttf, a package's face, \
+                 is of Noto Serif Hebrew, which the fonts library lays from its project's \
+                 release as /usr/share/fonts/noto/NotoSerifHebrew[wdth,wght].ttf"
+            ),
+            "{problem}"
+        );
+        image
+            .remove("/usr/share/fonts/truetype/noto/NotoSerifHebrew-Regular.ttf")
+            .expect("removed");
+        // In the library's folder, but no path the step lays.
+        image
+            .write(
+                "/usr/share/fonts/noto/NotoSansArabic-Regular.ttf",
+                &of_families(&["Noto Sans Arabic"]),
+                0o644,
+            )
+            .expect("written");
+        let Err(Error::Unsupported { problem, .. }) = no_second_face(&image, module, Shown::Screen)
+        else {
+            panic!("a package's face in the library's folder is refused");
+        };
+        assert!(
+            problem.starts_with(
+                "/usr/share/fonts/noto/NotoSansArabic-Regular.ttf, a package's face, is of \
+                 Noto Sans Arabic, "
+            ),
+            "{problem}"
+        );
+        image
+            .remove("/usr/share/fonts/noto/NotoSansArabic-Regular.ttf")
+            .expect("removed");
+        // A collection whose second face is of a family the library lays.
+        image
+            .write(
+                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                &of_families(&["Another Han", "Noto Sans CJK KR"]),
+                0o644,
+            )
+            .expect("written");
+        let step = faces_step(
+            module,
+            "desktop",
+            Location { line: 1, column: 1 },
+            Shown::Screen,
+        );
+        let mut build = Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Refusing,
+            written: &Written::default(),
+        };
+        let Err(Error::Unsupported { problem, .. }) = laid(&mut build, &step) else {
+            panic!("a collection's regional family from a package is refused");
+        };
+        assert!(problem.contains(" is of Noto Sans CJK KR, "), "{problem}");
     }
 }

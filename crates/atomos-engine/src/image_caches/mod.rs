@@ -19,7 +19,13 @@
 //! going sets off `ldconfig`'s trigger (`DONE_AGAIN`) -- one maker for
 //! each cache, in this order:
 //!
-//! 1. the image's six cache builders, its own programs, in the build
+//! 1. the font index, [`atomos_font_index::PATH`], which atomos's programs
+//!    draw text by in place of fontconfig's caches: by atomos's own Rust
+//!    ([`fonts`]), from the faces beneath `/usr/share/fonts` alone (decision
+//!    0393 point 9), first, as it reads font files alone, which no builder
+//!    changes, and lies in the fonts' directory, which fontconfig's cache
+//!    is then made of with the index in it;
+//! 2. the image's six cache builders, its own programs, in the build
 //!    sandbox under the grant of their own (CONTRIBUTING §15.18, Q-664),
 //!    through the module kit's one step to them,
 //!    [`atomos_modulekit::sandbox::Cache::made`], which is given the
@@ -28,14 +34,14 @@
 //!    gdk-pixbuf's loaders'. The tree is compared before and after, and a
 //!    path none of them declares stops the build; `ldconfig`'s auxiliary
 //!    cache, which records the sandbox's inode numbers, is taken out after;
-//! 2. shared-mime-info's database, which `update-mime-database` made among
+//! 3. shared-mime-info's database, which `update-mime-database` made among
 //!    the builders until decision 0393: by atomos's own Rust (`mime`,
 //!    `atomos_mime`), from the packages' definitions in the tree;
-//! 3. the journal's catalogue, which none of the six makes and no seventh
+//! 4. the journal's catalogue, which none of the six makes and no seventh
 //!    program may (a seventh takes a new word of the owner's): by atomos's
 //!    own Rust ([`catalogue`]), from a view of its input files alone,
 //!    the form an action of the build's graph takes (roadmap M15.79);
-//! 4. the two stamps `ConditionNeedsUpdate=` reads, last, as
+//! 5. the two stamps `ConditionNeedsUpdate=` reads, last, as
 //!    `systemd-update-done` writes them at a start that made the caches.
 //!
 //! The stamps stop every unit with `ConditionNeedsUpdate=`, not only those
@@ -49,6 +55,7 @@
 //! `/usr` and none in `/etc`.
 
 pub mod catalogue;
+pub mod fonts;
 mod mime;
 mod view;
 
@@ -197,6 +204,18 @@ pub enum Error {
     /// could not be taken out (CONTRIBUTING §15.18).
     #[error("the image's cache builders, run last over the finished tree")]
     Builders(#[source] Refusal),
+    /// A font file of the image that is no part of the font index.
+    #[error("{path}, a font file of the image, cannot be indexed")]
+    Font {
+        /// The file.
+        path: String,
+        /// Why.
+        #[source]
+        why: atomos_font::Malformed,
+    },
+    /// The image's faces past the font index's bounds.
+    #[error("the image's faces cannot be indexed together")]
+    FontIndex(#[source] atomos_font_index::Fault),
     /// shared-mime-info's database could not be compiled from the image's
     /// definitions (decision 0393).
     #[error("shared-mime-info's database could not be compiled from the image's definitions")]
@@ -511,33 +530,41 @@ fn laid(tree: &mut Rootfs, path: &str, contents: Option<Vec<u8>>) -> Result<(), 
 pub struct Made {
     /// The image's cache builders that ran ([`Cache::runs_in`]).
     pub ran: Vec<Cache>,
-    /// The journal's catalogue where a file gives an entry, and the stamps.
+    /// The font index where the image carries a face, shared-mime-info's
+    /// database where the image defines its types, the journal's catalogue
+    /// where a file gives an entry, and the stamps.
     pub written: Vec<String>,
 }
 
 /// Make every cache of `tree`, the finished tree, and lay the stamps that
-/// say they are made: the refusals first, then the image's cache builders
-/// in `sandbox`, dated `epoch` where the build has one, then the journal's
-/// catalogue, then the stamps. Every path the phase changed is then asked
-/// the audit's rules a path answers by itself, as the audit, which reads
+/// say they are made: the refusals first, then the font index, then the
+/// image's cache builders in `sandbox`, dated `epoch` where the build has
+/// one, then shared-mime-info's database, then the journal's catalogue,
+/// then the stamps. Every path the phase changed is then asked the audit's
+/// rules a path answers by itself, as the audit, which reads
 /// dpkg's database, ran before the package tooling went.
 ///
 /// # Errors
 ///
 /// [`Error`], naming what it is about: a unit the stamps would stop whose
 /// work is not made, a builder that could not run or changed a path none
-/// declares, a catalogue file that does not read, or a path laid that the
-/// audit refuses.
+/// declares, a catalogue file that does not read, a font file the index
+/// cannot hold, or a path laid that the audit refuses.
 pub fn built(tree: &mut Rootfs, sandbox: &dyn Sandbox, epoch: Option<u64>) -> Result<Made, Error> {
     let before = tree.mark();
     every_update_is_done(tree)?;
+    let mut written = Vec::new();
+    let index = fonts::made(fonts::faces(tree)?)?;
+    if index.is_some() {
+        written.push(atomos_font_index::PATH.to_owned());
+    }
+    laid(tree, atomos_font_index::PATH, index)?;
     #[expect(
         clippy::disallowed_methods,
         reason = "the engine's stage that makes the image's caches alone runs the image's cache builders, once, over the finished tree (§15.18, §7a rule 17)"
     )]
     let ran = Cache::made(sandbox, tree, epoch);
     let ran = ran.map_err(Error::Builders)?;
-    let mut written = Vec::new();
     if mime::written(tree)? {
         written.push(format!("/{}", mime::DATABASE));
     }
@@ -599,13 +626,15 @@ pub(crate) mod tests {
     }
 
     /// What the stand-in for the build sandbox saw when it ran the builders:
-    /// the grant's holder, its commands and its variables, and the journal's
-    /// catalogue and the first stamp as the tree held them then.
+    /// the grant's holder, its commands and its variables, the journal's
+    /// catalogue and the first stamp as the tree held them then, and whether
+    /// the font index was in the fonts' directory the builders scan.
     type Seen = (
         Holder,
         Vec<Vec<String>>,
         Vec<(String, String)>,
         Option<Vec<u8>>,
+        bool,
         bool,
     );
 
@@ -634,6 +663,7 @@ pub(crate) mod tests {
                     .collect(),
                 image.read(super::catalogue::DATABASE).map(<[u8]>::to_vec),
                 image.exists(STAMPS[0]),
+                image.exists(atomos_font_index::PATH),
             ));
             let mode = if self.careless { 0o666 } else { 0o644 };
             for command in grant.commands() {
@@ -716,6 +746,11 @@ pub(crate) mod tests {
             );
         }
         write(&mut tree, "/usr/lib/udev/hwdb.bin", b"KSLPHHRH");
+        write(
+            &mut tree,
+            LIBERATION,
+            atomos_font::Face::SansRegular.program(),
+        );
         tree
     }
 
@@ -739,6 +774,7 @@ pub(crate) mod tests {
         assert_eq!(
             made.written,
             [
+                atomos_font_index::PATH,
                 "/usr/share/mime",
                 "/var/lib/systemd/catalog/database",
                 "/etc/.updated",
@@ -748,8 +784,12 @@ pub(crate) mod tests {
         assert!(tree.read("/usr/share/mime/mime.cache").is_some());
     }
 
-    /// Verifies: REQ-BUILD-711, REQ-BUILD-712, REQ-BUILD-713. Technique: scenario. Oracle:
-    /// specification.
+    /// Where [`finished`] holds a face: Liberation Sans, as Debian's
+    /// `fonts-liberation2` lays it.
+    const LIBERATION: &str = "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf";
+
+    /// Verifies: REQ-BUILD-711, REQ-BUILD-712, REQ-BUILD-713, REQ-FONTINDEX-1,
+    /// REQ-FONTINDEX-2. Technique: scenario. Oracle: specification.
     #[test]
     fn each_cache_is_made_by_its_one_maker_in_order_and_the_stamps_are_laid_last() {
         let mut tree = finished();
@@ -760,14 +800,28 @@ pub(crate) mod tests {
             Made {
                 ran: vec![Cache::Libraries, Cache::Icons],
                 written: vec![
+                    atomos_font_index::PATH.to_owned(),
                     "/var/lib/systemd/catalog/database".to_owned(),
                     "/etc/.updated".to_owned(),
                     "/var/.updated".to_owned(),
                 ],
             }
         );
-        // The builders ran once, first, under their own grant and dated:
-        // the catalogue as Debian's trigger left it, and no stamp yet.
+        // The font index holds the image's face, read where it lies.
+        let index = tree.read(atomos_font_index::PATH).expect("the font index");
+        let index = atomos_font_index::read(index).expect("an index");
+        let [face] = index.faces() else {
+            panic!("one face");
+        };
+        assert_eq!(
+            (face.path(), face.index(), face.family()),
+            (LIBERATION, 0, "Liberation Sans")
+        );
+        assert!(face.covers('A') && !face.covers('\u{4e2d}'));
+        // The builders ran once, after the font index and before the rest,
+        // under their own grant and dated: the index in the fonts' directory
+        // fontconfig's cache is made of, the catalogue as Debian's trigger
+        // left it, and no stamp yet.
         let words = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
         assert_eq!(
             building.seen.into_inner().expect("nothing else holds it"),
@@ -782,6 +836,7 @@ pub(crate) mod tests {
                 vec![(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned())],
                 Some(b"stale".to_vec()),
                 false,
+                true,
             )]
         );
         // Each program's cache is the program's, the linker's auxiliary
@@ -831,7 +886,7 @@ pub(crate) mod tests {
             .expect("written");
         let made = built(&mut tree, &Refusing, None).expect("made");
         assert_eq!(made.ran, []);
-        assert_eq!(made.written.len(), 3);
+        assert_eq!(made.written.len(), 4);
         assert!(tree.exists(LIBRARIES_AUXILIARY));
         assert_eq!(
             tree.read("/usr/share/icons/hicolor/icon-theme.cache"),
@@ -915,7 +970,10 @@ pub(crate) mod tests {
         let mut tree = finished();
         tree.remove("/usr/lib/systemd/catalog").expect("removed");
         let written = made(&mut tree).expect("made");
-        assert_eq!(written, ["/etc/.updated", "/var/.updated"]);
+        assert_eq!(
+            written,
+            [atomos_font_index::PATH, "/etc/.updated", "/var/.updated"]
+        );
         assert_eq!(tree.read("/var/lib/systemd/catalog/database"), None);
     }
 

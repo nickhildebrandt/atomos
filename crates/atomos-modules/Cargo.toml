@@ -202,6 +202,14 @@ atomos-feeds = { workspace = true }
 # dpkg's path filters matched as dpkg matches them, fnmatch(3) with no
 # flags: the one matcher of shell patterns.
 atomos-fnmatch = { workspace = true }
+# Each family of a package's face, read by the one reader of TrueType and
+# OpenType as the font index reads it, so that the fonts library refuses a
+# second source of a family it lays (D-20261226-2153).
+atomos-font = { workspace = true }
+# The one table of the faces' order, which the fonts library's fontconfig
+# order is rendered from as the font index's chains are (decision 0393
+# point 9).
+atomos-font-index = { workspace = true }
 # Where the updater's units record the hardware the machine has, which its
 # writer holds a version to (decision 0099).
 atomos-hardware = { workspace = true }
