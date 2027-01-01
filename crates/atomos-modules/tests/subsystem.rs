@@ -571,9 +571,9 @@ fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
         ("Type", "notify"),
         ("WatchdogSec", "30s"),
         ("User", subsystem::ACCOUNT),
-        ("CapabilityBoundingSet", "CAP_NET_ADMIN"),
-        ("AmbientCapabilities", "CAP_NET_ADMIN"),
-        ("RestrictAddressFamilies", "AF_UNIX AF_NETLINK"),
+        ("CapabilityBoundingSet", "CAP_NET_ADMIN CAP_NET_RAW"),
+        ("AmbientCapabilities", "CAP_NET_ADMIN CAP_NET_RAW"),
+        ("RestrictAddressFamilies", "AF_UNIX AF_NETLINK AF_PACKET"),
         ("RuntimeDirectory", "atomos-network-manager"),
         ("FileDescriptorStoreMax", "2"),
         ("NotifyAccess", "main"),
@@ -599,6 +599,50 @@ fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
     for ordered in ["network.target", "network-online.target"] {
         assert!(before.contains(&ordered), "{ordered} in:\n{unit}");
     }
+}
+
+/// Verifies: REQ-NET-665. Technique: partition -- each grant the packet
+/// socket of a link's engine needs, the family and the capability, and
+/// the IP it is still kept from, over the unit as systemd reads it.
+/// Oracle: specification -- packet(7): a packet socket is opened in
+/// `AF_PACKET`, by a process holding `CAP_NET_RAW`; `hosting::Host`'s
+/// `socket`, which makes each link's and answers `EPERM` without the
+/// capability; and systemd.exec(5): `RestrictAddressFamilies=` refuses
+/// every family it does not name.
+/// Escape: ESC-63.
+#[test]
+fn the_reconciler_may_make_the_packet_socket_it_hands_each_link_s_engine() {
+    let unit = unit_of(&subsystem::unit());
+    let said = directives(&unit);
+    let words = |directive: &str| -> Vec<String> {
+        said.get(directive)
+            .into_iter()
+            .flat_map(|value| value.split_whitespace())
+            .map(str::to_owned)
+            .collect()
+    };
+    for directive in ["CapabilityBoundingSet", "AmbientCapabilities"] {
+        assert!(
+            words(directive).contains(&"CAP_NET_RAW".to_owned()),
+            "{directive} in:\n{unit}"
+        );
+    }
+    assert!(
+        words("RestrictAddressFamilies").contains(&"AF_PACKET".to_owned()),
+        "{unit}"
+    );
+    // Nothing over IP: the packet sockets are the one way out it is given.
+    for family in ["AF_INET", "AF_INET6"] {
+        assert!(
+            !words("RestrictAddressFamilies").contains(&family.to_owned()),
+            "{family} in:\n{unit}"
+        );
+    }
+    assert_eq!(
+        said.get("IPAddressDeny").map(String::as_str),
+        Some("any"),
+        "{unit}"
+    );
 }
 
 /// The directives of a unit that run a command, as systemd.service(5)
@@ -793,18 +837,18 @@ fn systemd_analyze_scores_the_atomos_network_manager_s_unit_under_its_ceiling() 
     let (under, score, said) = scored();
     assert!(under, "over {ceiling}: {score}\n{said}");
     eprintln!("{NETWORK_MANAGER_UNIT}: {score}");
-    // The breaker: the same unit given `CAP_SYS_ADMIN` beside its one
-    // capability crosses the ceiling.
+    // The breaker: the same unit given `CAP_SYS_ADMIN` beside its two
+    // capabilities crosses the ceiling.
     let written = std::fs::read_to_string(&unit).expect("the unit");
     assert!(
-        written.contains("\nCapabilityBoundingSet=CAP_NET_ADMIN\n"),
+        written.contains("\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\n"),
         "{written}"
     );
     std::fs::write(
         &unit,
         written.replace(
-            "\nCapabilityBoundingSet=CAP_NET_ADMIN\n",
-            "\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN\n",
+            "\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\n",
+            "\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_SYS_ADMIN\n",
         ),
     )
     .expect("the unit, given more");

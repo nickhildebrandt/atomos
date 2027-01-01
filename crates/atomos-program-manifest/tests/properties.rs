@@ -45,6 +45,7 @@ fn any_reach() -> impl Strategy<
             Network::Interfaces,
             Network::Kernel,
             Network::KernelAndUnix,
+            Network::KernelUnixAndFrames,
             Network::Link,
             Network::Ipv4,
             Network::Loopback,
