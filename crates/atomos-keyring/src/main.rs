@@ -1013,7 +1013,7 @@ mod tests {
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
     /// sockets are reached by their paths in it.
-    pub(crate) fn directory() -> tempfile::TempDir {
+    pub(crate) fn directory() -> atomos_testkit::shallow::Directory {
         atomos_testkit::shallow::directory("keyring-main").expect("a directory of the test's own")
     }
 

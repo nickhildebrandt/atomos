@@ -34,7 +34,7 @@ fn serving() -> String {
 /// The program started headless in a runtime directory of its own.
 pub(crate) struct Started {
     pub(crate) child: Killed,
-    pub(crate) runtime: tempfile::TempDir,
+    pub(crate) runtime: atomos_testkit::shallow::Directory,
     /// The socket's name, as its serving line says it.
     pub(crate) name: String,
     /// Its serving line.
@@ -83,8 +83,9 @@ pub(crate) fn started_by(
     arguments: &[&OsStr],
     variables: &[(&str, &OsStr)],
 ) -> Started {
-    // Shallow (§5d rule 31): the program binds its display's socket by its
-    // path in the runtime directory.
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the program binds its display's socket by its path in the
+    // runtime directory.
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let mut child = command
         .arg("--headless")

@@ -590,8 +590,8 @@ mod tests {
         // and its reply said. Technique: scenario -- a service of the
         // test's own listening at a path, as the scan service listens at
         // its socket. The program connects to the path it is told, so the
-        // directory is a shallow one, with room for the socket's name
-        // (CONTRIBUTING §5d rule 31). Oracle: the call the service read
+        // directory is the kit's (CONTRIBUTING §5d rule 31), whose path is
+        // short wherever it lies. Oracle: the call the service read
         // and the lines the client says.
         let directory = atomos_testkit::shallow::directory("ask-scanner").expect("a directory");
         let socket = directory.path().join("de.ts13.atomos.Scanner");

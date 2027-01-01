@@ -88,7 +88,7 @@ struct Told {
     stop: UnixStream,
     refused: mpsc::Receiver<Unadmitted>,
     serving: JoinHandle<Result<(), event_loop::Error>>,
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
 }
 
 impl Told {

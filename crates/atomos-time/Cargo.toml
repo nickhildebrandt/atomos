@@ -124,7 +124,8 @@ atomos-config = { workspace = true }
 # options read by the one reader of command lines and libtest's output,
 # on the main thread where they need it (decision 0104).
 atomos-test-harness = { workspace = true }
-# The tests' timeouts (§5d rule 35).
+# The tests' timeouts (§5d rule 35) and a short directory for a test's
+# socket (C-SOCKETS-1).
 atomos-testkit = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_steer_message.rs, read_server_addresses.rs,

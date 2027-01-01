@@ -1872,10 +1872,8 @@ fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
     // oracle: what the daemon heard and what its console says.
     use std::io::BufRead as _;
 
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-asked-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary =
+        atomos_testkit::shallow::directory("cli-asked").expect("a directory of the test's own");
     let at = temporary.path();
     let socket = at.join("gw.asked.sock");
     let serial = at.join("serial.log");
@@ -2017,7 +2015,8 @@ fn a_line_told_while_a_pull_is_under_way_is_answered_by_its_own_answer() {
     // either, and what the daemon heard, in order, on the one line.
     use std::io::BufRead as _;
 
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let temporary =
+        atomos_testkit::shallow::directory("cli-line").expect("a directory of the test's own");
     let at = temporary.path();
     let socket = at.join("gw.asked.sock");
     let serial = at.join("serial.log");

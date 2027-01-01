@@ -916,7 +916,7 @@ fn released(pipe: &Path, group: &str) {
 /// A shallow directory of the test's own (§5d rule 31): a run reaches its
 /// sockets by name, which a deep directory could make longer than an
 /// address holds (`sun_path`, 108 bytes).
-fn short() -> tempfile::TempDir {
+fn short() -> atomos_testkit::shallow::Directory {
     atomos_testkit::shallow::directory("keyring")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }

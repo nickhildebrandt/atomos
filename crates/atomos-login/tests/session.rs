@@ -80,7 +80,8 @@ fn the_session_unit_of_the_person_is_started() {
 
 #[test]
 fn a_bus_that_is_not_there_is_said() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory =
+        atomos_testkit::shallow::directory("login-no-bus").expect("a directory of the test's own");
     let systemd = Systemd {
         address: format!("unix:path={}", directory.path().join("none").display()),
     };

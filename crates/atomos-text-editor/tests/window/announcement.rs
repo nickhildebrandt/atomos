@@ -117,9 +117,9 @@ impl Announcements {
 /// counted. It carries bytes, not file descriptors: the program under it
 /// passes none on the bus.
 pub(super) struct HeldHello {
-    /// The directory of the relay's socket, shallow so that the socket's
-    /// path fits an address wherever the checkout lies (§5d rule 31).
-    _directory: tempfile::TempDir,
+    /// The directory of the relay's socket: the kit's directory (§5d rule
+    /// 31), whose path is short wherever it lies.
+    _directory: atomos_testkit::shallow::Directory,
     /// The relay's socket, which the program is given as its bus.
     socket: PathBuf,
     /// Where the relay listens.

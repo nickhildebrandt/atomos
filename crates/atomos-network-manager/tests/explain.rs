@@ -392,7 +392,7 @@ include \"/usr/share/atomos-feeds/countries.nft\"
 const HANDSHAKES: &str = "limit handshakes {\n\trate over 100/second\n}\n";
 
 /// A machine's root holding `ruleset` and the declarations it includes.
-fn root(ruleset: &str) -> tempfile::TempDir {
+fn root(ruleset: &str) -> atomos_testkit::shallow::Directory {
     // Shallow (§5d rule 31): the ruleset is read by its path under it.
     let root = atomos_testkit::shallow::directory("explain").expect("a directory");
     let place = |path: &str, text: &str| {
@@ -1131,7 +1131,7 @@ fn pods_file(subnet: &str) -> String {
 
 /// A member's root holding [`MEMBER`] and, in the pods' directory, each of
 /// `files` by its name and text.
-fn member(files: &[(&str, &str)]) -> tempfile::TempDir {
+fn member(files: &[(&str, &str)]) -> atomos_testkit::shallow::Directory {
     let root = root(MEMBER);
     let directory = root.path().join(PODS);
     for (name, text) in files {

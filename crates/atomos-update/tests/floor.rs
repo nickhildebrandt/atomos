@@ -111,10 +111,13 @@ impl Drop for SoftwareTpm {
 
 /// A software TPM on a socket in a directory of the test's own, and the
 /// directory the commands leave what they read in.
-fn with_a_software_tpm() -> (tempfile::TempDir, SoftwareTpm, std::path::PathBuf) {
-    // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
-    // 31): swtpm binds its socket by its path, which deep in a checkout is
-    // longer than a socket's address holds.
+fn with_a_software_tpm() -> (
+    atomos_testkit::shallow::Directory,
+    SoftwareTpm,
+    std::path::PathBuf,
+) {
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: swtpm binds its socket by its path.
     let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
     let tpm = SoftwareTpm::started(directory.path());
     let left = directory.path().join("run");

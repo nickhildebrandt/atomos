@@ -1538,10 +1538,8 @@ mod tests {
         // daemon heard; every ask it heard answered by the time the run has
         // its line back, none told after; and the asking ending by itself
         // once the run took the line back, the test not over.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-hub-image-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary =
+            atomos_testkit::shallow::directory("hub-image").expect("a directory of the test's own");
         let at = temporary.path();
         let qemu = StandInQemu::running();
         let listener =
@@ -1600,9 +1598,7 @@ mod tests {
         // daemon on a real socket answers each ask. Oracle: the asks heard while the
         // neighbour had not said its round, the line still lent then, and
         // taken back once it had, the asking ending by itself.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-hub-window-")
-            .tempdir()
+        let temporary = atomos_testkit::shallow::directory("hub-window")
             .expect("a directory of the test's own");
         let at = temporary.path();
         let qemu = StandInQemu::running();
@@ -1658,9 +1654,7 @@ mod tests {
         // the asking gives it is over at once. Oracle: the asking ends
         // saying so, with the machine named, and its line never connected:
         // nothing said on it.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-hub-unlent-")
-            .tempdir()
+        let temporary = atomos_testkit::shallow::directory("hub-unlent")
             .expect("a directory of the test's own");
         let at = temporary.path();
         let qemu = StandInQemu::running();
@@ -1692,10 +1686,8 @@ mod tests {
         // pulls waiting for their turn without a bound of their own -- and
         // the test ending meanwhile. Oracle: the asking ends well, woken by
         // the test's word, nothing asked.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-hub-over-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        let temporary =
+            atomos_testkit::shallow::directory("hub-over").expect("a directory of the test's own");
         let at = temporary.path();
         let qemu = StandInQemu::running();
         let _listener =
