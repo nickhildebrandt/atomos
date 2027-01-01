@@ -14,6 +14,7 @@ mod classes;
 mod cluster;
 mod dns;
 mod guests;
+mod hardcopy;
 mod links;
 mod machines;
 mod neighbours;

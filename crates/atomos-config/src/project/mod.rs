@@ -27,6 +27,7 @@ mod check;
 mod cluster;
 mod controls;
 mod guests;
+mod hardcopy;
 mod host_keys;
 mod introduce;
 mod links;

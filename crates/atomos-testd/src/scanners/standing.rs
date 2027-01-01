@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `serve-scanners` does on the machine it runs in: the card changed
-//! by `ip`, each scanner stood up at its address and logged as it hears,
-//! the group joined on port 5353 and every query heard there answered by
-//! each scanner from its own address, as [`super::responder`] has it, and
-//! the test's orders done -- the machine's own work, which a booted machine
-//! alone has (the network namespace behind a guest, `ip`, port 5353), and
-//! which the scanners' QEMU acceptance runs; what decides -- the arguments
-//! and orders read, each scanner's faults, the records, answers and delays
-//! made, and every line said of them -- is the modules beside it, covered
-//! whole by their tests.
+//! What `serve-scanners` does on the machine it runs in: each scanner put
+//! on the card ([`crate::behind::card`]) and stood up at its address and
+//! logged as it hears, the group joined on port 5353 and every query heard
+//! there answered by each scanner from its own address, as
+//! [`super::responder`] has it, and the test's orders done -- the machine's
+//! own work, which a booted machine alone has (the network namespace behind
+//! a guest, `ip`, port 5353), and which the scanners' QEMU acceptance runs;
+//! what decides -- the arguments and orders read, each scanner's faults,
+//! the records, answers and delays made, and every line said of them -- is
+//! the modules beside it, covered whole by their tests.
 
 use std::io::{BufRead, PipeReader};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
 
 use atomos_device_simulator::PATIENCE;
 use atomos_escl_simulator::{Device, Log, Scanner};
-use atomos_json::{Value, json};
+use atomos_json::json;
 use atomos_mdns::browse::{MULTICAST, PORT as MDNS};
 use atomos_syscall::net::sockopt::{
     set_ip_multicast_if, set_ip_multicast_ttl, set_socket_reuseaddr,
@@ -28,37 +27,18 @@ use atomos_syscall::net::{AddressFamily, SocketType, bind, socket};
 use atomos_syscall_process::netdevice::name_to_index;
 
 use super::responder::{self, Advertised, Due};
-use super::{Named, Order, failed, faults, host, monotonic, page, said_of, stamped, standing};
+use super::{Named, Order, faults, host, page, standing};
+use crate::behind::card::{self, ip, say};
+use crate::behind::{failed, monotonic, said_of};
 
 /// The port of a scanner's eSCL over TLS, as devices have it.
 const PORT: u16 = 443;
-
-/// How long `ip` is given to change the card.
-const CHANGING: Duration = Duration::from_secs(30);
 
 /// The largest message the responder takes (RFC 6762 section 17).
 const LONGEST: usize = 9_000;
 
 /// The hop limit of every mDNS packet (RFC 6762 section 11).
 const HOPS: u32 = 255;
-
-/// `fields` said on a line of its own, the moment now beside them.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-fn say(fields: &Value) {
-    println!("{}", stamped(fields, monotonic()));
-}
-
-/// `ip` with `arguments`, which change the card.
-fn ip(arguments: &[&str]) -> Result<(), String> {
-    let argv: Vec<&str> = std::iter::once("ip")
-        .chain(arguments.iter().copied())
-        .collect();
-    let ran = crate::answer::output_within(&argv, CHANGING)?;
-    super::changed(&argv, ran.worked, &ran.said)
-}
 
 /// Each scanner as the network learns of it, and the socket it answers
 /// from: port 5353 of its own address.
@@ -81,10 +61,8 @@ pub(crate) fn serve(
     input: impl BufRead,
 ) -> Result<(), String> {
     let mut named: Vec<Named> = std::iter::once(first).chain(others).collect();
-    for scanner in &named {
-        ip(&["address", "add", &scanner.on_card(), "dev", card])?;
-    }
-    ip(&["link", "set", "dev", card, "up"])?;
+    let addresses: Vec<String> = named.iter().map(|scanner| scanner.on_card()).collect();
+    card::addressed(card, &addresses)?;
     let mut stood: Vec<Scanner> = Vec::new();
     let mut logs = Vec::new();
     for (offset, scanner) in named.iter().enumerate() {

@@ -3057,15 +3057,25 @@ name = "atomos-ipp"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-dns",
  "atomos-error",
  "atomos-http-agent",
  "atomos-https",
- "atomos-mdns",
+ "atomos-ipp-simulator",
  "atomos-testkit",
  "atomos-uri",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-ipp-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-device-simulator",
+ "atomos-http",
+ "atomos-testkit",
+ "atomos-uri",
 ]
 
 [[package]]
@@ -4789,19 +4799,20 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-arguments",
+ "atomos-config",
  "atomos-cryptography",
- "atomos-dns",
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
- "atomos-ip-address",
  "atomos-ipp",
+ "atomos-ipp-simulator",
  "atomos-journal",
  "atomos-mdns",
  "atomos-output",
  "atomos-peer",
+ "atomos-printer-raster",
  "atomos-quantity-notation",
  "atomos-serving",
  "atomos-syscall",
@@ -6363,6 +6374,8 @@ dependencies = [
  "atomos-ingress",
  "atomos-ingress-definition",
  "atomos-ip-address",
+ "atomos-ipp",
+ "atomos-ipp-simulator",
  "atomos-journal",
  "atomos-journal-export",
  "atomos-json",
@@ -6478,7 +6491,6 @@ dependencies = [
  "atomos-test-world",
  "atomos-uefi-variables",
  "atomos-unit-file",
- "atomos-uri",
  "atomos-version",
  "jiff",
  "proptest",

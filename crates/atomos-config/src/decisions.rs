@@ -60,6 +60,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(filtering(config));
     out.extend(ingress(config));
     out.extend(services(config));
+    out.extend(hardcopy(config));
     out.extend(backed_up(config));
     out.extend(velocity_brake(config));
     out.extend(cluster(config));
@@ -1576,6 +1577,52 @@ fn services(config: &Config) -> impl Iterator<Item = Decision> + '_ {
             because,
         }
     })
+}
+
+/// Where each device of the print service the machine provides lies, and
+/// what the service reaches of it (D-20261224-1340-2; decided.md
+/// "Projects": every derived relationship printed at build time): the
+/// network derived from its address or its name, its reach -- its address
+/// alone, or a name's network's range -- on IPP's port, and whether it is
+/// printed to before a person confirms its key; then the default device,
+/// which nobody writes.
+fn hardcopy(config: &Config) -> impl Iterator<Item = Decision> + '_ {
+    let devices = config.hardcopy_devices.iter().filter_map(|device| {
+        let placed = device.placed.as_ref()?;
+        let name = &device.name.value;
+        let mut decided = format!(
+            "the print service reaches {name} at {} on tcp/{} alone",
+            placed.prefix(),
+            crate::schema::hardcopy::IPP_PORT
+        );
+        let (_, field) = device.placed_at();
+        let mut because = format!(
+            "`{field}` {} lies in the project's network {}",
+            device.host(),
+            placed.network
+        );
+        if device.hostname.is_some() {
+            because += ", whose zone answers the name: its address is the zone's to say, so \
+                        the network's range is reached";
+        }
+        if device.fingerprint.is_none() {
+            decided += "; nothing is sent to it, as its key is not confirmed";
+            because += "; `hardcopy_devices.fingerprint` is not written";
+        }
+        Some(Decision {
+            about: "hardcopy device",
+            decided,
+            because,
+        })
+    });
+    let default = config.hardcopy_devices.first().map(|_| Decision {
+        about: "default printer",
+        decided: "the first of the devices that prints, as the list names them".to_owned(),
+        because: "a device states what it does (D-20261224-1400): which prints is known as it \
+                  answers, and the list's order is the one a person wrote"
+            .to_owned(),
+    });
+    devices.chain(default)
 }
 
 /// What a build produces, which no file writes: the UKI the machine boots

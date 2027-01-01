@@ -31,6 +31,7 @@ mod exhaustion;
 mod files;
 mod firewall;
 pub mod fresh_run;
+mod hardcopy;
 mod hardening;
 mod hardware;
 mod health;
@@ -91,6 +92,7 @@ pub use dns::{Lookup, Resolver};
 pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
+pub use hardcopy::print_service_claims;
 pub use hardening::{
     AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
     CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
@@ -2719,6 +2721,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(backup::derive(config));
     out.push(machine_id(config));
     out.extend(sockets::derive(config));
+    out.extend(hardcopy::print_service_claims(config));
     out.extend(storage::mounts::derive(config));
     out.extend(journal::derive(config));
     out.extend(diagnostics::derive(config));

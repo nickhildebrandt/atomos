@@ -268,23 +268,28 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
-/// debt row), the watch of a cluster member's pods' tasks (decision
-/// 0152 as amended 2026-12-28; the coordinator's note of 2026-12-30
-/// 05:32), the updater's wait for the moment a machine starts again
-/// (M9.63), which reads logind on the system bus, wherever an
-/// administrator signs versions (the coordinator's ruling of 2027-01-01
-/// that it gets its own profile and no debt row), the holder of the way
-/// to sleep and back, a new unit too (decision 0400), the unit of the
-/// founding's answers on a cluster's member, which came after the same
-/// rule, the unit that puts a desktop's consoles back on its screen as a
-/// failure halts it (decision 0269 point 3), with which a shutdown waits
-/// for the loader (decision 0152 point 2 as amended 2026-12-30), and the
-/// resolver's front of DNS over TLS, which reads what strangers send on
-/// port 853, where the machine serves it (Q-634; its profile built before
-/// D-20270101-0213, which keeps it): each runs under its profile,
-/// loaded into the kernel before it starts by the one loader of every
-/// enforced profile of the machine ([`profiles_loader_unit`]) and attached
-/// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
+/// debt row), the watch of a cluster member's pods' tasks (decision 0152
+/// as amended 2026-12-28; the coordinator's note of 2026-12-30 05:32),
+/// the updater's wait for the moment a machine starts again (M9.63),
+/// which reads logind on the system bus, wherever an administrator signs
+/// versions (the coordinator's ruling of 2027-01-01 that it gets its own
+/// profile and no debt row), the holder of the way to sleep and back, a
+/// new unit too (decision 0400), the unit of the founding's answers on a
+/// cluster's member, which came after the same rule, the unit that puts a
+/// desktop's consoles back on its screen as a failure halts it (decision
+/// 0269 point 3), with which a shutdown waits for the loader (decision
+/// 0152 point 2 as amended 2026-12-30), and the resolver's front of DNS
+/// over TLS, which reads what strangers send on port 853, where the
+/// machine serves it (Q-634; its profile built before D-20270101-0213,
+/// which keeps it), and the print service, which speaks TLS to the
+/// devices the configuration names and parses what they answer, its
+/// profile traced by a real print job to the test printer (roadmap
+/// M12.103; the coordinator's rulings of 2026-12-31 on coretech-r116
+/// B116-2 and on printdevices' third round; built before D-20270101-0213,
+/// which keeps it as amended): each runs under its profile, loaded into
+/// the kernel before it starts by the one loader of every enforced
+/// profile of the machine ([`profiles_loader_unit`]) and attached by
+/// `AppArmorProfile=` without `-`, so that it never runs unconfined. A
 /// name that joins the list is measured first by the paired boots of the
 /// pooled fixture with the whole list (D-20261230-1133; measurement 0558,
 /// whose reproduction is `atomos-cli`'s QEMU test
@@ -308,6 +313,7 @@ pub const ENFORCED: &[&str] = &[
     CONSOLES_HALTED_UNIT,
     crate::schema::telemetry::SECURITY_UNIT,
     crate::schema::dns::SERVED_UNIT,
+    crate::printing::PRINTD_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
@@ -315,11 +321,11 @@ pub const ENFORCED: &[&str] = &[
 /// unit comes from -- the device vault's, the holder of the way to sleep,
 /// the shipper of the security events, the observer of overlaps, the watch
 /// of the pods' tasks, what owns the links, the consoles' unit of a halting
-/// desktop, the resolver's front over TLS, the sizing units and the
-/// restart's wait -- and not the whole list, which every machine's claims
-/// and its hardening module's packages ask this of. On a cluster's member,
-/// also the unit of the founding's answers, started by a connection k3s's
-/// unit makes, which no daemon's claim asks.
+/// desktop, the resolver's front over TLS, the sizing units, the restart's
+/// wait and the print service -- and not the whole list, which every
+/// machine's claims and its hardening module's packages ask this of. On a
+/// cluster's member, also the unit of the founding's answers, started by a
+/// connection k3s's unit makes, which no daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
@@ -332,6 +338,7 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     units.extend(resolver_front(config));
     units.extend(sizing(config));
     units.extend(restart_wait(config));
+    units.extend(print_service(crate::printing::prints(config).is_some()));
     let mut enforced = enforced_among(&units);
     if config.cluster.is_some() {
         enforced.push(crate::project::FOUNDING_UNIT.to_owned());
@@ -2263,6 +2270,8 @@ fn confined_daemons(config: &Config) -> Vec<String> {
             daemons.push(places);
         }
     }
+    // And the print service, where the machine runs it (decision 0249).
+    daemons.extend(print_service(crate::printing::prints(config).is_some()));
     daemons
 }
 
@@ -2359,6 +2368,13 @@ fn sound(config: &Config) -> Vec<String> {
 /// ([`crate::schema::desktop::scans`]).
 fn scan_service(runs: bool) -> Option<String> {
     runs.then(|| SCAND_UNIT.to_owned())
+}
+
+/// The print service's unit and its ceiling, where the machine `runs` it
+/// ([`crate::printing::prints`]): started by its socket, as the scan
+/// service is.
+fn print_service(runs: bool) -> Option<String> {
+    runs.then(|| crate::printing::PRINTD_UNIT.to_owned())
 }
 
 /// The daemons of the radios `config` declares, each with its ceiling: the

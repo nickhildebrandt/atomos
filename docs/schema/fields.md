@@ -257,6 +257,11 @@ it is one of a closed set, `block` where it holds others.
 | `desktop.users` | fact | list of text | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
 | `desktop.applications` | narrowing | list of `archive_manager`, `calculator`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
 | `desktop.without` | narrowing | list of `archive_manager`, `calculator`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
+| `hardcopy_devices` | list | list of block | none: the machine provides no print service |
+| `hardcopy_devices.name` | identity | text | Refused: the queue a person prints to, one name a device in the project |
+| `hardcopy_devices.address` | fact | text | none; one of `address` and `hostname`, refused at neither and at both |
+| `hardcopy_devices.hostname` | fact | text | none; one of `address` and `hostname`, refused at neither and at both |
+| `hardcopy_devices.fingerprint` | fact | text | none: the device is listed as not confirmed, and nothing is sent to it until a person has compared its key and written it here |
 | `ssh` | feature | block | none, and SSH off |
 | `ssh.reachable_from` | opening | list of text | none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing |
 | `ssh.users` | list | list of block | Refused: who logs in; SSH that lets nobody in is SSH off |

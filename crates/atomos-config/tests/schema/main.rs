@@ -17,6 +17,7 @@ mod dns;
 mod dyndns;
 mod files;
 mod firewall;
+mod hardcopy;
 mod hardware;
 mod kiosk;
 mod mounts;

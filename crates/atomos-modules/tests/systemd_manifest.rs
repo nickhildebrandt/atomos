@@ -447,7 +447,7 @@ fn ceiling_within(some: Option<u64>, other: Option<u64>) -> bool {
 /// `narrower` opens, the network over IP wherever `narrower` does, and the
 /// machine's network namespace wherever `narrower` sees it -- the order the
 /// network's narrowing moves down in.
-fn covers(wider: Network, narrower: Network) -> bool {
+fn covers(wider: &Network, narrower: &Network) -> bool {
     narrower
         .families()
         .iter()
@@ -610,9 +610,9 @@ fn narrowed(mut program: ProgramManifest, which: u8, pick: usize) -> ProgramMani
         3 => {
             let narrower: Vec<Network> = NETWORKS
                 .into_iter()
-                .filter(|candidate| covers(program.network, *candidate))
+                .filter(|candidate| covers(&program.network, candidate))
                 .collect();
-            program.network = narrower[pick % narrower.len()];
+            program.network = narrower[pick % narrower.len()].clone();
         }
         4 => program.netlink = false,
         5 => program.helpers = Helpers::None,
@@ -782,9 +782,9 @@ fn the_measure_reads_a_wall_left_unsaid_as_the_widest() {
 
 #[test]
 fn the_narrowings_move_down_an_order_of_networks() {
-    for network in NETWORKS {
+    for network in &NETWORKS {
         assert!(covers(network, network), "{network:?} covers itself");
-        assert!(covers(network, Network::None), "{network:?} covers none");
+        assert!(covers(network, &Network::None), "{network:?} covers none");
     }
     for (wider, narrower) in [
         (Network::Internet, Network::Unix),
@@ -796,14 +796,14 @@ fn the_narrowings_move_down_an_order_of_networks() {
         (Network::KernelAndUnix, Network::Unix),
         (Network::KernelUnixAndFrames, Network::KernelAndUnix),
     ] {
-        assert!(covers(wider, narrower), "{wider:?} covers {narrower:?}");
+        assert!(covers(&wider, &narrower), "{wider:?} covers {narrower:?}");
         assert!(
-            !covers(narrower, wider),
+            !covers(&narrower, &wider),
             "{narrower:?} does not cover {wider:?}"
         );
     }
     // A network namespace of its own is narrower than the machine's, so
     // one that keeps it covers nothing that leaves it.
-    assert!(!covers(Network::None, Network::Interfaces));
-    assert!(!covers(Network::Internet, Network::Kernel));
+    assert!(!covers(&Network::None, &Network::Interfaces));
+    assert!(!covers(&Network::Internet, &Network::Kernel));
 }

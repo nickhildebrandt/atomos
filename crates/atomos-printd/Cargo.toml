@@ -6,10 +6,17 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal"
+description = "The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to the device the configuration names for its printer, on the local networks, by the key confirmed for it, its outcome said on the journal"
 
 [package.metadata.atomos]
-carried = false
+# Carried (the coordinator's rulings of 2026-12-31 on coretech-r116 B116-2
+# and on printdevices' third round): its unit comes with its own enforced
+# AppArmor profile, completed from the trace of a QEMU run in which a real
+# print job goes to the test printer, and the profile enforced passes that
+# run (roadmap M12.103) -- no row of the unprofiled units, no profile
+# guessed. Its module stands in ci/legacy-modules.tsv by the owner's grant
+# of it, Q-716, until 2027-02-28.
+carried = true
 domain = "machine"
 role = "service"
 
@@ -25,8 +32,6 @@ atomos-accounts = { workspace = true }
 atomos-arguments = { workspace = true }
 # A printer's key, as the device directory confirms it.
 atomos-cryptography = { workspace = true }
-# The names of the services browsed for (decision 0271).
-atomos-dns = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A job's UUID written as hexadecimal (decision 0053).
@@ -44,8 +49,8 @@ atomos-https = { workspace = true }
 atomos-ipp = { workspace = true }
 # Its journal lines' priorities, and systemd told it is ready (§5d rule 27).
 atomos-journal = { workspace = true }
-# The printers of the local network, asked by DNS-SD over multicast DNS,
-# and the addresses one may be reached at (roadmap M12.75).
+# The addresses a printer may be reached at: the local networks', never
+# this machine's own, decided once for every service (roadmap M12.75).
 atomos-mdns = { workspace = true }
 # Its command line answered on its streams: its help and its version on
 # standard output, a refusal where the program says it
@@ -57,6 +62,10 @@ atomos-peer = { workspace = true }
 # The size a medium's self-describing name says, by the one reader of
 # PWG 5101.1's names, beside the catalogue of paper sizes (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
+# Whether a printer prints a page the service can write -- PWG Raster or
+# Apple Raster, at a type it writes -- and the keyword and sentence a
+# listing says where it cannot (roadmap M12.119).
+atomos-printer-raster = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }
@@ -69,10 +78,13 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The local network's blocks the service's unit is held to (decision 0364).
-atomos-ip-address = { workspace = true }
-# How long a test waits before it fails (§5d rule 35); the IPP Everywhere
-# printer a test stands up; and systemd-analyze asked of the units.
+# The constants the service holds as its own -- its socket, its files, its
+# bounds -- held equal to the ones the build lays it by, and the printers
+# file read back as the build writes it (D-20261224-1340-2).
+atomos-config = { workspace = true }
+# The IPP Everywhere printer a test stands up, over TLS (decision 0249).
+atomos-ipp-simulator = { workspace = true }
+# How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers of a request and of the directory held to any input (§7);
 # the afl target is fuzz/targets/read_print_request.rs.

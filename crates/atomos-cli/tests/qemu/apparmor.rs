@@ -55,7 +55,8 @@ use crate::acceptance::pooled::{ORDINARY, as_root, pooled_built_laying_as, poole
 use crate::acceptance::shipped::{
     another_project_s_root, certified_by_the_world, securing_built, shipping_started, taken_until,
 };
-use crate::common::fixtures::PROVIDING;
+use crate::acceptance::vm::root_logs_in;
+use crate::common::fixtures::{PRINTING, PROVIDING};
 use crate::{Timeout, plain, tail};
 
 /// Where the guest's parser is laid: where Debian's package puts it.
@@ -159,6 +160,57 @@ fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
     // line of the kernel's on the serial console, thousands at a router's
     // start, and the console is as slow as its line.
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    held_to_the_trace(&at, &debian_s, &profiles, &said);
+}
+
+/// Verifies: STD-SEC-38, M4.9, REQ-PRINT-147. Technique: scenario. Oracle:
+/// reference.
+///
+/// The machine that provides its site's print service -- the router, the
+/// pooled machine providing a network, with its devices named
+/// ([`PRINTING`]) -- started as the router is, every profile its image
+/// carries loaded in complain mode inside it; then real print jobs sent
+/// through the print service's socket reach the simulated printers the
+/// test stands behind it, one named by its address and one by its name,
+/// which the machine's own resolver answers, and the service lists its
+/// printers beside a scan-only device (`jobs_reach_the_printers`), never a
+/// printer of the house: the print service's every access beyond its
+/// profile, from its start by its socket through a name resolved to each
+/// job's end at its printer, one the trace checked in holds, from which
+/// its enforced profile is compiled (the coordinator's ruling of
+/// 2026-12-31 on coretech-r116 B116-2).
+#[test]
+fn a_print_service_s_profile_loads_in_its_guest_and_a_real_job_keeps_to_the_trace() {
+    // The machine that provides the print service runs its project's
+    // plane: its memory raised to the plane's floor its image carries.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(crate::plane_at_most()),
+        Display::OF_A_MACHINE,
+    ));
+    let debian_s = atomos_testkit::oracle::path(PROFILES);
+    let at = workspace();
+    let own = pooled_built_laying_as(&at, &[], &PRINTING);
+    let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
+    assert!(
+        profiles.iter().any(|profile| profile == "atomos-printd"),
+        "the image lays no profile of the print service: {profiles:?}"
+    );
+    laying(
+        &at,
+        &at.join("pooled.atomos.yaml"),
+        &laid_for_the_trace(&profiles),
+    );
+    let (mut machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
+    machine.judged_by_its_journal(BY_THE_JOURNAL);
+    // As the router's: twice a boot's patience for the kernel's lines.
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
+    let root = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    crate::printed::jobs_reach_the_printers(port, &root);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

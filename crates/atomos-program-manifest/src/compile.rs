@@ -183,13 +183,19 @@ impl Walls<'_> {
         // compares a packet it sends with its destination, one it is sent
         // with its source, so an answer to a browse by multicast comes back
         // from a device's own address on those networks.
-        if let Network::Local { networks, groups } = self.program.network {
+        if let Network::Local { networks, groups } = &self.program.network {
             lines.push(Line::directive("IPAddressDeny", "any"));
             let allowed: Vec<String> = networks
                 .iter()
                 .map(ToString::to_string)
                 .chain(groups.iter().map(ToString::to_string))
                 .collect();
+            lines.push(Line::directive("IPAddressAllow", allowed.join(" ")));
+        } else if let Network::Addresses(addresses) = &self.program.network {
+            // Exactly the addresses its configuration names, each a prefix
+            // systemd reads as it is written.
+            lines.push(Line::directive("IPAddressDeny", "any"));
+            let allowed: Vec<String> = addresses.iter().map(ToString::to_string).collect();
             lines.push(Line::directive("IPAddressAllow", allowed.join(" ")));
         } else if self.program.network == Network::Loopback {
             // The loopback's whole network, as the kernel holds every

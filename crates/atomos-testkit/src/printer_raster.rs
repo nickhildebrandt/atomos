@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The printers' raster formats read as a printer reads them: the IPP
-//! printer simulator's one decoder ([`crate::ipp`]), by which a test reads
+//! printer simulator's one decoder (`atomos-ipp-simulator`), by which a test reads
 //! back every stream atomos writes for a printer.
 //!
 //! It is written apart from atomos's writer (`atomos-printer-raster`),

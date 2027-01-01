@@ -53,6 +53,7 @@ pub mod networks;
 pub mod nss;
 pub mod openssl;
 pub mod packages;
+pub mod printing;
 pub mod reflect;
 pub mod rooms;
 pub mod services;
@@ -152,6 +153,10 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(ingress::Ingress),
             Box::new(setup::Setup),
             Box::new(reflect::Reflect),
+            // The print service's: it plans legacy steps, by the owner's grant
+            // of its row in ci/legacy-modules.tsv (Q-716, D-20261227-1555-2),
+            // until the other modules' conversion.
+            Box::new(printing::Printing),
         ],
         derived,
     )?

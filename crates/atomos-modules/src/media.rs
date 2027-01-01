@@ -240,7 +240,7 @@ pub fn packages(framework: bool) -> Vec<&'static str> {
 /// The sound stack's three programs, each run for a person
 /// ([`sound_units`]): what it is, what it reaches beyond the baseline,
 /// and what it is a client of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SoundProgram {
     /// Its session service, named as upstream's unit for the person's
     /// own manager is: the person's instance of it is its unit
@@ -353,8 +353,8 @@ pub fn sound_units(person: &str, uid: u32, bluetooth: bool) -> Vec<Service> {
         .iter()
         .map(|sound| {
             let name = sound.service.instance_stem(uid);
-            let mut program =
-                ProgramManifest::new(name.clone(), sound.description).reaching(sound.network);
+            let mut program = ProgramManifest::new(name.clone(), sound.description)
+                .reaching(sound.network.clone());
             if bluetooth && sound.bluetooth {
                 program.bluetooth = BluetoothAccess::Sockets;
             }

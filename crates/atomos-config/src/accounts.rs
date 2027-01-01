@@ -328,6 +328,15 @@ pub const SCANNER: Own = Own {
     module: "desktop",
 };
 
+/// The print service, on a machine with a desktop session or that provides
+/// its site's print service (decision 0249): the jobs that wait for their
+/// printer are its own between its runs, and the firewall holds what it
+/// sends by its number.
+pub const PRINTD: Own = Own {
+    name: crate::printing::PRINTD_ACCOUNT,
+    module: "printing",
+};
+
 /// The atomos Network Manager, on a machine whose links it owns (decision
 /// 0338): its model's socket is its group's, which a client of it is given.
 pub const NETWORK_MANAGER: Own = Own {
@@ -371,6 +380,7 @@ pub const ATOMOS: &[Own] = &[
     DRAWING,
     GREETER,
     SCANNER,
+    PRINTD,
     SIGNER,
     NETWORK_MANAGER,
     SITES_MEMBER,

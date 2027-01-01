@@ -289,6 +289,12 @@ atomos-pool-room-data	read	/usr/lib/locale/C.utf8/LC_PAPER
 atomos-pool-room-data	read	/usr/lib/locale/C.utf8/LC_TELEPHONE
 atomos-pool-room-data	read	/usr/lib/locale/C.utf8/LC_TIME
 atomos-power	read	/sys/class/power_supply/
+atomos-printd	read	/etc/host.conf
+atomos-printd	read	/etc/hosts
+atomos-printd	read	/etc/nsswitch.conf
+atomos-printd	read	/etc/passwd
+atomos-printd	read	/etc/resolv.conf
+atomos-printd	read	/etc/ssl/openssl.cnf
 atomos-realtime	read	/run/systemd/sessions/
 atomos-realtime	read	/run/systemd/sessions/%L
 atomos-realtime	read	/run/systemd/users/

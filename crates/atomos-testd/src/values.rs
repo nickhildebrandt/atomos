@@ -4,10 +4,11 @@
 //! reads, each with how it is read and written: a layer a helper confines
 //! itself with, a wait, a device's announcement and the protocol it is
 //! reflected by, a flood's manner, a program started, a scanner, a call of
-//! the scan service's, a process and an active state of systemd's, a TLS
-//! server's kind and a port listened on. The program, `src/main.rs`, acts
-//! on them; here they are only read, so that every starter's test reads
-//! its words as the daemon does.
+//! the scan service's, a printer and a job of the print service's, a
+//! process and an active state of systemd's, a TLS server's kind and a port
+//! listened on. The program, `src/main.rs`, acts on them; here they are
+//! only read, so that every starter's test reads its words as the daemon
+//! does.
 
 use std::ffi::OsStr;
 use std::net::Ipv4Addr;
@@ -375,6 +376,41 @@ impl FromArgument for Parameters {
             Some(Ok(Value::Object(parameters))) => Ok(Self(parameters)),
             _ => Err(Unreadable::because("no JSON object")),
         }
+    }
+}
+
+/// A printer of the print service's, by its name in the service's
+/// directory, as the service's URI names it: a word of printable ASCII with
+/// no slash (`print` and `job`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Printer(pub String);
+
+impl FromArgument for Printer {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        word.to_str()
+            .filter(|name| {
+                !name.is_empty()
+                    && name
+                        .bytes()
+                        .all(|byte| byte.is_ascii_graphic() && byte != b'/')
+            })
+            .map(|name| Self(name.to_owned()))
+            .ok_or_else(|| Unreadable::because("no printer's name, printable ASCII and no slash"))
+    }
+}
+
+/// A job of the print service's, by the number the service gave it: a
+/// positive 32-bit integer, as RFC 8011 section 5.3.2 has `job-id` (`job`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JobId(pub i32);
+
+impl FromArgument for JobId {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        word.to_str()
+            .and_then(|number| number.parse::<i32>().ok())
+            .filter(|number| *number > 0)
+            .map(Self)
+            .ok_or_else(|| Unreadable::because("no job's number, 1 to 2147483647"))
     }
 }
 
