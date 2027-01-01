@@ -10448,7 +10448,9 @@ sixth, one scale of how something stands (decision 0302, amended
 2026-12-27), and the written standard of the `atomos` command line that completes them
 (2026-12-13, 2026-12-16). They hold for **every** atomos tool and command —
 building an image, writing one to a disk, checking a settings file,
-installing a machine — not for one of them.
+installing a machine — not for one of them. `cargo xtask` is an atomos
+tool in this sense (decision 0200, amended 2026-12-24, "one world with the
+product").
 
 ### One way of showing progress, everywhere
 
