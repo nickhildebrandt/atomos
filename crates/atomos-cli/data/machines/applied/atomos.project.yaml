@@ -31,6 +31,17 @@ machines:
     instances: one
   - name: desk
     instances: one
+# A plane, which `validate` asks of a project whose machine offers a service
+# of its own (`Trigger::Service`; Q-511, Q-621): the router's `sensor`. The
+# assertions that need it are the service's: applied.rs's `tests:` claims of
+# port 8080 and of `sensor.service` below (`the-sensor-is-up` to
+# `the-state-is-not-deleted`, `the-sensor-was-started` to
+# `the-sensor-said-nothing-critical`), and supplied.rs's
+# `services:command/sensor` and `services:reachable/sensor/lan/tcp/8080`.
+# The two clock claims, `the-clock-lasts-a-day` and its desk's, need none:
+# the NTS certificate is the vault keyring's on every machine that serves a
+# network (Q-263). A router that only serves networks needs no plane
+# (D-20261229-2348-3).
 plane: router  # where the atomos Management Plane runs, whole
 
 tests:

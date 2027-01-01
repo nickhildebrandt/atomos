@@ -29,7 +29,6 @@ machines:
     instances: one
   - name: desk
     instances: one
-plane: router  # where the atomos Management Plane runs, whole
 
 # A test of the project's, of the router, asked by the prober from the
 # network the two share: as the router's own would be, written once here.
@@ -39,10 +38,6 @@ tests:
     port: tcp/23
     from: lan
     holds: false
-acknowledge:
-  - warning: plane-on-the-perimeter
-    digest: 79cc2c2a0a1638314ad177d58786e4b6882548aa1f938c52dd780c3489bef99f
-    because: the bench's router carries the plane as a home router does, which Q-622 allows; the client beside it is booted for what it reaches
 
 organisation: Example Bench
 title: The test bench of the fixture neighbours
