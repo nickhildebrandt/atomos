@@ -12,7 +12,7 @@ use std::path::Path;
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
-use crate::common::fixtures::edited;
+use crate::common::fixtures::{edited, planed};
 use crate::{NEIGHBOURS, PASSPHRASE, atomos_test_told, with_its_vault};
 
 /// The address the desk is written at on `lan`, outside the router's run
@@ -98,6 +98,16 @@ fn two_dhcp_servers_of_one_project_are_refused_and_with_one_left_out_it_boots() 
         )
     );
     std::fs::write(&desk, &serving).expect("the desk, serving DHCP");
+    // The desk's service asks the project's plane (Q-511, Q-621), which a
+    // router that only serves networks does not (D-20261229-2348-3): written
+    // on the desk, off the perimeter, where atomos recommends it.
+    let file = project.join(atomos_config::project::FILE);
+    let declared = std::fs::read_to_string(&file).expect("the project");
+    std::fs::write(
+        &file,
+        planed(&declared, "desk", "the desk's service `leases`"),
+    )
+    .expect("the project, its plane on the desk");
 
     let (said, valid) = validated(&project);
     assert!(!valid, "two DHCP servers on lan passed:\n{said}");
@@ -118,7 +128,6 @@ fn two_dhcp_servers_of_one_project_are_refused_and_with_one_left_out_it_boots() 
     // The router's DHCP left out: the person's server stands alone. With no
     // lease to keep, the router keeps no state in memory, and no longer
     // acknowledges that it does.
-    let file = project.join(atomos_config::project::FILE);
     let handing_out = std::fs::read_to_string(&file).expect("the project");
     std::fs::write(&file, edited(&handing_out, RUN, "")).expect("the project, without its run");
     let router = project.join("router.atomos.yaml");

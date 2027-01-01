@@ -150,9 +150,10 @@ fn reflecting(fixture: &str) -> String {
 }
 
 /// The project in `at` of [`reflecting`]'s machine: its domain, the two
-/// networks it provides, and the choices a managed project that forwards
-/// for others writes -- where its Management Plane runs, and its threat
-/// feeds.
+/// networks it provides, its threat feeds, and its Management Plane on it --
+/// which a router that only serves networks no longer asks
+/// (D-20261229-2348-3), written so that the measurement boots the machine
+/// roadmap M9.98 recorded, on the plane's floor.
 fn reflecting_s_project(at: &Path) {
     let project = at.join(atomos_config::project::FILE);
     let declared = std::fs::read_to_string(&project).expect("the project");
