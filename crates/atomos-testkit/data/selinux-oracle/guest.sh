@@ -71,8 +71,9 @@ for case in /cases/*/; do
     "$secilc" -o "/answers/$name/policy" -f "/answers/$name/file_contexts" "$@" \
         > "/answers/$name/messages" 2>&1 || status=$?
     digest() { if [ -f "$1" ]; then sha256sum "$1" | cut -d ' ' -f 1; else echo -; fi; }
-    printf '%s\t%s\t%s\t%s\n' "$name" "$status" "$(digest "/answers/$name/policy")" \
-        "$(digest "/answers/$name/file_contexts")" >> /answers/readings.tsv
+    handed=$(cat "$case"*.cil | sha256sum | cut -d ' ' -f 1)
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$status" "$(digest "/answers/$name/policy")" \
+        "$(digest "/answers/$name/file_contexts")" "$handed" >> /answers/readings.tsv
 done
 INNER
 echo "$release" > "$work/in/release"

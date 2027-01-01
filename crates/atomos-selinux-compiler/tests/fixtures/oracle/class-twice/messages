@@ -1,0 +1,5 @@
+Re-declaration of class file
+Previous declaration of class at /cases/class-twice/policy.cil:8
+Bad class declaration at /cases/class-twice/policy.cil:8
+Failed to build AST
+Failed to compile cildb: -1

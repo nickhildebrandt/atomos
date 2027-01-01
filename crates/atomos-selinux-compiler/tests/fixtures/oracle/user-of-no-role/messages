@@ -1,0 +1,7 @@
+No roles given to the user object_u
+Invalid context
+Invalid portcon at /cases/user-of-no-role/policy.cil:8
+Failed to verify cil database
+Failed to verify cil database
+Post process failed
+Failed to compile cildb: -1
