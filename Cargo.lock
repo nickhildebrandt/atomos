@@ -3447,6 +3447,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-fat",
+ "atomos-hexadecimal",
  "atomos-ledger",
  "atomos-secret",
  "atomos-testkit",

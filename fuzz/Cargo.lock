@@ -2347,6 +2347,7 @@ name = "atomos-machine-record"
 version = "0.1.0"
 dependencies = [
  "atomos-fat",
+ "atomos-hexadecimal",
  "thiserror",
 ]
 
