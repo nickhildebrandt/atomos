@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-BACKUP-1, REQ-BACKUP-7. Technique: syntax. Oracle: relation.
+//! Verifies: REQ-BACKUP-1, REQ-BACKUP-7, REQ-BACKUP-184, REQ-BACKUP-188.
+//! Technique: syntax. Oracle: relation.
 //!
 //! A request to the backup's endpoint (Q-454), as `SSH_ORIGINAL_COMMAND`
 //! carries it from whoever holds a key the endpoint lets in (section 7:
@@ -8,10 +9,12 @@
 //! written again as the very line it was read from -- the grammar has one
 //! writing of each -- and read back as itself; a refusal said in words;
 //! and every scope's admission of it judged without a panic, a resumption
-//! admitted in a copy's scope at another site alone (REQ-BACKUP-186). Its
-//! seeds are each request, a volume's send, a GUID of zero and a request
-//! the endpoint does not answer; whoever sends it is the hub, or a machine
-//! fetching its own backups back.
+//! admitted in a copy's scope at another site alone (REQ-BACKUP-186), and
+//! asked by the remainder of a send alone, never a token (REQ-BACKUP-184).
+//! Its seeds are each request, a volume's send, a resumption whole and
+//! incremental, a GUID of zero in a send and in a resumption and a request
+//! the endpoint does not answer; whoever sends it is the hub, a copy at
+//! another site, or a machine fetching its own backups back.
 //!
 //! Checksums: none.
 

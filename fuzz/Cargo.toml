@@ -183,10 +183,9 @@ atomos-code-coverage = { path = "../crates/atomos-code-coverage" }
 # own files (`read_backup_keeping`).
 atomos-backup-moment = { path = "../crates/atomos-backup-moment" }
 # The backup's lines, besides: a request to its endpoint, the list it
-# answers, the scope a key forces, a resume token and a restore order
+# answers, the scope a key forces and a restore order
 # (`read_backup_request`, `read_backup_list`, `read_backup_scope`,
-# `read_resume_token`, `read_restore_order`); and a claim's origin
-# (`read_origin`).
+# `read_restore_order`); and a claim's origin (`read_origin`).
 atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 # A helper's list of the system calls it may make (`read_system_calls`),
 # and the one channel a helper's messages come over, each target's reader
@@ -368,9 +367,8 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 # (`decode_s3_chunked`); and a root hash and a salt written as the line says
 # them (`read_verity_parameters`); a declaration's digest as os-release
 # states it (`read_os_release`); an HPKE key's material and what a message
-# opens to (`open_hpke_message`); a catalogue's digest as its pin names it
-# (`pin_grundschutz_catalogue`); and a resume token's stream
-# (`read_resume_token`), by the one codec (decision 0053).
+# opens to (`open_hpke_message`); and a catalogue's digest as its pin names
+# it (`pin_grundschutz_catalogue`), by the one codec (decision 0053).
 atomos-hexadecimal = { path = "../crates/atomos-hexadecimal" }
 # A firmware's variable as efivarfs reads it out, by the one reader of
 # them (`read_uefi_variable`), and Secure Boot's two variables as the
@@ -665,8 +663,7 @@ atomos-base-line = { path = "../crates/atomos-base-line" }
 # the line's recipes (`read_recipe_list`, M24.8).
 atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
-# (`read_replication_generation`), and a resume token's scope
-# (`read_resume_token`).
+# (`read_replication_generation`).
 atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 # The firewall's ruleset, read and evaluated for the proof before the
@@ -3693,10 +3690,6 @@ path = "targets/read_backup_list.rs"
 [[bin]]
 name = "read_backup_scope"
 path = "targets/read_backup_scope.rs"
-
-[[bin]]
-name = "read_resume_token"
-path = "targets/read_resume_token.rs"
 
 [[bin]]
 name = "read_restore_order"

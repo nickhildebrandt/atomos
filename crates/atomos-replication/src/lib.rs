@@ -28,7 +28,7 @@
 //! - [`hub`]: what a site's backup hub pulls of a volume -- its newest
 //!   snapshot, from the home alone -- and whose signatures it takes.
 //! - [`resumption`]: whether a home resumes a cut send for a copy at
-//!   another site: the resume token held to its scope.
+//!   another site: the remainder it asks held to its scope.
 //! - [`retention`]: the thinning grid a home and its copies keep their
 //!   snapshots by, a date judged only where its boot clock vouches for it.
 //! - [`interval`]: how often a copy is made, and what a loss may cost.
