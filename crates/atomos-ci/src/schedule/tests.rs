@@ -1168,6 +1168,16 @@ fn the_guard_of_repeatable_steps_is_build22_s_at_23_30_and_checked_by_its_record
         "| Steps compared | `cargo xtask schedule run steps-compared`: the effect stage run \
          once on the newest `develop` sharing no image step"
     ));
+    // What it names of a pack's blocks: the first forty, as the engine
+    // writes them down, the others counted.
+    assert!(
+        job.does.contains(
+            "for every table or block made otherwise for one test -- of a pack's blocks its \
+             first forty, the others counted --"
+        ),
+        "{}",
+        job.does
+    );
     let (said, heard) = Output::kept(false);
     let last = crate::steps::Last {
         ended: 1,
@@ -1203,7 +1213,7 @@ fn the_guard_of_repeatable_steps_is_build22_s_at_23_30_and_checked_by_its_record
 /// finding 3).
 #[test]
 fn the_guard_of_repeatable_steps_runs_the_effect_stage_comparing_and_fails_a_difference() {
-    use crate::steps::{ALIKE, DIFFERENCES, RAN, Unrepeatable};
+    use crate::steps::{ALIKE, DIFFERENCES, RAN, RECORDS_COMPARED, Unrepeatable};
     let compared = |ran: &[&str], alike: &[&str], differences: &[&str]| {
         let directory = tempfile::tempdir().expect("a directory");
         for (folder, names) in [(RAN, ran), (ALIKE, alike), (DIFFERENCES, differences)] {
@@ -1212,6 +1222,12 @@ fn the_guard_of_repeatable_steps_runs_the_effect_stage_comparing_and_fails_a_dif
                 std::fs::write(directory.path().join(folder).join(name), "differs\n")
                     .expect("noted");
             }
+        }
+        // A table and a pack of blocks made again, alike to the first.
+        let tallies = directory.path().join(RECORDS_COMPARED);
+        std::fs::create_dir_all(&tallies).expect("a folder");
+        for name in ["table.aa.1", "block.0.1"] {
+            std::fs::write(tallies.join(name), "1\t1\t0\t0\n").expect("tallied");
         }
         directory
     };
