@@ -42,6 +42,7 @@ mod ports;
 pub(crate) mod ppp;
 pub(crate) mod proven;
 mod provider;
+mod proxy;
 pub(crate) mod reflect;
 mod speaking;
 mod ssh;
@@ -1036,6 +1037,7 @@ impl Prober {
             // A client kept apart reaching the machine, as Windows and macOS
             // take a neighbour's answer (Q-492).
             ("reached-apart", [network, port]) => self.reached_apart(network, port, &run),
+            ("proxy-untold", [network]) => self.untold(network),
             ("no-route" | "forwards-port", [from, to, written]) => {
                 self.crossing(from, to, written, claim.kind == "forwards-port")
             }
@@ -1062,6 +1064,32 @@ impl Prober {
         }
     }
 
+    /// Where a name is asked from on `network`, and of which resolver: the
+    /// machine at its address on `on` -- or, where `beyond` names a resolver
+    /// past the machine, that one, whose questions the machine's firewall
+    /// turns to its own resolver (roadmap M5.61).
+    fn resolver_asked(
+        &self,
+        (network, on): (&str, &str),
+        beyond: &[&str],
+    ) -> Result<(&Side, Ipv4Addr), String> {
+        let beyond = match beyond {
+            [] => None,
+            [at] => Some(
+                at.parse::<Ipv4Addr>()
+                    .map_err(|_| format!("{at:?} is no resolver's address"))?,
+            ),
+            more => {
+                return Err(format!(
+                    "{} resolvers are named beyond the machine",
+                    more.len()
+                ));
+            }
+        };
+        let (from, machine) = self.approach(network, on)?;
+        Ok((from, beyond.unwrap_or(machine)))
+    }
+
     /// The answer to one of the kinds only the operator's tests ask
     /// (Q-186), if it is one: an echo, a name, a page, a certificate, the
     /// time and an address -- each, but the echo, turned round by its
@@ -1078,8 +1106,8 @@ impl Prober {
             (kind @ ("echoed" | "not-echoed"), [from, to]) => {
                 self.crossing(from, to, ECHO, kind == "echoed")
             }
-            ("resolves", [network, on, name, address, how @ ("dnssec" | "plain")]) => {
-                match self.approach(network, on) {
+            ("resolves", [network, on, name, address, how @ ("dnssec" | "plain"), ..]) => {
+                match self.resolver_asked((network, on), fields.get(5..).unwrap_or_default()) {
                     Ok((from, resolver)) => resolved(
                         (&from.namespace, network),
                         resolver,

@@ -406,9 +406,11 @@ mod tests {
             "{reaches:#?}"
         );
         // Out to the internet, accepted by the route's rule unless what a
-        // threat feed the machine fills holds is where it goes or whence.
+        // threat feed the machine fills holds is where it goes or whence --
+        // and never to what no router forwards, nor on the denylist's ports
+        // (norms-r6, roadmap M5.124): reached in part.
         let out = reach(&reaches, "firewall:routes/private->external");
-        assert_eq!((out.expected, out.answer.verdict), (true, Verdict::Depends));
+        assert_eq!((out.expected, out.answer.verdict), (true, Verdict::Partly));
         let accepted = out.answer.accepted.expect("accepted");
         let by = accepted.decided.by.to_string();
         assert!(
@@ -424,7 +426,7 @@ mod tests {
             "{accepted:#?}"
         );
         let web = reach(&reaches, "firewall:port/guests->external/tcp/443");
-        assert_eq!(web.answer.verdict, Verdict::Depends);
+        assert_eq!(web.answer.verdict, Verdict::Partly);
         let closed = reach(&reaches, "firewall:closed/guests->private");
         assert_eq!(
             (closed.expected, closed.answer.verdict),
