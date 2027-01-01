@@ -1702,7 +1702,8 @@ fn the_minimum_s_read_is_a_check_whose_failure_starts_the_fallback() {
 /// Verifies: REQ-UPDATE-103. Technique: specification-based checks of
 /// the unit and its timer, on each kind of machine. Oracle: the
 /// program's own mode (`atomos-update brake keep <days>`) and
-/// systemd.timer(5) (`OnCalendar=hourly`, `Persistent=`, `Unit=`).
+/// systemd.timer(5) (`OnCalendar=hourly`, `Unit=`; no `Persistent=`, an
+/// hour missed coming back within the hour of the start).
 ///
 /// Where versions are pushed, the velocity brake's ledger is kept every
 /// hour for the project's `retention.security_evidence` (decision 0160)
@@ -1752,11 +1753,12 @@ fn the_velocity_brake_s_ledger_is_kept_every_hour_for_the_security_evidence_s_pe
     for line in [
         "OnCalendar=hourly",
         "RandomizedDelaySec=5min",
-        "Persistent=yes",
         &format!("Unit={BRAKE_KEEP}"),
     ] {
         assert!(has(&timer, line), "{line}:\n{timer}");
     }
+    // No stamp of systemd's on the pool every hour (measurement 0577).
+    assert!(!timer.contains("Persistent="), "{timer}");
     assert_eq!(
         link(
             &rootfs,
