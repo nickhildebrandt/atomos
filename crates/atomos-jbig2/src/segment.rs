@@ -100,6 +100,13 @@ pub(crate) struct SegmentHeader {
     pub(crate) data_length: Option<u32>,
 }
 
+/// The data length a segment header leaves open with (T.88 section 7.2.7).
+const UNKNOWN_LENGTH: u32 = 0xFFFF_FFFF;
+
+/// The segment type of an immediate generic region, the one whose length
+/// may be left open (T.88 section 7.2.7).
+const IMMEDIATE_GENERIC_REGION: u8 = 38;
+
 /// A segment: its header and its data.
 #[derive(Debug)]
 pub(crate) struct Segment<'a> {
@@ -120,7 +127,9 @@ pub(crate) struct Segment<'a> {
 /// [`Error::Truncated`] when the data ends in the header,
 /// [`Error::ReferredCount`] for a reserved count,
 /// [`Error::ForwardReference`] for a reference to itself or a later
-/// segment, [`Error::Stopped`] when the budget refuses the list.
+/// segment, [`Error::UnknownLength`] for a length left open by a segment
+/// other than an immediate generic region, [`Error::Stopped`] when the
+/// budget refuses the list.
 pub(crate) fn read_header<T>(
     reader: &mut SegmentReader<'_>,
     holder: &mut HeldVec<T>,
@@ -188,13 +197,18 @@ pub(crate) fn read_header<T>(
     };
 
     let data_length = reader.read_u32().ok_or(Error::Truncated)?;
+    // T.88 section 7.2.7: the length is left open by an immediate generic
+    // region (type 38) alone, whose end marker says where its data end.
+    if data_length == UNKNOWN_LENGTH && flags & 0x3F != IMMEDIATE_GENERIC_REGION {
+        return Err(Error::UnknownLength);
+    }
 
     Ok(SegmentHeader {
         segment_number,
         segment_type,
         page_association,
         referred_to_segments,
-        data_length: (data_length != 0xFFFF_FFFF).then_some(data_length),
+        data_length: (data_length != UNKNOWN_LENGTH).then_some(data_length),
     })
 }
 
@@ -387,7 +401,7 @@ mod tests {
     /// (Section 7.2.4 reserves the short counts 5 and 6; section 7.2.5
     /// lets a segment refer only to earlier ones; a header cut in its
     /// numbers; segments above 65,536 refer in 4 bytes; an immediate
-    /// lossless generic region of unknown length.)
+    /// generic region of unknown length.)
     #[test]
     fn reserved_counts_forward_references_and_cuts_are_refused() {
         assert_eq!(
@@ -407,7 +421,7 @@ mod tests {
             Some(Error::Truncated)
         );
         let header = header(&[
-            0, 1, 0, 1, 0x27, 0x20, 0, 1, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF,
+            0, 1, 0, 1, 0x26, 0x20, 0, 1, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF,
         ])
         .expect("a header");
         assert_eq!(header.referred_to_segments, [65_536]);
@@ -419,6 +433,26 @@ mod tests {
             }
         );
         assert_eq!(header.data_length, None);
+    }
+
+    /// Verifies: REQ-PDF-20. Technique: exhaustive (every segment type, 0
+    /// to 63, with its data length left open). Oracle: specification (T.88
+    /// section 7.2.7: "If the segment's type is 'Immediate generic region',
+    /// then the length field may contain the value 0xFFFFFFFF" -- type 38
+    /// alone; every other type, the immediate lossless generic region (39),
+    /// the text, halftone and refinement regions and the intermediate
+    /// generic region among them, is refused at its header, where the
+    /// length was read as type 38's before).
+    #[test]
+    fn a_length_left_open_is_read_for_an_immediate_generic_region_alone() {
+        for kind in 0..64_u8 {
+            let read = header(&[0, 0, 0, 1, kind, 0x00, 1, 0xFF, 0xFF, 0xFF, 0xFF]);
+            if kind == 38 {
+                assert_eq!(read.map(|header| header.data_length), Ok(None));
+            } else {
+                assert_eq!(read.err(), Some(Error::UnknownLength), "type {kind}");
+            }
+        }
     }
 
     /// Verifies: REQ-PDF-20. Technique: partition. Oracle: specification.

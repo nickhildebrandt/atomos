@@ -16,6 +16,17 @@
 //! smaller one is seen where the allocator has no memory of its size that
 //! the first decode gave back to it rather than to the system.
 //!
+//! Hostile streams are held to their budget in the same way, decoded once
+//! in an address space of what the process holds, the document's budget
+//! and the slack: a JBIG2 dictionary of 2^20 symbols of no pixels, whose
+//! symbols held their pointers' 8 bytes each for some 100 bytes live
+//! (attack-r30, pdf.md F7), and JPEG 2000 codestreams of tall, narrow
+//! precincts, whose tag trees were built down to their empty quarters
+//! unpaid (pdf.md D5; archreview-r159's Q2-8, archreview-r184's Q2-2):
+//! each ends -- in an image or the budget's refusal -- within
+//! [`Timeout::Answer`] of its thread's own time, and its peak within the
+//! budget and the slack.
+//!
 //! The target runs without libtest's harness, its trials one after the
 //! other on the main thread: the address space measured is then the
 //! decode's alone, no other test's and no thread's arena.
@@ -24,11 +35,15 @@ mod common;
 
 use std::process::ExitCode;
 
+use atomos_budget::Limits;
 use atomos_pdf_image::ImageAttributes;
+use atomos_pdf_syntax::diagnostic::Code;
 use atomos_syscall_process::limit::{Resource as Limited, Rlimit, getrlimit, setrlimit};
 use atomos_test_harness::{Failed, Threads, Trial};
+use atomos_testkit::own_time::own_time;
+use atomos_testkit::timeout::Timeout;
 
-use common::{context, decode_inline, fixture};
+use common::{context, context_with, decode_inline, fixture, picture, segment};
 
 /// What a decode may allocate beyond its reservations: the fixed small
 /// amounts REQ-PDF-17 leaves unreserved.
@@ -43,6 +58,24 @@ const SIDE: u32 = 2048;
 /// The side of the bilevel pictures: 32 MiB packed.
 const BILEVEL_SIDE: u32 = 16_384;
 
+/// The document's budget a hostile stream is decoded on: the bytes of the
+/// codecs' fuzz targets, and work enough that the bytes, or the stream's
+/// end, stop the decode first.
+const HOSTILE: Limits = Limits {
+    bytes: 16 << 20,
+    work: 1 << 24,
+};
+
+/// The document's budget the tallest of the hostile codestreams is decoded on:
+/// bytes enough that its precincts and trees, some 143 MiB, are held, so that
+/// its work alone bounds it -- at the fuzz targets' 16 MiB its bytes stopped it
+/// after some 4 s of unpaid trees (archreview-r184 Q2-2). AFL's two hangs are
+/// decoded on it too, where their data, not their bytes, end them.
+const TALL: Limits = Limits {
+    bytes: 256 << 20,
+    work: 1 << 24,
+};
+
 /// The process's address space now, in bytes: `VmSize` of
 /// `/proc/self/status`.
 fn address_space() -> Result<u64, Failed> {
@@ -55,6 +88,30 @@ fn address_space() -> Result<u64, Failed> {
         .and_then(|value| value.trim().parse::<u64>().ok())
         .ok_or("no VmSize in the process's status")?;
     Ok(kilobytes * 1024)
+}
+
+/// What `decode` returns, run with the process's address space limited
+/// to what it holds now and `bytes` beyond it, the limit put back after.
+fn in_address_space<T>(bytes: u64, decode: impl FnOnce() -> T) -> Result<T, Failed> {
+    let before = getrlimit(Limited::AddressSpace)
+        .map_err(|error| format!("the address space's limit: {}", atomos_error::said(&error)))?;
+    let limit = address_space()?.saturating_add(bytes);
+    setrlimit(
+        Limited::AddressSpace,
+        Rlimit {
+            current: Some(limit),
+            maximum: before.maximum,
+        },
+    )
+    .map_err(|error| format!("the address space limited: {}", atomos_error::said(&error)))?;
+    let value = decode();
+    setrlimit(Limited::AddressSpace, before).map_err(|error| {
+        format!(
+            "the address space's limit restored: {}",
+            atomos_error::said(&error)
+        )
+    })?;
+    Ok(value)
 }
 
 /// Decodes the inline image of `entries` and `data` for `attributes`
@@ -71,28 +128,10 @@ fn held_to_its_reservations(
         return Err(format!("{entries}: no image ({codes:?})").into());
     }
     let peak = measured.budget().most_held();
-
-    let before = getrlimit(Limited::AddressSpace)
-        .map_err(|error| format!("the address space's limit: {}", atomos_error::said(&error)))?;
-    let limit = address_space()?
-        .saturating_add(peak)
-        .saturating_add(SLACK_BYTES);
-    setrlimit(
-        Limited::AddressSpace,
-        Rlimit {
-            current: Some(limit),
-            maximum: before.maximum,
-        },
-    )
-    .map_err(|error| format!("the address space limited: {}", atomos_error::said(&error)))?;
     let limited = context();
-    let (decoded, codes) = decode_inline(&limited, entries, data, *attributes, None);
-    let decoded_whole = codes.is_empty() && decoded.into_image().is_ok();
-    setrlimit(Limited::AddressSpace, before).map_err(|error| {
-        format!(
-            "the address space's limit restored: {}",
-            atomos_error::said(&error)
-        )
+    let (decoded_whole, codes) = in_address_space(peak.saturating_add(SLACK_BYTES), || {
+        let (decoded, codes) = decode_inline(&limited, entries, data, *attributes, None);
+        (codes.is_empty() && decoded.into_image().is_ok(), codes)
     })?;
     if !decoded_whole {
         return Err(format!("{entries}: no image the second time ({codes:?})").into());
@@ -103,16 +142,30 @@ fn held_to_its_reservations(
     Ok(())
 }
 
-/// An image dictionary of `width` by `height`, `components` of
-/// `bits` bits each.
-fn picture(width: u32, height: u32, components: u8, bits: u8) -> ImageAttributes {
-    ImageAttributes {
-        width,
-        height,
-        bits_per_component: Some(bits),
-        components: Some(components),
-        ..ImageAttributes::default()
+/// Decodes the hostile inline image of `entries` and the fixture `name`
+/// for `attributes` once, on a document's budget of `limits`, in an
+/// address space of what the process holds, that budget's bytes and
+/// [`SLACK_BYTES`]: whether it gave an image, and the codes it recorded,
+/// once it ended within [`Timeout::Answer`] of the thread's own time.
+fn held_to_its_budget(
+    entries: &str,
+    name: &str,
+    attributes: &ImageAttributes,
+    limits: Limits,
+) -> Result<(bool, Vec<Code>), Failed> {
+    let data = fixture(name);
+    let limited = context_with(limits);
+    let ((image, codes), took) =
+        in_address_space(limits.bytes.saturating_add(SLACK_BYTES), || {
+            own_time(|| {
+                let (decoded, codes) = decode_inline(&limited, entries, &data, *attributes, None);
+                (decoded.into_image().is_ok(), codes)
+            })
+        })?;
+    if took >= Timeout::Answer.duration() {
+        return Err(format!("{name}: {took:?} of the thread's own time").into());
     }
+    Ok((image, codes))
 }
 
 /// Verifies: REQ-PDF-17. Technique: fault-injection. Oracle: invariant.
@@ -128,15 +181,6 @@ fn a_jpeg_2000_image_takes_no_memory_beyond_its_reservations() -> Result<(), Fai
             ..ImageAttributes::default()
         },
     )
-}
-
-/// The segment of `number` and type `kind` on page 1 holding `data`,
-/// referring to none (ITU-T T.88 7.2).
-fn segment(number: u8, kind: u8, data: &[u8]) -> Vec<u8> {
-    let mut bytes = vec![0, 0, 0, number, kind, 0, 1];
-    bytes.extend_from_slice(&u32::try_from(data.len()).unwrap_or(u32::MAX).to_be_bytes());
-    bytes.extend_from_slice(data);
-    bytes
 }
 
 /// Verifies: REQ-PDF-17, REQ-PDF-24. Technique: fault-injection. Oracle:
@@ -170,8 +214,122 @@ fn a_fax_picture_takes_no_memory_beyond_its_reservations() -> Result<(), Failed>
     )
 }
 
+/// Verifies: REQ-PDF-17, REQ-PDF-18. Technique: fault-injection
+/// (attack-r30's symbol dictionary of 2^20 symbols of no pixels, pdf.md
+/// F7, on a page of 1 by 1 pixel: 131,141 bytes). Oracle: invariant
+/// (each symbol holds its allocation, some 80 bytes, where it held its
+/// pointer's 8: the budget's 16 MiB refuse the dictionary before the
+/// process holds more than those and the slack -- it held some 100 MiB
+/// before).
+/// Escape: ESC-116.
+fn a_dictionary_of_symbols_of_no_pixels_is_held_to_its_budget() -> Result<(), Failed> {
+    let outcome = held_to_its_budget(
+        "/F /JBIG2Decode",
+        "heap/symbols-of-no-width.page",
+        &picture(1, 1, 1, 1),
+        HOSTILE,
+    )?;
+    if outcome != (false, vec![Code::BudgetExhausted]) {
+        return Err(format!("symbols of no pixels: {outcome:?}").into());
+    }
+    Ok(())
+}
+
+/// Verifies: REQ-PDF-18. Technique: fault-injection (attack-r30's tall, narrow
+/// codestream, pdf.md D5, as archreview-r184's probes j2k-tall-4 and
+/// j2k-tall-64 wrote it: one sample wide and 65,552 or 1,048,832 high in one
+/// tile, of code-blocks of 4 by 4 and no decomposition level, so that each
+/// precinct is 1 by 8,192 code-blocks and its tag trees 13 levels deep: 145
+/// bytes each). Oracle: invariant (the trees' nodes with leaves alone are made,
+/// each paid for, and the fuel is the work the image asks for: each decodes
+/// whole within the half minute of its own time and its peak within the budget
+/// and the slack -- 19 and 282 ms of the test build's own time on the build
+/// VMs, where the code before spent 311 s on the taller, the fuel granting 128
+/// units a row).
+/// Escape: ESC-116.
+fn codestreams_of_tall_narrow_precincts_are_held_to_their_budget() -> Result<(), Failed> {
+    let mut outcomes = Vec::new();
+    for (name, height, limits) in [
+        ("heap/tall-1-by-65552.j2k", 65_552, HOSTILE),
+        ("heap/tall-1-by-1048832.j2k", 1_048_832, TALL),
+    ] {
+        outcomes.push(held_to_its_budget(
+            "/F /JPXDecode",
+            name,
+            &ImageAttributes {
+                width: 1,
+                height,
+                ..ImageAttributes::default()
+            },
+            limits,
+        )?);
+    }
+    if outcomes != [(true, vec![]), (true, vec![])] {
+        return Err(format!("{outcomes:?}").into());
+    }
+    Ok(())
+}
+
+/// Verifies: REQ-PDF-18. Technique: fault-injection (archreview-r159's two
+/// AFL hangs of `decode_jpeg2000_raw`, Q2-8: 307 bytes each, of 32 by 8,984
+/// and 32 by 16,408 samples of three components, one decomposition level
+/// and code-blocks of 4 by 4, which spent 1.2 to 1.3 s of a core in the
+/// shipped profile for 330 to 542 units, 75 % of it building tag trees).
+/// Oracle: invariant (each ends within the half minute of its own time and
+/// its peak within the budget and the slack: at the fuzz target's 16 MiB
+/// refused for its bytes as before, in 12 to 16 ms of the test build's own
+/// time on the build VMs where the code before spent 5.8 to 7.0 s, under
+/// the half minute; on [`TALL`] decoded as far as their data go, in 105 and
+/// 204 ms where the code before spent 7.8 and 31.3 s, the taller past it).
+/// Their stated time is the fuzz gate's, not this trial's: as seeds of
+/// `decode_jpeg2000_raw` each is held to 250 ms of the processor in the
+/// fuzz gate's build, of optimisation level 1, which the code before
+/// breaks: it spent some five times that, 1.2 to 1.3 s, in the shipped
+/// profile, which is the faster of the two; a bound below the half minute
+/// here would be a literal duration, which a test may not hold as a bound
+/// (C-TEST-35).
+/// Escape: ESC-116.
+fn two_tall_codestreams_afl_found_are_held_to_their_budget() -> Result<(), Failed> {
+    let mut outcomes = Vec::new();
+    for limits in [HOSTILE, TALL] {
+        for (name, height) in [
+            ("heap/tall-32-by-8984.j2k", 8_984),
+            ("heap/tall-32-by-16408.j2k", 16_408),
+        ] {
+            outcomes.push(held_to_its_budget(
+                "/F /JPXDecode",
+                name,
+                &ImageAttributes {
+                    width: 32,
+                    height,
+                    ..ImageAttributes::default()
+                },
+                limits,
+            )?);
+        }
+    }
+    let refused = (false, vec![Code::BudgetExhausted]);
+    let incomplete = (true, vec![Code::ImageIncomplete]);
+    if outcomes != [refused.clone(), refused, incomplete.clone(), incomplete] {
+        return Err(format!("{outcomes:?}").into());
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let trials = vec![
+        Trial::test(
+            "a_dictionary_of_symbols_of_no_pixels_is_held_to_its_budget",
+            a_dictionary_of_symbols_of_no_pixels_is_held_to_its_budget,
+        ),
+        Trial::test(
+            "codestreams_of_tall_narrow_precincts_are_held_to_their_budget",
+            codestreams_of_tall_narrow_precincts_are_held_to_their_budget,
+        ),
+        Trial::test(
+            "two_tall_codestreams_afl_found_are_held_to_their_budget",
+            two_tall_codestreams_afl_found_are_held_to_their_budget,
+        ),
         Trial::test(
             "a_jpeg_2000_image_takes_no_memory_beyond_its_reservations",
             a_jpeg_2000_image_takes_no_memory_beyond_its_reservations,
