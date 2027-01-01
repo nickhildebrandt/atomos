@@ -207,31 +207,59 @@ the clock (roadmap M0.576). Every other set's job runs on one, and reads
 the same way.
 
 **The packages a change touched.** In the commit tier `format/rustfmt`
-judges only the packages the change touched since its
-base, the newest of the tree's ancestors that is a commit of `develop`
-(`git merge-base HEAD develop`), for a stacked line too, so that no line
-below has to be known green; the others stand on `develop`'s verdict, which
-nothing lands on but through stage 1 (`atomos_ci::touched`, measurement
-0220). A package is touched where a file under its directory differs from
-the base -- added, changed, removed or renamed -- or where a `#[path]` of
-its Rust reaches a file out of its directory that differs, which rustfmt
-follows. Only a tree with a staged or changed file is judged so -- a
-block's. A clean tree, HEAD as it stands, is a commit judged -- a train's,
-a landing's tip, a contributor's -- and is judged whole, by itself, with
-no variable a caller must remember. Every package is judged too where the
-change touches a file the job reads for every package -- the toolchain's
-pin, the workspace's manifest, which may give every package its edition,
-a configuration of rustfmt's out of every package, and the job's own
-code -- and where there is no such base. `deps/machete` is planned in the
-feature and release tiers alone, over the whole tree; in the commit tier
-C-DEPS-4 judges every key of every manifest in its place, within stage
-1's bound (decision 0200, amended 2026-12-30). Asked by name in the commit
-tier (`cargo xtask __job deps/machete`), it judges the packages a change
+judges only the packages the change touched since its base: the run's own
+base, the one every comparing job takes (`ATOMOS_AFFECTED_BASE`), where the
+gate names that very commit in `ATOMOS_GREEN_BASE` as one whose own stage 1
+is recorded green -- it judged every package with the same tools -- and
+otherwise the newest of the tree's ancestors that is a commit of `develop`
+(`git merge-base HEAD develop`), which nothing lands on but through stage 1
+(`atomos_ci::touched`, measurement 0220; the coordinator's ruling D-R30-1
+(d)); the others stand on that base's verdict. A package is touched where a
+file under its directory differs from the base -- added, changed, removed
+or renamed -- or where a `#[path]` of its Rust reaches a file out of its
+directory that differs, which rustfmt follows. Only a tree with a staged or
+changed file is judged so -- a block's. A clean tree, HEAD as it stands, is
+a commit judged -- a train's, a landing's tip, a contributor's -- and is
+judged whole, by itself, with no variable a caller must remember. Every
+package is judged too where the change touches a file the job reads for
+every package -- the toolchain's pin, a configuration of rustfmt's out of
+every package, and the job's own code -- and where there is no such base.
+The workspace's manifest is read by the keys `cargo fmt` takes of it, compared
+at the base and in the tree as the one reader of a manifest parses them: the
+edition `[workspace.package]` gives its members, moved, judges every package,
+and a package that enters the set by `members` or `exclude` is judged, whether
+or not a file of its own changed; `[workspace.dependencies]`, `[profile.*]`,
+`[workspace.lints]` and every other table move nothing rustfmt judges, and a
+manifest the reader cannot read or refuses -- a `[patch.*]` among it -- or one
+that is a package's own judges every package. Where such a change leaves
+rustfmt nothing to judge, `cargo fmt` does not run, and `deps/graph`'s `cargo
+metadata` is what holds that Cargo accepts every member's manifest and what it
+inherits. `deps/shipped` stands on its base's verdict, judged against the same
+base, where the change moved nothing that verdict rests on: the index's files
+Cargo and the tools read with every Rust file's bytes taken as none -- so a
+Rust file added or removed moves it, its contents do not -- every toolchain
+file and configuration of Cargo's wherever it stands, cargo-deny's row of
+`ci/tools.tsv`, and the job's own code: the driver's crate and every crate of
+the workspace it links, found by their manifests; and it stands only on a base
+whose own verdict of the job is known green -- the base recorded green, or
+develop's merge base where the gate names it clear of an open red of the job
+in `ATOMOS_SHIPPED_CLEAR` -- so that standing never hides a red develop's own
+run has; on any other base every program is judged, saying why.
+cargo-deny is handed an export whose Rust files are there but empty, and
+`ci/deny-shipped.toml` is read by a typed reader of the tables the job knows,
+so that its verdict rests on nothing else. `deps/deny`, `deps/deny-fuzz` and
+`deps/audit` read the host's advisory snapshot, which moves apart from the
+tree, and judge every run. `deps/machete` is planned in the feature and release
+tiers alone, over the whole tree; in the commit tier C-DEPS-4 judges every key
+of every manifest in its place, within stage 1's bound (decision 0200, amended
+2026-12-30), reading no byte of the workspace's manifest. Asked by name in the
+commit tier (`cargo xtask __job deps/machete`), it judges the packages a change
 touched as rustfmt does, and every package where the change touches the
 workspace's manifest, its version in `ci/tools.tsv` or its own code. The job's
-log says first which of the two it was and against which ancestor, then
-how many packages it judged and how many stand on `develop`'s verdict. Stages 2 and 3, and every
-tier but the commit tier, judge the whole tree. Since CI-5a (M0.84) the
+log says first which of the two it was, against which base and why that one,
+what the manifest moved, then how many packages it judged and how many stand on
+the base's verdict. Stages 2 and 3, and every tier but the commit tier, judge
+the whole tree. Since CI-5a (M0.84) the
 `lint` stage's set holds the contract stage's rules of errors and tests
 too, each read from the index: the owner's answer Q1 of decision 0200 moves
 every rule that only reads the tree into stage 1, where a violation is
@@ -270,6 +298,17 @@ of its own, the driver's own work among them -- the driver's own program,
 `cargo xtask __job STAGE/NAME`, as the run's plan names the job -- so
 that every job can be ended, and what every job spent of the processor is
 its own (below, "Times, kept and judged").
+
+**A line's findings.** Where the gate hands, in `ATOMOS_BASE_FINDINGS`, a
+file of the findings the run's base's own recorded stage 1 holds -- its
+first line `base <commit>` -- the rules that judge file by file say a
+finding equal in file and text (the rule cited in it) to one the record
+holds, as often as it holds it, as the base's (`BASE`), and leave it out of
+the verdict; every other finding fails as before, a second copy of a base
+finding among them. A record of any other commit than the run's base, or
+one the job cannot read, is said and not taken (the coordinator's ruling
+D-R42-1 (c), for the aosh line, whose findings are the line's with their
+owner; `atomos_ci::rules::Recorded`).
 
 **The machine, measured.** The driver reads the cores the scheduler gives
 it and the memory `/proc/meminfo` and the cgroup's `memory.max` allow,
@@ -2727,6 +2766,8 @@ ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once at most, their mac
   set for a machine whose processors the acceptance stage cannot weigh by itself
 ATOMOS_AFFECTED_BASE: the change's base, a commit HEAD is built on, which every job that compares with it is handed as the driver resolved it, and which sets the crates the commit and feature tiers take as affected (default: where HEAD parts from develop, or on develop its last commit's parent)
   set for a block judged for its own change, from the base its gate names; a release, from the develop commit it released last
+ATOMOS_BASE_FINDINGS: a file of the findings of the base's recorded stage 1, its first line `base <commit>`: in the commit tier a finding of a rule that judges file by file the file holds as often is said as the base's and fails nothing, where the commit is the change's base (default: none, every finding fails)
+  set for a lane on a line whose base's own stage 1 is recorded with findings of the rules, handed by its gate (D-R42-1 (c))
 ATOMOS_CANDIDATE_TIER: the tier the candidate stage runs under the candidate: feature or release (default: feature)
   set for a candidate of Rust's next release held to more than the feature tier
 ATOMOS_CI_BUILD_BASE: where coverage's and the replay's own builds go in place of the checkout's root
@@ -2747,12 +2788,16 @@ ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (de
   set for a failure of a flakes run, run again as it ran
 ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs each target (default: 120)
   set for a machine given to fuzzing, which no tier runs
+ATOMOS_GREEN_BASE: the commit the commit tier's rustfmt and shipped programs' graphs judge the change against, where it is the change's base; any other names none (default: none, the change judged against develop's merge base)
+  set for a lane whose base's own stage 1 its gate found recorded green (D-R30-1 (d))
 ATOMOS_PACKAGE_WORK: where the package stage checks the release's Debian package (default: target/package-check)
   set for a machine whose build directory has no room for the package's check
 ATOMOS_PROPTEST_CASES: how many cases each property test tries in a stage of ci/legacy.sh (default: 256)
   set for a machine given more time, or less, for the property tests
 ATOMOS_PROPTEST_KEPT: the directory a property test keeps a case it finds in, at its test's file's path below it -- a run of the driver names its own directory's kept-cases over it, for every program its jobs start (default: beside the test)
   set for a person's run of the tests outside the driver, whose found cases are to stay out of the checkout
+ATOMOS_SHIPPED_CLEAR: the commit of develop the commit tier's shipped programs' graphs may stand on where the change moved nothing they rest on; any other names none (default: none, every program judged unless the base is the one recorded green)
+  set for a lane whose gate found develop's merge base clear of an open red of the shipped programs' job (open-reds.tsv)
 ATOMOS_TEST_PROGRAMS_JOBS: how many test programs run at once (default: a quarter of the cores)
   set for a machine whose test programs contend with other runs
 ATOMOS_TEST_SHALLOW: the directory a test's shallow directory -- for a socket reached by its path -- is made in -- a run of the driver names one of each test job's own under /dev/shm over it, removed at the job's end (default: /dev/shm)

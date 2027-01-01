@@ -11,418 +11,21 @@
 //! log, the arguments the tools were started with, and the locks' bytes,
 //! which no job may change.
 
+#[path = "deps/graphs.rs"]
+mod graphs;
+
 use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
+use atomos_ci::deps;
 use atomos_ci::process::Program;
 use atomos_ci::run::Outcome;
 use atomos_ci::snapshot::{Current, Kind, NotCurrent};
-use atomos_ci::{deps, generate};
+use atomos_ci::touched::Given;
 use atomos_syscall_process::supervision::Stop;
-use atomos_testkit::run::Run;
-use atomos_testkit::timeout::Timeout;
 
-/// The cargo that built the tests: the one that says the graph.
-const CARGO: &str = env!("CARGO");
-
-/// The test's cargo, its answers written in: the graph asked of the real
-/// one, or answered out of its form (`junk`), with no error said
-/// (`mute`), naming a package built from a path no file system holds
-/// (`ghost`), or as a file of the test's own says it, the directory it is
-/// asked in for `@ROOT@` (`file:<path>`); the build program's graph asked
-/// of the real one (`tree`); each tool passing, refusing with coded diagnostics
-/// (`banned`; `refused`, a crate and a feature), stopping on a lock that no longer fits (`broken`),
-/// failing with no error said (`unsaid`), ending of itself by a signal
-/// (`signalled`), or -- the graph too -- never ending of itself, until it
-/// is ended (`held`) -- each call noted, the
-/// directory it was started in, and the toolchain rustup would run it
-/// under and whether rustup may install one.
-const FAKE: &str = r#"#!/bin/bash
-locked=()
-[ "$1" != --locked ] || { locked=(--locked); shift; }
-printf '%s\n' "$*" >> @CALLS@
-printf '%s\n' "$PWD" >> @PLACES@
-printf '%s %s\n' "${RUSTUP_TOOLCHAIN-unset}" "${RUSTUP_AUTO_INSTALL-unset}" >> @TOOLCHAINS@
-case "$1" in
-    metadata)
-        case "$PWD" in */fuzz) answer=@METADATA_FUZZ@ ;; *) answer=@METADATA@ ;; esac
-        case "$answer" in
-            junk) echo "not the answer's form"; exit 0 ;;
-            ghost)
-                echo '{"packages":[{"id":"ghost","name":"ghost","version":"0.1.0","source":null,"manifest_path":"/nowhere/ghost/Cargo.toml","license":"Apache-2.0"}],"workspace_members":[],"resolve":{"nodes":[{"id":"ghost"}]}}'
-                exit 0 ;;
-            mute) echo "warning: nothing resolved" >&2; exit 101 ;;
-            file:*) sed "s#@ROOT@#$PWD#g" "${answer#file:}"; exit 0 ;;
-            held) exec sleep 600 ;;
-        esac
-        exec @CARGO@ "${locked[@]}" "$@" ;;
-    tree) exec @CARGO@ "${locked[@]}" "$@" ;;
-    deny) case "$*" in
-        *deny-shipped.toml*) answer=@SHIPPED@ ;;
-        *fuzz/Cargo.toml*) answer=@DENY_FUZZ@ ;;
-        *) answer=@DENY@ ;;
-    esac ;;
-    audit) answer=@AUDIT@ ;;
-    machete)
-        # cargo-machete asks `cargo metadata`: never of the network.
-        [ "${CARGO_NET_OFFLINE-}" = true ] || { echo "error: asked online" >&2; exit 101; }
-        answer=@MACHETE@ ;;
-    *) echo "the test's cargo knows no $1" >&2; exit 101 ;;
-esac
-case "$answer" in
-    banned)
-        for _ in 1 2; do
-            echo "error[feature-banned]: feature 'color' for crate 'clap_builder = 4.6.7' is explicitly denied" >&2
-        done
-        exit 1 ;;
-    refused)
-        for _ in 1 2; do
-            echo "error[banned]: crate 'regex = 1.13.2' is explicitly banned" >&2
-        done
-        echo "error[banned]: crate 'tss-esapi = 7.7.0' is explicitly banned" >&2
-        echo "error[feature-banned]: feature 'color' for crate 'clap_builder = 4.6.7' is explicitly denied" >&2
-        exit 1 ;;
-    broken)
-        echo "    Blocking waiting for file lock on package cache" >&2
-        echo "error: cannot update the lock file because --frozen was passed to prevent this" >&2
-        echo "help: remove the --frozen flag" >&2
-        exit 101 ;;
-    unsaid) echo "atomos-alpha -- ./crates/atomos-alpha/Cargo.toml: serde"; exit 1 ;;
-    held) exec sleep 600 ;;
-    signalled) kill -TERM $$ ;;
-    *) echo "$1: ok"; exit 0 ;;
-esac
-"#;
-
-/// Every answer of the test's cargo a test may write: its placeholder.
-const ANSWERS: [&str; 7] = [
-    "@METADATA@",
-    "@METADATA_FUZZ@",
-    "@SHIPPED@",
-    "@DENY@",
-    "@DENY_FUZZ@",
-    "@AUDIT@",
-    "@MACHETE@",
-];
-
-/// A member's manifest: `name`, at `place` of the domain table (§5d rule
-/// 2), described by `sentence`, licensed as the workspace is, with `more`
-/// after its declaration.
-fn member(name: &str, place: &str, sentence: &str, more: &str) -> String {
-    format!(
-        "[package]\nname = \"{name}\"\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\nversion.workspace = true\ndescription = \"{sentence}\"\n\n[package.metadata.atomos]\ndomain = \"{place}\"\n{more}"
-    )
-}
-
-/// The command-line interface's manifest: the one program a release ships.
-fn cli() -> String {
-    member(
-        "atomos-cli",
-        "cli",
-        "The program.",
-        "\n[package.metadata.deb]\nassets = [[\"target/release/atomos-cli\", \"usr/bin/\", \"755\"]]\n",
-    )
-}
-
-/// cargo-deny's configuration as §11 has it: every licence of the table a
-/// program can carry listed, no crate excepted.
-fn deny() -> String {
-    let listed: Vec<String> = deps::licences::listed()
-        .map(|id| format!("\"{id}\""))
-        .collect();
-    format!("[licenses]\nallow = [{}]\n", listed.join(", "))
-}
-
-/// A README whose first step installs what a build from source needs, as
-/// the README's own does: Git, a C toolchain and rustup.
-const README: &str = "# atomos\n\n<!-- debian-13: source -->\n```sh\nsudo apt install git \
-                      build-essential rustup\n```\n";
-
-/// A list of the host's tools in its form: Git, which the first step
-/// installs.
-const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
-                     package\tgit\t-\tall\tci/host-setup.sh\tthe repository\n";
-
-/// The workspace's own pin of the toolchain, as it is.
-const PIN: &str = include_str!("../../../rust-toolchain.toml");
-
-/// The root manifest, its members `members`, with `more` after it.
-fn root(members: &str, more: &str) -> String {
-    format!(
-        "[workspace]\nresolver = \"3\"\nmembers = [{members}]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n{more}"
-    )
-}
-
-/// A repository of the test's own, its cargo beside it, in a directory
-/// removed when the test ends.
-struct Repository {
-    directory: tempfile::TempDir,
-}
-
-impl Repository {
-    /// The workspace every rule of the stage passes, both locks written by
-    /// the real cargo, every file staged.
-    fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let repository = Self { directory };
-        for (path, text) in [
-            (
-                "ci/deny-shipped.toml",
-                "[[bans.features]]\ncrate = \"clap_builder\"\ndeny = [\"color\"]\n",
-            ),
-            ("deny.toml", &deny()),
-            (
-                "CONTRIBUTING.md",
-                "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n\n## §6 Next\n",
-            ),
-            (
-                "docs/decisions/0001-nothing.md",
-                "# 0001 -- nothing external\n",
-            ),
-            (
-                "Cargo.toml",
-                &root("\"crates/atomos-alpha\", \"crates/atomos-cli\"", ""),
-            ),
-            (
-                "crates/atomos-alpha/Cargo.toml",
-                &member("atomos-alpha", "foundation", "The library.", ""),
-            ),
-            ("crates/atomos-alpha/src/lib.rs", ""),
-            ("crates/atomos-cli/Cargo.toml", &cli()),
-            ("crates/atomos-cli/src/main.rs", "fn main() {}\n"),
-            // The table of programs the release set takes the Desktop's
-            // from: none, for the fixture builds no image.
-            (
-                "crates/atomos-programs/programs.tsv",
-                "# The fixture's programs: none an image carries.\n",
-            ),
-            (
-                "fuzz/Cargo.toml",
-                "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
-            ),
-            ("fuzz/src/lib.rs", ""),
-            ("rust-toolchain.toml", PIN),
-            // What says which C libraries the build program may link: the
-            // README's first step and the list of the host's tools.
-            ("README.md", README),
-            ("ci/tools.tsv", TOOLS),
-        ] {
-            repository.write(path, text);
-        }
-        repository.lock(".");
-        repository.lock("fuzz");
-        atomos_testkit::repository::made(&repository.root(), &[]);
-        repository.git(&["add", "."]);
-        repository.paged();
-        repository
-    }
-
-    /// The page of the dependency tables written for the working tree, as
-    /// `cargo xtask build generated dependencies` writes it, and staged: what a
-    /// change that moves a lock writes beside it.
-    fn paged(&self) {
-        let root = self.root();
-        let licences =
-            generate::licences(&root, &Program::cargo()).expect("the licences, from Cargo");
-        generate::dependencies(&root, &licences, true).expect("the page written");
-        self.git(&["add", "docs/dependencies.md"]);
-    }
-
-    /// The repository.
-    fn root(&self) -> PathBuf {
-        self.directory.path().join("repository")
-    }
-
-    /// `text` written to `path` in the repository.
-    fn write(&self, path: &str, text: &str) {
-        let path = self.root().join(path);
-        std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
-        std::fs::write(path, text).expect("written");
-    }
-
-    /// The lock of the project in `directory` written by the real cargo.
-    fn lock(&self, directory: &str) {
-        let said = Run::new(CARGO)
-            .args(["generate-lockfile", "--offline"])
-            .current_dir(self.root().join(directory))
-            .timeout(Timeout::Start)
-            .output()
-            .expect("cargo ran");
-        assert!(said.status.success(), "the lock of {directory}: {said:?}");
-    }
-
-    /// Git asked in the repository.
-    fn git(&self, arguments: &[&str]) {
-        let said = Run::new("git")
-            .args(arguments)
-            .current_dir(self.root())
-            .output()
-            .expect("git ran");
-        assert!(said.status.success(), "git {arguments:?}: {said:?}");
-    }
-
-    /// The test's cargo, answering as `answers` -- placeholder and answer
-    /// -- writes it, every other answer a pass.
-    fn cargo(&self, answers: &[(&str, &str)]) -> PathBuf {
-        let mut script = FAKE
-            .replace("@CALLS@", &self.path("calls").display().to_string())
-            .replace("@PLACES@", &self.path("places").display().to_string())
-            .replace(
-                "@TOOLCHAINS@",
-                &self.path("toolchains").display().to_string(),
-            )
-            .replace("@CARGO@", CARGO);
-        for placeholder in ANSWERS {
-            let answer = answers
-                .iter()
-                .find(|(name, _)| *name == placeholder)
-                .map_or("pass", |(_, answer)| answer);
-            script = script.replace(placeholder, answer);
-        }
-        let program = self.path("cargo");
-        atomos_testkit::executable::write(&program, script, 0o755);
-        program
-    }
-
-    /// `path` beside the repository.
-    fn path(&self, path: &str) -> PathBuf {
-        self.directory.path().join(path)
-    }
-
-    /// The calls of the test's cargo, each its arguments, of `tool`.
-    fn calls(&self, tool: &str) -> Vec<String> {
-        std::fs::read_to_string(self.path("calls"))
-            .unwrap_or_default()
-            .lines()
-            .filter(|line| line.split(' ').next() == Some(tool))
-            .map(str::to_owned)
-            .collect()
-    }
-
-    /// Both locks, as the repository holds them.
-    fn locks(&self) -> (Vec<u8>, Vec<u8>) {
-        let read = |path: &str| std::fs::read(self.root().join(path)).expect("a lock");
-        (read("Cargo.lock"), read("fuzz/Cargo.lock"))
-    }
-}
-
-/// Crates standing in for clap, `clap_builder`, regex and tss-esapi, by
-/// path, so that the real cargo-deny resolves their features and their
-/// graph offline: clap's `color` on by default and handed to
-/// `clap_builder`'s, as the real crates have it, and tss-esapi depending on
-/// regex, as the real one does. Out of the workspace's members, as a crate
-/// of the registry is: cargo-deny turns on every feature of every member.
-const STAND_INS: [(&str, &str); 8] = [
-    (
-        "stand-ins/clap_builder/Cargo.toml",
-        "[package]\nname = \"clap_builder\"\nversion = \"4.6.7\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[features]\ncolor = []\n",
-    ),
-    (
-        "stand-ins/clap/Cargo.toml",
-        "[package]\nname = \"clap\"\nversion = \"4.6.7\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[dependencies]\nclap_builder = { path = \"../clap_builder\" }\n\n[features]\ndefault = [\"color\"]\ncolor = [\"clap_builder/color\"]\n",
-    ),
-    (
-        "stand-ins/regex/Cargo.toml",
-        "[package]\nname = \"regex\"\nversion = \"1.13.2\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n",
-    ),
-    (
-        "stand-ins/tss-esapi/Cargo.toml",
-        "[package]\nname = \"tss-esapi\"\nversion = \"7.7.0\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[dependencies]\nregex = { path = \"../regex\" }\n",
-    ),
-    ("stand-ins/clap_builder/src/lib.rs", ""),
-    ("stand-ins/clap/src/lib.rs", ""),
-    ("stand-ins/regex/src/lib.rs", ""),
-    ("stand-ins/tss-esapi/src/lib.rs", ""),
-];
-
-/// A dependency on the clap standing in, from a member, written `more`:
-/// taken from the workspace, as every member takes its crates, without
-/// clap's defaults unless it asks for them.
-const CLAP: &str = "clap = { workspace = true";
-
-/// The workspace's dependencies of [`Repository::standing_in`]: the
-/// stand-ins, clap once more under another name, and the library.
-const STANDING_IN: &str = "\n[workspace.dependencies]\n\
-     arguments = { package = \"clap\", path = \"stand-ins/clap\", default-features = false }\n\
-     atomos-alpha = { path = \"crates/atomos-alpha\" }\n\
-     clap = { path = \"stand-ins/clap\", default-features = false }\n\
-     regex = { path = \"stand-ins/regex\" }\n\
-     tss-esapi = { path = \"stand-ins/tss-esapi\" }\n";
-
-impl Repository {
-    /// The repository with the stand-ins ([`STAND_INS`]), held by the
-    /// repository's own configurations of cargo-deny, the program a
-    /// release ships depending on `program` and its tests on `tests`, a
-    /// library it may link -- `atomos-alpha` -- on `library`, and a member
-    /// no program links -- `atomos-helper` -- on `helper`; locked by the
-    /// real cargo where `locked`, every file staged.
-    fn standing_in(program: &str, tests: &str, library: &str, helper: &str, locked: bool) -> Self {
-        let repository = Self::new();
-        for (path, text) in STAND_INS {
-            repository.write(path, text);
-        }
-        for (path, text) in [
-            ("deny.toml", include_str!("../../../deny.toml")),
-            (
-                "ci/deny-shipped.toml",
-                include_str!("../../../ci/deny-shipped.toml"),
-            ),
-            // The directory of the table of programs holds no crate here.
-            (
-                "Cargo.toml",
-                &root(
-                    "\"crates/*\"]\nexclude = [\"crates/atomos-programs\", \"stand-ins\"",
-                    STANDING_IN,
-                ),
-            ),
-            (
-                "crates/atomos-cli/Cargo.toml",
-                &format!(
-                    "{}\n[dependencies]\n{program}\n\n[dev-dependencies]\n{tests}\n",
-                    cli()
-                ),
-            ),
-            (
-                "crates/atomos-alpha/Cargo.toml",
-                &member(
-                    "atomos-alpha",
-                    "foundation",
-                    "The library.",
-                    &format!("\n[dependencies]\n{library}\n"),
-                ),
-            ),
-            (
-                "crates/atomos-helper/Cargo.toml",
-                &member(
-                    "atomos-helper",
-                    "foundation",
-                    "A helper.",
-                    &format!("\n[dependencies]\n{helper}\n"),
-                ),
-            ),
-            ("crates/atomos-helper/src/lib.rs", ""),
-        ] {
-            repository.write(path, text);
-        }
-        if locked {
-            repository.lock(".");
-        } else {
-            std::fs::remove_file(repository.root().join("Cargo.lock")).expect("removed");
-        }
-        repository.git(&["add", "-A"]);
-        if locked {
-            repository.paged();
-        }
-        repository
-    }
-}
-
-/// The cargo of the machine's toolchain, which finds the pinned cargo-deny
-/// along `PATH` (ci/tools.tsv).
-fn toolchain_cargo() -> std::ffi::OsString {
-    std::env::var_os("CARGO").unwrap_or_else(|| CARGO.into())
-}
+use graphs::{CARGO, CLAP, PIN, Repository, STAND_INS, TOOLS, cli, member, root, toolchain_cargo};
 
 /// Verifies: REQ-DEP-4. Technique: equivalence partitioning over how a
 /// shipped program comes by clap's colour -- by default, renamed, through
@@ -873,6 +476,140 @@ fn the_real_cargo_deny_refuses_a_second_statistics() {
     }
 }
 
+/// The manifest of the program a release ships.
+const PROGRAM: &str = "crates/atomos-cli/Cargo.toml";
+
+/// The shipped programs' narrow job over [`Repository::standing_in`], its
+/// program linking clap without its defaults and the library, committed on
+/// `develop`, with `fault` planted and staged over it.
+fn narrow_over_a_planted_fault(fault: &dyn Fn(&Repository)) -> Judged {
+    let cargo = Program::new(toolchain_cargo());
+    let program = format!("{CLAP} }}\natomos-alpha = {{ workspace = true }}");
+    let repository = Repository::standing_in(&program, "", "", "", true);
+    repository.commit("develop");
+    repository.git(&["branch", "develop"]);
+    fault(&repository);
+    repository.git(&["add", "-A"]);
+    judged(&repository, |root, log| {
+        deps::shipped_narrow(root, &cargo, log, CLEAR)
+    })
+}
+
+/// The file at `path` of `repository` with `from` written `to`, which it
+/// holds.
+fn rewritten(repository: &Repository, path: &str, from: &str, to: &str) {
+    let text = std::fs::read_to_string(repository.root().join(path)).expect("the file");
+    assert!(text.contains(from), "{path}: {text}");
+    repository.write(path, &text.replace(from, to));
+}
+
+/// Verifies: REQ-DEP-299 (manifestreads, the breakers of the shipped
+/// programs' narrow run). Technique: fault injection against the pinned
+/// cargo-deny itself, each fault planted as a change over a base on
+/// develop: a program's manifest turning clap's colour on, and
+/// ci/deny-shipped.toml refusing a crate the program links; against a
+/// change of a Rust file's contents alone. Oracle: specification -- each
+/// fault fails the narrow run with the finding the whole run has; the Rust
+/// file stands on the base's verdict.
+#[test]
+fn each_fault_beneath_what_the_shipped_graphs_rest_on_fails_the_narrow_run() {
+    let contents = narrow_over_a_planted_fault(&|repository| {
+        repository.write(
+            "crates/atomos-cli/src/main.rs",
+            "fn main() { let _ = 1; }\n",
+        );
+    });
+    assert_eq!(contents.outcome, Outcome::Passed, "{}", contents.log);
+    assert!(
+        contents.log.contains("no program judged: against "),
+        "{}",
+        contents.log
+    );
+    let colour = narrow_over_a_planted_fault(&|repository| {
+        rewritten(
+            repository,
+            PROGRAM,
+            &format!("{CLAP} }}"),
+            &format!("{CLAP}, features = [\"default\"] }}"),
+        );
+    });
+    assert!(
+        colour.failed.len() == 1
+            && colour.failed[0].starts_with(
+                "atomos-cli, a program a release ships, turns on a feature ci/deny-shipped.toml \
+                 refuses (decision 0156)"
+            ),
+        "{}",
+        colour.log
+    );
+    let refused = narrow_over_a_planted_fault(&|repository| {
+        repository.write(
+            "ci/deny-shipped.toml",
+            "[bans]\ndeny = [{ crate = \"atomos-alpha\" }]\n",
+        );
+    });
+    assert!(
+        refused.failed.len() == 1
+            && refused.failed[0].starts_with(
+                "atomos-cli, a program a release ships, has atomos-alpha in its graph as a release \
+                 builds it"
+            ),
+        "{}",
+        refused.log
+    );
+}
+
+/// Verifies: REQ-DEP-299 (manifestreads, the breakers of the shipped
+/// programs' narrow run). Technique: fault injection against the pinned
+/// cargo-deny itself: a lock that no longer fits the manifests, and a new
+/// program that links regex. Oracle: specification -- each fails the
+/// narrow run with the finding the whole run has.
+#[test]
+fn a_lock_or_a_program_planted_beneath_the_shipped_graphs_fails_the_narrow_run() {
+    let unfit = narrow_over_a_planted_fault(&|repository| {
+        let lock = std::fs::read_to_string(repository.root().join("Cargo.lock")).expect("the lock");
+        let kept: Vec<&str> = lock
+            .split("\n[[package]]\n")
+            .filter(|package| !package.starts_with("name = \"clap_builder\""))
+            .collect();
+        repository.write("Cargo.lock", &kept.join("\n[[package]]\n"));
+    });
+    assert!(
+        unfit.failed.len() == 1
+            && unfit.failed[0].starts_with("cargo deny could not judge atomos-cli's graph: ")
+            && unfit.failed[0].contains("--frozen"),
+        "{}",
+        unfit.log
+    );
+    let new = narrow_over_a_planted_fault(&|repository| {
+        repository.write(
+            "crates/atomos-new/Cargo.toml",
+            &member(
+                "atomos-new",
+                "cli",
+                "A new program.",
+                "\n[dependencies]\nregex = { workspace = true }\n",
+            ),
+        );
+        repository.write("crates/atomos-new/src/main.rs", "fn main() {}\n");
+        rewritten(
+            repository,
+            PROGRAM,
+            "[\"target/release/atomos-cli\", \"usr/bin/\", \"755\"]",
+            "[\"target/release/atomos-cli\", \"usr/bin/\", \"755\"], [\"target/release/atomos-new\", \
+             \"usr/bin/\", \"755\"]",
+        );
+        repository.lock(".");
+    });
+    assert!(
+        new.failed.iter().any(|finding| finding.starts_with(
+            "atomos-new, a program a release ships, has regex in its graph as a release builds it"
+        )),
+        "{}",
+        new.log
+    );
+}
+
 /// A job of the stage, over the repository's root and its log.
 type Job<'a> = dyn FnOnce(&Path, File) -> Outcome + 'a;
 
@@ -1219,20 +956,17 @@ fn a_tree_whose_tables_cannot_be_read_leaves_its_page_unjudged() {
 /// the rulescost2 block). Technique: state-transition over the repository,
 /// a member flat, one in a domain's folder and one in a component's as the
 /// move lays them: no commit, a clean tree, a staged change to one crate,
-/// then to the placed ones as well. Oracle: specification -- every crate
-/// where there is no ancestor on develop or the tree is clean, the touched
-/// crates alone otherwise, wherever the manifests lay them, and the fuzz
-/// targets always, each run saying which.
+/// then to the placed ones as well, asked narrow as the commit tier asks
+/// it. Oracle: specification -- every crate where there is no ancestor on
+/// develop or the tree is clean, the touched crates alone otherwise,
+/// wherever the manifests lay them, and the fuzz targets always, each run
+/// saying which.
 #[test]
 fn machete_in_the_commit_tier_judges_the_crates_a_change_touched() {
     let repository = Repository::new();
     with_placed_members(&repository);
     let cargo = &Program::new(repository.cargo(&[]));
-    let run = || {
-        judged(&repository, |root, log| {
-            deps::machete_touched(root, cargo, log)
-        })
-    };
+    let run = || narrow(deps::Job::Machete, &repository, cargo, Given::default());
     let last = || repository.calls("machete").pop().unwrap_or_default();
     let baseless = run();
     assert_eq!(baseless.outcome, Outcome::Passed, "{}", baseless.log);
@@ -1242,15 +976,7 @@ fn machete_in_the_commit_tier_judges_the_crates_a_change_touched() {
         baseless.log
     );
     assert!(last().contains("/crates "), "{}", last());
-    let commit = [
-        "-c",
-        "user.name=atomos",
-        "-c",
-        "user.email=",
-        "-c",
-        "commit.gpgsign=false",
-    ];
-    repository.git(&[&commit[..], &["commit", "-q", "-m", "develop"]].concat());
+    repository.commit("develop");
     repository.git(&["branch", "develop"]);
     let clean = run();
     assert!(clean.log.contains("the tree is clean"), "{}", clean.log);
@@ -1316,6 +1042,417 @@ fn machete_in_the_commit_tier_judges_the_crates_a_change_touched() {
         matches!(unpinned.outcome, Outcome::Failed(_)),
         "{}",
         unpinned.log
+    );
+}
+
+/// The gate's word that develop has no open red of the shipped programs'
+/// job: its commit, named by the branch.
+const CLEAR: Given<'static> = Given {
+    named: None,
+    green: None,
+    clear: Some("develop"),
+};
+
+/// `job` over `repository` with the test's `cargo`, asked as the commit
+/// tier asks it: narrow, the gate handing `given`.
+fn narrow(job: deps::Job, repository: &Repository, cargo: &Program, given: Given<'_>) -> Judged {
+    let advisories = Ok(current("/db"));
+    judged(repository, |root, log| {
+        deps::run(job, root, cargo, log, &advisories, Some(given))
+    })
+}
+
+/// Whether the shipped programs' narrow job over `repository` asked
+/// cargo-deny, having passed and said `said`.
+fn narrow_judging(repository: &Repository, cargo: &Program, said: &str) -> bool {
+    let before = repository.calls("deny").len();
+    let run = narrow(deps::Job::Shipped, repository, cargo, CLEAR);
+    assert_eq!(run.outcome, Outcome::Passed, "{}", run.log);
+    assert!(run.log.contains(said), "{said}: {}", run.log);
+    repository.calls("deny").len() > before
+}
+
+/// `repository` as its HEAD holds it, nothing staged or beside.
+fn undone_in(repository: &Repository) {
+    repository.git(&["reset", "-q", "--hard", "HEAD"]);
+    repository.git(&["clean", "-q", "-f", "-d"]);
+}
+
+/// `repository` with cargo-deny's row in its list of tools, the driver and
+/// a crate the driver links from the workspace -- the job's own code, both
+/// -- locked and committed as `develop`: the list of tools written.
+fn driven(repository: &Repository) -> String {
+    let tools = format!(
+        "{TOOLS}cargo\tcargo-deny\t0.20.2\tdeps\tcrates/atomos-ci/src/deps/mod.rs (deny)\tthe \
+         shipped programs' graphs\n"
+    );
+    repository.write("ci/tools.tsv", &tools);
+    for (path, text) in [
+        (
+            "Cargo.toml",
+            root(
+                "\"crates/atomos-alpha\", \"crates/atomos-beta\", \"crates/atomos-ci\", \
+                 \"crates/atomos-cli\"",
+                "\n[workspace.dependencies]\natomos-beta = { path = \"crates/atomos-beta\" }\n",
+            ),
+        ),
+        (
+            "crates/atomos-ci/Cargo.toml",
+            member(
+                "atomos-ci",
+                "foundation",
+                "The driver.",
+                "\n[dependencies]\natomos-beta = { workspace = true }\n",
+            ),
+        ),
+        ("crates/atomos-ci/src/lib.rs", String::new()),
+        (
+            "crates/atomos-beta/Cargo.toml",
+            member("atomos-beta", "foundation", "A crate the driver links.", ""),
+        ),
+        ("crates/atomos-beta/src/lib.rs", String::new()),
+    ] {
+        repository.write(path, &text);
+    }
+    repository.lock(".");
+    repository.git(&["add", "."]);
+    repository.commit("develop");
+    repository.git(&["branch", "develop"]);
+    tools
+}
+
+/// Verifies: REQ-DEP-299 (the shipped programs' graphs stand on their base's
+/// verdict where nothing it rests on moved; manifestreads, roadmap M0.213 step
+/// 2). Technique: state transition over the repository -- no develop, a clean
+/// tree, then a staged change of each kind the verdict does or does not rest
+/// on, each undone before the next. Oracle: specification -- no program judged,
+/// the base said, where only a Rust file's contents or a part of the list of
+/// tools other than cargo-deny's row moved; every program judged, what moved
+/// said, otherwise; cargo-deny handed each program's Rust empty and the other
+/// tools theirs whole.
+#[test]
+fn the_shipped_graphs_stand_on_their_base_where_nothing_they_rest_on_moved() {
+    let repository = Repository::new();
+    let cargo = &Program::new(repository.cargo(&[]));
+    let judging = |said: &str| narrow_judging(&repository, cargo, said);
+    let undone = || undone_in(&repository);
+    assert!(judging(
+        "every program judged: the tree has no ancestor on develop"
+    ));
+    let tools = driven(&repository);
+    assert!(judging("every program judged: the tree is clean"));
+    // cargo-deny is handed the program's Rust empty, the workspace's
+    // cargo-deny its whole.
+    let sizes = std::fs::read_to_string(repository.path("sizes")).expect("the sizes");
+    assert!(sizes.lines().all(|line| line == "deny 0"), "{sizes}");
+    let deny = judged(&repository, |root, log| {
+        deps::deny(root, cargo, log, false, true)
+    });
+    assert_eq!(deny.outcome, Outcome::Passed, "{}", deny.log);
+    let sizes = std::fs::read_to_string(repository.path("sizes")).expect("the sizes");
+    assert_eq!(sizes.lines().last(), Some("deny 13"), "{sizes}");
+    // A Rust file's contents alone: its base's verdict stands.
+    let standing = "no program judged: against ";
+    repository.write("crates/atomos-cli/src/main.rs", "fn main() { f() }\n");
+    repository.git(&["add", "."]);
+    assert!(!judging(standing));
+    undone();
+    // A Rust file added or removed, a manifest, the lock, a configuration,
+    // the pin, a toolchain file anywhere, the driver's code and a crate's it
+    // links: every program judged.
+    for (path, text) in [
+        ("crates/atomos-cli/src/bin/other.rs", Some("fn main() {}\n")),
+        ("crates/atomos-alpha/src/lib.rs", None),
+        (
+            "crates/atomos-cli/Cargo.toml",
+            Some(&*format!("{}\n# moved\n", cli())),
+        ),
+        ("Cargo.lock", Some("# moved\n")),
+        ("ci/deny-shipped.toml", Some("[bans]\n")),
+        ("deny.toml", Some("# moved\n")),
+        ("rust-toolchain.toml", Some(&*format!("{PIN}# moved\n"))),
+        ("crates/atomos-ci/src/lib.rs", Some("// moved\n")),
+        ("crates/atomos-ci/src/deps/mod.rs", Some("// moved\n")),
+        ("crates/atomos-beta/src/lib.rs", Some("// moved\n")),
+    ] {
+        match text {
+            Some(text) => {
+                repository.write(path, text);
+                repository.git(&["add", "-f", path]);
+            }
+            None => repository.git(&["rm", "-q", path]),
+        }
+        let status = if text.is_none() { "D" } else { "" };
+        assert!(judging(&format!("{path} ({status}")), "{path}");
+        undone();
+    }
+    // The list of tools: another row moved stands, cargo-deny's judges.
+    repository.write(
+        "ci/tools.tsv",
+        &format!("{tools}package\tcurl\t-\tall\tci/host-setup.sh\tthe network\n"),
+    );
+    repository.git(&["add", "."]);
+    assert!(!judging(standing));
+    undone();
+    repository.write(
+        "ci/tools.tsv",
+        &tools.replace("cargo-deny\t0.", "cargo-deny\t9."),
+    );
+    repository.git(&["add", "."]);
+    assert!(judging("ci/tools.tsv (M)"));
+}
+
+/// Verifies: REQ-DEP-299 (the coordinator's ruling of 2027-01-01 on
+/// manifestreads' review, decision 1 (a)). Technique: decision table over
+/// what the gate hands -- nothing, a clearance of a name that is no
+/// commit, one of an object that is no commit, develop's clearance, the
+/// base recorded green -- over a change that moved nothing the verdict
+/// rests on. Oracle: specification -- the job stands only on a base whose
+/// own verdict is known green, and otherwise judges every program, saying
+/// why.
+#[test]
+fn the_shipped_graphs_stand_only_on_a_base_whose_own_verdict_is_known_green() {
+    let repository = Repository::new();
+    let cargo = &Program::new(repository.cargo(&[]));
+    driven(&repository);
+    repository.write("crates/atomos-cli/src/main.rs", "fn main() { f() }\n");
+    repository.git(&["add", "."]);
+    assert!(
+        narrow(deps::Job::Shipped, &repository, cargo, CLEAR)
+            .log
+            .contains("no program judged: against ")
+    );
+    // No word, or a word of what is no commit: every program judged (a
+    // commit that is not the base: `deps::tests`).
+    let unvouched = "the change moved nothing the verdict rests on, but the gate names that \
+                     commit neither recorded green (ATOMOS_GREEN_BASE) nor clear of an open red \
+                     of this job (ATOMOS_SHIPPED_CLEAR)";
+    for clear in [None, Some("nowhere"), Some("HEAD~0:Cargo.toml")] {
+        let run = narrow(
+            deps::Job::Shipped,
+            &repository,
+            cargo,
+            Given { clear, ..CLEAR },
+        );
+        assert!(
+            run.outcome == Outcome::Passed && run.log.contains(unvouched),
+            "{clear:?}: {}",
+            run.log
+        );
+    }
+    let green = Given {
+        named: Some("develop"),
+        green: Some("develop"),
+        clear: None,
+    };
+    let green = narrow(deps::Job::Shipped, &repository, cargo, green);
+    assert!(
+        green.log.contains("no program judged: against ") && green.log.contains("recorded green"),
+        "{}",
+        green.log
+    );
+}
+
+/// Verifies: REQ-DEP-299 (manifestreads). Technique: fault injection over
+/// the repository of [`driven`] -- a toolchain file below the pin, more
+/// paths moved than the log names, the driver's manifest gone from the
+/// index, a workspace manifest of no TOML, the base's tree gone from the
+/// objects, no pin. Oracle: specification -- every program judged, what
+/// moved or why said; a toolchain file or no pin its finding.
+#[test]
+fn the_shipped_graphs_are_judged_where_what_they_rest_on_cannot_be_compared() {
+    let repository = Repository::new();
+    let cargo = &Program::new(repository.cargo(&[]));
+    let run = || narrow(deps::Job::Shipped, &repository, cargo, CLEAR);
+    let judging = |said: &str| narrow_judging(&repository, cargo, said);
+    let undone = || undone_in(&repository);
+    driven(&repository);
+    // A toolchain file beside the pin, below it: every program judged, and
+    // the file is its finding.
+    repository.write("crates/atomos-cli/rust-toolchain", "nightly\n");
+    repository.git(&["add", "."]);
+    let toolchain = run();
+    assert!(
+        matches!(toolchain.outcome, Outcome::Failed(_))
+            && toolchain
+                .log
+                .contains("crates/atomos-cli/rust-toolchain (A)"),
+        "{}",
+        toolchain.log
+    );
+    undone();
+    // More paths moved than the log names: the count said, the rest left.
+    for crate_ in 0..9 {
+        repository.write(
+            &format!("crates/atomos-cli/src/bin/p{crate_}.rs"),
+            "fn main() {}\n",
+        );
+    }
+    repository.git(&["add", "."]);
+    assert!(judging(
+        "moved 9 path(s) the verdict rests on: crates/atomos-cli/src/bin/p0.rs (A)"
+    ));
+    let many = run();
+    assert!(
+        many.log.contains("p7.rs (A), ...") && !many.log.contains("p8.rs (A)"),
+        "{}",
+        many.log
+    );
+    undone();
+    // The driver's manifest gone from the index: its code cannot be found,
+    // and every program is judged.
+    let unfound = "every program judged: the job's own code could not be found: ";
+    repository.git(&["rm", "-q", "--cached", "crates/atomos-ci/Cargo.toml"]);
+    let driverless = run();
+    assert!(
+        driverless.log.contains(&format!(
+            "{unfound}crates/atomos-ci/Cargo.toml of the index could not be read"
+        )),
+        "{}",
+        driverless.log
+    );
+    repository.git(&["add", "crates/atomos-ci/Cargo.toml"]);
+    repository.write("Cargo.toml", "[workspace\n");
+    repository.git(&["add", "Cargo.toml"]);
+    let unparsed = run();
+    assert!(
+        unparsed.log.contains(&format!(
+            "{unfound}Cargo.toml of the index is refused by the one reader of a manifest"
+        )),
+        "{}",
+        unparsed.log
+    );
+    undone();
+    // The base's tree gone from the objects: what moved cannot be read.
+    repository.write("crates/atomos-cli/src/main.rs", "fn main() { f() }\n");
+    repository.git(&["add", "."]);
+    repository.commit("a line");
+    repository.write("crates/atomos-cli/src/main.rs", "fn main() { g() }\n");
+    repository.git(&["add", "."]);
+    let tree = repository.output(&["rev-parse", "develop^{tree}"]);
+    let object = repository
+        .root()
+        .join(".git/objects")
+        .join(&tree[..2])
+        .join(&tree[2..]);
+    std::fs::remove_file(&object).expect("the base's tree removed");
+    let unread = run();
+    assert!(
+        unread
+            .log
+            .contains("every program judged: what the change moved against ")
+            && unread.log.contains(" could not be read: "),
+        "{}",
+        unread.log
+    );
+    undone();
+    // No pin: every program judged, and the pin is its finding.
+    repository.git(&["rm", "-q", "--cached", "rust-toolchain.toml"]);
+    let unpinned = run();
+    assert!(
+        matches!(unpinned.outcome, Outcome::Failed(_)),
+        "{}",
+        unpinned.log
+    );
+}
+
+/// Verifies: REQ-DEP-1 (manifestreads, what a check would no longer see
+/// (b)): where a change of the workspace's manifest leaves rustfmt nothing
+/// to judge, `cargo fmt` does not run, and the graph's job is what holds
+/// that Cargo accepts every member's manifest. Technique: fault injection,
+/// a member naming a key of `[workspace.dependencies]` the change removed.
+/// Oracle: specification -- the graph's job fails, saying Cargo could not
+/// resolve the workspace.
+#[test]
+fn a_member_naming_a_removed_workspace_dependency_fails_the_graph() {
+    let repository = Repository::new();
+    let cargo = &Program::new(repository.cargo(&[]));
+    repository.write(
+        "crates/atomos-alpha/Cargo.toml",
+        &member(
+            "atomos-alpha",
+            "foundation",
+            "The library.",
+            "\n[dependencies]\ngone = { workspace = true }\n",
+        ),
+    );
+    repository.git(&["add", "."]);
+    let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+    assert!(
+        graph.failed.iter().any(|finding| finding
+            .starts_with("what workspace resolves could not be said")
+            && finding.contains("failed to load manifest for workspace member")
+            && finding.contains("crates/atomos-alpha")),
+        "{}",
+        graph.log
+    );
+}
+
+/// Verifies: REQ-DEP-299 (manifestreads). Technique: equivalence
+/// partitioning over `ci/deny-shipped.toml`'s tables -- the ones the job
+/// knows, a table cargo-deny reads the sources by, a key the job does not
+/// know, a file of no TOML. Oracle: specification -- what it holds said,
+/// or the job failed before any graph is judged, naming the file.
+#[test]
+fn the_shipped_graphs_configuration_holds_only_what_the_job_knows() {
+    let repository = Repository::new();
+    let cargo = &Program::new(repository.cargo(&[]));
+    repository.write(
+        "ci/deny-shipped.toml",
+        "[graph]\ntargets = [\"x86_64-unknown-linux-gnu\"]\n\n[bans]\nmultiple-versions = \"allow\"\ndeny = [{ crate = \"regex\", wrappers = [\"tss-esapi\"], reason = \"why\" }, { crate = \"openssl-src\" }]\n\n[[bans.features]]\ncrate = \"clap_builder\"\ndeny = [\"color\"]\nreason = \"why\"\n",
+    );
+    repository.git(&["add", "."]);
+    let held = judged(&repository, |root, log| deps::shipped(root, cargo, log));
+    assert_eq!(held.outcome, Outcome::Passed, "{}", held.log);
+    assert!(
+        held.log.contains(
+            "ci/deny-shipped.toml refuses the crates regex (but beneath tss-esapi); openssl-src \
+             and the features clap_builder: color, on the targets x86_64-unknown-linux-gnu, more \
+             than one version allow"
+        ),
+        "{}",
+        held.log
+    );
+    for text in [
+        "[bans.build]\nexecutables = \"deny\"\n",
+        "[bans]\nskip-tree = []\n",
+        "[advisories]\n",
+        "[bans\n",
+    ] {
+        repository.write("ci/deny-shipped.toml", text);
+        repository.git(&["add", "."]);
+        let before = repository.calls("deny").len();
+        let refused = judged(&repository, |root, log| deps::shipped(root, cargo, log));
+        assert!(
+            refused.failed.len() == 1
+                && refused.failed[0].starts_with(
+                    "ci/deny-shipped.toml holds what the shipped programs' job does not read"
+                ),
+            "{text}: {}",
+            refused.log
+        );
+        assert_eq!(repository.calls("deny").len(), before, "{text}");
+    }
+    // Gone from the index: the job fails, judging no graph.
+    repository.git(&["rm", "-q", "--cached", "ci/deny-shipped.toml"]);
+    let gone = judged(&repository, |root, log| deps::shipped(root, cargo, log));
+    assert!(
+        gone.failed.len() == 1
+            && gone.failed[0].starts_with("ci/deny-shipped.toml could not be read: "),
+        "{}",
+        gone.log
+    );
+    let minimal = "[bans]\n";
+    repository.write("ci/deny-shipped.toml", minimal);
+    repository.git(&["add", "."]);
+    let said = judged(&repository, |root, log| deps::shipped(root, cargo, log));
+    assert!(
+        said.log.contains(
+            "refuses the crates none and the features none, on the targets none, more than one \
+             version as cargo-deny takes it"
+        ),
+        "{}",
+        said.log
     );
 }
 
@@ -2023,7 +2160,7 @@ fn a_cargo_that_cannot_be_started_or_no_repository_fails_each_job_named() {
             cargo,
             File::create(&path).expect("the log"),
             &Ok(current("/db")),
-            false,
+            None,
         );
         assert!(
             matches!(&outcome, Outcome::Failed(said)
