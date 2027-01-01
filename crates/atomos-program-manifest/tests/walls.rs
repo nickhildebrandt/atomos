@@ -16,7 +16,8 @@ use atomos_program_manifest::{
     AddressFamily, BASELINE, BluetoothAccess, COMPOSITOR_OWN, COMPOSITOR_TOLD, Capability,
     ClockAccess, Command, Device, Exception, Group, GroupAccess, HANDED_BACK, Helpers, Input, Kind,
     Mounting, Network, PersonBus, PersonsOwn, ProgramManifest, Restart, Root, Screen, Session,
-    SessionEnvironment, Stopped, SystemCalls, User, facts,
+    SessionEnvironment, Stopped, SystemCalls, User, WRITE_XOR_EXECUTE, facts,
+    written_places_unexecuted,
 };
 
 use common::plain;
@@ -31,9 +32,18 @@ fn baseline_as(said: impl Fn(&str, &str) -> Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// A baseline directive's line, as it stands.
+/// A baseline directive's line, as it stands: `MemoryDenyWriteExecute=`'s
+/// followed by what holds it ([`WRITE_XOR_EXECUTE`]), which goes with it.
 fn kept(directive: &str, value: &str) -> Vec<String> {
-    vec![format!("{directive}={value}")]
+    let mut lines = vec![format!("{directive}={value}")];
+    if directive == "MemoryDenyWriteExecute" {
+        lines.extend(
+            WRITE_XOR_EXECUTE
+                .iter()
+                .map(|(directive, value)| format!("{directive}={value}")),
+        );
+    }
+    lines
 }
 
 /// The lines of `lines` that set `directive`, each value as written.
@@ -58,11 +68,7 @@ fn a_program_that_asks_for_nothing_gets_the_whole_baseline_and_reaches_nothing()
             "CapabilityBoundingSet=",
         ]
     );
-    let decided: Vec<String> = BASELINE
-        .iter()
-        .map(|(directive, value)| format!("{directive}={value}"))
-        .collect();
-    assert_eq!(walls.decided(), decided);
+    assert_eq!(walls.decided(), baseline_as(kept));
 }
 
 #[test]
@@ -96,12 +102,17 @@ fn a_program_whose_helpers_confine_themselves_is_allowed_the_calls_that_do_it() 
     // refused: systemd reads the lines in order (systemd.exec(5)).
     assert_eq!(
         filters,
-        ["@system-service memfd_secret", "@sandbox", "~@privileged"]
+        [
+            "@system-service memfd_secret",
+            "@sandbox",
+            "~@privileged",
+            "~shmat shmget"
+        ]
     );
     assert_eq!(Helpers::SANDBOX, "@sandbox");
     assert_eq!(
         values(&plain().walls().decided(), "SystemCallFilter"),
-        ["@system-service memfd_secret"]
+        ["@system-service memfd_secret", "~shmat shmget"]
     );
 }
 
@@ -1456,13 +1467,16 @@ fn the_clock_is_closed_but_to_a_program_granted_it_and_each_says_why() {
         let decided = program.walls().decided();
         assert!(decided.contains(&left_out(why)), "{decided:?}");
         assert_eq!(values(&decided, "ProtectClock"), Vec::<&str>::new());
-        assert_eq!(values(&decided, "SystemCallFilter"), calls);
+        // What it is allowed, then what write-xor-execute refuses.
+        let mut held = calls.to_vec();
+        held.push("~shmat shmget");
+        assert_eq!(values(&decided, "SystemCallFilter"), held);
     }
     let closed = plain().walls().decided();
     assert_eq!(values(&closed, "ProtectClock"), ["yes"]);
     assert_eq!(
         values(&closed, "SystemCallFilter"),
-        ["@system-service memfd_secret"]
+        ["@system-service memfd_secret", "~shmat shmget"]
     );
 }
 
@@ -1475,7 +1489,7 @@ fn a_program_that_mounts_is_given_its_calls_and_a_namespace_of_its_own() {
     let decided = mounting.walls().decided();
     assert_eq!(
         values(&decided, "SystemCallFilter"),
-        ["@system-service memfd_secret", "@mount"]
+        ["@system-service memfd_secret", "@mount", "~shmat shmget"]
     );
     assert_eq!(values(&decided, "PrivateMounts"), ["yes"]);
     assert_eq!(SystemCalls::Mount.group(), "@mount");
@@ -1714,6 +1728,180 @@ fn a_console_s_holder_and_a_person_s_own_say_their_lines() {
             "BindReadOnlyPaths=-/home/ada/.config/dconf:/run/thing/config/dconf",
             "BindPaths=-/home/ada/.cache/fontconfig:/run/thing/cache/fontconfig",
         ]
+    );
+}
+
+/// The directives of `lines` as (name, value), comments left out.
+fn directives(lines: &[String]) -> Vec<(&str, &str)> {
+    lines
+        .iter()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(name, _)| !name.starts_with('#'))
+        .collect()
+}
+
+// Requirement: REQ-SEC-37 (amended): write-xor-execute is held by refused
+// calls and places mapped executable nowhere, beside the directive. Technique:
+// a case for each way the walls are compiled -- the baseline alone, more
+// calls allowed and refused, a case that lifts the directive and one that
+// lifts every directive. Oracle: systemd.exec(5) -- a refusal after the
+// allow list takes calls out of it, one before it would make the list the
+// calls refused (measured on atomos-build3, 2026-12-31: `~shmat shmget`
+// before `@system-service` left `shmget` allowed).
+#[test]
+fn what_holds_write_xor_execute_follows_the_directive_after_every_allowed_call() {
+    // The three closures, and the shared memory's file system made
+    // unexecutable where it is made.
+    assert_eq!(
+        WRITE_XOR_EXECUTE,
+        [
+            ("SystemCallFilter", "~shmat shmget"),
+            ("NoExecPaths", "/ /dev /tmp /var/tmp"),
+            ("ExecPaths", "/usr"),
+        ]
+    );
+    assert!(BASELINE.contains(&("MemoryDenyWriteExecute", "yes")));
+    assert!(BASELINE.contains(&("TemporaryFileSystem", "/dev/shm:mode=1777,noexec")));
+    for program in [
+        plain(),
+        ProgramManifest {
+            helpers: Helpers::Confined,
+            clock: ClockAccess::Read,
+            mounting: Mounting::OwnNamespace { beneath: "/tmp/m" },
+            refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
+            exception: Some(Exception::PacketFilter),
+            ..plain()
+        },
+    ] {
+        let decided = program.walls().decided();
+        let said = directives(&decided);
+        let at = said
+            .iter()
+            .position(|directive| *directive == ("MemoryDenyWriteExecute", "yes"))
+            .expect("the directive");
+        let held: Vec<(&str, &str)> = WRITE_XOR_EXECUTE.to_vec();
+        assert_eq!(said[at + 1..at + 1 + held.len()], held[..], "{decided:?}");
+        // Every call refused after every call allowed.
+        let filters = values(&decided, "SystemCallFilter");
+        let first_refused = filters
+            .iter()
+            .position(|filter| filter.starts_with('~'))
+            .expect("a refusal");
+        assert!(
+            filters[first_refused..]
+                .iter()
+                .all(|filter| filter.starts_with('~')),
+            "{filters:?}"
+        );
+        assert!(!filters[0].starts_with('~'), "{filters:?}");
+    }
+    // Lifted with the directive by the case that lifts it, and by the one
+    // that lifts every directive.
+    for exception in [Exception::Browser, Exception::ContainerHost] {
+        let decided = ProgramManifest {
+            exception: Some(exception),
+            ..plain()
+        }
+        .walls()
+        .decided();
+        for (directive, value) in WRITE_XOR_EXECUTE {
+            assert!(
+                !decided.contains(&format!("{directive}={value}")),
+                "{exception:?}: {decided:?}"
+            );
+        }
+    }
+}
+
+/// `written_places_unexecuted` of a section of `lines`, as text.
+fn unexecuted(lines: &[(&str, &str)]) -> Option<String> {
+    let lines: Vec<atomos_unit_file::written::Line> = lines
+        .iter()
+        .map(|(name, value)| atomos_unit_file::written::Line::directive(*name, *value))
+        .chain([atomos_unit_file::written::Line::Comment("said".to_owned())])
+        .collect();
+    written_places_unexecuted(&lines).map(|line| line.text())
+}
+
+// Requirement: REQ-SEC-37 (amended): every place a unit holding the
+// directive is granted to write is mapped executable nowhere. Technique:
+// one case each grant systemd makes a mount of -- each directory it makes,
+// a writable path, a bind written through, optional or not, with a
+// destination and options or none -- an empty assignment, a place granted
+// twice, and the sections it says nothing of. Oracle: systemd.exec(5) --
+// each directory's root by its specifier, `[-]source[:destination[:options]]`,
+// an empty assignment resetting its list; and the measurement on
+// atomos-build10, 2026-12-31: each place named in `NoExecPaths=` stayed
+// writable and refused a mapping executable `EPERM`.
+#[test]
+fn every_place_a_unit_writes_is_named_unexecutable_and_nothing_without_the_directive() {
+    let held = ("MemoryDenyWriteExecute", "yes");
+    assert_eq!(
+        unexecuted(&[
+            held,
+            ("StateDirectory", "keeper keeper/journal:link"),
+            ("RuntimeDirectory", "keeper"),
+            ("CacheDirectory", "keeper"),
+            ("LogsDirectory", "keeper"),
+            ("ConfigurationDirectory", "keeper"),
+            ("ReadWritePaths", "/srv/keep -/var/spool/keep"),
+            (
+                "BindPaths",
+                "/dev/tty3 -/run/user/1000:/run/x/runtime /a:/b:rbind"
+            ),
+            ("BindReadOnlyPaths", "/etc/keeper"),
+            ("ReadWritePaths", "/srv/keep"),
+        ])
+        .as_deref(),
+        Some(
+            "NoExecPaths=%S/keeper %S/keeper/journal %t/keeper %C/keeper %L/keeper /srv/keep \
+             -/var/spool/keep /dev/tty3 -/run/x/runtime /b"
+        )
+    );
+    // A word as its grant writes it, quoted and escaped (`listed`): kept
+    // so, a directory's below its root inside its quote.
+    assert_eq!(
+        unexecuted(&[
+            held,
+            ("StateDirectory", r#""a b" "c\:d\'e""#),
+            ("ReadWritePaths", r#""/srv/a b"  /srv/x"#),
+            ("BindPaths", r#"-"/srv/s t":"/run/d\:e":rbind"#),
+        ])
+        .as_deref(),
+        Some(r#"NoExecPaths="%S/a b" "%S/c\:d\'e" "/srv/a b" /srv/x -"/run/d\:e""#)
+    );
+    // A colon inside a quote parts the word as one outside it does, once
+    // systemd has taken the quotes away: each part keeps its quote.
+    assert_eq!(
+        unexecuted(&[
+            held,
+            ("StateDirectory", r#""x:y""#),
+            ("BindPaths", r#""/a b:/c d" '/e:/f g:norbind'"#),
+        ])
+        .as_deref(),
+        Some(r#"NoExecPaths="%S/x" "/c d" '/f g'"#)
+    );
+    // An empty assignment takes back what its directive granted before.
+    assert_eq!(
+        unexecuted(&[
+            ("ReadWritePaths", "/package/wrote"),
+            held,
+            ("ReadWritePaths", ""),
+            ("ReadWritePaths", "/etc/ssh"),
+            ("SystemCallFilter", ""),
+        ])
+        .as_deref(),
+        Some("NoExecPaths=/etc/ssh")
+    );
+    // Nothing granted, or a directive not held: nothing said.
+    assert_eq!(unexecuted(&[held, ("ReadOnlyPaths", "/etc")]), None);
+    assert_eq!(unexecuted(&[("StateDirectory", "keeper")]), None);
+    assert_eq!(
+        unexecuted(&[
+            ("MemoryDenyWriteExecute", "no"),
+            ("StateDirectory", "keeper")
+        ]),
+        None
     );
 }
 
