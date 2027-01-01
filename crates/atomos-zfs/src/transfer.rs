@@ -20,8 +20,10 @@
 //!   [`Zfs::receive`] keeps nothing of a stream cut short. A resume is
 //!   offered on the inter-site copy path alone (M10.40), through an
 //!   [`InterSite`] that no caller outside this crate can make until that
-//!   path is built, and resumes a send only from a token held to the
-//!   dataset the sender serves.
+//!   path is built. The copy reads its own kernel's resume token into the
+//!   [`Remainder`] it asks ([`Zfs::remainder`]); the sender resumes a send
+//!   only from a remainder held to the dataset it serves, and reads no
+//!   token at all (D-20261231-0818-4).
 //! - **No key is changed to another's.** `lzc_change_key()` is not in the
 //!   binding: an encrypted dataset stays its own encryption root, and no
 //!   dataset inherits another's key (`zfs change-key -i`).
@@ -31,7 +33,7 @@ use std::os::fd::BorrowedFd;
 use atomos_zfs_model::bookmarks::Marked;
 use atomos_zfs_model::names::{Bookmark, Dataset, Snapshot, UserProperty};
 use atomos_zfs_model::nvlist;
-use atomos_zfs_model::resume;
+use atomos_zfs_model::resume::{self, Remainder};
 
 use crate::raw::ffi;
 use crate::snapshots::{kernel_done, user_properties};
@@ -236,40 +238,81 @@ impl Zfs {
         )
     }
 
-    /// The raw send a receiver's `token` says was cut short, resumed into
-    /// `to` on the inter-site path `path` alone (`lzc_send_resume()`,
-    /// `<libzfs_core.h>`): the token's header held to its bounds before
-    /// libzfs reads it (`zfs_send_resume_token_to_nvlist()`, `<libzfs.h>`),
-    /// then held to `scope`, the dataset this sender serves -- a raw,
-    /// unredacted send of a snapshot of it, of the GUID it has, from a
-    /// bookmark of it where it is incremental. A token is a receiver's
-    /// word; nothing it says is sent that the sender would not send.
+    /// The remainder of the send cut short into `dataset` -- received on
+    /// the inter-site path, the one that keeps what a stream cut short
+    /// brought ([`Zfs::receive_resumable`]) -- as the machine's own kernel
+    /// keeps it in the dataset's `receive_resume_token`: the token's header
+    /// held to its bounds before libzfs reads it
+    /// (`zfs_send_resume_token_to_nvlist()`, `<libzfs.h>`), its list read,
+    /// and of it the snapshot, the GUIDs, the object and the offset the copy
+    /// asks its sender for -- never the token itself; none where no receive
+    /// into `dataset` was cut short, of which libzfs answers no value
+    /// (`zfs_prop_get()`).
     ///
     /// # Errors
     ///
-    /// [`Error::Token`], [`Error::Unresumable`], [`Error::Scope`],
-    /// [`Error::Unmarked`] for a token refused; [`Error::Kernel`];
-    /// [`Error::Nul`].
-    #[doc(alias = "lzc_send_resume")]
+    /// [`Error::Token`], [`Error::Unresumable`], [`Error::Malformed`],
+    /// [`Error::Answer`] for a token not read; [`Error::Remainder`] for one
+    /// of a send atomos does not resume; [`Error::Library`] for a dataset
+    /// not opened; [`Error::Nul`].
     #[doc(alias = "zfs_send_resume_token_to_nvlist")]
+    pub fn remainder(&self, dataset: &Dataset) -> Result<Option<Remainder>, Error> {
+        let kept = self
+            .dataset(dataset.as_str())?
+            .property(crate::dataset::Property::ResumeToken);
+        let Some(token) = kept else { return Ok(None) };
+        resume::header(&token)?;
+        let answered = self.library.resume_token(&c_string(&token)?);
+        let said = self.library.description();
+        let packed = answered.ok_or(Error::Unresumable(said))?;
+        let token = resume::read(&nvlist::read(&packed)?)?;
+        Ok(Some(Remainder::of(&token)?))
+    }
+
+    /// The raw send `remainder` asks the rest of, resumed into `to` on the
+    /// inter-site path `path` alone (`lzc_send_resume()`,
+    /// `<libzfs_core.h>`): held first to `scope`, the dataset this sender
+    /// serves -- a snapshot of it, of the GUID it has, from a bookmark of
+    /// it where it is incremental. A remainder is a receiver's word;
+    /// nothing it says is sent that the sender would not send, and the
+    /// send is raw by the sender's own flags whatever the receiver asks.
+    ///
+    /// It takes no token's text; this does not compile:
+    ///
+    /// ```compile_fail,E0308
+    /// use std::os::fd::BorrowedFd;
+    /// use atomos_zfs::transfer::InterSite;
+    /// use atomos_zfs::{Error, Zfs};
+    /// use atomos_zfs_model::names::Dataset;
+    ///
+    /// fn resumed(
+    ///     zfs: &Zfs,
+    ///     path: &InterSite,
+    ///     scope: &Dataset,
+    ///     to: BorrowedFd<'_>,
+    /// ) -> Result<(), Error> {
+    ///     zfs.send_resumed(path, scope, "1-e604ea4bf-e0-789c63", to)
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Scope`], [`Error::Unmarked`] for a remainder refused;
+    /// [`Error::Kernel`]; [`Error::Nul`].
+    #[doc(alias = "lzc_send_resume")]
     pub fn send_resumed(
         &self,
         path: &InterSite,
         scope: &Dataset,
-        token: &str,
+        remainder: &Remainder,
         to: BorrowedFd<'_>,
     ) -> Result<(), Error> {
-        resume::header(token)?;
-        let answered = self.library.resume_token(&c_string(token)?);
-        let said = self.library.description();
-        let packed = answered.ok_or(Error::Unresumable(said))?;
-        let token = resume::read(&nvlist::read(&packed)?)?;
-        let snapshot = resume::scoped(&token, scope, |snapshot| {
+        let snapshot = resume::scoped(remainder, scope, |snapshot| {
             self.snapshot_dataset(snapshot)
                 .ok()
                 .map(|opened| opened.handle().number(ffi::ZFS_PROP_GUID))
         })?;
-        let from = start(token.from_guid, &self.bookmarks(scope)?, scope)?;
+        let from = start(remainder.from_guid(), &self.bookmarks(scope)?, scope)?;
         let named = c_string(snapshot.as_str())?;
         let marked = from.as_ref();
         let start = marked.map(|from| c_string(from.as_str())).transpose()?;
@@ -277,16 +320,20 @@ impl Zfs {
             "resuming the raw send of {snapshot} to the site {}",
             path.to()
         );
-        let code =
-            self.library
-                .send_resumed(&named, start.as_deref(), to, token.object, token.offset);
+        let code = self.library.send_resumed(
+            &named,
+            start.as_deref(),
+            to,
+            remainder.object(),
+            remainder.offset(),
+        );
         kernel_done(code, doing)
     }
 }
 
-/// The bookmark of `scope` a resumed send starts from: none for a token
-/// of a whole send; the one of `marked` of the GUID `guid` the token
-/// names, refused where `scope` holds none.
+/// The bookmark of `scope` a resumed send starts from: none for a whole
+/// send; the one of `marked` of the GUID `guid` the remainder names,
+/// refused where `scope` holds none.
 fn start(guid: Option<u64>, marked: &[Marked], scope: &Dataset) -> Result<Option<Bookmark>, Error> {
     let Some(guid) = guid else { return Ok(None) };
     let unmarked = Error::Unmarked {
@@ -372,8 +419,8 @@ mod tests {
 
     /// Verifies: REQ-ZFS-15. Technique: partition. Oracle: specification.
     ///
-    /// The bookmark a resumed send starts from: none for a whole send's
-    /// token; the served dataset's bookmark of the GUID the token names;
+    /// The bookmark a resumed send starts from: none for a whole send; the
+    /// served dataset's bookmark of the GUID the remainder names;
     /// refused where it holds none of that GUID.
     #[test]
     fn a_resumed_send_starts_from_the_served_dataset_s_bookmark_of_its_guid() {
