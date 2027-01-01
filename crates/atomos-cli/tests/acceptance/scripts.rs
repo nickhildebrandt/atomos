@@ -32,8 +32,8 @@ use atomos_testkit::qemu::PoweredOn;
 use atomos_testkit::screen::{Picture, Region};
 
 use super::desktop::{
-    DesktopMachine, SCREEN, a_desktop_built_in, a_desktop_started, as_ada, every_app_stopped,
-    first_screen_that, kept_picture, settled,
+    DesktopMachine, SCREEN, Setting, a_desktop_built_in, a_desktop_started, as_ada,
+    every_app_stopped, first_screen_that, her_setting, kept_picture, settled,
 };
 use super::pooled::as_root;
 
@@ -379,12 +379,11 @@ fn linked_but_the_order(directory: &str) -> String {
     )
 }
 
-/// The files of the faces the fonts library lays: its own directory's, and
-/// colour emoji's, which Debian's package lays beside its others since the
-/// coordinator's ruling of 2026-12-30 ([`EMOJI`]) -- the image without them
-/// is the image as it was before the library.
-fn the_faces() -> [String; 2] {
-    [format!("{DIRECTORY}/*"), EMOJI.path.to_owned()]
+/// The files of the faces the fonts library lays, all in its own
+/// directory, colour emoji's among them ([`EMOJI`]) -- the image without
+/// them is the image as it was before the library.
+fn the_faces() -> [String; 1] {
+    [format!("{DIRECTORY}/*")]
 }
 
 /// A configuration of fontconfig's that is the image's but for the faces
@@ -907,11 +906,11 @@ pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
     let without = rejecting(port, root, "without-faces", &the_faces());
     let mut pictures = Vec::new();
     for (what, configuration) in [("faces-before", without.as_str()), ("faces-after", "")] {
-        pictures.push(the_page_in_chromium(
+        pictures.push(drawn_by_chromium(
             machine,
-            port,
-            key,
+            (port, key),
             (what, configuration),
+            "faces.html",
         ));
     }
     let [(before, before_kept), (after, after_kept)] =
@@ -980,15 +979,16 @@ pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
     (before_kept, after_kept)
 }
 
-/// The page `$HOME/faces.html` as Chromium draws it with `configuration`
-/// in its environment (none where it is empty), settled and kept as
-/// `what`: Chromium started for Ada, the page clicked over the top bar,
-/// and Chromium stopped again.
-fn the_page_in_chromium(
+/// The page `$HOME/<file>` drawn by Chromium in her session, with
+/// fontconfig's `configuration` where one is named: Chromium started for
+/// Ada, the page clicked over the top bar, the screen once the page is
+/// shown, by its bar, and then still -- every face loaded --, kept as
+/// `what`, and Chromium stopped again.
+fn drawn_by_chromium(
     machine: &atomos_testkit::qemu::Machine,
-    port: u16,
-    key: &Path,
+    (port, key): (u16, &Path),
     (what, configuration): (&str, &str),
+    file: &str,
 ) -> (Picture, PathBuf) {
     let unit = atomos_app_id::app_unit("org.chromium.Chromium");
     let empty = settled(machine, &format!("{what}, Chromium not yet started"));
@@ -998,7 +998,7 @@ fn the_page_in_chromium(
         &format!(
             "rm -rf \"$HOME/chromium-faces\" && systemd-run --user --quiet --unit='{unit}' \
              --slice=app.slice {} /usr/lib/chromium/chromium --no-first-run \
-             --user-data-dir=/home/ada/chromium-faces --kiosk file:///home/ada/faces.html",
+             --user-data-dir=/home/ada/chromium-faces --kiosk file:///home/ada/{file}",
             if configuration.is_empty() {
                 String::new()
             } else {
@@ -1030,6 +1030,631 @@ fn the_page_in_chromium(
     );
     let _ = settled(machine, "Chromium gone");
     (picture, kept)
+}
+
+/// One emoji of each version of Unicode from 6.0 to 17.0 -- 15.1 added
+/// sequences alone -- and a sequence of each kind: a skin tone, a flag, and
+/// last a woman and a rocket joined by ZWJ, the woman astronaut, one glyph
+/// in colour where the face joins them. Each is in noto-emoji's vector
+/// face of Unicode 18.0 (its character map, read 2026-12-31). Its family
+/// of three people joined by ZWJ is drawn in grey by design (seen
+/// 2026-12-31), and so is no sequence a test of colour can hold.
+const EMOJI_OF_EACH_VERSION: [&str; 16] = [
+    "\u{1f604}",
+    "\u{1f600}",
+    "\u{1f596}",
+    "\u{1f917}",
+    "\u{1f923}",
+    "\u{1f92a}",
+    "\u{1f970}",
+    "\u{1f971}",
+    "\u{1f972}",
+    "\u{1fae0}",
+    "\u{1fae8}",
+    "\u{1fae9}",
+    "\u{1faea}",
+    "\u{1f44d}\u{1f3fd}",
+    "\u{1f1e9}\u{1f1ea}",
+    "\u{1f469}\u{200d}\u{1f680}",
+];
+
+/// The 19 emoji Unicode 18.0 added: U+1FAEB cracking face; U+1FAF9 and
+/// U+1FAFA, the left- and rightwards thumb signs, each alone and with its
+/// five skin tones; U+1FACC monarch butterfly, U+1FADD pickle, U+1F6D9
+/// lighthouse, U+1FA8B meteor, U+1FA8C eraser and U+1FA8D net with handle.
+const UNICODE_18: [&str; 19] = [
+    "\u{1faeb}",
+    "\u{1faf9}",
+    "\u{1faf9}\u{1f3fb}",
+    "\u{1faf9}\u{1f3fc}",
+    "\u{1faf9}\u{1f3fd}",
+    "\u{1faf9}\u{1f3fe}",
+    "\u{1faf9}\u{1f3ff}",
+    "\u{1fafa}",
+    "\u{1fafa}\u{1f3fb}",
+    "\u{1fafa}\u{1f3fc}",
+    "\u{1fafa}\u{1f3fd}",
+    "\u{1fafa}\u{1f3fe}",
+    "\u{1fafa}\u{1f3ff}",
+    "\u{1facc}",
+    "\u{1fadd}",
+    "\u{1f6d9}",
+    "\u{1fa8b}",
+    "\u{1fa8c}",
+    "\u{1fa8d}",
+];
+
+/// Every emoji of the test, in its order: [`EMOJI_OF_EACH_VERSION`], then
+/// [`UNICODE_18`].
+fn every_emoji() -> Vec<&'static str> {
+    EMOJI_OF_EACH_VERSION
+        .iter()
+        .chain(UNICODE_18.iter())
+        .copied()
+        .collect()
+}
+
+/// Debian's bitmap build of Noto Color Emoji, 2.051, where its package
+/// `fonts-noto-color-emoji` lays it: the image's emoji until 2026-12-31,
+/// the breaker's face on the machine of
+/// [`a_desktop_machine_with_the_bitmap_emoji`].
+const BITMAP: &str = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf";
+
+/// A desktop machine built in `at` whose image installs Debian's bitmap
+/// build of the emoji, [`BITMAP`], beside the library's vector face: the
+/// emoji test's machine, each of whose drawings chooses one of the two by
+/// fontconfig's configuration ([`rejecting`]) -- the image as it ships,
+/// its bitmap face rejected, and the breaker, its vector face rejected.
+pub(crate) fn a_desktop_machine_with_the_bitmap_emoji(at: &Path) -> PoweredOn<DesktopMachine> {
+    std::fs::create_dir_all(at).expect("a directory for the machine");
+    let key = super::desktop::a_desktop_built_with(at, &["socat", "fonts-noto-color-emoji"]);
+    a_desktop_started(at, at, &key, super::desktop::PROCESSORS)
+}
+
+/// The width of each emoji's cell at 16 pixels a character, in pixels:
+/// room for the widest, a gap of white between two.
+const CELL: usize = 30;
+
+/// The height of a row of emoji at 16 pixels, in pixels.
+const SMALL: usize = 32;
+
+/// The width and the height of each emoji's cell at 256 pixels, in pixels:
+/// room for the widest, a gap of white between two.
+const LARGE: usize = 300;
+
+/// The emoji a row and a page of emoji at 256 pixels hold: two rows of
+/// four fill the screen below the shell's bar.
+const LARGE_ROW: usize = 4;
+
+/// The emoji a page at 256 pixels holds.
+const LARGE_PAGE: usize = 8;
+
+/// The white a page of emoji begins with, in pixels: room for the shell's
+/// bar, which is drawn over a window shown full screen.
+const BELOW: usize = 48;
+
+/// Where a page of emoji is in a picture of the screen: as [`page_in`]
+/// finds it below the shell's bar -- black too -- which the first row that
+/// is nine tenths white ends.
+fn emoji_page_in(picture: &Picture) -> Option<(usize, usize, usize)> {
+    let white = |y: usize| {
+        (0..picture.width)
+            .filter(|&x| colour_at(picture, x, y) == [255, 255, 255])
+            .count()
+            * 10
+            >= picture.width * 9
+    };
+    let first = (0..picture.height).find(|&y| white(y))?;
+    let (left, top, width) = page_in(&picture.part(Region {
+        left: 0,
+        top: first,
+        right: picture.width - 1,
+        bottom: picture.height - 1,
+    }))?;
+    Some((left, first + top, width))
+}
+
+/// A page of emoji as HTML: white for the shell's bar, the black bar
+/// [`emoji_page_in`] finds it by, then `rows` at `size` pixels, each row
+/// `height` pixels high and each emoji in a cell of its own `cell` pixels
+/// wide.
+fn emoji_page(rows: &[&[&str]], (size, cell, height): (usize, usize, usize)) -> String {
+    let lines = rows.iter().fold(String::new(), |mut lines, row| {
+        lines.push_str("<p>");
+        for each in *row {
+            let _ = write!(lines, "<span>{each}</span>");
+        }
+        lines.push_str("</p>");
+        lines
+    });
+    format!(
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>\
+         html,body{{margin:0;padding:0;background:#fff;color:#000}}\
+         body{{padding-top:{BELOW}px}}\
+         p{{margin:0;padding:0 8px;white-space:nowrap;overflow:hidden;font-family:sans-serif;\
+         height:{height}px;line-height:{height}px;font-size:{size}px}}\
+         span{{display:inline-block;width:{cell}px}}\
+         div{{height:{MARK}px;background:#000}}</style></head><body><div></div>{lines}\
+         </body></html>\n"
+    )
+}
+
+/// Row `n`, `height` pixels high, of a page of emoji in `picture`, which
+/// begins at `at`.
+fn emoji_row(
+    picture: &Picture,
+    (left, top, width): (usize, usize, usize),
+    (n, height): (usize, usize),
+) -> Picture {
+    let first = top + MARK + n * height;
+    picture.part(Region {
+        left,
+        top: first,
+        right: left + width - 1,
+        bottom: first + height - 1,
+    })
+}
+
+/// Cell `n`, `width` pixels wide, of `row`, after the line's padding of 8.
+fn emoji_cell(row: &Picture, (n, width): (usize, usize)) -> Picture {
+    let left = 8 + n * width;
+    row.part(Region {
+        left,
+        top: 0,
+        right: (left + width).min(row.width) - 1,
+        bottom: row.height - 1,
+    })
+}
+
+/// Whether `cell` is in colour: at least 8 of its pixels are ([`hued`]).
+fn in_colour(cell: &Picture) -> bool {
+    (0..cell.width)
+        .flat_map(|x| (0..cell.height).map(move |y| (x, y)))
+        .filter(|&(x, y)| hued(cell, x, y))
+        .count()
+        >= 8
+}
+
+/// How sharp the edges of what `picture` shows are: of every row, the
+/// pixels from the first that is not the background -- the colour of the
+/// row's first pixel: a window's border above the glyph has its own -- to
+/// the first of the run of colour it begins, two neighbours alike within 8
+/// a channel; the median over the rows that show anything, in pixels.
+/// Held to [`OUTLINES_EDGE`] ([`as_sharp_as_the_outlines`]).
+fn edge_width(picture: &Picture) -> Option<usize> {
+    let alike =
+        |one: [u8; 3], other: [u8; 3]| one.iter().zip(other).all(|(a, b)| a.abs_diff(b) <= 8);
+    let mut widths: Vec<usize> = (0..picture.height)
+        .filter_map(|y| {
+            let background = colour_at(picture, 0, y);
+            let first = (0..picture.width).find(|&x| colour_at(picture, x, y) != background)?;
+            (first..picture.width.saturating_sub(1))
+                .find(|&x| alike(colour_at(picture, x, y), colour_at(picture, x + 1, y)))
+                .map(|still| still - first)
+        })
+        .collect();
+    widths.sort_unstable();
+    widths.get(widths.len() / 2).copied()
+}
+
+/// The widest edge ([`edge_width`]) of the reference painting of the
+/// face's outlines at 256 pixels: every emoji of the test's line -- all
+/// 35, each sequence the one glyph the face's GSUB ligatures make of it --
+/// painted outside the programs under test, by FreeType 2.13.3 alone from
+/// noto-emoji's `Noto-COLRv1.ttf` (the blob the image lays): every glyph
+/// its `COLRv1` paint graph places, under the graph's transforms, rendered
+/// antialiased and unhinted at 256 pixels to the em, black on white,
+/// cropped as [`around_the_colour`] crops, and measured by
+/// [`edge_width`]. 1 for 31 of them, 2 for U+1FADD, U+1FA8B, U+1FA8C and
+/// U+1FA8D (atomos-build5, 2026-12-31; the method in
+/// docs/desktop/faces.md, the painting's script and every emoji's figures
+/// in the block emojivector's report, "The reference painting of the
+/// outlines").
+const OUTLINES_EDGE: usize = 2;
+
+/// How much wider than [`OUTLINES_EDGE`] a program may draw an emoji's
+/// edge at 256 pixels: none -- an edge no wider than the outlines' own
+/// painting has at its widest.
+const EDGE_TOLERANCE: usize = 0;
+
+/// Whether an emoji's edges at 256 pixels, as [`edge_width`] measures
+/// them, are as sharp as the reference painting of the face's outlines:
+/// at most [`OUTLINES_EDGE`] with [`EDGE_TOLERANCE`]. None -- nothing
+/// drawn -- is not.
+fn as_sharp_as_the_outlines(edge: Option<usize>) -> bool {
+    edge.is_some_and(|edge| edge <= OUTLINES_EDGE + EDGE_TOLERANCE)
+}
+
+/// Whether the pixel of `picture` at `x`, `y` is in colour: its channels
+/// more than 24 apart -- grey antialiasing has none, and the darkest skin
+/// tone's thumb, U+1FAF9 U+1F3FF, is 45 apart at most (measured
+/// 2026-12-31).
+fn hued(picture: &Picture, x: usize, y: usize) -> bool {
+    let [red, green, blue] = colour_at(picture, x, y);
+    red.max(green).max(blue) - red.min(green).min(blue) > 24
+}
+
+/// How many emoji `picture` shows in colour: of each band of rows with a
+/// pixel in colour -- a line of text, its rows at most [`WITHIN_A_LINE`]
+/// apart --, the runs of columns in colour, two runs at most 4 pixels
+/// apart one emoji. An emoji of the vector face has gaps of 2 pixels
+/// within it at most at 16 pixels, and a space parts two by 11 at least
+/// (the Text Editor, 2026-12-31); grey and white have no colour.
+fn emoji_in_colour(picture: &Picture) -> usize {
+    let rows: Vec<usize> = (0..picture.height)
+        .filter(|&y| (0..picture.width).any(|x| hued(picture, x, y)))
+        .collect();
+    let mut bands: Vec<(usize, usize)> = Vec::new();
+    for y in rows {
+        match bands.last_mut() {
+            Some((_, last)) if y - *last <= WITHIN_A_LINE => *last = y,
+            _ => bands.push((y, y)),
+        }
+    }
+    bands
+        .into_iter()
+        .map(|(top, bottom)| {
+            let mut runs = 0;
+            let mut last: Option<usize> = None;
+            for x in (0..picture.width).filter(|&x| (top..=bottom).any(|y| hued(picture, x, y))) {
+                if last.is_none_or(|before| x - before > 4) {
+                    runs += 1;
+                }
+                last = Some(x);
+            }
+            runs
+        })
+        .sum()
+}
+
+/// What of `picture` is in colour, with a margin of 6 pixels around it: the
+/// one emoji a document of the Text Editor shows.
+fn around_the_colour(picture: &Picture) -> Option<Picture> {
+    let hued_at: Vec<(usize, usize)> = (0..picture.height)
+        .flat_map(|y| (0..picture.width).map(move |x| (x, y)))
+        .filter(|&(x, y)| hued(picture, x, y))
+        .collect();
+    let left = hued_at.iter().map(|&(x, _)| x).min()?;
+    let right = hued_at.iter().map(|&(x, _)| x).max()?;
+    let top = hued_at.iter().map(|&(_, y)| y).min()?;
+    let bottom = hued_at.iter().map(|&(_, y)| y).max()?;
+    Some(picture.part(Region {
+        left: left.saturating_sub(6),
+        top: top.saturating_sub(6),
+        right: (right + 6).min(picture.width - 1),
+        bottom: (bottom + 6).min(picture.height - 1),
+    }))
+}
+
+/// The page `$HOME/<file>` drawn by Chromium under fontconfig's
+/// `configuration`, kept as `what`, and where the page is in it.
+fn emoji_drawn(
+    machine: &atomos_testkit::qemu::Machine,
+    (port, key): (u16, &Path),
+    (what, configuration): (&str, &str),
+    file: &str,
+) -> (Picture, PathBuf, (usize, usize, usize)) {
+    let (picture, kept) = drawn_by_chromium(machine, (port, key), (what, configuration), file);
+    let at = emoji_page_in(&picture)
+        .unwrap_or_else(|| panic!("the page is not on the screen: look at {}", kept.display()));
+    (picture, kept, at)
+}
+
+/// The emoji at 16 pixels in Chromium: with the vector face every cell of
+/// both rows in colour, and the ZWJ sequence, the first row's last, one
+/// glyph within its cell; with the bitmap face, the breaker, an emoji of
+/// Unicode 18.0 not in colour. Both pictures kept.
+fn emoji_at_16_pixels_in_chromium(
+    machine: &atomos_testkit::qemu::Machine,
+    (port, key): (u16, &Path),
+    (vector, bitmap): (&str, &str),
+) -> [PathBuf; 2] {
+    let page = emoji_page(
+        &[&EMOJI_OF_EACH_VERSION[..], &UNICODE_18[..]],
+        (16, CELL, SMALL),
+    );
+    as_ada(
+        port,
+        key,
+        &format!("cat > \"$HOME/emoji.html\" <<'PAGE'\n{page}PAGE\n"),
+        "the page of emoji could not be written",
+    );
+    let coloured = |picture: &Picture, at, (row, count): (usize, usize)| -> Vec<bool> {
+        let row = emoji_row(picture, at, (row, SMALL));
+        (0..count)
+            .map(|cell| in_colour(&emoji_cell(&row, (cell, CELL))))
+            .collect()
+    };
+    let (broken, broken_kept, broken_at) =
+        emoji_drawn(machine, (port, key), ("emoji-bitmap", bitmap), "emoji.html");
+    let without = coloured(&broken, broken_at, (1, UNICODE_18.len()));
+    println!("{READ} Unicode 18.0's emoji in colour with the bitmap face: {without:?}");
+    assert!(
+        !without.iter().all(|coloured| *coloured),
+        "with Debian's bitmap face every emoji of Unicode 18.0 is drawn in colour all the same: \
+         look at {}",
+        broken_kept.display()
+    );
+    let (drawn, kept, at) =
+        emoji_drawn(machine, (port, key), ("emoji-vector", vector), "emoji.html");
+    for (row, emoji) in [&EMOJI_OF_EACH_VERSION[..], &UNICODE_18[..]]
+        .into_iter()
+        .enumerate()
+    {
+        let colours = coloured(&drawn, at, (row, emoji.len()));
+        println!("{READ} row {row}'s emoji in colour: {colours:?}");
+        let uncoloured: Vec<&str> = emoji
+            .iter()
+            .zip(&colours)
+            .filter(|(_, coloured)| !**coloured)
+            .map(|(each, _)| *each)
+            .collect();
+        assert!(
+            uncoloured.is_empty(),
+            "{uncoloured:?} not drawn in colour at 16 pixels: look at {}",
+            kept.display()
+        );
+    }
+    let ends = rightmost_ink(&emoji_row(&drawn, at, (0, SMALL)));
+    let cells_end = 8 + EMOJI_OF_EACH_VERSION.len() * CELL;
+    println!("{READ} row 0's ink ends at {ends:?}, its cells at {cells_end}");
+    assert!(
+        ends.is_some_and(|x| x < cells_end),
+        "the woman astronaut, joined by ZWJ, is drawn past its cell, as two glyphs: look at {}",
+        kept.display()
+    );
+    [broken_kept, kept]
+}
+
+/// The cells of the page of emoji at 256 pixels in `picture`, which begins
+/// at `at`, `count` of them: each whether it is in colour, and its edges'
+/// width ([`edge_width`]).
+fn large_cells(
+    picture: &Picture,
+    at: (usize, usize, usize),
+    count: usize,
+) -> Vec<(bool, Option<usize>)> {
+    (0..count)
+        .map(|n| {
+            let row = emoji_row(picture, at, (n / LARGE_ROW, LARGE));
+            let cell = emoji_cell(&row, (n % LARGE_ROW, LARGE));
+            (in_colour(&cell), edge_width(&cell))
+        })
+        .collect()
+}
+
+/// Every emoji at 256 pixels in Chromium, [`LARGE_PAGE`] a page: with the
+/// vector face each in colour, its edges as sharp as the outlines'
+/// painting ([`as_sharp_as_the_outlines`]); with the
+/// bitmap face, the breaker, the first page -- emoji of Unicode 6.0 to
+/// 13.0, which the bitmap face has -- not so: smoothed wider. Every
+/// picture kept.
+fn emoji_at_256_pixels_in_chromium(
+    machine: &atomos_testkit::qemu::Machine,
+    (port, key): (u16, &Path),
+    (vector, bitmap): (&str, &str),
+) -> Vec<PathBuf> {
+    let every = every_emoji();
+    let mut kept_all = Vec::new();
+    for (page, emoji) in every.chunks(LARGE_PAGE).enumerate() {
+        let rows: Vec<&[&str]> = emoji.chunks(LARGE_ROW).collect();
+        let written = emoji_page(&rows, (256, LARGE, LARGE));
+        as_ada(
+            port,
+            key,
+            &format!("cat > \"$HOME/large-{page}.html\" <<'PAGE'\n{written}PAGE\n"),
+            "a page of large emoji could not be written",
+        );
+        let file = format!("large-{page}.html");
+        if page == 0 {
+            let (broken, broken_kept, at) =
+                emoji_drawn(machine, (port, key), ("emoji-256-bitmap-0", bitmap), &file);
+            let cells = large_cells(&broken, at, emoji.len());
+            println!("{READ} the first page at 256 pixels with the bitmap face: {cells:?}");
+            assert!(
+                !cells
+                    .iter()
+                    .all(|(coloured, edge)| *coloured && as_sharp_as_the_outlines(*edge)),
+                "Debian's bitmap face at 256 pixels passes for one drawn from its outlines: \
+                 look at {}",
+                broken_kept.display()
+            );
+            kept_all.push(broken_kept);
+        }
+        let (drawn, kept, at) = emoji_drawn(
+            machine,
+            (port, key),
+            (&format!("emoji-256-vector-{page}"), vector),
+            &file,
+        );
+        let cells = large_cells(&drawn, at, emoji.len());
+        println!("{READ} page {page} at 256 pixels: {cells:?}");
+        let failing: Vec<&str> = emoji
+            .iter()
+            .zip(&cells)
+            .filter(|(_, (coloured, edge))| !*coloured || !as_sharp_as_the_outlines(*edge))
+            .map(|(each, _)| *each)
+            .collect();
+        assert!(
+            failing.is_empty(),
+            "{failing:?} at 256 pixels not in colour, or their edges wider than 2 pixels: \
+             look at {}",
+            kept.display()
+        );
+        kept_all.push(kept);
+    }
+    kept_all
+}
+
+/// The emoji of [`EMOJI_OF_EACH_VERSION`] and of [`UNICODE_18`], a line
+/// each parted by spaces, shown by the Text Editor -- GTK's Pango and
+/// cairo -- at the session's size: with the vector face every emoji is
+/// drawn in colour, one each -- the ZWJ sequence one glyph --
+/// ([`emoji_in_colour`]); with the bitmap face, the breaker, not every
+/// one. Both pictures kept.
+fn emoji_in_the_text_editor(
+    machine: &atomos_testkit::qemu::Machine,
+    (port, key): (u16, &Path),
+    (vector, bitmap): (&str, &str),
+) -> [PathBuf; 2] {
+    let text = format!(
+        "\n{}\n\n{}\n",
+        EMOJI_OF_EACH_VERSION.join(" "),
+        UNICODE_18.join(" ")
+    );
+    let (broken, broken_kept) = in_the_text_editor(
+        machine,
+        port,
+        key,
+        "emoji-editor-bitmap",
+        (&[bitmap], &text),
+    );
+    let (drawn, kept) = in_the_text_editor(
+        machine,
+        port,
+        key,
+        "emoji-editor-vector",
+        (&[vector], &text),
+    );
+    let (is, was) = (emoji_in_colour(&drawn), emoji_in_colour(&broken));
+    let all = every_emoji().len();
+    println!("{READ} the Text Editor's emoji in colour: {is} of {all}, {was} with the bitmap face");
+    assert!(
+        is == all && was < all,
+        "the Text Editor draws {is} of {all} emoji in colour, and {was} with the bitmap face: \
+         look at {} and {}",
+        broken_kept.display(),
+        kept.display()
+    );
+    [broken_kept, kept]
+}
+
+/// The Text Editor's font, a monospace face at 256 pixels: its custom
+/// font, which a Pango description of an absolute size gives in pixels.
+const LARGE_FONT: &str = "Monospace 256px";
+
+/// Every emoji at 256 pixels in the Text Editor, each a document of its
+/// own after a space -- the cursor apart from it -- in her settings' font
+/// [`LARGE_FONT`]: each one glyph in colour, its edges as sharp as the
+/// outlines' painting ([`large_in_the_text_editor`]); the first with the bitmap face, the
+/// breaker, not so. Her font set back after. Every picture kept.
+fn emoji_at_256_pixels_in_the_text_editor(
+    machine: &atomos_testkit::qemu::Machine,
+    (port, key): (u16, &Path),
+    (vector, bitmap): (&str, &str),
+) -> Vec<PathBuf> {
+    let font = "/de/ts13/atomos/TextEditor";
+    her_setting(
+        port,
+        key,
+        &format!("{font}/custom-font"),
+        Setting::String(LARGE_FONT),
+    );
+    her_setting(
+        port,
+        key,
+        &format!("{font}/use-system-font"),
+        Setting::Boolean(false),
+    );
+    let every = every_emoji();
+    let (broken, broken_kept) = large_in_the_text_editor(
+        machine,
+        (port, key),
+        ("emoji-editor-256-bitmap", bitmap),
+        every[0],
+    );
+    assert!(
+        !broken,
+        "Debian's bitmap face at 256 pixels in the Text Editor passes for one drawn from its \
+         outlines: look at {}",
+        broken_kept.display()
+    );
+    let mut kept_all = vec![broken_kept];
+    let mut failing = Vec::new();
+    for (n, each) in every.into_iter().enumerate() {
+        let (sharp, kept) = large_in_the_text_editor(
+            machine,
+            (port, key),
+            (&format!("emoji-editor-256-{n}"), vector),
+            each,
+        );
+        if !sharp {
+            failing.push((each, kept.clone()));
+        }
+        kept_all.push(kept);
+    }
+    her_setting(
+        port,
+        key,
+        &format!("{font}/use-system-font"),
+        Setting::Boolean(true),
+    );
+    assert!(
+        failing.is_empty(),
+        "at 256 pixels in the Text Editor not one glyph in colour with edges as sharp as the \
+         outlines' painting: {failing:?}"
+    );
+    kept_all
+}
+
+/// `each` shown by the Text Editor in a document of its own, drawn with
+/// `face`'s fontconfig file and kept as `name`: whether it is one glyph in
+/// colour -- two glyphs, the ZWJ sequence's apart, would be wider than 420
+/// pixels -- with edges as sharp as the outlines' painting
+/// ([`as_sharp_as_the_outlines`]), and the picture kept.
+fn large_in_the_text_editor(
+    machine: &atomos_testkit::qemu::Machine,
+    (port, key): (u16, &Path),
+    (name, face): (&str, &str),
+    each: &str,
+) -> (bool, PathBuf) {
+    let (drawn, kept) =
+        in_the_text_editor(machine, port, key, name, (&[face], &format!(" {each}\n")));
+    let (width, edge) =
+        around_the_colour(&drawn).map_or((0, None), |around| (around.width, edge_width(&around)));
+    println!(
+        "{READ} {each} at 256 pixels in the Text Editor ({name}): {width} pixels wide in \
+         colour with its margin, its edges {edge:?}"
+    );
+    (
+        (150..=420).contains(&width) && as_sharp_as_the_outlines(edge),
+        kept,
+    )
+}
+
+/// Verifies: R9.7, REQ-BUILD-796. Technique: partition. Oracle: observation.
+///
+/// The colour emoji of the desktop's image, noto-emoji's vector face of
+/// Unicode 18.0 (D-20261226-1702, D-20261230-2239), drawn in her session by
+/// each of the image's two ways of drawing text -- Chromium's Skia, and
+/// GTK's Pango and cairo in the Text Editor --: an emoji of each version
+/// of Unicode from 6.0 to 17.0, a skin tone, a flag and a ZWJ sequence, and
+/// the 19 emoji Unicode 18.0 added, at 16 pixels each in colour and at 256
+/// pixels each in colour with sharp edges. On the machine of
+/// [`a_desktop_machine_with_the_bitmap_emoji`]: every drawing of the image
+/// rejects the bitmap face, and the breaker, Debian's bitmap face in the
+/// vector face's place, fails it -- at 16 pixels an emoji of Unicode 18.0
+/// not in colour, at 256 pixels edges smoothed wider. Every
+/// picture is kept for the reader, and named in what it says.
+pub(crate) fn the_emoji_of_every_unicode_version_are_drawn_in_colour(
+    machine: &atomos_testkit::qemu::Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) -> Vec<PathBuf> {
+    let _ = every_app_stopped(machine, port, key);
+    let vector = rejecting(port, root, "vector-alone", &[BITMAP.to_owned()]);
+    let bitmap = rejecting(port, root, "bitmap-alone", &[EMOJI.path()]);
+    let faces = (vector.as_str(), bitmap.as_str());
+    let mut kept = Vec::new();
+    kept.extend(emoji_at_16_pixels_in_chromium(machine, (port, key), faces));
+    kept.extend(emoji_at_256_pixels_in_chromium(machine, (port, key), faces));
+    kept.extend(emoji_in_the_text_editor(machine, (port, key), faces));
+    kept.extend(emoji_at_256_pixels_in_the_text_editor(
+        machine,
+        (port, key),
+        faces,
+    ));
+    kept
 }
 
 /// Whether column `x` of `picture` has a pixel that is not white.
@@ -1868,10 +2493,11 @@ mod tests {
     use atomos_testkit::screen::Picture;
 
     use super::{
-        Listed, MARK, SCRIPTS, against_the_bound, catalogue_directory, cldr_samples, cldr_texts,
-        coloured_ink, faces_listed, header_bar_of, ink_between, ink_of, language_of, no_line_of,
-        page_in, paired_differences, ranges, script_lines, sentence_of, signed_milliseconds,
-        text_rows, timed_starts, undrawn, view_ends,
+        Listed, MARK, SCRIPTS, against_the_bound, as_sharp_as_the_outlines, catalogue_directory,
+        cldr_samples, cldr_texts, coloured_ink, edge_width, faces_listed, header_bar_of,
+        ink_between, ink_of, language_of, no_line_of, page_in, paired_differences, ranges,
+        script_lines, sentence_of, signed_milliseconds, text_rows, timed_starts, undrawn,
+        view_ends,
     };
 
     /// A white picture `width` by `height` with the pixels `inked` of
@@ -2232,5 +2858,49 @@ mod tests {
             undrawn(&catalogues, &faces),
             BTreeMap::from([("th".to_owned(), BTreeSet::from(['\u{e01}']))])
         );
+    }
+
+    /// Verifies: R9.7. Technique: boundary. Oracle: specification.
+    ///
+    /// The edges are measured against each row's own background: a grey
+    /// border along the picture's top -- a window's, as the Text Editor's
+    /// picture of one emoji has -- is no edge of the glyph, whose
+    /// antialiased pixel is one wide on a white row and three wide where
+    /// scaled up.
+    #[test]
+    fn an_edge_is_measured_against_its_row_s_own_background() {
+        let orange = [244, 162, 35];
+        let grey = [250, 250, 251];
+        let mut inked: Vec<(usize, usize, [u8; 3])> = (0..12).map(|x| (x, 0, grey)).collect();
+        for y in 1..6 {
+            inked.push((3, y, [252, 226, 186]));
+            inked.extend((4..12).map(|x| (x, y, orange)));
+        }
+        assert_eq!(edge_width(&white_with(12, 6, &inked)), Some(1));
+        let mut smoothed: Vec<(usize, usize, [u8; 3])> = (0..12).map(|x| (x, 0, grey)).collect();
+        for y in 1..6 {
+            smoothed.push((2, y, [252, 240, 220]));
+            smoothed.push((3, y, [250, 210, 150]));
+            smoothed.push((4, y, [247, 185, 90]));
+            smoothed.extend((5..12).map(|x| (x, y, orange)));
+        }
+        assert_eq!(edge_width(&white_with(12, 6, &smoothed)), Some(3));
+    }
+
+    /// Verifies: R9.7. Technique: boundary. Oracle: reference.
+    ///
+    /// An emoji is as sharp as the outlines' painting where its edges are
+    /// at most as wide as that painting's widest, 2 pixels: the vector
+    /// face's, 0 to 2 in both programs, are; Debian's bitmap face scaled
+    /// up, 4 or 5, is not; nothing drawn is not.
+    #[test]
+    fn an_edge_is_held_to_the_painting_of_the_outlines() {
+        for sharp in [0, 1, 2] {
+            assert!(as_sharp_as_the_outlines(Some(sharp)), "{sharp}");
+        }
+        for smoothed in [3, 4, 5] {
+            assert!(!as_sharp_as_the_outlines(Some(smoothed)), "{smoothed}");
+        }
+        assert!(!as_sharp_as_the_outlines(None));
     }
 }

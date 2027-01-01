@@ -1321,6 +1321,27 @@ impl Cache {
         self.blobs.as_ref()?.reader(&digest.key()).ok().flatten()
     }
 
+    /// The blob `digest` names held for this build to fetch, from before
+    /// the store is looked at until it is kept ([`atomos_cache::Store::making`]):
+    /// two builds that want it at once write its arriving file one after
+    /// the other, the second finding it kept. None for a build that keeps
+    /// no cache.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave, for the build report: a lock that cannot
+    /// be opened or taken.
+    pub fn blob_making(
+        &self,
+        digest: &Digest,
+    ) -> Result<Option<atomos_cache::arriving::Lock>, Error> {
+        self.blobs
+            .as_ref()
+            .map(|store| store.making(&digest.key(), || {}))
+            .transpose()
+            .map_err(|why| Error::Unkept { why })
+    }
+
     /// Keep what `read` yields, the download `digest` names, in the blob
     /// store, streamed into its entry: an archive too large to be read
     /// whole, arrived from where it is published.

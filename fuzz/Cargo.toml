@@ -324,6 +324,10 @@ atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
 # The thumbnailer's answer, read as Files's model reads it
 # (`read_thumbnail`).
 atomos-files-thumbnailer-interface = { path = "../crates/atomos-files-thumbnailer-interface" }
+# A host's answer to Git's protocol version 2 and a pack of one object,
+# as the build reads the one object it fetches of a repository
+# (`read_git_answer`, `read_git_pack`; D-20261230-2239).
+atomos-git-object = { path = "../crates/atomos-git-object" }
 # Any graph, every analysis of the dependency model's engine run on it
 # (`analyse_graph`, decision 0159), and a graph's canonical form read
 # (`read_graph`, roadmap M3.108).
@@ -4299,3 +4303,11 @@ path = "targets/read_terminal_colour.rs"
 [[bin]]
 name = "read_terminal_property"
 path = "targets/read_terminal_property.rs"
+
+[[bin]]
+name = "read_git_answer"
+path = "targets/read_git_answer.rs"
+
+[[bin]]
+name = "read_git_pack"
+path = "targets/read_git_pack.rs"

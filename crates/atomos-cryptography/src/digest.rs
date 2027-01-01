@@ -31,17 +31,16 @@
 //! named by a domain and its fields, framed as [`Framed`] frames them
 //! ([`framed_sha512`]), and the pin a signed statement or a project's lock
 //! names a value by, which bytes are compared with ([`Pinned`]). Two
-//! digests are a format's names for
-//! something and nothing verifies by them, so each is offered under a name
-//! that says which: SHA-1 as an OpenPGP v4 key fingerprint
-//! ([`sha1_fingerprint`]) and as Git's name for an object
-//! ([`git_object_name`]), MD5 as dpkg's `md5sums` lists a file
-//! ([`md5_listed`]). [`Revoking`] names the two digests an OpenPGP
-//! revocation alone is honoured over. [`Checksum`] names the digests a
-//! protocol fixes over the bytes it carries -- S3's `ETag` and
-//! `Content-MD5`, its `x-amz-checksum-*` headers -- each compared with what
-//! the peer sent, none ever a signature's digest, at once or fed piece by
-//! piece ([`Checksummer`]).
+//! digests are a format's names for something and nothing verifies by them,
+//! so each is offered under a name that says which: SHA-1 as an OpenPGP v4
+//! key fingerprint ([`sha1_fingerprint`]) and as Git's name for an object
+//! and its pack's trailer ([`git_object_name`], [`GitHashing`]), MD5 as
+//! dpkg's `md5sums` lists a file ([`md5_listed`]). [`Revoking`] names the
+//! two digests an OpenPGP revocation alone is honoured over. [`Checksum`]
+//! names the digests a protocol fixes over the bytes it carries -- S3's
+//! `ETag` and `Content-MD5`, its `x-amz-checksum-*` headers -- each
+//! compared with what the peer sent, none ever a signature's digest, at
+//! once or fed piece by piece ([`Checksummer`]).
 //!
 //! A digest an OpenPGP signature names is also fed piece by piece
 //! ([`Digesting`]), so that a signed file of any length -- a source read or
@@ -875,6 +874,47 @@ pub fn git_object_name(object: &[u8]) -> [u8; 20] {
     atomos_openssl::sha::sha1(object)
 }
 
+/// SHA-1 as Git's formats fix it, fed piece by piece, over what is not
+/// in memory at once: an object's name ([`GitHashing::object`]) -- a blob
+/// a pack carries, written to its file as it is inflated -- and a pack's
+/// trailer, the SHA-1 of every byte before it ([`GitHashing::pack`]). A
+/// name and a format's checksum, never a protection, as
+/// [`git_object_name`] is (the cryptography standard of 2026-12-13).
+#[derive(Debug, Default)]
+pub struct GitHashing {
+    /// OpenSSL's SHA-1, fed so far.
+    state: atomos_openssl::sha::Sha1,
+}
+
+impl GitHashing {
+    /// The name of an object of `kind` -- Git's word for it, `blob`,
+    /// `tree`, `commit` or `tag` -- and `size` bytes: its header
+    /// (`blob 12\0`) fed, none of its content yet.
+    #[must_use]
+    pub fn object(kind: &str, size: u64) -> Self {
+        let mut hashing = Self::default();
+        hashing.update(format!("{kind} {size}\0").as_bytes());
+        hashing
+    }
+
+    /// A pack's trailer, nothing of the pack fed yet.
+    #[must_use]
+    pub fn pack() -> Self {
+        Self::default()
+    }
+
+    /// `bytes` fed in, after what was before.
+    pub fn update(&mut self, bytes: &[u8]) {
+        self.state.update(bytes);
+    }
+
+    /// The SHA-1 of everything fed.
+    #[must_use]
+    pub fn finish(self) -> [u8; 20] {
+        self.state.finish()
+    }
+}
+
 /// MD5 as dpkg's `md5sums` lists a file (phase 2, item 24): a list dpkg
 /// writes and `dpkg --verify` reads, which nothing atomos verifies by.
 ///
@@ -1025,8 +1065,8 @@ mod tests {
     use proptest::prelude::{any, prop, prop_assert_eq, prop_assert_ne, proptest};
 
     use super::{
-        Checksum, Checksummer, Digested, Digesting, Framed, Hashing, HashingWriter, PIECE, Pinned,
-        Revoking, Sha2, Shared, SignatureDigest, SignatureFormat, Standard, content,
+        Checksum, Checksummer, Digested, Digesting, Framed, GitHashing, Hashing, HashingWriter,
+        PIECE, Pinned, Revoking, Sha2, Shared, SignatureDigest, SignatureFormat, Standard, content,
         content_sha512, framed, framed_sha512, git_object_name, md5_listed, sha1_fingerprint,
         shared, standard, tcg_event, transcript,
     };
@@ -1736,6 +1776,28 @@ mod tests {
         assert_eq!(
             atomos_hexadecimal::encode(git_object_name(b"tree 0\0")),
             "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+        );
+        // The same names fed in pieces: the header made of the kind and
+        // the size, and `git hash-object`'s name of "hello\n".
+        assert_eq!(
+            atomos_hexadecimal::encode(GitHashing::object("blob", 0).finish()),
+            "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+        );
+        let mut hello = GitHashing::object("blob", 6);
+        for piece in [&b"hel"[..], b"", b"lo\n"] {
+            hello.update(piece);
+        }
+        assert_eq!(
+            atomos_hexadecimal::encode(hello.finish()),
+            "ce013625030ba8dba906f756967f9e9ca394464a"
+        );
+        // A pack's trailer is the SHA-1 of what it closes.
+        let mut pack = GitHashing::pack();
+        pack.update(b"abc");
+        assert_eq!(pack.finish(), sha1_fingerprint(b"abc"));
+        assert_eq!(
+            atomos_hexadecimal::encode(git_object_name(b"blob 6\0hello\n")),
+            "ce013625030ba8dba906f756967f9e9ca394464a"
         );
         assert_eq!(
             atomos_hexadecimal::encode(digested(Revoking::Sha224, b"abc").as_bytes()),
