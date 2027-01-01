@@ -748,18 +748,26 @@ impl Machine {
 
     /// The claim `id` broken by its daemon, as its breaking run breaks it
     /// (docs/boot/testd.md, "Asked on its line"): the daemon's line that
-    /// says so, `TESTD broke <id>`, with why after a tab where it was not.
+    /// says so, `TESTD broke <id> <outcome>` -- the outcome its breaker
+    /// plans (2c3f263df1b) -- or `TESTD broke <id>` with why after a tab
+    /// where it was not broken.
     ///
     /// # Panics
     ///
     /// Where it was not started to be asked again ([`asked`]), or the
-    /// daemon said nothing of it within `patience`.
+    /// daemon said nothing of it within `patience`; and at once where it
+    /// said the claim broken with no outcome, or one that is none of the
+    /// daemon's words ([`broken_as_said`]).
     pub fn broke(&mut self, id: &str, patience: Duration) -> Transcript {
-        self.told(
+        let said = self.told(
             &format!("break {id}"),
             |said| of_the_claim(said, Some("broke"), id).map(str::to_owned),
             patience,
-        )
+        );
+        if let Err(why) = broken_as_said(said.as_str(), id) {
+            panic!("{why}");
+        }
+        said
     }
 
     /// The claim `id` mended by its daemon, once [`Self::broke`] broke it:
@@ -1873,11 +1881,49 @@ fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a s
             let (said_word, rest) = spoken["TESTD ".len()..].split_once(' ')?;
             let after = rest.strip_prefix(id)?.trim_end_matches(['\r', '\n']);
             let of_it = match word {
+                // A claim broken says its outcome after a space: the line
+                // is the claim's wherever its id ends, and
+                // [`broken_as_said`] judges the rest.
+                Some("broke") => {
+                    said_word == "broke" && (after.is_empty() || after.starts_with(['\t', ' ']))
+                }
                 Some(word) => said_word == word && (after.is_empty() || after.starts_with('\t')),
                 None => after.starts_with(" ["),
             };
             of_it.then_some(spoken)
         })
+}
+
+/// Whether `line`, the daemon's line of the claim `id` broken, says it as
+/// the daemon says it (docs/boot/testd.md, "Asked on its line"): broken
+/// with the outcome its breaker plans, one of [`Outcome`]'s words, or not
+/// broken and why, after a tab.
+///
+/// # Errors
+///
+/// Where it says the claim broken with no outcome, or with a word that is
+/// no outcome: said, with the line.
+///
+/// [`Outcome`]: atomos_test_world::answer::Outcome
+fn broken_as_said(line: &str, id: &str) -> Result<(), String> {
+    use atomos_test_world::answer::Outcome;
+    let after = line
+        .trim_end_matches(['\r', '\n'])
+        .strip_prefix("TESTD broke ")
+        .and_then(|rest| rest.strip_prefix(id))
+        .unwrap_or_default();
+    if after.starts_with('\t') {
+        return Ok(());
+    }
+    match after.strip_prefix(' ').map(Outcome::read) {
+        Some(Some(_)) => Ok(()),
+        _ => Err(format!(
+            "the daemon said {:?}: a claim broken is said with the outcome its breaker plans, \
+             `TESTD broke {id} <outcome>`, the outcome one of {}",
+            line.trim_end(),
+            Outcome::ALL.map(Outcome::word).join(", ")
+        )),
+    }
 }
 
 /// The daemon's answer to `woken` in `said`, its line whole.
