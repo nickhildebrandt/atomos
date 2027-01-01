@@ -234,7 +234,7 @@ mod tests {
         daemon: Vec<u8>,
         breaking: bool,
         exclusive_module: ExclusiveModule,
-        short_periods: bool,
+        short_certificate_periods: bool,
         signers: Option<String>,
         setup: Option<(Vec<u8>, Unlock)>,
         provisioning: Option<(Vec<u8>, u64)>,
@@ -249,7 +249,7 @@ mod tests {
             TestFitting {
                 breaking: self.breaking,
                 exclusive_module: self.exclusive_module,
-                short_periods: self.short_periods,
+                short_certificate_periods: self.short_certificate_periods,
                 signers: self.signers.as_deref(),
                 setup: self
                     .setup
@@ -327,9 +327,13 @@ mod tests {
                 ],
                 |made: &mut Made, module| made.exclusive_module = module,
             ),
-            Input::new("short periods", any::<bool>(), |made: &mut Made, short| {
-                made.short_periods = short;
-            }),
+            Input::new(
+                "short certificate periods",
+                any::<bool>(),
+                |made: &mut Made, short| {
+                    made.short_certificate_periods = short;
+                },
+            ),
             Input::new("updates said", any::<bool>(), |made: &mut Made, said| {
                 made.updates_said = said;
             }),
@@ -448,7 +452,7 @@ mod tests {
                 daemon: Vec::new(),
                 breaking: false,
                 exclusive_module: ExclusiveModule::AsShipped,
-                short_periods: false,
+                short_certificate_periods: false,
                 signers: None,
                 setup: Some((Vec::new(), Unlock::Tpm)),
                 provisioning: Some((Vec::new(), 0)),
