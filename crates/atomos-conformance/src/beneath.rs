@@ -46,7 +46,7 @@ use crate::helpers::{Kind, production_lexemes};
 use crate::manifests::ROOT;
 use crate::syntax::{is_rust, within_crate};
 use crate::workspace::{self, Member, Workspace};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-HARDENING-4";
@@ -313,9 +313,9 @@ const MAIN: (&str, &str) = ("crates/atomos-a/src/main.rs", "fn main() {}\n");
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§12",
-    holds: "a program declares opens_beneath in [package.metadata.atomos] exactly where a crate \
+    statement: "a program declares opens_beneath in [package.metadata.atomos] exactly where a crate \
             it links names openat2(2) in its code, a crate that defines the call aside",
+    verifies: &[],
     // Positive (decision 0279): what the programs declare and what their
     // code reaches, held equal.
     class: Class::Positive,
@@ -324,8 +324,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a program that links a library calling openat2 and does not declare it",
             files: &[
                 ROOT_OF_THREE,
@@ -341,8 +341,13 @@ pub(crate) const RULE: Rule = Rule {
                 WRAPPER[1],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a opens files beneath a directory with openat2(2) -- atomos-b names it at crates/atomos-b/src/lib.rs:5 -- and does not declare `opens_beneath = true` in",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program that calls openat2 itself through a renamed import and does not \
                    declare it",
             files: &[
@@ -360,8 +365,13 @@ pub(crate) const RULE: Rule = Rule {
                 WRAPPER[1],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a opens files beneath a directory with openat2(2) -- atomos-a names it at crates/atomos-a/src/main.rs:1 -- and does not declare `opens_beneath = true`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program that declares opens_beneath and links only the call's wrapper",
             files: &[
                 ROOT_OF_THREE,
@@ -378,8 +388,13 @@ pub(crate) const RULE: Rule = Rule {
                 WRAPPER[1],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a declares `opens_beneath = true`, and no crate it links names openat2(2) in its code: take the declaration out, or its unit leaves RestrictSUIDSGID=",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program that defines a function of the call's name of its own, making it by \
                    its number, and does not declare it",
             files: &[
@@ -399,8 +414,13 @@ pub(crate) const RULE: Rule = Rule {
                 WRAPPER[1],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a opens files beneath a directory with openat2(2) -- atomos-a names it at crates/atomos-a/src/main.rs:1 -- and does not declare `opens_beneath = true`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a wrapper of the call that defines no function of its name",
             files: &[
                 ROOT_OF_THREE,
@@ -422,8 +442,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-syscall/src/lib.rs",
+                    line: 5,
+                    says: "atomos-syscall is a wrapper of openat2(2) the rule sets aside, and names the call in fn beneath, not in a function of the call's name: every crate that calls",
+                },
+                Expected {
+                    path: "crates/atomos-syscall/Cargo.toml",
+                    line: 0,
+                    says: "atomos-syscall is a wrapper of openat2(2) the rule sets aside, and its code defines no function of the call's name: every crate it wraps the call for would",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a wrapper of the call with a function of another name that makes it",
             files: &[
                 ROOT_OF_THREE,
@@ -443,8 +475,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-syscall/src/lib.rs",
+                line: 10,
+                says: "atomos-syscall is a wrapper of openat2(2) the rule sets aside, and names the call in fn open_beneath, not in a function of the call's name: every crate that",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a wrapper of the call that hands it out under another name, outside any \
                    function",
             files: &[
@@ -464,8 +501,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-syscall/src/lib.rs",
+                line: 3,
+                says: "atomos-syscall is a wrapper of openat2(2) the rule sets aside, and names the call in no function, not in a function of the call's name: every crate that calls",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that names the call and is no Rust the rule can read",
             files: &[
                 ROOT_OF_THREE,
@@ -483,9 +525,14 @@ pub(crate) const RULE: Rule = Rule {
                 WRAPPER[1],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/main.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 21: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a tree without a workspace's root manifest, which holds no program",
             files: &[MAIN],
@@ -586,5 +633,5 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };

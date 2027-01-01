@@ -61,13 +61,10 @@ use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust, within_crate};
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-PORTS-1";
-
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 37 written ports";
 
 /// The crates.
 const PLACES: &[&str] = &["crates/"];
@@ -638,9 +635,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "a test binds no port written in its code on the network its binary shares, but in a \
+    statement: "a test binds no port written in its code on the network its binary shares, but in a \
             network of its own",
+    verifies: &[],
     // A construction (decision 0279): the kernel's port, or `isolated` where
     // a protocol fixes it, are the ways, and no test binds a written port on
     // the binary's network.
@@ -653,8 +650,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "written ports bound in a test target: by a pair, a let, the system call, text, \
                    a typed let, text parsed, socket2's call, bind alone, a constant address, \
                    parentheses and expect",
@@ -678,8 +675,60 @@ pub(crate) const RULE: Rule = Rule {
                  const GROUP: SocketAddrV4 = SocketAddrV4::new(MACHINE, 5353);",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 3,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 5,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 6,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 7,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 9,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 10,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 11,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 12,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 13,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/wire.rs",
+                    line: 14,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "written ports in a product's file's test items: a module, a static, a trait's \
                    method, through a method, an address's variant, a reference and a cast, in an \
                    assertion",
@@ -701,22 +750,54 @@ pub(crate) const RULE: Rule = Rule {
                  }",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/serving.rs",
+                    line: 5,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/serving.rs",
+                    line: 6,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/serving.rs",
+                    line: 10,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/serving.rs",
+                    line: 13,
+                    says: "a socket bound at a port written in a test, which another test of the binary or a program in its network may hold at once; take the port the kernel gives (port",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of tests that does not parse",
             files: &[("crates/atomos-alpha/tests/wire.rs", "fn f( { bind }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/wire.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 5: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file passed as one that runs its binary again, which no longer does",
             files: &[(
                 "crates/atomos-dhcp/tests/oracle.rs",
                 "fn namespaced() { isolated(inside); }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-dhcp/tests/oracle.rs",
+                line: 0,
+                says: "is passed as a file that runs its binary again in a network of its own by unshare with --net, and runs none: take it off the rule's list",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the kernel's port, a variable's, a zero, names hidden by a later let, a pattern or \
                a block's end, ports in a network of the test's own, a product's bind, Wayland's \
                bind of a global, and binds in data",
@@ -807,7 +888,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -816,7 +897,7 @@ mod tests {
 
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.first().map(ToString::to_string).as_deref(),
             Some(
@@ -824,16 +905,16 @@ mod tests {
                  test, which another test of the binary or a program in its network may hold at \
                  once; take the port the kernel gives (port 0, read back), or run the test in a \
                  network of its own (atomos_testkit::network_namespace::isolated) where a \
-                 protocol fixes the port (C-PORTS-1, \u{a7}5d rule 37 written ports)"
+                 protocol fixes the port (C-PORTS-1)"
             )
         );
-        let stale = (RULE.check)(&RULE.breakers[3].tree());
+        let stale = (RULE.check)(&RULE.breakers.all()[3].tree());
         assert_eq!(
             stale.first().map(ToString::to_string).as_deref(),
             Some(
                 "crates/atomos-dhcp/tests/oracle.rs:0:0: is passed as a file that runs its \
                  binary again in a network of its own by unshare with --net, and runs none: take \
-                 it off the rule's list (C-PORTS-1, \u{a7}5d rule 37 written ports)"
+                 it off the rule's list (C-PORTS-1)"
             )
         );
     }
@@ -841,7 +922,7 @@ mod tests {
     #[test]
     fn each_bind_of_a_breaker_is_found_at_its_place() {
         let at = |index: usize| {
-            (RULE.check)(&RULE.breakers[index].tree())
+            (RULE.check)(&RULE.breakers.all()[index].tree())
                 .iter()
                 .map(|finding| (finding.line, finding.column))
                 .collect::<Vec<_>>()

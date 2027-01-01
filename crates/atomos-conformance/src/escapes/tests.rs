@@ -61,6 +61,7 @@ fn messages(rule: &Rule, files: &[(&str, &str)]) -> Vec<String> {
 fn every_breaker_of_the_words_is_found_for_what_it_breaks() {
     let said: Vec<Vec<String>> = WORDS_RULE
         .breakers
+        .all()
         .iter()
         .map(|case| {
             (WORDS_RULE.check)(&case.tree())
@@ -191,6 +192,7 @@ fn the_repository_s_ledger_and_rule_13_hold_the_code_s_words() {
 fn breakers_said() -> Vec<Vec<(usize, String)>> {
     ENTRIES_RULE
         .breakers
+        .all()
         .iter()
         .map(|case| {
             (ENTRIES_RULE.check)(&case.tree())

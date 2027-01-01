@@ -43,13 +43,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::syntax::{self, is_test};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SCHEMA-1";
-
-/// The paragraph that states it.
-const PARAGRAPH: &str = "§11c";
 
 /// The reader's directories, where every type read from text is declared.
 const READERS: &[&str] = &[
@@ -595,10 +592,10 @@ const DESCRIBED_POOL: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every type the reader reads from text is reached from a file a person writes, \
+    statement: "every type the reader reads from text is reached from a file a person writes, \
             through fields each read by its own type, and its description destructures it \
             whole, every field serde reads bound by its name and given to a `Field::of`",
+    verifies: &[],
     class: Class::Construction,
     set: Set::Lint,
     // Reached from a root, matched to the tree: a type's finding rests on
@@ -608,8 +605,8 @@ pub(crate) const RULE: Rule = Rule {
     // Its structs and their descriptions' destructures: syntax trees.
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a struct read from text that no root reaches",
             files: &[
                 ROOTS_FILE,
@@ -622,8 +619,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/storage.rs",
+                line: 9,
+                says: "`Stray` is read from text and reached from no file a person writes -- neither `ImageFile`'s nor `Project`'s fields, nor the variables or a refused machine's",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a field read by a function of its own",
             files: &[
                 ROOTS_FILE,
@@ -635,8 +637,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/files.rs",
+                line: 3,
+                says: "`Pool.mode` is read by serde's `deserialize_with` and not by its type, whose shape the schema registry takes: give the value a type with its own reader",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a field flattened into its block",
             files: &[
                 ROOTS_FILE,
@@ -648,8 +655,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/storage.rs",
+                line: 3,
+                says: "`Pool.rest` is read by serde's `flatten` and not by its type, whose shape the schema registry takes: give the value a type with its own reader",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a field serde reads bound to `_` in its type's description",
             files: &[
                 ROOTS_FILE,
@@ -668,8 +680,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/registered.rs",
+                line: 4,
+                says: "`Pool.rate` is read from text and its description binds it to `_`, for a field serde skips: bind it by its name and describe it, `Field::of(rate, ..)`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a field serde reads bound to another name than its own",
             files: &[
                 ROOTS_FILE,
@@ -688,8 +705,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/registered.rs",
+                line: 4,
+                says: "`Pool.rate` is read from text and its description binds it to another pattern than its name: bind it by its name and describe it, `Field::of(rate, ..)`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a field bound by its name and given to no `Field::of`",
             files: &[
                 ROOTS_FILE,
@@ -708,8 +730,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/registered.rs",
+                line: 4,
+                says: "`Pool.rate` is read from text and its description binds it and gives it to no `Field::of`: bind it by its name and describe it, `Field::of(rate, ..)`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a description that destructures its type with `..`",
             files: &[
                 ROOTS_FILE,
@@ -728,8 +755,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/registered.rs",
+                line: 4,
+                says: "the description of `Pool` destructures it with `..`, which passes over every field it does not name: name each",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a description that destructures nothing",
             files: &[
                 ROOTS_FILE,
@@ -742,8 +774,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/registered.rs",
+                line: 1,
+                says: "the description of `Pool` destructures no `Self { .. }`: bind each of its fields, so that one it misses does not compile",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a description outside the reader's directories, a field bound to `_`",
             files: &[
                 ROOTS_FILE,
@@ -762,8 +799,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/workload/registered.rs",
+                line: 4,
+                says: "`Pool.rate` is read from text and its description binds it to `_`, for a field serde skips: bind it by its name and describe it, `Field::of(rate, ..)`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a struct read field by field and shaped as one value",
             files: &[
                 ROOTS_FILE,
@@ -776,17 +818,27 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/registered.rs",
+                line: 1,
+                says: "`Pool` is read from text field by field and shaped as one value, which describes none of its fields: describe it, `impl Described`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file of the reader that is no Rust",
             files: &[
                 ROOTS_FILE,
                 ("crates/atomos-config/src/schema/broken.rs", "struct {"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/schema/broken.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 8: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "every type reached, through a list, an alias and a module, twice, a test's \
                own, a lifetime and a file of no Rust apart; a description that binds every field \
                and `_` only for one serde skips, and one of a type serde does not read that \
@@ -856,7 +908,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -866,14 +918,14 @@ mod tests {
 
     #[test]
     fn a_stray_type_and_a_field_read_by_a_function_are_found_where_they_are_declared() {
-        let found = check(&RULE.breakers[0].tree());
+        let found = check(&RULE.breakers.all()[0].tree());
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(
             (found[0].path.as_str(), found[0].line),
             ("crates/atomos-config/src/schema/storage.rs", 9)
         );
         assert!(found[0].message.starts_with("`Stray` is read from text"));
-        let found = check(&RULE.breakers[1].tree());
+        let found = check(&RULE.breakers.all()[1].tree());
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].line, 3);
         assert!(found[0].message.contains("serde's `deserialize_with`"));
@@ -916,7 +968,7 @@ mod tests {
             ),
             (9, registered, (1, 17), "shaped as one value"),
         ] {
-            let found = check(&RULE.breakers[index].tree());
+            let found = check(&RULE.breakers.all()[index].tree());
             assert_eq!(found.len(), 1, "{index}: {found:?}");
             assert_eq!(
                 (found[0].path.as_str(), (found[0].line, found[0].column)),

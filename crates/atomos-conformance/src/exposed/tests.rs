@@ -314,7 +314,7 @@ fn each_breaker_is_found_at_each_place_it_plants_for_what_it_breaks() {
 #[test]
 fn a_finding_names_its_place_and_what_to_do() {
     let said = |rule: &Rule| -> String {
-        (rule.check)(&rule.breakers[0].tree())
+        (rule.check)(&rule.breakers.all()[0].tree())
             .iter()
             .map(ToString::to_string)
             .collect()
@@ -325,14 +325,14 @@ fn a_finding_names_its_place_and_what_to_do() {
          stops at the first byte that differs and so tells by its time how much of a guess was \
          right; compare two secrets by atomos_cryptography::secret::equal_held, and a secret \
          against bytes by secret::equal, in a time that depends on their length alone \
-         (C-SECRET-2, \u{a7}5d.56)"
+         (C-SECRET-2)"
     );
     assert_eq!(
         said(&SAID),
         "crates/atomos-dyndns/src/main.rs:2:53: an exposed secret is handed to say!, whose text \
          a log, a message or a person reads; say what it is -- its kind, its name, its length \
          -- and never its value; a writer that renders it for its consumer is named in the \
-         rule's list with its reason (C-SECRET-3, \u{a7}5d.57)"
+         rule's list with its reason (C-SECRET-3)"
     );
 }
 

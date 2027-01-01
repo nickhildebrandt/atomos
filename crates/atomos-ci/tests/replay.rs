@@ -334,7 +334,7 @@ fn an_input_past_a_bound_of_the_processor_the_clock_or_the_memory_fails() {
         [
             "fuzz target \"spins\" on fuzz/corpus/spins/forever times out: it ran past 1 s of the \
           processor, and its 2 later input(s) were not run; reproduce it: cargo run \
-          --manifest-path fuzz/Cargo.toml --bin spins < fuzz/corpus/spins/forever"
+          --manifest-path fuzz/Cargo.toml --bin spins < fuzz/corpus/spins/forever (C-FUZZ-12)"
         ],
         "{log}"
     );
@@ -360,7 +360,7 @@ fn an_input_past_a_bound_of_the_processor_the_clock_or_the_memory_fails() {
         [
             "fuzz target \"waits\" on fuzz/corpus/waits/forever times out: it waited past 2 s of \
           the clock, and its 1 later input(s) were not run; reproduce it: cargo run \
-          --manifest-path fuzz/Cargo.toml --bin waits < fuzz/corpus/waits/forever"
+          --manifest-path fuzz/Cargo.toml --bin waits < fuzz/corpus/waits/forever (C-FUZZ-12)"
         ],
         "{outcome:?}: {log}"
     );
@@ -398,7 +398,7 @@ fn a_target_without_a_corpus_and_a_corpus_without_a_target_fail_the_job() {
         outcome,
         Outcome::Failed(
             "2 finding(s) of the fuzz targets and their corpora: fuzz target \"passes\" has no \
-             committed corpus (§7); fuzz/corpus/read_gone/ is the corpus of no target: there is \
+             committed corpus; fuzz/corpus/read_gone/ is the corpus of no target: there is \
              no fuzz/targets/read_gone.rs"
                 .to_owned()
         )
@@ -406,10 +406,10 @@ fn a_target_without_a_corpus_and_a_corpus_without_a_target_fail_the_job() {
     assert_eq!(
         failures(&log),
         [
-            "fuzz target \"passes\" has no committed corpus (§7): commit its seeds under \
-             fuzz/corpus/passes/",
+            "fuzz target \"passes\" has no committed corpus: commit its seeds under \
+             fuzz/corpus/passes/ (C-FUZZ-11)",
             "fuzz/corpus/read_gone/ is the corpus of no target: there is no \
-             fuzz/targets/read_gone.rs",
+             fuzz/targets/read_gone.rs (C-FUZZ-11)",
         ],
         "{log}"
     );

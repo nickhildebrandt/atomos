@@ -394,7 +394,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         // Each running job that ended, accounted for.
         for (index, job) in plan.jobs.iter().enumerate() {
             let slot = &mut slots[index];
-            let Some(done) = ended(&job.work, slot, ending.is_some(), setting.jobserver)? else {
+            let Some(done) = ended(job, slot, ending.is_some(), setting.jobserver)? else {
                 continue;
             };
             allotment.give(&job.need);
@@ -777,7 +777,7 @@ fn let_go(slot: &mut Slot, output: &Output) {
     }
 }
 
-/// How the job of `slot`, doing `work`, ended, where it has since the
+/// How `job`, of `slot`, ended, where it has since the
 /// last look: a test job's once the judging of its tests ended too, which
 /// starts as its program ends -- unless the run is `ending` -- and runs in
 /// what is left of its deadline, holding its token and its share of the
@@ -789,11 +789,12 @@ fn let_go(slot: &mut Slot, output: &Output) {
     reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
 )]
 fn ended(
-    work: &Work,
+    job: &Job,
     slot: &mut Slot,
     ending: bool,
     jobserver: &atomos_syscall_process::jobserver::Server,
 ) -> Result<Option<Done>, std::io::Error> {
+    let work = &job.work;
     let end = match &mut slot.running {
         None => None,
         Some(Supervised { started, .. }) => started.ended_at()?,
@@ -844,8 +845,7 @@ fn ended(
         // they skipped; cargo knows no skip.
         let skips =
             (work.is_own() || matches!(work, Work::Legacy { .. })).then_some(slot.skips.as_path());
-        let outcome =
-            crate::replay::reasoned(outcome_of(exit, skips, asked), exit, work, &slot.log);
+        let outcome = job.reasoned(outcome_of(exit, skips, asked), exit, &slot.log);
         let judging = slot.judging.take().filter(|_| {
             !ending
                 && matches!(
@@ -1405,6 +1405,7 @@ mod tests {
                 need,
                 why: String::new(),
                 handed: &[],
+                holds: &[],
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1539,6 +1540,7 @@ mod tests {
                 need: need_of(stage, Tier::Feature, &machine),
                 why: String::new(),
                 handed: &[],
+                holds: &[],
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1644,6 +1646,19 @@ mod tests {
             .expect("looked")
             .is_none()
         );
+    }
+
+    /// A job of the lint stage doing `work` and holding `holds`.
+    fn doing(work: Work, holds: &'static [atomos_conformance::Held]) -> Job {
+        Job {
+            stage: crate::model::Stage::Lint,
+            name: "job",
+            work,
+            need: crate::plan::OWN,
+            why: "named".to_owned(),
+            handed: &[],
+            holds,
+        }
     }
 
     #[test]
@@ -1827,9 +1842,14 @@ mod tests {
             Ok(true),
             "its program never ended within Timeout::Build"
         );
-        let done = ended(&Work::Rules(Set::Lint), &mut slot, false, &jobserver)
-            .expect("looked")
-            .expect("the job ended with its program");
+        let done = ended(
+            &doing(Work::Rules(Set::Lint), &[]),
+            &mut slot,
+            false,
+            &jobserver,
+        )
+        .expect("looked")
+        .expect("the job ended with its program");
         assert_eq!(done.outcome, Outcome::Passed);
         let spent = done.processor.expect("accounted");
         let (_, took) = done.ran.expect("it ran");
@@ -1888,9 +1908,14 @@ mod tests {
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
         };
-        let done = ended(&Work::Rules(Set::Lint), &mut slot, false, &jobserver)
-            .expect("looked")
-            .expect("it ended");
+        let done = ended(
+            &doing(Work::Rules(Set::Lint), &[]),
+            &mut slot,
+            false,
+            &jobserver,
+        )
+        .expect("looked")
+        .expect("it ended");
         let Outcome::Overran(overrun) = done.outcome else {
             panic!("not an overrun: {:?}", done.outcome);
         };
@@ -1956,7 +1981,7 @@ mod tests {
             arguments: Vec::new(),
         };
         assert!(
-            ended(&work, &mut slot, false, &jobserver)
+            ended(&doing(work.clone(), &[]), &mut slot, false, &jobserver)
                 .expect("looked")
                 .is_none(),
             "its judging runs"
@@ -1966,7 +1991,7 @@ mod tests {
             .expect("its judging")
             .started
             .after_its_end();
-        let done = ended(&work, &mut slot, false, &jobserver)
+        let done = ended(&doing(work, &[]), &mut slot, false, &jobserver)
             .expect("looked")
             .expect("its judging ended");
         // It wrote no judgement: the job failed, as a judging that fails.
@@ -2099,6 +2124,7 @@ mod tests {
             },
             why: String::new(),
             handed: &[],
+            holds: &[],
         }
     }
 
@@ -2324,6 +2350,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            holds: &[],
         };
         let slot = finished(Path::new("/run/flakes-rounds.log"));
         assert_eq!(
@@ -2369,6 +2396,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            holds: &[],
         };
         let slot = finished(Path::new("/run/a.log"));
         let deps = job(

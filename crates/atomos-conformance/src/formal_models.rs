@@ -31,7 +31,7 @@ use std::fmt;
 use std::ops::Range;
 use std::path::Path;
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MODELS-1";
@@ -63,10 +63,10 @@ process 0
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}7 formal models",
-    holds: "every formal model under models/ announces each query's verdict and the guards that \
+    statement: "every formal model under models/ announces each query's verdict and the guards that \
             turn it, each guard with its breaker and named by a query, and a query its honest \
             run reaches",
+    verifies: &[],
     // Positive (decision 0279): every model's announcements are read
     // against their grammar and matched to one another, both ways.
     class: Class::Positive,
@@ -78,16 +78,21 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        crate::Breaker {
             name: "a query statement without its announcement",
             files: &[(
                 "models/link/m.pv",
                 "(* query accepting: reached *)\nquery event(A).\nquery event(B).\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "models/link/m.pv",
+                line: 3,
+                says: "a query statement without its announcement \"(* query <name>: <verdict> *)\"",
+            }]),
         },
-        Case {
+        crate::Breaker {
             name: "a guard no query names",
             files: &[(
                 "models/link/m.pv",
@@ -95,25 +100,40 @@ pub(crate) const RULE: Rule = Rule {
                  event(A).\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "models/link/m.pv",
+                line: 1,
+                says: "guard g is broken by no query: nothing is shown to need it",
+            }]),
         },
-        Case {
+        crate::Breaker {
             name: "a model with no query its honest run reaches, only a finding announced false",
             files: &[(
                 "models/link/m.pv",
                 "(* query shown: false *)\nquery attacker(s).\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "models/link/m.pv",
+                line: 0,
+                says: "the model shows no run of its own: no query is announced reached, a reachability its honest run reaches (CONTRIBUTING \u{a7}7)",
+            }]),
         },
-        Case {
+        crate::Breaker {
             name: "a correspondence announced reached",
             files: &[(
                 "models/link/m.pv",
                 "(* query accepting: reached *)\nquery event(A) ==> event(B).\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "models/link/m.pv",
+                line: 2,
+                says: "query accepting is announced reached and is no reachability of events: \"query ... event(E).\", without \"==>\" or \"attacker\"",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a model in its form, and a file beside it that is no model",
             files: &[
@@ -127,7 +147,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[("docs/m.pv", "query event(A).\n")],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Every way a model of the tree is out of its form, each at its line.

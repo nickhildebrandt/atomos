@@ -35,7 +35,7 @@ use std::collections::BTreeSet;
 
 use crate::lists::{columns_declared, listed};
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-AMPLIFICATION-1";
@@ -52,9 +52,9 @@ const COLUMNS: [&str; 3] = ["bound", "factor", "why"];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}12 an answer to a datagram",
-    holds: "every bound of ci/datagram-answers.tsv is a constant or a function its crate \
+    statement: "every bound of ci/datagram-answers.tsv is a constant or a function its crate \
             defines, a constant of the factor the row says",
+    verifies: &[],
     // A table matched to the tree (decision 0279's class P): what the list
     // says each program answers within, held to the code that bounds it.
     class: Class::Positive,
@@ -63,8 +63,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &[LIST, "crates/"],
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a bound no file of its crate defines",
             files: &[
                 REFLECTOR,
@@ -75,8 +75,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 3,
+                says: "names MULTIPLIED, which crates/atomos-wire/src/mdns/mod.rs defines at its top as neither a constant nor a function",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a constant of another factor than its row's",
             files: &[
                 REFLECTOR,
@@ -87,8 +92,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 3,
+                says: "says 1 the factor of AMPLIFICATION, whose value in crates/atomos-wire/src/mdns/mod.rs is 2",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a factor that is no whole number of one or more, and a bound of no crate of \
                    atomos's",
             files: &[
@@ -101,8 +111,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 3,
+                    says: "says 0 the factor of atomos_wire::mdns::AMPLIFICATION, which is no whole number of one or more",
+                },
+                Expected {
+                    path: LIST,
+                    line: 4,
+                    says: "names tokio::MULTIPLIED, which is no path of an item of a crate of atomos's",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a bound named twice",
             files: &[
                 REFLECTOR,
@@ -114,19 +136,34 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 4,
+                says: "names atomos_wire::mdns::AMPLIFICATION again: one row a bound",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[REFLECTOR],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "is not there: it lists the bound of every answer atomos sends to a datagram",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list of other columns",
             files: &[REFLECTOR, (LIST, "# kind: data\n# columns:\tbound\twhy\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "not `bound factor why`: the rule reads each row's columns by their order",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a reflector's constant and a server's function, each in its module",
             files: &[
@@ -150,7 +187,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[(LIST, "# kind: data\n# columns:\tbound\tfactor\twhy\n")],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A reflector's module, its factor a constant of two.

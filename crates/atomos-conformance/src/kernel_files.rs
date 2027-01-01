@@ -34,7 +34,7 @@
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_rust, is_test};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §4.
 const ID: &str = "C-FORMATS-4";
@@ -308,10 +308,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}4",
-    holds: "the kernel's accounts of memory and of the processors -- a control group's \
+    statement: "the kernel's accounts of memory and of the processors -- a control group's \
             memory.current, memory.stat, memory.peak and memory.events, /proc/stat and \
             /proc/meminfo -- are named only by their owners",
+    verifies: &["REQ-CI-6216"],
     // A positive set (decision 0279): the files that name each are the
     // owners the list holds, no more and no fewer.
     class: Class::Positive,
@@ -323,16 +323,21 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a second reader of a group's memory.current",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "fn f(g: &Path) -> String { read(g.join(\"memory.current\")) }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "names the kernel's memory.current, which only its owners name: read it through atomos_syscall_process::control_group, or list this file in",
+            }]),
         },
-        Case {
+        Breaker {
             name: "/proc/stat in a raw string, /proc/meminfo in a byte string, memory.events in \
                    a macro's tokens, memory.peak in a fuzz target's C string",
             files: &[
@@ -347,19 +352,51 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/ticks.rs",
+                    line: 3,
+                    says: "names the kernel's memory.events, which only its owners name: read it through atomos_syscall_process::control_group, or list this file in",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/ticks.rs",
+                    line: 1,
+                    says: "names the kernel's proc/stat, which only its owners name: read it through atomos_syscall_process::processor_ticks, or list this file in",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/ticks.rs",
+                    line: 2,
+                    says: "names the kernel's proc/meminfo, which only its owners name: read it through atomos_syscall_process::meminfo, or list this file in",
+                },
+                Expected {
+                    path: "fuzz/targets/read_peak.rs",
+                    line: 1,
+                    says: "names the kernel's memory.peak, which only its owners name: read it through atomos_syscall_process::control_group, or list this file in",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an owner that names its file no more",
             files: &[("crates/atomos-ci/src/admission/mod.rs", "fn f() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/admission/mod.rs",
+                line: 0,
+                says: "is listed as an owner of the kernel's memory.events and names it no more: take it off crates/atomos-conformance/src/kernel_files.rs's list",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f( { \"memory.stat\"")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the owner's read, comments, tests, a test module's file, and names that are \
                other files",
         files: &[
@@ -386,7 +423,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -437,7 +474,7 @@ mod tests {
     #[test]
     fn each_spelling_outside_its_owners_is_found_at_its_place() {
         assert_eq!(
-            found(RULE.breakers[1].files),
+            found(RULE.breakers.all()[1].files),
             [
                 "crates/atomos-alpha/src/ticks.rs:1:17",
                 "crates/atomos-alpha/src/ticks.rs:2:18",
@@ -446,7 +483,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            found(RULE.breakers[2].files),
+            found(RULE.breakers.all()[2].files),
             ["crates/atomos-ci/src/admission/mod.rs:0:0"]
         );
     }
@@ -455,14 +492,14 @@ mod tests {
     /// a finding says the file, the reader to read it through and the list.
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
                 "crates/atomos-alpha/src/lib.rs:1:40: names the kernel's memory.current, which \
                  only its owners name: read it through atomos_syscall_process::control_group, \
                  or list this file in crates/atomos-conformance/src/kernel_files.rs as an \
-                 owner, which review sees (C-FORMATS-4, \u{a7}4)"
+                 owner, which review sees (C-FORMATS-4)"
             ]
         );
     }

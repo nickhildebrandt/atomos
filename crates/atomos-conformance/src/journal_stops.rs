@@ -29,7 +29,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-JOURNAL-2";
@@ -151,9 +151,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}12d",
-    holds: "a program tells systemd it stops by atomos-journal's last_words alone, which says \
+    statement: "a program tells systemd it stops by atomos-journal's last_words alone, which says \
             its last lines after, by the stream that keeps their unit",
+    verifies: &[],
     // A construction (decision 0279): last_words tells the stop before the
     // saying, and this holds every telling to it.
     class: Class::Construction,
@@ -165,8 +165,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the stop told by hand before a last line, and in a state of two lines",
             files: &[(
                 "crates/atomos-alpha/src/main.rs",
@@ -176,8 +176,20 @@ pub(crate) const RULE: Rule = Rule {
                  notify(socket, \"STATUS=closing\\nSTOPPING=1\");\n}",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/main.rs",
+                    line: 2,
+                    says: "systemd told it stops by hand: a last line said before the telling",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/main.rs",
+                    line: 4,
+                    says: "systemd told it stops by hand: a last line said before the telling",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the stop among a macro's tokens, in a build script and in a module of a \
                    test's name that is the crate's code",
             files: &[
@@ -191,17 +203,34 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/build.rs",
+                    line: 1,
+                    says: "systemd told it stops by hand: a last line said before the telling",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/tests/end.rs",
+                    line: 1,
+                    says: "systemd told it stops by hand: a last line said before the telling",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of the crate's code that does not parse",
             files: &[(
                 "crates/atomos-alpha/src/broken.rs",
                 "fn f( { \"STOPPING=1\" }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/broken.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "last_words, a test's assertion of what was told, a doc comment, other words, \
                and the journal's own telling",
         files: &[
@@ -233,7 +262,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -248,7 +277,7 @@ mod tests {
     #[test]
     fn each_stop_told_by_hand_is_found_at_its_literal() {
         let found = |index: usize| {
-            (RULE.check)(&RULE.breakers[index].tree())
+            (RULE.check)(&RULE.breakers.all()[index].tree())
                 .iter()
                 .map(|finding| (finding.path.clone(), finding.line, finding.column))
                 .collect::<Vec<_>>()
@@ -266,13 +295,13 @@ mod tests {
             found(2),
             [("crates/atomos-alpha/src/broken.rs".to_owned(), 0, 0)]
         );
-        let said = (RULE.check)(&RULE.breakers[0].tree())[0].to_string();
+        let said = (RULE.check)(&RULE.breakers.all()[0].tree())[0].to_string();
         assert!(
             said.ends_with(
                 "systemd told it stops by hand: a last line said before the telling, or \
                  without it, goes by journald's socket and may lose its unit as the program \
                  ends; tell it by atomos_journal::notify::last_words, which says the last \
-                 lines after (C-JOURNAL-2, \u{a7}12d)"
+                 lines after (C-JOURNAL-2)"
             ),
             "{said}"
         );

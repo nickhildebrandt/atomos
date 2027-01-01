@@ -30,7 +30,7 @@ use pulldown_cmark::HeadingLevel;
 
 use super::{missing, module, read};
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DOCS-3";
@@ -106,10 +106,10 @@ const MODULE_PAGE: (&str, &str) = ("docs/modules/ssh.md", PAGE);
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}8 pages of a fixed form",
-    holds: "every module has its page, with the nine sections, and the index links to it; \
+    statement: "every module has its page, with the nine sections, and the index links to it; \
             every runbook of the maintainers' part has the eleven sections, those alone, in \
             order, and its index links to it",
+    verifies: &[],
     // The modules matched to their pages, and each runbook's sections to the
     // one form.
     class: Class::Positive,
@@ -118,8 +118,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &[SOURCES, PAGES, RUNBOOKS],
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a module without its page",
             files: &[
                 (
@@ -131,8 +131,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/upkeep/sources.md", RUNBOOK),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/ssh.rs",
+                line: 1,
+                says: "module \"ssh\" has no page at docs/modules/ssh.md",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a page the index does not link to",
             files: &[
                 (
@@ -145,8 +150,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/upkeep/sources.md", RUNBOOK),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/modules/README.md",
+                line: 0,
+                says: "does not link to ssh.md",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a page without a section, and one whose section is in a fence",
             files: &[
                 (
@@ -172,13 +182,47 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/upkeep/sources.md", RUNBOOK),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/modules/ssh.md",
+                    line: 0,
+                    says: "has no \"## See also\" section",
+                },
+                Expected {
+                    path: "docs/modules/time.md",
+                    line: 0,
+                    says: "has no \"## See also\" section",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the modules, the runbooks and both indices moved",
             files: &[],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-modules/src/",
+                    line: 0,
+                    says: "is not there, and the module pages' check reads it: a check with nothing to read holds nothing",
+                },
+                Expected {
+                    path: "docs/modules/README.md",
+                    line: 0,
+                    says: "is not there, and the module pages' check reads it: a check with nothing to read holds nothing",
+                },
+                Expected {
+                    path: "docs/upkeep/",
+                    line: 0,
+                    says: "is not there, and the runbooks' check reads it: a check with nothing to read holds nothing",
+                },
+                Expected {
+                    path: "docs/upkeep/README.md",
+                    line: 0,
+                    says: "is not there, and the runbooks' check reads it: a check with nothing to read holds nothing",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a module that is no Rust",
             files: &[
                 (
@@ -190,8 +234,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/upkeep/sources.md", RUNBOOK),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/ssh.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a runbook without a section, and one whose section is in a fence",
             files: &[
                 MODULE,
@@ -213,8 +262,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/upkeep/keys.md",
+                    line: 0,
+                    says: "has no \"## Signs of failure\" section",
+                },
+                Expected {
+                    path: "docs/upkeep/sources.md",
+                    line: 0,
+                    says: "has no \"## Examples\" section",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a runbook with a section of its own, and one with a section twice",
             files: &[
                 MODULE,
@@ -237,8 +298,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/upkeep/keys.md",
+                    line: 25,
+                    says: "has a section \"## History\", which no runbook has: a runbook's sections are the eleven of decision 0412, Trigger, Roles, Before, Steps, Checks after, Automatic",
+                },
+                Expected {
+                    path: "docs/upkeep/sources.md",
+                    line: 25,
+                    says: "has the section \"## Steps\" twice",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a runbook whose sections are out of their order",
             files: &[
                 MODULE,
@@ -254,8 +327,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/upkeep/sources.md",
+                line: 9,
+                says: "has \"## Before\" after \"## Steps\": a runbook's sections stand in the order of decision 0412, Trigger, Roles, Before, Steps, Checks after, Automatic or a",
+            }]),
         },
-        Case {
+        Breaker {
             name: "runbooks the index does not link to, one in a directory below",
             files: &[
                 MODULE,
@@ -266,8 +344,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/upkeep/sources.md", RUNBOOK),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/upkeep/README.md",
+                    line: 0,
+                    says: "does not link to kinds/keys.md",
+                },
+                Expected {
+                    path: "docs/upkeep/README.md",
+                    line: 0,
+                    says: "does not link to sources.md",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an index without runbooks",
             files: &[
                 MODULE,
@@ -276,8 +366,13 @@ pub(crate) const RULE: Rule = Rule {
                 (RUNBOOK_INDEX, "# Upkeep\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/upkeep/",
+                line: 0,
+                says: "holds no runbook beside its index, and the runbooks' check reads them: a check with nothing to read holds nothing",
+            }]),
         },
-        Case {
+        Breaker {
             name: "runbooks without their index",
             files: &[
                 MODULE,
@@ -286,9 +381,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/upkeep/sources.md", RUNBOOK),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/upkeep/README.md",
+                line: 0,
+                says: "is not there, and the runbooks' check reads it: a check with nothing to read holds nothing",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a module with its page, a source that is no module, and the runbooks whole, \
                one in a directory below",
         files: &[
@@ -315,7 +415,7 @@ pub(crate) const RULE: Rule = Rule {
             ("docs/upkeep/kinds/keys.md", RUNBOOK),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The rule's check.
@@ -501,6 +601,7 @@ mod tests {
         // 0412's eleven sections.
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| {
                 (RULE.check)(&case.tree())

@@ -24,7 +24,7 @@
 use atomos_cargo::configuration::{COMPRESSED_DEBUG_SECTIONS, Processor, read};
 
 use crate::manifests::{ROOT, finding, headers, toml_of};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-PROFILE-1";
@@ -192,10 +192,10 @@ fn profile(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}2",
-    holds: "every test program, the fuzz targets' among them, keeps the line tables of every \
+    statement: "every test program, the fuzz targets' among them, keeps the line tables of every \
             crate it links, said once in the debug profile, its debug sections compressed with \
             zlib by the linker",
+    verifies: &[],
     // Positive (decision 0279): the two settings hold their two values,
     // each read by its one reader, and are the one place the debug
     // information is said.
@@ -205,8 +205,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &[ROOT, FUZZ, CONFIGURATION],
     reads: Reads::Text,
     check: profile,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "no debug profile, and no compression",
             files: &[
                 (ROOT, "[workspace]\nmembers = [\"crates/*\"]\n"),
@@ -216,8 +216,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "Cargo.toml",
+                    line: 0,
+                    says: "[profile.dev] says no debug, where every test program keeps the line tables of every crate it links, so that a backtrace names the file and line of each frame,",
+                },
+                Expected {
+                    path: ".cargo/config.toml",
+                    line: 1,
+                    says: "[target.x86_64-unknown-linux-gnu] rustflags give the linker no -C link-arg=-Wl,--compress-debug-sections=zlib, so every test program carries its line tables",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "full debug information for every crate",
             files: &[
                 (
@@ -227,13 +239,30 @@ pub(crate) const RULE: Rule = Rule {
                 (CONFIGURATION, COMPRESSED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "Cargo.toml",
+                line: 4,
+                says: "[profile.dev] says debug = true, where every test program keeps the line tables of every crate it links, so that a backtrace names the file and line of each",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a manifest that is no TOML, and no configuration",
             files: &[(ROOT, "[profile.dev\ndebug = \"line-tables-only\"\n")],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "Cargo.toml",
+                    line: 1,
+                    says: "Cargo.toml is no TOML: unclosed table, expected `]`",
+                },
+                Expected {
+                    path: ".cargo/config.toml",
+                    line: 0,
+                    says: "whether the linker compresses the debug sections is not read: .cargo/config.toml is not there",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a configuration its reader refuses",
             files: &[
                 (ROOT, "[profile.dev]\ndebug = \"line-tables-only\"\n"),
@@ -244,8 +273,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: ".cargo/config.toml",
+                line: 0,
+                says: "whether the linker compresses the debug sections is not read: line 2: \"link-arg=-Wl,--compress-debug-sections=zstd\" is no flag that chooses the processor -- -C",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the test profile's own debug information",
             files: &[
                 (
@@ -255,8 +289,13 @@ pub(crate) const RULE: Rule = Rule {
                 (CONFIGURATION, COMPRESSED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "Cargo.toml",
+                line: 4,
+                says: "[profile.test] says debug = false, where what of the debug information every test program keeps is said once, by [profile.dev]'s debug, so that every crate it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the dependencies' debug information off",
             files: &[
                 (
@@ -267,8 +306,13 @@ pub(crate) const RULE: Rule = Rule {
                 (CONFIGURATION, COMPRESSED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "Cargo.toml",
+                line: 4,
+                says: "[profile.dev.package.\"*\"] says debug = false, where what of the debug information every test program keeps is said once, by [profile.dev]'s debug, so that",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the debug information stripped",
             files: &[
                 (
@@ -278,8 +322,13 @@ pub(crate) const RULE: Rule = Rule {
                 (CONFIGURATION, COMPRESSED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "Cargo.toml",
+                line: 1,
+                says: "[profile.dev] says strip = \"debuginfo\", where what of the debug information every test program keeps is said once, by [profile.dev]'s debug, so that every",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the debug information split off",
             files: &[
                 (
@@ -289,8 +338,13 @@ pub(crate) const RULE: Rule = Rule {
                 (CONFIGURATION, COMPRESSED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "Cargo.toml",
+                line: 1,
+                says: "[profile.dev] says split-debuginfo = \"unpacked\", where what of the debug information every test program keeps is said once, by [profile.dev]'s debug, so that",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a package of the test profile stripped",
             files: &[
                 (
@@ -301,8 +355,13 @@ pub(crate) const RULE: Rule = Rule {
                 (CONFIGURATION, COMPRESSED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "Cargo.toml",
+                line: 4,
+                says: "[profile.test.package.atomos-a] says strip = true, where what of the debug information every test program keeps is said once, by [profile.dev]'s debug, so that",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the fuzz targets at full debug information",
             files: &[
                 (ROOT, "[profile.dev]\ndebug = \"line-tables-only\"\n"),
@@ -310,9 +369,14 @@ pub(crate) const RULE: Rule = Rule {
                 (CONFIGURATION, COMPRESSED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/Cargo.toml",
+                line: 3,
+                says: "[profile.dev] says no debug, where every test program keeps the line tables of every crate it links, so that a backtrace names the file and line of each frame,",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the line tables of every crate in both workspaces, compressed, and packages \
                optimised",
         files: &[
@@ -335,7 +399,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -354,7 +418,7 @@ mod tests {
 
     /// What the rule says of its breaker `case`, a line each.
     fn said(case: usize) -> Vec<String> {
-        (RULE.check)(&RULE.breakers[case].tree())
+        (RULE.check)(&RULE.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect()
@@ -369,7 +433,7 @@ mod tests {
     fn each_debug_profile_but_the_one_is_said_at_its_table() {
         let lines = "where every test program keeps the line tables of every crate it links, so \
                      that a backtrace names the file and line of each frame, and no more: debug = \
-                     \"line-tables-only\" (measurement 0035) (C-PROFILE-1, §2)";
+                     \"line-tables-only\" (measurement 0035) (C-PROFILE-1)";
         assert_eq!(
             said(0),
             [
@@ -377,7 +441,7 @@ mod tests {
                 ".cargo/config.toml:1:0: [target.x86_64-unknown-linux-gnu] rustflags give the \
                  linker no -C link-arg=-Wl,--compress-debug-sections=zlib, so every test program \
                  carries its line tables uncompressed, four times their room, and the test build \
-                 twice its disk (measurement 0495) (C-PROFILE-1, §2)"
+                 twice its disk (measurement 0495) (C-PROFILE-1)"
                     .to_owned(),
             ]
         );
@@ -396,7 +460,7 @@ mod tests {
         assert_eq!(
             unread[1],
             ".cargo/config.toml:0:0: whether the linker compresses the debug sections is not \
-             read: .cargo/config.toml is not there (C-PROFILE-1, §2)"
+             read: .cargo/config.toml is not there (C-PROFILE-1)"
         );
         let refused = said(3);
         assert_eq!(refused.len(), 1, "{refused:?}");
@@ -407,7 +471,7 @@ mod tests {
             ),
             "{refused:?}"
         );
-        let mut tree = RULE.passers[0].tree();
+        let mut tree = RULE.passers.all()[0].tree();
         tree.insert(".cargo/config.toml", b"# \xff\n");
         assert_eq!(
             (RULE.check)(&tree)
@@ -416,7 +480,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 ".cargo/config.toml:0:0: whether the linker compresses the debug sections is not \
-                 read: .cargo/config.toml is no UTF-8 (C-PROFILE-1, §2)"
+                 read: .cargo/config.toml is no UTF-8 (C-PROFILE-1)"
             ]
         );
     }
@@ -433,7 +497,7 @@ mod tests {
     fn the_debug_information_said_anywhere_else_is_said_at_its_table() {
         let once = "where what of the debug information every test program keeps is said once, \
                     by [profile.dev]'s debug, so that every crate it links keeps its line tables, \
-                    compressed (measurement 0495) (C-PROFILE-1, §2)";
+                    compressed (measurement 0495) (C-PROFILE-1)";
         for (case, expected) in [
             (
                 4,
@@ -464,11 +528,11 @@ mod tests {
                 "fuzz/Cargo.toml:3:0: [profile.dev] says no debug, where every test program keeps \
                  the line tables of every crate it links, so that a backtrace names the file and \
                  line of each frame, and no more: debug = \"line-tables-only\" (measurement 0035) \
-                 (C-PROFILE-1, §2)"
+                 (C-PROFILE-1)"
                     .to_owned(),
             ),
         ] {
-            assert_eq!(said(case), [expected], "{}", RULE.breakers[case].name);
+            assert_eq!(said(case), [expected], "{}", RULE.breakers.all()[case].name);
         }
     }
 

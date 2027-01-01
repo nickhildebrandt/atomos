@@ -39,7 +39,7 @@ use atomos_tsv::list;
 
 use super::{DOUBLES, finding, named_in};
 use crate::owners::{self, Kind};
-use crate::{ChangeRule, Class, Finding, LastTree, dependencies};
+use crate::{Cases, ChangeRule, Class, Finding, LastTree, dependencies};
 
 /// The rule's id.
 const ID: &str = "C-LISTS-4";
@@ -64,17 +64,17 @@ const RULING: &str =
 /// The rule.
 pub(crate) const HELD: ChangeRule = ChangeRule {
     id: ID,
-    paragraph: "\u{a7}10",
-    holds: "a row of ci/dependencies.tsv or ci/owners.tsv that cites the grant of the doubles, \
+    statement: "a row of ci/dependencies.tsv or ci/owners.tsv that cites the grant of the doubles, \
             Q-715, is a double that stood: its key, kind and item, is a row of ci/doubles.tsv, \
             and a row of the owner table grants no owner beyond its key's; and every key of \
             ci/doubles.tsv has its row that cites Q-715",
+    verifies: &["REQ-CI-6212"],
     class: Class::Positive,
     places: &[LIST, dependencies::LIST, owners::TABLE],
     compared: None,
     held: Some(held),
-    breakers: cases::BREAKERS,
-    passers: cases::PASSERS,
+    breakers: Cases::of(cases::BREAKERS),
+    passers: Cases::of(cases::PASSERS),
 };
 
 /// A double's key: its kind and its item, as the owner table keys a row.

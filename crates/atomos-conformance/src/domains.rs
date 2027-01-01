@@ -44,7 +44,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::manifests::{ROOT, finding, headers, members, toml_of};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// What the crates of a domain are (Q-597): what ships, what tests it, or
 /// what the workspace's own tasks run. The role is the domain's, with one
@@ -881,8 +881,8 @@ const PLACED_WORKSPACE: (&str, &str) = (
 /// The declaration's rule.
 pub(crate) const DECLARED: Rule = Rule {
     id: ID,
-    paragraph: "§5d.2 domain",
-    holds: "every member's place is one of the domain table's, said once: by its folder, crates/<place>/<package>, or until the move by its declaration; and the members' names after the move are one each",
+    statement: "every member's place is one of the domain table's, said once: by its folder, crates/<place>/<package>, or until the move by its declaration; and the members' names after the move are one each",
+    verifies: &[],
     // A table -- the domains -- matched to the tree (measurement 0182).
     class: Class::Positive,
     set: Set::Deps,
@@ -890,8 +890,8 @@ pub(crate) const DECLARED: Rule = Rule {
     places: &[ROOT, "crates/"],
     reads: Reads::Text,
     check: declarations,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a member that declares no domain",
             files: &[
                 WORKSPACE,
@@ -902,8 +902,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 0,
+                says: "atomos-beta: declares no domain",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a declaration without its domain",
             files: &[
                 WORKSPACE,
@@ -914,8 +919,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: declares no domain",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a declaration that is no table",
             files: &[
                 WORKSPACE,
@@ -926,8 +936,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 0,
+                says: "atomos-beta: [package.metadata.atomos] is no table",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a declaration in dotted keys of [package]",
             files: &[
                 WORKSPACE,
@@ -938,8 +953,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 0,
+                says: "atomos-beta: declares its place in dotted keys of [package]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a domain that is no string",
             files: &[
                 WORKSPACE,
@@ -950,8 +970,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: [package.metadata.atomos] domain is no string",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a domain the table does not have",
             files: &[
                 WORKSPACE,
@@ -962,8 +987,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: \"system\" is no domain of the table",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a group of a flat domain",
             files: &[
                 WORKSPACE,
@@ -974,8 +1004,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: build holds its crates directly, in no group",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a grouped domain without its group",
             files: &[
                 WORKSPACE,
@@ -986,8 +1021,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: desktop holds groups, never a crate: name the group",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a group its domain does not have",
             files: &[
                 WORKSPACE,
@@ -998,8 +1038,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: \"shell\" is no group of desktop",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a group of components without the component",
             files: &[
                 WORKSPACE,
@@ -1010,8 +1055,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: desktop/apps holds a folder per component: name the component",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a component in a group of crates",
             files: &[
                 WORKSPACE,
@@ -1022,8 +1072,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: desktop/libraries holds its crates directly, in no component",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a component named as a crate",
             files: &[
                 WORKSPACE,
@@ -1034,8 +1089,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: \"atomos-calculator\" is no component's name",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a place deeper than a component",
             files: &[
                 WORKSPACE,
@@ -1046,8 +1106,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: \"desktop/apps/calculator/model\" goes deeper than a component",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a new name that is no crate's",
             files: &[
                 WORKSPACE,
@@ -1058,8 +1123,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: renamed = \"Beta\" is no crate's name",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a new name that is the crate's own",
             files: &[
                 WORKSPACE,
@@ -1070,8 +1140,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 5,
+                says: "atomos-beta: renamed = \"atomos-beta\" is the crate's own name",
+            }]),
         },
-        Case {
+        Breaker {
             name: "two members named alike after the move",
             files: &[
                 WORKSPACE,
@@ -1082,8 +1157,20 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/Cargo.toml",
+                    line: 0,
+                    says: "atomos-alpha and atomos-beta are named atomos-alpha alike after the move",
+                },
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-alpha and atomos-beta are named atomos-alpha alike after the move",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a member in its place's folder that declares it too",
             files: &[
                 PLACED_WORKSPACE,
@@ -1093,8 +1180,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/foundation/atomos-alpha/Cargo.toml",
+                line: 4,
+                says: "atomos-alpha: its folder says its place",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a member in a folder that is no place",
             files: &[
                 (
@@ -1107,8 +1199,13 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/system/atomos-alpha/Cargo.toml",
+                line: 0,
+                says: "atomos-alpha: \"system\" is no domain of the table",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a member in a place's folder named other than its package",
             files: &[
                 (
@@ -1121,14 +1218,24 @@ pub(crate) const DECLARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/foundation/alpha/Cargo.toml",
+                line: 0,
+                says: "atomos-alpha: its folder \"alpha\" is not named as its package",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no root manifest",
             files: &[FLAT],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "Cargo.toml",
+                line: 0,
+                says: "Cargo.toml is not there",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a member in its place's folder found by the globs",
             files: &[
@@ -1156,7 +1263,7 @@ pub(crate) const DECLARED: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]

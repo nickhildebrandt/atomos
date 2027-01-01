@@ -49,7 +49,7 @@
 pub mod vale;
 
 use crate::tools::{self, Kind};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-PINS-1";
@@ -610,9 +610,9 @@ const WRITTEN: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§2",
-    holds: "ci/pins.tsv is the pins rust-toolchain.toml, ci/tools.tsv, ci/install-vale.sh and \
+    statement: "ci/pins.tsv is the pins rust-toolchain.toml, ci/tools.tsv, ci/install-vale.sh and \
             the adopted crates' manifests say, row by row, each word in its form",
+    verifies: &[],
     // Positive (decision 0279): the file held to its sources.
     class: Class::Positive,
     set: Set::Lint,
@@ -620,8 +620,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the toolchain raised to 1.102.0, and the pins not written again",
             files: &[
                 (
@@ -635,13 +635,23 @@ pub(crate) const RULE: Rule = Rule {
                 WRITTEN,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/pins.tsv",
+                line: 2,
+                says: "says \"toolchain\\trust\\t1.101.0\\tprofile: minimal\\tcomponents: rustfmt,clippy\" where its sources write \"toolchain\\trust\\t1.102.0\\tprofile: minimal\\tcomponents:",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a tree that pins a toolchain, and no file of its pins",
             files: &[PINNED, LISTED, INSTALLER, ADOPTING],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/pins.tsv",
+                line: 0,
+                says: "is not there, and the tree pins what rust-toolchain.toml and ci/tools.tsv say: write it with `cargo xtask build generated pins`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "Vale's installer pins another release than the list",
             files: &[
                 PINNED,
@@ -654,8 +664,13 @@ pub(crate) const RULE: Rule = Rule {
                 WRITTEN,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/install-vale.sh",
+                line: 0,
+                says: "pins vale 3.31.0, and ci/tools.tsv pins vale 3.32.0: one release is pinned, in both",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a cargo program pinned at a version with a space in it",
             files: &[
                 PINNED,
@@ -666,8 +681,13 @@ pub(crate) const RULE: Rule = Rule {
                 WRITTEN,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/tools.tsv",
+                line: 0,
+                says: "the cargo pin cargo-deny's version is \"0.20 2\", not three numbers apart by dots, 1.2.3: the build machines read the pins' words as data, and trust no other",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an adopted crate's release, beneath its domain's place, that the pins do not \
                    name",
             files: &[
@@ -685,9 +705,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/pins.tsv",
+                line: 0,
+                says: "ends before the row \"adopted\\trustix\\t1.1.7\\tchecksum: 0000000000000000000000000000000000000000000000000000000000000000\" its sources write: write it again with",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the pins as the toolchain's pin, the list, Vale's installer and an adopted \
                    crate say them",
@@ -702,7 +727,7 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
