@@ -87,8 +87,11 @@ pub struct Network {
 
     /// Its addresses, `192.168.1.0/24`, on a network somebody else runs and
     /// hands this machine an address on: what the firewall accepts an inward
-    /// service from where the internet is behind the network (Q-330). A
-    /// fixed address says it with its prefix length.
+    /// service from where the internet is behind the network (Q-330); where
+    /// it is not, the subnet the network's lease's table answers for beside
+    /// the private ranges -- its own neighbours and DHCP server, where it is
+    /// numbered from public space (finding acts-r5-1, the study
+    /// leasewayout's G1). A fixed address says it with its prefix length.
     pub range: Option<Spanned<String>>,
 
     /// The subdomain this network answers under, below the instance's domain.
