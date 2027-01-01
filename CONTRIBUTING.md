@@ -434,6 +434,7 @@ why: a new binding names its row's value.
 | `atomos-giac` | Giac, its C entry point `caseval` | Debian 13's package | GI | the Calculator's helper; `atomos-calculator-model`'s tests | in the Calculator's helper process alone | by hand, until 03-giacbinding | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 | `atomos-openssl` | OpenSSL: libssl, libcrypto | 3.5, Debian 13's package | OS | `atomos-cryptography` | in every program that speaks TLS (decision 0422 section 6) | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 | `atomos-zfs` | OpenZFS: libzfs, `libzfs_core`, libnvpair | 2.4.5, the project's sysroot | ZF | `atomos-pools` | in `atomos-pools` | generated, from the sysroot | not yet: the sysroot's build, uninstrumented until 04-bindingsysroot |
+| `atomos-libpq` | libpq | PostgreSQL 17, Debian 13's package in the project's sysroot | PQ | `atomos-db` | in each service that uses a database, a confined unit (§12) | generated, from the sysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 
 A tool that does not ship is no binding crate and no row of the table:
 `atomos-manual-build`'s graph, mdBook's, whose `psm` and `stacker`
@@ -598,6 +599,16 @@ What each row holds beyond the table:
   `unsafe` walks a C structure. What is insecure is not in the binding at
   all: no forced import or receive, no rollback, no channel program, no
   key read from a file, no batch of snapshots destroyed as one.
+- **`atomos-libpq`** (`src/raw/`, PQ-1 to PQ-10): the one place atomos
+  talks to libpq, PostgreSQL's client library, which every service's
+  connection to its database goes through: `atomos-db`'s connection,
+  Diesel's (decision 0422; D-20261227-1953-5, which replaced pq-sys, a
+  `-sys` crate the ban list now refuses). It is the standard's form:
+  generated from Debian's libpq-dev of PostgreSQL 17 as the project's
+  sysroot takes it, linked by its build script alone; a connection started
+  without blocking, under the caller's deadline, its notice receiver set
+  before the first byte and its body contained; a value read only inside
+  its result's rows and columns.
 - **`atomos-media-codec`** (to come, MC; [decision
   0399](docs/decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)):
   the one place atomos talks to FFmpeg -- libavcodec, libavformat,
@@ -973,6 +984,7 @@ transition: each stays only until its recipe replaces it (block
 | OpenSSL's libcrypto and libssl | Debian's, a transition until its recipe (01-corelibs) | `atomos-openssl`, under `atomos-cryptography` alone |
 | libzstd, liblzma, zlib, jemalloc | Debian's, a transition until its recipe (01-corelibs) | their foreign `*-sys` crates, rows of the debt list until the bindings of atomos's own replace them (09-compressionbinding and its kin; §3, "Binding a C library") |
 | OpenZFS's libzfs, `libzfs_core`, libnvpair | atomos, from the pinned release 2.4.5 (`atomos_zfs_model::pin`) by the build facility's recipe, into the project's sysroot and the image's `atomos-openzfs` | `atomos-zfs` |
+| libpq | Debian's libpq5 and libpq-dev of PostgreSQL 17, a transition until its recipe (01-corelibs), taken into the project's sysroot from the archive's state its lock list holds | `atomos-libpq`, under `atomos-db` alone |
 
 OpenZFS's programs ship beside its libraries, as the `zfs` module's package
 holds them -- `zpool`, `zfs`, `zed`, `zdb`, `mount.zfs` among them (the
@@ -2784,7 +2796,8 @@ can test.
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-database-terms` | What a workload's database and its migrations are called, said once for the configuration, the modules' migration declarations and atomos-db: a workload's role names, each hyphen an underscore, within PostgreSQL's identifiers; a migration's phase, a contract naming the expand it completes; and the one rule that a contract completes an expand that runs before it |
-| `atomos-db` | What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables |
+| `atomos-db` | What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, the ledger's tables, and Diesel's connection over atomos's own binding of libpq |
+| `atomos-libpq` | libpq, PostgreSQL's client library, through atomos's own binding (decision 0422): a connection started without blocking, commands sent and their results read only inside their rows and columns, every notice handed to the connection's receiver, a connection string read by libpq's own parser -- the one crate that links libpq |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies, the many-thread drive of the one serving core: a thread per processor, each with its own event loop, listening on a TCP group of its own or on a TCP or Unix socket given to it (systemd's through `take_inherited`), one form of handler for both told its peer, every connection's buffers and deadlines bounded, a failed step severing its connection with its cause, TLS without blocking, and datagrams steered to the thread that holds their connection |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, the order of the catalogues the C library looks a locale's message up in, a language's plural rule evaluated, and the one lookup of a message a shared library is handed; and the desktop's one list of languages, with the one reader of a `LINGUAS` list |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |

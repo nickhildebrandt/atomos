@@ -127,7 +127,10 @@ pub const LINKED: &str = "sysroot-libraries";
 
 /// Every component of the sysroot, by its pin's text: the recipe's name and
 /// what it lays.
-pub const COMPONENTS: &[(&str, &str)] = &[("openzfs", include_str!("../data/openzfs.pin"))];
+pub const COMPONENTS: &[(&str, &str)] = &[
+    ("openzfs", include_str!("../data/openzfs.pin")),
+    ("libpq", include_str!("../data/libpq.pin")),
+];
 
 /// Why the sysroot cannot be linked against.
 #[derive(Debug, thiserror::Error)]
