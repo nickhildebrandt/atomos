@@ -34,7 +34,27 @@ cache is made over the finished tree, once.
 
 Each cache has one maker, in this order:
 
-1. **The image's own seven cache builders** (CONTRIBUTING §15.18, Q-664,
+1. **The font index**, `/usr/share/fonts/atomos-font-index`
+   (`atomos_font_index::PATH`; [its format](../specification/font-index.md),
+   roadmap M22.477), which atomos's own programs draw text by in place of
+   fontconfig's caches (decision 0393 point 9): atomos makes it itself, by
+   the one reader of TrueType and OpenType, `atomos-font`, from the font
+   files beneath `/usr/share/fonts` alone -- `.ttf`, `.otf`, `.ttc` and
+   `.otc`, by their names' ends in any case, eight directories deep at
+   most, each found as the kernel finds it, a link followed only where it
+   leads beneath `/usr/share/fonts` -- and the chains of the one table of
+   the faces' order (`atomos_font_index::order`); none where the image
+   carries no face. It comes first: it reads font files alone, which no
+   builder changes, and it lies in the fonts' directory, so that
+   `fc-cache` makes fontconfig's cache of that directory with the index
+   already in it, and no start finds the cache older than the directory.
+   The same files at the same paths give the same bytes. A font file the
+   reader refuses, or whose face breaks a rule of the index -- a name
+   longer than the index holds, an axis or a coverage out of order --
+   stops the build, naming the file (`Error::Font`); faces together past
+   the index's bounds -- more faces or chains than it counts -- stop it,
+   saying so (`Error::FontIndex`).
+2. **The image's own seven cache builders** (CONTRIBUTING §15.18, Q-664,
    D-20261224-1427): `ldconfig`, `fc-cache`, the icon cache's builder,
    `glib-compile-schemas`, `gio-querymodules`, `update-mime-database` and
    `gdk-pixbuf-query-loaders`, each by its path in the image with the
@@ -46,7 +66,7 @@ Each cache has one maker, in this order:
    the sandbox's inode numbers, is taken out again; a file or a link in the
    place of its directory, `/var/cache/ldconfig`, stops the build, naming
    it.
-2. **The journal's catalogue**, which none of the seven makes, and an
+3. **The journal's catalogue**, which none of the seven makes, and an
    eighth program would take a new word of the owner's: atomos makes it
    itself, from the files `*.catalog` of `/usr/local/lib/systemd/catalog`
    and `/usr/lib/systemd/catalog` alone, as `journalctl --update-catalog`
@@ -60,7 +80,7 @@ Each cache has one maker, in this order:
    round the image's links refuses the build, naming the path and the
    links, as every other walk of them does. A catalogue file systemd would
    refuse refuses the build, naming the file and the line.
-3. **The stamps**, last: `/etc/.updated` and `/var/.updated`, atomos's
+4. **The stamps**, last: `/etc/.updated` and `/var/.updated`, atomos's
    own files, each holding the key line `TIMESTAMP_NSEC=` that
    `systemd-update-done`'s stamps hold, with `/usr`'s time, the image's
    one time; systemd compares the stamps' modification time with

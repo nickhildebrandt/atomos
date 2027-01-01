@@ -1,0 +1,31 @@
+[package]
+name = "atomos-font-index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The font index format the image builder writes and apps map: every face the image carries with its facts and coverage, and the fallback order per script and language from the one table of the faces' order (decision 0393)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Every number of the form, written and read by the one LEB128 of atomos's
+# formats, in its shortest form alone.
+atomos-leb128 = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Indexes written and read back, and any bytes read without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

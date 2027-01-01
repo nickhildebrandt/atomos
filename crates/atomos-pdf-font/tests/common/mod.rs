@@ -5,7 +5,8 @@
 //! correct cross-reference table -- so that each test states the font
 //! dictionary it reads; the document opened with a budget of no limit;
 //! and the machine's font directory a test writes its faces into
-//! ([`sfnt`]).
+//! ([`sfnt`]), with the font index of them the image builder would write
+//! ([`indexed`]).
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
@@ -228,9 +229,45 @@ pub(crate) fn write(directory: &Path, name: &str, bytes: &[u8]) -> PathBuf {
     path
 }
 
+/// The machine's fonts of the faces of every font file beneath
+/// `directory` (`.ttf`, `.otf`, `.ttc`), each read as the image builder
+/// reads it into the font index, the index written beside them.
+pub(crate) fn indexed(directory: &Path) -> SystemFonts {
+    let mut files = Vec::new();
+    font_files(directory, &mut files);
+    files.sort();
+    let faces = files
+        .iter()
+        .flat_map(|path| {
+            let bytes = std::fs::read(path).unwrap();
+            atomos_font::facts::faces(path.to_str().unwrap(), &bytes).unwrap()
+        })
+        .collect();
+    let index = atomos_font_index::Index::new(faces, Vec::new()).unwrap();
+    let path = directory.join("atomos-font-index");
+    std::fs::write(&path, atomos_font_index::write(&index)).unwrap();
+    SystemFonts::read(&path)
+}
+
+/// Collects the font files beneath `directory` into `files`.
+fn font_files(directory: &Path, files: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            font_files(&path, files);
+        } else if path.extension().is_some_and(|extension| {
+            ["ttf", "otf", "ttc"]
+                .map(std::ffi::OsStr::new)
+                .contains(&extension)
+        }) {
+            files.push(path);
+        }
+    }
+}
+
 /// A directory holding the face of each of `designs`, one file each, and
-/// the machine's fonts read from it: the fonts read a face's file when a
-/// choice first needs it, so the directory is kept as long as they are.
+/// the machine's fonts of their index: the fonts read a face's file when
+/// a choice first needs it, so the directory is kept as long as they are.
 pub(crate) fn machine(designs: &[&sfnt::Design]) -> (TempDir, SystemFonts) {
     let fonts = directory();
     for (place, design) in designs.iter().enumerate() {
@@ -240,6 +277,6 @@ pub(crate) fn machine(designs: &[&sfnt::Design]) -> (TempDir, SystemFonts) {
             &sfnt::font_file(design),
         );
     }
-    let system = SystemFonts::read(fonts.path());
+    let system = indexed(fonts.path());
     (fonts, system)
 }

@@ -316,6 +316,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor make lists by: the frozen pictures of the removed rasteriser against the scenes the tests draw, blend modes against the W3C formulas, the list's bounds and its colours converted at the item | yes | no -- it computes no property of its own beyond its bounds, which the fuzz target `paint_display_list` holds over lists of every shape; the pictures are frozen, drawn by no code of its own | yes |
 | atomos-scene | yes | yes | yes | yes |
 | atomos-renderer | yes | yes | yes | no -- it reads no input from outside its process: it draws the scene its own application built, which `atomos-scene`'s reader and its fuzz target `read_scene` hold where a scene is read |
+| atomos-leb128 | yes | yes | yes | yes |
+| atomos-font-index | yes | yes | yes | yes |
 | atomos-pdf-lab | yes | yes | yes | yes |
 | atomos-suites | yes | yes | yes | yes |
 | atomos-corpora | yes | yes | yes | no -- it reads no format of its own: files kept by their SHA-256, each held to its pin as a whole; the table it lays is `atomos-suites`', fuzzed by `read_suites`; a member of a ZIP or tar archive is read by `atomos-archive-read` and `atomos-archive-decoder`, fuzzed there; and a collection's archive by its tests' own readers, fuzzed there |

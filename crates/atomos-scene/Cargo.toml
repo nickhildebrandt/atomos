@@ -23,6 +23,9 @@ atomos-display-scale = { workspace = true }
 # fixed-point transform is converted to and from exactly (decision 0423
 # point 5; 01-geometryadopt).
 atomos-geometry = { workspace = true }
+# Every number of the serial form, written and read by the one LEB128 of
+# atomos's formats, in its shortest form alone.
+atomos-leb128 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
