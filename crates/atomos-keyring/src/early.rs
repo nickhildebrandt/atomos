@@ -126,7 +126,7 @@ where
         let passphrase = next()
             .map_err(Unopened::Asking)?
             .ok_or(Unopened::Withdrawn)?;
-        match Vault::open_on_device_by_passphrase(written, &passphrase, &kept.wraps) {
+        match kept.opened_by(written, &passphrase) {
             Ok(opened) => return Ok(opened),
             Err(atomos_vault::Error::Passphrase) => journal.say(
                 Priority::Warning,

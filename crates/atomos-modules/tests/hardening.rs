@@ -7,6 +7,10 @@
 //! test that only asked one of them would let them drift apart.
 
 mod common;
+// The bounds of the packages' daemons an image confines or places, and
+// the memory of those that hold a secret.
+#[path = "hardening/bounds.rs"]
+mod bounds;
 
 use std::collections::{BTreeMap, BTreeSet};
 

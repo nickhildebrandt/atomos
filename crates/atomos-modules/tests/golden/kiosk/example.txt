@@ -549,6 +549,9 @@ TTYVTDisallocate=yes
 StandardInput=tty-fail
 StandardOutput=journal
 StandardError=journal
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=5M
+TasksMax=4
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -612,6 +615,8 @@ Environment=HOME=/var/lib/atomos-kiosk
 Environment=WAYLAND_DISPLAY=wayland-0
 Environment=XDG_RUNTIME_DIR=/run/atomos-kiosk
 StateDirectory=atomos-kiosk
+# Its memory bounded with its account's, by its account's slice (Q-229).
+TasksMax=1024
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
@@ -680,6 +685,8 @@ Environment=XDG_SESSION_TYPE=wayland
 OpenFile=/proc/stat:processors:read-only
 RuntimeDirectory=atomos-kiosk
 RuntimeDirectoryMode=0750
+# Its memory bounded with its account's, by its account's slice (Q-229).
+TasksMax=16
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any

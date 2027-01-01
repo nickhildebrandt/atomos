@@ -354,12 +354,6 @@ pub enum Unit {
         /// bus's among them, and none of a network's: one that reaches no
         /// network.
         local_sockets_only: bool,
-        /// Whether none of its memory leaves it, for a swap device, the
-        /// kernel's compressed cache of one or a core dump -- a unit that
-        /// holds the person's secrets: the one rule a system unit that
-        /// holds a key follows too, by the same name
-        /// ([`atomos_program_manifest::Limits::unswapped`]).
-        unswapped: bool,
         /// Why it is part of the session's infrastructure, and so started
         /// with every graphical session of the person's rather than when it
         /// is asked (STD-PERF-13): a comment line each, above its slice, and
@@ -469,7 +463,6 @@ impl Unit {
                 program,
                 arguments,
                 local_sockets_only,
-                unswapped,
                 because,
                 ..
             } => {
@@ -497,7 +490,11 @@ impl Unit {
                     service.directive("RestrictAddressFamilies", "AF_UNIX");
                 }
                 session_files(&mut service);
-                if *unswapped {
+                // None of its memory leaves it where its program holds a
+                // secret by what it is -- the person's secrets: decided by
+                // the one answer a system unit's `holds_a_secret` takes too,
+                // never a caller's word.
+                if atomos_program_manifest::runs_a_secret_holder(program) {
                     // Limits an unprivileged manager sets as well: the
                     // memory controller is the person's manager's to use
                     // (`Delegate=` of `user@.service`), and a resource limit
@@ -827,7 +824,6 @@ mod tests {
             program: &atomos_programs::CLOCKS_ALARMS,
             arguments: Vec::new(),
             local_sockets_only: false,
-            unswapped: false,
             because: vec!["Where the broker looks.".to_owned()],
         };
         assert_eq!(infrastructure.file(), "alarms.service");
@@ -996,9 +992,11 @@ mod tests {
         // One started with words after its program, each as systemd hands
         // it back -- a space quoted, a percent sign and a dollar doubled --
         // that opens local sockets alone, its row saying it opens beneath a
-        // directory (as the search's did until its walk opened name by name).
+        // directory (as the search's did until its walk opened name by name)
+        // and that it holds a secret.
         let opening: &'static Program = Box::leak(Box::new(Program {
             opens_beneath: true,
+            holds_secrets: true,
             ..atomos_programs::SEARCH
         }));
         let search = Unit::Infrastructure {
@@ -1008,7 +1006,6 @@ mod tests {
             program: opening,
             arguments: vec!["serve".to_owned(), "a b".to_owned(), "100%$".to_owned()],
             local_sockets_only: true,
-            unswapped: true,
             because: vec![
                 "The person's index of names,".to_owned(),
                 "  kept up.".to_owned(),
@@ -1060,7 +1057,6 @@ mod tests {
             program: unopened,
             arguments: Vec::new(),
             local_sockets_only: true,
-            unswapped: false,
             because: Vec::new(),
         };
         assert_eq!(
@@ -1100,7 +1096,6 @@ mod tests {
             program: &atomos_programs::CLOCKS_ALARMS,
             arguments: Vec::new(),
             local_sockets_only: false,
-            unswapped: false,
             because: because.iter().map(|line| (*line).to_owned()).collect(),
         };
         for (because, said) in [

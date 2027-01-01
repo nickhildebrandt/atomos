@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-24; amended 2026-12-25 (the rest of a machine by its
 memory, below), 2026-12-26 (a template's instances; the pooled machine
-read on a start without the attack round, below) and 2026-12-27 (a slot
-written past the page cache, below)
+read on a start without the attack round, below), 2026-12-27 (a slot
+written past the page cache, below) and 2026-12-30 (the keyring's peak
+read again over 86 runs, measurement 0570)
 **Question:** Until 2026-12-23 four parts atomos builds and ships counted
 nothing in an image's hardware requirements, each waiting for "a
 measurement" (decision 0099): the services of the networks a machine
@@ -175,7 +176,7 @@ to spare, in whole mebibytes.
 | ZFS's event daemon | `zfs-zed.service` | 5,640,192 | 7 | on a machine with a pool | pooled (amended 2026-12-26, below) |
 | a pool's creation and import | `atomos-pool-create-data.service`, `atomos-pool-import-data.service` | 12,763,136 | 16 for each | for each of 1 pool | pooled |
 | the journal | `systemd-journald.service` | 11,972,608 | 15 | on every machine | pooled |
-| the keyring | `atomos-keyring.service` | 137,048,884 | 132 | where a vault opens, at the start; 134,217,728 of it exact; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
+| the keyring | `atomos-keyring.service` | 138,223,616 | 133 | where a vault opens, at the start -- the peak of 86 runs of 2026-12-26 to 2026-12-30, measurement 0570, above the 137,048,884 read here first; 134,217,728 of it exact; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
 | the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 21,307,392 | 26 | where a project publishes versions | vaulted, pooled, gateway; the hardware pushed (amended 2026-12-26, below); the floor and the raise in forty runs (amended 2026-12-27, below) |
 | a push | `atomos-update-receive@`, `atomos-update-brake-clock.service`, `atomos-update-reboot.service`, `atomos-update-report@` | 52,440,269 | 63 | where administrators push versions, after the start, never beside the keyring's derivation: with the slot written, the larger of the two phases counts; one publication at a time, and beside it 15 connections that never authenticate, 2,723,840 each | pushed, pooled; the clocks, the report and the strangers pushed (amended 2026-12-26, below) |
 | a slot written | `system-atomos\x2dupdate\x2dpush\x2da.slice`, `-b.slice` | 12,339,045 | 15 and the image's UKI | where administrators push versions, one slot at a time, after the start, never beside the keyring's derivation: with a push, the larger of the two phases counts | pushed, from its console; the slot past the page cache, a push written whole and one taken up (amended 2026-12-27, below) |

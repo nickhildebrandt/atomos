@@ -97,8 +97,17 @@ const RECOVERY: Recovery = Recovery {
 /// thousand each (`atomos_reflect::mdns::MOST_PASSED`,
 /// `atomos_reflect::ssdp::MOST_ANNOUNCED`,
 /// `atomos_reflect::limit::SENDERS_KEPT`) -- and a datagram is read into a
-/// buffer of 9,000 bytes at most.
-const MEMORY: &str = "64M";
+/// buffer of 9,000 bytes at most. An end, above its throttle ([`HELD`]):
+/// what it parses any device of its networks writes, and the bound holds
+/// what such messages can make it hold.
+const MEMORY: u64 = 64 << 20;
+
+/// The most an instance held in the acceptance runs, in bytes -- the
+/// multicast DNS one's, the larger of the two (measurement 0570): what each
+/// instance's unit is throttled above, with a quarter to spare (decision
+/// 0411 item 8), so that a burst of what devices announce slows it before
+/// anything ends it at [`MEMORY`].
+const HELD: u64 = 2_490_368;
 
 /// The most tasks an instance may have: one thread does everything (one
 /// loop, decision 0149), and the rest is room.
@@ -133,11 +142,12 @@ fn unit(word: &str, unit: &str, description: &str) -> Service {
         private_devices: true,
         // No call only a capability makes, beyond the baseline's filter.
         refused_calls: vec![SystemCalls::Privileged],
-        limits: Limits {
-            memory: Some(MEMORY.to_owned()),
-            tasks: Some(TASKS),
-            ..Limits::default()
-        },
+        limits: Limits::ended(
+            HELD,
+            MEMORY,
+            "the mDNS and SSDP messages any device of its networks sends",
+            TASKS,
+        ),
         ..ProgramManifest::new(unit.trim_end_matches(".service"), description)
             .program(&atomos_programs::REFLECT, &[word, TABLE])
             .reaching(Network::Ipv4)

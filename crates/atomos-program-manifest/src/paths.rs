@@ -165,6 +165,63 @@ impl Shown {
 /// of `/run/systemd` a caller may show a program with a `/run` of its own.
 pub const PASSWORD_QUESTIONS: &str = "/run/systemd/ask-password";
 
+/// Where the keyring keeps its sockets -- what a program asks it to give
+/// or keep a key, and whether a device vault is kept (`atomos-keyring`'s
+/// `give`, `keep` and `decided`): a program that reaches any of it holds
+/// what the keyring answers ([`crate::ProgramManifest::holds_a_secret`]).
+pub const KEYRING_RUN: &str = "/run/atomos-keyring";
+
+/// Whether `path` names a private key, by the names every key file of the
+/// image is given: a file name that ends `.key` or `_key` -- an NTS
+/// server's, Kea's failover's, OpenSSH's host keys
+/// (`ssh_host_ed25519_key`) -- or a file under `/etc/ssl/private`, where
+/// Debian keeps the keys of its certificates. A program that may read one
+/// holds a secret ([`crate::ProgramManifest::holds_a_secret`]).
+///
+/// ```
+/// use atomos_program_manifest::is_a_key_file;
+///
+/// assert!(is_a_key_file("/etc/ssh/ssh_host_ed25519_key"));
+/// assert!(is_a_key_file("-/etc/atomos/nts.key"));
+/// assert!(is_a_key_file("/etc/ssl/private/snakeoil.pem"));
+/// assert!(!is_a_key_file("/etc/ssh/ssh_host_ed25519_key.pub"));
+/// assert!(!is_a_key_file("/etc/atomos/keyring.toml"));
+/// ```
+#[must_use]
+pub fn is_a_key_file(path: &str) -> bool {
+    let path = path.trim_start_matches('-');
+    let name = path.rsplit('/').next().unwrap_or(path);
+    std::path::Path::new(name)
+        .extension()
+        .is_some_and(|extension| extension == "key")
+        || name.ends_with("_key")
+        || path.starts_with("/etc/ssl/private/")
+}
+
+/// Whether a program that reaches `path` -- reads it, writes it, is handed
+/// it or shown it -- holds a secret by it: a key file ([`is_a_key_file`]),
+/// or the keyring's sockets ([`KEYRING_RUN`]), what it asks the keyring
+/// and is answered passing through its memory. The one rule of a path that
+/// a program of atomos's own ([`crate::ProgramManifest::holds_a_secret`])
+/// and a package's daemon a module confines are both decided by.
+///
+/// ```
+/// use atomos_program_manifest::reaches_a_secret;
+///
+/// assert!(reaches_a_secret("/etc/ssh/ssh_host_ed25519_key"));
+/// assert!(reaches_a_secret("/run/atomos-keyring/give"));
+/// assert!(reaches_a_secret("-/run/atomos-keyring/"));
+/// assert!(!reaches_a_secret("/run/atomos-keyring-other"));
+/// assert!(!reaches_a_secret("/etc/NetworkManager"));
+/// ```
+#[must_use]
+pub fn reaches_a_secret(path: &str) -> bool {
+    let path = path.trim_start_matches('-');
+    is_a_key_file(path)
+        || path.trim_end_matches('/') == KEYRING_RUN
+        || path.starts_with(&format!("{KEYRING_RUN}/"))
+}
+
 /// Where `atomos-init` hands systemd the image's signed PCR policy
 /// (decision 0065): the public key a secret is sealed to and the signature
 /// of PCR 11 that opens it -- two files, no socket, which a caller may show

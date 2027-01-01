@@ -849,6 +849,7 @@ fn check(check: &Check) -> Vec<String> {
                 .map(u64::to_string),
             )
             .collect(),
+        Check::WithinTheirBounds => vec!["within-bounds".to_owned()],
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }

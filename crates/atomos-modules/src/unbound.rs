@@ -69,8 +69,8 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Directories, Enforcement, GroupAccess, Kind, Network, ProgramManifest, Recovery,
-    Restart, User,
+    Capability, Directories, Enforcement, GroupAccess, Kind, Limits, Memory, Network,
+    ProgramManifest, Recovery, Restart, User,
 };
 
 use crate::apt::{self, Request};
@@ -138,6 +138,10 @@ const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 /// reach its control socket: the names of the leases' and the threat feeds'
 /// loader's units name it as theirs, and the firewall its questions by.
 pub(crate) const ACCOUNT: &str = atomos_config::filtering::RESOLVER_ACCOUNT;
+
+/// The tasks Unbound may have: its one thread, as its configuration sets
+/// none (`num-threads:` 1), and room.
+const TASKS: u32 = 8;
 
 /// How Unbound is started again after it failed: after a second, then
 /// waits that grow to a minute, for as long as it fails -- a resolver that
@@ -211,6 +215,16 @@ pub fn unit() -> systemd::Service {
         private_devices: true,
         netlink: true,
         restart: Restart::Recovering(RECOVERY),
+        // Throttled above what the image's requirements count Unbound by
+        // (`requirements::UNBOUND`), its caches among it; one thread, as
+        // its configuration sets none, and room (decision 0411 item 8).
+        limits: Limits {
+            memory: Some(Memory::Throttled(
+                atomos_config::requirements::UNBOUND.share(1),
+            )),
+            tasks: Some(TASKS),
+            ..Limits::default()
+        },
         reload: vec![atomos_programs::UNBOUND_RELOAD.path.to_owned()],
         directories: Directories {
             runtime: vec![ACCOUNT.to_owned()],
@@ -383,6 +397,31 @@ pub const FRONT_CONNECTIONS: usize = atomos_config::schema::dns::SERVED_CONNECTI
 /// The account [`FRONT_UNIT`] runs as: a service account of its own.
 pub const FRONT_ACCOUNT: &str = atomos_config::schema::dns::SERVED_ACCOUNT;
 
+/// What [`FRONT_UNIT`] needs at most, in bytes: its program and OpenSSL,
+/// 8 MiB, and [`FRONT_CONNECTIONS`] connections at 256 KiB each -- a
+/// thread's stack, a TLS session's state and buffers, and a DNS frame of at
+/// most 64 KiB each way -- what its unit is throttled above with a quarter
+/// to spare (decision 0411 item 8). From what it does; the claim
+/// `memory:within-bounds` reads its peak against it on every run.
+fn front_held() -> u64 {
+    u64::try_from(FRONT_CONNECTIONS)
+        .map_or(u64::MAX, |connections| {
+            connections.saturating_mul(256 << 10)
+        })
+        .saturating_add(8 << 20)
+}
+
+/// The most [`FRONT_UNIT`] may hold before it is ended, in bytes: above its
+/// throttle, a bound of what strangers' connections make it hold, which no
+/// throttle stops (decision 0411 item 8).
+const FRONT_MOST: u64 = 128 << 20;
+
+/// The tasks of [`FRONT_UNIT`]: its loop, a thread for each of
+/// [`FRONT_CONNECTIONS`] connections at once, and room.
+fn front_tasks() -> u32 {
+    u32::try_from(FRONT_CONNECTIONS).map_or(u32::MAX, |connections| connections.saturating_add(4))
+}
+
 /// Who may reach a port of the loopback: the datagrams and connections of
 /// one account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -480,6 +519,12 @@ pub fn front_unit(listener: &Listener) -> systemd::Service {
         .collect();
     let mut service = systemd::Service::declared(ProgramManifest {
         kind: Kind::Exec,
+        limits: Limits::ended(
+            front_held(),
+            FRONT_MOST,
+            "the queries and TLS handshakes of strangers on port 853",
+            front_tasks(),
+        ),
         user: User::Fixed(FRONT_ACCOUNT.to_owned()),
         private_devices: true,
         // The kernel's sockets' diagnostics (`NETLINK_SOCK_DIAG`), asked

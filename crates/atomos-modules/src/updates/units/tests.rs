@@ -557,6 +557,9 @@ fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alo
         // each: the lock of the one publication carried at a time.
         "RuntimeDirectory=atomos-update-receiving",
         "RuntimeDirectoryPreserve=yes",
+        // Throttled above its peak and a quarter (measurement 0240), and
+        // ended above it: it parses what strangers send.
+        "MemoryHigh=5M",
         "MemoryMax=64M",
         "TasksMax=4",
         "RuntimeMaxSec=1d",

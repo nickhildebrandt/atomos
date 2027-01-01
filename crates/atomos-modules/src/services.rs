@@ -65,7 +65,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Alone, Capability, Directories, Kind, Network, ProgramManifest, Restart, User,
+    Alone, Capability, Directories, Kind, Limits, Memory, Network, ProgramManifest, Restart, User,
 };
 
 use crate::account::{self, Account};
@@ -78,6 +78,9 @@ pub const ID: ModuleId = ModuleId::new("services");
 
 /// What a step that installs a package is told to install.
 const INSTALLS: &str = "installs";
+
+/// What a service's step is told the memory it needs is, in bytes.
+const MEMORY: &str = "memory";
 
 /// What separates the words of a command, and the paths a service reads, in a
 /// step's inputs: neither can hold one, which the check step refuses.
@@ -178,6 +181,12 @@ impl Legacy for Services {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
+        let memory: u64 = input(MEMORY)?.parse().map_err(|_| Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a step whose {MEMORY} is no number of bytes, which the planner does not produce"
+            ),
+        })?;
         nothing_of_a_package_s_is_its_own(build.image, name)?;
         its_devices_groups_are_the_image_s(build.image, name, &devices)?;
         // Its own account, which owns what it keeps (§12b).
@@ -190,7 +199,11 @@ impl Legacy for Services {
                 command,
                 privileged,
                 reads,
-                Granted { devices, requires },
+                Granted {
+                    devices,
+                    requires,
+                    memory,
+                },
             ),
         )
     }
@@ -265,6 +278,7 @@ fn step(service: &Declared) -> Step {
                 .collect::<Vec<_>>()
                 .join(" "),
         )
+        .with(MEMORY, service.bounds().0.to_string())
 }
 
 /// The step that gives devices the groups atomos makes for them, where a
@@ -346,6 +360,10 @@ struct Granted {
     devices: Vec<Word>,
     /// The services it requires, by their names.
     requires: Vec<String>,
+    /// The memory it says it needs, in bytes, or the default
+    /// (`atomos_config::schema::services::SERVICE_MEMORY`): what its unit
+    /// is throttled above, and its tasks worked out of it.
+    memory: u64,
 }
 
 /// Each group a service's devices belong to is one the image has: a unit
@@ -384,7 +402,12 @@ fn unit(
     reads: Vec<String>,
     granted: Granted,
 ) -> Service {
-    let Granted { devices, requires } = granted;
+    let Granted {
+        devices,
+        requires,
+        memory,
+    } = granted;
+    let (high, tasks) = atomos_config::schema::services::bounds(memory);
     // Each service it requires: started before it, and it not while one of
     // them does not run -- stopped with it, where it is stopped.
     let required: Vec<String> = requires
@@ -453,6 +476,15 @@ fn unit(
         // What it reads beyond the system's files: there, or it does not
         // start.
         readable: reads.clone(),
+        // Throttled above the memory it says it needs, never ended for it,
+        // and as many tasks as an eighth of it holds processes: one service at
+        // its bound throttles itself, never the workload whole (decision
+        // 0411 item 8).
+        limits: Limits {
+            memory: Some(Memory::Throttled(high)),
+            tasks: Some(tasks),
+            ..Limits::default()
+        },
         ..ProgramManifest::new(
             name,
             format!("The service {name}, which the configuration declares"),

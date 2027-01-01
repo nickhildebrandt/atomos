@@ -8,7 +8,7 @@
 use atomos_config::schema::storage::mount_point::mount_unit;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
-use atomos_program_manifest::{Input, Output, ProgramManifest};
+use atomos_program_manifest::{Input, Limits, Output, ProgramManifest};
 
 use crate::common::units::BUILDER;
 
@@ -111,7 +111,9 @@ fn a_unit_whose_result_a_person_at_the_machine_reads_says_it_on_the_console() {
     let mut rootfs = Rootfs::new();
     let said = Service::declared(ProgramManifest {
         standard_output: Output::JournalAndConsole,
-        ..ProgramManifest::new("atomos-result", "Say a result").running(&["/usr/bin/true"])
+        ..ProgramManifest::new("atomos-result", "Say a result")
+            .running(&["/usr/bin/true"])
+            .bounded(Limits::throttled(1 << 20, 4))
     });
     systemd::install(&mut rootfs, BUILDER, &said)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -135,7 +137,9 @@ fn asking_unit(input: Input) -> String {
     let mut rootfs = Rootfs::new();
     let asking = Service::declared(ProgramManifest {
         standard_input: input,
-        ..ProgramManifest::new("atomos-asking", "Ask a person").running(&["/usr/bin/true"])
+        ..ProgramManifest::new("atomos-asking", "Ask a person")
+            .running(&["/usr/bin/true"])
+            .bounded(Limits::throttled(1 << 20, 4))
     });
     systemd::install(&mut rootfs, BUILDER, &asking)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

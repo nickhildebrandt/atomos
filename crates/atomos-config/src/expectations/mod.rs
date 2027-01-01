@@ -815,6 +815,9 @@ pub enum Check {
         /// The bytes of memory a task takes.
         task_bytes: u64,
     },
+    /// Every service bounded by a group of its own took no more than its
+    /// bounds let it (decision 0411 item 8; `memory::within_their_bounds`).
+    WithinTheirBounds,
     /// A flood of DHCP discoveries for made-up hardware addresses, sent on
     /// `network` as `flood` says, is answered within the newcomers' budgets,
     /// while a client asking at the same time gets its lease.
@@ -2728,6 +2731,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(memory::derive(config));
     out.extend(nss::derive());
     out.extend(base::derive(config));
+    out.push(memory::within_their_bounds());
     // Last: each sets upon the machine, and leaves it as it found it.
     out.extend(layers::derive(k3s::taken_by_an_attack(config)));
     out.extend(exhaustion::derive(config));

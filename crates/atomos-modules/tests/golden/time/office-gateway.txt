@@ -291,6 +291,12 @@ LoadCredential=nts.pem:/run/atomos-keyring/give
 LoadCredential=nts.key:/run/atomos-keyring/give
 SetCredential=nts.pem:not given: its source gave nothing at this start
 SetCredential=nts.key:not given: its source gave nothing at this start
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=7M
+TasksMax=16
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -371,7 +377,8 @@ User=atomos-time-steer
 Group=atomos-time-steer
 SupplementaryGroups=tss
 ReadOnlyPaths=/etc/atomos/time.yaml
-MemoryMax=32M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=4M
 TasksMax=2
 
 # Decided by atomos, not by the service (§12).
@@ -519,6 +526,9 @@ RuntimeDirectory=atomos-time
 RuntimeDirectoryPreserve=yes
 ReadWritePaths=-/var/lib/systemd/timesync
 ReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=6M
+TasksMax=16
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

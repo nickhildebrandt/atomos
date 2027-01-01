@@ -13,12 +13,41 @@
 //! the master wrap beside it ([`atomos_vault::Vault::open_on_device_by_passphrase`]).
 //! A place whose wraps are not both there and whole is said and passed
 //! over, as the TPM's way passes over a place without a seal.
+//!
+//! A passphrase is derived here alone, in the keyring's one queue
+//! ([`Kept::opened_by`]): one derivation after another, never two at once.
 
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
-use atomos_vault::{KeyWrap, MasterWrap, UnlockKey};
+use atomos_secret::SecretBox;
+use atomos_vault::{KeyWrap, MasterWrap, UnlockKey, Vault};
 
 use crate::sealed::{self, Unwrapped};
+
+/// The keyring's queue of derivations: a passphrase's turn to be derived,
+/// held for the whole of the derivation, one at a time in the process.
+///
+/// What a derivation takes is the vault's cost -- the memory, and a thread
+/// for each lane, its header asks for, which a vault keeps from when it was
+/// made, up to `Cost::CEILING` (4 GiB, 64 lanes) -- and the keyring's unit
+/// is bounded by that ceiling's lanes and never throttled, as everything
+/// that needs a secret waits for it (the coordinator's ruling of 2026-12-31
+/// on unitbounds' decision 2). Two derivations at once would take twice
+/// that: twice the memory nothing throttles, on a machine whose
+/// requirements count one, and twice the threads its tasks are bounded by,
+/// where a derivation one of whose threads cannot start fails, the vault
+/// shut. So each waits its turn.
+static DERIVING: Mutex<()> = Mutex::new(());
+
+/// `derive` run in its turn in the keyring's queue ([`DERIVING`]): after
+/// every derivation asked before it has ended, and before any asked after
+/// it starts. A derivation that panicked leaves the queue as it was: the
+/// turn holds nothing.
+fn in_turn<T>(derive: impl FnOnce() -> T) -> T {
+    let _turn = DERIVING.lock().unwrap_or_else(PoisonError::into_inner);
+    derive()
+}
 
 /// What the boot set keeps of the device's key on a passphrase's way: the
 /// two wraps of each place that keeps both whole, in the boot set's order,
@@ -45,6 +74,25 @@ impl Kept {
             .zip(&self.places)
             .find(|((_, master), _)| master.opens_with(device).is_ok())
             .map(|((_, master), place)| (master, place))
+    }
+
+    /// The vault `written`, opened on this device with the device's own key
+    /// that `passphrase` reaches in these wraps
+    /// ([`Vault::open_on_device_by_passphrase`]): its one derivation made in
+    /// its turn in the keyring's one queue, one after another, never beside
+    /// another: two at once would take twice the cost the vault asks, which
+    /// the keyring's unit neither throttles nor has the tasks for. The
+    /// vault, and which of the wraps opened it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Vault::open_on_device_by_passphrase`].
+    pub fn opened_by(
+        &self,
+        written: &str,
+        passphrase: &SecretBox<str>,
+    ) -> Result<(Vault, usize), atomos_vault::Error> {
+        in_turn(|| Vault::open_on_device_by_passphrase(written, passphrase, &self.wraps))
     }
 }
 
@@ -83,9 +131,71 @@ pub fn on_this_machine() -> Kept {
 
 #[cfg(test)]
 mod tests {
-    use atomos_secret::SecretBox;
+    use std::path::PathBuf;
+    use std::sync::PoisonError;
+    use std::sync::mpsc::{self, RecvTimeoutError};
+    use std::time::Instant;
 
-    use super::{Unwrapped, kept};
+    use atomos_cryptography::password::Cost;
+    use atomos_secret::SecretBox;
+    use atomos_testkit::timeout::Timeout;
+    use atomos_vault::{UnlockKey, Vault};
+
+    use super::{DERIVING, Kept, Unwrapped, kept};
+
+    /// Verifies: REQ-VAULT-346. Technique: scenario. Oracle: observation.
+    ///
+    /// A derivation asked through the keyring's own way ([`Kept::opened_by`])
+    /// while another holds the keyring's queue ([`DERIVING`]) waits for its
+    /// turn: it is not made while the queue is held -- for ten times as
+    /// long as the same derivation took alone, it has not returned -- and
+    /// once the queue is let go it is made, and opens the
+    /// vault on the device with the key it reached. Derived for real, at the
+    /// floor's cost, through the wraps the keyring reads.
+    ///
+    /// A way that took no turn would return while the queue is held,
+    /// whatever its speed: the wait is measured against its own.
+    #[test]
+    fn a_derivation_asked_while_another_is_made_waits_for_its_turn() {
+        let passphrase = || SecretBox::new(Box::from("the image's"));
+        let image = Vault::create(&passphrase(), Cost::FLOOR).expect("a vault");
+        let written = image.written().expect("written");
+        let device = || UnlockKey::unsealed(&[3; 32]).expect("32 bytes");
+        let kept = Kept {
+            wraps: vec![(
+                image.key_wrapped_for(&device()).expect("wrapped"),
+                image.wrapped_for(&device()).expect("wrapped"),
+            )],
+            places: vec![PathBuf::from("/esp/vault.tpm")],
+            lacking: Vec::new(),
+        };
+        let started = Instant::now();
+        let (_, at) = kept
+            .opened_by(&written, &passphrase())
+            .expect("the keyring's way opens it");
+        assert_eq!(at, 0);
+        let alone = started.elapsed();
+        let (told, heard) = mpsc::channel();
+        let (kept, written, passphrase) = (&kept, &written, &passphrase);
+        std::thread::scope(|scope| {
+            let turn = DERIVING.lock().unwrap_or_else(PoisonError::into_inner);
+            scope.spawn(move || {
+                let opened = kept.opened_by(written, &passphrase());
+                let _ = told.send(opened.ok().map(|(_, at)| at));
+            });
+            assert_eq!(
+                heard.recv_timeout(alone * 10),
+                Err(RecvTimeoutError::Timeout),
+                "a derivation was made while another held the queue"
+            );
+            drop(turn);
+            assert_eq!(
+                heard.recv_timeout(Timeout::Answer.duration()),
+                Ok(Some(0)),
+                "the derivation was not made, or did not open the vault, once its turn came"
+            );
+        });
+    }
 
     /// Verifies: REQ-VAULT-346. Technique: specification. Oracle: the
     /// configuration's place of the key wrap, which the test's stand-in for

@@ -1512,7 +1512,8 @@ struct AsksAtTheConsole {
 impl AsksAtTheConsole {
     fn service(&self) -> atomos_modules::systemd::Service {
         let mut program = atomos_program_manifest::ProgramManifest::new(self.id, "Ask")
-            .running(&[&format!("/usr/bin/{}", self.id)]);
+            .running(&[&format!("/usr/bin/{}", self.id)])
+            .bounded(atomos_program_manifest::Limits::throttled(1 << 20, 4));
         program.writable = vec![atomos_program_manifest::PASSWORD_QUESTIONS.to_owned()];
         program.leaves_nothing = Some("a question is taken away by its agent".to_owned());
         atomos_modules::systemd::Service::declared(program)

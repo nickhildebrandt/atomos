@@ -62,7 +62,7 @@ fn read(path: &Path) -> Manifest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "a program's declared facts, each said in its manifest or not: the desktop's, the Management Plane's, undumpable, opening beneath its root"
+    reason = "a program's declared facts, each said in its manifest or not: the desktop's, the Management Plane's, undumpable, opening beneath its root, holding secrets"
 )]
 struct Declared {
     name: String,
@@ -85,6 +85,7 @@ struct Declared {
     undumpable: bool,
     opens_beneath: bool,
     session: Option<Session>,
+    holds_secrets: bool,
     /// What it is, as its desktop entry says, where a project names it
     /// ([`nameable`]); none for every other program.
     help: Option<String>,
@@ -105,7 +106,7 @@ struct DeclaredTool {
 /// the host's alone, in no table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declaration {
-    Program(Declared),
+    Program(Box<Declared>),
     TestedTool(DeclaredTool),
     Host,
 }
@@ -128,7 +129,7 @@ const RELEASE: &str = "release";
 /// that it does without, each with the roadmap row that lays it -- are the
 /// rule of §5's "Shipping"'s (`atomos-conformance`'s provision), which
 /// reads them with the code; the table carries neither.
-const FACTS: [&str; 19] = [
+const FACTS: [&str; 20] = [
     "role",
     "host",
     "identifier",
@@ -148,6 +149,7 @@ const FACTS: [&str; 19] = [
     "waits",
     "undumpable",
     "session",
+    "holds_secrets",
 ];
 
 /// Whether `package`'s identifier `identifier` is a name within atomos's
@@ -277,9 +279,10 @@ fn declared(
         undumpable: truth("undumpable", false)?,
         opens_beneath: truth("opens_beneath", false)?,
         session,
+        holds_secrets: truth("holds_secrets", false)?,
         help: None,
     };
-    held_to_its_set(package, declared).map(Declaration::Program)
+    held_to_its_set(package, declared).map(|declared| Declaration::Program(Box::new(declared)))
 }
 
 /// What `package`, of the crate at `directory`, declares its one binary
@@ -448,7 +451,7 @@ fn derived(root: &Path) -> Result<Derived, String> {
                 Declaration::Program(mut declared) => {
                     declared.opens = opened(&directory, &declared)?;
                     declared.help = helped(&directory, &declared)?;
-                    programs.insert(name.clone(), declared);
+                    programs.insert(name.clone(), *declared);
                 }
                 Declaration::TestedTool(declared) => {
                     tools.insert(name.clone(), declared);
@@ -660,6 +663,7 @@ fn written(derived: &Derived) -> String {
     undumpable: {undumpable},
     opens_beneath: {opens_beneath},
     session: {session},
+    holds_secrets: {holds_secrets},
 }};
 ",
             name = declared.name,
@@ -688,6 +692,7 @@ fn written(derived: &Derived) -> String {
                 || "None".to_owned(),
                 |session| format!("Some(crate::Session::{session:?})")
             ),
+            holds_secrets = declared.holds_secrets,
         );
     }
     text.push_str(
@@ -913,6 +918,7 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
         assert_eq!(program.undumpable, declared.undumpable);
         assert_eq!(program.opens_beneath, declared.opens_beneath);
         assert_eq!(program.session, declared.session);
+        assert_eq!(program.holds_secrets, declared.holds_secrets);
         assert_eq!(
             program
                 .needs
@@ -1045,7 +1051,7 @@ fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 25] = [
+const REFUSALS: [(&str, bool, &str); 26] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -1126,6 +1132,11 @@ const REFUSALS: [(&str, bool, &str); 25] = [
         "role = \"app\"\nopens_beneath = \"yes\"\n",
         true,
         "`opens_beneath`, which is true or false",
+    ),
+    (
+        "role = \"service\"\nholds_secrets = \"yes\"\n",
+        true,
+        "`holds_secrets`, which is true or false",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\ntested_on_machines = true\n",

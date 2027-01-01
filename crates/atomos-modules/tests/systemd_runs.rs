@@ -1099,10 +1099,7 @@ fn each_group_of_calls_refused_is_said_once_in_order() {
 #[test]
 fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address() {
     let unswapped = unit_of(&Service::declared(ProgramManifest {
-        limits: Limits {
-            unswapped: true,
-            ..Limits::default()
-        },
+        credentials: vec![("key".to_owned(), "/run/atomos-keyring/give".to_owned())],
         ..plain()
     }));
     assert!(
@@ -1247,7 +1244,7 @@ fn a_service_whose_reads_and_writes_are_counted_says_so_and_no_other_does() {
     let counted = unit_of(&Service::declared(ProgramManifest {
         limits: Limits {
             io_counted: true,
-            ..Limits::default()
+            ..plain().limits
         },
         ..plain()
     }));
@@ -1496,7 +1493,11 @@ fn what_follows_a_success_is_a_service_named_as_systemd_starts_it() {
 /// oneshot of root's update case with steps, what decides whether it runs,
 /// and every new directive of what it sees.
 fn verified_shapes() -> [Service; 4] {
-    let program = |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true"]);
+    let program = |name: &str| {
+        ProgramManifest::new(name, "One shape")
+            .running(&["/usr/bin/true"])
+            .bounded(Limits::throttled(1 << 20, 4))
+    };
     let at_a_port = Service {
         accepting: Some(Accepting {
             at: Address::Port {
@@ -1561,10 +1562,6 @@ fn verified_shapes() -> [Service; 4] {
             boot_in: Some(BOOT),
             refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
             declared_status: Some(3),
-            limits: Limits {
-                unswapped: true,
-                ..Limits::default()
-            },
             ..update_steps(vec![
                 Command::of(&["/usr/bin/true", "first"]),
                 Command::of(&["/usr/bin/true", "second"]).may_fail(),

@@ -178,6 +178,29 @@ devices it left there. One baseline directive is lifted by name: `UMask`,
 because the resolver file it writes is one every program on the machine reads.
 That scores 3.1, the ceiling the drop-in says (`X-AtomosExposure=`).
 
+**It is bounded in the same drop-in** ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)
+item 8), each bound with why: `TasksMax=64` -- its own threads, its main
+loop, GLib's and GDBus's and GLib's pool for blocking work, and what it
+starts in its group, `pppd` for a PPPoE session, `nm-daemon-helper` for a
+name it looks up, `modprobe` and `busctl` for a reload, all of which a
+restart leaves beside its successor (`KillMode=process`): a few tens at the
+most, twice over, as a thread GLib cannot start ends the daemon and every
+network with it. `MemoryHigh=64M`, a throttle and never an end: more than
+three times the 19,544 kB it held resident on a machine of one network
+([measurement 0040](../measurements/0040-networkmanager.md)), a reading of
+its process at rest -- its group's peak, which counts the pages it read
+and grows with what it keeps of the kernel's interfaces, addresses and
+routes, no record has read, and the claim `memory:within-bounds` reads it on
+every run. The image's requirements count it in the rest of the machine,
+not by a share of its own. The package's wait for the network, a oneshot,
+is placed without bounds: nothing of it runs on. The same drop-in keeps
+its memory where the secrets of its networks -- a wireless network's key, a
+PPPoE session's password, which the keyring hands it as its secret agent
+([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)) --
+would outlive it: `MemorySwapMax=0`, `MemoryZSwapMax=0` and `LimitCORE=0`,
+said why (`systemd::Given::Handed`, decision 0411 item 8).
+
 So that it never writes into `/etc`, a machine that runs no resolver of its
 own has its `/etc/resolv.conf` made a link to `/run/NetworkManager/resolv.conf` at build
 time, and NetworkManager is told to write that file and leave the link alone

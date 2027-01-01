@@ -150,7 +150,13 @@ SupplementaryGroups=systemd-journal
 LoadCredential=telemetry-client:/run/atomos-keyring/give
 StateDirectory=atomos-node
 ReadOnlyPaths=/var/log/journal /etc/atomos/telemetry -/etc/atomos/telemetry-authority.pem
+# Its memory throttled above its need, and ended above its bound, a security property: it parses the journal's entries, whose fields any process of the machine writes (decision 0411 item 8).
+MemoryHigh=120M
 MemoryMax=352M
+TasksMax=16
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

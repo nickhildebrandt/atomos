@@ -1576,6 +1576,11 @@ fn the_pods_tasks_are_the_member_the_group_and_the_division_s_figures_in_order()
 }
 
 #[test]
+fn every_unit_within_its_bounds_is_asked_with_nothing_more() {
+    assert!(write(&[claim(Check::WithinTheirBounds)]).ends_with("\twithin-bounds\n"));
+}
+
+#[test]
 fn a_vlan_s_host_asking_the_port_s_network_is_the_vlan_and_then_the_network() {
     assert!(
         write(&[claim(Check::DhcpAlone {
@@ -2181,6 +2186,7 @@ fn of_the_machine() -> Vec<Check> {
             unit: String::new(),
             micros: 0,
         },
+        Check::WithinTheirBounds,
         Check::WiresEncrypted(declaring_nothing()),
         Check::Apart {
             network: String::new(),

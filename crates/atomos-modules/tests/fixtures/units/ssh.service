@@ -1,5 +1,7 @@
-# Debian's ssh.service, from openssh-server in trixie (read 2026-12-31), as the package ships it:
-# a package's unit an image enables, held against what procps took away (M4.133).
+# Debian's ssh.service, from openssh-server 1:10.0p1-7+deb13u4 in trixie (read
+# 2026-12-31), as the package ships it: a package's unit an image enables, held
+# against what procps took away (M4.133), and the unit atomos places in its layer
+# and bounds (decision 0411).
 [Unit]
 Description=OpenBSD Secure Shell server
 Documentation=man:sshd(8) man:sshd_config(5)

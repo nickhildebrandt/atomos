@@ -98,9 +98,9 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Exception, GroupAccess, Kind, Network, Pids, ProgramManifest, RUNTIME_DIRECTORY, Recovery,
-    Restart, SESSION_CLASS, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, Slice, Stopped,
-    User, Variable, WAYLAND_DISPLAY,
+    Exception, GroupAccess, Kind, Memory, Network, Pids, ProgramManifest, RUNTIME_DIRECTORY,
+    Recovery, Restart, SESSION_CLASS, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, Slice,
+    Stopped, User, Variable, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -132,6 +132,16 @@ const STATE_SHARE: u8 = 10;
 
 /// The console the session is on.
 const CONSOLE: u8 = 1;
+
+/// The tasks the kiosk's program may have: a browser's processes and their
+/// threads, which grow with the machine's processors, and room -- a bound
+/// a fork bomb in it meets (decision 0411 item 8).
+const PROGRAM_TASKS: u32 = 1024;
+
+/// The tasks that stay in the group of the kiosk's screen once logind has
+/// moved its program into the session's scope: the manager's own process
+/// that holds the PAM session, and room.
+const SESSION_TASKS: u32 = 16;
 
 /// The waits before a unit starts the kiosk's program or its compositor
 /// again: a second, growing to ten in four steps, and never given up.
@@ -671,6 +681,11 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
     }
     manifest.start = start;
     manifest.kind = Kind::Simple;
+    // Its memory is its account's, which holds what every login together
+    // may (Q-229 as amended 2026-12-24); its tasks a browser's processes
+    // and their threads, which grow with the machine's processors, and room.
+    manifest.limits.memory = Some(Memory::Persons);
+    manifest.limits.tasks = Some(PROGRAM_TASKS);
     manifest.user = User::Fixed(shown.user.to_owned());
     manifest.restart = Restart::Persisting(RECOVERY);
     manifest.directories.state.push(STATE.to_owned());
@@ -799,6 +814,11 @@ fn compositor(shown: &Shown<'_>) -> Service {
     // loop says so.
     manifest.kind = Kind::Notify;
     manifest.watchdog = Some(compositor_watchdog_span());
+    // Its memory is its session's, whose scope logind moves its processes
+    // into (Q-229); its tasks what stays in its own group: the manager's
+    // process that holds the PAM session, and room.
+    manifest.limits.memory = Some(Memory::Persons);
+    manifest.limits.tasks = Some(SESSION_TASKS);
     // An account of its own, never the program's: the session is its own,
     // which the program can neither end nor signal.
     manifest.user = User::Fixed(SCREEN_ACCOUNT.to_owned());
