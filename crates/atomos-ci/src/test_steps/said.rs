@@ -109,6 +109,16 @@ pub struct Said {
     pub kept: Option<(f64, &'static str)>,
 }
 
+/// What the job says where the run builds alone and it built `programs`
+/// test programs of every crate, none of them run.
+#[must_use]
+pub fn built_alone(programs: usize) -> String {
+    format!(
+        "        every crate's test programs built, {programs} of them, and none run: the run \
+         builds alone"
+    )
+}
+
 /// How many tests libtest's summaries in `log` say passed.
 #[must_use]
 pub fn passed(log: &str) -> u64 {

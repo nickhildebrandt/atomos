@@ -391,7 +391,22 @@ impl Setting {
 /// The replay over the repository `setting` names, within `bounds`, what
 /// it did written to `log`: how the job came out.
 #[must_use]
-pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
+pub fn run(setting: &Setting, log: File, bounds: Bounds) -> Outcome {
+    replayed(setting, log, bounds, true)
+}
+
+/// Every fuzz target of the repository `setting` names built, as the
+/// replay builds them, within `bounds`, and none run -- a run that builds
+/// alone ([`crate::plan::Building::Stopped`]) -- what it did written to
+/// `log`: how the job came out. The pairing of targets and corpora is the
+/// replay's check, and is not judged.
+#[must_use]
+pub fn built_alone(setting: &Setting, log: File, bounds: Bounds) -> Outcome {
+    replayed(setting, log, bounds, false)
+}
+
+/// [`run`], or where not `replaying` [`built_alone`].
+fn replayed(setting: &Setting, mut log: File, bounds: Bounds, replaying: bool) -> Outcome {
     let began = Instant::now();
     let tree = match crate::repository::index(&setting.root, &[TARGETS, CORPUS]) {
         Ok(tree) => tree,
@@ -422,6 +437,15 @@ pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
             said(&mut log, &findings);
             return failed(&mut log, atomos_error::said(&error));
         }
+    }
+    if !replaying {
+        let _ = writeln!(
+            log,
+            "        {} fuzz target(s) built in {:.1} s, and no input replayed: the run builds alone",
+            targets.len(),
+            began.elapsed().as_secs_f64()
+        );
+        return Outcome::Passed;
     }
     let mut replayed = 0;
     for target in &targets {

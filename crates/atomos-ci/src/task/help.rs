@@ -10,7 +10,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    with --bound, the most the run may take by its jobs' deadlines,\n\
     \x20                    in seconds, said and not run\n\
     \x20                    the pipeline (CONTRIBUTING.md \u{a7}10); with --part <index>/<count>\n\
-    \x20                    effect, one part of the effect stage, by ci/effect-times.tsv\n\
+    \x20                    effect, one part of the effect stage, by ci/effect-times.tsv;\n\
+    \x20                    with --build-only and the stages named, in no tier, their\n\
+    \x20                    builds made and nothing built run\n\
     \x20 ci land-verdict <tree> <onto> <run>...\n\
     \x20                    whether the runs prove the tree Git names <tree> for the feature\n\
     \x20                    tier, the landing's, onto the commit <onto>, asked in the\n\

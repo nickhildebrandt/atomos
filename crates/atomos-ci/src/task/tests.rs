@@ -756,6 +756,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
             base: None,
             cores: Some(4),
             record: None,
+            built_only: false,
         }
     );
     // The base the caller gave the run, which every job inherits.
@@ -890,6 +891,7 @@ fn the_sanitizers_targets_check_is_a_job_of_the_driver_s_own() {
         base: None,
         cores: None,
         record: None,
+        built_only: false,
     };
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
     let (outcome, counted) = super::ran(
@@ -997,6 +999,150 @@ fn the_mechanism_stage_s_tests_are_a_job_of_the_driver_s_own() {
     assert_eq!(counted, None);
 }
 
+/// Verifies: REQ-CI-6274. Technique: scenario -- the affected stage's job
+/// in a run that builds alone, on a workspace of one crate, with no base
+/// and a recorder of the test's that notes each program cargo hands it.
+/// Oracle: specification (docs/ci.md, "A run that builds alone"): the job
+/// builds every crate's test programs through its recorder, whatever the
+/// change -- it asks no base -- and ends there, saying how many it built
+/// and that it ran none, and passes.
+#[test]
+fn the_affected_tests_built_alone_build_every_crate_s_programs_and_run_none() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path().join("workspace");
+    for (path, text) in [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"atomos-built-alone\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+             [workspace]\n",
+        ),
+        (
+            "Cargo.lock",
+            "version = 4\n\n[[package]]\nname = \"atomos-built-alone\"\nversion = \"0.1.0\"\n",
+        ),
+        (
+            "src/lib.rs",
+            "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n",
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+    // The recorder as cargo starts it: `programs record <recording>
+    // <program>`, noting the program as the driver's recorder does.
+    let recorder = directory.path().join("recorder");
+    atomos_testkit::executable::write(
+        &recorder,
+        "#!/bin/sh\nprintf '{\"program\":\"%s\",\"arguments\":[],\"directory\":\"%s\",\
+         \"environment\":{}}\\n' \"$4\" \"$PWD\" >>\"$3\"\n",
+        0o755,
+    );
+    let run = directory.path().join("run");
+    std::fs::create_dir_all(&run).expect("the run's directory");
+    let within = super::Within {
+        tier: Tier::Commit,
+        strict: false,
+        run,
+        history: directory.path().join("history"),
+        driver: recorder,
+        base: None,
+        cores: None,
+        record: None,
+        built_only: true,
+    };
+    let path = directory.path().join("log");
+    let log = std::fs::File::create(&path).expect("made");
+    let (outcome, counted) = super::ran(&plan::Work::Tests { affected: true }, &root, log, &within);
+    let said = std::fs::read_to_string(&path).expect("its log");
+    assert_eq!(outcome, Outcome::Passed, "{said}");
+    assert_eq!(counted, None);
+    assert!(
+        said.ends_with(
+            "        every crate's test programs built, 1 of them, and none run: the run builds \
+             alone\n"
+        ),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-CI-12, REQ-CI-6274. Technique: scenario -- the replay's
+/// job on a fuzz workspace of one target, which leaves a mark where it
+/// runs, in a run that builds alone and then in one that does not. Oracle:
+/// specification (docs/ci.md, "A run that builds alone"): built alone, the
+/// target is built and run on no input -- no mark -- and the job says so and
+/// passes; replayed, the same target runs and leaves its mark.
+#[test]
+fn the_replay_built_alone_builds_every_target_and_replays_no_input() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path().join("workspace");
+    let mark = root.join("ran");
+    for (path, text) in [
+        (
+            "fuzz/Cargo.toml",
+            "[package]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\
+             publish = false\n\n[workspace]\n\n[[bin]]\nname = \"marks\"\n\
+             path = \"targets/marks.rs\"\n",
+        ),
+        (
+            "fuzz/Cargo.lock",
+            "version = 4\n\n[[package]]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\n",
+        ),
+        (
+            "fuzz/targets/marks.rs",
+            "fn main() {\n    std::fs::write(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../ran\"), \
+             \"ran\").expect(\"written\");\n}\n",
+        ),
+        ("fuzz/corpus/marks/seed", "a seed"),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+    atomos_testkit::repository::made(&root, &[]);
+    // The replay reads its targets and corpora from the index.
+    let added = atomos_testkit::run::Run::new("git")
+        .args(["add", "."])
+        .current_dir(&root)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("asked");
+    assert!(added.status.success(), "{added:?}");
+    let run = directory.path().join("run");
+    std::fs::create_dir_all(&run).expect("the run's directory");
+    let replayed = |built_only: bool| {
+        let within = super::Within {
+            tier: Tier::Commit,
+            strict: false,
+            run: run.clone(),
+            history: directory.path().join("history"),
+            driver: std::path::PathBuf::from("/driver"),
+            base: None,
+            cores: None,
+            record: None,
+            built_only,
+        };
+        let path = directory.path().join("log");
+        let log = std::fs::File::create(&path).expect("made");
+        let (outcome, _) = super::ran(&plan::Work::Replay, &root, log, &within);
+        (outcome, std::fs::read_to_string(&path).expect("its log"))
+    };
+    let (outcome, said) = replayed(true);
+    assert_eq!(outcome, Outcome::Passed, "{said}");
+    assert!(
+        said.contains("1 fuzz target(s) built in ") && said.contains("and no input replayed"),
+        "{said}"
+    );
+    assert!(!mark.exists(), "{said}");
+    let (outcome, said) = replayed(false);
+    assert_eq!(outcome, Outcome::Passed, "{said}");
+    assert!(mark.exists(), "{said}");
+}
+
 // Requirement: a job of the driver's own whose stage counts its work says
 // how much it did where its run asks (roadmap M0.440), and fails where it
 // cannot, as one whose skips cannot be said does. Technique: partition (a
@@ -1064,6 +1210,7 @@ fn the_driver_s_own_program_runs_the_lists_job() {
         base: None,
         cores: None,
         record: None,
+        built_only: false,
     };
     let outcome = super::ran(&plan::Work::PasswordLists, directory.path(), log, &within);
     assert!(
@@ -1090,6 +1237,7 @@ fn the_driver_s_own_program_runs_a_stage_s_rules() {
         base: None,
         cores: None,
         record: None,
+        built_only: false,
     };
     let outcome = super::ran(
         &plan::Work::Rules(atomos_conformance::Set::Docs),
@@ -1224,6 +1372,87 @@ fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_in_no_tier(
     ] {
         assert_eq!(read(refused), Err(Misused::WriteGaps), "{refused:?}");
     }
+}
+
+/// Verifies: REQ-CI-6274. Technique: partition over what `--build-only`
+/// stands beside: stages that build alone, run, planned or bounded; no
+/// stage, a tier, a part, a word that is no stage, a stage that builds
+/// nothing, and a stage one of whose jobs builds only where its checks
+/// run. Oracle:
+/// specification (docs/ci.md, "A run that builds alone"): it builds the
+/// stages named, in no tier, whole, and refuses every other word naming
+/// what it refuses; and a job reads the word the run hands it, `1`, alone.
+#[test]
+fn a_run_that_builds_alone_is_asked_of_named_stages_in_no_tier() {
+    let built = |stages: &[Stage]| Asked {
+        built_only: true,
+        stages: stages.to_vec(),
+        ..Asked::default()
+    };
+    assert_eq!(
+        read(&["--build-only", "clippy", "affected"]),
+        Ok(Command::Run(built(&[Stage::Clippy, Stage::Affected])))
+    );
+    assert_eq!(
+        read(&["--plan", "--build-only", "replay"]),
+        Ok(Command::Plan(built(&[Stage::Replay])))
+    );
+    assert_eq!(
+        read(&["--build-only", "--bound", "docbuild"]),
+        Ok(Command::Bound(built(&[Stage::Docbuild])))
+    );
+    for words in [
+        &["--build-only"][..],
+        &["--build-only", "--tier", "feature", "affected"],
+        &["--tier", "commit", "--build-only", "clippy"],
+        &["--build-only", "--part", "1/2", "effect"],
+    ] {
+        assert_eq!(read(words), Err(Misused::BuiltUnnamed), "{words:?}");
+    }
+    assert_eq!(
+        read(&["--build-only", "clippy", "message.txt"]),
+        Err(Misused::Stage(crate::model::Unstaged {
+            word: "message.txt".to_owned()
+        }))
+    );
+    for stage in [Stage::Commit, Stage::Lint] {
+        assert_eq!(
+            read(&["--build-only", "clippy", &stage.to_string()]),
+            Err(Misused::BuildsNothing(stage))
+        );
+    }
+    assert_eq!(
+        atomos_error::said(&Misused::BuildsNothing(Stage::Commit)),
+        "--build-only would run nothing of the commit stage, which builds nothing: leave it out"
+    );
+    assert_eq!(
+        atomos_error::said(&Misused::BuiltUnnamed),
+        "--build-only builds the stages named, whole and in no tier: name at least one, without \
+         --tier or --part"
+    );
+    assert_eq!(
+        read(&["--build-only", "affected", "contract"]),
+        Err(Misused::Unseparated("contract/legacy".to_owned()))
+    );
+    assert_eq!(
+        atomos_error::said(&Misused::Unseparated("contract/legacy".to_owned())),
+        "--build-only cannot build contract/legacy apart from its checks: name the stages whose \
+         every job builds alone or builds nothing"
+    );
+    let within = |word: Option<&str>| {
+        super::Within::of(|name| match name {
+            "ATOMOS_CI_TIER" => Some("commit".into()),
+            "ATOMOS_CI_STRICT" => Some("0".into()),
+            "ATOMOS_CI_RUN" | "ATOMOS_CI_HISTORY" | "ATOMOS_CI_DRIVER" => Some("/x".into()),
+            "ATOMOS_CI_BUILD_ONLY" => word.map(Into::into),
+            _ => None,
+        })
+        .expect("within a run")
+        .built_only
+    };
+    assert!(within(Some("1")));
+    assert!(!within(Some("0")));
+    assert!(!within(None));
 }
 
 // Requirement: M0.306, a part is one part of the effect stage, named

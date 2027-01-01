@@ -14,6 +14,8 @@
 //!   runs prove a tree for the landing's tier ([`crate::landing`]); `ci
 //!   --bound ...`, the most a run of what it names may take by its jobs' own
 //!   deadlines, in seconds, for the gate that bounds the run from outside;
+//!   `ci --build-only <stage>...`, what the stages named build made and
+//!   nothing built run, in no tier ([`crate::plan::Building`]);
 //! - `cargo xtask fix [<path>...]` -- the mechanical form written into the
 //!   working tree, in the files the change touches or under the paths
 //!   named, and the tables the repository generates ([`crate::fix`]);
@@ -579,6 +581,25 @@ pub enum Misused {
          other stage and no tier: a gate never writes what it judges"
     )]
     WriteGaps,
+    /// `--build-only` with no stage named, or beside a tier or a part: it
+    /// builds the stages named, whole, and no tier's run, so that no
+    /// verdict takes its jobs for the tier's.
+    #[error(
+        "--build-only builds the stages named, whole and in no tier: name at least one, without \
+         --tier or --part"
+    )]
+    BuiltUnnamed,
+    /// `--build-only` with a stage a job of which builds only where its
+    /// checks run ([`plan::Building::Unseparated`]).
+    #[error(
+        "--build-only cannot build {0} apart from its checks: name the stages whose every job \
+         builds alone or builds nothing"
+    )]
+    Unseparated(String),
+    /// `--build-only` with a stage every job of which builds nothing
+    /// ([`plan::builds_nothing`]): the run would run nothing of it.
+    #[error("--build-only would run nothing of the {0} stage, which builds nothing: leave it out")]
+    BuildsNothing(Stage),
 }
 
 /// `ci`'s command line read, as `ci/run-all.sh` read it: the options, then
@@ -620,6 +641,7 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
             "--keep-going" => asked.keep_going = true,
             "--plan" => planned = true,
             "--bound" => bounded = true,
+            "--build-only" => asked.built_only = true,
             "--tier" => {
                 words.next();
                 asked.tier = Some(words.peek().ok_or(Misused::NoTier)?.parse::<Tier>()?);
@@ -639,6 +661,9 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     // after a landing, whose record is every test's (crate::after_landing).
     asked.keep_going |= matches!(asked.tier, Some(Tier::Feature | Tier::AfterLanding));
     let rest: Vec<&String> = words.collect();
+    if asked.built_only {
+        return built_only(asked, &rest).map(|asked| asked_as(asked, planned, bounded));
+    }
     if let [first, second, ..] = rest.as_slice() {
         // Only the commit stage takes arguments, a message's file or a
         // range: a typo in a second stage's name is a usage error, never an
@@ -660,6 +685,32 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         return Err(Misused::Parted);
     }
     Ok(asked_as(asked, planned, bounded))
+}
+
+/// `asked`, which builds alone (`--build-only`), with the stages `rest`
+/// names: each a stage, at least one, with no tier and no part, each
+/// building something ([`plan::builds_nothing`]), and every job of them one
+/// that builds alone or builds nothing ([`plan::unseparated`]).
+///
+/// # Errors
+///
+/// [`Misused::BuiltUnnamed`], [`Misused::Stage`],
+/// [`Misused::BuildsNothing`], [`Misused::Unseparated`].
+fn built_only(mut asked: Asked, rest: &[&String]) -> Result<Asked, Misused> {
+    if rest.is_empty() || asked.tier.is_some() || asked.part.is_some() {
+        return Err(Misused::BuiltUnnamed);
+    }
+    for word in rest {
+        let stage = word.parse::<Stage>()?;
+        if plan::builds_nothing(stage) {
+            return Err(Misused::BuildsNothing(stage));
+        }
+        asked.stages.push(stage);
+    }
+    match plan::unseparated(&asked.stages) {
+        Some(job) => Err(Misused::Unseparated(job)),
+        None => Ok(asked),
+    }
 }
 
 /// What `asked` asks: its bound where `bounded`, its plan where
@@ -1971,6 +2022,9 @@ pub struct Within {
     /// The gate's record of the mutation stage's verdicts, where the gate
     /// names one ([`crate::mutation::recorded::RECORD`]).
     pub record: Option<PathBuf>,
+    /// Whether the job makes its builds and runs nothing it built
+    /// ([`inputs::BUILD_ONLY`], `1`), as a run that builds alone hands it.
+    pub built_only: bool,
 }
 
 impl Within {
@@ -1998,6 +2052,7 @@ impl Within {
             cores: variable(crate::inputs::JOB_CORES)
                 .and_then(|cores| cores.to_str()?.parse().ok()),
             record: variable(crate::mutation::recorded::RECORD).map(PathBuf::from),
+            built_only: variable(inputs::BUILD_ONLY).is_some_and(|value| value == "1"),
         })
     }
 }
@@ -2046,8 +2101,13 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         // rustfmt over the packages the change touched, in the commit tier.
         Work::Format => crate::format::run(root, log, within.tier == Tier::Commit),
         // Its builds below the candidate's home in a run under one, below
-        // the checkout's root otherwise.
-        Work::Replay => crate::replay::run(
+        // the checkout's root otherwise; its targets built alone where the
+        // run builds alone.
+        Work::Replay => (if within.built_only {
+            crate::replay::built_alone
+        } else {
+            crate::replay::run
+        })(
             &crate::replay::Setting {
                 root: root.to_owned(),
                 build: crate::candidate::builds(

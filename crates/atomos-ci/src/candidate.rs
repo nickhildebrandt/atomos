@@ -1128,6 +1128,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
             base: None,
             cores: None,
             record: None,
+            built_only: false,
         };
         let setting = |snapshots: &Snapshots| {
             Setting::of_run(
