@@ -930,7 +930,7 @@ mod tests {
                 && said.contains("does not leave -- tcp from ")
                 && said.contains(" port 22 to ")
                 && said.contains(" port 8853 (")
-                && said.contains("out on lo, sent by root, dropped at line")
+                && said.contains("out on lo, sent by root, refused with a reset at line")
                 && said.contains("(`oifname \"lo\" tcp dport 8853 reject with tcp reset`)"),
             "{said}"
         );

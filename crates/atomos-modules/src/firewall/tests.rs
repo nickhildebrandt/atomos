@@ -886,9 +886,9 @@ mod reserved {
         };
         let each_dropped_is = |outcomes: &[Outcome], dropped: bool| {
             !outcomes.is_empty()
-                && outcomes
-                    .iter()
-                    .all(|outcome| matches!(outcome.fate, Fate::Dropped(_)) == dropped)
+                && outcomes.iter().all(|outcome| {
+                    matches!(outcome.fate, Fate::Dropped(_) | Fate::Reset(_)) == dropped
+                })
         };
         let (syn, ack, syn_ack) = (2, 16, 18);
         // An administrator's answers: sshd's, root's socket, established.
@@ -904,7 +904,13 @@ mod reserved {
         // Another account's first packet of a connection: reset; the
         // front's: let through.
         let reset = fates("root", protocols::TCP, (states::NEW, original), Some(syn));
-        assert!(each_dropped_is(&reset, true), "{reset:?}\n{text}");
+        assert!(
+            !reset.is_empty()
+                && reset
+                    .iter()
+                    .all(|outcome| matches!(outcome.fate, Fate::Reset(_))),
+            "{reset:?}\n{text}"
+        );
         let front = fates(
             "atomos-resolver-tls",
             protocols::TCP,
