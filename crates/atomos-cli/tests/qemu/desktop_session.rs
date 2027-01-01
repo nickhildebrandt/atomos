@@ -1627,21 +1627,11 @@ fn its_first_boot_holds_what_it_claims(said: &Said, machine: &Machine, port: u16
         assert!(claim_held(said, claim), "{claim} failed");
     }
     the_manual_and_its_browser_answered(said.transcript());
-    // This machine's image raises the desktop's detail for its frame records
-    // (decision 0352), and its test image asks the compositor to count the
-    // keys by a drop-in, so the claim that its unit starts it as it ships is
-    // false here by the test's own asking, and that one claim alone is
-    // excused; a machine with no drop-in holds it, as
-    // `a_desktop_machine_carries_the_applications_its_configuration_chooses`'s
-    // do.
-    every_claim_it_makes_about_itself(
-        said,
-        &[(
-            "desktop:compositor/as-shipped",
-            "the test image's drop-in asks the compositor to count the keys",
-        )],
-        30,
-    );
+    // None excused: the one word the test image's drop-in gives the
+    // compositor, `--count-keys`, is not the one the claim of its unit as
+    // shipped forbids, and its frame records come by the image's own
+    // `diagnostics` block (decision 0352), no word of its start.
+    every_claim_it_makes_about_itself(said, &[], 30);
     nothing_failed_to_start(said, machine);
 }
 
