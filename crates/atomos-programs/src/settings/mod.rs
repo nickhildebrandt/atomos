@@ -17,22 +17,24 @@
 //! each declaration's soundness, are [`refusals`]'s, which the table's
 //! test asks of [`DECLARED`].
 //!
-//! No program declares its settings here yet: the desktop's come with the
-//! third part of 01-prefsdefinitions, each app's with its port of the own
-//! interface library, the keyboard's and the time zone's with
-//! 03-yamlchoices, which adds their rows to [`MACHINE`].
+//! The desktop's settings are declared beside the desktop shell's entry
+//! ([`desktop`]); each app's come with its port of the own interface
+//! library, the keyboard's and the time zone's with 03-yamlchoices, which
+//! adds their rows to [`MACHINE`].
 //!
 //! ```
 //! use atomos_programs::settings::{DECLARED, MACHINE, refusals};
 //!
-//! assert_eq!(refusals(DECLARED, MACHINE, &[]), []);
+//! assert_eq!(refusals(DECLARED, MACHINE, &[], &[340]), []);
 //! ```
 
 use std::collections::BTreeSet;
 
 use atomos_preferences_model::{Bound, DecidedBy, Definition, Unsound};
 
-use crate::{Program, Role, Session};
+use crate::{Program, Role, SHELL, Session};
+
+pub mod desktop;
 
 /// A program's settings, declared.
 #[derive(Debug, Clone, Copy)]
@@ -44,7 +46,10 @@ pub struct Declared {
 }
 
 /// Every program's settings, in the table's order of programs.
-pub const DECLARED: &[Declared] = &[];
+pub const DECLARED: &[Declared] = &[Declared {
+    program: &SHELL,
+    settings: &desktop::SETTINGS,
+}];
 
 /// A machine's setting the owner admits (D-20261228-0305-9: "nur
 /// Tastaturen, Zeitzonen"): its name, its bound and the decision.
@@ -145,16 +150,28 @@ pub enum Refusal {
         /// The measurement's number.
         number: u16,
     },
+    /// A source names a decision that is not in `docs/decisions`.
+    #[error("{program}'s {setting} cites decision {number}, which docs/decisions does not hold")]
+    UnknownDecision {
+        /// The program.
+        program: &'static str,
+        /// The setting.
+        setting: &'static str,
+        /// The decision's number.
+        number: u16,
+    },
 }
 
-/// Everything wrong with `declared`, held to the closed list `admitted`
-/// and to `measurements`, the numbers of `docs/measurements`: none where
-/// the table is sound.
+/// Everything wrong with `declared`, held to the closed list `admitted`,
+/// to `measurements`, the numbers of `docs/measurements`, and to
+/// `decisions`, the numbers of `docs/decisions`: none where the table is
+/// sound.
 #[must_use]
 pub fn refusals(
     declared: &[Declared],
     admitted: &[Admitted],
     measurements: &[u16],
+    decisions: &[u16],
 ) -> Vec<Refusal> {
     let mut refusals = Vec::new();
     let mut programs = BTreeSet::new();
@@ -216,6 +233,15 @@ pub fn refusals(
                     number,
                 });
             }
+            if let Some(number) = source.and_then(atomos_preferences_model::Evidence::decided)
+                && !decisions.contains(&number)
+            {
+                refusals.push(Refusal::UnknownDecision {
+                    program,
+                    setting,
+                    number,
+                });
+            }
         }
     }
     refusals
@@ -225,12 +251,14 @@ pub fn refusals(
 mod tests {
     use atomos_gettext::Message;
     use atomos_preferences_model::{
-        Applies, Bound, Constant, DecidedBy, Definition, Evidence, Kind, Machine, Person, Product,
-        Project, Stays, Travels, Unsound,
+        Admission, Applies, Bound, Constant, DecidedBy, Definition, Evidence, Kind, Machine,
+        Person, Product, Project, Serves, Stays, Travels, Unsound, Way,
     };
 
-    use super::{Admitted, DECLARED, Declared, MACHINE, Refusal, declared_in, of, refusals};
-    use crate::{CALCULATOR, DYNDNS, Program, Session};
+    use super::{
+        Admitted, DECLARED, Declared, MACHINE, Refusal, declared_in, desktop, of, refusals,
+    };
+    use crate::{CALCULATOR, DYNDNS, Program, SHELL, Session};
 
     /// The Calculator, its manifest saying it runs in a person's session.
     static CALCULATOR_PERSONS: Program = Program {
@@ -264,6 +292,8 @@ mod tests {
                 initial: Constant::Text(""),
                 source,
                 travels,
+                serves: Serves::Way(Way::Work),
+                admitted_by: Admission::Record("0410"),
                 private: false,
                 executes,
                 command_only: None,
@@ -356,6 +386,13 @@ mod tests {
         Travels::Yes,
         false,
     )];
+    /// An unknown decision.
+    static UNDECIDED: [Definition; 1] = [person(
+        "greeting",
+        Evidence::decision(9999),
+        Travels::Yes,
+        false,
+    )];
 
     /// A sound table holds nothing wrong; the table of atomos's programs
     /// is sound, its measurements read from `docs/measurements`.
@@ -373,17 +410,14 @@ mod tests {
                 settings: &SOUND_SERVICE,
             },
         ];
-        assert_eq!(refusals(&sound, &ADMITTED, &[35]), []);
-        let measurements: Vec<u16> = std::fs::read_dir(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../docs/measurements"
-        ))
-        .unwrap_or_else(|error| panic!("docs/measurements: {}", atomos_error::said(&error)))
-        .filter_map(|entry| entry.ok()?.file_name().to_str()?.get(..4)?.parse().ok())
-        .collect();
+        assert_eq!(refusals(&sound, &ADMITTED, &[35], &[]), []);
+        let measurements = numbers("measurements");
         assert!(measurements.contains(&35));
-        assert_eq!(refusals(DECLARED, MACHINE, &measurements), []);
+        let decisions = numbers("decisions");
+        assert!(decisions.contains(&340));
+        assert_eq!(refusals(DECLARED, MACHINE, &measurements, &decisions), []);
         assert_eq!(of(&CALCULATOR), []);
+        assert_eq!(of(&SHELL), desktop::SETTINGS);
         assert_eq!(
             machine("keyboard", Bound::Offer("keyboards"), "D-20261228-0305-9"),
             SOUND_SERVICE[0]
@@ -392,13 +426,22 @@ mod tests {
         assert_eq!(declared_in(&sound[..1], &DYNDNS), []);
     }
 
+    /// The numbers of `docs/<directory>`, each a page's first four digits.
+    fn numbers(directory: &str) -> Vec<u16> {
+        let path = format!("{}/../../docs/{directory}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_dir(&path)
+            .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)))
+            .filter_map(|entry| entry.ok()?.file_name().to_str()?.get(..4)?.parse().ok())
+            .collect()
+    }
+
     /// Each breaker of the table is refused, and only it.
     ///
     /// Verifies: REQ-PREFERENCES-18. Technique: partition, a breaker for each refusal. Oracle: specification.
     #[test]
     fn each_breaker_of_the_table_is_refused() {
         let row = |program, settings| Declared { program, settings };
-        let cases: [(Vec<Declared>, Vec<Refusal>); 8] = [
+        let cases: [(Vec<Declared>, Vec<Refusal>); 9] = [
             (
                 vec![row(&DYNDNS_OUTSIDE, &PERSON_OUTSIDE)],
                 vec![Refusal::PersonOutside {
@@ -444,6 +487,14 @@ mod tests {
                 }],
             ),
             (
+                vec![row(&CALCULATOR_PERSONS, &UNDECIDED)],
+                vec![Refusal::UnknownDecision {
+                    program: "atomos-calculator",
+                    setting: "greeting",
+                    number: 9999,
+                }],
+            ),
+            (
                 vec![
                     row(&CALCULATOR_PERSONS, &SOUND_APP),
                     row(&CALCULATOR_PERSONS, &SOUND_APP),
@@ -467,7 +518,7 @@ mod tests {
             (vec![row(&DYNDNS, &[])], vec![]),
         ];
         for (table, expected) in cases {
-            assert_eq!(refusals(&table, &ADMITTED, &[35]), expected);
+            assert_eq!(refusals(&table, &ADMITTED, &[35], &[340]), expected);
         }
         let stays = Travels::No(Stays::DeviceFact("The panel's own resolution."));
         assert_eq!(

@@ -20,7 +20,8 @@ use atomos_gettext::Message;
 use atomos_journal::{Recorded, Sending};
 use atomos_preferences::{Change, Error, Places, Preferences};
 use atomos_preferences_model::{
-    Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Preference, Source, Travels,
+    Admission, Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Preference,
+    Serves, Source, Travels, Way,
 };
 use atomos_syscall::mount::{MountFlags, mount};
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
@@ -36,6 +37,8 @@ const fn person(name: &'static str, kind: Kind, initial: Constant) -> Definition
             initial,
             source: Evidence::gnome("50"),
             travels: Travels::Yes,
+            serves: Serves::Way(Way::Work),
+            admitted_by: Admission::Record("0410"),
             private: false,
             executes: false,
             command_only: None,

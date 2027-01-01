@@ -2,8 +2,9 @@
 
 //! The messages of atomos-notifications, the atomos Desktop's notification
 //! daemon: its start and its end, its record of the notifications it
-//! holds, kept across a restart, and a notification it refused because it
-//! could not tell who asked.
+//! holds, kept across a restart, Do Not Disturb as the desktop's
+//! preferences hold it, and a notification it refused because it could not
+//! tell who asked.
 
 use super::declaration::messages;
 
@@ -53,8 +54,10 @@ messages! {
                       stopped, for the reason the entry says: no session bus \
                       is named (DBUS_SESSION_BUS_ADDRESS), there is no place \
                       to keep its record (neither XDG_STATE_HOME nor HOME is \
-                      set), another program owns one of its names, the bus \
-                      failed or went away, or its loop could not be made. \
+                      set) or the person's settings (neither \
+                      XDG_CONFIG_HOME nor HOME is set), another program \
+                      owns one of its names, the bus failed or went away, \
+                      or its loop could not be made. \
                       What waited to be written was written first. No \
                       notification is shown, and Do Not Disturb is not \
                       known, until it is started again.",
@@ -119,6 +122,36 @@ messages! {
                       this one succeeded, and the record holds every \
                       notification the daemon holds again.",
         remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// Do Not Disturb could not be read from the desktop's preferences, or
+    /// not written to them.
+    NOTIFICATIONS_PREFERENCES_FAULT = {
+        id: "notifications-preferences-fault",
+        message_id: 0x09b1_e376_197f_4fe8_8ccb_f42f_c774_2232,
+        kind: Operational,
+        category: Reliability,
+        title: "The notification daemon could not read or write Do Not Disturb",
+        explanation: "Do Not Disturb is the person's setting of the desktop's, \
+                      kept in the desktop's preferences. The notification \
+                      daemon could not open them -- the image's settings \
+                      file, the project's presets, refused or unreadable, or \
+                      the person's file unreadable --, read them again after \
+                      another writer changed them, watch their directory, \
+                      write the person's choice from the shell, or wait for \
+                      the file's lock to write it; the entry says which and \
+                      why. The daemon serves on: Do Not Disturb stays as it \
+                      is in force -- off, its initial value, where the \
+                      preferences were never opened, or as the shell chose \
+                      since --, and is read or written again with the next \
+                      change. A fault of the opening is said once, and again \
+                      only where another follows it.",
+        remedy: "Where the image's settings file is refused, report it to \
+                 whoever built the image: its presets are not in force. \
+                 Otherwise see whether the disk holding ~/.config has room \
+                 and the directory de.ts13.atomos.DesktopShell in it can be \
+                 read and written by the person.",
         finding: None,
     };
 

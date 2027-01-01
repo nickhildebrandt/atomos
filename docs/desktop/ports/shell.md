@@ -576,9 +576,11 @@ sees, which needs a product decision.
 7. **F** The brightness slider's keys step by the settings daemon's own
    twenty perceptual steps, the brightness keys' (decision 0215), where
    gnome-shell's slider moves by its own fixed fraction of the range.
-8. **F** Do Not Disturb is the notification daemon's own state, kept
-   across sessions, not a GSettings key another program may write; an
-   answer to the toggle is matched to its own asking by its ticket.
+8. **F** Do Not Disturb is the person's setting of the desktop's, kept
+   across sessions in the desktop's preferences, not a GSettings key: the
+   toggle and the Settings change the one value, which the notification
+   daemon follows (*Amended 2027-01-01*, desktopsettings); an answer to
+   the toggle is matched to its own asking by its ticket.
 9. **D** Log Out is offered wherever the session manager answers, where
    gnome-shell hides it for a single local account (section 8).
 10. **F** The brightness slider is not pulled back while it is dragged:

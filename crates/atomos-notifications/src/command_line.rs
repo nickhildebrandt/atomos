@@ -19,16 +19,19 @@ pub static COMMAND_LINE: Program = Program {
 };
 
 /// What the daemon ends with: stopped by `SIGTERM` or `SIGINT`, what it
-/// held written; failed, no bus or place for its state, the bus gone or
-/// one of its names taken; or its command line refused.
+/// held written; failed, no bus or place for its state or the person's
+/// settings, the bus gone or one of its names taken; or its command line
+/// refused. The desktop's preferences not read end nothing: it serves on.
 static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 
 /// The program.
 static ROOT: Command = Command {
-    description: "Holds every notification, Do Not Disturb and the unread count for the shell: \
-                  serves org.freedesktop.Notifications, org.gtk.Notifications and the shell's \
+    description: "Holds every notification and the unread count for the shell, and follows \
+                  Do Not Disturb, the person's setting of the desktop's: serves \
+                  org.freedesktop.Notifications, org.gtk.Notifications and the shell's \
                   de.ts13.atomos.Notifications1 on the session bus DBUS_SESSION_BUS_ADDRESS \
-                  names, and keeps what it holds under XDG_STATE_HOME (or HOME's .local/state). \
+                  names, keeps what it holds under XDG_STATE_HOME (or HOME's .local/state) and \
+                  reads Do Not Disturb under XDG_CONFIG_HOME. \
                   Nothing starts it yet: no image lays its user service. What it says goes to \
                   the journal.",
     exits: &EXITS,

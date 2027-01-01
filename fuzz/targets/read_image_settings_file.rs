@@ -16,8 +16,8 @@
 use atomos_gettext::Message;
 use atomos_preferences_model::image_file::{read, write};
 use atomos_preferences_model::{
-    Applies, Bound, Constant, DecidedBy, Definition, Evidence, Kind, Machine, Person, Product,
-    Project, Stays, Travels,
+    Admission, Applies, Bound, Constant, DecidedBy, Definition, Evidence, Kind, Machine, Person,
+    Product, Project, Serves, Stays, Travels, Way,
 };
 
 /// A person's setting, private where `private`, bounded by an offer where
@@ -35,6 +35,8 @@ const fn person(name: &'static str, private: bool, offer: Option<&'static str>) 
             } else {
                 Travels::Yes
             },
+            serves: Serves::Way(Way::Work),
+            admitted_by: Admission::Record("0410"),
             private,
             executes: false,
             command_only: None,

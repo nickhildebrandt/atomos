@@ -16,7 +16,10 @@
 //! - [`INTERFACE`] at [`PATH`]: what the shell's UI asks -- the list, the
 //!   state, a notification dismissed, opened or its banner gone, Do Not
 //!   Disturb, everything read -- and the signals it follows: `Added`,
-//!   `Removed` and `StateChanged`.
+//!   `Removed` and `StateChanged`. Do Not Disturb is the person's setting
+//!   of the desktop's, which the shell's toggle and the Settings change
+//!   alike ([`crate::desktop`]): `SetDoNotDisturb` writes it, and is
+//!   refused, changing nothing, where the project locks it.
 //!
 //! **The person's act travels with the action.** A window may take the
 //! focus only for an act of the person's, which the compositor vouches for
@@ -145,6 +148,19 @@ enum Refusal {
     /// A notification that names another app than the one its sender runs
     /// as.
     AnotherApp,
+    /// Do Not Disturb chosen where the project locks it: who holds the
+    /// lock, as the library says it.
+    Locked(String),
+}
+
+/// What came of Do Not Disturb chosen through the shell, written to the
+/// person's setting of the desktop's ([`crate::desktop`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Chosen {
+    /// In force: written, or waiting to be.
+    InForce,
+    /// Locked by the project, held by the holder said: nothing changed.
+    Locked(String),
 }
 
 impl Refusal {
@@ -153,7 +169,7 @@ impl Refusal {
         match self {
             Self::UnknownMethod => specified::UNKNOWN_METHOD,
             Self::InvalidArgs => specified::INVALID_ARGS,
-            Self::AccessDenied | Self::Unidentified(_) | Self::AnotherApp => {
+            Self::AccessDenied | Self::Unidentified(_) | Self::AnotherApp | Self::Locked(_) => {
                 specified::ACCESS_DENIED
             }
         }
@@ -175,6 +191,9 @@ impl Refusal {
             ),
             Self::AnotherApp => {
                 format!("{method} may name the app its sender runs as, and no other")
+            }
+            Self::Locked(holder) => {
+                format!("{method} changes nothing: Do Not Disturb is locked: Set by {holder}")
             }
         }
     }
@@ -212,13 +231,16 @@ pub struct Answer {
 /// server's; `shell` the connection that owns [`SHELL`], where one does.
 /// Who sent it, `told`, is asked only of a notification's call: why not
 /// where the sender could not be told ([`crate::caller`]), which the
-/// refusal says.
+/// refusal says. Do Not Disturb the shell asks for is written by `choose`
+/// alone, the person's setting's writer, and the store follows what it
+/// says came of it.
 #[must_use]
 pub fn answer(
     store: &mut Store,
     call: &Message,
     shell: Option<&str>,
     told: impl FnOnce() -> Result<Caller, caller::Error>,
+    choose: impl FnOnce(bool) -> Chosen,
     time_us: i64,
     version: &str,
 ) -> Answer {
@@ -277,7 +299,10 @@ pub fn answer(
         }
         (Some(INTERFACE), "Invoke") => invoke(store, arguments),
         (Some(INTERFACE), "SetDoNotDisturb") => match arguments {
-            [Value::Boolean(on)] => Ok((Vec::new(), store.set_do_not_disturb(*on))),
+            [Value::Boolean(on)] => match choose(*on) {
+                Chosen::InForce => Ok((Vec::new(), store.set_do_not_disturb(*on))),
+                Chosen::Locked(holder) => Err(Refusal::Locked(holder)),
+            },
             _ => Err(Refusal::InvalidArgs),
         },
         (Some(INTERFACE), "MarkRead") => Ok((Vec::new(), store.mark_read())),
@@ -305,6 +330,17 @@ pub fn answer(
         answer.messages.remove(0);
     }
     answer
+}
+
+/// The messages that tell the shell, its owner `shell`, of `changes` made
+/// outside a call: Do Not Disturb changed by the person's setting's other
+/// writer, the Settings, which the daemon hears by its watch.
+#[must_use]
+pub fn told(store: &Store, changes: Vec<Change>, shell: Option<&str>) -> Vec<Message> {
+    changes
+        .into_iter()
+        .flat_map(|change| announced(store, change, shell))
+        .collect()
 }
 
 /// The body of a reply, and the changes that follow; or the bus's error.

@@ -89,7 +89,8 @@ unless animations are turned off.
 Each setting has one owner, and the menu only shows and asks it: the
 brightness, the battery and the volume are the settings daemon's -- the
 one part of the desktop that speaks to the sound server for the shell --,
-Do Not Disturb is the notification daemon's, suspending is the system's,
+Do Not Disturb is yours, kept with your other settings of the desktop
+and followed by the notification daemon, suspending is the system's,
 keeping awake is yours -- the shell asks the session to hold the blanking
 and the suspend off, as every app does while it plays a video, and lets
 go when you turn it off --, and restarting, powering off and logging out
@@ -302,14 +303,14 @@ and over: an app says when its items change.
 
 ## Notifications
 
-Apps send notifications to a daemon of their own, `atomos-notifications`,
-through either of the two standard ways: the freedesktop.org Desktop
-Notifications Specification, version 1.2, which most programs use, and
-GTK's own, which `GNotification` uses. The daemon keeps the list, the
-count of unread notifications and the **Do Not Disturb** switch, and
-writes them to disk within a second of a change -- at most once a second,
-so that an app sending without pause cannot wear the disk -- and before it
-stops. A restart of the desktop shell or a log-out loses none of them; a crash of
+Apps send notifications to a daemon of their own,
+`atomos-notifications`, through either of the two standard ways: the
+freedesktop.org Desktop Notifications Specification, version 1.2, which
+most programs use, and GTK's own, which `GNotification` uses. The daemon
+keeps the list and the count of unread notifications, and writes them to
+disk within a second of a change -- at most once a second, so that an
+app sending without pause cannot wear the disk -- and before it stops. A
+restart of the desktop shell or a log-out loses none of them; a crash of
 the daemon itself loses at most the last second.
 
 What the daemon keeps is bounded, so that a misbehaving app cannot fill
