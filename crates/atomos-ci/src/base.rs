@@ -46,6 +46,62 @@ use crate::task::{Misread, grammar, optional};
 /// -- and the one the driver hands its jobs, the commit it resolved.
 pub const VARIABLE: &str = "ATOMOS_AFFECTED_BASE";
 
+/// The variable in which the gate names the commit whose own stage 1 the
+/// coordination's run records hold green -- that exact commit judged as a
+/// clean tree, every job passed (`pipeline.py green-base <tree> <commit>`)
+/// -- where it is the base it hands in [`VARIABLE`]: what rustfmt and the
+/// shipped programs' graphs judge a change against in the commit tier
+/// where it names the run's base ([`crate::touched::based`]; the
+/// coordinator's ruling D-R30-1 (d) of 2026-12-30). Absent, empty or
+/// naming any other commit, they judge against develop's merge base.
+pub const GREEN: &str = "ATOMOS_GREEN_BASE";
+
+/// The variable in which the gate names a file of the findings the run's
+/// base's own recorded stage 1 holds of the rules that judge file by file
+/// (`atomos_ci::rules::Recorded`; the coordinator's ruling D-R42-1 (c) of
+/// 2026-12-31): a finding the base holds as often does not fail the run,
+/// where the file is the run's base's. Absent, every finding fails.
+pub const FINDINGS: &str = "ATOMOS_BASE_FINDINGS";
+
+/// The variable in which the gate names the commit of develop it found no
+/// open red of `deps/shipped` for (open-reds.tsv): the shipped programs'
+/// graphs stand on develop's merge base only where it names that very
+/// commit, so that standing never hides a red develop's own run of the job
+/// has (the coordinator's ruling of 2027-01-01 on manifestreads' review,
+/// decision 1 (a)). Absent, empty or naming any other commit, every
+/// program is judged unless the base is the one recorded green
+/// ([`GREEN`]).
+pub const SHIPPED_CLEAR: &str = "ATOMOS_SHIPPED_CLEAR";
+
+/// What the gate hands a run of its base's own records: the base recorded
+/// green ([`GREEN`]), the commit of develop clear of an open red of
+/// `deps/shipped` ([`SHIPPED_CLEAR`]) and the file of the base's recorded
+/// findings ([`FINDINGS`]); each none where its variable is absent or
+/// empty.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Handed {
+    /// The base recorded green.
+    pub green: Option<String>,
+    /// The commit of develop clear of an open red of `deps/shipped`.
+    pub clear: Option<String>,
+    /// The file of the base's recorded findings.
+    pub findings: Option<std::path::PathBuf>,
+}
+
+impl Handed {
+    /// What `variable` names, as the run's environment says it.
+    #[must_use]
+    pub fn of(variable: impl Fn(&str) -> Option<std::ffi::OsString>) -> Self {
+        let named = |name: &str| variable(name).filter(|value| !value.is_empty());
+        let text = |name: &str| named(name).map(|value| value.to_string_lossy().into_owned());
+        Self {
+            green: text(GREEN),
+            clear: text(SHIPPED_CLEAR),
+            findings: named(FINDINGS).map(std::path::PathBuf::from),
+        }
+    }
+}
+
 /// The branch a block parts from, as Git names it in full: never a tag or
 /// a remote's branch of the same name.
 const DEVELOP: &str = "refs/heads/develop";

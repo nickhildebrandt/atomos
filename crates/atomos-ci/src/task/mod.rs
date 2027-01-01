@@ -2042,6 +2042,8 @@ pub struct Within {
     /// handed, or where it handed none the caller's; none for the
     /// repository's own ([`crate::base::resolved`]).
     pub base: Option<String>,
+    /// What the gate hands of its base's records ([`crate::base::Handed`]).
+    pub handed: crate::base::Handed,
     /// The cores the job's allotment granted it ([`crate::inputs::JOB_CORES`]), which the
     /// mutation job runs its copies on; none where it names no number.
     pub cores: Option<usize>,
@@ -2072,6 +2074,7 @@ impl Within {
             history: PathBuf::from(set("ATOMOS_CI_HISTORY")?),
             driver: PathBuf::from(set(inputs::DRIVER)?),
             base: variable(crate::base::VARIABLE).map(|base| base.to_string_lossy().into_owned()),
+            handed: crate::base::Handed::of(&variable),
             cores: variable(crate::inputs::JOB_CORES)
                 .and_then(|cores| cores.to_str()?.parse().ok()),
             record: variable(crate::mutation::recorded::RECORD).map(PathBuf::from),
@@ -2118,10 +2121,17 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
     };
     let base = within.base.as_deref();
     match work {
-        Work::Rules(set) => crate::rules::run(root, log, *set, within.tier, base),
+        Work::Rules(set) => crate::rules::run(
+            root,
+            log,
+            *set,
+            within.tier,
+            base,
+            within.handed.findings.as_deref(),
+        ),
         Work::Style => crate::style::run(root, log, unset()),
         // rustfmt over the packages the change touched, in the commit tier.
-        Work::Format => crate::format::run(root, log, within.tier == Tier::Commit),
+        Work::Format => crate::format::run(root, log, crate::touched::Given::of_run(within)),
         // Its builds below the candidate's home in a run under one, below
         // the checkout's root otherwise.
         Work::Replay => crate::replay::run(
@@ -2148,8 +2158,8 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             &crate::deps::cargo().until(unset()),
             log,
             &snapshots().advisories,
-            // The commit tier's judges the crates the change touched.
-            within.tier == Tier::Commit,
+            // The commit tier's judges what the change moved.
+            crate::touched::Given::of_run(within),
         ),
         // The documentation's jobs, handed the revision the run stated and
         // what it leaves out.

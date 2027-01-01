@@ -637,6 +637,7 @@ mod tests {
             history: root.path().join("history"),
             driver: root.path().join("driver"),
             base: None,
+            handed: crate::base::Handed::default(),
             cores: None,
             record: None,
         };
