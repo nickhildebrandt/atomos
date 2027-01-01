@@ -102,6 +102,7 @@ fn answered(config: &Config) -> Vec<Expectation> {
                         address: Some(address.to_owned()),
                         dnssec: false,
                         answered: true,
+                        at: None,
                     }),
                     // Told nowhere in the network's view, which holds it.
                     breaker: super::told_the_view(on, &name, None),

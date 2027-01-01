@@ -16,6 +16,7 @@ mod delivery;
 mod desktop;
 mod dns;
 mod dyndns;
+mod egress;
 mod engines;
 mod exhaustion;
 mod files;

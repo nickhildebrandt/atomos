@@ -150,6 +150,19 @@ pub(super) const ALWAYS: &[KernelSetting] = &[
         "net.ipv4.icmp_ignore_bogus_error_responses",
         "1",
     ),
+    // The kernel's own defaults a router owes the networks around it, said
+    // so that they are checked (norms-r6): no broadcast directed at a
+    // network behind it forwarded (RFC 2644; the kernel forwards one only
+    // where `all` and the interface say so), and its ICMP errors to one
+    // destination a second apart at most, over either family (RFC 1812
+    // 4.3.2.8, RFC 4443 2.4 (f)).
+    held(
+        "broadcasts/forwarded",
+        "net.ipv4.conf.all.bc_forwarding",
+        "0",
+    ),
+    held("icmp/ratelimit", "net.ipv4.icmp_ratelimit", "1000"),
+    held("icmp/ratelimit/ipv6", "net.ipv6.icmp.ratelimit", "1000"),
     // A program that crashes leaves no copy of its memory behind: not a core
     // file beside it -- a file of its own (§12d), with whatever secret it
     // held -- and not one of a program that changed its user. The kernel says

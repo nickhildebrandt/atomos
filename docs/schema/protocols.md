@@ -69,8 +69,10 @@ outward allowlist -- the web, mail, VPNs, calls and push (Q-561, roadmap
 M5.125) --, the outward denylist of internal networks -- the legacy
 protocols of a LAN and mail between servers, whose registered ports are the
 owner's list of M5.124 exactly: 25, 135 to 139, 445, 23, 161 and 162, over
-TCP and UDP --, and a route's named traffic (evening item 11.2 (a), M5.67).
-None of the three is built yet. A registered port belongs to one family
+TCP and UDP, built as `protocols::DENIED_OUTWARD` and read by the firewall
+([egress](../modules/firewall.md#what-leaves-the-networks-it-serves)) --,
+and a route's named traffic (evening item 11.2 (a), M5.67). The other two
+are not built yet. A registered port belongs to one family
 alone, so that a selection of families is one of whole protocols. A family
 of application protocols, never an address family.
 

@@ -127,19 +127,21 @@ fn words(argv: &[String]) -> Vec<&str> {
 /// What a client of busybox's says asking once for an address on the wire
 /// in `namespace` -- three times at most, two seconds each -- with
 /// `handed.sh` as its script, which says what it was handed and takes it
-/// for nothing.
-pub(super) fn asked_once(namespace: &str) -> Result<Ran, Unran> {
-    output_within(
-        &words(&exchanged(namespace, Exchange::Said, (3, 2), None)),
-        Duration::from_secs(20),
-    )
+/// for nothing; asking besides for the `options` named, by its parameter
+/// request list (`-O`, RFC 2132 section 9.8).
+pub(super) fn asked_once(namespace: &str, options: &[u8]) -> Result<Ran, Unran> {
+    let mut argv = exchanged(namespace, Exchange::Said, (3, 2), None);
+    for option in options {
+        argv.extend(["-O".to_owned(), option.to_string()]);
+    }
+    output_within(&words(&argv), Duration::from_secs(20))
 }
 
 /// The server that hands an address on the network in `namespace` now, by
 /// the identifier it hands with it, asked by a client that takes none --
 /// none where no server hands one.
 fn serving(namespace: &str) -> Option<Ipv4Addr> {
-    asked_once(namespace)
+    asked_once(namespace, &[])
         .ok()
         .filter(|ran| ran.worked)
         .and_then(|ran| server_in(&ran.printed))
@@ -211,14 +213,16 @@ pub(super) struct Settled {
     pub(super) serving: std::collections::BTreeMap<String, Option<Ipv4Addr>>,
 }
 
-/// What the DHCP client runs once it is handed an address: says it, and
-/// the server that handed it, and takes it for nothing -- the namespace
-/// keeps the address it has.
-const HANDED_TO: &str = "#!/bin/sh
+/// What the DHCP client runs once it is handed an address: says it, the
+/// server that handed it and a proxy's configuration it was told of
+/// ([`super::proxy`]), and takes it for nothing -- the namespace keeps the
+/// address it has.
+pub(super) const HANDED_TO: &str = "#!/bin/sh
 \
     if [ \"$1\" = bound ]; then\n\
     \techo \"handed $ip\"\n\
     \techo \"server $serverid\"\n\
+    \t[ -z \"$wpad$opt252\" ] || echo \"proxy $wpad$opt252\"\n\
     fi\n\
     exit 0\n";
 
@@ -1008,7 +1012,7 @@ impl Prober {
         handed_within(
             network,
             (within, &*inside),
-            heard(asked_once(&side.namespace)),
+            heard(asked_once(&side.namespace, &[])),
             should,
         )
     }

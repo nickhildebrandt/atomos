@@ -1265,6 +1265,31 @@ pub struct Lookup {
     pub among: Vec<String>,
 }
 
+/// A name, asked from a network of this machine's resolver as a client
+/// asks: what [`Check::Resolves`] asks of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameFrom {
+    /// The network it is asked from.
+    pub network: String,
+    /// The network whose address of this machine is asked.
+    pub on: String,
+    /// The name.
+    pub name: String,
+    /// An address it is to be answered with, among any others.
+    pub address: Option<String>,
+    /// Whether the answer is to be authenticated.
+    pub dnssec: bool,
+    /// Whether it is to resolve: answered with an address, or `address`
+    /// among them -- else answered with no address, or not `address`.
+    pub answered: bool,
+    /// The resolver it is asked of, where it is not this machine at its
+    /// address on `on`: one beyond the machine, whose questions from
+    /// `network` the firewall turns to the machine's own resolver
+    /// (roadmap M5.61) -- so that only the machine's answer is the one
+    /// asked for.
+    pub at: Option<String>,
+}
+
 /// How **this machine** resolves a name, as its one derived answer says
 /// ([`Config::resolution`], [Q-053](../../../../docs/QUESTIONS.md)).
 ///

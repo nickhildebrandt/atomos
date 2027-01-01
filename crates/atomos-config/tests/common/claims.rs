@@ -52,3 +52,8 @@ pub(crate) fn commands(breaker: &Breaker) -> (&str, &str, Outcome) {
     };
     (breaks, mends, *outcome)
 }
+
+/// The script a breaker of `claim` breaks it with.
+pub(crate) fn breaks(claim: &Expectation) -> &str {
+    commands(&claim.breaker).0
+}

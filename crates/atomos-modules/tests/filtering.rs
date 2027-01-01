@@ -773,6 +773,11 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         "carried",
         "carried_sent",
         "answered",
+        "egress_objects",
+        "unforwarded",
+        "withheld",
+        "unrouted",
+        "redirection",
     ] {
         step = step.with(slot, "");
     }
@@ -1800,6 +1805,276 @@ fn a_forged_source_is_dropped_before_this_machine_answers_it() {
         &[],
     );
     assert!(broken.contains("answer heard: b'answer'"), "{broken}");
+}
+
+/// Verifies: REQ-FIREWALL-232, REQ-FIREWALL-176, REQ-FIREWALL-177,
+/// REQ-FIREWALL-74, REQ-OBSERVE-240. Technique: scenario, a client of a
+/// served network sending to every kind of address and port the egress
+/// rules tell apart -- each family of the denylist by a port of its own,
+/// over TCP and UDP -- each against a breaker: the ruleset without the
+/// rule, or with the drop before the rule that says it, where the answer
+/// turns. Oracle: specification (RFC 6890's Forwardable column, the
+/// documentation's blocks forwarded as a departure; RFC 1035 4.2 and RFC
+/// 7858's ports; Q-561's denylist, each drop said and counted), asked of
+/// nftables and the kernel.
+#[test]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
+fn what_no_router_forwards_a_bypassed_resolver_and_the_denylist_stay_in() {
+    let image = public(PUBLIC);
+    let written = logs_counted(&rules(&image));
+    let said = behaviour(&image, &written, "egress", &[]);
+    for line in [
+        // The documentation's addresses and a private one cross; what no
+        // router forwards does not, and is counted.
+        "to 198.51.100.7 connected: 1 of 1",
+        "to 10.9.9.9 connected: 1 of 1",
+        "to 169.254.1.1 connected: 0 of 1",
+        "to 192.0.0.8 connected: 0 of 1",
+        "to 240.0.0.1 connected: 0 of 1",
+        // The internet on its own port; not by mail between servers, the
+        // legacy LAN's SMB, nor DNS over TLS.
+        "port 443 connected: 1 of 1",
+        "port 25 connected: 0 of 1",
+        "port 445 connected: 0 of 1",
+        "port 853 connected: 0 of 1",
+        // Questions to the world's resolver and to 240.0.0.53, where
+        // nothing answers, each answered by the router's, and their client
+        // counted.
+        "redirected 192.168.10.7: 2",
+    ] {
+        assert!(said.contains(line), "{line}\n{said}");
+    }
+    assert_eq!(heard(&said, "192.168.10.1:53"), 2, "{said}");
+    // Neither the world's resolver nor NetBIOS's name service hears it.
+    for at in ["0.0.0.0:53", "0.0.0.0:137"] {
+        assert_eq!(heard(&said, at), 0, "{at}\n{said}");
+    }
+    for counter in ["dropped.unforwarded", "egress.denied.private"] {
+        assert!(packets_counted(&said, counter) > 0, "{counter}\n{said}");
+    }
+    // Each protocol's drop said by its own rule, in the chain's order: the
+    // SYNs to 25 and 445 over TCP, and NetBIOS's question over UDP.
+    let denied = each_logged(&said, "atomos-egress-denied private");
+    assert_eq!(denied.len(), 2, "{said}");
+    assert!(denied.iter().all(|&packets| packets > 0), "{said}");
+    let broken = behaviour(&image, &without(&written, "@unforwarded"), "egress", &[]);
+    // 240.0.0.1's answer the early chain drops as a martian's source
+    // whatever this rule does: the two others cross.
+    for line in [
+        "to 169.254.1.1 connected: 1 of 1",
+        "to 192.0.0.8 connected: 1 of 1",
+    ] {
+        assert!(broken.contains(line), "{line}\n{broken}");
+    }
+    let broken = behaviour(
+        &image,
+        &without(&written, "dport 53 redirect"),
+        "egress",
+        &[],
+    );
+    // The question to the world's resolver crosses; 240.0.0.53's, no
+    // longer redirected, is dropped as no router forwards it -- the world,
+    // which holds that address too, hears one question, and the router's
+    // resolver neither.
+    assert_eq!(heard(&broken, "0.0.0.0:53"), 1, "{broken}");
+    assert_eq!(heard(&broken, "192.168.10.1:53"), 0, "{broken}");
+    // And without that drop too, the world hears both: the one above was
+    // the drop's.
+    let broken = behaviour(
+        &image,
+        &without(&without(&written, "dport 53 redirect"), "@unforwarded"),
+        "egress",
+        &[],
+    );
+    assert_eq!(heard(&broken, "0.0.0.0:53"), 2, "{broken}");
+    let broken = behaviour(
+        &image,
+        &without(&written, "tcp dport { 23, 25,"),
+        "egress",
+        &[],
+    );
+    for line in ["port 25 connected: 1 of 1", "port 445 connected: 1 of 1"] {
+        assert!(broken.contains(line), "{line}\n{broken}");
+    }
+    let broken = behaviour(
+        &image,
+        &without(&written, "udp dport { 23, 25,"),
+        "egress",
+        &[],
+    );
+    assert!(broken.contains("heard: 8 bytes at 0.0.0.0:137"), "{broken}");
+    // The drop before the rule that says it: counted, and said never.
+    let broken = behaviour(
+        &image,
+        &dropped_before_said(&written, "atomos-egress-denied"),
+        "egress",
+        &[],
+    );
+    assert!(
+        packets_counted(&broken, "egress.denied.private") > 0,
+        "{broken}"
+    );
+    assert_eq!(
+        each_logged(&broken, "atomos-egress-denied private"),
+        [0, 0],
+        "{broken}"
+    );
+    let broken = behaviour(&image, &without(&written, "th dport 853"), "egress", &[]);
+    assert!(broken.contains("port 853 connected: 1 of 1"), "{broken}");
+}
+
+/// Verifies: REQ-FIREWALL-73, REQ-FIREWALL-74, REQ-OBSERVE-240. Technique:
+/// scenario, a served network without a route to the internet sending to
+/// it, against two breakers: the drop before the rule that says it, and a
+/// rule before both that drops what they would see. Oracle: specification
+/// (Q-561: an egress attempt from a network without an internet route is a
+/// containment signal, said and counted for its network), asked of
+/// nftables and the kernel.
+#[test]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
+fn an_egress_attempt_from_a_network_without_a_route_out_is_counted() {
+    let image = public(&PUBLIC.replace(
+        "firewall:\n  routes:\n    - from: private\n      to: uplink\n",
+        "",
+    ));
+    let written = logs_counted(&rules(&image));
+    let said = behaviour(&image, &written, "egress", &[]);
+    assert!(said.contains("port 443 connected: 0 of 1"), "{said}");
+    assert!(
+        packets_counted(&said, "egress.unrouted.private") > 0,
+        "{said}"
+    );
+    let unrouted = each_logged(&said, "atomos-egress-unrouted private");
+    assert!(
+        !unrouted.is_empty() && unrouted.iter().all(|&packets| packets > 0),
+        "{said}"
+    );
+    let broken = behaviour(
+        &image,
+        &dropped_before_said(&written, "atomos-egress-unrouted"),
+        "egress",
+        &[],
+    );
+    assert!(
+        packets_counted(&broken, "egress.unrouted.private") > 0,
+        "{broken}"
+    );
+    assert!(
+        each_logged(&broken, "atomos-egress-unrouted private")
+            .iter()
+            .all(|&packets| packets == 0),
+        "{broken}"
+    );
+    // A rule before both that drops what they would see: the counter is
+    // there, and counts nothing.
+    let broken = behaviour(
+        &image,
+        &dropped_unsaid_before(&written, "atomos-egress-unrouted"),
+        "egress",
+        &[],
+    );
+    assert!(broken.contains("port 443 connected: 0 of 1"), "{broken}");
+    assert!(
+        broken.contains("counted egress.unrouted.private: 0"),
+        "{broken}"
+    );
+}
+
+/// Verifies: REQ-FIREWALL-73. Technique: scenario, a route to the
+/// internet that names its ports, a port of the denylist among them,
+/// against a breaker: the route's acceptance of it taken out. Oracle:
+/// specification (Q-561: an exception is a route -- a route that names its
+/// ports carries them, and nothing else), asked of nftables and the kernel.
+#[test]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
+fn a_route_that_names_a_port_of_the_denylist_carries_it() {
+    let image = public(&PUBLIC.replace(
+        "      to: uplink\n",
+        "      to: uplink\n      ports: [tcp/25, tcp/443]\n",
+    ));
+    let written = rules(&image);
+    let said = behaviour(&image, &written, "egress", &[]);
+    for line in [
+        "port 25 connected: 1 of 1",
+        "port 443 connected: 1 of 1",
+        "port 445 connected: 0 of 1",
+        "port 853 connected: 0 of 1",
+    ] {
+        assert!(said.contains(line), "{line}\n{said}");
+    }
+    let carrying: Vec<&str> = written
+        .lines()
+        .filter(|line| line.contains("oifname") && line.contains(" 25") && line.contains("accept"))
+        .collect();
+    assert_eq!(carrying.len(), 1, "{written}");
+    let broken = behaviour(&image, &without(&written, carrying[0]), "egress", &[]);
+    assert!(broken.contains("port 25 connected: 0 of 1"), "{broken}");
+}
+
+/// `written` with a counter beside each rule's log statement, so that the
+/// fixture can say how often each said what it dropped: the kernel keeps
+/// the log lines of a namespace other than its first to itself.
+fn logs_counted(written: &str) -> String {
+    written.replace(" packets log prefix", " packets counter log prefix")
+}
+
+/// How often the fixture said each rule that says `prefix` logged, in the
+/// chain's order: each such rule's `logged <prefix>: <packets>`.
+fn each_logged(said: &str, prefix: &str) -> Vec<u64> {
+    said.lines()
+        .filter_map(|line| line.strip_prefix(&format!("logged {prefix}: ")))
+        .map(|packets| packets.trim().parse::<u64>().expect("a count"))
+        .collect()
+}
+
+/// How many datagrams the fixture's listener at `at` said it heard.
+fn heard(said: &str, at: &str) -> usize {
+    let line = format!("heard: 8 bytes at {at}");
+    said.lines().filter(|said| *said == line).count()
+}
+
+/// `written` with each rule that says `prefix` moved after the rule that
+/// follows it, the drop it says: dropped first, said never.
+fn dropped_before_said(written: &str, prefix: &str) -> String {
+    let mut lines: Vec<&str> = written.lines().collect();
+    let saying: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains(&format!("log prefix \"{prefix}")))
+        .map(|(at, _)| at)
+        .collect();
+    assert!(!saying.is_empty(), "no rule says {prefix}");
+    for at in saying {
+        lines.swap(at, at + 1);
+    }
+    lines.into_iter().flat_map(|line| [line, "\n"]).collect()
+}
+
+/// `written` with a rule before the first that says `prefix` dropping what
+/// it matches, counted by nothing and said by nothing.
+fn dropped_unsaid_before(written: &str, prefix: &str) -> String {
+    let mut out = String::new();
+    let mut put = false;
+    for line in written.lines() {
+        if !put && line.contains(&format!("log prefix \"{prefix}")) {
+            let (matched, _) = line.split_once(" limit rate").expect("a limited rule");
+            out.push_str(matched);
+            out.push_str(" drop\n");
+            put = true;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    assert!(put, "no rule says {prefix}");
+    out
+}
+
+/// What the fixture said `name` counted: `counted <name>: <packets>`, none
+/// where it said nothing of it.
+fn packets_counted(said: &str, name: &str) -> u64 {
+    said.lines()
+        .find_map(|line| line.strip_prefix(&format!("counted {name}: ")))
+        .map_or(0, |packets| packets.trim().parse().expect("a count"))
 }
 
 #[test]

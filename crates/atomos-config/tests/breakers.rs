@@ -151,6 +151,7 @@ fn reachable(check: &Check) -> &'static [Outcome] {
         | Check::NameRefused { .. }
         | Check::NamesReloaded { .. }
         | Check::Leased { .. }
+        | Check::ProxyUntold { .. }
         | Check::Exposed { .. }
         | Check::Encrypted { .. }
         | Check::Audited { .. }
