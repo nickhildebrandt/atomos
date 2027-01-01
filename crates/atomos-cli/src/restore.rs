@@ -50,7 +50,8 @@ pub(crate) fn command(arguments: &Arguments, output: &Output) -> Result<(), Erro
 pub(crate) struct Asked<'a> {
     /// The machine.
     pub(crate) config: Option<&'a Path>,
-    /// The pools, or every pool of the machine where none is named.
+    /// The pools, or every pool of the machine a restore puts something
+    /// back of where none is named.
     pub(crate) pools: &'a [String],
     /// The moment, `YYYYMMDDTHHMMSSZ`, or the newest where none is named.
     pub(crate) at: Option<&'a str>,
@@ -161,23 +162,35 @@ pub(crate) fn ordered(
     Ok(file)
 }
 
-/// The pools `asked` names of `name`'s `config`, or every one where it names
-/// none -- each one the machine has -- and the moment it names, where it
+/// The pools `asked` names of `name`'s `config`, or, where it names none,
+/// every pool that holds a dataset a restore puts back
+/// ([`Config::restored`]) -- refused where there is none, or where a named
+/// one holds none (REQ-BACKUP-162) -- and the moment it names, where it
 /// names one: a moment of the backup's ([`Moment`]).
 fn chosen(
     config: &Config,
     asked: &Asked<'_>,
     name: &str,
 ) -> Result<(Vec<String>, Option<Moment>), Error> {
+    // A restore puts back the datasets of the pool's own key alone
+    // (REQ-BACKUP-162): a pool that holds none has nothing to restore.
+    let restorable = |pool: &str| !config.restored(pool).is_empty();
     let pools: Vec<String> = if asked.pools.is_empty() {
         config
             .pools
             .iter()
             .map(|pool| pool.name.value.clone())
+            .filter(|pool| restorable(pool))
             .collect()
     } else {
         asked.pools.to_vec()
     };
+    anyhow::ensure!(
+        !pools.is_empty(),
+        "{name} has no pool a restore puts anything back of: each of its datasets is opened by \
+         the early key, and a restore puts back the datasets of a pool's own key alone \
+         (REQ-BACKUP-162)"
+    );
     for pool in &pools {
         anyhow::ensure!(
             config.pools.iter().any(|known| &known.name.value == pool),
@@ -188,6 +201,12 @@ fn chosen(
                 .map(|known| known.name.value.as_str())
                 .collect::<Vec<_>>()
                 .join(", ")
+        );
+        anyhow::ensure!(
+            restorable(pool),
+            "{name}'s pool {pool} holds no dataset a restore puts back: each of its datasets is \
+             opened by the early key, and a restore puts back the datasets of a pool's own key \
+             alone (REQ-BACKUP-162)"
         );
     }
     let Some(at) = asked.at else {
@@ -285,6 +304,14 @@ mod tests {
     /// pool is `data` -- in a directory of the test's own; that directory,
     /// and the machine's file.
     fn backed_up() -> (tempfile::TempDir, PathBuf) {
+        backed_up_with(
+            "    encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n",
+        )
+    }
+
+    /// [`backed_up`], the lines below `files`'s pool `data` said as
+    /// `pools`.
+    fn backed_up_with(pools: &str) -> (tempfile::TempDir, PathBuf) {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-cli-restore-")
             .tempdir()
@@ -299,11 +326,7 @@ mod tests {
         .expect("a project");
         for (machine, address, pool) in [
             ("keeper", "10.9.0.2", "    holds: [backups]\n"),
-            (
-                "files",
-                "10.9.0.20",
-                "    encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n",
-            ),
+            ("files", "10.9.0.20", pools),
         ] {
             std::fs::write(
                 at.join(format!("{machine}.atomos.yaml")),
@@ -385,6 +408,78 @@ mod tests {
             said.contains("holds no restore of the pool data to confirm"),
             "{said}"
         );
+    }
+
+    /// Verifies: REQ-BACKUP-215. Requirement: a restore is ordered of the
+    /// pools a restore puts something back of alone -- those that hold a
+    /// dataset of their own key --, and one of a pool that holds none, or
+    /// of a machine whose every pool holds none, is refused before anything
+    /// is written. Technique: partition -- a pool of the early key's
+    /// datasets alone beside one with a dataset of its own key, named and
+    /// not, and a machine of the first alone. Oracle: specification
+    /// (REQ-BACKUP-162: a restore puts back the datasets of the pool's own
+    /// key alone).
+    #[test]
+    fn a_restore_is_ordered_only_of_a_pool_a_restore_puts_something_back_of() {
+        let (directory, machine) = backed_up_with(
+            "    encrypted: true\n    holds: [state]\n  - name: tank\n    disks: 2\n    \
+             encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n",
+        );
+        let keys = directory.path().join("keys");
+        let refused = format!(
+            "{:#}",
+            run(
+                &machine,
+                &keys,
+                (&["data".to_owned()], None, false),
+                1_797_330_600
+            )
+            .expect_err("nothing to restore of data")
+        );
+        assert!(
+            refused.contains(
+                "files's pool data holds no dataset a restore puts back: each of its datasets is \
+                 opened by the early key"
+            ),
+            "{refused}"
+        );
+        assert!(!keys.exists(), "nothing written");
+        let written =
+            run(&machine, &keys, (&[], None, false), 1_797_330_600).expect("ordered of tank");
+        assert!(
+            written.ends_with(" (Q-300).\nrestore tank 20261215T103000Z newest\n"),
+            "{written}"
+        );
+        // The studio's router's form (the fixture `backup-router`): its one
+        // pool keeps the early key's datasets alone.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-cli-restore-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/backup-router");
+        // The fixture's machines name where pushed versions reach them from;
+        // this copy admits no administrator who pushes, so that is left out.
+        for file in [
+            "atomos.project.yaml",
+            "keeper.atomos.yaml",
+            "router.atomos.yaml",
+        ] {
+            let text = std::fs::read_to_string(fixture.join(file))
+                .expect("the fixture")
+                .replace("updates:\n  reachable_from: [servers]\n", "");
+            std::fs::write(directory.path().join(file), text).expect("copied");
+        }
+        let router = directory.path().join("router.atomos.yaml");
+        let keys = directory.path().join("keys");
+        let refused = format!(
+            "{:#}",
+            run(&router, &keys, (&[], None, false), 1_797_330_600).expect_err("no pool")
+        );
+        assert!(
+            refused.contains("router has no pool a restore puts anything back of"),
+            "{refused}"
+        );
+        assert!(!keys.exists(), "nothing written");
     }
 
     #[test]

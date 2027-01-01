@@ -41,8 +41,8 @@ use crate::accounts::OF_THE_MOMENT;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::role::Role;
 use crate::schema::storage::{
-    CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted, Owner, Pool, RECORD,
-    ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE, ZFS_DEVICE_RULE, ZfsDevice, dataset, key_unit,
+    CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Made, Mounted, Owner, Pool, RECORD,
+    ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE, ZFS_DEVICE_RULE, ZfsDevice, dataset,
     reserve_unit,
 };
 use crate::schema::units::Share;
@@ -101,7 +101,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .filter(|one| std::ptr::eq(one.pool, pool))
             .map(|one| (one.zfs_name(), one.encrypted.is_some()))
             .collect();
-        out.extend(pool_claims(pool, &own));
+        out.extend(pool_claims(
+            pool,
+            &own,
+            config.pool_key_unit(&pool.name.value).as_deref(),
+        ));
         out.push(properties(pool, config.role(pool)));
         out.extend(health_claims(pool));
     }
@@ -398,8 +402,10 @@ fn imported(name: &str) -> Check {
 
 /// A pool's own claims: imported, its disks, its integrity, its alignment and, where atomos
 /// mounts a dataset of it, its encryption -- in `datasets`, as ZFS names
-/// them, each with whether it is encrypted.
-fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
+/// them, each with whether it is encrypted -- and that `key`, the unit that
+/// loads its own key where it has one ([`Config::pool_key_unit`]), holds it
+/// no more.
+fn pool_claims(pool: &Pool, datasets: &[(String, bool)], key: Option<&str>) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::placed("pools.name", &pool.name);
 
@@ -478,7 +484,12 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
     });
     if let Some((first, _)) = datasets.iter().find(|(_, encrypted)| *encrypted) {
         let first = quoted(first);
-        let unit = key_unit(name);
+        // The unit that loaded the pool's own key, where it has one: the
+        // early key's datasets alone are claimed of their own unit
+        // ([`early_claims`]).
+        let unloaded = key.map_or_else(String::new, |unit| {
+            format!("; [ ! -e {} ]", quoted(&format!("/run/credentials/{unit}")))
+        });
         out.push(Expectation {
             // Its place written down as a file, for a moment, and taken back:
             // nothing is written there, and the key stays loaded.
@@ -500,9 +511,8 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
                     format!(
                         "for dataset in {}; do \
                          [ \"$(zfs get -H -o value keylocation \"$dataset\")\" = prompt ] || exit 1; \
-                         done; [ ! -e {} ]",
+                         done{unloaded}",
                         listed(true),
-                        quoted(&format!("/run/credentials/{unit}"))
                     ),
                 ],
             },
@@ -628,13 +638,11 @@ fn early_order(config: &Config) -> String {
             entered,
         ),
     ];
-    let mut keyed: Vec<String> = config
-        .datasets()
+    let keyed: Vec<String> = config
+        .pools
         .iter()
-        .filter(|one| one.encrypted == Some(Key::Pool))
-        .map(|one| key_unit(&one.pool.name.value))
+        .filter_map(|pool| config.pool_key_unit(&pool.name.value))
         .collect();
-    keyed.dedup();
     let mut script = format!(
         "after() {{ [ \"$1\" -gt 0 ] && [ \"$2\" -gt 0 ] && [ \"$2\" -ge \"$1\" ]; }}; \
          unlocked={}; loaded={}; opened={}; after \"$unlocked\" \"$loaded\"",

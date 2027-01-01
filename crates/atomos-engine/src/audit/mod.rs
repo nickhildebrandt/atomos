@@ -131,6 +131,9 @@
 //! `/proc/<pid>`, and a password agent, which asks whether the process
 //! behind a question is still there.
 //!
+//! **A hard need the image does not hold** (REQ-BUILD-794; the studio
+//! router's backup, assurance-r14-1): [`every_hard_need_is_held`].
+//!
 //! **A place on the ESP spelt otherwise** (the `EROFS` of
 //! `atomos-pool-create-data` on d28b778dd4c). The kernel's FAT driver finds
 //! atomos's directory on the ESP in any case, but names it -- in
@@ -304,6 +307,7 @@
 //! rule tells it.
 
 mod cards;
+mod needs;
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED, WHOLE_PROC};
@@ -323,6 +327,7 @@ use crate::plan::Plan;
 use crate::units::{Input, Loaded, Manager, Output, SHIPPED, WRITTEN, services, services_of};
 
 pub use cards::{every_card_waits_for_the_firewall, no_boot_target_waits_for_a_card};
+pub use needs::{every_hard_need_is_held, unheld_needs};
 
 /// Whether a file holds a private key in a text form keys are kept in, by
 /// the one judgement of it ([`atomos_secret_patterns::private_key_in_file`]),
@@ -679,6 +684,29 @@ pub enum Carries {
         /// The chain, from the boot's target to `network-online.target`,
         /// each name joined to the next by an arrow.
         chain: String,
+    },
+
+    /// A unit atomos laid that hard-needs a unit the image does not hold.
+    #[error(
+        "{file:?} in the finished image needs {name} by {said}, and the image holds no such \
+         unit -- no file of it, or of its template, in its manager's directories, or the unit \
+         masked: systemd fails its start whenever it is started, \"{fails}\", and nothing else \
+         at the build says so. Lay what it needs where it is laid, or name the need only on the \
+         machines whose image lays that unit -- never as Wants= in its place; a unit a package \
+         brings is that package's to bring"
+    )]
+    Unheld {
+        /// The file that says the need, from the root: a unit's, a
+        /// drop-in's, or a link of a `.requires` directory.
+        file: String,
+        /// How it says it: `Requires=`, `Requisite=`, `BindsTo=`, or
+        /// `<unit>.requires/` for a link.
+        said: String,
+        /// The unit it names, as written.
+        name: String,
+        /// What systemd says as it fails the start: `Unit <name> not
+        /// found.` or `Unit <name> is masked.`
+        fails: String,
     },
 
     /// A unit given a credential by a keyring that is not ordered after it.
@@ -1065,6 +1093,7 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     every_stop_reaches_its_service(image)?;
     every_ending_program_keeps_its_unit(image)?;
     every_esp_place_is_spelt_as_its_owner(image)?;
+    every_hard_need_is_held(image)?;
     no_boot_target_waits_for_the_network(image)?;
     no_credential_by_name_but_the_vault(image)?;
     no_boot_target_waits_for_a_card(image)?;
@@ -1683,7 +1712,7 @@ const GIVERS: [(&str, &str); 2] = [(GIVE, OPENED_UNIT), (EARLY_GIVE, EARLY_UNIT)
 /// names.
 pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
     for unit in &services(image) {
-        let after = unit.unit.listed("After");
+        let after = unit.unit.dependencies("After");
         let unordered = ["LoadCredential", "LoadCredentialEncrypted"]
             .into_iter()
             .flat_map(|key| unit.service.assigned(key))

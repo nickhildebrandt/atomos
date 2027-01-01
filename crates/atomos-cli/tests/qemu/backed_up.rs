@@ -35,7 +35,7 @@ use crate::acceptance::atomos_test::{
 };
 use crate::acceptance::booted::tail;
 use crate::acceptance::entries;
-use crate::acceptance::projects::{BACKED_UP, with_its_vault};
+use crate::acceptance::projects::{BACKED_UP, BACKED_UP_ROUTER, with_its_vault};
 use crate::acceptance::restored::{
     BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, FILES, NEVER_TAKEN, POOL, Site, Stop,
     finished_at, own_lines,
@@ -185,6 +185,67 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
                     .iter()
                     .all(|why| because.iter().all(|needle| why.contains(needle))),
             "{claim} failed while broken for another reason than {because:?}: {said_why:?}\n{said}"
+        );
+    }
+}
+
+/// Verifies: REQ-BACKUP-214, REQ-BUILD-794. Technique: scenario -- each
+/// machine tested with the other booted beside it, the hub pulling the
+/// router on its own clock as the test goes on. Oracle: the claims, asked
+/// on each machine: the router's endpoint answers, its pool is
+/// snapshotted, and the hub pulled it and holds, current, each dataset it
+/// lists -- the journal's.
+///
+/// A machine whose pool holds no dataset of the pool's own key starts its
+/// backup, and the build refuses a unit that needs one its image does not
+/// hold, on the form of the studio's router (assurance-r14-1): `router`
+/// provides the network its hub, `keeper`, stands on, and keeps its state
+/// on an encrypted pool of the early key's datasets alone, so that it has
+/// no unit that loads a key of the pool's own -- whose need, on develop
+/// d2e9486d5de0, failed its backup's delegation, endpoint and snapshots
+/// ("Unit atomos-pool-key-state.service not found") and refused the hub's
+/// pull ("port 2022: Connection refused").
+#[test]
+fn a_hub_pulls_a_router_whose_pool_holds_the_early_key_s_datasets_alone() {
+    let at = workspace();
+    let project = with_its_vault(
+        BACKED_UP_ROUTER,
+        &[
+            "atomos.project.yaml",
+            "keeper.atomos.yaml",
+            "router.atomos.yaml",
+        ],
+        &at.join("backed-up-router"),
+    );
+    let (said, passed) = atomos_test_told(
+        &project,
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            "breaking",
+            "--parallel",
+            "1",
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert_eq!(said.matches("Test passed").count(), 2, "{said}");
+    for (claim, times) in [
+        // Each machine's own endpoint.
+        ("backup:endpoint", 2),
+        // The hub's, on `keeper`.
+        ("backup:pulled/router", 1),
+        ("backup:current/router", 1),
+        // The router's.
+        ("backup:snapshotted/state", 1),
+    ] {
+        assert_eq!(
+            held_when_first_told(&said, claim),
+            times,
+            "{claim}:\n{said}"
         );
     }
 }

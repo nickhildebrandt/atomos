@@ -36,7 +36,7 @@ use std::fmt::Write as _;
 
 use atomos_fnmatch::Flags;
 
-use crate::rootfs::{Content, Entry, Rootfs, UnitGrant};
+use crate::rootfs::{Content, Entry, LastComponent, Rootfs, UnitGrant};
 
 /// Where systemd reads a system's presets, in the order a file of one name
 /// in an earlier directory hides one of the same name in a later.
@@ -437,37 +437,66 @@ impl Install {
     }
 }
 
-/// A unit's file in `image`: its path, as systemd finds it first along
-/// [`UNIT_DIRECTORIES`], and its text. `unit` is the file's own name -- a
-/// template's, never an instance's. A link there is followed to its file
-/// where it points at one of the unit directories; a mask is none.
+/// A unit's file in `image`: its path, as systemd finds it along
+/// [`UNIT_DIRECTORIES`] ([`found_in`]), and its text. `unit` is the file's
+/// own name -- a template's, never an instance's. The first entry of the
+/// name decides: a link there is followed to the file it reaches, and a
+/// mask is none, though a package's file lies below it.
 #[must_use]
 pub fn unit_file(image: &Rootfs, unit: &str) -> Option<(String, String)> {
-    for directory in UNIT_DIRECTORIES {
-        let path = format!("{directory}/{unit}");
-        let found = match image.entry(&path).map(|entry| &entry.content) {
-            Some(Content::File(bytes)) => Some((path, bytes.as_slice())),
-            Some(Content::Symlink(target)) if target != MASKED => {
-                image.read(target).map(|bytes| (target.clone(), bytes))
-            }
-            _ => None,
-        };
-        if let Some((path, bytes)) = found {
-            return Some((path, String::from_utf8_lossy(bytes).into_owned()));
-        }
-    }
-    None
+    let Lookup::File(path) = found_in(image, &UNIT_DIRECTORIES, unit) else {
+        return None;
+    };
+    let text = String::from_utf8_lossy(image.read(&path)?).into_owned();
+    Some((path, text))
 }
 
-/// Whether `unit` is masked in `image`: a link to `/dev/null` in its name.
+/// What systemd finds of a unit in an image as it loads it
+/// ([`found_in`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lookup {
+    /// A file, or a link that reaches one through the image's links: the
+    /// path the file is at.
+    File(String),
+    /// A mask: a link to `/dev/null`, or an empty file, which systemd
+    /// takes for one as it loads the unit.
+    Masked,
+    /// Nothing of the name, or a link that reaches no file.
+    Nothing,
+}
+
+/// What systemd finds of the unit `unit` -- a file's name, an instance's or
+/// a template's -- along `directories` of `image`, a manager's, each a path
+/// from the root without a `/` at its end, the one that takes precedence
+/// first: the first entry of that name decides (systemd.unit(5), "Unit
+/// File Load Path") -- a mask in a directory before a file masks the unit,
+/// and a link is followed as the kernel follows it, a relative target
+/// against the link's own directory. A file found empty is a mask, as
+/// systemd reads it (its loader marks a unit masked whose file is empty or
+/// `/dev/null`, `null_or_empty`).
 #[must_use]
-pub fn masked(image: &Rootfs, unit: &str) -> bool {
-    UNIT_DIRECTORIES.iter().any(|directory| {
-        matches!(
-            image.entry(&format!("{directory}/{unit}")).map(|entry| &entry.content),
-            Some(Content::Symlink(target)) if target == MASKED
-        )
-    })
+pub fn found_in(image: &Rootfs, directories: &[&str], unit: &str) -> Lookup {
+    for directory in directories {
+        let path = format!("{directory}/{unit}");
+        match image.entry(&path).map(|entry| &entry.content) {
+            None => {}
+            Some(Content::Symlink(target)) if target == MASKED => return Lookup::Masked,
+            Some(_) => {
+                let Ok(resolved) = image.resolve(&path, LastComponent::Follow) else {
+                    return Lookup::Nothing;
+                };
+                let file = format!("/{}", resolved.key);
+                // A read of that entry alone: a step that looks a unit up
+                // declares no more.
+                return match image.entry(&file).map(|entry| &entry.content) {
+                    Some(Content::File(text)) if text.is_empty() => Lookup::Masked,
+                    Some(Content::File(_)) => Lookup::File(file),
+                    _ => Lookup::Nothing,
+                };
+            }
+        }
+    }
+    Lookup::Nothing
 }
 
 /// What [`apply`] did: each link it made and each it took, as the image
@@ -484,8 +513,8 @@ pub struct Applied {
 /// unit the presets disable, and the units it names in `Also=`, lose every
 /// link that starts them, then every unit they enable gets the links its
 /// `[Install]` section asks for, with the units it names in `Also=`. Each
-/// unit is named as its file is -- a template by its own name; one with no
-/// file, or masked, is left as it is.
+/// unit is named as its file is -- a template by its own name; one systemd
+/// loads no file of ([`unit_file`]), a mask among them, is left as it is.
 ///
 /// # Errors
 ///
@@ -507,9 +536,7 @@ pub fn apply(
     let mut disabled: BTreeSet<String> = BTreeSet::new();
     let mut enabled: Vec<(String, Vec<String>)> = Vec::new();
     for unit in units {
-        if masked(image, unit) {
-            continue;
-        }
+        // One systemd loads no file of, a mask among them, is left as it is.
         let Some((path, text)) = unit_file(image, unit) else {
             continue;
         };
@@ -533,7 +560,7 @@ pub fn apply(
     applied.taken = unlink(image, &disabled, grant)?;
     let mut done: BTreeSet<String> = BTreeSet::new();
     while let Some((unit, instances)) = enabled.pop() {
-        if !done.insert(unit.clone()) || masked(image, &unit) {
+        if !done.insert(unit.clone()) {
             continue;
         }
         let Some((path, text)) = unit_file(image, &unit) else {
@@ -816,6 +843,51 @@ mod tests {
 
     fn names(units: &[&str]) -> BTreeSet<String> {
         units.iter().map(|unit| (*unit).to_owned()).collect()
+    }
+
+    /// A file in `/etc` above a package's mask is what systemd loads: the
+    /// unit is no masked one, and its presets link it; a mask above a file
+    /// masks it. Technique: partition -- the mask below the file and above
+    /// it. Oracle: specification (systemd.unit(5), "Unit File Load Path":
+    /// the first entry of a name decides).
+    #[test]
+    fn a_mask_masks_a_unit_only_where_it_is_the_first_entry_of_its_name() {
+        let mut image = image(&[("masked-over.service", "WantedBy=a.target")]);
+        image
+            .link("/usr/lib/systemd/system/over.service", "/dev/null")
+            .expect("masked");
+        image
+            .write(
+                "/etc/systemd/system/over.service",
+                b"[Install]\nWantedBy=a.target\n",
+                0o644,
+            )
+            .expect("written");
+        image
+            .link("/etc/systemd/system/masked-over.service", "/dev/null")
+            .expect("masked");
+        assert_eq!(
+            super::found_in(&image, &super::UNIT_DIRECTORIES, "over.service"),
+            super::Lookup::File("/etc/systemd/system/over.service".to_owned())
+        );
+        assert_eq!(
+            super::found_in(&image, &super::UNIT_DIRECTORIES, "masked-over.service"),
+            super::Lookup::Masked
+        );
+        let applied = apply(
+            &mut image,
+            &presets("enable *\n"),
+            &names(&["over.service", "masked-over.service"]),
+            granted(),
+        )
+        .expect("applied");
+        assert_eq!(
+            applied.made,
+            [(
+                "/etc/systemd/system/a.target.wants/over.service".to_owned(),
+                "/etc/systemd/system/over.service".to_owned()
+            )]
+        );
     }
 
     #[test]
@@ -1336,6 +1408,62 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BUILD-794. Requirement: a unit is found as systemd
+    /// loads it, the first entry of its name along the directories
+    /// deciding. Technique: partition -- a file, a mask in a directory
+    /// before the file, a link with an absolute and one with a relative
+    /// target, a link that reaches nothing, and no entry. Oracle:
+    /// specification (systemd.unit(5), "Unit File Load Path"; a mask is a
+    /// link to `/dev/null`).
+    #[test]
+    fn a_unit_is_found_as_systemd_loads_it_the_first_entry_of_its_name_deciding() {
+        use super::{Lookup, found_in};
+        let mut image = image(&[("pk.service", ""), ("masked.service", "")]);
+        image
+            .write("/usr/lib/systemd/system/empty.service", b"", 0o644)
+            .expect("written");
+        for (link, target) in [
+            ("/etc/systemd/system/masked.service", "/dev/null"),
+            (
+                "/etc/systemd/system/absolute.service",
+                "/usr/lib/systemd/system/pk.service",
+            ),
+            ("/usr/lib/systemd/system/relative.service", "pk.service"),
+            (
+                "/etc/systemd/system/dangling.service",
+                "/usr/lib/systemd/system/none.service",
+            ),
+            (
+                "/etc/systemd/system/to-empty.service",
+                "/usr/lib/systemd/system/empty.service",
+            ),
+            // A link to itself, which no lookup resolves (ELOOP).
+            ("/etc/systemd/system/looping.service", "looping.service"),
+        ] {
+            image.link(link, target).expect("linked");
+        }
+        let directories = ["/etc/systemd/system", "/usr/lib/systemd/system"];
+        let found = |unit: &str| found_in(&image, &directories, unit);
+        let pk = Lookup::File("/usr/lib/systemd/system/pk.service".to_owned());
+        assert_eq!(found("pk.service"), pk);
+        assert_eq!(found("absolute.service"), pk);
+        assert_eq!(found("relative.service"), pk);
+        assert_eq!(found("masked.service"), Lookup::Masked);
+        assert_eq!(found("dangling.service"), Lookup::Nothing);
+        assert_eq!(found("none.service"), Lookup::Nothing);
+        assert_eq!(found("looping.service"), Lookup::Nothing);
+        // An empty file masks the unit as `/dev/null` does, found itself or
+        // through a link.
+        assert_eq!(found("empty.service"), Lookup::Masked);
+        assert_eq!(found("to-empty.service"), Lookup::Masked);
+        assert_eq!(super::unit_file(&image, "empty.service"), None);
+        // Along the directories given alone.
+        assert_eq!(
+            found_in(&image, &["/etc/systemd/system"], "pk.service"),
+            Lookup::Nothing
+        );
+    }
+
     #[test]
     fn a_unit_s_file_is_found_along_systemd_s_path_and_through_a_link() {
         let mut image = image(&[("pk.service", "WantedBy=multi-user.target")]);
@@ -1361,6 +1489,10 @@ mod tests {
             Some("/usr/lib/systemd/system/pk.service".to_owned())
         );
         assert_eq!(super::unit_file(&image, "none.service"), None);
+        assert_eq!(
+            super::unit_file(&image, "pk.service").map(|(path, _)| path),
+            Some("/usr/lib/systemd/system/pk.service".to_owned())
+        );
         let applied = apply(
             &mut image,
             &presets("enable *\n"),
@@ -1375,6 +1507,11 @@ mod tests {
                 "/etc/systemd/system/own.service".to_owned()
             )]
         );
+        // Masked before the package's file below it: no file systemd loads.
+        image
+            .link("/etc/systemd/system/pk.service", "/dev/null")
+            .expect("masked");
+        assert_eq!(super::unit_file(&image, "pk.service"), None);
     }
 
     #[test]

@@ -135,6 +135,11 @@ const SOURCE: &str = "source:";
 /// line ([`Order::line`]).
 const ORDER: &str = "order:";
 
+/// The input the unit that loads a pool's own key is under, where the pool
+/// has one ([`Config::pool_key_unit`]): `key:<pool>`, saying the unit's
+/// name.
+const KEY_UNIT: &str = "key:";
+
 /// The module.
 #[derive(Debug)]
 pub struct Backup;
@@ -201,26 +206,29 @@ impl Legacy for Backup {
                 .with("hub_host_key", hub.host_key.clone().unwrap_or_default())
                 .with("signer", backup.signer.clone().unwrap_or_default())
                 .with("deposit", backup.deposit.clone().unwrap_or_default());
-            let early = config.early_datasets();
             let pools: Vec<&str> = config
                 .pools
                 .iter()
                 .map(|pool| pool.name.value.as_str())
                 .collect();
             for pool in &pools {
+                let restored = config.restored(pool);
                 let listed: Vec<String> = config
                     .backed_up(pool)
                     .into_iter()
                     .map(|(name, path)| {
-                        let key = if early.contains(&format!("{pool}/{name}")) {
-                            "early"
-                        } else {
+                        let key = if restored.contains(&name) {
                             "pool"
+                        } else {
+                            "early"
                         };
                         format!("{name} {path} {key}")
                     })
                     .collect();
                 step = step.with(format!("{LISTED}{pool}"), listed.join("\n"));
+                if let Some(key) = config.pool_key_unit(pool) {
+                    step = step.with(format!("{KEY_UNIT}{pool}"), key);
+                }
             }
             step = step.with("pools", pools.join(" "));
             for order in &backup.orders {
@@ -306,6 +314,7 @@ impl Legacy for Backup {
                 build,
                 &["hub".to_owned(), held.pool.to_owned()],
                 &[held.pool],
+                &[],
             )?;
         }
         build
@@ -385,9 +394,59 @@ struct Listed<'a> {
     pool: &'a str,
     /// The lines: each dataset's name, where it is mounted, and its key.
     text: &'a str,
+    /// The unit that loads the pool's own key, where it has one
+    /// ([`Config::pool_key_unit`]).
+    key: Option<&'a str>,
 }
 
-impl Listed<'_> {
+impl<'a> Listed<'a> {
+    /// The pool `pool`'s datasets as `step` says them, `text`, and the unit
+    /// that loads its own key where the step gives one: refused where either
+    /// is said otherwise than the planner says it, and where the two
+    /// disagree -- a dataset of the pool's own key with no unit given, or a
+    /// unit given with none -- as storage refuses them: the planner gives
+    /// the unit exactly where the pool holds such a dataset
+    /// ([`Config::pool_key_unit`]).
+    fn read(step: &'a Step, pool: &'a str, text: &'a str) -> Result<Self, Error> {
+        let fine = !text.is_empty()
+            && text.lines().all(|line| {
+                let words: Vec<&str> = line.split(' ').collect();
+                words.len() == 3 && is_listable(words[0]) && ["pool", "early"].contains(&words[2])
+            });
+        if !fine {
+            return Err(unplanned(&format!(
+                "the pool {pool}'s datasets said as {text:?}"
+            )));
+        }
+        let key = step.inputs.get(&format!("{KEY_UNIT}{pool}"));
+        if let Some(key) = key.filter(|key| **key != key_unit(pool)) {
+            return Err(unplanned(&format!(
+                "the pool {pool}'s key's unit said as {key:?}"
+            )));
+        }
+        let listed = Self {
+            pool,
+            text,
+            key: key.map(String::as_str),
+        };
+        match (listed.key, listed.marked().is_empty()) {
+            (None, false) => Err(unplanned(&format!(
+                "the pool {pool}'s datasets of its own key, with no unit that loads it"
+            ))),
+            (Some(unit), true) => Err(unplanned(&format!(
+                "the pool {pool}'s key's unit {unit}, with no dataset of its key"
+            ))),
+            _ => Ok(listed),
+        }
+    }
+
+    /// Whether a restore puts anything of the pool back: a dataset of its
+    /// own key ([`Config::restored`]), which only a pool with the unit that
+    /// loads that key holds -- the one input the backup reads it by.
+    fn restorable(&self) -> bool {
+        self.key.is_some()
+    }
+
     /// Where each dataset a restore puts back -- those of the pool's key --
     /// is mounted: where its moment marker is.
     fn marked(&self) -> Vec<String> {
@@ -445,20 +504,11 @@ impl<'a> Inputs<'a> {
             Some(hub) => {
                 let mut pools = Vec::new();
                 for pool in input("pools")?.split(' ') {
-                    let text = input(&format!("{LISTED}{pool}"))?;
-                    let fine = !text.is_empty()
-                        && text.lines().all(|line| {
-                            let words: Vec<&str> = line.split(' ').collect();
-                            words.len() == 3
-                                && is_listable(words[0])
-                                && ["pool", "early"].contains(&words[2])
-                        });
-                    if !fine {
-                        return Err(unplanned(&format!(
-                            "the pool {pool}'s datasets said as {text:?}"
-                        )));
-                    }
-                    pools.push(Listed { pool, text });
+                    pools.push(Listed::read(
+                        step,
+                        pool,
+                        input(&format!("{LISTED}{pool}"))?,
+                    )?);
                 }
                 let orders = orders(step, &pools)?;
                 Some(Sent {
@@ -514,12 +564,19 @@ impl<'a> Inputs<'a> {
     }
 }
 
-/// The restore orders `step` gives, a pool's at most each: refused where one
-/// is no order, or is of another pool than its key names or of a pool the
-/// machine does not list.
+/// The restore orders `step` gives of its `pools`: refused where one is
+/// said otherwise than the build reads it, is of a pool the step does not
+/// list or of one with no dataset a restore puts back, and where the step
+/// gives a key's unit of a pool it does not list.
 fn orders(step: &Step, pools: &[Listed<'_>]) -> Result<Vec<Order>, Error> {
     let mut orders = Vec::new();
     for (key, value) in &step.inputs {
+        let unlisted = |pool: &str| !pools.iter().any(|listed| listed.pool == pool);
+        if key.strip_prefix(KEY_UNIT).is_some_and(unlisted) {
+            return Err(unplanned(&format!(
+                "{key:?}, a key's unit of a pool the step does not list"
+            )));
+        }
         let Some(pool) = key.strip_prefix(ORDER) else {
             continue;
         };
@@ -529,9 +586,19 @@ fn orders(step: &Step, pools: &[Listed<'_>]) -> Result<Vec<Order>, Error> {
                 atomos_error::said(&unordered)
             ))
         })?;
-        if order.pool() != pool || !pools.iter().any(|listed| listed.pool == pool) {
+        if order.pool() != pool || unlisted(pool) {
             return Err(unplanned(&format!(
                 "a restore order of the pool {pool} said as {value:?}"
+            )));
+        }
+        // A pool with no dataset a restore puts back has no restore to
+        // order (REQ-BACKUP-162).
+        if pools
+            .iter()
+            .any(|listed| listed.pool == pool && !listed.restorable())
+        {
+            return Err(unplanned(&format!(
+                "a restore order of the pool {pool}, which holds no dataset a restore puts back"
             )));
         }
         orders.push(order);
@@ -640,8 +707,15 @@ fn backed_up(
             snapshot_unit(pool.pool),
             signer_entry(inputs.machine)
         );
+        arguments.push(pool.pool.to_owned());
+        // A restore puts back the datasets of the pool's own key alone
+        // (REQ-BACKUP-162): a pool with none has no units that fetch, check
+        // or carry one out.
+        if !pool.restorable() {
+            continue;
+        }
         let order = sent.orders.iter().find(|order| order.pool() == pool.pool);
-        restored(build, pool.pool, order)?;
+        restored(build, pool, order)?;
         let restore = restore_entry(inputs.machine);
         let mut fetching = vec![fetch_unit(pool.pool)];
         let mut opening = vec![check_unit(pool.pool)];
@@ -655,13 +729,10 @@ fn backed_up(
         for unit in opening {
             let _ = writeln!(table, "pool\t{unit}\t{KEY}\t{}", pool.pool);
         }
-        arguments.push(pool.pool.to_owned());
     }
-    delegation(
-        build,
-        &arguments,
-        &sent.pools.iter().map(|pool| pool.pool).collect::<Vec<_>>(),
-    )
+    let pools: Vec<&str> = sent.pools.iter().map(|pool| pool.pool).collect();
+    let keys: Vec<&str> = sent.pools.iter().filter_map(|pool| pool.key).collect();
+    delegation(build, &arguments, &pools, &keys)
 }
 
 /// The settings, the host keys this machine accepts, who may log in at its
@@ -888,9 +959,16 @@ fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
 }
 
 /// The unit of root's that grants the backup's accounts their powers, as the
-/// machine starts once each of `pools` is imported: no network, the power to
+/// machine starts once each of `pools` is imported and each of `keys` --
+/// the units that load their own keys, where they have them
+/// ([`Config::pool_key_unit`]) -- has loaded it: no network, the power to
 /// administer the system, which `zfs allow` takes, and `/dev/zfs`.
-fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Result<(), Error> {
+fn delegation(
+    build: &mut Build<'_>,
+    arguments: &[String],
+    pools: &[&str],
+    keys: &[&str],
+) -> Result<(), Error> {
     let mut argv = vec![DELEGATION_PROGRAM];
     argv.extend(arguments.iter().map(String::as_str));
     let mut program = ProgramManifest::new(
@@ -909,16 +987,17 @@ fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Re
         "the datasets the backup needs and its accounts' powers over each pool stand once the \
              pool is imported",
     );
-    service.requires = pools.iter().map(|pool| import_unit(pool)).collect();
+    // After the datasets are there, which the units that load the pools'
+    // keys make at the machine's first start: a pool's own, which a pool of
+    // the early key's datasets alone has none of -- and, on a machine, the
+    // early key's, where the pool holds the journal and the device vault.
+    service.requires = pools
+        .iter()
+        .map(|pool| import_unit(pool))
+        .chain(keys.iter().map(|&key| key.to_owned()))
+        .collect();
     service.after.clone_from(&service.requires);
-    // A machine's: after its datasets are there, which the units that load
-    // its pools' keys make at its first start -- the pool's, and the early
-    // key's, where the pool holds the journal and the device vault.
     if arguments.first().map(String::as_str) == Some("machine") {
-        for pool in pools {
-            service.requires.push(key_unit(pool));
-            service.after.push(key_unit(pool));
-        }
         service.after.push(EARLY_KEY_UNIT.to_owned());
     }
     systemd::install(build.image, ID, &service)
@@ -1123,7 +1202,12 @@ fn ordered(build: &mut Build<'_>, pool: &str, release: String) -> Result<(), Err
 /// the machine starts, the restart once they marked what they checked, and
 /// the restore itself early in the next start; for a confirmation, the last
 /// alone.
-fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<(), Error> {
+fn restored(
+    build: &mut Build<'_>,
+    listed: &Listed<'_>,
+    order: Option<&Order>,
+) -> Result<(), Error> {
+    let pool = listed.pool;
     let release = release_unit(pool);
     let mut program = ProgramManifest::new(
         release.trim_end_matches(".service"),
@@ -1189,7 +1273,10 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
     service.ordering = systemd::Ordering::Early;
     service.requires = vec![import_unit(pool)];
     service.after = vec![import_unit(pool)];
-    service.before = vec![key_unit(pool)];
+    // Before the pool's own key is loaded into what it put back: it puts
+    // back the datasets of that key alone (REQ-BACKUP-162), and only a pool
+    // that holds one has a restore.
+    service.before = listed.key.map(str::to_owned).into_iter().collect();
     systemd::install(build.image, ID, &service)
 }
 
@@ -1355,7 +1442,8 @@ mod tests {
         .with("signer", KEY)
         .with("deposit", KEY)
         .with("pools", "data")
-        .with("datasets:data", "srv /srv pool");
+        .with("datasets:data", "srv /srv pool")
+        .with("key:data", "atomos-pool-key-data.service");
         match order {
             Some((pool, line)) => step.with(format!("order:{pool}"), line),
             None => step,
@@ -1378,6 +1466,102 @@ mod tests {
                 "{text}: {told}"
             );
         }
+    }
+
+    /// The step of [`a_machine_s_step`] with its pool's list said as
+    /// `text` and the unit that loads its own key as `key`.
+    fn listed_and_keyed(order: Option<(&str, &str)>, text: &str, key: Option<&str>) -> Step {
+        let mut step = a_machine_s_step(order).with("datasets:data", text);
+        step.inputs.remove("key:data");
+        match key {
+            Some(key) => step.with("key:data", key),
+            None => step,
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-214. Requirement: a pool's key unit is read as
+    /// the planner says it -- by its name, exactly where the pool's list
+    /// holds a dataset of its own key -- and a step whose list and unit
+    /// disagree is refused, as storage refuses one. Technique: partition --
+    /// the list with and without such a dataset, crossed with the unit
+    /// given and not; the unit another pool's; one of a pool the step does
+    /// not list. Oracle: specification (`Config::pool_key_unit`,
+    /// `key_unit`).
+    #[test]
+    fn a_pool_s_key_unit_is_read_by_its_name_alone() {
+        const OWN: &str = "srv /srv pool\natomos-journal /var/log/journal early";
+        const EARLY: &str = "atomos-journal /var/log/journal early";
+        let keyed = |text: &str, key: Option<&str>| {
+            Inputs::read(&listed_and_keyed(None, text, key)).map(|inputs| {
+                let pool = &inputs.sent.expect("sent").pools[0];
+                (pool.key.map(str::to_owned), pool.restorable())
+            })
+        };
+        assert_eq!(
+            keyed(OWN, Some("atomos-pool-key-data.service")).expect("read"),
+            (Some("atomos-pool-key-data.service".to_owned()), true)
+        );
+        assert_eq!(keyed(EARLY, None).expect("read"), (None, false));
+        for (text, key, said) in [
+            (
+                OWN,
+                Some("atomos-pool-key-tank.service"),
+                "the pool data's key's unit said as \"atomos-pool-key-tank.service\"",
+            ),
+            (
+                OWN,
+                None,
+                "the pool data's datasets of its own key, with no unit that loads it",
+            ),
+            (
+                EARLY,
+                Some("atomos-pool-key-data.service"),
+                "the pool data's key's unit atomos-pool-key-data.service, with no dataset of its \
+                 key",
+            ),
+        ] {
+            let error = keyed(text, key).expect_err(said);
+            let told = atomos_error::said(&error);
+            assert!(told.contains(said), "{told}");
+        }
+        let stray = a_machine_s_step(None).with("key:tank", "atomos-pool-key-tank.service");
+        let error = Inputs::read(&stray)
+            .map(drop)
+            .expect_err("a pool it does not list");
+        let told = atomos_error::said(&error);
+        assert!(
+            told.contains("\"key:tank\", a key's unit of a pool the step does not list"),
+            "{told}"
+        );
+    }
+
+    /// Verifies: REQ-BACKUP-215. Requirement: a restore order of a pool
+    /// that holds no dataset a restore puts back -- its datasets the early
+    /// key's alone -- is refused, and one of a pool that holds one is
+    /// read. Technique: partition -- the pool's list with and without a
+    /// dataset of its own key. Oracle: specification (REQ-BACKUP-162: a
+    /// restore puts back the datasets of the pool's own key alone).
+    #[test]
+    fn a_restore_order_of_a_pool_with_nothing_a_restore_puts_back_is_refused() {
+        let order = Some(("data", "restore data 20261215T103000Z newest"));
+        let both = listed_and_keyed(
+            order,
+            "srv /srv pool\natomos-journal /var/log/journal early",
+            Some("atomos-pool-key-data.service"),
+        );
+        let fine = Inputs::read(&both).expect("read");
+        assert_eq!(fine.sent.expect("sent").orders.len(), 1);
+        let early = listed_and_keyed(order, "atomos-journal /var/log/journal early", None);
+        let error = Inputs::read(&early)
+            .map(drop)
+            .expect_err("nothing to restore");
+        let told = atomos_error::said(&error);
+        assert!(
+            told.contains(
+                "a restore order of the pool data, which holds no dataset a restore puts back"
+            ),
+            "{told}"
+        );
     }
 
     #[test]

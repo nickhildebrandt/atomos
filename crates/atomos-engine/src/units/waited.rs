@@ -78,7 +78,7 @@ impl Units<'_> {
             .flat_map(|unit| {
                 ["Wants", "Requires", "Requisite", "BindsTo", "Upholds"]
                     .into_iter()
-                    .flat_map(|key| unit.unit.listed(key))
+                    .flat_map(|key| unit.unit.dependencies(key))
             })
             .collect();
         // The links of an alias's directories are the unit's it names:
@@ -114,7 +114,7 @@ impl Units<'_> {
         let mut out: BTreeSet<String> = self
             .of(name)
             .into_iter()
-            .flat_map(|unit| unit.unit.listed("After"))
+            .flat_map(|unit| unit.unit.dependencies("After"))
             .collect();
         out.extend(self.before.get(name).into_iter().flatten().cloned());
         if name.ends_with(".target") && self.default_dependencies(name) {
@@ -200,7 +200,7 @@ pub(crate) fn the_boot_waits_for_the_network(image: &Rootfs) -> Option<Vec<Strin
         if !started.contains(&name) {
             continue;
         }
-        for later in unit.unit.listed("Before") {
+        for later in unit.unit.dependencies("Before") {
             units
                 .before
                 .entry(aliased(image, &later))

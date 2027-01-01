@@ -619,9 +619,12 @@ const ROWS: &[Row] = &[
         // by the machine's signature on the installation that made it
         // (M10.43); and a snapshot named ten years ahead, the hub going on
         // past it by the chain and the restore's newest the one the machine
-        // took last (M10.58).
+        // took last (M10.58); and a router whose pool holds the early key's
+        // datasets alone, pulled by the hub it provides the network of
+        // (assurance-r14-1).
         scenario: Tests(&[
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
+            "a_hub_pulls_a_router_whose_pool_holds_the_early_key_s_datasets_alone",
             "a_snapshot_named_ten_years_ahead_stops_no_later_backup_and_is_never_the_newest",
             "a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside",
             "a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
