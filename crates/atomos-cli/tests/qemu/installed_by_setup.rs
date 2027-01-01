@@ -635,10 +635,14 @@ fn installed_for(file: &Path, machine: &str, uki: Option<&[u8]>) {
             contents: settings.as_bytes(),
         },
     ];
+    // Where the build lays a version's UKI, as the one module that names
+    // it says (`atomos_image::disk::boot_image`): its name says nothing of
+    // whose it is -- the signature does -- but where it lies is where Setup
+    // reads a version, and a UKI laid elsewhere is none.
+    let boot_image = atomos_image::disk::boot_image("20261229t1000z");
     if let Some(uki) = uki {
-        // Its name says nothing of whose it is: the signature does.
         files.push(atomos_fat::write::File {
-            path: "EFI/Linux/atomos_20261229t1000z.efi",
+            path: &boot_image,
             contents: uki,
         });
     }
