@@ -1582,7 +1582,7 @@ mod tests {
         /// unit the image names an app's by (`atomos_app_id::app_unit`),
         /// in the apps' slice, is that app's, whatever `-` its ID holds.
         #[test]
-        fn an_app_s_own_unit_in_the_apps_slice_is_the_app(
+        fn every_app_s_unit_of_any_name_is_its_app(
             elements in proptest::collection::vec("[A-Za-z_][A-Za-z0-9_-]{0,80}", 2..5),
         ) {
             if let Ok(app) = elements.join(".").parse::<AppId>() {
