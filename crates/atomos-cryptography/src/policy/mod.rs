@@ -24,11 +24,11 @@
 //! debt.
 //!
 //! What this crate implements, it reads from here: the parameters are typed
-//! values -- [`SEAL`], [`OBJECT_SEAL`], [`PASSWORD`], [`KEY_DERIVATION`],
-//! [`MAC`], [`SSH`], and the TLS profiles each [`Peer`] chooses ([`TLS_OWN`],
-//! [`TLS_SERVING`], [`TLS_FOREIGN`] and the forms a [`DeclaredException`]
-//! allows) -- that the modules take their constants from, so that the
-//! table and the code cannot say two things. A row is
+//! values -- [`SEAL`], [`OBJECT_SEAL`], [`ONE_TIME`], [`PASSWORD`],
+//! [`KEY_DERIVATION`], [`MAC`], [`SSH`], and the TLS profiles each [`Peer`]
+//! chooses ([`TLS_OWN`], [`TLS_SERVING`], [`TLS_FOREIGN`] and the forms a
+//! [`DeclaredException`] allows) -- that the modules take their constants
+//! from, so that the table and the code cannot say two things. A row is
 //! [`Status::Held`] only with the profile the code reads, and its words are
 //! held to that profile's by this crate's tests.
 //!
@@ -195,6 +195,9 @@ pub enum Profile {
     Seal(&'static SealProfile),
     /// [`crate::object`]'s.
     ObjectSeal(&'static ObjectSealProfile),
+    /// [`crate::one_time`]'s, and the AEAD inside HPKE ([`crate::hpke`]),
+    /// TLS and SSH.
+    OneTime(&'static OneTimeProfile),
     /// [`crate::password`]'s.
     Password(&'static PasswordProfile),
     /// [`crate::derive`]'s.
@@ -298,6 +301,10 @@ impl Profile {
                     object.aead.word()
                 )
             }
+            Self::OneTime(one_time) => format!(
+                "{}, inside HPKE, TLS, SSH and a synchronised collection's entries",
+                one_time.aead.word()
+            ),
             Self::Password(_) => "Argon2id".to_owned(),
             Self::KeyDerivation(derivation) => format!("HKDF-{}", derivation.digest.word()),
             Self::Mac(mac) => format!("HMAC-{}, where a protocol asks", mac.digest.word()),
@@ -363,6 +370,7 @@ impl Profile {
                 object.tag * 8,
                 object.wrap.aead.word()
             )),
+            Self::OneTime(one_time) => Some(one_time.parameters()),
             Self::Password(password) => Some(format!(
                 "version {}; default {}; floor {}; salt {} bytes",
                 password.version, password.default, password.floor, password.salt
@@ -570,6 +578,39 @@ pub struct ObjectSealProfile {
     pub tag: usize,
     /// How the object's key is wrapped under the caller's.
     pub wrap: &'static SealProfile,
+}
+
+/// How atomos seals under a key used once: the cipher, and how a key for
+/// one seal is derived from a long-lived one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OneTimeProfile {
+    /// The cipher.
+    pub aead: Aead,
+    /// The HKDF's digest a key for one seal is derived with.
+    pub derivation: Digest,
+    /// How long the salt drawn for each seal is, in bytes.
+    pub salt: usize,
+    /// How long the nonce is, in bytes: all zeros, the key sealing once.
+    pub nonce: usize,
+    /// How long the tag is, in bytes.
+    pub tag: usize,
+}
+
+impl OneTimeProfile {
+    /// Its parameters, as its row says them.
+    #[must_use]
+    pub fn parameters(&self) -> String {
+        format!(
+            "ChaCha20-Poly1305 second, in TLS alone; a collection's entry under a {}-bit key \
+             HKDF-{} derives for it alone, extracted under a {}-bit salt drawn as it is sealed, \
+             a {}-bit nonce of zeros and a {}-bit tag",
+            self.aead.key() * 8,
+            self.derivation.word(),
+            self.salt * 8,
+            self.nonce * 8,
+            self.tag * 8
+        )
+    }
 }
 
 /// How atomos derives a key from a passphrase: Argon2id.
@@ -908,6 +949,20 @@ pub const OBJECT_SEAL: ObjectSealProfile = ObjectSealProfile {
     nonce: 12,
     tag: 16,
     wrap: &SEAL,
+};
+
+/// How atomos seals under a key used once (decision 0316 point 4,
+/// personalsecrets' finding A19): AES-256-GCM, as HPKE, TLS and SSH use it
+/// inside their constructions, and a synchronised collection's entry under
+/// a key HKDF-SHA-384 derives for that one seal from the collection's key,
+/// extracted under a 256-bit salt drawn as it is sealed -- so that its
+/// nonce, all zeros, never comes up twice under a key.
+pub const ONE_TIME: OneTimeProfile = OneTimeProfile {
+    aead: Aead::Aes256Gcm,
+    derivation: Digest::Sha384,
+    salt: 32,
+    nonce: 12,
+    tag: 16,
 };
 
 /// How atomos derives a key from a passphrase (RFC 9106, decision 0001):
@@ -1579,17 +1634,13 @@ const PURPOSES: [Row; 36] = [
     },
     Row {
         purpose: Purpose::OneTimeAead,
-        primary: "AES-256-GCM, inside HPKE, TLS and SSH",
-        parameters: "ChaCha20-Poly1305 second, in TLS alone",
-        sources: &["RFC 9180", "RFC 9846"],
+        primary: "AES-256-GCM, inside HPKE, TLS, SSH and a synchronised collection's entries",
+        parameters: "ChaCha20-Poly1305 second, in TLS alone; a collection's entry under a \
+                     256-bit key HKDF-SHA-384 derives for it alone, extracted under a 256-bit salt \
+                     drawn as it is sealed, a 96-bit nonce of zeros and a 128-bit tag",
+        sources: &["RFC 9180", "RFC 9846", "RFC 5869", "NIST SP 800-38D"],
         exception: None,
-        status: Status::Planned {
-            item: Some("phase 2, item 3"),
-            today: None,
-            until: "2027-03-22",
-            row: "M4.18",
-            granted: None,
-        },
+        status: Status::Held(Profile::OneTime(&ONE_TIME)),
     },
     Row {
         purpose: Purpose::SealedObjects,

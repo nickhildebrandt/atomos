@@ -963,6 +963,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-collection"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hexadecimal",
+ "atomos-ledger",
+ "atomos-recovery",
+ "atomos-secret",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-colour"
 version = "0.1.0"
 dependencies = [

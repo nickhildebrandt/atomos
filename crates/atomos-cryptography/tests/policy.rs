@@ -170,6 +170,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::SshCiphersAndMacs,
             Purpose::PppAuthentication,
             Purpose::LongLivedAead,
+            Purpose::OneTimeAead,
             Purpose::SealedObjects,
             Purpose::FormatDigest,
             Purpose::Identifiers,

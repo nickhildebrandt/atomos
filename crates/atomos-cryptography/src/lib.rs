@@ -5,34 +5,35 @@
 //!
 //! The standard the owner accepted on 2026-12-13 says, purpose by purpose,
 //! which algorithm atomos uses, with which parameters, and why; [`policy`]
-//! holds it as data -- the parameters the modules here read, typed, beside
-//! the standard's words -- with the standing exceptions a constraint outside
-//! atomos dictates. Every other module here is what a crate asks for in its
-//! stead: a [`digest`], [`random`] bytes, a [`seal`], an [`object`] sealed
-//! in segments under a key of its own, a key from a
-//! [`password`] or from another key ([`mod@derive`]), a [`mac`], CHAP's
-//! response a PPPoE line's concentrator dictates ([`chap`]), Mozilla's
-//! content signatures as Firefox verifies them ([`content_signature`]), the Secret
-//! Service API's encrypted transfer of a secret ([`secret_service`]), the
-//! composite [`signature`] every signature of atomos's is, a
-//! [`certificate`] atomos issues or someone else did, and a signature
-//! someone else made verified by its key, CMS's `SignedData` a signature
-//! travels in where a format asks for CMS or PKCS #7 ([`cms`]:
-//! Authenticode, a kernel module's signature), HPKE with MLKEM1024-P384,
-//! the suite the vault's key will be wrapped to its holders by (roadmap
-//! M4.18; [`hpke`]), the key that signs SSH's certificates ([`ssh`]), the
-//! cipher a time packet of NTS is sealed with ([`nts`]), a key's public
-//! half and its signatures in the forms the standards write them
-//! ([`public_key`]), QUIC's packet protection and TLS handshake for the
-//! link between two atomos devices ([`quic`]), the TPM -- built with the
-//! feature `tpm` alone (`tpm`) -- and the credential a verifier
-//! challenges a TPM with, made without one ([`tpm_credential`]), a
-//! [`tls`] client -- or the TLS server a test stands up for one to ask --
-//! and the socket TLS is made over, which no signal interrupts
-//! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
-//! read through) -- and the servers of the world's atomos itself fetches
-//! from below the standard's strict level, each approved with its reason
-//! ([`approved`]). A change of the standard is a change of this crate.
+//! holds it as data -- the parameters the modules here read, typed, beside the
+//! standard's words -- with the standing exceptions a constraint outside atomos
+//! dictates. Every other module here is what a crate asks for in its stead: a
+//! [`digest`], [`random`] bytes, a [`seal`], an [`object`] sealed in segments
+//! under a key of its own, a seal under a key used once ([`one_time`]: a
+//! synchronised collection's entries), a key from a [`password`] or from
+//! another key ([`mod@derive`]), a [`mac`], CHAP's response a PPPoE line's
+//! concentrator dictates ([`chap`]), Mozilla's content signatures as Firefox
+//! verifies them ([`content_signature`]), the Secret Service API's encrypted
+//! transfer of a secret ([`secret_service`]), the composite [`signature`] every
+//! signature of atomos's is, a [`certificate`] atomos issues or someone else
+//! did, and a signature someone else made verified by its key, CMS's
+//! `SignedData` a signature travels in where a format asks for CMS or PKCS #7
+//! ([`cms`]: Authenticode, a kernel module's signature), HPKE with
+//! MLKEM1024-P384, the suite every key atomos wraps to a holder is wrapped by,
+//! its one `wrap` and `unwrap` and the key commitment of a container that wraps
+//! one key to several (roadmap M4.18; [`hpke`]), the key that signs SSH's
+//! certificates ([`ssh`]), the cipher a time packet of NTS is sealed with
+//! ([`nts`]), a key's public half and its signatures in the forms the standards
+//! write them ([`public_key`]), QUIC's packet protection and TLS handshake for
+//! the link between two atomos devices ([`quic`]), the TPM -- built with the
+//! feature `tpm` alone (`tpm`) -- and the credential a verifier challenges a
+//! TPM with, made without one ([`tpm_credential`]), a [`tls`] client -- or the
+//! TLS server a test stands up for one to ask -- and the socket TLS is made
+//! over, which no signal interrupts ([`tls::Uninterrupted`], what every socket
+//! of atomos's given a timeout is read through) -- and the servers of the
+//! world's atomos itself fetches from below the standard's strict level, each
+//! approved with its reason ([`approved`]). A change of the standard is a
+//! change of this crate.
 //!
 //! The implementations are OpenSSL's, Debian's (Q-204, decision 0040). This
 //! crate is the one that links it but for the crates and files
@@ -68,6 +69,7 @@ pub mod key;
 pub mod mac;
 pub mod nts;
 pub mod object;
+pub mod one_time;
 pub mod password;
 pub mod policy;
 pub mod public_key;

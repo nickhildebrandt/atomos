@@ -138,6 +138,16 @@ impl<K: Kind> Code<K> {
         symbols
     }
 
+    /// The same secret as a code of the kind `L`: what a test of a code of
+    /// one kind put where another's is asked for holds it with.
+    #[cfg(test)]
+    pub(crate) fn as_kind<L: Kind>(&self) -> Code<L> {
+        Code {
+            secret: Key::new(Box::new(*self.secret.expose_secret())),
+            kind: PhantomData,
+        }
+    }
+
     /// Whether `other` is this code, compared in constant time.
     pub(crate) fn is(&self, other: &Self) -> bool {
         atomos_cryptography::secret::equal(
@@ -259,6 +269,9 @@ pub enum KeyName {
     /// An Ed25519 key (RFC 8032), its 32-byte seed: today's project
     /// recovery key, until adminseed (M4.19).
     SshEd25519,
+    /// The HPKE key pair of the suite MLKEM1024-P384, its key material:
+    /// what a key is wrapped to for the code ([`crate::Recipient`]).
+    HpkeMlkem1024P384,
 }
 
 impl KeyName {
@@ -267,6 +280,7 @@ impl KeyName {
     pub fn word(self) -> &'static str {
         match self {
             Self::SshEd25519 => "ssh-ed25519",
+            Self::HpkeMlkem1024P384 => "hpke-mlkem1024-p384",
         }
     }
 }

@@ -145,6 +145,7 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
         Place::AdministratorFile,
         Place::Paper,
         Place::PersonHome,
+        Place::Collection,
         Place::TpmSealed,
         Place::TpmWrapped,
         Place::Memory,
@@ -162,7 +163,12 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
     for (home, held) in [
         (
             Home::Person,
-            &[Place::AdministratorFile, Place::Paper, Place::PersonHome][..],
+            &[
+                Place::AdministratorFile,
+                Place::Paper,
+                Place::PersonHome,
+                Place::Collection,
+            ][..],
         ),
         (Home::Vault, &[Place::ProjectVault, Place::Compartment][..]),
         (Home::Tpm, &[Place::TpmSealed, Place::TpmWrapped][..]),

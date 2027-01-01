@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A key from another key: HKDF-SHA-256 (RFC 5869), the policy's
-//! ([`crate::policy::KEY_DERIVATION`]), extract and expand,
-//! with no salt and a label of its own for every use -- `atomos pool
-//! <name>`, `atomos device vault` -- so that no two uses of one key ever
-//! give the same bytes (the standard's section 3.1). A P-384 private
-//! scalar comes from a seed here too, by one of two functions, each with
-//! its scope (roadmap M4.31, the coordinator's ruling of 2026-12-25):
+//! ([`crate::policy::KEY_DERIVATION`]), extract and expand, with no salt
+//! and a label of its own for every use -- `atomos pool <name>`, `atomos
+//! device vault` -- so that no two uses of one key ever give the same
+//! bytes (the standard's section 3.1); with a salt drawn for each use where
+//! one key gives a key for each of many uses ([`crate::one_time`]). A
+//! P-384 private scalar comes from a seed here too, by one of two
+//! functions, each with its scope (roadmap M4.31, the coordinator's ruling
+//! of 2026-12-25):
 //!
 //! - `p384_scalar` for every P-384 key whose derivation atomos chooses --
 //!   HKDF-SHA-384's bytes under the key's label, reduced as FIPS 186-5
@@ -31,6 +33,13 @@ pub struct Underived {
     pub why: crate::Refused,
 }
 
+impl From<Underived> for crate::Refused {
+    /// What OpenSSL said, for a caller whose refusals are the crate's.
+    fn from(underived: Underived) -> Self {
+        underived.why
+    }
+}
+
 /// `into` filled with the key `from` gives under `label`: the same bytes
 /// for the same key and label, every time, and bytes nobody without `from`
 /// can foresee for any other.
@@ -39,23 +48,34 @@ pub struct Underived {
 ///
 /// [`Underived`], where OpenSSL refused.
 pub fn subkey(from: &[u8], label: &[u8], into: &mut [u8]) -> Result<(), Underived> {
-    hkdf(crate::policy::KEY_DERIVATION.digest, from, label, into)
-        .map_err(|why| Underived { why: why.into() })
+    hkdf(
+        crate::policy::KEY_DERIVATION.digest,
+        from,
+        None,
+        label,
+        into,
+    )
+    .map_err(|why| Underived { why: why.into() })
 }
 
-/// [`subkey`] over `digest`: the policy's SHA-256 for every key, and
-/// SHA-384 for the bytes a P-384 scalar is reduced from, so that they carry
-/// the curve's 192 bits of strength and more (the standard's section 3.3,
-/// [`crate::signature`]).
+/// [`subkey`] over `digest`, the one HKDF of the crate: the policy's
+/// SHA-256 for every key, and SHA-384 for the bytes a P-384 scalar is
+/// reduced from, so that they carry the curve's 192 bits of strength and
+/// more (the standard's section 3.3, [`crate::signature`]). RFC 5869's
+/// both steps: extracted under `salt`, where there is one -- a key derived
+/// once for each of many uses of one key, each use's salt drawn for it
+/// alone, so that no two uses give the same bytes whatever their labels
+/// share ([`crate::one_time`]) -- and under none otherwise, which is a
+/// hash's length of zeros, as the key was derived from the first; then
+/// expanded under `label`.
 pub(crate) fn hkdf(
     digest: crate::policy::Digest,
     from: &[u8],
+    salt: Option<&[u8]>,
     label: &[u8],
     into: &mut [u8],
 ) -> Result<(), atomos_openssl::error::ErrorStack> {
-    // RFC 5869's both steps, with no salt -- which is a hash's length of
-    // zeros, as the key was derived from the first.
-    atomos_openssl::kdf::hkdf(digest.md(), from, None, Some(label), into)
+    atomos_openssl::kdf::hkdf(digest.md(), from, salt, Some(label), into)
 }
 
 /// How many bytes a P-384 scalar is reduced from: its 48 and 64 bits more
@@ -94,6 +114,7 @@ pub(crate) fn p384_scalar(
     hkdf(
         crate::policy::KEY_DERIVATION.scalar,
         seed,
+        None,
         label,
         wide.expose_secret_mut(),
     )?;
@@ -248,6 +269,28 @@ mod tests {
     }
 
     #[test]
+    fn rfc_5869_s_case_with_its_salt_comes_out() {
+        // Appendix A.1: SHA-256, 22 bytes of 0x0b, the salt 0x00 to 0x0c,
+        // the info 0xf0 to 0xf9.
+        let salt: Vec<u8> = (0x00..=0x0c).collect();
+        let info: Vec<u8> = (0xf0..=0xf9).collect();
+        let mut okm = [0u8; 42];
+        hkdf(
+            Digest::Sha256,
+            &[0x0b; 22],
+            Some(salt.as_slice()),
+            &info,
+            &mut okm,
+        )
+        .expect("derived");
+        assert_eq!(
+            atomos_hexadecimal::encode(okm),
+            "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf\
+             34007208d5b887185865"
+        );
+    }
+
+    #[test]
     fn a_label_is_the_key_openssl_s_own_command_derives_and_another_label_another() {
         // `openssl kdf -keylen 16 -kdfopt digest:SHA256 -kdfopt
         // hexkey:<32 bytes of 0x02> -kdfopt hexinfo:6777303100706f6f6c -kdfopt
@@ -272,6 +315,7 @@ mod tests {
         hkdf(
             Digest::Sha384,
             &[2; 32],
+            None,
             b"atomos composite ecdsa-p384 v1",
             &mut wide,
         )
@@ -285,11 +329,21 @@ mod tests {
         subkey(&[2; 32], b"atomos composite ecdsa-p384 v1", &mut narrow).expect("derived");
         assert_ne!(wide, narrow);
         // RFC 5869: at most 255 of SHA-384's blocks.
-        assert!(hkdf(Digest::Sha384, &[2; 32], b"label", &mut vec![0; 255 * 48]).is_ok());
         assert!(
             hkdf(
                 Digest::Sha384,
                 &[2; 32],
+                None,
+                b"label",
+                &mut vec![0; 255 * 48]
+            )
+            .is_ok()
+        );
+        assert!(
+            hkdf(
+                Digest::Sha384,
+                &[2; 32],
+                None,
                 b"label",
                 &mut vec![0; 255 * 48 + 1]
             )
@@ -301,10 +355,12 @@ mod tests {
     fn a_length_hkdf_cannot_give_is_refused_with_what_openssl_said() {
         // RFC 5869: at most 255 times the hash's length.
         let mut far = vec![0u8; 255 * 32 + 1];
-        let said = subkey(&[2; 32], b"label", &mut far)
-            .expect_err("refused")
-            .to_string();
+        let underived = subkey(&[2; 32], b"label", &mut far).expect_err("refused");
+        let said = underived.to_string();
         assert!(said.starts_with("HKDF refused: "), "{said}");
+        // As the crate's refusal, OpenSSL's words alone.
+        let refused = crate::Refused::from(underived).to_string();
+        assert_eq!(said, format!("HKDF refused: {refused}"));
     }
 
     /// The order n the reduction takes, and n - 1.
