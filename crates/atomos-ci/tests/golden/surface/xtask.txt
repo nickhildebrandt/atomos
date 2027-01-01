@@ -398,7 +398,7 @@ cargo xtask layout why  beyond  exits 0 1 3
 cargo xtask machine
 
 cargo xtask machine verify  exits 0 1 2 3 75
-    CLAIM (suspend|power|thermal|gpu|renderer|cursor-plane|pointer-latency|touchpad-latency|gestures|clicks|overview|window-switcher|workspace-switch|workspace-swipe|files-resize|files-resize-reference|typed-at-once|clicked-at-once|app-motion|click-after-drag|lid|camera|camera-path|camera-record|sound|wifi|idle-memory|rollback|boot-authority|unlock-policy|tpm-parameters|idle-lit|idle-blanked|attack-surface|app-memory|app-starts|app-starts-uncached|app-searches|storm|seal-opening|restore-rate|undriven-graphics)
+    CLAIM (suspend|power|thermal|gpu|renderer|cursor-plane|pointer-latency|touchpad-latency|gestures|clicks|overview|window-switcher|workspace-switch|workspace-swipe|files-resize|files-resize-reference|typed-at-once|clicked-at-once|app-motion|click-after-drag|lid|camera|camera-path|camera-record|sound|wifi|idle-memory|rollback|boot-authority|unlock-policy|tpm-parameters|idle-lit|idle-blanked|attack-surface|app-memory|app-starts|app-starts-uncached|app-searches|storm|seal-opening|restore-rate|undriven-graphics|dmabuf)
     --host=DESTINATION
     --harness=FILE (path)
     --known-hosts=FILE (path)
