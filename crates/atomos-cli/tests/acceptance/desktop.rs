@@ -1950,6 +1950,22 @@ pub(crate) fn the_desktop_at_rest(machine: &Machine, port: u16, (key, root): (&P
     memory_budgets::the_desktop_s_memory_at_rest(&budgets, &ask, &as_root, &read, &stopped);
 }
 
+/// The connection kept for `ada`'s logins over SSH ended, and its server on
+/// the machine, a process of hers, gone: her login is the test's own, and
+/// no part of what her session holds. Waited for until the machine says her
+/// login's session closed, which sshd does once that process has ended; her
+/// next login makes a connection anew.
+fn her_logins_over_ssh_ended(machine: &Machine, port: u16) {
+    const CLOSED: &str = "pam_unix(sshd:session): session closed for user ada";
+    let before = plain(&machine.said()).matches(CLOSED).count();
+    super::connection::logins_ended("ada", port);
+    let _ = machine.waiting_for(
+        "ada's login over SSH closed once its kept connection ended",
+        Timeout::Answer.duration(),
+        |said| plain(said).matches(CLOSED).count() > before,
+    );
+}
+
 /// Every app of the kit, opened alone in the session by `ada` --
 /// `Activate` called on its name on the session bus, which starts its unit
 /// ([`opened`]) -- draws its window, which she gives the focus
@@ -1973,6 +1989,7 @@ pub(crate) fn every_app_draws(
     until_logged_in(machine, port, key);
     every_app_stopped(machine, port, key);
     no_app_runs(port, key, "an app runs before the first is opened");
+    her_logins_over_ssh_ended(machine, port);
     memory_budgets::the_session_s_memory(&budgets, &ask, &as_root, &read);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
     let apps = atomos_programs::desktop()
