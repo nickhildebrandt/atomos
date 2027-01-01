@@ -127,7 +127,7 @@ pub struct Machine {
     /// `atomos_layer_memory::Own::within`).
     pub own: u64,
     /// What k3s keeps of the memory for itself, in bytes, as its settings
-    /// say it (`kube-reserved`'s `memory`, [`SETTINGS`]); none where they
+    /// say it (`kube-reserved`'s `memory`, `SETTINGS`); none where they
     /// say none or are not there.
     pub k3s: u64,
 }
