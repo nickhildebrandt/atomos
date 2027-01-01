@@ -1005,6 +1005,21 @@ fn secret() -> impl Strategy<Value = String> {
     prop_oneof!["[A-Z:/?#\\[\\]@]{3,10}", "[0-9]{3,8}"]
 }
 
+/// A URL's user, a secret, and the token in its query: one of them at the
+/// least, as a URL without either holds no secret of its own -- drawn so,
+/// never drawn and then refused, in the shares the two independent draws
+/// give where the case of neither is left out: a token alone one case in
+/// three, a user, with a token or without, two in three.
+fn a_user_or_a_token() -> impl Strategy<Value = (Option<String>, Option<String>)> {
+    prop_oneof![
+        1 => TOKEN.prop_map(|token| (None, Some(token))),
+        2 => (secret().prop_map(Some), proptest::option::of(TOKEN)),
+    ]
+}
+
+/// A token in a URL's query.
+const TOKEN: &str = "[A-Z0-9]{3,10}";
+
 /// `secret` with each letter and digit another of its kind, and each
 /// delimiter as it is: a secret of the same shape, which the reader reads
 /// alike, none of whose letters or digits but `V` stands where `secret`'s
@@ -1078,15 +1093,13 @@ proptest! {
     /// `found:` is the same text as the refusal of the turned secret's -- equal
     /// texts of two secrets show nothing of either --, names the part refused
     /// as the one reader read it, and is no `expected:`'s example. At least one
-    /// field is refused at itself.
+    /// field is refused at itself. Escape: ESC-76.
     #[test]
     fn no_refusal_of_a_url_shows_three_characters_of_its_secrets(
-        user in proptest::option::of(secret()),
+        (user, token) in a_user_or_a_token(),
         password in secret(),
-        token in proptest::option::of("[A-Z0-9]{3,10}"),
         fragment in proptest::option::of("[A-Z0-9]{3,10}"),
     ) {
-        prop_assume!(user.is_some() || token.is_some());
         let text = an_address(
             (user.as_deref(), &password),
             token.as_deref(),
