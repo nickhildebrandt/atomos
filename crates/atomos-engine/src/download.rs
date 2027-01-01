@@ -28,8 +28,8 @@
 //!   pin's SHA-256 and size, and refused otherwise.
 //!
 //! - **One file of an archive** ([`Fetching::entry`], [`entry_of`]). Where
-//!   a publisher releases a file only inside an archive -- a release's ZIP
-//!   -- the pin names the archive, and the module the file in it
+//!   a publisher releases a file only inside an archive -- a release's ZIP,
+//!   or its gzipped tar -- the pin names the archive, and the module the file in it
 //!   ([`atomos_modulekit::download::Entry`]). The archive is read from the
 //!   store's file, never whole into memory: held to the pin's SHA-256 and
 //!   size before any entry is read, its entry found by its whole name --
@@ -43,7 +43,11 @@ use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::time::{Duration, SystemTime};
 
+use atomos_archive::tar::Kind;
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
+use atomos_archive_methods::Gzip;
 use atomos_archive_read::limits::Limits;
+use atomos_archive_read::tar;
 use atomos_composition::resource::Reviewed;
 use atomos_modulekit::download::{Entry, Pin, Wanted};
 use atomos_modulekit::module::ModuleId;
@@ -388,21 +392,20 @@ impl Fetching<'_> {
 
 /// `entry`, one file of `archive`, the archive `pin` names: the archive
 /// read through once, in pieces, and held to the pin's size and SHA-256
-/// before any entry of it is read; its central directory read by the one
-/// reader of ZIP (decision 0135); the one entry whose name is the entry's,
-/// compared whole and never used as a path ([`atomos_archive_read::zip::Archive::named`]);
-/// its size as the directory says it held to the size the module pins
-/// before it is read, and its data streamed out no further than that size
-/// -- the reader holds it to the size and the CRC-32 the directory names --
-/// then held to the file's own SHA-256. The archive is never held in
-/// memory, the file alone is.
+/// before any entry of it is read; then read as what its first bytes say
+/// it is -- a gzip stream (`1f 8b`, RFC 1952), a tar in it (`tarred`),
+/// and otherwise a ZIP (`zipped`) --; the one entry whose name is the
+/// entry's, compared whole and never used as a path; its size as the archive
+/// says it held to the size the module pins before it is read, and its data
+/// streamed out no further than that size, then held to the file's own
+/// SHA-256. The archive is never held in memory, the file alone is.
 ///
 /// # Errors
 ///
 /// A [`Refusal`] naming the entry and the archive: an archive that cannot
-/// be read, or is not the one pinned; one that is no ZIP the reader reads;
-/// no entry of that name; an entry of another size, or whose data is not
-/// what its directory says; a file that is not the one pinned.
+/// be read, or is not the one pinned; one that is no ZIP or gzipped tar the
+/// readers read; no entry of that name; an entry of another size, or whose
+/// data is not what its archive says; a file that is not the one pinned.
 pub fn entry_of(
     archive: &mut (impl Read + Seek),
     pin: &Pin,
@@ -421,24 +424,16 @@ pub fn entry_of(
             pin.size, pin.sha256
         )));
     }
-    let listed = atomos_archive_read::zip::read(archive, &Limits::default())
-        .map_err(|error| refused(atomos_error::said(&error)))?;
-    let found = listed
-        .named(entry.name)
-        .ok_or_else(|| refused("the archive holds no entry of that name".to_owned()))?;
-    if found.size != entry.size {
-        return Err(refused(format!(
-            "its entry is {} bytes, and its module pins {}: it is not read",
-            found.size, entry.size
-        )));
+    archive.seek(SeekFrom::Start(0)).map_err(unread)?;
+    let mut first = [0u8; 2];
+    let gzipped = archive.read_exact(&mut first).is_ok() && first == GZIP;
+    archive.seek(SeekFrom::Start(0)).map_err(unread)?;
+    let bytes = if gzipped {
+        tarred(archive, entry)
+    } else {
+        zipped(archive, entry)
     }
-    let mut bytes = Vec::with_capacity(usize::try_from(entry.size).unwrap_or(0));
-    found
-        .data(archive)
-        .map_err(|error| refused(atomos_error::said(&error)))?
-        .take(entry.size.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(unread)?;
+    .map_err(|error| refused(atomos_error::said(&error)))?;
     let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
     if u64::try_from(bytes.len()).ok() != Some(entry.size) || sha256 != entry.sha256 {
         return Err(refused(format!(
@@ -449,6 +444,111 @@ pub fn entry_of(
         )));
     }
     Ok(bytes)
+}
+
+/// The first two bytes of every gzip stream (RFC 1952, 2.3.1).
+const GZIP: [u8; 2] = [0x1f, 0x8b];
+
+/// The most a gzipped tar's stream may decode to before [`tarred`] gives
+/// up on it: 4 GiB, some seventy times the one a module reads a file of --
+/// etcd's release for amd64, 61,931,520 bytes decoded (v3.7.4, measured
+/// 2026-12-31). A longer one is refused at the byte past it, by the one
+/// bounded decoder.
+const LARGEST_TAR: u64 = 4 << 30;
+
+/// The bytes of `entry` in `archive`, a ZIP: its central directory read by
+/// the one reader of ZIP (decision 0135); the one entry of the name, found
+/// by [`atomos_archive_read::zip::Archive::named`]; its data no further than
+/// the size the module pins -- the reader holds it to the size and the
+/// CRC-32 the directory names.
+///
+/// # Errors
+///
+/// What is wrong, said: an archive the reader of ZIP refuses, no entry of
+/// the name, an entry of another size, data that does not read.
+fn zipped(archive: &mut (impl Read + Seek), entry: &Entry) -> Result<Vec<u8>, Unread> {
+    let listed = atomos_archive_read::zip::read(archive, &Limits::default()).map_err(told)?;
+    let found = listed.named(entry.name).ok_or(Unread::Absent)?;
+    if found.size != entry.size {
+        return Err(Unread::Size {
+            found: found.size,
+            pinned: entry.size,
+        });
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(entry.size).unwrap_or(0));
+    found
+        .data(archive)
+        .map_err(told)?
+        .take(entry.size.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(told)?;
+    Ok(bytes)
+}
+
+/// The bytes of `entry` in `archive`, a tar in a gzip stream, as the
+/// publishers that release no ZIP release a program -- etcd's
+/// `etcd-v3.7.4-linux-amd64.tar.gz`: decoded by the one bounded decoder,
+/// within [`LARGEST_TAR`], and read by the one reader of tar (decision
+/// 0135) member after member until the first regular file whose whole name
+/// is the entry's; its data no further than the size the module pins.
+///
+/// # Errors
+///
+/// What is wrong, said: a stream that does not decode, a tar the reader
+/// refuses, no regular file of the name, one of another size, data that
+/// does not read.
+fn tarred(archive: &mut impl Read, entry: &Entry) -> Result<Vec<u8>, Unread> {
+    let bounds = Bounds {
+        expanded_bytes: LARGEST_TAR,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let mut reader = tar::Reader::new(Decoder::new(Gzip::default(), archive, bounds));
+    loop {
+        let Some(member) = reader.next_member().map_err(told)? else {
+            return Err(Unread::Absent);
+        };
+        if member.kind != Kind::Regular || member.name != entry.name.as_bytes() {
+            continue;
+        }
+        if member.size != entry.size {
+            return Err(Unread::Size {
+                found: member.size,
+                pinned: entry.size,
+            });
+        }
+        let mut bytes = Vec::with_capacity(usize::try_from(entry.size).unwrap_or(0));
+        reader
+            .data()
+            .take(entry.size.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(told)?;
+        return Ok(bytes);
+    }
+}
+
+/// Why an entry of an archive was not read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+enum Unread {
+    /// No entry of the name.
+    #[error("the archive holds no entry of that name")]
+    Absent,
+    /// The entry's size as the archive says it is not the pinned one.
+    #[error("its entry is {found} bytes, and its module pins {pinned}: it is not read")]
+    Size {
+        /// What the archive says.
+        found: u64,
+        /// What the module pins.
+        pinned: u64,
+    },
+    /// The archive or the entry's data did not read: the reader's refusal,
+    /// said with its causes.
+    #[error("{0}")]
+    Unreadable(String),
+}
+
+/// `error`, said with its causes, as a refusal says it.
+fn told(error: impl std::error::Error) -> Unread {
+    Unread::Unreadable(atomos_error::said(&error))
 }
 
 /// `bytes`, given for the file `pin` names by the sandbox of a test's build,
