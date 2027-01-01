@@ -31,10 +31,10 @@
 mod cie;
 mod tint;
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Store};
+use atomos_lookup::Lookup;
 use atomos_paint::list::colour::{ColourSpace, IccSpace, Mapping};
 use atomos_pdf_syntax::context::Context;
 use atomos_pdf_syntax::object::{Array, Dictionary, Items, Name, Object, ObjectIdentifier};
@@ -268,7 +268,7 @@ impl Space {
 #[derive(Debug)]
 pub(crate) struct Spaces<'a> {
     context: &'a Context,
-    read: HashMap<ObjectIdentifier, Option<Space>>,
+    read: Lookup<ObjectIdentifier, Option<Space>>,
 }
 
 /// Why a colour space could not be read: said as a finding by the
@@ -281,7 +281,7 @@ impl<'a> Spaces<'a> {
     pub(crate) fn new(context: &'a Context) -> Self {
         Self {
             context,
-            read: HashMap::new(),
+            read: Lookup::new(),
         }
     }
 

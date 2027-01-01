@@ -33,7 +33,9 @@
 //! client and the server ([`super::Client`], [`super::Server`]) are this
 //! machine seen from either side.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
+
+use atomos_lookup::Lookup;
 
 use super::fields::{self, Content, Expected, Malformed, Message, Read};
 use super::frame::{
@@ -209,7 +211,9 @@ pub(crate) struct Connection {
     names: Vec<u8>,
     block: Vec<u8>,
     partial: Option<Partial>,
-    streams: HashMap<u32, Stream>,
+    /// The streams held, by the identifiers the peer chose: walked only in
+    /// their order.
+    streams: Lookup<u32, Stream>,
     /// Streams this endpoint reset lately, oldest first: frames the peer
     /// sent before it learned of the reset are passed over (RFC 9113
     /// section 5.4.2), as many as twice the streams allowed remembered
@@ -292,7 +296,7 @@ impl Connection {
             names: Vec::new(),
             block: Vec::new(),
             partial: None,
-            streams: HashMap::new(),
+            streams: Lookup::new(),
             reset: VecDeque::new(),
             next_local: Some(StreamId::of(if side == Side::Client { 1 } else { 2 })),
             next_remote: Some(StreamId::of(if side == Side::Client { 2 } else { 1 })),
@@ -353,8 +357,7 @@ impl Connection {
         }
         let clean = self
             .streams
-            .values()
-            .all(|stream| stream.receiving == Half::Closed)
+            .all(|_, stream| stream.receiving == Half::Closed)
             && self.partial.is_none()
             && self.read == self.incoming.len();
         let ending = if clean && (self.gone.is_some() || self.streams.is_empty()) {
@@ -404,7 +407,7 @@ impl Connection {
             ..Span::default()
         };
         let mut waited: Vec<StreamId> = Vec::new();
-        for (&number, stream) in &mut self.streams {
+        for (&number, stream) in self.streams.sorted_mut() {
             if stream.sending == Half::Awaiting
                 && let Some(spans) = &mut stream.malformed
             {
@@ -1014,9 +1017,7 @@ impl Connection {
         let local_client = self.side == Side::Client;
         let counted = self
             .streams
-            .keys()
-            .filter(|&&number| StreamId::of(number).by_client() != local_client)
-            .count();
+            .count(|&number, _| StreamId::of(number).by_client() != local_client);
         if counted >= self.limits.streams as usize {
             return self.stream_error(id, ErrorCode::REFUSED_STREAM);
         }
@@ -1187,20 +1188,20 @@ impl Connection {
                 }
                 self.local.acknowledged = true;
                 self.decoder.resize(self.limits.field_table as usize);
-                for stream in self.streams.values_mut() {
+                let window = self.local.window;
+                self.streams.change_each(|_, stream| {
                     // Both are at most 2^31-1 (`Limits::held`).
-                    let _ = stream
-                        .receive_window
-                        .window
-                        .rebase(WINDOW, self.local.window);
-                    stream.receive_window.target = self.local.window;
-                }
+                    let _ = stream.receive_window.window.rebase(WINDOW, window);
+                    stream.receive_window.target = window;
+                });
                 // What the caller consumed before may be granted again
-                // under the new window (h2's released capacity).
+                // under the new window (h2's released capacity), each
+                // stream's WINDOW_UPDATE in the order of the streams.
                 let ids: Vec<StreamId> = self
                     .streams
-                    .keys()
-                    .map(|&number| StreamId::of(number))
+                    .sorted()
+                    .into_iter()
+                    .map(|(&number, _)| StreamId::of(number))
                     .collect();
                 for id in ids {
                     self.wants_update(id);
@@ -1234,7 +1235,8 @@ impl Connection {
         if let Some(window) = settings.initial_window_size {
             let old = self.peer.window;
             self.peer.window = window;
-            for (&id, stream) in &mut self.streams {
+            // In the order of the streams, as their windows are told.
+            for (&id, stream) in self.streams.sorted_mut() {
                 if stream.send_window.rebase(old, window).is_err() {
                     return Err(Violation::Flow);
                 }
@@ -1294,25 +1296,24 @@ impl Connection {
     fn received_go_away(&mut self, last: StreamId, code: ErrorCode, debug: &[u8]) {
         self.gone = Some(self.gone.map_or(last, |gone| gone.min(last)));
         let local_client = self.side == Side::Client;
-        let mut unprocessed: Vec<StreamId> = self
+        // In the order of the streams, which the search below needs.
+        let unprocessed: Vec<StreamId> = self
             .streams
-            .keys()
-            .map(|&id| StreamId::of(id))
+            .sorted()
+            .into_iter()
+            .map(|(&id, _)| StreamId::of(id))
             .filter(|&id| id > last && id.by_client() == local_client)
             .collect();
-        unprocessed.sort_unstable();
         self.pending.push_back(Pending::GoAway {
             last,
             code,
             debug: debug.to_vec(),
         });
-        let streams = self
-            .streams
-            .iter_mut()
-            .filter(|(number, _)| unprocessed.binary_search(&StreamId::of(**number)).is_ok());
-        for (_, stream) in streams {
-            stream.reset();
-        }
+        self.streams.change_each(|&number, stream| {
+            if unprocessed.binary_search(&StreamId::of(number)).is_ok() {
+                stream.reset();
+            }
+        });
         for id in unprocessed {
             self.pending.push_back(Pending::Reset {
                 stream: id,
@@ -1429,8 +1430,12 @@ impl Connection {
     /// The connection ends with `ending`, told once.
     fn end(&mut self, ending: Ending) {
         self.phase = Phase::Ended;
-        let mut held: Vec<StreamId> = self.streams.keys().map(|&id| StreamId::of(id)).collect();
-        held.sort_unstable();
+        let held: Vec<StreamId> = self
+            .streams
+            .sorted()
+            .into_iter()
+            .map(|(&id, _)| StreamId::of(id))
+            .collect();
         for id in held {
             if let Some(stream) = self.streams.get(&id.value())
                 && !stream.closed()
@@ -1819,7 +1824,7 @@ impl Connection {
 
     /// How many streams the caller holds work for.
     pub(crate) fn held(&self) -> usize {
-        self.streams.values().filter(|stream| stream.held).count()
+        self.streams.count(|_, stream| stream.held)
     }
 }
 

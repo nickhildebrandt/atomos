@@ -5,8 +5,7 @@
 //! shortest text that reads back as it, and no template -- however broken --
 //! makes the engine panic or run past its fuel.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use atomos_jinja::{Environment, ErrorKind, Value};
 use proptest::prelude::*;

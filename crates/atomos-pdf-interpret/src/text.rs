@@ -10,10 +10,10 @@
 //! accessibility read the list a page is drawn from (decision 0254
 //! section 3).
 
-use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use atomos_lookup::Lookup;
 use atomos_paint::kurbo::{Affine, BezPath, Rect, Shape as _, Vec2};
 use atomos_paint::list::glyph::{Font as GlyphFont, Glyph};
 use atomos_pdf_font::cmap::BfString;
@@ -212,7 +212,7 @@ impl TextState<'_> {
 /// tall.
 pub(crate) struct Outlines {
     identity: u64,
-    glyphs: Mutex<HashMap<u32, OutlineGlyph>>,
+    glyphs: Mutex<Lookup<u32, OutlineGlyph>>,
 }
 
 impl fmt::Debug for Outlines {
@@ -229,7 +229,7 @@ impl Outlines {
     pub(crate) fn new(identity: u64) -> Self {
         Self {
             identity,
-            glyphs: Mutex::new(HashMap::new()),
+            glyphs: Mutex::new(Lookup::new()),
         }
     }
 

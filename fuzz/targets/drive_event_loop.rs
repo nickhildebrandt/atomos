@@ -46,7 +46,7 @@
 //! Checksums: none.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read as _, Write as _};
 use std::num::NonZeroUsize;
 use std::os::unix::net::UnixStream;
@@ -300,11 +300,11 @@ struct Source {
 /// What the invariants are judged against.
 #[derive(Default)]
 struct Judge {
-    gone: HashSet<usize>,
-    next: HashMap<usize, u64>,
-    senders_gone: HashSet<usize>,
+    gone: BTreeSet<usize>,
+    next: BTreeMap<usize, u64>,
+    senders_gone: BTreeSet<usize>,
     /// Each timer in the loop, by its source.
-    timers: HashMap<usize, Timed>,
+    timers: BTreeMap<usize, Timed>,
     /// The next insertion's number among the timers.
     insertions: u64,
 }
@@ -726,7 +726,7 @@ fn judged(
     sources: &[Source],
     now: Instant,
 ) -> Result<(), String> {
-    let mut once = HashSet::new();
+    let mut once = BTreeSet::new();
     let mut last: Option<(Instant, u64)> = None;
     for &Told { source, what } in told {
         if judge.gone.contains(&source) {

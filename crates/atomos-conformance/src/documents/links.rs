@@ -22,7 +22,7 @@
 //! a check that reaches the network turns somebody else's outage into a
 //! failed build, and what it would catch is not this repository's to fix.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use pulldown_cmark::LinkType;
 
@@ -134,8 +134,8 @@ pub(crate) const RULE: Rule = Rule {
 
 /// The paths of the tree that exist: its files, its symbolic links, and
 /// every directory one of them is in -- the root, the empty path, too.
-pub(super) fn existing(tree: &Tree) -> HashSet<&str> {
-    let mut paths = HashSet::from([""]);
+pub(super) fn existing(tree: &Tree) -> BTreeSet<&str> {
+    let mut paths = BTreeSet::from([""]);
     for path in tree
         .under(&[""])
         .map(|(path, _)| path)
@@ -174,7 +174,7 @@ fn resolved(page: &str, target: &str) -> Option<String> {
 /// or no heading; nothing where it resolves.
 pub(super) fn dead(
     tree: &Tree,
-    existing: &HashSet<&str>,
+    existing: &BTreeSet<&str>,
     anchors: &mut BTreeMap<String, BTreeSet<String>>,
     page: &str,
     target: &str,

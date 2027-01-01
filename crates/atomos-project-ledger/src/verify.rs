@@ -69,7 +69,7 @@
 //! register's velocity brake, which lets a `full` administrator past every
 //! limit (D-20261224-1452).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use atomos_ledger::hash::{self, Frontier, Hash};
 use atomos_register::act::Person;
@@ -393,7 +393,7 @@ pub struct State {
     roots: Vec<Hash>,
     /// The tree of the entries so far.
     tree: Frontier,
-    digests: HashMap<Digest, u64>,
+    digests: BTreeMap<Digest, u64>,
     /// Every version proposed, by its entry's digest: the version it
     /// follows, none for the first.
     versions: BTreeMap<Digest, Option<Digest>>,
@@ -409,7 +409,7 @@ pub struct State {
     aside: Vec<Aside>,
     /// The entries set aside, by digest: what an entry after one depends
     /// on waits with it.
-    waiting: HashMap<Digest, u64>,
+    waiting: BTreeMap<Digest, u64>,
     /// The last publication set aside: a publication after it waits too.
     unpublished: Option<u64>,
     /// The latest day an entry set aside is dated, and the first such
@@ -435,13 +435,13 @@ impl State {
         Self {
             roots: vec![tree.root()],
             tree,
-            digests: HashMap::new(),
+            digests: BTreeMap::new(),
             versions: BTreeMap::new(),
             published: None,
             last: None,
             named: 0,
             aside: Vec::new(),
-            waiting: HashMap::new(),
+            waiting: BTreeMap::new(),
             unpublished: None,
             latest: None,
             today: Day::today(),

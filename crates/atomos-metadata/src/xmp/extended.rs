@@ -9,7 +9,7 @@
 //! extension is the one its standard names. The chunks a JPEG carries an
 //! extension in are the container's, which frames these bytes.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use atomos_cryptography::digest::Checksum;
 
@@ -117,7 +117,7 @@ pub(crate) fn split(packet: &Packet, limit: usize, carried: Option<&str>) -> Res
         })
         .collect();
     sizes.sort_by(|one, other| other.0.cmp(&one.0).then(one.1.cmp(&other.1)));
-    let mut moved = HashSet::new();
+    let mut moved = BTreeSet::new();
     for (size, index) in sizes {
         if length <= limit {
             break;
@@ -192,7 +192,7 @@ pub fn joined(standard: Packet, extension: &[u8], guid: &str) -> Result<Packet, 
         });
     }
     let mut joined = standard;
-    let held: HashSet<_> = joined
+    let held: BTreeSet<_> = joined
         .properties
         .iter()
         .map(|property| property.name.clone())

@@ -25,7 +25,7 @@
 //! heard is newer, and its own asking decides.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::rc::{Rc, Weak};
 
@@ -56,17 +56,17 @@ pub(super) struct Listing {
     /// The entries, `gio::FileInfo`s each with its file.
     store: gio::ListStore,
     /// The names of the entries in the store.
-    names: RefCell<HashSet<OsString>>,
+    names: RefCell<BTreeSet<OsString>>,
     /// For each name an answer about is awaited, the number of the event
     /// that asked: an answer is taken only while it is still the latest.
-    asked: RefCell<HashMap<OsString, u64>>,
+    asked: RefCell<BTreeMap<OsString, u64>>,
     /// The number of the latest event.
     events: Cell<u64>,
     /// Whether the directory is still being enumerated.
     enumerating: Cell<bool>,
     /// The names the monitor said something of while the directory is
     /// enumerated, which the enumeration's own findings leave alone.
-    heard_names: RefCell<HashSet<OsString>>,
+    heard_names: RefCell<BTreeSet<OsString>>,
     /// The directory's monitor.
     monitor: RefCell<Option<gio::FileMonitor>>,
     /// Told the name of each entry made, changed or removed.

@@ -33,7 +33,7 @@
 //! [`unparse_value`], as VTE reads and writes it; each reading is of
 //! foreign input, bounded, and never panics.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::colour::{Rgba, parse_any};
@@ -233,7 +233,7 @@ pub enum Refusal {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Registry {
     properties: Vec<Info>,
-    names: HashMap<String, Id>,
+    names: BTreeMap<String, Id>,
 }
 
 impl Default for Registry {
@@ -249,7 +249,7 @@ impl Registry {
     pub fn new() -> Self {
         let mut registry = Self {
             properties: Vec::with_capacity(BUILT_IN.len()),
-            names: HashMap::with_capacity(BUILT_IN.len()),
+            names: BTreeMap::new(),
         };
         for (name, kind, flags) in BUILT_IN {
             registry.register(name, kind, flags);

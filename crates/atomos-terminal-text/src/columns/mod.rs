@@ -61,7 +61,7 @@ pub fn columns(character: char) -> usize {
 /// Whether the columns [`columns`] gives a character rest on a ground on
 /// which terminals other than atomos's draw it differently, and on which:
 /// the Unicode Character Database's, from the same files as the columns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WidthClass {
     /// Its columns, none, one or two, rest on none of the three grounds
     /// below, so no setting for them is in play. A terminal whose tables are

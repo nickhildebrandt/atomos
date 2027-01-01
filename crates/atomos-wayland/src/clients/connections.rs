@@ -45,7 +45,7 @@
 //! a fault to see at once, and roles connect only as often as their
 //! processes start.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -60,7 +60,7 @@ use crate::quota;
 pub const REFUSALS_SAID_EVERY: Duration = Duration::from_secs(10);
 
 /// Who a connection counts against.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Holder {
     /// The process at its other end, by its id; `None` where the kernel
     /// could not say it in the compositor's namespace -- every such
@@ -229,7 +229,7 @@ struct Ledger {
     /// Of them, those not a role's.
     shared: usize,
     /// Each holder that holds any, and how many.
-    by_holder: HashMap<Holder, usize>,
+    by_holder: BTreeMap<Holder, usize>,
     /// When an app's refusal was last said.
     last_said: Option<Instant>,
     /// The apps' refusals not said since.
@@ -770,7 +770,7 @@ mod tests {
         //! bound, no more than the total, the roles' reserve kept for them,
         //! and every refusal by the bound the model says.
 
-        use std::collections::HashMap;
+        use std::collections::BTreeMap;
         use std::time::Instant;
 
         use atomos_wayland_protocols::role::ShellRole;
@@ -826,7 +826,7 @@ mod tests {
                     } else if !served.is_empty() {
                         served.swap_remove(which.index(served.len()));
                     }
-                    let mut by_holder: HashMap<&Holder, usize> = HashMap::new();
+                    let mut by_holder: BTreeMap<&Holder, usize> = BTreeMap::new();
                     for admitted in &served {
                         *by_holder.entry(&admitted.holder).or_default() += 1;
                     }

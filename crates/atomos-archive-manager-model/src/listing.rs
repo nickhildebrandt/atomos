@@ -13,7 +13,7 @@
 //! entries found, in time that grows with the entries, cancellable at every
 //! one.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_archive::name::Name;
 
@@ -42,11 +42,11 @@ pub struct Listing {
     /// The entries whose names were refused.
     refused: Vec<Refused>,
     /// The last entry of each path.
-    latest: HashMap<Name, usize>,
+    latest: BTreeMap<Name, usize>,
     /// Each folder, the root included, with the paths directly in it.
-    folders: HashMap<Name, Vec<Name>>,
+    folders: BTreeMap<Name, Vec<Name>>,
     /// The size of what each folder holds.
-    sizes: HashMap<Name, u64>,
+    sizes: BTreeMap<Name, u64>,
 }
 
 impl Listing {
@@ -143,7 +143,8 @@ impl Listing {
         found
     }
 
-    /// Every row that is no folder, in no order: the flat view.
+    /// Every row that is no folder, in the order of their paths: the flat
+    /// view, which sorts them its own way.
     #[must_use]
     pub fn files(&self) -> Vec<Item> {
         self.latest
@@ -174,7 +175,7 @@ impl Listing {
     ///
     /// [`Error::Cancelled`] where `control` was cancelled.
     pub fn contents(&self, paths: &[Name], control: &Control) -> Result<Vec<usize>, Error> {
-        let mut chosen: HashSet<&Name> = HashSet::new();
+        let mut chosen: BTreeSet<&Name> = BTreeSet::new();
         let mut pending: Vec<&Name> = paths.iter().collect();
         while let Some(path) = pending.pop() {
             control.checked()?;
@@ -232,8 +233,8 @@ impl Listing {
 /// # Errors
 ///
 /// [`Error::Cancelled`] where `control` was cancelled.
-fn latest_of(entries: &[Entry], control: &Control) -> Result<HashMap<Name, usize>, Error> {
-    let mut latest = HashMap::with_capacity(entries.len());
+fn latest_of(entries: &[Entry], control: &Control) -> Result<BTreeMap<Name, usize>, Error> {
+    let mut latest = BTreeMap::new();
     for (index, entry) in entries.iter().enumerate() {
         control.checked()?;
         latest.insert(entry.path.clone(), index);
@@ -255,13 +256,13 @@ fn latest_of(entries: &[Entry], control: &Control) -> Result<HashMap<Name, usize
 /// entries, and [`Error::Cancelled`] where `control` was cancelled.
 fn placed(
     entries: &[Entry],
-    latest: &HashMap<Name, usize>,
+    latest: &BTreeMap<Name, usize>,
     limits: &Limits,
     control: &Control,
 ) -> Result<Folders, Error> {
-    let mut folders: HashMap<Name, Vec<Name>> = HashMap::from([(Name::root(), Vec::new())]);
-    let mut placed: HashSet<Name> = HashSet::from([Name::root()]);
-    let mut sizes: HashMap<Name, u64> = HashMap::new();
+    let mut folders: BTreeMap<Name, Vec<Name>> = BTreeMap::from([(Name::root(), Vec::new())]);
+    let mut placed: BTreeSet<Name> = BTreeSet::from([Name::root()]);
+    let mut sizes: BTreeMap<Name, u64> = BTreeMap::new();
     for (index, entry) in entries.iter().enumerate() {
         control.checked()?;
         if latest.get(&entry.path) != Some(&index) {
@@ -293,7 +294,7 @@ fn placed(
 
 /// The folders a listing holds, each with the paths directly in it, and
 /// the size of what each holds.
-type Folders = (HashMap<Name, Vec<Name>>, HashMap<Name, u64>);
+type Folders = (BTreeMap<Name, Vec<Name>>, BTreeMap<Name, u64>);
 
 /// Adds to each folder's size in `sizes`, which holds what its own files
 /// hold, what its folders hold: in one walk of `folders` from the root, each
@@ -305,8 +306,8 @@ type Folders = (HashMap<Name, Vec<Name>>, HashMap<Name, u64>);
 ///
 /// [`Error::Cancelled`] where `control` was cancelled.
 fn summed(
-    folders: &HashMap<Name, Vec<Name>>,
-    sizes: &mut HashMap<Name, u64>,
+    folders: &BTreeMap<Name, Vec<Name>>,
+    sizes: &mut BTreeMap<Name, u64>,
     control: &Control,
 ) -> Result<(), Error> {
     let root = Name::root();

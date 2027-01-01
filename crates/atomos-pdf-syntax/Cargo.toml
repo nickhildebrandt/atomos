@@ -45,6 +45,10 @@ atomos-archive-decoder = { features = ["brotli", "deflate", "lzw"], workspace = 
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
 atomos-budget = { workspace = true }
+# The cross-reference table and the object streams, keyed by the object
+# numbers a document chooses, under std's keyed SipHash (measurement 0217;
+# roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The repair scan's search for `obj`, `endobj` and `trailer` in a file
 # of any size (decision 0254).
 memchr = { workspace = true }
