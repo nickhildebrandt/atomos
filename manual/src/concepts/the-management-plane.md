@@ -8,23 +8,23 @@ A project is one of two kinds. An *image project* is looked after by its
 administrators, who build each version and push it to the machines or
 carry it to them on a stick: a laptop alone, or a home's router and the
 laptops it serves. A *managed project* has a machine that offers a
-service, a VPN access, a site link or its site's backups, and it runs one
-atomos Management Plane: the part of atomos that rolls versions out, keeps the
-project's directory of persons and devices, issues its certificates and
-collects what its machines report. This page explains how atomos tells the two
-kinds apart, what the plane is, how a project writes where it runs, and
-what its machine is held to.
+service, a site link or its site's backups, or a site that runs a cluster,
+and it runs one atomos Management Plane: the part of atomos that rolls
+versions out, keeps the project's directory of persons and devices, issues
+its certificates and collects what its machines report. This page explains
+how atomos tells the two kinds apart, what the plane is, how a project
+writes where it runs, and what its machine is held to.
 
 ## Two kinds of project
 
 atomos derives a project's kind from its files; nobody writes it. A
 project is managed as soon as one of these holds (Q-511, Q-621):
 
-- **A machine serves a VPN access**: a network the project gives a
-  `wireguard` block, which devices reach the project through.
 - **A machine offers a service** of its own, under `services`.
 - **A site link joins two of its machines.**
 - **A pool of a machine holds its site's backups.**
+- **A site runs a cluster**: its `cluster` names the machines that run
+  Kubernetes together. "A cluster always has a plane" (Q-621).
 
 Otherwise the project is an image project. A network a machine serves is
 no reason (D-20261229-2348-3). The machine that serves it routes it,
@@ -35,16 +35,24 @@ or either with the laptops and printers it serves, is an image project:
 has none and what would ask one. The plane, and atomos Identity with it,
 comes when one of the preceding reasons does.
 
+A WireGuard access is no reason either while the project writes its peers,
+the devices and sites that may join it, each with its address and its key
+(2026-12-31, D-20261231-0202). Static WireGuard connections are
+infrastructure, and a person's runtime profile is the way in from outside
+(the owner, Q-360). An access that admits a person's runtime profile is a
+reason, once the configuration can write such a profile (roadmap M12.5).
+So a router alone that ends such an access stays an image project. Its
+administrator reaches it from anywhere through the tunnel:
+`atomos validate` recommends the access first among the networks a pushed
+version may arrive on (`updates.reachable_from`), so that the receiver is
+opened on no network the internet reaches into.
+
 Administrators are no reason for a plane either. A project without a
 plane has one administrator, with an entry and a key of their own in the
 project's file (the owner, D-20261229-2152-16; [administrators and their
 rights](administrators-and-rights.md)). Where the plane runs atomos
 Identity, who is an administrator follows the project's groups there
 (D-20261227-1526-31).
-
-The decisions name one more reason, a cluster: "a cluster always has a
-plane" (Q-621). A site's `cluster` writes one, and atomos does not count
-it among the reasons yet (roadmap M9.56).
 
 A machine's file read with no project beside it -- `atomos validate` given
 one file, atomos's own prober among them -- is always an image project's
