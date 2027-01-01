@@ -126,6 +126,7 @@ static ROOT: Command = Command {
         &UNLINK,
         &VXLAN,
         &WEIGHED,
+        &WRITE_XOR_EXECUTE,
     ],
     exits: &EXITS,
     ..Command::named("atomos-testd", "Answer a test machine's claims")
@@ -1407,6 +1408,15 @@ pub static WEIGHED: Command = reading_itself(
      starts through itself.",
 );
 
+/// `write-xor-execute [control] WAY...`.
+pub static WRITE_XOR_EXECUTE: Command = reading_itself(
+    "write-xor-execute",
+    "Ask whether what a unit wrote may be mapped executable",
+    "Attempts each way past write-xor-execute it is given -- a System V segment, a file in a \
+     place the unit writes, a memory file -- and says whether the kernel refused it or mapped \
+     it, as each is held to answer.",
+);
+
 /// A value written as its type's [`FromStr`] reads it: an IPv4 address, a
 /// signed number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1789,6 +1799,10 @@ mod tests {
         (&["unlink", "vx0"], &["unlink"]),
         (&["vxlan", "vx0", "42", "4789"], &["vxlan"]),
         (&["weighed", "0", "cat", "-A", "a file"], &["weighed"]),
+        (
+            &["write-xor-execute", "control", "segment"],
+            &["write-xor-execute"],
+        ),
     ];
 
     /// Verifies: REQ-ARG-17. Technique: partition -- every command, each

@@ -77,13 +77,31 @@ fn the_service_runs_as_a_user_of_the_moment_under_the_baseline_on_the_local_netw
         ("RestrictNamespaces", "yes"),
         ("LockPersonality", "yes"),
         ("SystemCallArchitectures", "native"),
-        ("SystemCallFilter", "@system-service memfd_secret"),
         ("SystemCallErrorNumber", "EPERM"),
         ("MemoryDenyWriteExecute", "yes"),
+        ("ExecPaths", "/usr"),
         ("UMask", "0077"),
         ("DevicePolicy", "closed"),
     ] {
         assert_eq!(value(SERVICE_UNIT, directive), wanted, "{directive}");
+    }
+    // What holds `MemoryDenyWriteExecute=yes` (archreview-r163 R163-3), each
+    // a list said twice: System V's shared memory refused after the calls
+    // allowed, and nothing it may write executable -- the machine's shared
+    // memory below `/dev`, the temporary directories, its state.
+    for (directive, wanted) in [
+        (
+            "SystemCallFilter",
+            ["@system-service memfd_secret", "~shmat shmget"],
+        ),
+        ("NoExecPaths", ["/ /dev /tmp /var/tmp", "%S/atomos-printd"]),
+    ] {
+        let prefix = format!("{directive}=");
+        let values: Vec<&str> = SERVICE_UNIT
+            .lines()
+            .filter_map(|line| line.strip_prefix(prefix.as_str()))
+            .collect();
+        assert_eq!(values, wanted, "{directive}");
     }
     // The local network's blocks, as the one scope table draws them
     // (decision 0364), and multicast DNS's groups.

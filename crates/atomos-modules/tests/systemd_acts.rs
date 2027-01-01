@@ -130,7 +130,7 @@ fn root_that_says_its_act_done_sees_the_notify_socket_alone_of_run_in_namespaces
     }
     // Beside the baseline's own `/dev/shm`, said after it.
     assert!(
-        values_of(&unit, "TemporaryFileSystem").contains(&"/run"),
+        values_of(&unit, "TemporaryFileSystem").contains(&"/run:noexec"),
         "{unit}"
     );
     assert_eq!(
@@ -153,7 +153,7 @@ fn root_that_says_its_act_done_sees_the_notify_socket_alone_of_run_in_namespaces
         assert!(!quiet.contains_key(directive), "{directive}: {oneshot}");
     }
     assert!(
-        !values_of(&oneshot, "TemporaryFileSystem").contains(&"/run"),
+        !values_of(&oneshot, "TemporaryFileSystem").contains(&"/run:noexec"),
         "{oneshot}"
     );
     assert!(

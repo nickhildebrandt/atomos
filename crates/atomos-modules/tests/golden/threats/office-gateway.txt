@@ -279,7 +279,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -297,8 +297,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=-/run/atomos-feeds
 X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-feeds-sets.path  file, 0644, 0:0
 # Written by atomos: what starts atomos-feeds-sets.
@@ -349,7 +353,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -367,8 +371,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-feeds-sets -/run/atomos-feeds
 X-AtomosExposure=1.5
 
 [Install]
@@ -410,7 +418,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -428,8 +436,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%S/atomos-feeds %t/atomos-feeds
 X-AtomosExposure=1.6
 
 [Install]

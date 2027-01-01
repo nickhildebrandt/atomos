@@ -106,7 +106,7 @@ X-AtomosManagerByBus=it starts poweroff.target (StartUnit, replace-irreversibly)
 PrivateUsers=yes
 PrivatePIDs=yes
 StateDirectory=atomos-power
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=/run/dbus
 BindReadOnlyPaths=/run/systemd/sessions
@@ -123,7 +123,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -141,8 +141,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%S/atomos-power /sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
 X-AtomosExposure=0.8
 
 [Install]

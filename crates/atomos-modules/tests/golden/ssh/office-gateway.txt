@@ -166,7 +166,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -184,8 +184,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-ssh-host-key-agent
 X-AtomosExposure=0.6
 == /etc/systemd/system/boot-complete.target.requires/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
@@ -280,7 +284,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -302,6 +306,9 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
@@ -313,6 +320,7 @@ PrivateDevices=yes
 RuntimeDirectory=atomos-ssh-host-key
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
+NoExecPaths=%t/atomos-ssh-host-key
 X-AtomosExposure=1.6
 == /etc/systemd/system/sshd.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
 == /etc/systemd/system/sshd.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0

@@ -1138,8 +1138,9 @@ fn what_it_does(service: &Service) -> Part {
     if !service.program.writable.is_empty() {
         part.directive("ReadWritePaths", listed(&service.program.writable));
     }
-    if !service.program.readable.is_empty() {
-        part.directive("ReadOnlyPaths", listed(&service.program.readable));
+    let readable = read_only_paths(service);
+    if !readable.is_empty() {
+        part.directive("ReadOnlyPaths", listed(&readable));
     }
     if !service.program.hidden.is_empty() {
         // Each where it is: one not made yet -- another service's runtime
@@ -1327,11 +1328,48 @@ fn who(part: &mut Part, service: &Service) {
     }
 }
 
+/// The paths `service` reads that its `ReadOnlyPaths=` names: each, but one
+/// its walls make executable again (`WRITE_XOR_EXECUTE`'s `ExecPaths=`)
+/// where `ProtectSystem=strict` holds it read-only already. systemd keeps
+/// one mount of a path two directives name -- the read-only one, whose mode
+/// comes first -- and the 257 the image runs drops the other's exec with
+/// it, so the path stayed unexecutable and no program under it ran
+/// (atomos-resident's `/usr`: 203/EXEC on a booted kiosk).
+fn read_only_paths(service: &Service) -> Vec<String> {
+    let walls = service.program.walls().said();
+    let values = |directive: &str| -> Vec<String> {
+        walls
+            .iter()
+            .filter_map(|line| match line {
+                Line::Directive { name, value } if name == directive => Some(value.clone()),
+                Line::Directive { .. } | Line::Comment(_) | Line::Blank => None,
+            })
+            .collect()
+    };
+    let strict = values("ProtectSystem")
+        .iter()
+        .any(|value| value == "strict");
+    let executable: Vec<String> = values("ExecPaths")
+        .iter()
+        .flat_map(|value| value.split_whitespace().map(str::to_owned))
+        .collect();
+    service
+        .program
+        .readable
+        .iter()
+        .filter(|path| !(strict && executable.contains(path)))
+        .cloned()
+        .collect()
+}
+
 /// What of the machine's `/run` and `/dev` `service` sees, where it sees
 /// less than the baseline leaves it.
 fn what_it_sees(part: &mut Part, service: &Service) {
     if let Some(shown) = run_shown(service) {
-        part.directive("TemporaryFileSystem", "/run");
+        // Nothing written into it runs, said where it is made: a place
+        // named in `NoExecPaths=` as well would replace it with the
+        // machine's (`WRITE_XOR_EXECUTE`).
+        part.directive("TemporaryFileSystem", "/run:noexec");
         for path in shown {
             part.directive(
                 if path.writable {
@@ -1509,9 +1547,51 @@ fn what_was_decided(part: &mut Part, service: &Service) {
     if let Some(home) = own_home(service) {
         part.directive("BindPaths", home);
     }
+    // A program it runs that lies outside `/usr`, an operator's at the path
+    // they wrote, executable as itself and nothing beside it: the walls hold
+    // every other path unexecutable (`WRITE_XOR_EXECUTE`'s `ExecPaths=/usr`).
+    let outside = run_outside_usr(service);
+    if !outside.is_empty()
+        && part
+            .lines()
+            .iter()
+            .any(|line| matches!(line, Line::Directive { name, .. } if name == "NoExecPaths"))
+    {
+        part.directive("ExecPaths", listed(&outside));
+    }
+    // Each place it was granted to write, read from every grant above, where
+    // nothing it writes is mapped executable (`WRITE_XOR_EXECUTE`): last.
+    if let Some(unexecuted) = atomos_program_manifest::written_places_unexecuted(part.lines()) {
+        part.line(unexecuted);
+    }
     if let Some(exception) = service.program.exception {
         excepted(part, exception);
     }
+}
+
+/// The directories whose programs lie inside `/usr`: its own, and the two
+/// Debian's merged `/usr` links into it, which the kernel follows to `/usr`'s
+/// mount before it asks whether the file runs.
+const INSIDE_USR: [&str; 3] = ["/usr/", "/bin/", "/sbin/"];
+
+/// The programs `service` runs that lie outside `/usr` ([`INSIDE_USR`]),
+/// each once, in the order its commands run them. Its start is read whole,
+/// with the path of a program of atomos's own ([`ProgramManifest::argv`]).
+fn run_outside_usr(service: &Service) -> Vec<String> {
+    let start = service.program.argv();
+    let mut outside: Vec<String> = Vec::new();
+    let others = every_command(service).skip(1);
+    for program in std::iter::once(start.as_slice())
+        .chain(others)
+        .filter_map(<[String]>::first)
+    {
+        let inside = atomos_objects::NormalPath::read(program)
+            .is_ok_and(|path| INSIDE_USR.iter().any(|usr| path.text().starts_with(usr)));
+        if !inside && !outside.contains(program) {
+            outside.push(program.clone());
+        }
+    }
+    outside
 }
 
 /// The home a unit excepted as [`Exception::OwnHome`] writes in, bound in
@@ -2160,7 +2240,11 @@ pub(crate) mod tests {
         let units = root.join("etc/systemd/system");
         std::fs::create_dir_all(&units).expect("a tree");
         std::fs::write(units.join(file), unit).expect("the unit");
-        for line in unit.lines().filter(|line| line.starts_with("Exec")) {
+        // Each command; `ExecPaths=` names a place, no program.
+        for line in unit
+            .lines()
+            .filter(|line| line.starts_with("Exec") && !line.starts_with("ExecPaths="))
+        {
             let program = line
                 .split_once('=')
                 .and_then(|(_, command)| command.split_whitespace().next())

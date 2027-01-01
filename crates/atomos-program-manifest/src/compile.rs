@@ -10,6 +10,7 @@ use crate::{
     AddressFamily, BASELINE, BluetoothAccess, Capability, ClockAccess, Device, Exception,
     GroupAccess, Helpers, Kind, Mounting, Network, OPENS_BENEATH, PERSON_UMASK, Pids,
     ProgramManifest, REALTIME_LIMITED_BECAUSE, Realtime, Root, SystemCalls, User,
+    WRITE_XOR_EXECUTE,
 };
 
 /// The loopback's network, as `IPAddressAllow=` reads it: every address the
@@ -31,6 +32,154 @@ pub struct Walls<'a> {
 /// `lines`, each as text ([`Line::text`]).
 fn texts(lines: &[Line]) -> Vec<String> {
     lines.iter().map(Line::text).collect()
+}
+
+/// The directories systemd makes for a unit and lets it write, each by its
+/// directive, and the specifier its manager's root of them is said by: the
+/// same line right in a unit of the system's manager and of a person's.
+const MADE_DIRECTORIES: [(&str, &str); 4] = [
+    ("StateDirectory", "%S"),
+    ("RuntimeDirectory", "%t"),
+    ("CacheDirectory", "%C"),
+    ("LogsDirectory", "%L"),
+];
+
+/// The words of a list's value as it is written -- each as its text says
+/// it, quotes and escapes kept -- split at each blank outside quotes, as
+/// systemd splits a list of paths or of directories before it unquotes a
+/// word (`listed` writes them so).
+fn written_words(value: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    let mut start: Option<usize> = None;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (at, character) in value.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if character == '\\' {
+            escaped = true;
+        } else if quote == Some(character) {
+            quote = None;
+        } else if quote.is_none() && matches!(character, '"' | '\'') {
+            quote = Some(character);
+        } else if quote.is_none() && character.is_ascii_whitespace() {
+            if let Some(begun) = start.take() {
+                words.push(&value[begun..at]);
+            }
+            continue;
+        }
+        start.get_or_insert(at);
+    }
+    words.extend(start.map(|begun| &value[begun..]));
+    words
+}
+
+/// `word` up to its first colon no backslash escapes -- what separates a
+/// directory from its link, and a bind's source from its destination and
+/// its options -- and what follows that colon, if one does. systemd splits
+/// the word at it once its quotes are gone, so a colon inside a quote
+/// splits it too: the quote is closed before it and opened again after
+/// it, each part one word as written.
+fn before_a_colon(word: &str) -> (String, Option<String>) {
+    let mut escaped = false;
+    let mut quote: Option<char> = None;
+    for (at, character) in word.char_indices() {
+        match (escaped, character) {
+            (true, _) => escaped = false,
+            (false, '\\') => escaped = true,
+            (false, ':') => {
+                let (before, after) = (&word[..at], &word[at + 1..]);
+                return match quote {
+                    Some(quote) => (format!("{before}{quote}"), Some(format!("{quote}{after}"))),
+                    None => (before.to_owned(), Some(after.to_owned())),
+                };
+            }
+            (false, '"' | '\'') if quote == Some(character) => quote = None,
+            (false, '"' | '\'') if quote.is_none() => quote = Some(character),
+            (false, _) => {}
+        }
+    }
+    (word.to_owned(), None)
+}
+
+/// `name` below `root`, a specifier, as a list's word says it: inside the
+/// quote that opens a quoted name, so that systemd reads one word.
+fn below(root: &str, name: &str) -> String {
+    match name.chars().next() {
+        Some(quote @ ('"' | '\'')) => format!("{quote}{root}/{}", &name[1..]),
+        _ => format!("{root}/{name}"),
+    }
+}
+
+/// Every place the section `lines` of a unit grants it to write, as one line
+/// of `NoExecPaths=`, for a unit that holds `MemoryDenyWriteExecute=yes`:
+/// what it writes there is mapped executable nowhere ([`WRITE_XOR_EXECUTE`],
+/// whose `NoExecPaths=/` reaches none of these, each a mount systemd makes
+/// for the unit). The directories systemd makes for it, its writable paths
+/// and the destination of each bind it writes through, each where the grant
+/// says it and as its word is written -- quoted and escaped alike, as
+/// `NoExecPaths=` reads a path as `ReadWritePaths=` does -- and left out
+/// where it is not there as the grant is (`-`). Nothing for a unit without
+/// the directive, whose case lifts it, or one granted no place. An empty
+/// assignment takes back what its directive granted before it, as systemd
+/// reads a list. A unit writer adds it last, so that it reads every grant
+/// the section holds -- a drop-in's, read after the lines of the unit it
+/// lies over.
+///
+/// [`WRITE_XOR_EXECUTE`]: crate::WRITE_XOR_EXECUTE
+#[must_use]
+pub fn written_places_unexecuted(lines: &[Line]) -> Option<Line> {
+    let directives = || {
+        lines.iter().filter_map(|line| match line {
+            Line::Directive { name, value } => Some((name.as_str(), value.as_str())),
+            Line::Comment(_) | Line::Blank => None,
+        })
+    };
+    if !directives().any(|directive| directive == ("MemoryDenyWriteExecute", "yes")) {
+        return None;
+    }
+    // Each place with the directive that granted it.
+    let mut places: Vec<(&str, String)> = Vec::new();
+    for (name, value) in directives() {
+        if value.is_empty() {
+            places.retain(|(granter, _)| *granter != name);
+            continue;
+        }
+        let words = written_words(value).into_iter();
+        let granted: Vec<String> =
+            if let Some((_, root)) = MADE_DIRECTORIES.iter().find(|(made, _)| *made == name) {
+                // `name` or `name:link`: the link is the directory's too.
+                words
+                    .map(|word| below(root, &before_a_colon(word).0))
+                    .collect()
+            } else if name == "ReadWritePaths" {
+                words.map(str::to_owned).collect()
+            } else if name == "BindPaths" {
+                // `[-]source[:destination[:options]]`: where it is seen.
+                words
+                    .map(|word| {
+                        let (optional, bound) = word
+                            .strip_prefix('-')
+                            .map_or(("", word), |bound| ("-", bound));
+                        let seen = match before_a_colon(bound) {
+                            (_, Some(rest)) => before_a_colon(&rest).0,
+                            (source, None) => source,
+                        };
+                        format!("{optional}{seen}")
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+        places.extend(granted.into_iter().map(|place| (name, place)));
+    }
+    let mut named: Vec<&str> = Vec::new();
+    for (_, place) in &places {
+        if !named.contains(&place.as_str()) {
+            named.push(place);
+        }
+    }
+    (!named.is_empty()).then(|| Line::directive("NoExecPaths", named.join(" ")))
 }
 
 impl<'a> Walls<'a> {
@@ -66,13 +215,15 @@ const REACHED: [&str; 17] = [
 
 impl Walls<'_> {
     /// Every directive the walls of any program can say ([`Self::lines`]):
-    /// the baseline's, then those it reaches by. What a unit compiled from a
-    /// manifest decides, whether its program's walls say each or leave it
-    /// to systemd's default -- the set a unit claims as its own (roadmap
-    /// M3.142).
+    /// the baseline's, what holds its write-xor-execute
+    /// ([`WRITE_XOR_EXECUTE`]), then those it reaches by. What a unit
+    /// compiled from a manifest decides, whether its program's walls say
+    /// each or leave it to systemd's default -- the set a unit claims as its
+    /// own (roadmap M3.142).
     pub fn directives() -> impl Iterator<Item = &'static str> {
         BASELINE
             .iter()
+            .chain(WRITE_XOR_EXECUTE)
             .map(|(directive, _)| *directive)
             .chain(REACHED)
     }
@@ -352,6 +503,16 @@ impl Walls<'_> {
             lines.push(Line::directive(*directive, value));
             if *directive == "SystemCallFilter" {
                 lines.extend(self.system_calls());
+            }
+            // What holds the directive, after every call it allows -- the
+            // baseline's filter and its own are said before -- and lifted
+            // with it.
+            if *directive == "MemoryDenyWriteExecute" {
+                lines.extend(
+                    WRITE_XOR_EXECUTE
+                        .iter()
+                        .map(|(directive, value)| Line::directive(*directive, *value)),
+                );
             }
         }
         lines
