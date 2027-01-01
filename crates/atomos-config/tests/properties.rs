@@ -554,8 +554,9 @@ fn backup_volume_listed(volume: &str) -> BoxedStrategy<String> {
     prop_oneof![snapshot, bookmark].boxed()
 }
 
-/// A request, from the grammar: `list`, or `send` of a dataset's or a
-/// volume's snapshot, whole or from a GUID.
+/// A request, from the grammar: `list`, `send` of a dataset's or a
+/// volume's snapshot, whole or from a GUID, or `resume` of the remainder
+/// of a send, whole or from a GUID.
 fn backup_request() -> impl Strategy<Value = String> {
     prop_oneof![
         Just("list".to_owned()),
@@ -568,14 +569,27 @@ fn backup_request() -> impl Strategy<Value = String> {
                 Some(from) => format!("send {named} atomos-{moment} {from}"),
                 None => format!("send {named} atomos-{moment}"),
             }),
+        (
+            backup_dataset(),
+            BACKUP_MOMENT,
+            1..=u64::MAX,
+            proptest::option::of(1..=u64::MAX),
+            any::<u64>(),
+            any::<u64>()
+        )
+            .prop_map(|(dataset, moment, to, from, object, offset)| {
+                let from = from.map_or_else(|| "-".to_owned(), |from| from.to_string());
+                format!("resume {dataset}@atomos-{moment} {to} {from} {object} {offset}")
+            }),
     ]
 }
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-BACKUP-1, REQ-BACKUP-7. Technique: property. Oracle:
-    /// relation -- a request generated from the grammar docs/modules/backup.md
-    /// states reads, and is written again as the very line.
+    /// Verifies: REQ-BACKUP-1, REQ-BACKUP-7, REQ-BACKUP-184, REQ-BACKUP-188.
+    /// Technique: property. Oracle: relation -- a request generated from the
+    /// grammar docs/modules/backup.md states reads, and is written again as
+    /// the very line.
     #[test]
     fn every_request_the_grammar_allows_reads_and_is_written_as_it_was(
         line in backup_request(),

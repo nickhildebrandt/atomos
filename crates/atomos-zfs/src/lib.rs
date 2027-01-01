@@ -1042,6 +1042,7 @@ mod tests {
         use atomos_zfs_model::delegation::{Grant, Permission, Permissions, Scope, Who};
         use atomos_zfs_model::names::{Dataset, HoldTag, Snapshot, UserProperty};
         use atomos_zfs_model::nvlist::{NvList, Value};
+        use atomos_zfs_model::resume::{OutOfScope, Remainder};
         use atomos_zfs_model::state::{Device, Health};
         use atomos_zfs_model::vdev;
 
@@ -1638,26 +1639,37 @@ mod tests {
             lab.unmounted();
         }
 
-        /// Verifies: REQ-ZFS-15. Technique: state-transition. Oracle: observation.
+        /// Verifies: REQ-ZFS-15, REQ-BACKUP-184, REQ-BACKUP-185. Technique:
+        /// state-transition, fault-injection. Oracle: observation.
         ///
-        /// A raw stream cut short (roadmap M10.24, M10.40): received on the hub's
-        /// path ([`Zfs::receive`]) it leaves nothing; received on the inter-site
-        /// path ([`Zfs::receive_resumable`]) it leaves a token, which a sender
-        /// serving another dataset refuses and from which the sender serving its
-        /// own resumes the send -- received after it, the copy's snapshot of the
-        /// source's GUID.
+        /// A raw stream of an encrypted dataset cut short (roadmap M10.24,
+        /// M10.40): received on the hub's path ([`Zfs::receive`]) it leaves
+        /// nothing; received on the inter-site path ([`Zfs::receive_resumable`])
+        /// it leaves a token, which the copy reads into the remainder it asks
+        /// ([`Zfs::remainder`]) -- the snapshot and the GUID it was sent as, no
+        /// start. A remainder naming a snapshot of another dataset, a GUID the
+        /// snapshot does not have or a start the sender holds no bookmark of is
+        /// refused before the kernel is asked, nothing written; from the copy's
+        /// own the sender serving its source resumes the send, raw by its own
+        /// flags: received after it, the copy's snapshot of the source's GUID,
+        /// still encrypted under a key never loaded, and no remainder left.
         #[test]
         fn a_stream_cut_short_is_kept_only_on_the_inter_site_path_and_resumed_from_its_token() {
             let Some(zfs) = opened() else { return };
             let mut lab = Lab::new(&zfs, "zresume", &["a"], false, None);
             let source = lab.made("source", true);
+            assert_eq!(
+                zfs.remainder(&source).expect("read"),
+                None,
+                "no remainder where no receive was cut short"
+            );
             let at = lab.mounted(&source);
             written(&at.join("data"), 8 << 20);
             lab.unmounted();
             let first = source.snapshot("atomos-1").expect("a name");
             zfs.snapshot(std::slice::from_ref(&first), &[])
                 .expect("snapshotted");
-            let whole = lab.sent(&Stream::Whole(first), "whole");
+            let whole = lab.sent(&Stream::Whole(first.clone()), "whole");
             let length = std::fs::metadata(&whole).expect("the stream").len();
             let cut = lab.directory.path().join("cut");
             let mut half = std::io::Read::take(File::open(&whole).expect("the stream"), length / 2);
@@ -1677,25 +1689,64 @@ mod tests {
                 zfs.receive_resumable(&path, &into, &[], stream.as_fd())
                     .is_err()
             );
-            let token = zfs
-                .dataset(copy.as_str())
-                .expect("the copy kept")
-                .property(Property::ResumeToken)
-                .filter(|token| !token.is_empty() && token != "-")
-                .expect("a token");
+            let remainder = zfs
+                .remainder(&copy)
+                .expect("the copy's own token read")
+                .expect("a remainder");
+            let sent = guids(&zfs, &source);
+            assert_eq!(
+                (
+                    remainder.snapshot(),
+                    remainder.to_guid(),
+                    remainder.from_guid()
+                ),
+                (&first, sent[0], None)
+            );
             let rest = lab.directory.path().join("rest");
-            let elsewhere = lab.dataset("elsewhere");
             let to = File::create(&rest).expect("a file");
+            let resumed = |scope: &Dataset, remainder: &Remainder| {
+                zfs.send_resumed(&path, scope, remainder, to.as_fd())
+            };
+            let (object, offset) = (remainder.object(), remainder.offset());
+            let other_guid = sent[0].wrapping_add(1).max(1);
+            let elsewhere = lab.dataset("elsewhere");
             assert!(matches!(
-                zfs.send_resumed(&path, &elsewhere, &token, to.as_fd()),
-                Err(Error::Scope(_))
+                resumed(&elsewhere, &remainder),
+                Err(Error::Scope(OutOfScope::Elsewhere { .. }))
             ));
-            zfs.send_resumed(&path, &source, &token, to.as_fd())
-                .expect("resumed");
+            let misnamed = Remainder::new(first.as_str(), other_guid, None, object, offset)
+                .expect("a remainder");
+            assert!(matches!(
+                resumed(&source, &misnamed),
+                Err(Error::Scope(OutOfScope::Guid { .. }))
+            ));
+            let unmarked =
+                Remainder::new(first.as_str(), sent[0], Some(other_guid), object, offset)
+                    .expect("a remainder");
+            assert!(matches!(
+                resumed(&source, &unmarked),
+                Err(Error::Unmarked { guid, .. }) if guid == other_guid
+            ));
+            assert_eq!(
+                std::fs::metadata(&rest).expect("the rest").len(),
+                0,
+                "nothing sent for a remainder refused"
+            );
+            resumed(&source, &remainder).expect("resumed");
             let stream = File::open(&rest).expect("the rest");
             zfs.receive_resumable(&path, &into, &[], stream.as_fd())
                 .expect("received to its end");
-            assert_eq!(guids(&zfs, &copy), guids(&zfs, &source));
+            assert_eq!(guids(&zfs, &copy), sent);
+            let received = zfs.dataset(copy.as_str()).expect("the copy");
+            assert_eq!(
+                (
+                    received.property(Property::Encryption).as_deref(),
+                    received.property(Property::KeyStatus).as_deref()
+                ),
+                (Some("aes-256-gcm"), Some("unavailable")),
+                "received raw, its key never loaded"
+            );
+            assert_eq!(zfs.remainder(&copy).expect("read"), None);
         }
 
         /// Verifies: REQ-ZFS-17. Technique: partition. Oracle: observation.

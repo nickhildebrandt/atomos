@@ -28,13 +28,13 @@
 //! <volume>` its list names the volume, each snapshot with the generation
 //! it was taken in ([`atomos_replication::generation`]) under the signature
 //! of the machine that took it ([`Listed::signed`]), and a copy at another
-//! site may ask a cut send resumed by OpenZFS's token ([`ResumeToken`]).
+//! site may ask the remainder of a cut send ([`Remainder`]): the fields its
+//! own kernel's resume token says, never the token (D-20261231-0818-4).
 //!
 //! [Q-454]: ../../../../../docs/QUESTIONS.md
 //! [decision 0058]: ../../../../../docs/decisions/0058-the-backup-role.md
 
 pub mod deposits;
-pub mod resume;
 pub mod schedule;
 
 use std::fmt;
@@ -50,6 +50,7 @@ use atomos_replication::interval;
 use atomos_vault::deposit::{self, Deposit, Place};
 use atomos_yaml::Spanned;
 use atomos_zfs_model::delegation::{Permission, Permissions};
+use atomos_zfs_model::resume::{Remainder, Unasked};
 use serde::Deserialize;
 
 use super::at;
@@ -59,7 +60,6 @@ use super::units::{Duration, Malformed};
 use crate::error::{Error, Location};
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use deposits::Opens;
-use resume::{ResumeToken, Unresumable};
 use schedule::Schedule;
 
 /// How often atomos recommends a machine is backed up, in days: every day
@@ -747,11 +747,10 @@ impl Scope {
     /// another site.
     ///
     /// A resumption admitted here is admitted by its scope alone: whether
-    /// its token stays within the dataset the home serves and the
-    /// snapshots it lists is `atomos_replication::resumption::resumable`'s,
-    /// a second call. The code that runs `zfs send -t` is to take one type
-    /// that holds both, so that neither is left out (the coordinator,
-    /// 2026-12-30).
+    /// the remainder it asks stays within the dataset the home serves -- a
+    /// snapshot of it of the GUID it has, from a bookmark of it -- is the
+    /// sender's to judge before the kernel is asked
+    /// (`atomos_zfs::Zfs::send_resumed`).
     ///
     /// # Errors
     ///
@@ -842,10 +841,11 @@ pub enum Request {
         /// The GUID the stream goes on from: none for a stream whole.
         from: Option<Guid>,
     },
-    /// `resume <token>`: the rest of a send a copy's receive was cut short
-    /// in, as OpenZFS's token names it -- asked in the scope `copy <volume>
-    /// other-site` alone.
-    Resume(ResumeToken),
+    /// `resume <snapshot> <guid> <guid|-> <object> <offset>`: the rest of
+    /// a send a copy's receive was cut short in, by the fields its own
+    /// kernel's token says ([`Remainder`]) -- asked in the scope `copy
+    /// <volume> other-site` alone.
+    Resume(Remainder),
 }
 
 /// Why a line is no request the endpoint answers: in the words the endpoint
@@ -877,15 +877,42 @@ pub enum Unrequested {
     /// A volume that is none, or not the scope's.
     #[error("{} is no volume of the scope", printable(.0))]
     NoVolume(String),
-    /// `resume` with no word after it, or more than one.
-    #[error("resume takes a token")]
+    /// `resume` with other than five words after it.
+    #[error(
+        "resume takes a snapshot, its GUID, the GUID it goes on from or -, an object and an offset"
+    )]
     ResumeArity,
-    /// A token that is none of OpenZFS's, or one atomos does not resume.
-    #[error("its token is refused")]
-    NoToken(#[source] Unresumable),
+    /// A snapshot a resumption names that is no snapshot's name of one
+    /// word.
+    #[error("{} is no snapshot's name of one word", printable(.0))]
+    NoSnapshotName(String),
+    /// A start a resumption goes on from that is neither a GUID nor `-`.
+    #[error("{} is neither a GUID nor -", printable(.0))]
+    NoStart(String),
+    /// An object's number a resumption names that is none.
+    #[error("{} is no object's number", printable(.0))]
+    NoObject(String),
+    /// An offset a resumption names that is none.
+    #[error("{} is no offset", printable(.0))]
+    NoOffset(String),
     /// `resume` in a scope that is no copy's at another site.
     #[error("a send is resumed only for a copy at another site")]
     InSite,
+}
+
+/// The endpoint's refusal of a remainder whose field `refused` names is out
+/// of its form: the client's word said by [`printable`], as every refusal
+/// of the endpoint says it, and five words that are no remainder said as
+/// `resume`'s arity.
+fn unresumed(refused: Unasked) -> Unrequested {
+    match refused {
+        Unasked::Shape => Unrequested::ResumeArity,
+        Unasked::Snapshot(word) => Unrequested::NoSnapshotName(word),
+        Unasked::Guid(word) => Unrequested::NoGuid(word),
+        Unasked::Start(word) => Unrequested::NoStart(word),
+        Unasked::Object(word) => Unrequested::NoObject(word),
+        Unasked::Offset(word) => Unrequested::NoOffset(word),
+    }
 }
 
 /// Whether a line's words are not one space apart, or a space stands before
@@ -939,9 +966,9 @@ impl Request {
             ("send", [named, snapshot]) => Self::send(named, snapshot, None),
             ("send", [named, snapshot, from]) => Self::send(named, snapshot, Some(from)),
             ("send", _) => Err(Unrequested::SendArity),
-            ("resume", [token]) => ResumeToken::read(token)
-                .map(Self::Resume)
-                .map_err(Unrequested::NoToken),
+            ("resume", [_, _, _, _, _]) => {
+                given.join(" ").parse().map(Self::Resume).map_err(unresumed)
+            }
             ("resume", _) => Err(Unrequested::ResumeArity),
             (word, _) => Err(Unrequested::Unanswered(word.to_owned())),
         }
@@ -1000,7 +1027,7 @@ impl Request {
                 moment,
                 from: Some(from),
             } => format!("send {volume} {} {from}", moment.snapshot()),
-            Self::Resume(token) => format!("resume {token}"),
+            Self::Resume(remainder) => format!("resume {remainder}"),
         }
     }
 }
@@ -1471,7 +1498,7 @@ impl List {
     }
 
     /// The snapshots of the volume a home's list names, each by its name
-    /// and GUID, in its order: what a resume token's target is held to
+    /// and GUID, in its order: what a resumed send's target is held to
     /// ([`atomos_replication::resumption::Served`]). A dataset's snapshots
     /// are none of a volume's.
     #[must_use]
@@ -1880,18 +1907,25 @@ mod tests {
     use atomos_replication::generation;
     use atomos_replication::interval;
 
-    use super::resume::tests::{cut_send, token_of};
     use super::{
         Dataset, Guid, LONGEST_PROPERTY, List, Listed, Mislisted, Moment, Order, Request, Scope,
-        Sender, Signature, Unlisted, Unrequested, Unresumable, Unscoped, Volume, host_entry,
+        Sender, Signature, Unasked, Unlisted, Unrequested, Unscoped, Volume, host_entry,
         order_checked_target, order_restart_unit, pull_entry, receive_account, restore_entry,
-        signer_entry, volume_place,
+        signer_entry, unresumed, volume_place,
     };
 
     /// A signature as the snapshots' program keeps it: `ssh-keygen -Y sign`
     /// over a snapshot's line, by a key made for this alone, its armour taken
     /// away.
     pub(super) const SIGNED: &str = "U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg+i76qsecC5O9EeN/H4w9YyOJDjCcCorrqNHKQcEn8pMAAAANYXRvbW9zLWJhY2t1cAAAAAAAAAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEDgS6akbGrCEp/axc8g9VhWxoHC3NzQdWod23jdNve44Bi9vEpBlPmlUkOHNUKV/lTacNE8fADWXpK9Y/shnPcD";
+
+    /// The remainder of a raw incremental send of the volume `forgejo` on
+    /// the home, cut short, as a copy at another site asks it.
+    const CUT_SEND: &str = "data/atomos-volumes/forgejo@atomos-20261222T183500Z 42 41 129 1048576";
+
+    /// What the endpoint says of `resume` with other than five words.
+    const RESUME_ARITY: &str =
+        "resume takes a snapshot, its GUID, the GUID it goes on from or -, an object and an offset";
 
     /// What a refusal says, whole.
     pub(super) fn said(refusal: &impl std::error::Error) -> String {
@@ -2159,8 +2193,10 @@ mod tests {
 
     /// Verifies: REQ-BACKUP-188. Technique: partition, syntax. Oracle:
     /// specification -- a copy's requests (docs/modules/backup.md): a
-    /// volume's name by the one grammar of names, `resume` with one token,
-    /// the first fault said in the endpoint's words.
+    /// volume's name by the one grammar of names, `resume` with the five
+    /// fields of a remainder, each in its form, the first fault said in the
+    /// endpoint's words -- a client's word by the endpoint's one
+    /// `printable`, as a `send`'s is.
     #[test]
     fn every_other_copy_s_request_is_refused_in_the_endpoint_s_words() {
         for (line, refusal, words) in [
@@ -2174,22 +2210,60 @@ mod tests {
                 Unrequested::NoSnapshot("atomos-x".to_owned()),
                 "atomos-x is no snapshot of the backup's",
             ),
-            ("resume", Unrequested::ResumeArity, "resume takes a token"),
+            ("resume", Unrequested::ResumeArity, RESUME_ARITY),
             (
-                "resume 1-0-1-00 x",
+                "resume 1-e604ea4bf-e0-789c63",
                 Unrequested::ResumeArity,
-                "resume takes a token",
+                RESUME_ARITY,
             ),
             (
-                "resume 2-0-1-00",
-                Unrequested::NoToken(Unresumable::Version("2".to_owned())),
-                "its token is refused: its version is 2, where OpenZFS writes 1",
+                "resume forgejo@atomos-x 7 - 0 0 0",
+                Unrequested::ResumeArity,
+                RESUME_ARITY,
+            ),
+            (
+                "resume forgejo 7 - 0 0",
+                Unrequested::NoSnapshotName("forgejo".to_owned()),
+                "forgejo is no snapshot's name of one word",
+            ),
+            (
+                "resume data/forgejo@a 0 - 0 0",
+                Unrequested::NoGuid("0".to_owned()),
+                "0 is no GUID",
+            ),
+            (
+                "resume data/forgejo@a 7 x 0 0",
+                Unrequested::NoStart("x".to_owned()),
+                "x is neither a GUID nor -",
+            ),
+            (
+                "resume data/forgejo@a 7 - 01 0",
+                Unrequested::NoObject("01".to_owned()),
+                "01 is no object's number",
+            ),
+            (
+                "resume data/forgejo@a 7 - 0 a\"b",
+                Unrequested::NoOffset("a\"b".to_owned()),
+                "a\"b is no offset",
+            ),
+            (
+                "resume data/forgejo@a 7 - 0 \u{1b}[2J",
+                Unrequested::NoOffset("\u{1b}[2J".to_owned()),
+                "\\u{1b}[2J is no offset",
+            ),
+            (
+                "resume data/forgejo@a 7 - 0 \u{e9}",
+                Unrequested::NoOffset("\u{e9}".to_owned()),
+                "\\u{e9} is no offset",
             ),
         ] {
             let refused = Request::read(line).expect_err(line);
             assert_eq!(refused, refusal, "{line:?}");
             assert_eq!(said(&refused), words, "{line:?}");
         }
+        // Five words that are no remainder's shape, which no line one
+        // space apart reaches, are said as `resume`'s arity all the same.
+        assert_eq!(unresumed(Unasked::Shape), Unrequested::ResumeArity);
     }
 
     /// Verifies: REQ-BACKUP-6, REQ-BACKUP-7, REQ-BACKUP-19. Technique:
@@ -2509,8 +2583,7 @@ mod tests {
         let dataset = Request::read("send data/files atomos-20261215T020000Z").expect("a request");
         let volume = Request::read("send forgejo atomos-20261215T020000Z 7").expect("a request");
         let another = Request::read("send immich atomos-20261215T020000Z").expect("a request");
-        let resume =
-            Request::read(&format!("resume {}", token_of(&cut_send()))).expect("a request");
+        let resume = Request::read(&format!("resume {CUT_SEND}")).expect("a request");
         let admitted = |scope: &Scope, request: &Request| {
             scope.admits(request).map_err(|refused| said(&refused))
         };
@@ -2556,16 +2629,17 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-BACKUP-188, REQ-BACKUP-7. Technique: partition. Oracle:
-    /// specification -- a volume's send whole and from a GUID, and a
-    /// resumption, read and written again as the very line.
+    /// Verifies: REQ-BACKUP-188, REQ-BACKUP-184, REQ-BACKUP-7. Technique:
+    /// partition. Oracle: specification -- a volume's send whole and from a
+    /// GUID, and a resumption incremental and whole, read as its fields and
+    /// written again as the very line.
     #[test]
     fn a_copy_s_requests_read_as_they_are_written() {
-        let token = token_of(&cut_send());
         for line in [
             "send forgejo atomos-20261215T020000Z".to_owned(),
             "send forgejo atomos-20261215T020000Z 9216473215066402315".to_owned(),
-            format!("resume {token}"),
+            format!("resume {CUT_SEND}"),
+            "resume data/atomos-volumes/forgejo@atomos-20261222T183500Z 42 - 1 0".to_owned(),
         ] {
             let request = Request::read(&line).expect(&line);
             assert_eq!(request.line(), line);
@@ -2575,6 +2649,25 @@ mod tests {
             Ok(Request::SendVolume { volume, from: Some(from), .. })
                 if volume.to_string() == "forgejo" && from.number() == 7
         ));
+        let Ok(Request::Resume(remainder)) = Request::read(&format!("resume {CUT_SEND}")) else {
+            panic!("a resumption");
+        };
+        assert_eq!(
+            (
+                remainder.snapshot().as_str(),
+                remainder.to_guid(),
+                remainder.from_guid(),
+                remainder.object(),
+                remainder.offset()
+            ),
+            (
+                "data/atomos-volumes/forgejo@atomos-20261222T183500Z",
+                42,
+                Some(41),
+                129,
+                1_048_576
+            )
+        );
     }
 
     /// Verifies: REQ-BACKUP-183, REQ-BACKUP-7. Technique: partition,

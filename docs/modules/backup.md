@@ -265,7 +265,7 @@ coordinator accepted it (ruling of 2026-12-27), as `destroy`, which its work
 needs, already lets it do worse: destroy the copy itself.
 
 `send:encrypted` is the kernel's: a stream in the clear is refused whatever
-a receiver asks, a resume token it crafted among it (OpenZFS #14153).
+a receiver asks, a resumed send among it (OpenZFS #14153).
 `receive:append` is a receive that cannot roll back (`-F`). `mount` is what
 ZFS asks beside snapshot, destroy and receive; on Linux it is not the power
 to mount, and every unit of an account is refused every call that mounts
@@ -358,23 +358,29 @@ every snapshot between (`atomos_replication::hub`, `copies`). The programs
 that serve and pull copies are not built yet (roadmap M10.40, part 2).
 
 **A copy at another site may resume a cut send**, and only it: within a
-site and at the hub a cut send is sent again from its base. Its request is
-`resume <token>`, OpenZFS's `receive_resume_token` as the receive kept it,
-read by atomos's own reader (`resume::ResumeToken`, fuzzed as
-`read_resume_token`): `1-<checksum>-<length>-<record>`, the record a
-name-value list packed natively and compressed with zlib, its checksum the
-first word of Fletcher-4 -- the fields of an ordinary send alone, anything
-else (a redacted send's, a saved stream's, a later OpenZFS's) refused, so
-that the send is begun again rather than resumed on a field nobody judged.
-The reader follows OpenZFS's native packing as its sources write it
-(`nvpair.c`: four bytes of header, the list's own 24-byte `nvlist_t`, then
-the pairs); no token a real OpenZFS wrote is among its tests yet -- the
-differential test against `zfs send -nvt` waits for the copy path's QEMU
-scenario (roadmap M10.40, part 2). The home honours a token only within
-its scope (`atomos_replication::resumption`): the scope's volume's dataset,
-a snapshot it lists by name and GUID, a base it lists as a snapshot or a
-bookmark, and a raw stream -- which the endpoint's `send:encrypted` would
-enforce in the kernel anyway (OpenZFS #14153), and the scope says itself.
+site and at the hub a cut send is sent again from its base. Its request
+carries the remainder of the send, never a token: `resume <snapshot>
+<guid> <guid|-> <object> <offset>` -- the snapshot by its whole name on
+the home, its GUID, the GUID of the bookmark the send goes on from or `-`
+for a whole send, and the object and the offset the copy's receive stood
+at, the numbers in decimal without a leading zero
+(`atomos_zfs_model::resume::Remainder`, read by the request's reader and
+fuzzed with it as `read_backup_request`). The copy reads them of its own
+kernel's `receive_resume_token` (`atomos_zfs::Zfs::remainder`): the
+token's header held to its bounds before libzfs reads it, the list libzfs
+makes of it read by `atomos_zfs_model::resume::read`, and a token of a
+plaintext or a redacted send asking nothing. No resume token another
+machine wrote is parsed anywhere, in Rust or in C (D-20261231-0818-4):
+the home reads none. It judges the remainder as it judges any send
+(`atomos_zfs::Zfs::send_resumed`): a snapshot of the dataset it serves, of
+the GUID the kernel reads for it, from that dataset's bookmark of the GUID
+asked -- each refused before the kernel is asked -- and sends the rest raw
+by its own fixed flags whatever the copy asks, which the endpoint's
+`send:encrypted` enforces in the kernel as well (OpenZFS #14153). The
+scope over the home's list -- its volume's dataset, a snapshot it lists by
+name and GUID, a base it lists as a snapshot or a bookmark -- is
+`atomos_replication::resumption`'s; which judge the endpoint calls is
+chosen with the copy path's programs (roadmap M10.40, part 2).
 
 **The keys are the vault's, and atomos makes them** (`atomos key rotate
 backup --of <entry>` makes each anew): `backup_host_<machine>`, the host
@@ -842,12 +848,12 @@ past, without a generation or a signature refused at the line, and each
 sender crossed with each kind of line; the signed text against the
 snapshots' program's, and a real SSHSIG over it that verifies and, as the
 breaker of a lower generation listed, over the text without the generation
-or with a higher one, that does not; tokens packed by the tests as
-OpenZFS's `nvpair.c` and `get_receive_resume_token_impl` lay them out, read
-whole and refused for each fault alone, a plaintext token refused and a raw
-one resumed only at another site; properties over every scope and token
-the grammar allows. The fuzz targets `read_backup_scope` and
-`read_resume_token` hold the same of any input.
+or with a higher one, that does not; a remainder read as its fields and
+written again as its words, each field out of its form refused in the
+endpoint's words, and a resumption admitted only at another site;
+properties over every scope and every remainder the grammar allows
+(`atomos_zfs_model::resume`). The fuzz targets `read_backup_scope` and
+`read_backup_request` hold the same of any input.
 
 **The programs, run** (`crates/atomos-modules/src/backup/programs/mod.rs`),
 against a model of `zfs` -- datasets, snapshots, bookmarks, holds,

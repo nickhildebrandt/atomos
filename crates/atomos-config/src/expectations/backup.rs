@@ -219,7 +219,7 @@ const RUNS_WITHIN: u32 = 60;
 /// What the endpoint's account may do with a pool's datasets, as the kernel
 /// holds it: send a snapshot raw, and nothing that is not -- a stream in
 /// the clear refused by ZFS itself (`send:encrypted`), whatever a receiver
-/// asks, a resume token it crafted among it (OpenZFS #14153).
+/// asks, a resumed send among it (OpenZFS #14153).
 fn raw_only(backup: &Backup, pool: &str) -> Expectation {
     Expectation {
         // A plain send given to the endpoint's account besides.

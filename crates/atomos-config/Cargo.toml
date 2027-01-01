@@ -23,13 +23,6 @@ kind = "own"
 # base-passwd's master files read as passwd(5) and group(5) by the one
 # reader of them (decision 0290).
 atomos-accounts = { workspace = true }
-# OpenZFS's resume token, whose record is compressed with zlib: inflated
-# within the record's own length by the one bounded decoder, to read what a
-# copy at another site asks resumed (decision 0127, roadmap M4.80).
-atomos-archive-decoder = { workspace = true }
-# The compression methods' names, the one type of each, which the decoder
-# selects zlib by (the coordinator's ruling R1 of 2026-12-27).
-atomos-archive-methods = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # read by the one reader both sides share (Q-454).
 atomos-backup-moment = { workspace = true }
@@ -218,8 +211,8 @@ atomos-quantity-notation = { workspace = true }
 # The fencing token of a replicated volume and its one reader, which a
 # copy's list of the backup's endpoint carries for each snapshot, and the
 # decisions a list read here is handed to -- whom a copy and the hub pull
-# from and how, a resume token's scope (decision 0127): a leaf every party
-# decides alike by (§5d rule 28).
+# from and how (decision 0127): a leaf every party decides alike by (§5d
+# rule 28).
 atomos-replication = { workspace = true }
 # The one file the ruleset lives in, named by the crate that reads what it
 # says (roadmap M21.23): the firewall's file here is that name, never a
@@ -278,8 +271,10 @@ atomos-yaml = { workspace = true }
 # (`schema::administrators::change`).
 atomos-yaml-edit = { workspace = true }
 # The permissions ZFS delegates, as one typed set (roadmap M10.24, M19.57):
-# the backup's accounts' sets are written once as that type, a leaf of
-# the binding's that links nothing.
+# the backup's accounts' sets are written once as that type; and the
+# remainder of a send cut short, the fields a copy's `resume` request
+# carries, read and written by the one type the sender judges
+# (D-20261231-0818-4): a leaf of the binding's that links nothing.
 atomos-zfs-model = { workspace = true }
 # The one calendar (decision 0107): the backup's schedule's runs counted on
 # its days of UTC (`schema::backup::schedule`, roadmap M10.24); and, in the
