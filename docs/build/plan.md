@@ -59,6 +59,21 @@ declared outright, come the edges:
 that cannot both hold, and the plan stops, naming every step on the cycle and
 why each waits for the next — not the steps that merely wait behind it.
 
+**The edges are found by the paths, not by asking every pair place by
+place.** What the steps write is entered once a plan into a trie of their
+paths, by the names they are made of, and each step's own paths are walked
+through it once: the steps that write what it reads or takes over, and those
+that write a directory it writes inside. A step is asked only of those, of the
+step before it in its module, of the steps of the modules its `after` names
+and of the steps that run a program, and whether two steps' places meet is
+looked up in what was found. Every edge of the table has one of those on its
+earlier side, so the edges are the ones every pair would give, each with the
+same reason (roadmap M3.407; tests hold the two to each other, over generated
+plans and every plan of the examples). What remains in proportion to the
+square of the steps is a lookup a pair, for the pairs a step that runs a
+program, a step that reads everywhere, the step before in a module or an
+`after` names.
+
 ### Where that leaves a choice: what an edit costs
 
 Every step after a changed one runs again, because a step's key is chained onto

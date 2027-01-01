@@ -703,6 +703,40 @@ mod tests {
             .expect("a root")
         }
 
+        /// Every project [`examined`], each by its directory, and the
+        /// synthetic heavy user project, by its files.
+        pub(super) fn examined_and_synthetic()
+        -> impl Iterator<Item = (String, Option<std::collections::BTreeMap<String, String>>)>
+        {
+            examined()
+                .into_iter()
+                .map(|example| (example, None))
+                .chain([(
+                    "the synthetic project".to_owned(),
+                    Some(atomos_synthetic::project(1)),
+                )])
+        }
+
+        /// A project of [`examined_and_synthetic`] laid into `to`, a
+        /// directory: the example named copied, or the files written.
+        pub(super) fn laid_into(
+            named: &str,
+            written: Option<&std::collections::BTreeMap<String, String>>,
+            to: &Path,
+        ) {
+            match written {
+                None => example_copied_into(Path::new(named), to),
+                Some(files) => {
+                    for (path, text) in files {
+                        let path = to.join(path);
+                        std::fs::create_dir_all(path.parent().expect("a directory"))
+                            .expect("its directory");
+                        std::fs::write(path, text).expect("a file written");
+                    }
+                }
+            }
+        }
+
         /// Every file and directory of the example `from` copied into `to`,
         /// a directory there.
         fn example_copied_into(from: &Path, to: &Path) {
@@ -782,15 +816,8 @@ mod tests {
                     .and_then(|asked| asked.modules(&registry))
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             };
-            let projects = examined()
-                .into_iter()
-                .map(|example| (example, None))
-                .chain([(
-                    "the synthetic project".to_owned(),
-                    Some(atomos_synthetic::project(1)),
-                )]);
             let root = root();
-            for (project_named, written) in projects {
+            for (project_named, written) in examined_and_synthetic() {
                 for (rooted, authorised) in
                     [(false, false), (false, true), (true, false), (true, true)]
                 {
@@ -798,17 +825,7 @@ mod tests {
                         .prefix("atomos-bound-")
                         .tempdir()
                         .expect("a directory of the test's own");
-                    match &written {
-                        None => example_copied_into(Path::new(&project_named), directory.path()),
-                        Some(files) => {
-                            for (path, text) in files {
-                                let path = directory.path().join(path);
-                                std::fs::create_dir_all(path.parent().expect("a directory"))
-                                    .expect("its directory");
-                                std::fs::write(path, text).expect("a file written");
-                            }
-                        }
-                    }
+                    laid_into(&project_named, written.as_ref(), directory.path());
                     let case = format!("{project_named}, rooted {rooted}, authorised {authorised}");
                     let located = located(Some(directory.path())).unwrap_or_else(|error| {
                         panic!("{case}: {}", atomos_error::said(error.as_ref()))
@@ -870,6 +887,71 @@ mod tests {
                         });
                         assert_eq!(of_bound, expected, "{name} of {case}");
                     }
+                }
+            }
+        }
+    }
+
+    /// The order of every plan a project of the examples makes (decision
+    /// 0022): its edges found through a trie of the paths the steps write
+    /// (`atomos_engine::order::edges`), held to every pair of its steps
+    /// asked.
+    mod ordered {
+        use std::collections::BTreeMap;
+
+        use atomos_engine::order::{Node, edges, every_pair};
+        use atomos_modulekit::module::ModuleId;
+
+        use super::asked::{examined_and_synthetic, laid_into};
+        use crate::reading::located;
+
+        /// Verifies: REQ-BUILD-115. Technique: exhaustive -- every example
+        /// project the examples' directory lists, the schema's reference
+        /// and the synthetic heavy user project, every machine of each, as
+        /// `atomos validate` plans it; differential. Oracle: every pair of
+        /// the plan's steps asked whether one must come before the other,
+        /// the order before the trie (`atomos_engine::order::every_pair`):
+        /// the same edges, each with its reason and its place.
+        #[test]
+        fn every_plan_of_the_examples_has_the_edges_asking_every_pair_finds() {
+            let registry = atomos_modules::registry().expect("the registry");
+            let after = |module: ModuleId| registry.before(module);
+            for (project_named, written) in examined_and_synthetic() {
+                let directory = tempfile::Builder::new()
+                    .prefix("atomos-ordered-")
+                    .tempdir()
+                    .expect("a directory of the test's own");
+                laid_into(&project_named, written.as_ref(), directory.path());
+                let located = located(Some(directory.path())).unwrap_or_else(|error| {
+                    panic!("{project_named}: {}", atomos_error::said(error.as_ref()))
+                });
+                assert!(!located.places.is_empty(), "{project_named}: no machine");
+                for place in &located.places {
+                    let case = format!("{project_named}, {}", place.file().display());
+                    let route = atomos_output::Output::new(false).route("Plan");
+                    let planned =
+                        super::super::read_and_planned(place, &place.bound_by(), None, &route)
+                            .unwrap_or_else(|error| {
+                                panic!("{case}: {}", atomos_error::said(error.as_ref()))
+                            });
+                    // Each step's place among its module's own, counted in
+                    // the plan: the plan holds every step its module gave,
+                    // in the module's order, so that the count is the place
+                    // the plan ordered it by.
+                    let mut seen: BTreeMap<ModuleId, usize> = BTreeMap::new();
+                    let nodes: Vec<Node<'_>> = planned
+                        .plan
+                        .steps
+                        .iter()
+                        .map(|step| {
+                            let index = seen.entry(step.module).or_default();
+                            let node = Node::of(step.module, *index, &step.step);
+                            *index += 1;
+                            node
+                        })
+                        .collect();
+                    assert!(!nodes.is_empty(), "{case}: no step");
+                    assert_eq!(edges(&nodes, &after), every_pair(&nodes, &after), "{case}");
                 }
             }
         }

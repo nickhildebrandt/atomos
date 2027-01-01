@@ -17,7 +17,7 @@
 //! module knows its programs depend on; the acceptance tests and the check
 //! that two builds are the same bytes are what hold that to account.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 /// A path in the image, or a directory and everything below it.
@@ -92,6 +92,131 @@ fn within(directory: &str, path: &str) -> bool {
         || path
             .strip_prefix(directory)
             .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The names a path is made of, from the root down: none for the root,
+/// the empty path. One path is within another exactly where the other's
+/// names begin its own ([`within`]), which is what [`PlaceTrie`] walks.
+fn names(path: &str) -> impl Iterator<Item = &str> {
+    (!path.is_empty())
+        .then(|| path.split('/'))
+        .into_iter()
+        .flatten()
+}
+
+/// Places, each entered with a value, found by the place they meet, hold
+/// or enclose: a trie (a prefix tree) of the names their paths are made
+/// of, so that a question walks the asking place's own path rather than
+/// asking every place entered. What it finds is what asking each place by
+/// [`Place::meets`], [`Place::holds`] and [`Place::encloses`] finds, a
+/// value as many times as its places answer. Chosen over the places sorted
+/// by path and searched by halves, which counted 14 % more instructions in
+/// the order of the reference's plans (roadmap M3.407).
+#[derive(Debug)]
+pub struct PlaceTrie<'a, T> {
+    /// The root, the empty path.
+    root: Vertex<'a, T>,
+}
+
+/// A path of a [`PlaceTrie`], with the places entered at it.
+#[derive(Debug)]
+struct Vertex<'a, T> {
+    /// The paths one name further down, by that name.
+    below: BTreeMap<&'a str, Self>,
+    /// The values of the [`Place::Path`]s of this path.
+    paths: Vec<T>,
+    /// The values of the [`Place::Under`]s of this directory.
+    unders: Vec<T>,
+}
+
+impl<T> Default for Vertex<'_, T> {
+    fn default() -> Self {
+        Self {
+            below: BTreeMap::new(),
+            paths: Vec::new(),
+            unders: Vec::new(),
+        }
+    }
+}
+
+impl<T> Default for PlaceTrie<'_, T> {
+    fn default() -> Self {
+        Self {
+            root: Vertex::default(),
+        }
+    }
+}
+
+impl<'a, T: Copy> PlaceTrie<'a, T> {
+    /// Enter a place, with its value.
+    pub fn insert(&mut self, place: &'a Place, value: T) {
+        let (Place::Path(path) | Place::Under(path)) = place;
+        let vertex = names(path).fold(&mut self.root, |vertex, name| {
+            vertex.below.entry(name).or_default()
+        });
+        match place {
+            Place::Path(_) => vertex.paths.push(value),
+            Place::Under(_) => vertex.unders.push(value),
+        }
+    }
+
+    /// The vertex of `path`, where any place was entered at it or below
+    /// it, having handed `above` every vertex on the way down to it, the
+    /// root first -- those whose paths enclose it.
+    fn walked<'s>(
+        &'s self,
+        path: &str,
+        mut above: impl FnMut(&'s Vertex<'a, T>),
+    ) -> Option<&'s Vertex<'a, T>> {
+        let mut vertex = &self.root;
+        for name in names(path) {
+            above(vertex);
+            vertex = vertex.below.get(name)?;
+        }
+        Some(vertex)
+    }
+
+    /// Add to `found` the values of the places that hold `path`
+    /// ([`Place::holds`]): a path the same, and a directory it is or is
+    /// below.
+    pub fn holding(&self, path: &str, found: &mut Vec<T>) {
+        if let Some(vertex) = self.walked(path, |above| found.extend(&above.unders)) {
+            found.extend(&vertex.unders);
+            found.extend(&vertex.paths);
+        }
+    }
+
+    /// Add to `found` the values of the places that meet `place`
+    /// ([`Place::meets`]): for a path, those that hold it; for a directory,
+    /// the directories above it, and every place it is or that is below it.
+    pub fn meeting(&self, place: &Place, found: &mut Vec<T>) {
+        match place {
+            Place::Path(path) => self.holding(path, found),
+            Place::Under(directory) => {
+                let Some(vertex) = self.walked(directory, |above| found.extend(&above.unders))
+                else {
+                    return;
+                };
+                let mut asking = vec![vertex];
+                while let Some(vertex) = asking.pop() {
+                    found.extend(&vertex.unders);
+                    found.extend(&vertex.paths);
+                    asking.extend(vertex.below.values());
+                }
+            }
+        }
+    }
+
+    /// Add to `found` the values of the places that enclose `place`
+    /// ([`Place::encloses`]): every place whose path is a directory above
+    /// its own.
+    pub fn enclosing(&self, place: &Place, found: &mut Vec<T>) {
+        let (Place::Path(inner) | Place::Under(inner)) = place;
+        self.walked(inner, |above| {
+            found.extend(&above.unders);
+            found.extend(&above.paths);
+        });
+    }
 }
 
 /// The places a step reads, or writes.
