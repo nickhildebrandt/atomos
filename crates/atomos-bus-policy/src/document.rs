@@ -53,6 +53,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 8,
     declarations: 4,
     text: 1 << 20,
+    namespaces: 4,
+    definitions: 64,
 };
 
 /// The format's root element, and the document type it declares.
@@ -141,9 +143,10 @@ pub struct Malformed {
 /// What a file is refused for.
 #[derive(Debug, thiserror::Error)]
 pub enum Why {
-    /// It is no XML the reader takes.
-    #[error("it is no XML document atomos reads")]
-    Xml(#[source] atomos_xml::Invalid),
+    /// It is no well-formed XML, or XML the reader does not read: said as
+    /// the reader says it, the place said once beside the file.
+    #[error(transparent)]
+    Xml(atomos_xml::Refused),
     /// Its root element is not `<busconfig>`.
     #[error("its root element is <{0}>, not <busconfig>")]
     Root(String),

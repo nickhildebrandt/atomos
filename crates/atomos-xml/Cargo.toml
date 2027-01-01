@@ -23,6 +23,9 @@ source = "crates.io"
 version = "0.43.0"
 
 [dependencies]
+# Every name or text of a document a refusal shows, shown as another's text:
+# escaped, between double quotes (CONTRIBUTING §6b).
+atomos-terminal-text = { workspace = true }
 # The place a refusal names, its line and column, in the one place type of
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }

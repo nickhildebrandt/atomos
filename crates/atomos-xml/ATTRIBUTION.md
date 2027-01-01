@@ -206,7 +206,7 @@ arbitrary bytes.
 Each item of a file followed whose name differs here, as quick-xml 0.43.0
 declares it.
 
-- `quick-xml:src/errors.rs` `SyntaxError` -> `src/error.rs` `Malformed` -- the syntax errors and the ill-formed ones are one enumeration, each by the construct it breaks
+- `quick-xml:src/errors.rs` `SyntaxError` -> `src/error.rs` `Malformed` -- the syntax errors and the ill-formed ones are one enumeration, each by the production or the constraint it breaks
 - `quick-xml:src/errors.rs` `IllFormedError` -> `src/error.rs` `Malformed`
 - `quick-xml:src/errors.rs` `IllFormedError::MismatchedEndTag` -> `src/error.rs` `Malformed::Mismatched`
 - `quick-xml:src/errors.rs` `IllFormedError::UnmatchedEndTag` -> `src/error.rs` `Malformed::Unopened`
@@ -236,7 +236,7 @@ declares it.
 
 ## Files
 
-- `quick-xml:src/errors.rs` -> `src/error.rs` -- the syntax errors and the ill-formed ones as one `Malformed`, each by the construct it breaks, with no I/O, encoding or serde errors: a document is refused at the construct it breaks, and the reader reads no stream, no encoding but UTF-8 and nothing through serde
+- `quick-xml:src/errors.rs` -> `src/error.rs` -- the syntax errors and the ill-formed ones as one `Malformed`, each by the production or the constraint it breaks, beside atomos's own `Unread` for what is well-formed and not read, the place apart from the reason, a document's names quoted as another's text, with no I/O, encoding or serde errors: a document is refused at the construct it breaks, by its condition, and the reader reads no stream, no encoding but UTF-8 and nothing through serde
 - `quick-xml:src/escape.rs` -> `src/read/attributes.rs` -- XML 1.0's normalisation of an attribute's value in one pass, its runs copied whole, with no XML 1.1 line ends and no entity resolver but the five predefined: XML 1.1 is not read, and no entity but the five is
 - `quick-xml:src/escape.rs` -> `src/read/references.rs` -- a character's reference read with its number to a bound of digits, and the five predefined entities, with no HTML entities: no entity but the five is read, and a number of any length must not be read whole
 - `quick-xml:src/events/attributes.rs` -> `src/read/attributes.rs` -- the value's normalisation alone: an attribute is read with its start tag (`src/read/tokens.rs`)
