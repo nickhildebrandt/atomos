@@ -567,6 +567,40 @@ messages! {
         finding: None,
     };
 
+    /// An index's table or a compressed block another test of the run
+    /// holds, waited for.
+    RECORD_AWAITED = Message {
+        id: 0x53df_f405_4291_44c1_a9e4_6202_722a_b8ae,
+        name: "record-awaited",
+        subject: "A table or block another test of the run makes is waited for",
+        explanation: "The build is one of a run of tests that share, besides \
+                      their steps, the tables read of package indexes and \
+                      the compressed blocks of their images, each kept by \
+                      what it holds. Another test of the run holds this \
+                      one's name while it makes it: this build waits for \
+                      what it keeps rather than making it twice. The line \
+                      names the table's index or the block.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// An index's table or a compressed block the build could not hold in
+    /// the run's share.
+    RECORD_NOT_HELD = Message {
+        id: 0xd777_cbc9_2258_4fc0_9cde_07a3_93a9_6d02,
+        name: "record-not-held",
+        subject: "A table or block could not be held in the run's share",
+        explanation: "A build of a run of tests that share their tables and \
+                      blocks holds each one's name in the run's share while \
+                      it makes it, so that another test of the run waits \
+                      for what it keeps. It could not hold this one -- the \
+                      line says why --, so another test of the run may make \
+                      it too.",
+        remedy: "Nothing for the image, which is the same either way; the \
+                 table or block only costs a second making.",
+        finding: None,
+    };
+
     /// A program of a step left running, ended with the step.
     PROGRAM_LEFT_RUNNING = Message {
         id: 0x8d46_3f39_27a5_417d_afe4_659b_b6b5_6141,

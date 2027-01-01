@@ -10,18 +10,24 @@
 //! `target/` and never under the run's directory, which a gate brings home
 //! whole as its evidence.
 //!
+//! The run shares, with the steps, the two records a build keeps by what
+//! they hold: the tables read of package indexes and the compressed blocks
+//! of the images (D-20261230-1927-17), each made once a run.
+//!
 //! The nightly guard ([`crate::schedule::STEPS_COMPARED`]) runs the stage
 //! sharing nothing: it names a directory in [`COMPARED`], where every test
-//! keeps each step's result as its own and holds it to the first result
-//! the run kept under the same key, and judges what was found there
-//! ([`Counted::judged`]) -- a step whose result is not repeatable, which a
-//! shared run never runs twice to see.
+//! keeps each step's result, table and block as its own and holds it to
+//! the first the run kept under the same key, and judges what was found
+//! there ([`Counted::judged`]) -- a step whose result is not repeatable, a
+//! table derived for one test alone, a block compressed otherwise by one,
+//! which a shared run never makes twice to see.
 //!
 //! What the tests do with the directory is the acceptance harness's and
 //! the engine's (`atomos_engine::store::STEPS_SHARED`): the driver links no
 //! crate of the product, so it reads the directory by the names of its
-//! folders alone, the engine's ([`RAN`], [`SERVED`], [`DIFFERENCES`],
-//! [`ALIKE`]).
+//! folders and notes alone, the engine's ([`RAN`], [`SERVED`],
+//! [`DIFFERENCES`], [`ALIKE`], [`RECORDS_COMPARED`], [`TABLE`], [`BLOCK`],
+//! [`TALLY`]).
 
 use std::path::Path;
 
@@ -54,6 +60,27 @@ pub const DIFFERENCES: &str = "differences";
 /// under its key (`atomos_engine::store::ALIKE`): every later run of a step
 /// is in it or in [`DIFFERENCES`].
 pub const ALIKE: &str = "alike";
+
+/// The folder where a comparison notes its tally of the tables and blocks
+/// each build made (`atomos_engine::store::RECORDS_COMPARED`): a file a
+/// table and a file a pack, each a row of [`TALLY`].
+pub const RECORDS_COMPARED: &str = "records-compared";
+
+/// What the names of a run's notes of an index's table begin with, a dot
+/// after it (`atomos_engine::store::TABLE`).
+pub const TABLE: &str = "table";
+
+/// What the names of a run's notes of a compressed block begin with, a dot
+/// after it (`atomos_engine::store::BLOCK`).
+pub const BLOCK: &str = "block";
+
+/// The row a note of [`RECORDS_COMPARED`] holds
+/// (`atomos_engine::store::TALLY`): how many tables or blocks the build
+/// made were held to a first, how many of them were alike, how many
+/// differed, and how many could not be held to a first at all. A pack's
+/// note holds no row until the pack ends.
+pub const TALLY: atomos_tsv::Form<4> =
+    atomos_tsv::Form::new(["compared", "alike", "differing", "uncompared"]);
 
 /// Where under the checkout's root a run's share of steps is made.
 pub const PLACE: &str = "target/steps-shared";
@@ -202,8 +229,88 @@ pub struct Counted {
     /// How many later runs of a step kept a result alike to the first.
     pub alike: usize,
     /// Each result that differs from the first of its key, by its note's
-    /// name: what the comparison wrote down.
+    /// name: what the comparison wrote down -- a step's, a table's or a
+    /// block's.
     pub differences: Vec<(String, String)>,
+    /// What the comparison found of the index tables the tests derived.
+    pub tables: Tally,
+    /// What the comparison found of the compressed blocks the tests made.
+    pub blocks: Tally,
+    /// How many notes of [`RECORDS_COMPARED`] are of no kind of record
+    /// the guard knows, neither [`TABLE`]'s nor [`BLOCK`]'s.
+    pub strays: usize,
+    /// How many tables or blocks each build's tallies count as differing,
+    /// by the kind and the build: what follows the last dot of a note's
+    /// name, the engine's `noted_as`.
+    pub tallied_differing: std::collections::BTreeMap<(&'static str, String), usize>,
+}
+
+/// What a run's comparison found of the records of one kind its tests
+/// made, kept by what they hold: the rows of its notes ([`TALLY`]) summed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Tally {
+    /// How many were held to a first another test kept under the same name.
+    pub compared: usize,
+    /// How many of those were alike to it.
+    pub alike: usize,
+    /// How many of those differed.
+    pub differing: usize,
+    /// How many could not be held to the run's first at all.
+    pub uncompared: usize,
+    /// How many notes do not read as a row of [`TALLY`] whose counts add
+    /// up -- a pack's that began and never ended among them.
+    pub unread: usize,
+}
+
+impl Tally {
+    /// The notes of [`RECORDS_COMPARED`] in `directory` whose names begin
+    /// with `kind` and a dot, summed; and the records they count as
+    /// differing added to `by_build`, by the kind and each note's build.
+    fn of(
+        directory: &Path,
+        kind: &'static str,
+        by_build: &mut std::collections::BTreeMap<(&'static str, String), usize>,
+    ) -> Self {
+        let folder = directory.join(RECORDS_COMPARED);
+        names(&folder)
+            .into_iter()
+            .filter(|name| of_kind(name, kind))
+            .fold(Self::default(), |tally, name| {
+                let read = std::fs::read_to_string(folder.join(&name))
+                    .ok()
+                    .and_then(|text| tallied(&text));
+                if let Some([_, _, differing, _]) = read {
+                    let count = by_build
+                        .entry((kind, build_of(&name).to_owned()))
+                        .or_default();
+                    *count = count.saturating_add(differing);
+                }
+                match read {
+                    Some([compared, alike, differing, uncompared]) => Self {
+                        compared: tally.compared.saturating_add(compared),
+                        alike: tally.alike.saturating_add(alike),
+                        differing: tally.differing.saturating_add(differing),
+                        uncompared: tally.uncompared.saturating_add(uncompared),
+                        ..tally
+                    },
+                    None => Self {
+                        unread: tally.unread + 1,
+                        ..tally
+                    },
+                }
+            })
+    }
+}
+
+/// The counts of a note of [`RECORDS_COMPARED`], `text`: one row of
+/// [`TALLY`], its line's end after it, whose records compared are those
+/// alike and those differing; none where it is not that.
+fn tallied(text: &str) -> Option<[usize; 4]> {
+    let row = TALLY.row(text.strip_suffix('\n')?).ok()?;
+    let [compared, alike, differing, uncompared] = row.map(|count| count.parse::<usize>().ok());
+    let counts = [compared?, alike?, differing?, uncompared?];
+    let [compared, alike, differing, _] = counts;
+    (alike.checked_add(differing) == Some(compared)).then_some(counts)
 }
 
 impl Counted {
@@ -230,12 +337,22 @@ impl Counted {
                 (name, text)
             })
             .collect();
+        let mut tallied_differing = std::collections::BTreeMap::new();
+        let tables = Tally::of(directory, TABLE, &mut tallied_differing);
+        let blocks = Tally::of(directory, BLOCK, &mut tallied_differing);
         Self {
             ran: ran.len(),
             distinct: distinct.len(),
             served: names(&directory.join(SERVED)).len(),
             alike: names(&directory.join(ALIKE)).len(),
             differences,
+            tables,
+            blocks,
+            strays: names(&directory.join(RECORDS_COMPARED))
+                .iter()
+                .filter(|name| ![TABLE, BLOCK].into_iter().any(|kind| of_kind(name, kind)))
+                .count(),
+            tallied_differing,
         }
     }
 
@@ -252,41 +369,115 @@ impl Counted {
         )
     }
 
-    /// The guard's verdict on a comparison: each difference written down, and
-    /// failed where there is one, where a later run of a step is neither
-    /// alike nor written down as differing -- its note could not be written
-    /// -- or where no step ran in more than one test: a guard that compared
-    /// nothing judged nothing.
+    /// How many results differ from the first of their key: each step's
+    /// written down, and of each kind of record, build by build, the more
+    /// of those it wrote down and those its tallies count -- a pack writes
+    /// down its first forty, and a tally that could not be written counts
+    /// none; summed over the builds, so that one build's missing tally is
+    /// never covered by another's larger one.
+    fn differing(&self) -> usize {
+        // By the kind and the build: (written down, tallied).
+        let mut by_build: std::collections::BTreeMap<(&str, &str), (usize, usize)> =
+            std::collections::BTreeMap::new();
+        let mut steps = 0_usize;
+        for (name, _) in &self.differences {
+            match [TABLE, BLOCK].into_iter().find(|kind| of_kind(name, kind)) {
+                Some(kind) => by_build.entry((kind, build_of(name))).or_default().0 += 1,
+                None => steps += 1,
+            }
+        }
+        for ((kind, build), count) in &self.tallied_differing {
+            by_build.entry((*kind, build.as_str())).or_default().1 += count;
+        }
+        by_build
+            .into_values()
+            .fold(steps, |sum, (written, tallied)| {
+                sum.saturating_add(written.max(tallied))
+            })
+    }
+
+    /// The guard's verdict on a comparison: each difference written down,
+    /// and failed where there is one -- a step's, a table's or a block's --,
+    /// where a later run of a step is neither alike nor written down as
+    /// differing -- its note could not be written --, where a tally of
+    /// tables or blocks does not read or a record could not be held to its
+    /// first, where a note is of no kind it knows, or where no step ran in more than
+    /// one test, or no table or no block was made by more than one: a
+    /// guard that compared nothing judged nothing.
     ///
     /// # Errors
     ///
-    /// [`Unrepeatable`] naming how many steps differ, how many later runs
-    /// were not accounted for, or none compared.
+    /// [`Unrepeatable`] naming how many results differ, how many later
+    /// runs were not accounted for, how many tallies do not read, or what
+    /// was not compared.
     pub fn judged(&self) -> Result<String, Unrepeatable> {
-        match (self.differences.len(), self.ran - self.distinct) {
-            (0, repeated) if repeated != self.alike => Err(Unrepeatable::Unaccounted {
+        let repeated = self.ran - self.distinct;
+        match self.differing() {
+            0 => {}
+            count => return Err(Unrepeatable::Differ { count }),
+        }
+        if repeated != self.alike {
+            return Err(Unrepeatable::Unaccounted {
                 repeated,
                 alike: self.alike,
-            }),
-            (0, 0) => Err(Unrepeatable::Nothing),
-            (0, repeated) => Ok(format!(
-                "{}; each of the {repeated} run(s) of a step after its first kept the result \
-                 its first kept",
-                self.said()
-            )),
-            (count, _) => Err(Unrepeatable::Differ { count }),
+            });
         }
+        for (what, tally) in [
+            ("index tables", self.tables),
+            ("compressed blocks", self.blocks),
+        ] {
+            if tally.unread > 0 {
+                return Err(Unrepeatable::Untallied {
+                    what,
+                    count: tally.unread,
+                });
+            }
+            if tally.uncompared > 0 {
+                return Err(Unrepeatable::Uncompared {
+                    what,
+                    count: tally.uncompared,
+                });
+            }
+        }
+        if self.strays > 0 {
+            return Err(Unrepeatable::Untallied {
+                what: "no kind of record the guard knows",
+                count: self.strays,
+            });
+        }
+        if repeated == 0 {
+            return Err(Unrepeatable::Nothing);
+        }
+        for (what, tally) in [
+            ("index table", self.tables),
+            ("compressed block", self.blocks),
+        ] {
+            if tally.compared == 0 {
+                return Err(Unrepeatable::NothingOf { what });
+            }
+        }
+        Ok(format!(
+            "{}; each of the {repeated} run(s) of a step after its first kept the result its \
+             first kept, and each of the {} index table(s) and {} compressed block(s) a test \
+             made after another was the first's (D-20261230-1927-17)",
+            self.said(),
+            self.tables.compared,
+            self.blocks.compared
+        ))
     }
 }
 
 /// Why the guard of repeatable steps fails.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unrepeatable {
-    /// Steps whose results differ between two tests.
+    /// Results -- of steps, index tables or compressed blocks -- that
+    /// differ between two tests.
     #[error(
-        "{count} step(s) kept a result that differs from the one another test of the run kept \
-         under the same key, each written down above: a step that is not repeatable \
-         (D-20261229-1656)"
+        "{count} result(s) of steps, index tables or compressed blocks differ from the one \
+         another test of the run kept under the same key, each written down above but for a \
+         pack's blocks past its first forty, which its tally counts: a step that is not \
+         repeatable, or a table or block made otherwise for one test (D-20261229-1656, \
+         D-20261230-1927-17)"
     )]
     Differ {
         /// How many.
@@ -305,12 +496,59 @@ pub enum Unrepeatable {
         /// Of them, noted alike.
         alike: usize,
     },
+    /// Notes of the run's tally of a kind of record that do not read.
+    #[error(
+        "{count} note(s) of the run's tally of {what} do not read as what it compared, so it \
+         judges nothing of them (D-20261230-1927-17)"
+    )]
+    Untallied {
+        /// The kind of record, in the plural.
+        what: &'static str,
+        /// How many.
+        count: usize,
+    },
+    /// Records of a kind a test made that could not be held to the run's
+    /// first at all.
+    #[error(
+        "{count} {what} a test made could not be held to the first the run kept under the same \
+         name -- its store did not take them -- so it judges nothing of them \
+         (D-20261230-1927-17)"
+    )]
+    Uncompared {
+        /// The kind of record, in the plural.
+        what: &'static str,
+        /// How many.
+        count: usize,
+    },
     /// No step ran in more than one test.
     #[error(
         "no step of the run ran in more than one test, so no result was held to another: the \
          run compared nothing, and judges nothing (D-20261229-1656)"
     )]
     Nothing,
+    /// No record of a kind was made by more than one test.
+    #[error(
+        "no {what} of the run was made by more than one test, so none was held to another: \
+         the run compared none, and judges none (D-20261230-1927-17)"
+    )]
+    NothingOf {
+        /// The kind of record.
+        what: &'static str,
+    },
+}
+
+/// The build a note of a table or block, `name`, is of: what follows its
+/// last dot (the engine's `noted_as`), which a difference written down and
+/// a tally of the same build share.
+fn build_of(name: &str) -> &str {
+    name.rsplit_once('.').map_or(name, |(_, build)| build)
+}
+
+/// Whether the note `name` is of the kind of record `kind`: it begins with
+/// it and a dot.
+fn of_kind(name: &str, kind: &str) -> bool {
+    name.strip_prefix(kind)
+        .is_some_and(|rest| rest.starts_with('.'))
 }
 
 /// The names in `directory`, in order; none where it cannot be read.
@@ -432,12 +670,12 @@ pub enum Unguarded {
         /// How long ago.
         age: std::time::Duration,
     },
-    /// The guard's last run did not compare every later run of a step
-    /// alike.
+    /// The guard's last run did not compare every later run of a step,
+    /// and every table and block made again, alike.
     #[error(
-        "the guard of repeatable image steps did not find every repeated step alike in its last \
-         run, at {ended} s since the epoch on the tree {tree}: its own report says why \
-         (D-20261229-1656)"
+        "the guard of repeatable image steps did not find every repeated step, index table and \
+         compressed block alike in its last run, at {ended} s since the epoch on the tree \
+         {tree}: its own report says why (D-20261229-1656, D-20261230-1927-17)"
     )]
     Uncompared {
         /// When it ended, in seconds since the epoch.
@@ -463,8 +701,9 @@ impl Last {
     #[must_use]
     pub fn said(&self) -> String {
         format!(
-            "the guard of repeatable image steps found every repeated step alike in its last run, \
-             {} h ago (at {} s since the epoch) on the tree {} (D-20261229-1656)",
+            "the guard of repeatable image steps found every repeated step, index table and \
+             compressed block alike in its last run, {} h ago (at {} s since the epoch) on the \
+             tree {} (D-20261229-1656, D-20261230-1927-17)",
             self.age.as_secs() / 3600,
             self.ended,
             self.tree
@@ -583,7 +822,10 @@ pub fn shares(stage: crate::model::Stage, compared: Option<&std::ffi::OsStr>) ->
 
 #[cfg(test)]
 mod tests {
-    use super::{ALIKE, Counted, DIFFERENCES, RAN, SERVED, Shared, Unrepeatable, shares};
+    use super::{
+        ALIKE, Counted, DIFFERENCES, RAN, RECORDS_COMPARED, SERVED, Shared, Tally, Unrepeatable,
+        shares,
+    };
     use crate::model::Stage;
 
     /// A run's directory holding `ran` notes, `served` notes, `alike` notes
@@ -608,6 +850,22 @@ mod tests {
         directory
     }
 
+    /// The notes `notes`, each its name and text, written in the run's
+    /// directory `directory`'s tally of tables and blocks.
+    fn tallied(directory: &tempfile::TempDir, notes: &[(&str, &str)]) {
+        let folder = directory.path().join(RECORDS_COMPARED);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        for (name, text) in notes {
+            std::fs::write(folder.join(name), text).expect("noted");
+        }
+    }
+
+    /// A tally of a table and one of a pack, every record alike.
+    const ALIKE_TALLIES: [(&str, &str); 2] = [
+        ("table.aa.1", "1\t1\t0\t0\n"),
+        ("block.0.1", "12\t12\t0\t0\n"),
+    ];
+
     /// Verifies: REQ-TEST-225. Technique: partition -- steps run by two
     /// tests alike, each run once, run by two differently, and none.
     /// Oracle: D-20261229-1656: two equal digests pass; a difference fails
@@ -616,12 +874,18 @@ mod tests {
     #[test]
     fn the_guard_passes_equal_results_and_fails_a_difference_or_nothing_compared() {
         let equal = directory((&["aa.1", "aa.2", "bb.1"], &[], &["aa.2"]), &[]);
+        tallied(&equal, &ALIKE_TALLIES);
         let counted = Counted::of(equal.path());
         assert_eq!((counted.ran, counted.distinct, counted.served), (3, 2, 0));
         let judged = counted.judged().expect("equal results pass");
-        assert!(judged.ends_with(
-            "each of the 1 run(s) of a step after its first kept the result its first kept"
-        ));
+        assert!(
+            judged.ends_with(
+                "each of the 1 run(s) of a step after its first kept the result its first kept, \
+                 and each of the 1 index table(s) and 12 compressed block(s) a test made after \
+                 another was the first's (D-20261230-1927-17)"
+            ),
+            "{judged}"
+        );
         assert!(judged.contains("3 ran, 2 distinct, 1 run more than once; 0 served"));
         let once = directory((&["aa.1", "bb.1"], &[], &[]), &[]);
         let unwritten = directory((&["aa.1", "aa.2", "aa.3"], &[], &["aa.2"]), &[]);
@@ -678,7 +942,7 @@ mod tests {
         assert!(
             Unrepeatable::Differ { count: 2 }
                 .to_string()
-                .starts_with("2 step(s) kept a result that differs")
+                .starts_with("2 result(s) of steps, index tables or compressed blocks differ")
         );
         assert!(
             Unrepeatable::Unaccounted {
@@ -687,6 +951,202 @@ mod tests {
             }
             .to_string()
             .starts_with("the run noted 2 later run(s) of a step and 1 compared alike")
+        );
+    }
+
+    /// The guard's verdict on a run whose steps compared alike, its
+    /// tallies `notes` and its differences `differences` written down.
+    fn judged_with(
+        notes: &[(&str, &str)],
+        differences: &[(&str, &str)],
+    ) -> Result<String, Unrepeatable> {
+        let run = directory((&["aa.1", "aa.2"], &[], &["aa.2"]), differences);
+        tallied(&run, notes);
+        Counted::of(run.path()).judged()
+    }
+
+    /// Verifies: REQ-TEST-225. Technique: partition of a run's tallies of
+    /// tables and blocks -- alike; differing, written down or only tallied,
+    /// or written down with no tally; a note of no kind's name -- the steps
+    /// compared alike throughout. Oracle: D-20261230-1927-17: the nightly
+    /// comparison is red for a table or a block another test made
+    /// otherwise, counted however it was noted; green where every one was
+    /// the first's.
+    #[test]
+    fn the_guard_fails_a_table_or_block_another_test_made_otherwise() {
+        let steps = || directory((&["aa.1", "aa.2"], &[], &["aa.2"]), &[]);
+        let judged = judged_with;
+        assert!(judged(&ALIKE_TALLIES, &[]).is_ok());
+        let counted = {
+            let run = steps();
+            tallied(
+                &run,
+                &[
+                    ("table.aa.1", "1\t1\t0\t0\n"),
+                    ("table.bb.1", "1\t0\t1\t0\n"),
+                    ("block.0.1", "45\t0\t45\t0\n"),
+                    ("block.0.2", "3\t3\t0\t0\n"),
+                    ("blocks.0.3", "9\t9\t0\t0\n"),
+                ],
+            );
+            Counted::of(run.path())
+        };
+        assert_eq!(
+            (counted.tables, counted.blocks),
+            (
+                Tally {
+                    compared: 2,
+                    alike: 1,
+                    differing: 1,
+                    uncompared: 0,
+                    unread: 0
+                },
+                Tally {
+                    compared: 48,
+                    alike: 3,
+                    differing: 45,
+                    uncompared: 0,
+                    unread: 0
+                }
+            ),
+            "each kind by its name, a note of another name in neither"
+        );
+        assert_eq!(counted.strays, 1, "the note of no kind, counted apart");
+        // Forty of a pack's 45 written down, and a table's: 46 differ.
+        let forty: Vec<String> = (0..40).map(|at| format!("block.{at:02}.1")).collect();
+        let mut written: Vec<(&str, &str)> = forty
+            .iter()
+            .map(|name| (name.as_str(), "the compressed block ...\n"))
+            .collect();
+        written.push(("table.bb.1", "the table of the package index ...\n"));
+        assert_eq!(
+            judged(
+                &[
+                    ("table.aa.1", "1\t1\t0\t0\n"),
+                    ("table.bb.1", "1\t0\t1\t0\n"),
+                    ("block.0.1", "45\t0\t45\t0\n"),
+                ],
+                &written
+            ),
+            Err(Unrepeatable::Differ { count: 46 })
+        );
+        // Written down, its tally unwritten: counted all the same.
+        assert_eq!(
+            judged(
+                &ALIKE_TALLIES,
+                &[("block.cc.1", "the compressed block ...\n")]
+            ),
+            Err(Unrepeatable::Differ { count: 1 })
+        );
+        // Build by build: one build's 45 tallied, forty of them written
+        // down; another's three written down, its tally unwritten.
+        let mut two_builds = written.clone();
+        two_builds.retain(|(name, _)| name.starts_with("block."));
+        let three: Vec<String> = (0..3).map(|at| format!("block.{at:02}.2")).collect();
+        two_builds.extend(
+            three
+                .iter()
+                .map(|name| (name.as_str(), "the compressed block ...\n")),
+        );
+        assert_eq!(
+            judged(
+                &[
+                    ("table.aa.1", "1\t1\t0\t0\n"),
+                    ("block.0.1", "45\t0\t45\t0\n")
+                ],
+                &two_builds
+            ),
+            Err(Unrepeatable::Differ { count: 48 }),
+            "the one build's 45 and the other's three"
+        );
+        assert!(
+            Unrepeatable::Differ { count: 45 }
+                .to_string()
+                .contains("each written down above but for a pack's blocks past its first forty"),
+            "a pack writes down forty"
+        );
+    }
+
+    /// Verifies: REQ-TEST-225. Technique: partition of a run's tallies --
+    /// a note that is no row, one whose counts do not add up, one of a
+    /// number past what is counted, one without its line's end, a pack's
+    /// that began and never ended; records not held to a first; a note of
+    /// no kind; none of a kind. Oracle: D-20261230-1927-17: the nightly
+    /// comparison is red for a tally it cannot read, for records it could
+    /// not compare, for a note it cannot place and for a kind of which it
+    /// compared none.
+    #[test]
+    fn the_guard_fails_an_unread_tally_or_a_kind_it_compared_none_of() {
+        let judged = judged_with;
+        for unread in [
+            "1\t1\n",
+            "1\t1\t0\n",
+            "2\t1\t0\t0\n",
+            "a\t1\t0\t0\n",
+            "1\t1\t0\t0",
+            "99999999999999999999\t0\t1\t0\n",
+            "begun\n",
+        ] {
+            let mut notes = ALIKE_TALLIES.to_vec();
+            notes.push(("block.0.2", unread));
+            assert_eq!(
+                judged(&notes, &[]),
+                Err(Unrepeatable::Untallied {
+                    what: "compressed blocks",
+                    count: 1
+                }),
+                "{unread:?}"
+            );
+        }
+        let mut uncompared = ALIKE_TALLIES.to_vec();
+        uncompared.push(("table.bb.1", "0\t0\t0\t1\n"));
+        assert_eq!(
+            judged(&uncompared, &[]),
+            Err(Unrepeatable::Uncompared {
+                what: "index tables",
+                count: 1
+            })
+        );
+        let mut stray = ALIKE_TALLIES.to_vec();
+        stray.push(("tables.aa.1", "1\t1\t0\t0\n"));
+        assert_eq!(
+            judged(&stray, &[]),
+            Err(Unrepeatable::Untallied {
+                what: "no kind of record the guard knows",
+                count: 1
+            })
+        );
+        assert!(
+            atomos_error::said(&Unrepeatable::Uncompared {
+                what: "index tables",
+                count: 1
+            })
+            .starts_with("1 index tables a test made could not be held to the first")
+        );
+        assert_eq!(
+            judged(&[ALIKE_TALLIES[1]], &[]),
+            Err(Unrepeatable::NothingOf {
+                what: "index table"
+            })
+        );
+        assert_eq!(
+            judged(&[ALIKE_TALLIES[0]], &[]),
+            Err(Unrepeatable::NothingOf {
+                what: "compressed block"
+            })
+        );
+        assert!(
+            atomos_error::said(&Unrepeatable::NothingOf {
+                what: "index table"
+            })
+            .starts_with("no index table of the run was made by more than one test")
+        );
+        assert!(
+            atomos_error::said(&Unrepeatable::Untallied {
+                what: "index tables",
+                count: 2
+            })
+            .starts_with("2 note(s) of the run's tally of index tables do not read")
         );
     }
 
@@ -910,7 +1370,10 @@ mod tests {
                 ended: 1,
                 tree: "t".to_owned()
             })
-            .contains("did not find every repeated step alike in its last run")
+            .contains(
+                "did not find every repeated step, index table and compressed block alike in its \
+                 last run"
+            )
         );
         // Another job's row is not the guard's.
         let row = |when: &str, name: &str| Row {

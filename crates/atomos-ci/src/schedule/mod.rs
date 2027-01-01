@@ -351,19 +351,21 @@ pub const BUDGETS_JUDGED: Job = Job {
 
 /// The nightly guard of repeatable image steps (D-20261229-1656): within a
 /// run the effect stage's tests share the results of steps with the same
-/// key, so that a shared run never runs a step twice to see whether its
-/// result is repeatable; once a night a run shares nothing and compares.
+/// key, and the index tables and compressed blocks with them
+/// (D-20261230-1927-17), so that a shared run never makes one twice to see
+/// whether it is repeatable; once a night a run shares nothing and
+/// compares.
 pub const STEPS_COMPARED: Job = Job {
     name: "steps-compared",
     title: "Steps compared",
-    does: "the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask validate schedule steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656)",
+    does: "the effect stage run once on the newest `develop` sharing no image step, index table or compressed block: every test keeps each step's result, each table it derives and each block it compresses as its own, and every one more than one test made is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, naming the table's index or the block, both tests, both digests and the first byte that differs, for every table or block made otherwise for one test -- of a pack's blocks its first forty, the others counted --, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask validate schedule steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step, index table and compressed block alike, or is not there (D-20261229-1656, D-20261230-1927-17)",
     work: Work::Compared,
     // The hour the release names: build22 starts it at 23:30.
     schedule: Schedule::Daily {
         hour: 23,
         minute: 30,
     },
-    needs: "a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install",
+    needs: "a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step and the first of every index table and compressed block, and a file for each of those; a checkout of its own, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install",
     place: Place::GuardVm,
     units: None,
 };

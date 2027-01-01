@@ -357,10 +357,11 @@ pub(crate) fn built(
 }
 
 /// [`built`] into a cache of its own alone, and `test` as [`built`] says:
-/// never the run's share of steps, which the tests of the run share
-/// otherwise ([`steps_of_the_run`]) -- every step of it runs, as a build
-/// that is to be compared with another, or that holds its first build to
-/// have run its steps, needs (D-20261229-1656).
+/// never the run's share of steps, tables and blocks, which the tests of
+/// the run share otherwise ([`steps_of_the_run`]) -- every step of it runs
+/// and every table and block is made, as a build that is to be compared
+/// with another, or that holds its first build to have run its steps,
+/// needs (D-20261229-1656, D-20261230-1927-17).
 pub(crate) fn built_alone(at: &Path, configuration: &str, test: bool) -> Vec<u8> {
     built_by(
         atomos_build(at, configuration, None),

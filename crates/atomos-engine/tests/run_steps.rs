@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The steps of a run of tests, shared or compared (D-20261229-1656): a
+//! The steps of a run of tests, shared or compared (D-20261229-1656), and
+//! the index tables and compressed blocks with them (D-20261230-1927-17): a
 //! test's cache that links the run's directory as [`STEPS_SHARED`] is
 //! served what another test of the run kept under the same key, and keeps
 //! there; one that links it as [`STEPS_COMPARED`] serves nothing of the
@@ -12,13 +13,19 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Xz;
+use atomos_engine::index::{self, Index};
 use atomos_engine::plan::{self, Plan};
 use atomos_engine::run::{self, Report};
 use atomos_engine::store::{
-    ALIKE, Cache, DIFFERENCES, FIRSTS, RAN, Remembered, SERVED, STEPS_COMPARED, STEPS_NOTED_AS,
-    STEPS_SHARED,
+    ALIKE, BLOCK, Cache, DIFFERENCES, FIRSTS, RAN, RECORDS_COMPARED, Remembered, SERVED,
+    STEPS_COMPARED, STEPS_NOTED_AS, STEPS_SHARED, TABLE, TALLY,
 };
-use atomos_journal::message::build::STEP_AWAITED;
+use atomos_image::squashfs::{Compressor, Uncompressed};
+use atomos_journal::message::build::{
+    RECORD_AWAITED, RECORD_NOT_HELD, STEP_AWAITED, STEP_NOT_HELD,
+};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
@@ -262,10 +269,11 @@ fn a_step_one_test_of_the_run_ran_is_served_to_the_next_and_a_new_run_starts_emp
 }
 
 /// Verifies: REQ-TEST-225. Technique: partition of the step store's
-/// records -- a step's result, and the answers kept under an outside's
-/// name: the archive's last answer, a registry's token source, an index's
-/// table. Oracle: D-20261229-1656: step entries alone are
-/// shared.
+/// records -- the answers kept under an outside's name: the archive's last
+/// answer, a registry's token source; and an index's table, kept by what
+/// it holds. Oracle: D-20261229-1656 as D-20261230-1927-17 extends it: a
+/// step's results and the records kept by their content are shared, the
+/// answers never.
 #[test]
 fn the_answers_about_an_outside_stay_each_test_s_own() {
     let run = Run::new("answers");
@@ -291,11 +299,15 @@ fn the_answers_about_an_outside_stay_each_test_s_own() {
         "its own answers alone"
     );
     assert_eq!(second.token_source("registry.example", "atomos"), None);
-    assert_eq!(second.index_table(&"e".repeat(64)), None);
+    assert_eq!(
+        second.index_table(&"e".repeat(64)),
+        Some(b"a table".to_vec()),
+        "a table, kept by its index's SHA-256, served"
+    );
     assert_eq!(
         kept_by(&run, "first"),
-        3,
-        "each kept in the test's own store"
+        2,
+        "the answers kept in the test's own store, the table in the run's"
     );
     assert_eq!(run.noted(RAN), Vec::<String>::new());
 }
@@ -488,10 +500,17 @@ fn a_run_s_store_that_takes_nothing_is_said_and_a_damaged_first_named() {
     let readonly = Run::new("readonly-share");
     let cache = readonly.cache("first", Some(STEPS_SHARED));
     let store = readonly.steps().join(atomos_cache::places::STEPS);
+    let log = atomos_testkit::heard::listen();
     folders_given(&store, 0o500);
     let (shared, _) = built_into(&registry, &plan, &cache);
     folders_given(&store, 0o700);
     assert_eq!(each_from_the_cache(&shared), [false], "it ran");
+    assert!(
+        log.of(&STEP_NOT_HELD)
+            .iter()
+            .any(|line| line.contains(": not held, so another test of the run may run it too: ")),
+        "the key not held, said: {log}"
+    );
     assert_eq!(
         shared.unstored.len(),
         1,
@@ -888,3 +907,675 @@ proptest::proptest! {
         proptest::prop_assert!(run.notes(SERVED).keys().all(|address| distinct.contains(address)));
     }
 }
+
+// --- the records kept by their content (D-20261230-1927-17) ---------------
+
+/// A package index of one package, in its xz form as the archive publishes
+/// it, and named as its release file names it.
+fn an_index() -> (Index, Vec<u8>) {
+    let unpacked = b"Package: c\nVersion: 1\nArchitecture: amd64\nFilename: c.deb\nSize: 400\n\
+                     Installed-Size: 40\n\
+                     SHA256: 0000000000000000000000000000000000000000000000000000000000000003\n";
+    let mut xz = Encoder::new(Encoding::Xz(Xz::preset(6)), Vec::new()).expect("an encoder");
+    std::io::Write::write_all(&mut xz, unpacked).expect("compressed");
+    let xz = xz.finish().expect("compressed");
+    let hexadecimal =
+        |bytes: &[u8]| atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes));
+    let index = Index {
+        archive: "http://x".to_owned(),
+        dists: "http://x/dists/trixie".to_owned(),
+        path: "main/binary-amd64/Packages".to_owned(),
+        sha256: hexadecimal(unpacked),
+        size: unpacked.len() as u64,
+        xz_sha256: hexadecimal(&xz),
+        xz_size: xz.len() as u64,
+    };
+    (index, xz)
+}
+
+/// The index `index`, its xz form `xz`, read into `cache`: whether the
+/// read fetched it -- derived its table, rather than being served one.
+fn derived_into(cache: &Cache, (index, xz): &(Index, Vec<u8>)) -> bool {
+    let fetched = std::sync::atomic::AtomicBool::new(false);
+    let fetch = |_: &str| {
+        // Ordering: Relaxed -- read once the read that sets it has returned; no other
+        // data is published through it.
+        fetched.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(xz.clone())
+    };
+    let (catalogue, unkept) =
+        index::read(std::slice::from_ref(index), cache, &fetch).expect("read");
+    assert!(catalogue.names("c"), "the package read");
+    assert_eq!(unkept.len(), 0, "{unkept:?}");
+    // Ordering: Relaxed -- as above.
+    fetched.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A compressor that counts how often it is asked, so that a test can tell
+/// a block it was served from one it compressed; what it makes is the
+/// block reversed, and `planted` bytes after it -- a compressor whose
+/// output depends on the test that runs it, where they are not empty.
+#[derive(Default)]
+struct Reversing {
+    /// How often it was asked.
+    asked: std::sync::atomic::AtomicUsize,
+    /// What it adds to every block it makes.
+    planted: &'static [u8],
+}
+
+impl Compressor for Reversing {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
+        // Ordering: Relaxed -- a count whose own value is all that is read (`asked`);
+        // no other data is published through it.
+        self.asked
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(data.iter().rev().chain(self.planted).copied().collect())
+    }
+
+    fn id(&self) -> u16 {
+        6
+    }
+}
+
+impl Reversing {
+    /// How often it was asked.
+    fn asked(&self) -> usize {
+        // Ordering: Relaxed -- read once the compressing that counts has returned; no
+        // other data is published through it.
+        self.asked.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// The blocks `blocks` packed through `cache` by `compressor`: what each
+/// was made, and what the pack's end said.
+fn packed(cache: &Cache, compressor: &Reversing, blocks: &[&[u8]]) -> (Vec<Vec<u8>>, Vec<String>) {
+    let remembering = cache.remembering(compressor, "the tests' compressor".to_owned());
+    let made = blocks
+        .iter()
+        .map(|block| remembering.compress(block).expect("made"))
+        .collect();
+    let said = remembering
+        .finish()
+        .iter()
+        .map(|error| atomos_error::said(error))
+        .collect();
+    (made, said)
+}
+
+/// Verifies: REQ-TEST-225. Technique: scenario -- one test of a run reads
+/// an index and packs two blocks, a second test the same; the run's
+/// directory taken away and made again under the second's link; a test of
+/// another run; one that names no run though its cache lies in the run's
+/// directory. Oracle: D-20261230-1927-17: within a run an index's table
+/// and a compressed block are made once and served to every other test,
+/// kept in the run's share alone; a run's directory gone, or another run's,
+/// makes them anew; a cache that names no run -- a double build's, an
+/// example's first build's -- makes its own.
+#[test]
+fn a_table_and_a_block_one_test_of_the_run_made_are_served_to_the_next_and_a_new_run_makes_them() {
+    let index = an_index();
+    let blocks: [&[u8]; 2] = [b"a block of a file", b"a block of another"];
+    let run = Run::new("content-run");
+    let first = run.cache("first", Some(STEPS_SHARED));
+    let compressor = Reversing::default();
+    assert!(derived_into(&first, &index), "the first derives the table");
+    let (made, said) = packed(&first, &compressor, &blocks);
+    assert_eq!((compressor.asked(), said.len()), (2, 0), "{said:?}");
+
+    let second = run.cache("second", Some(STEPS_SHARED));
+    assert!(!derived_into(&second, &index), "the second is served it");
+    let (served, said) = packed(&second, &compressor, &blocks);
+    assert_eq!((compressor.asked(), said.len()), (2, 0), "served, not made");
+    assert_eq!(served, made, "the same bytes");
+    assert_eq!(
+        (kept_by(&run, "first"), kept_by(&run, "second")),
+        (0, 0),
+        "kept in the run's share alone"
+    );
+    assert_eq!(run.noted(DIFFERENCES), Vec::<String>::new());
+
+    // The run's directory gone and made again empty, as the next run's
+    // runner makes it under the same link: made anew.
+    std::fs::remove_dir_all(run.steps()).expect("the run's directory gone");
+    std::fs::create_dir_all(run.steps()).expect("made again");
+    let anew = Cache::at(run.directory.path().join("second")).expect("the same cache");
+    assert!(derived_into(&anew, &index), "derived anew");
+    packed(&anew, &compressor, &blocks);
+    assert_eq!(compressor.asked(), 4, "compressed anew");
+
+    // Another run: a directory of its own, empty, so they are made anew.
+    let next = Run::new("the-next-content-run");
+    let again = next.cache("first", Some(STEPS_SHARED));
+    assert!(derived_into(&again, &index), "a new run derives it");
+    packed(&again, &compressor, &blocks);
+    assert_eq!(compressor.asked(), 6, "a new run compresses them");
+
+    // A cache that names no run makes its own, whatever the run holds.
+    let alone = run.cache("alone", None);
+    assert!(derived_into(&alone, &index), "no link, no share");
+    packed(&alone, &compressor, &blocks);
+    assert_eq!(compressor.asked(), 8);
+    assert_eq!(
+        kept_by(&run, "alone"),
+        3,
+        "the table and two blocks its own"
+    );
+    assert!(!derived_into(&alone, &index), "served from its own store");
+}
+
+/// A compressor that, on the thread named `leader`, says to `gate` that it
+/// entered and goes on only once the test lets it, compressing as
+/// [`Reversing`] does.
+struct HeldOpen {
+    /// Where the leading pack stands.
+    gate: std::sync::Arc<Gate>,
+    /// What it compresses by.
+    counting: Reversing,
+}
+
+impl Compressor for HeldOpen {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
+        if std::thread::current().name() == Some("leader") {
+            self.gate.change(|(entered, _)| entered.push("block"));
+            let until =
+                std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
+            let _let_go = self
+                .gate
+                .awaited(|(_, let_go)| let_go.contains(&"block"), until);
+        }
+        self.counting.compress(data)
+    }
+
+    fn id(&self) -> u16 {
+        6
+    }
+}
+
+/// Verifies: REQ-TEST-225. Technique: state transitions -- a leading pack
+/// held inside the compression of a block while a second test of the run
+/// packs the same block; then the test holds an index's table itself while
+/// a test of the run reads the index, keeps the table and lets it go.
+/// Oracle: D-20261230-1927-17 and runsharecount's count (the run's packs
+/// overlap): a block's and a table's names are held in the run's share
+/// while they are made, as a step's key is, so a test that needs one
+/// another holds waits -- said -- and is served what that one kept: each is
+/// made once a run.
+#[test]
+fn a_table_or_a_block_another_test_of_the_run_holds_is_waited_for_and_served() {
+    let until = || std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
+    let run = Run::new("content-held");
+    let gate = std::sync::Arc::new(Gate::default());
+    let leading = HeldOpen {
+        gate: std::sync::Arc::clone(&gate),
+        counting: Reversing::default(),
+    };
+    let following = Reversing::default();
+    let log = atomos_testkit::heard::listen();
+    let block: &[u8] = b"a block two packs of the run need at once";
+    let (made, served) = std::thread::scope(|scope| {
+        let cache = run.cache("leader", Some(STEPS_SHARED));
+        let leading = &leading;
+        let leader = std::thread::Builder::new()
+            .name("leader".to_owned())
+            .spawn_scoped(
+                scope,
+                atomos_journal::event::inherited(move || {
+                    let remembering = cache.remembering(leading, "the tests' compressor".into());
+                    let made = remembering.compress(block).expect("made");
+                    assert!(remembering.finish().is_empty());
+                    made
+                }),
+            )
+            .expect("started");
+        assert!(gate.awaited(|(entered, _)| entered == &["block"], until()));
+        let cache = run.cache("follower", Some(STEPS_SHARED));
+        let following = &following;
+        let follower = scope.spawn(atomos_journal::event::inherited(move || {
+            let remembering = cache.remembering(following, "the tests' compressor".into());
+            let served = remembering.compress(block).expect("served");
+            assert!(remembering.finish().is_empty());
+            served
+        }));
+        assert!(log.awaited(&RECORD_AWAITED, |_| true, until()), "{log}");
+        gate.change(|(_, let_go)| let_go.push("block"));
+        (
+            leader.join().expect("the leader packed"),
+            follower.join().expect("the follower packed"),
+        )
+    });
+    assert_eq!(served, made, "the leader's block");
+    assert_eq!(
+        (leading.counting.asked(), following.asked()),
+        (1, 0),
+        "compressed once, by the leader"
+    );
+    assert!(
+        log.of(&RECORD_AWAITED)
+            .iter()
+            .any(|line| line.contains("the compressed block ")),
+        "{log}"
+    );
+
+    // A table, held by the test itself while another test reads it.
+    let index = an_index();
+    let holder = run.cache("holder", Some(STEPS_SHARED));
+    let held = holder
+        .index_table_making(&index.0.sha256)
+        .expect("held in the run's share");
+    let reader = run.cache("reader", Some(STEPS_SHARED));
+    let read = std::thread::scope(|scope| {
+        let (reader, index) = (&reader, &index);
+        let reading = scope.spawn(atomos_journal::event::inherited(move || {
+            index::read(std::slice::from_ref(&index.0), reader, &|url: &str| {
+                panic!("{url} fetched: the table was kept while it waited")
+            })
+        }));
+        assert!(
+            log.awaited(
+                &RECORD_AWAITED,
+                |line| line.contains("the table of the package index "),
+                until()
+            ),
+            "{log}"
+        );
+        assert!(derived_into(&run.cache("third", None), index));
+        let table = run
+            .cache("third", None)
+            .index_table(&index.0.sha256)
+            .expect("its own");
+        holder
+            .keep_index_table(&index.0.sha256, &table)
+            .expect("kept in the run's share");
+        drop(held);
+        reading.join().expect("read")
+    });
+    let (catalogue, _) = read.expect("served once it was let go of");
+    assert!(catalogue.names("c"));
+}
+
+/// A run of `name` that compares: one test reads `index` and packs
+/// `blocks` by [`Reversing`], a second by a compressor that adds `planted`
+/// to what it makes and keeps `table` for the index where one is given --
+/// each under the unchanged name -- and a third as the first.
+fn compared_with_a_planted_test(
+    name: &str,
+    link: &str,
+    (index, blocks): (&(Index, Vec<u8>), &[&[u8]]),
+    (planted, table): (&'static [u8], Option<&[u8]>),
+) -> Run {
+    let run = Run::new(name);
+    for test in ["one test", "planted", "a third"] {
+        let cache = run.cache(test, Some(link));
+        match table.filter(|_| test == "planted") {
+            Some(table) => cache
+                .keep_index_table(&index.0.sha256, table)
+                .expect("kept"),
+            None => {
+                derived_into(&cache, index);
+            }
+        }
+        let compressor = Reversing {
+            planted: if test == "planted" { planted } else { b"" },
+            ..Reversing::default()
+        };
+        let (_, said) = packed(&cache, &compressor, blocks);
+        assert_eq!(said, Vec::<String>::new());
+    }
+    run
+}
+
+/// Verifies: REQ-TEST-225. Technique: the guard's breakers -- planted
+/// faults, each in one test of a run that compares and under the
+/// unchanged name: a table derived for that test alone, and a block whose
+/// bytes the test's compressor makes otherwise; the same tests in a run
+/// that shares. Oracle: D-20261230-1927-17: the nightly comparison holds
+/// every index's table and compressed block more than one test made to the
+/// first the run kept, writes each that differs down -- naming the record,
+/// both tests and both digests -- and tallies what it compared, each test
+/// its own; a shared run serves the first and stays green.
+#[test]
+fn a_table_or_a_block_that_depends_on_its_test_is_found_by_the_comparison_and_never_shared() {
+    let index = an_index();
+    let blocks: [&[u8]; 2] = [b"a block of a file", b"a block of another"];
+    let compared = compared_with_a_planted_test(
+        "content-compared",
+        STEPS_COMPARED,
+        (&index, &blocks),
+        (b"planted", Some(b"a table derived for this test alone")),
+    );
+    // Each test keeps its own, and the run the first of each.
+    for test in ["one test", "planted", "a third"] {
+        assert_eq!(kept_by(&compared, test), 3, "{test}");
+    }
+    assert_eq!(compared.noted(FIRSTS).len(), 3, "a table and two blocks");
+    let differences = compared.noted(DIFFERENCES);
+    let of = |kind: &str| -> Vec<String> {
+        differences
+            .iter()
+            .filter(|name| name.starts_with(&format!("{kind}.")))
+            .map(|name| {
+                std::fs::read_to_string(compared.steps().join(DIFFERENCES).join(name))
+                    .expect("written down")
+            })
+            .collect()
+    };
+    let tables = of(TABLE);
+    let [table] = &tables[..] else {
+        panic!("one table differs: {differences:?}");
+    };
+    assert!(
+        table.starts_with(&format!(
+            "the table of the package index whose SHA-256 is {}, kept under ",
+            index.0.sha256
+        )) && table.contains("\n  one test: ")
+            && table.contains("\n  planted: ")
+            && table.contains("what differs:\n  its bytes, from byte 0 on: "),
+        "{table}"
+    );
+    let blocks_written = of(BLOCK);
+    assert_eq!(blocks_written.len(), 2, "{differences:?}");
+    assert!(
+        blocks_written.iter().all(|text| text
+            .starts_with("the compressed block of 17 bytes by the tests' compressor, kept under ")
+            || text.starts_with(
+                "the compressed block of 18 bytes by the tests' compressor, kept under "
+            )),
+        "{blocks_written:?}"
+    );
+    assert!(
+        blocks_written.iter().all(|text| text
+            .contains("what differs:\n  its bytes, from byte 17 on: ")
+            || text.contains("what differs:\n  its bytes, from byte 18 on: ")),
+        "the planted bytes past the block's own: {blocks_written:?}"
+    );
+    // Each test's tally: the planted one's differ, the third's are alike.
+    let tallies = compared.notes(RECORDS_COMPARED);
+    let rows: BTreeMap<String, Vec<[String; 4]>> = compared
+        .noted(RECORDS_COMPARED)
+        .into_iter()
+        .map(|name| {
+            let text = std::fs::read_to_string(compared.steps().join(RECORDS_COMPARED).join(&name))
+                .expect("a tally");
+            let row = TALLY
+                .row(text.trim_end())
+                .expect("a row of its form")
+                .map(str::to_owned);
+            (name.split('.').next().unwrap_or_default().to_owned(), row)
+        })
+        .fold(BTreeMap::new(), |mut rows, (kind, row)| {
+            rows.entry(kind).or_default().push(row);
+            rows
+        });
+    let sorted = |kind: &str| {
+        let mut rows = rows.get(kind).cloned().unwrap_or_default();
+        rows.sort();
+        rows
+    };
+    let row = |numbers: [&str; 4]| numbers.map(str::to_owned);
+    assert_eq!(
+        sorted(TABLE),
+        [row(["1", "0", "1", "0"]), row(["1", "1", "0", "0"])],
+        "{tallies:?}"
+    );
+    assert_eq!(
+        sorted(BLOCK),
+        [
+            row(["0", "0", "0", "0"]),
+            row(["2", "0", "2", "0"]),
+            row(["2", "2", "0", "0"])
+        ],
+        "every pack's, the first's too: {tallies:?}"
+    );
+
+    // Shared, the later tests are served the first's: nothing differs.
+    let shared = compared_with_a_planted_test(
+        "content-shared",
+        STEPS_SHARED,
+        (&index, &blocks),
+        (b"planted", None),
+    );
+    assert_eq!(shared.noted(DIFFERENCES), Vec::<String>::new());
+    assert_eq!(shared.noted(RECORDS_COMPARED), Vec::<String>::new());
+}
+
+/// Verifies: REQ-TEST-225. Technique: error guessing -- a run that
+/// compares whose folders for its notes are files, so that no note can be
+/// written; and a pack whose blocks differ past what one pack writes down.
+/// Oracle: docs/build/cache.md: a note that cannot be written is among the
+/// build's warnings, never fatal, said with how many; a pack writes down
+/// the first forty blocks that differ and tallies every one.
+#[test]
+fn notes_of_a_comparison_that_cannot_be_written_are_said_and_a_pack_writes_down_forty() {
+    let index = an_index();
+    let run = Run::new("content-unnoted");
+    let one = run.cache("one test", Some(STEPS_COMPARED));
+    derived_into(&one, &index);
+    let many: Vec<Vec<u8>> = (0..45u8).map(|byte| vec![byte; 3]).collect();
+    let many: Vec<&[u8]> = many.iter().map(Vec::as_slice).collect();
+    packed(&one, &Reversing::default(), &many);
+    std::fs::remove_dir_all(run.steps().join(RECORDS_COMPARED)).expect("the first's tally gone");
+    for folder in [DIFFERENCES, RECORDS_COMPARED] {
+        std::fs::write(run.steps().join(folder), "").expect("a file in the way");
+    }
+    let planted = Reversing {
+        planted: b"planted",
+        ..Reversing::default()
+    };
+    let another = run.cache("another", Some(STEPS_COMPARED));
+    let (_, said) = packed(&another, &planted, &many);
+    let [said] = &said[..] else {
+        panic!("one warning: {said:?}");
+    };
+    assert!(
+        said.starts_with(
+            "42 note(s) of the run's comparison of compressed blocks could not be written"
+        ),
+        "that it began, forty texts and the tally: {said}"
+    );
+    let unkept = another
+        .keep_index_table(&index.0.sha256, b"a table of its own")
+        .expect_err("its note said");
+    assert!(
+        atomos_error::said(&unkept).contains("could not be written"),
+        "{unkept:?}"
+    );
+    for folder in [DIFFERENCES, RECORDS_COMPARED] {
+        std::fs::remove_file(run.steps().join(folder)).expect("out of the way");
+    }
+    let third = run.cache("a third", Some(STEPS_COMPARED));
+    packed(&third, &planted, &many);
+    assert_eq!(
+        run.noted(DIFFERENCES).len(),
+        WRITTEN,
+        "the first forty written down"
+    );
+    let [tally] = &run.noted(RECORDS_COMPARED)[..] else {
+        panic!("one tally");
+    };
+    let text =
+        std::fs::read_to_string(run.steps().join(RECORDS_COMPARED).join(tally)).expect("read");
+    assert_eq!(text, "45\t0\t45\t0\n", "every one tallied");
+}
+
+/// Verifies: REQ-TEST-225. Technique: error guessing -- a run's share its
+/// tests may not write to, so that no table's or block's name can be held
+/// there and nothing kept. Oracle: D-20261230-1927-17 and
+/// docs/build/cache.md: a name that cannot be held is said, and costs the
+/// record a second making, never the build; what cannot be kept is among
+/// the build's warnings.
+#[test]
+fn a_share_that_takes_nothing_makes_its_tables_and_blocks_all_the_same_and_says_so() {
+    let index = an_index();
+    let run = Run::new("content-readonly");
+    let cache = run.cache("first", Some(STEPS_SHARED));
+    let store = run.steps().join(atomos_cache::places::STEPS);
+    let log = atomos_testkit::heard::listen();
+    folders_given(&store, 0o500);
+    let fetched = std::sync::atomic::AtomicBool::new(false);
+    let fetch = |_: &str| {
+        // Ordering: Relaxed -- read once the read that sets it has returned; no other
+        // data is published through it.
+        fetched.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(index.1.clone())
+    };
+    let read = index::read(std::slice::from_ref(&index.0), &cache, &fetch);
+    let compressor = Reversing::default();
+    let (_, said) = packed(&cache, &compressor, &[b"a block"]);
+    folders_given(&store, 0o700);
+    let (catalogue, unkept) = read.expect("read all the same");
+    assert!(catalogue.names("c"));
+    // Ordering: Relaxed -- as above.
+    assert!(
+        fetched.load(std::sync::atomic::Ordering::Relaxed),
+        "derived"
+    );
+    assert_eq!(unkept.len(), 1, "the table not kept, said: {unkept:?}");
+    assert_eq!(compressor.asked(), 1, "compressed all the same");
+    assert!(
+        matches!(&said[..], [one] if one.starts_with("1 compressed block could not be kept")),
+        "{said:?}"
+    );
+    let unheld = log.of(&RECORD_NOT_HELD);
+    for what in ["the table of the package index ", "the compressed block "] {
+        assert!(
+            unheld.iter().any(|line| line.contains(what)),
+            "{what}: {unheld:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-TEST-225. Technique: error guessing -- the first table a
+/// run that compares kept, damaged in the run's store and its build's name
+/// gone, then a second test's table under the same name. Oracle:
+/// D-20261230-1927-17: a first that is no table is written down as such,
+/// and its build said not to have named itself, never taken as alike.
+#[test]
+fn a_damaged_first_table_is_written_down_as_no_table() {
+    let run = Run::new("content-damaged");
+    let sha256 = "e".repeat(64);
+    run.cache("one test", Some(STEPS_COMPARED))
+        .keep_index_table(&sha256, b"a table")
+        .expect("kept");
+    let [address] = &run.noted(FIRSTS)[..] else {
+        panic!("one first: {:?}", run.noted(FIRSTS));
+    };
+    atomos_cache::Store::open(run.steps().join(atomos_cache::places::STEPS))
+        .expect("the run's store")
+        .put(address, b"damaged")
+        .expect("put over");
+    std::fs::remove_dir_all(run.steps().join(FIRSTS)).expect("its name gone");
+    run.cache("another", Some(STEPS_COMPARED))
+        .keep_index_table(&sha256, b"a table")
+        .expect("kept and compared");
+    let [name] = &run.noted(DIFFERENCES)[..] else {
+        panic!("one difference: {:?}", run.noted(DIFFERENCES));
+    };
+    let text = std::fs::read_to_string(run.steps().join(DIFFERENCES).join(name)).expect("read");
+    assert!(
+        name.starts_with(&format!("{TABLE}.{address}."))
+            && text.contains("\n  a build of the run that has not said its name yet: ")
+            && text
+                .ends_with("what differs:\n  an entry that does not match the hash noted for it\n"),
+        "{name}: {text}"
+    );
+}
+
+/// Verifies: REQ-TEST-225. Technique: error guessing -- a run that
+/// compares whose folder for the firsts' names is a file, so that the
+/// first test's table and blocks are kept in the run's store but their
+/// build's name cannot be noted. Oracle: D-20261230-1927-17 and
+/// docs/build/cache.md: what the run's store took is the first, with
+/// nothing to compare -- the notes that could not be written said among
+/// the build's warnings, and no record tallied as one the store did not
+/// take.
+#[test]
+fn a_first_whose_name_cannot_be_noted_is_kept_and_not_tallied_as_uncompared() {
+    let index = an_index();
+    let run = Run::new("content-first-unnoted");
+    std::fs::create_dir_all(run.steps()).expect("the run's directory");
+    std::fs::write(run.steps().join(FIRSTS), "").expect("a file in the way");
+    let first = run.cache("one test", Some(STEPS_COMPARED));
+    let unnoted = first
+        .keep_index_table(&index.0.sha256, b"a table")
+        .expect_err("its note said");
+    assert!(
+        atomos_error::said(&unnoted).contains("could not be written"),
+        "{unnoted:?}"
+    );
+    let (_, said) = packed(&first, &Reversing::default(), &[b"a block", b"another"]);
+    let [said] = &said[..] else {
+        panic!("one warning: {said:?}");
+    };
+    assert!(
+        said.starts_with(
+            "2 note(s) of the run's comparison of compressed blocks could not be written"
+        ),
+        "the two firsts' names: {said}"
+    );
+    let tallies = run.noted(RECORDS_COMPARED);
+    let [tally] = &tallies[..] else {
+        panic!("the pack's tally alone, none of the table: {tallies:?}");
+    };
+    assert!(tally.starts_with(&format!("{BLOCK}.")), "{tally}");
+    let text =
+        std::fs::read_to_string(run.steps().join(RECORDS_COMPARED).join(tally)).expect("read");
+    assert_eq!(
+        text, "0\t0\t0\t0\n",
+        "firsts: none compared, none uncompared"
+    );
+    // The run's store took the first table: the next test's is held to it.
+    run.cache("another", Some(STEPS_COMPARED))
+        .keep_index_table(&index.0.sha256, b"a table")
+        .expect("kept and compared");
+    let table = format!("{TABLE}.");
+    let tables: Vec<String> = run
+        .noted(RECORDS_COMPARED)
+        .into_iter()
+        .filter(|name| name.starts_with(&table))
+        .map(|name| {
+            std::fs::read_to_string(run.steps().join(RECORDS_COMPARED).join(name)).expect("read")
+        })
+        .collect();
+    assert_eq!(tables, ["1\t1\t0\t0\n"], "alike to the first the run kept");
+}
+
+/// Verifies: REQ-TEST-225. Technique: error guessing -- a run that
+/// compares whose store its tests may not write to, so that a table cannot
+/// be kept as the run's first nor held to one. Oracle: D-20261230-1927-17
+/// and docs/build/cache.md: the table is the test's own all the same; what
+/// could not be held to the run's first is said, and tallied as
+/// uncompared -- which fails the guard -- never as alike.
+#[test]
+fn a_table_the_run_s_store_cannot_take_is_tallied_as_uncompared() {
+    let run = Run::new("content-uncompared");
+    let cache = run.cache("one test", Some(STEPS_COMPARED));
+    let store = run.steps().join(atomos_cache::places::STEPS);
+    let sha256 = "f".repeat(64);
+    folders_given(&store, 0o500);
+    let unkept = cache.keep_index_table(&sha256, b"a table");
+    folders_given(&store, 0o700);
+    let unkept = unkept.expect_err("not taken, said");
+    assert!(
+        matches!(unkept, atomos_engine::store::Error::Unkept { .. }),
+        "the run's store refused it: {unkept:?}"
+    );
+    assert_eq!(
+        cache.index_table(&sha256).as_deref(),
+        Some(&b"a table"[..]),
+        "kept as the test's own"
+    );
+    let tallies = run.noted(RECORDS_COMPARED);
+    let [tally] = &tallies[..] else {
+        panic!("one tally: {tallies:?}");
+    };
+    let text =
+        std::fs::read_to_string(run.steps().join(RECORDS_COMPARED).join(tally)).expect("read");
+    assert_eq!(
+        (tally.starts_with(&format!("{TABLE}.")), text.as_str()),
+        (true, "0\t0\t0\t1\n"),
+        "{tally}"
+    );
+}
+
+/// How many texts of a block that differs one pack writes down.
+const WRITTEN: usize = 40;

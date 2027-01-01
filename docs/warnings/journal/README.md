@@ -47,6 +47,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`step-changed`](#step-changed) | `atomos` | What a step changed |
 | [`step-awaited`](#step-awaited) | `atomos` | A step another test of the run holds is waited for |
 | [`step-not-held`](#step-not-held) | `atomos` | A step could not be held in the run's share |
+| [`record-awaited`](#record-awaited) | `atomos` | A table or block another test of the run makes is waited for |
+| [`record-not-held`](#record-not-held) | `atomos` | A table or block could not be held in the run's share |
 | [`program-left-running`](#program-left-running) | `atomos` | A program left a process running |
 | [`tree-brought-up-to-date`](#tree-brought-up-to-date) | `atomos` | The tree on disk was brought up to date |
 | [`upper-layer-held`](#upper-layer-held) | `atomos` | How much of their room a step's programs used |
@@ -1671,6 +1673,30 @@ A build of a run of tests that share their steps holds each step's key in the ru
 ### What to do
 
 Nothing for the result, which is the same either way; the step only costs a second run.
+
+## record-awaited
+
+**A table or block another test of the run makes is waited for.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=53dff405429144c1a9e46202722ab8ae`
+
+### What it says
+
+The build is one of a run of tests that share, besides their steps, the tables read of package indexes and the compressed blocks of their images, each kept by what it holds. Another test of the run holds this one's name while it makes it: this build waits for what it keeps rather than making it twice. The line names the table's index or the block.
+
+### What to do
+
+Nothing.
+
+## record-not-held
+
+**A table or block could not be held in the run's share.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d777cbc922584fc09cde07a393a96d02`
+
+### What it says
+
+A build of a run of tests that share their tables and blocks holds each one's name in the run's share while it makes it, so that another test of the run waits for what it keeps. It could not hold this one -- the line says why --, so another test of the run may make it too.
+
+### What to do
+
+Nothing for the image, which is the same either way; the table or block only costs a second making.
 
 ## program-left-running
 
