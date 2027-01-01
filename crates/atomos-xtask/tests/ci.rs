@@ -209,7 +209,9 @@ const GENERATED: &str = "# kind: data\n\
      engine/web/protocol/protocol.cc\tcargo xtask generate web-protocol\t\
      crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
      engine/web/protocol/protocol_unittest.cc\tcargo xtask generate web-protocol\t\
-     crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n";
+     crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n\
+     docs/dependencies.md\tcargo xtask generate dependencies\tCargo.lock\t\
+     held: the deps stage's graph job\tthe dependency tables\n";
 
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
@@ -278,10 +280,11 @@ impl Fixture {
             ),
             // What the repository's rules ask of every tree besides: the
             // registry of generated files, naming the two locks the deps
-            // fixture writes, the release set its driver writes, and its
-            // resolved features, derived where a tree is put together and
-            // merged so; and the documentation's two entries, every page of
-            // the brain linked from its own.
+            // fixture writes, the release set its driver writes, the page
+            // of its dependency tables and its resolved features, derived
+            // where a tree is put together and merged so; and the
+            // documentation's two entries, every page of the brain linked
+            // from its own.
             ("ci/generated.tsv", GENERATED),
             (
                 ".gitattributes",

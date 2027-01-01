@@ -19,7 +19,8 @@
 //!   ([`crate::tools::page`]); `cargo xtask generate dependencies`,
 //!   `docs/dependencies.md` from the locks, the manifests and
 //!   `ci/dependencies.tsv` ([`atomos_conformance::dependencies::page`]),
-//!   which the `deps` stage's rule C-DEPS-1 holds the page to in stage 1;
+//!   whose rows the `deps` stage's rule C-DEPS-1 holds, and its graph job
+//!   the page, in stage 1;
 //!   `cargo xtask generate development-machine`, the figures of
 //!   `docs/development-machine.md` from the measurement it cites
 //!   ([`crate::development_machine::page`]);
@@ -41,10 +42,13 @@
 //! runs, and a row written from outside the tree -- an upstream's data, a
 //! package, the network -- is said with its command, and not run: a row
 //! that names no tree's generator, or one whose check is its own (`held:`),
-//! whichever command writes it. A run that writes
-//! lists every file it changed, as `cargo xtask bless` lists a test's,
-//! once, in `target/bless/written.tsv`: the list a build machine's files
-//! are brought back by (decision 0252).
+//! whichever command writes it. A page of the driver's own that is not
+//! what its sources write is said with what differs, the first
+//! [`DIFFERENCES_SAID`] lines: the dependency tables' row by row, each
+//! cell with the source it is written from, the others' line by line. A
+//! run that writes lists every file it changed, as `cargo xtask bless`
+//! lists a test's, once, in `target/bless/written.tsv`: the list a build
+//! machine's files are brought back by (decision 0252).
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.
 
@@ -129,8 +133,8 @@ impl Driver {
         }
     }
 
-    /// Whether its page of the repository at `root` is what it writes, and
-    /// the page written where `write` and it is not.
+    /// Its page of the repository at `root` held against what it writes,
+    /// and the page written where `write` and it is not.
     ///
     /// # Errors
     ///
@@ -140,13 +144,76 @@ impl Driver {
         root: &Path,
         write: bool,
         licences: &dyn Fn() -> Result<Licences, Error>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Compared, Error> {
         match self {
             Self::HostTools => host_tools(root, write),
             Self::Dependencies => dependencies(root, &licences()?, write),
             Self::DevelopmentMachine => development_machine(root, write),
             Self::OraclesAsked => oracles_asked(root, write),
         }
+    }
+}
+
+/// How many differences a page that is not what its sources write is said
+/// with, the first first; the rest are counted.
+pub const DIFFERENCES_SAID: usize = 12;
+
+/// A page of the driver's own held against what its sources write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Compared {
+    /// As its sources write it.
+    Held,
+    /// Not what they write -- and written, where that was asked: what
+    /// differs, one line each, the first first.
+    Differs(Vec<String>),
+}
+
+impl Compared {
+    /// `held`, a page's bytes where it is there as a file that can be
+    /// read, against `written`, what its sources write, what differs said
+    /// by `differs`, the held text first -- never a page that differs with
+    /// nothing said of it.
+    #[must_use]
+    pub fn of(held: Option<&[u8]>, written: &str, differs: fn(&str, &str) -> Vec<String>) -> Self {
+        match held {
+            Some(held) if held == written.as_bytes() => Self::Held,
+            Some(held) => {
+                let mut said = differs(&String::from_utf8_lossy(held), written);
+                if said.is_empty() {
+                    // Bytes that are no UTF-8, which the text read of them
+                    // hides: the difference said all the same.
+                    said.push(
+                        "its bytes differ where their text reads the same: bytes that are no UTF-8"
+                            .to_owned(),
+                    );
+                }
+                Self::Differs(said)
+            }
+            None => Self::Differs(vec!["not there as a file that can be read".to_owned()]),
+        }
+    }
+
+    /// Whether the page was what its sources write.
+    #[must_use]
+    pub fn held(&self) -> bool {
+        matches!(self, Self::Held)
+    }
+
+    /// The first [`DIFFERENCES_SAID`] differences, one a line, the rest
+    /// counted after them; nothing where the page was held.
+    #[must_use]
+    pub fn said(&self) -> Vec<String> {
+        let Self::Differs(differences) = self else {
+            return Vec::new();
+        };
+        let mut said: Vec<String> = differences.iter().take(DIFFERENCES_SAID).cloned().collect();
+        if differences.len() > DIFFERENCES_SAID {
+            said.push(format!(
+                "and {} more difference(s)",
+                differences.len() - DIFFERENCES_SAID
+            ));
+        }
+        said
     }
 }
 
@@ -407,8 +474,9 @@ pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
     Ok(plan)
 }
 
-/// Whether the file `page` of the repository at `root` is `text`, and it
-/// written where `write` and it is not: whether it was as written.
+/// The file `page` of the repository at `root` held against `text`, what
+/// differs said by `differs` (the held text first), and it written where
+/// `write` and it is not `text`.
 ///
 /// # Errors
 ///
@@ -418,11 +486,16 @@ fn held_or_written(
     page: &'static str,
     text: &str,
     write: bool,
-) -> Result<bool, Error> {
+    differs: fn(&str, &str) -> Vec<String>,
+) -> Result<Compared, Error> {
     let unwritten = |source| Error::Unwritten { path: page, source };
     let path = root.join(page);
-    let is = std::fs::symlink_metadata(&path).is_ok_and(|found| found.file_type().is_file())
-        && std::fs::read(&path).ok().as_deref() == Some(text.as_bytes());
+    let held = std::fs::symlink_metadata(&path)
+        .is_ok_and(|found| found.file_type().is_file())
+        .then(|| std::fs::read(&path).ok())
+        .flatten();
+    let compared = Compared::of(held.as_deref(), text, differs);
+    let is = compared.held();
     if !is && write {
         // A link where the page goes is replaced, never written through.
         if std::fs::symlink_metadata(&path).is_ok_and(|found| found.file_type().is_symlink()) {
@@ -432,30 +505,53 @@ fn held_or_written(
         std::fs::create_dir_all(path.parent().unwrap_or(root)).map_err(unwritten)?;
         std::fs::write(&path, text).map_err(unwritten)?;
     }
-    Ok(is)
+    Ok(compared)
 }
 
-/// Whether `docs/host-tools.md` of the repository at `root` is what
-/// `ci/tools.tsv` writes, and it written where `write` and it is not:
-/// whether it was as written.
+/// What two texts of a page that is no table differ by: the lines of
+/// their unified difference, without the context around them.
+fn lines_differ(held: &str, written: &str) -> Vec<String> {
+    let labels = atomos_diff::Labels {
+        old: "held",
+        new: "written",
+    };
+    atomos_diff::unified(held, written, labels, 0)
+        .lines()
+        .skip(2)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// What the page of the dependency tables a tree holds differs from the
+/// page its sources write by, row by row
+/// ([`atomos_conformance::dependencies::differences`]).
+pub(crate) fn rows_differ(held: &str, written: &str) -> Vec<String> {
+    dependencies::differences(held, written)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// `docs/host-tools.md` of the repository at `root` held against what
+/// `ci/tools.tsv` writes, and it written where `write` and it is not.
 ///
 /// # Errors
 ///
 /// The list not read, or the page not written.
-pub fn host_tools(root: &Path, write: bool) -> Result<bool, Error> {
+pub fn host_tools(root: &Path, write: bool) -> Result<Compared, Error> {
     let page = tools::page(&tools::read_file(&root.join(tools::LIST))?);
-    held_or_written(root, tools::PAGE, &page, write)
+    held_or_written(root, tools::PAGE, &page, write, lines_differ)
 }
 
-/// Whether `docs/development-machine.md` of the repository at `root` is
-/// what its part written by hand and the measurement it cites write, and it
-/// written where `write` and it is not: whether it was as written.
+/// `docs/development-machine.md` of the repository at `root` held against
+/// what its part written by hand and the measurement it cites write, and
+/// it written where `write` and it is not.
 ///
 /// # Errors
 ///
 /// The page or the measurement not read, either not in its form, or the
 /// page not written.
-pub fn development_machine(root: &Path, write: bool) -> Result<bool, Error> {
+pub fn development_machine(root: &Path, write: bool) -> Result<Compared, Error> {
     let read = |path: &str| {
         std::fs::read_to_string(root.join(path)).map_err(|source| Error::Source {
             path: path.to_owned(),
@@ -466,7 +562,7 @@ pub fn development_machine(root: &Path, write: bool) -> Result<bool, Error> {
         &read(development_machine::PAGE)?,
         &read(development_machine::MEASUREMENT)?,
     )?;
-    held_or_written(root, development_machine::PAGE, &page, write)
+    held_or_written(root, development_machine::PAGE, &page, write, lines_differ)
 }
 
 /// The members' places a pattern of `[workspace] members` names in the
@@ -601,38 +697,33 @@ pub fn licences(root: &Path, cargo: &Program) -> Result<Licences, Error> {
     if root.join("fuzz/Cargo.toml").is_file() {
         projects.push((root.join("fuzz"), "the fuzz targets"));
     }
-    let mut licences = Licences::new();
+    let mut graphs = Vec::new();
     for (directory, project) in projects {
-        let graph = metadata::asked(&directory, project, cargo, None)?;
-        licences.extend(graph.packages.into_iter().filter_map(|package| {
-            let licence = package.license?;
-            Some(((package.name, package.version), licence))
-        }));
+        graphs.push(metadata::asked(&directory, project, cargo, None)?);
     }
-    Ok(licences)
+    Ok(metadata::licences(&graphs))
 }
 
-/// Whether `docs/dependencies.md` of the repository at `root` is what the
-/// locks, the manifests and `ci/dependencies.tsv` of its working tree and
-/// `licences` write, and it written where `write` and it is not: whether
-/// it was as written.
+/// `docs/dependencies.md` of the repository at `root` held against what
+/// the locks, the manifests and `ci/dependencies.tsv` of its working tree
+/// and `licences` write, row by row, and it written where `write` and it
+/// is not.
 ///
 /// # Errors
 ///
 /// A file not read, the page not written from them -- the lock not there,
 /// a lock Cargo does not write or a root manifest that is no TOML -- or not
 /// written.
-pub fn dependencies(root: &Path, licences: &Licences, write: bool) -> Result<bool, Error> {
+pub fn dependencies(root: &Path, licences: &Licences, write: bool) -> Result<Compared, Error> {
     let tree = sources(root)?;
     let page = dependencies::page(&tree, licences).map_err(Error::Dependencies)?;
-    held_or_written(root, dependencies::PAGE, &page, write)
+    held_or_written(root, dependencies::PAGE, &page, write, rows_differ)
 }
 
-/// Whether `ci/oracles-asked.tsv` of the repository at `root` is the list
-/// of the tests of its working tree's crates -- what a person changed and
-/// has not yet staged among them -- that ask the oracles' pinned
-/// environment, and it written where `write` and it is not: whether it was
-/// as written. The crates are read on a thread whose stack holds the
+/// `ci/oracles-asked.tsv` of the repository at `root` held against the
+/// list of the tests of its working tree's crates -- what a person changed
+/// and has not yet staged among them -- that ask the oracles' pinned
+/// environment, and it written where `write` and it is not. The crates are read on a thread whose stack holds the
 /// deepest file the rules read, as their run reads them
 /// ([`atomos_conformance::syntax::STACK`]).
 ///
@@ -640,7 +731,7 @@ pub fn dependencies(root: &Path, licences: &Licences, write: bool) -> Result<boo
 ///
 /// The crates not read, a file of theirs no Rust the call graph can read,
 /// or the list not written.
-pub fn oracles_asked(root: &Path, write: bool) -> Result<bool, Error> {
+pub fn oracles_asked(root: &Path, write: bool) -> Result<Compared, Error> {
     listed_on(
         std::thread::Builder::new().stack_size(atomos_conformance::syntax::STACK),
         root,
@@ -668,7 +759,7 @@ fn listed_on(
     root: &Path,
     write: bool,
     read: Reading,
-) -> Result<bool, Error> {
+) -> Result<Compared, Error> {
     let tree = crate::repository::working(root, &["crates/"]).map_err(Error::Crates)?;
     let list = std::thread::scope(|scope| {
         thread
@@ -678,7 +769,7 @@ fn listed_on(
     .map_err(Error::Thread)?
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     .map_err(Error::OraclesAsked)?;
-    held_or_written(root, asked::LIST, &list, write)
+    held_or_written(root, asked::LIST, &list, write, lines_differ)
 }
 
 /// What runs the parts of a plan that start programs: the product's
@@ -710,10 +801,11 @@ pub(crate) fn run(
     let plan = plan(&registered(&text), asked)?;
     let mut held = true;
     for driver in &plan.driver {
-        let (page, was) = (
+        let (page, compared) = (
             driver.page(),
             driver.held_or_written(root, !asked.check, runners.licences)?,
         );
+        let was = compared.held();
         let (outcome, said) = match (was, asked.check) {
             (true, _) => (Outcome::Held, "as its sources write it"),
             (false, true) => (Outcome::Failed, "not what its sources write"),
@@ -721,6 +813,11 @@ pub(crate) fn run(
         };
         held &= was || !asked.check;
         output.outcome(outcome, page, said);
+        if asked.check {
+            for difference in compared.said() {
+                output.note(&format!("{page}: {difference}"));
+            }
+        }
     }
     if let Some(names) = &plan.product {
         let mut arguments = vec!["generate".to_owned()];
@@ -876,9 +973,9 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Asked, Driver, Error, GENERATE, HOST_TOOLS, Licences, Misused, ORACLES_ASKED, Plan,
-        Runners, dependencies, development_machine, host_tools, listed_on, metadata, oracles_asked,
-        plan, read_command, run,
+        Asked, Compared, Driver, Error, GENERATE, HOST_TOOLS, Licences, Misused, ORACLES_ASKED,
+        Plan, Runners, dependencies, development_machine, host_tools, listed_on, metadata,
+        oracles_asked, plan, read_command, run,
     };
     use crate::bless::Test;
 
@@ -1160,23 +1257,26 @@ mod tests {
             !run(root, &checked, &output, &runners).expect("ran"),
             "no page yet"
         );
-        // Each page that differs said as a check that failed.
-        assert!(
-            kept.status()
-                .contains("\u{2717} docs/host-tools.md: not what its sources write\n"),
-            "{}",
-            kept.status()
-        );
-        assert!(!root.join("docs/host-tools.md").exists(), "nothing written");
-        assert!(
-            !root.join("docs/dependencies.md").exists(),
-            "nothing written"
-        );
+        // Each page that differs said as a check that failed, with what
+        // differs.
+        for said in [
+            "\u{2717} docs/host-tools.md: not what its sources write\n",
+            "docs/dependencies.md: not there as a file that can be read",
+        ] {
+            assert!(kept.status().contains(said), "{}", kept.status());
+        }
+        for page in ["docs/host-tools.md", "docs/dependencies.md"] {
+            assert!(!root.join(page).exists(), "nothing written");
+        }
         assert!(run(root, &Asked::default(), &output, &runners).expect("ran"));
-        assert!(host_tools(root, false).expect("compared"));
-        assert!(dependencies(root, &Licences::new(), false).expect("compared"));
-        assert!(development_machine(root, false).expect("compared"));
-        assert!(oracles_asked(root, false).expect("compared"));
+        assert!(host_tools(root, false).expect("compared").held());
+        assert!(
+            dependencies(root, &Licences::new(), false)
+                .expect("compared")
+                .held()
+        );
+        assert!(development_machine(root, false).expect("compared").held());
+        assert!(oracles_asked(root, false).expect("compared").held());
         assert!(run(root, &checked, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
@@ -1203,12 +1303,12 @@ mod tests {
         std::fs::write(&elsewhere, "outside").expect("written");
         std::fs::remove_file(root.join("docs/host-tools.md")).expect("removed");
         std::os::unix::fs::symlink(&elsewhere, root.join("docs/host-tools.md")).expect("linked");
-        assert!(!host_tools(root, true).expect("written"));
+        assert!(!host_tools(root, true).expect("written").held());
         assert_eq!(
             std::fs::read_to_string(&elsewhere).expect("read"),
             "outside"
         );
-        assert!(host_tools(root, false).expect("compared"));
+        assert!(host_tools(root, false).expect("compared").held());
         // A failure of the product's or of a test's is the run's.
         *product_passes.borrow_mut() = false;
         assert!(!run(root, &checked, &output, &runners).expect("ran"));
@@ -1230,6 +1330,29 @@ mod tests {
             [format!("generate --check {DRIVERS} vocabulary")]
         );
         assert!(tested.borrow().is_empty());
+    }
+
+    /// Verifies: STD-STRUCT-15. Technique: partition (a page of no table:
+    /// a line more than its sources write). Oracle: specification -- the
+    /// page's lines that differ, held against written, the held one's
+    /// first; written again, it is held.
+    #[test]
+    fn a_page_of_no_table_that_differs_is_said_by_its_lines() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        assert!(!host_tools(root, true).expect("written").held());
+        let page = std::fs::read_to_string(root.join("docs/host-tools.md")).expect("read");
+        std::fs::write(root.join("docs/host-tools.md"), format!("{page}by hand\n"))
+            .expect("written");
+        let lines = host_tools(root, false).expect("compared").said();
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some("-by hand"),
+            "{lines:?}"
+        );
+        assert!(!host_tools(root, true).expect("written").held());
+        assert!(host_tools(root, false).expect("compared").held());
     }
 
     /// What stops a run before anything runs: the registry unread, the
@@ -1271,15 +1394,27 @@ mod tests {
         std::fs::write(root.join("docs/decisions/0001-a.md"), [0xff]).expect("written");
         std::fs::create_dir_all(root.join("crates/atomos-a/Cargo.toml/inner")).expect("made");
         std::fs::write(root.join("Cargo.lock"), "version = 4\n").expect("written");
-        assert!(!dependencies(root, &Licences::new(), true).expect("written"));
-        assert!(dependencies(root, &Licences::new(), false).expect("held"));
+        assert!(
+            !dependencies(root, &Licences::new(), true)
+                .expect("written")
+                .held()
+        );
+        assert!(
+            dependencies(root, &Licences::new(), false)
+                .expect("held")
+                .held()
+        );
         // A link among the sources is the tree's as a link, never followed:
         // the fuzz targets' manifest through one is no manifest read.
         std::fs::create_dir_all(root.join("fuzz")).expect("made");
         std::fs::write(root.join("elsewhere.toml"), "[package]\nname = \"x\"\n").expect("written");
         std::os::unix::fs::symlink(root.join("elsewhere.toml"), root.join("fuzz/Cargo.toml"))
             .expect("linked");
-        assert!(dependencies(root, &Licences::new(), false).expect("held"));
+        assert!(
+            dependencies(root, &Licences::new(), false)
+                .expect("held")
+                .held()
+        );
         // A directory of the sources that cannot be listed stops the page.
         std::fs::remove_dir_all(root.join("docs/decisions")).expect("removed");
         std::fs::write(root.join("docs/decisions"), "no directory").expect("written");
@@ -1325,13 +1460,13 @@ mod tests {
             "pub const ENVIRONMENT: &str = \"ATOMOS_ORACLES\";\n",
         )
         .expect("written");
-        assert!(!oracles_asked(root, true).expect("written"));
+        assert!(!oracles_asked(root, true).expect("written").held());
         let written = std::fs::read_to_string(&list).expect("read");
         assert!(
             written.ends_with("# kind: data\n# columns:\ttest\n"),
             "{written}"
         );
-        assert!(oracles_asked(root, false).expect("compared"));
+        assert!(oracles_asked(root, false).expect("compared").held());
         std::fs::create_dir_all(root.join("crates/atomos-a/tests")).expect("made");
         std::fs::write(
             root.join("crates/atomos-a/tests/asks.rs"),
@@ -1339,8 +1474,8 @@ mod tests {
              let _ = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT);\n}\n",
         )
         .expect("written");
-        assert!(!oracles_asked(root, false).expect("compared"));
-        assert!(!oracles_asked(root, true).expect("written"));
+        assert!(!oracles_asked(root, false).expect("compared").held());
+        assert!(!oracles_asked(root, true).expect("written").held());
         let written = std::fs::read_to_string(&list).expect("read");
         assert!(
             written.ends_with("# columns:\ttest\natomos-a/test/asks/the_environment_is_named\n"),
@@ -1436,7 +1571,7 @@ mod tests {
         )
         .expect("written");
         let licences = Licences::from([(("y".to_owned(), "1.2.0".to_owned()), "MIT".to_owned())]);
-        assert!(!dependencies(root, &licences, true).expect("written"));
+        assert!(!dependencies(root, &licences, true).expect("written").held());
         let page = std::fs::read_to_string(root.join("docs/dependencies.md")).expect("read");
         assert!(
             page.contains("| `x` | 1.0.0 | (not declared) | a |"),
@@ -1453,7 +1588,11 @@ mod tests {
             "[workspace]\nmembers = [\"crates/*\", \"nowhere/*\"]\n",
         )
         .expect("written");
-        assert!(!dependencies(root, &licences, false).expect("compared"));
+        assert!(
+            !dependencies(root, &licences, false)
+                .expect("compared")
+                .held()
+        );
         std::fs::write(
             root.join("Cargo.toml"),
             "[workspace]\nmembers = [\"Cargo.lock/*\"]\n",
@@ -1469,6 +1608,78 @@ mod tests {
         std::fs::create_dir(root.join("Cargo.toml")).expect("made");
         let unread = dependencies(root, &licences, false).expect_err("not read");
         assert_eq!(unread.to_string(), "Cargo.toml could not be read");
+    }
+
+    /// Verifies: REQ-DEP-19, STD-STRUCT-15. Technique: boundary value (as
+    /// many differences as are said, one more; none). Oracle: specification
+    /// -- the first differences said one a line, the rest counted, nothing
+    /// said of a page held.
+    #[test]
+    fn a_page_that_differs_is_said_by_its_first_differences_and_the_rest_counted() {
+        let lines =
+            |count: usize| -> Vec<String> { (1..=count).map(|n| format!("d{n}")).collect() };
+        let said = Compared::Differs(lines(super::DIFFERENCES_SAID)).said();
+        assert_eq!(said, lines(super::DIFFERENCES_SAID));
+        let mut said = Compared::Differs(lines(super::DIFFERENCES_SAID + 1)).said();
+        assert_eq!(said.pop().as_deref(), Some("and 1 more difference(s)"));
+        assert_eq!(said, lines(super::DIFFERENCES_SAID));
+        assert_eq!(Compared::Held.said(), Vec::<String>::new());
+        let differs: fn(&str, &str) -> Vec<String> = |_, _| vec!["differs".to_owned()];
+        assert_eq!(
+            Compared::of(Some(b"page".as_slice()), "page", differs),
+            Compared::Held
+        );
+        assert_eq!(
+            Compared::of(Some(b"page".as_slice()), "other", differs),
+            Compared::Differs(vec!["differs".to_owned()])
+        );
+        assert_eq!(
+            Compared::of(None, "page", differs),
+            Compared::Differs(vec!["not there as a file that can be read".to_owned()])
+        );
+        let silent: fn(&str, &str) -> Vec<String> = |_, _| Vec::new();
+        assert_eq!(
+            Compared::of(Some(b"\xff".as_slice()), "\u{fffd}", silent),
+            Compared::Differs(vec![
+                "its bytes differ where their text reads the same: bytes that are no UTF-8"
+                    .to_owned()
+            ])
+        );
+    }
+
+    /// Verifies: REQ-DEP-19. Technique: partition (a package that declares
+    /// its licence, one that declares none, the workspace's and the fuzz
+    /// targets'). Oracle: specification -- what Cargo's metadata says of
+    /// each manifest, from the locks and offline, and nothing for a package
+    /// that declares no licence.
+    #[test]
+    fn the_licences_are_what_cargo_reads_of_both_workspaces_from_their_locks() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let package = |place: &std::path::Path, name: &str, licence: &str| {
+            std::fs::create_dir_all(place.join("src")).expect("made");
+            std::fs::write(place.join("src/lib.rs"), "").expect("written");
+            std::fs::write(
+                place.join("Cargo.toml"),
+                format!(
+                    "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+                     {licence}\n[workspace]\n"
+                ),
+            )
+            .expect("written");
+            std::fs::write(
+                place.join("Cargo.lock"),
+                format!("version = 4\n\n[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"),
+            )
+            .expect("written");
+        };
+        package(root, "a", "license = \"MIT\"");
+        package(&root.join("fuzz"), "a-fuzz", "");
+        let licences = super::licences(root, &crate::process::Program::cargo()).expect("said");
+        assert_eq!(
+            licences,
+            Licences::from([(("a".to_owned(), "0.1.0".to_owned()), "MIT".to_owned())])
+        );
     }
 
     /// Verifies: REQ-DEP-19. Technique: error guessing (a directory Cargo

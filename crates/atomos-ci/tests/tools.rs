@@ -144,13 +144,15 @@ fn checkout_root() -> &'static Path {
 /// Verifies: STD-STRUCT-15.
 #[test]
 fn the_page_is_what_the_list_writes() {
-    let held = atomos_ci::generate::host_tools(checkout_root(), false)
+    let compared = atomos_ci::generate::host_tools(checkout_root(), false)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
-        held,
-        "{} is not what {} writes; write it again with cargo xtask generate host-tools",
+        compared.held(),
+        "{} is not what {} writes; write it again with cargo xtask generate host-tools. What \
+         differs, the page as held against it as written:\n  {}",
         tools::PAGE,
-        tools::LIST
+        tools::LIST,
+        compared.said().join("\n  ")
     );
 }
 

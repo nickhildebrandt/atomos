@@ -21,8 +21,10 @@
 //! The rule reads the index, as the `deps` stage's rules do: the manifests
 //! and `Cargo.lock` as Cargo reads them, nothing compiled, nothing fetched.
 //! The page needs the licences, which only Cargo's metadata says: `cargo
-//! xtask generate dependencies` writes it ([`page`]), and stage 2 holds it
-//! to that writing, as every generated file of `ci/generated.tsv` is.
+//! xtask generate dependencies` writes it ([`page`]), and the `deps`
+//! stage's graph job, which asks Cargo for the graphs anyway, holds the
+//! index's page to that writing in stage 1, each row that differs said
+//! with its source ([`differences`]).
 //!
 //! Verifies: STD-DEP-08, STD-DEP-09.
 
@@ -41,6 +43,8 @@ use crate::lists::{BUILT_SHARE, Paying};
 use crate::manifests::{self, names};
 use crate::records::in_force;
 use crate::{Class, Finding, Reach, Reads, Rule, Set, Tree};
+
+pub use self::page::{Cell, Difference, Source, differences};
 
 /// The rule's id.
 const ID: &str = "C-DEPS-1";
@@ -420,9 +424,9 @@ fn licence(name: &str, resolved: Option<&Resolved>, licences: &Licences) -> Stri
 
 /// The page of the dependency tables, `docs/dependencies.md`, as the
 /// locks, the manifests and the judgements of `tree` and `licences` write
-/// it: what `cargo xtask generate dependencies` writes, and what stage 2
-/// holds the page to. A dependency without a judgement is written as not
-/// judged.
+/// it: what `cargo xtask generate dependencies` writes, and what the
+/// `deps` stage's graph job holds the page to. A dependency without a
+/// judgement is written as not judged.
 ///
 /// # Errors
 ///
@@ -622,6 +626,8 @@ fn rowed(tree: &Tree, read: &Read, list: &str) -> Vec<Finding> {
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
+
+    use proptest::prelude::*;
 
     use super::cases::WRITTEN;
     use super::cases::{BREAKERS, PASSERS};
@@ -878,6 +884,40 @@ mod tests {
         )]);
         let written = page(&tree, &licences).expect("a page");
         assert_eq!(written, WRITTEN);
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-DEP-19, STD-STRUCT-15. Technique: property over
+        /// the licences, of the lock's packages and of others, and the
+        /// licences of packages the lock does not hold added to them.
+        /// Oracle: invariant -- one tree and one set of licences write one
+        /// page, byte for byte, twice in one process; and a licence of a
+        /// package the lock does not hold moves no byte of it. That no
+        /// machine writes another page is the cross-VM comparison's to show
+        /// (the report of dependencypage), not this test's.
+        #[test]
+        fn one_tree_and_its_licences_write_one_page_whatever_else_is_licensed(
+            licences in proptest::collection::btree_map(
+                ("[a-z]{1,3}", "[0-9]\\.[0-9]\\.[0-9]|2\\.0\\.1"),
+                "[A-Z][A-Za-z0-9.-]{0,12}",
+                0..6,
+            ),
+            unlocked in proptest::collection::btree_map(
+                "[a-z]{1,8}",
+                "[A-Z][A-Za-z0-9.-]{0,12}",
+                1..4,
+            ),
+        ) {
+            let tree = PASSERS[0].tree();
+            let once = page(&tree, &licences).expect("a page");
+            prop_assert_eq!(&once, &page(&tree, &licences).expect("a page"));
+            let mut more = licences.clone();
+            for (name, licence) in unlocked {
+                more.insert((format!("unlocked-{name}"), "0.0.0".to_owned()), licence);
+            }
+            prop_assert_eq!(&once, &page(&tree, &more).expect("a page"));
+        }
     }
 
     /// Verifies: REQ-DEP-19, REQ-DEP-20. Technique: boundary (two records

@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use atomos_ci::deps;
 use atomos_ci::process::Program;
 use atomos_ci::run::Outcome;
 use atomos_ci::snapshot::{Current, Kind, NotCurrent};
+use atomos_ci::{deps, generate};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -211,7 +211,19 @@ impl Repository {
         repository.lock("fuzz");
         atomos_testkit::repository::made(&repository.root(), &[]);
         repository.git(&["add", "."]);
+        repository.paged();
         repository
+    }
+
+    /// The page of the dependency tables written for the working tree, as
+    /// `cargo xtask generate dependencies` writes it, and staged: what a
+    /// change that moves a lock writes beside it.
+    fn paged(&self) {
+        let root = self.root();
+        let licences =
+            generate::licences(&root, &Program::cargo()).expect("the licences, from Cargo");
+        generate::dependencies(&root, &licences, true).expect("the page written");
+        self.git(&["add", "docs/dependencies.md"]);
     }
 
     /// The repository.
@@ -396,6 +408,9 @@ impl Repository {
             std::fs::remove_file(repository.root().join("Cargo.lock")).expect("removed");
         }
         repository.git(&["add", "-A"]);
+        if locked {
+            repository.paged();
+        }
         repository
     }
 }
@@ -979,6 +994,184 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
         "{machete:?}"
     );
     assert_eq!(repository.locks(), locks, "a job changes no lock");
+}
+
+/// The findings of a graph job at the page of the dependency tables. The
+/// stand-ins are built from a path, which the sources' rule finds beside
+/// them, so the job fails whatever the page holds: every finding not at the
+/// page is asserted to be that rule's, of a stand-in, and none else.
+fn at_the_page(judged: &Judged) -> Vec<String> {
+    let (page, beside): (Vec<String>, Vec<String>) = judged
+        .failed
+        .iter()
+        .cloned()
+        .partition(|line| line.starts_with("docs/dependencies.md: "));
+    for line in &beside {
+        assert!(
+            line.contains("/stand-ins/")
+                && line.contains("built from a path, and no member of the workspace under crates/"),
+            "a finding beside the page that is no stand-in's path: {line}\n{}",
+            judged.log
+        );
+    }
+    page
+}
+
+/// Verifies: REQ-DEP-19, STD-STRUCT-15. Technique: breaker, a lock and a
+/// licence moved and the page not written again -- the class of 48 of the
+/// 67 stage-2 reds of the page's test between 2026-12-26 and 12-30, and the
+/// fixture of that cause (the report of dependencypage). Oracle:
+/// specification -- the graph job of stage 1 holds the index's page to its
+/// writing and names each row that differs with the column and the source
+/// it is written from; written again and staged, no row of the page is a
+/// finding.
+#[test]
+fn a_lock_moved_without_the_page_reds_the_graph_job_at_the_row_and_its_source() {
+    let regex = "regex = { workspace = true }";
+    let repository = Repository::standing_in(regex, "", "", "", true);
+    let cargo = repository.cargo(&[]);
+    let cargo = &Program::new(cargo);
+    let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+    assert_eq!(at_the_page(&graph), Vec::<String>::new(), "{}", graph.log);
+    repository.write(
+        "stand-ins/regex/Cargo.toml",
+        &STAND_INS[2]
+            .1
+            .replace("1.13.2", "1.14.0")
+            .replace("Apache-2.0", "MIT"),
+    );
+    repository.lock(".");
+    repository.git(&["add", "-A"]);
+    let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+    assert_eq!(
+        at_the_page(&graph),
+        [
+            "docs/dependencies.md: `regex` (Linked by a member): Version held `1.13.2`, written \
+             `1.14.0`, from Cargo.lock and fuzz/Cargo.lock; Licence held `Apache-2.0`, written \
+             `MIT`, from the licences cargo metadata reads"
+        ],
+        "{}",
+        graph.log
+    );
+    assert!(
+        graph.log.contains(
+            "docs/dependencies.md is not what the index's sources write: write it again with \
+             `cargo xtask generate dependencies` and stage it"
+        ),
+        "{}",
+        graph.log
+    );
+    // Written again and staged: held. Written and not staged: the index's
+    // page is judged, never the working tree's.
+    repository.paged();
+    let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+    assert_eq!(at_the_page(&graph), Vec::<String>::new(), "{}", graph.log);
+    std::fs::write(repository.root().join("docs/dependencies.md"), "by hand\n").expect("written");
+    let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+    assert_eq!(at_the_page(&graph), Vec::<String>::new(), "{}", graph.log);
+    // A page the index does not hold is a finding of its own.
+    repository.git(&["rm", "-q", "-f", "--cached", "docs/dependencies.md"]);
+    let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+    assert_eq!(
+        at_the_page(&graph),
+        ["docs/dependencies.md: not there as a file that can be read"],
+        "{}",
+        graph.log
+    );
+}
+
+/// Verifies: REQ-DEP-19, STD-STRUCT-15. Technique: breaker, two blocks on
+/// one base that each add a member's use of one dependency and write the
+/// page for their own tree, folded into one tree that keeps one block's
+/// page -- the class of 19 of the 67 stage-2 reds of the page's test between
+/// 2026-12-26 and 12-30, a QA line's top pinned with such a page, and the
+/// fixture of that cause (the report of dependencypage). Oracle:
+/// specification -- the fold's tree reds the graph job at the row, its `Used
+/// by` held as either block wrote it and written with both blocks' members,
+/// from the manifests; written again for the fold and staged, no row of the
+/// page is a finding.
+#[test]
+fn a_fold_that_keeps_one_block_s_page_reds_the_graph_job_at_the_users_both_blocks_moved() {
+    let regex = "regex = { workspace = true }";
+    let repository = Repository::standing_in(regex, "", "", "", true);
+    let cargo = &Program::new(repository.cargo(&[]));
+    let page = repository.root().join("docs/dependencies.md");
+    let uses = |alpha: &str, helper: &str| {
+        for (name, sentence, with) in [
+            ("atomos-alpha", "The library.", alpha),
+            ("atomos-helper", "A helper.", helper),
+        ] {
+            let more = format!("\n[dependencies]\n{with}\n");
+            let path = format!("crates/{name}/Cargo.toml");
+            repository.write(&path, &member(name, "foundation", sentence, &more));
+        }
+        repository.lock(".");
+        repository.git(&["add", "-A"]);
+    };
+    // Each block on the base, its page written for its own tree.
+    let mut pages = Vec::new();
+    for (alpha, helper) in [(regex, ""), ("", regex)] {
+        uses(alpha, helper);
+        repository.paged();
+        pages.push(std::fs::read(&page).expect("the block's page"));
+    }
+    // The fold: both blocks' members, the lock written for them, and the
+    // page as one block or the other wrote it.
+    uses(regex, regex);
+    for (held, users) in pages.iter().zip(["alpha, cli", "cli, helper"]) {
+        std::fs::write(&page, held).expect("written");
+        repository.git(&["add", "docs/dependencies.md"]);
+        let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+        assert_eq!(
+            at_the_page(&graph),
+            [format!(
+                "docs/dependencies.md: `regex` (Linked by a member): Used by held `{users}`, \
+                 written `alpha, cli, helper`, from the manifests"
+            )],
+            "{}",
+            graph.log
+        );
+    }
+    repository.paged();
+    let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+    assert_eq!(at_the_page(&graph), Vec::<String>::new(), "{}", graph.log);
+}
+
+/// Verifies: REQ-DEP-19. Technique: error guessing, a tree whose tables
+/// cannot be read -- its lock gone from the index -- while Cargo still says
+/// both graphs. Oracle: specification -- the page is not held where the
+/// tables cannot be read: that is C-DEPS-1's finding, said once by the
+/// rules, and the graph job says nothing of the page.
+#[test]
+fn a_tree_whose_tables_cannot_be_read_leaves_its_page_unjudged() {
+    let repository = Repository::new();
+    repository.git(&["rm", "-q", "--cached", "Cargo.lock"]);
+    let cargo = repository.cargo(&[("@METADATA@", "ghost"), ("@METADATA_FUZZ@", "ghost")]);
+    let graph = judged(&repository, |root, log| {
+        deps::graph(root, &Program::new(&cargo), log)
+    });
+    let ghosts = ["Cargo.lock", "fuzz/Cargo.lock"].map(|lock| {
+        format!(
+            "ghost 0.1.0 from /nowhere/ghost/Cargo.toml in {lock}: built from a path, and no \
+             member of the workspace under crates/"
+        )
+    });
+    // Both graphs said: the page is reached, and the tables are not read.
+    for ghost in &ghosts {
+        assert!(
+            graph
+                .failed
+                .iter()
+                .any(|failed| failed.starts_with(ghost.as_str())),
+            "{ghost}: {}",
+            graph.log
+        );
+    }
+    assert!(
+        !graph.log.contains("docs/dependencies.md"),
+        "the page is said: {}",
+        graph.log
+    );
 }
 
 /// Verifies: REQ-CI-499 (cargo-machete over the crates a change touched;

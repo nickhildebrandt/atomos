@@ -1832,6 +1832,10 @@ mod tests {
         }
     }
 
+    /// What the deps stage's graph job says it does.
+    const GRAPH: &str = "what Cargo resolved for both workspaces: licences, sources, C libraries, \
+                         the dependency tables' page";
+
     /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
     /// Decision 0200, CI-3: stage 1's stages are the driver's own, one case for
     /// each kind of work, each job saying what it does, and a stage of the
@@ -1894,10 +1898,7 @@ mod tests {
                 ),
                 own("vale over manual/src, in manual/", "docs"),
                 "bash ci/legacy.sh deps one".to_owned(),
-                own(
-                    "what Cargo resolved for both workspaces: licences, sources, C libraries",
-                    "deps"
-                ),
+                own(GRAPH, "deps"),
                 own(
                     "cargo deny over each shipped program's graph (ci/deny-shipped.toml)",
                     "deps"

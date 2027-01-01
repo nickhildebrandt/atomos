@@ -31,7 +31,12 @@
 //!   the fuzz targets, every feature on -- the licence rule, each
 //!   program's licence computed from what it links ([`licences`]), every
 //!   package published or adopted ([`sources`]), every C library Debian's,
-//!   and `tempfile` in no member an image ships ([`development`]);
+//!   and `tempfile` in no member an image ships ([`development`]); and the
+//!   page of the dependency tables, `docs/dependencies.md`, held to what
+//!   the index's locks, manifests, judgements and records and the licences
+//!   of the same graphs write, each row that differs named with its source
+//!   (`page`) -- where the change that moves a lock is made, in stage 1,
+//!   at no cost of Cargo's beyond the graphs it is asked for anyway;
 //! - **the shipped programs' graphs** ([`shipped()`]): each program a
 //!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`
 //!   -- the features none may turn on and the crates none may link;
@@ -58,10 +63,12 @@ use std::time::Duration;
 
 use atomos_cargo_workspace::origin::{self, Kind};
 use atomos_conformance::Tree;
+use atomos_conformance::dependencies;
 use atomos_conformance::manifests::toml_of;
 
 use self::licences::Policy;
 use self::metadata::Metadata;
+use crate::generate::{self, Compared};
 use crate::process::{self, Program};
 use crate::run::Outcome;
 use crate::snapshot::{Current, NotCurrent};
@@ -82,7 +89,12 @@ pub const DENY_SHIPPED: &str = "ci/deny-shipped.toml";
 /// How long cargo-deny may take over one shipped program's graph.
 const DENYING: Duration = Duration::from_secs(300);
 
-/// The places of the index the graph's job reads beside what Cargo says.
+/// The places of the index the graph's job reads beside what Cargo says:
+/// what the licence rule and the sources' read, what the build program's C
+/// libraries are held to -- README and the list of tools -- and what the
+/// page of the dependency tables is written from and held to -- the locks,
+/// the manifests, the list of judgements, the decision records' names and
+/// the page.
 const GRAPH_PLACES: &[&str] = &[
     "deny.toml",
     "Cargo.toml",
@@ -90,6 +102,10 @@ const GRAPH_PLACES: &[&str] = &[
     "fuzz/Cargo.toml",
     "README.md",
     "ci/tools.tsv",
+    "fuzz/Cargo.lock",
+    "ci/dependencies.tsv",
+    "docs/decisions/",
+    dependencies::PAGE,
     ":(glob)LICENSES/*.txt",
     ":(glob)crates/**/ATTRIBUTION.md",
     ":(glob)crates/**/Cargo.toml",
@@ -105,8 +121,8 @@ const GRAPH_PLACES: &[&str] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
     /// What Cargo resolved for both workspaces, held by the driver: the
-    /// licence rule, the sources of the packages, the C libraries
-    /// ([`graph`]).
+    /// licence rule, the sources of the packages, the C libraries, and the
+    /// page of the dependency tables ([`graph`]).
     Graph,
     /// Each program a release ships, its graph held by cargo-deny to the
     /// features none may turn on and the crates none may link
@@ -134,7 +150,8 @@ impl Job {
     pub fn does(self) -> &'static str {
         match self {
             Self::Graph => {
-                "what Cargo resolved for both workspaces: licences, sources, C libraries"
+                "what Cargo resolved for both workspaces: licences, sources, C libraries, the \
+                 dependency tables' page"
             }
             Self::Shipped => "cargo deny over each shipped program's graph (ci/deny-shipped.toml)",
             Self::Deny { fuzz: false } => "cargo deny over the workspace's graph",
@@ -501,8 +518,8 @@ impl Said {
 }
 
 /// The graph's job, over the repository at `root`: the licence rule,
-/// the sources of every package, the C libraries -- what it found written
-/// to `log`.
+/// the sources of every package, the C libraries, and the page of the
+/// dependency tables (`page`) -- what it found written to `log`.
 #[must_use]
 pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     let mut said = Said::default();
@@ -538,6 +555,7 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
                 ("fuzz", root.join("fuzz"), cargo),
             ]
         });
+    let mut every = !asked.is_empty();
     let mut graphs: Vec<(&str, Metadata)> = Vec::new();
     for (name, directory, cargo) in asked {
         match metadata::asked(&directory, name, cargo, None) {
@@ -556,11 +574,17 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
             Err(metadata::Error::Asked(error)) if error.asked() => {
                 return said.cancelled(log, &error);
             }
-            Err(error) => said.fail(format!(
-                "what {name} resolves could not be said (decisions 0103, 0149): {}",
-                atomos_error::said(&error)
-            )),
+            Err(error) => {
+                every = false;
+                said.fail(format!(
+                    "what {name} resolves could not be said (decisions 0103, 0149): {}",
+                    atomos_error::said(&error)
+                ));
+            }
         }
+    }
+    if every {
+        page(&tree, &graphs, &mut said);
     }
     licence_rule(&tree, &root, &graphs, &mut said);
     published(&tree, &root, &graphs, &mut said);
@@ -610,6 +634,40 @@ fn driven(tree: &Tree, root: &Path, workspace: &Metadata, cargo: &Program, said:
             "the build program's C libraries: {}",
             atomos_error::said(&error)
         )),
+    }
+}
+
+/// The page of the dependency tables, `docs/dependencies.md`, held to what
+/// the index's locks, manifests, list of judgements and decision records
+/// and the licences of `graphs` -- both workspaces', as Cargo resolved them
+/// from the same locks -- write (C-DEPS-1's page, CONTRIBUTING §4), into
+/// `said`: each row that differs a finding at the page, with the source it
+/// is written from, the first [`generate::DIFFERENCES_SAID`] said
+/// and the rest counted. Nothing is written: the page is the change's to
+/// write, by `cargo xtask generate dependencies`. A tree the tables cannot
+/// be read from -- no lock, a lock Cargo does not write, a root manifest
+/// that is no TOML -- is C-DEPS-1's and §5's to say, not again here. The
+/// members' manifests are read under `crates/`, where this job's own rule
+/// of the sources holds every package built from a path to sit (decision
+/// 0149): a member elsewhere is its finding.
+fn page(tree: &Tree, graphs: &[(&str, Metadata)], said: &mut Said) {
+    let licences = metadata::licences(graphs.iter().map(|(_, graph)| graph));
+    if let Ok(written) = dependencies::page(tree, &licences) {
+        let compared = Compared::of(
+            tree.file(dependencies::PAGE),
+            &written,
+            generate::rows_differ,
+        );
+        for difference in compared.said() {
+            said.fail(format!("{}: {difference}", dependencies::PAGE));
+        }
+        if !compared.held() {
+            said.note(format!(
+                "{} is not what the index's sources write: write it again with `cargo xtask \
+                 generate dependencies` and stage it",
+                dependencies::PAGE
+            ));
+        }
     }
 }
 

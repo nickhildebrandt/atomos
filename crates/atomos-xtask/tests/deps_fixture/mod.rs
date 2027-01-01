@@ -233,6 +233,17 @@ pub(crate) fn workspace(root: &Path) {
     features(root);
     cited(root);
     judged(root);
+    paged(root);
+}
+
+/// The page of the dependency tables of the workspace at `root`, which the
+/// graph job holds to its writing: written by the driver's writer, from
+/// the licences the real cargo says -- tables of no row, since no crate of
+/// the fixture depends on one not its own.
+fn paged(root: &Path) {
+    let licences = atomos_ci::generate::licences(root, &atomos_ci::process::Program::new(CARGO))
+        .expect("the licences, from Cargo");
+    atomos_ci::generate::dependencies(root, &licences, true).expect("the page written");
 }
 
 /// The crate of the processor's level in the workspace at `root`: the
