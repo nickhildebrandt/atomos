@@ -6,21 +6,23 @@
 //!
 //! A recipe's build uses another's artefact in one of two ways, and the
 //! way decides what of the artefact its key holds ([`crate::key`]) and how
-//! the sandbox lays it ([`crate::key::Keyed::places`]):
+//! the sandbox lays it:
 //!
 //! - **`link`**: it compiles against the artefact's headers and links
 //!   against its libraries, and runs nothing of it -- so the key holds the
 //!   artefact's interface ([`crate::artefact::Artefact::interface`]), and
-//!   the sandbox lays it where nothing can be run from it (`noexec`). A
-//!   change to the input's code that keeps its interface rebuilds nothing
-//!   that only links against it: what a linker reads of a shared library is
-//!   its interface, and a program linked against either build of it is the
-//!   same bytes.
+//!   the sandbox lays it, and in turn each `link` input of its own, in the
+//!   build's one root ([`crate::key::Keyed::closure`]), where nothing of it
+//!   can be run or loaded. A change to the input's code that
+//!   keeps its interface rebuilds nothing that only links against it: what
+//!   a linker reads of a shared library is its interface, and a program
+//!   linked against either build of it is the same bytes.
 //! - **`run`**: it runs a program of the artefact -- a tool, a code
 //!   generator -- or a program it has just built that loads the artefact's
 //!   libraries, as a test or a generator of its own does. The key holds the
 //!   artefact's output digest ([`crate::artefact::Artefact::output`]), and
-//!   the sandbox lays it executable.
+//!   the sandbox lays it executable at a place of its own
+//!   ([`crate::key::Keyed::places`]), nothing it reads in turn with it.
 //!
 //! A run-check of a configuration that loads a `link` input cannot map it
 //! and would answer "no" as quietly as a check that ran and said no; the

@@ -173,13 +173,6 @@ entry, which stays `UNINITIALIZED`. A `<Package>_DIR` that find_package
 has to search for is stored as a `PATH` entry instead, which the hold
 refuses for a `variable` -- such a directory is not a switch to write.
 
-A value that names a path into an input's place, `/inputs/<recipe>/...`
-([below](#its-inputs)), names an input the recipe declares, or the recipe
-does not parse: only a declared input is laid there. Every such path in
-the value counts, wherever it stands: the whole value, one entry of a list
-(`/usr;/inputs/pcre2/usr`), or the path behind a flag
-(`-I/inputs/pcre2/usr/include`).
-
 A name a recipe gives reaches a command line as the one name it is, never
 as another option or value. A switch's name is held at its line to what
 any of the kinds takes -- a letter, digit or `_`, then letters, digits,
@@ -1532,62 +1525,179 @@ does not declare it fails at its setup (the coordinator, 2026-12-30 16:50;
 roadmap M15.122; [the build sandbox](sandbox.md)).
 
 - **`link`**: compiled and linked against, never run. The sandbox lays it
-  where nothing runs (`noexec`), and the key holds its **interface**
-  (below): a change to its code that keeps its interface rebuilds nothing
-  that only links against it.
+  in the build's one root, nothing of it run (below), and the key holds
+  its **interface** (below): a change to its code that keeps its
+  interface rebuilds nothing that only links against it.
 - **`run`**: a program of it is run -- a tool, a code generator -- or a
   program the build has just made loads it, as a test does. The sandbox
-  lays it executable, and the key holds **all of it**.
+  lays it executable at a place of its own, `/inputs/<recipe>`, and the
+  key holds **all of it**.
 
-Each input is laid at a place of its own, `/inputs/<recipe>` -- as Nix lays
-each at its own prefix -- so that no two inputs, nor an input and the
-environment, meet at one path; and the plan finds it where every kind of
-build looks: pkg-config's directories (its `lib/pkgconfig` and
-`share/pkgconfig`), `CMAKE_PREFIX_PATH`, and `-I` and `-L` after the
-profile's flags, in the order the recipe names its inputs. pkg-config and
-CMake look nowhere else: `PKG_CONFIG_LIBDIR` names the inputs' directories
-alone -- none for a recipe without inputs -- and CMake is configured with
-`CMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF`, so that a library a recipe forgets
-to declare is not found in the environment and built against in its
-place. Two things the plan cannot do alone
-wait for the facility that runs it (roadmap M24.81): an input's `.pc` file
-names the prefix it was built for, `/usr`, so pkg-config must be told to
-take the prefix from where it found the file (pkgconf's `--define-prefix`),
-which is not yet shown on a real build; and a `run` input's programs and
-libraries are found by the run's `PATH` and loader path, which the
-facility sets. An input is named once; a recipe is not
-its own; and the line holds every input to a recipe of its own and orders
-them, each after what it is built from, by the one dependency model's
-engine (decision 0159) -- an input of no recipe, or a cycle, refuses the
-line, naming it. A configure or meson run-check against a `link` input
-cannot run its program; the hold step refuses such a check by its loader's
-refusal ([above](#the-effective-switches)), and the input is then declared
-`run`. MPFR runs GMP, and Giac and MPFI link their libraries
-([below](#giac-and-the-libraries-it-links), where their plans were run
-with their inputs so laid); libgcrypt's input libgpg-error is not in the
-line yet and is declared when its recipe is laid. libtool's archives
-(`.la`) are left out of every recipe's outputs: each names the libraries
-its library was linked with by their installed path, which an input's
-place does not have, and libtool stops at it. util-linux names
-ncurses, libcap-ng, readline and libmagic, each `link`; readline names
-ncurses.
+**One root.** A build is laid with its **closure**: every recipe it
+declares as a `link` input and, in turn, every recipe those declare as
+theirs, each once (`atomos_recipe::key::closure`) -- an input's input is
+read by what reads the input: a header that includes another recipe's, a
+`.pc` file that requires another's (`vorbis.pc`'s `ogg`), a library that
+needs another's (`libvorbisenc.so.2`'s `libvorbis.so.0`). Each lies at
+the paths it was built for, the line's layout -- `/usr` -- laid by the
+sandbox over the root the build is compiled against
+(`atomos_engine::line`): an image's recipe over the toolchain's root at
+`/sysroot`, where its compilers look (`--sysroot=/sysroot`); a part of
+the line, built by the environment's compilers, over the build
+environment at `/`. So every `.pc` and CMake file is true as it stands:
+libdrm's `.pc` says `-I${includedir}/libdrm` with
+`includedir=/usr/include`, and `drm.h` lies there, below the root
+pkg-config prefixes it with (the coordinator's answer of 2026-12-30 to
+mediacodec's three failures, brief 00-oneinputroot; the relocation
+design of glib's report, option A). No `.pc` file is rewritten and no
+recipe lists an input's inputs. pkg-config and CMake look in the line's
+directories alone: `PKG_CONFIG_LIBDIR` names the layout's `lib/pkgconfig`
+and `share/pkgconfig` below the root -- `/sysroot/usr/lib/pkgconfig` for
+an image's recipe, with `PKG_CONFIG_SYSROOT_DIR=/sysroot` -- and nothing
+of the environment's, the empty list for a recipe without inputs; CMake
+is given the line's prefix below the root (`CMAKE_PREFIX_PATH=/sysroot/usr`
+for an image's recipe, `/usr` for a part's) -- a CMake package finds its
+own prefix from where its file lies -- and configured with
+`CMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF`. The compile
+and link lines name no `link` input: the root's own directories are the
+compiler's; the link line names the line's libraries below the root as
+where GNU ld looks for what a library it links needs
+(`-Wl,-rpath-link=/sysroot/usr/lib` for an image's recipe,
+`-Wl,-rpath-link=/usr/lib` for a part's, after the profile's flags),
+before its own list, `ld.so.conf`'s directories, the environment's
+multiarch one among them -- a toolchain pass, linked against a root of
+its own, takes none -- libselinux's utilities linked the environment's
+`libpcre2-8.so.0` without it (the interdiff review of oneinputroot,
+decision 2 (a)). The order the inputs are written in changes nothing a
+build finds, nor its key.
+
+**A `run` input keeps its place.** A recipe declared as a `run` input is
+none of the one root: it is laid at `/inputs/<recipe>` -- as Nix lays
+each at its own prefix -- executable, and named by that path where every
+kind of build looks (pkg-config's directories of the place, a
+`CMAKE_PREFIX_PATH` entry, `-I`, and `-L` and `-rpath-link` after the
+root's words; meson's
+`NINJA`); what it reads in turn is not laid, and no file of it is found
+through the one root. So the line's ninja, a `run` input of every meson
+recipe, and Debian's `/usr/bin/ninja`, which meson depends on, never meet
+at one path, and the door below refuses nothing it would not refuse
+without them. This departs from brief 00-oneinputroot's "the closure
+follows every input, link and run", by the coordinator's ruling of
+2027-01-01 on its lay on cut 8: cut 8 had compiled every image's recipe
+against the toolchain's root at `/sysroot` (buildpath's hand-over 2, item
+4) and made the line's ninja a `run` input (buildspeed), and laid in the
+one root, the line's ninja would have met Debian's at `/usr/bin/ninja`,
+which the door refuses, for every meson recipe of FFmpeg's part. A value
+of a switch that names a place, `/inputs/<recipe>/...`, names an input
+the recipe declares as `run`, or the recipe does not parse: only such an
+input is laid there. Every such path in the value counts, wherever it
+stands: the whole value, one entry of a list (`/usr;/inputs/ninja/usr`),
+or the path behind a flag (`-I/inputs/wayland/usr/include`). A recipe
+that links what it declares as `run` alone says so in its text -- MPFR
+links libgmp, whose numbers its configure runs -- so that nobody takes
+the library for a tool. A place's `.pc` file still names the prefix it
+was built for, `/usr`, which pkg-config must be told to take from where
+it found the file -- and where the build also has a `link` input and is
+compiled against the toolchain's root, `PKG_CONFIG_SYSROOT_DIR` puts
+`/sysroot` before the paths it reads there too, where the place's `-I`
+and `-L` stand for them (Mesa's wayland) -- and a `run` input's programs
+and libraries are found by the run's `PATH` and loader path; both wait
+for the facility that runs it (roadmap M24.81).
+
+The root is laid through one door, which refuses before any program
+runs, naming what it refuses: a path two recipes of the closure lay
+otherwise -- one entry they share, a directory or the same file, is one
+-- and a path the root beneath holds otherwise: the toolchain's, under an
+image's recipe, or the build environment, under a part's. Under a part,
+laid over the environment, also an environment that
+holds a package (`.pc`) in the line's pkg-config directories, which
+pkg-config would find as an input, or a CMake package where
+`find_package` looks below the prefix: anything in its package
+directories (`lib/cmake`, `lib/x86_64-linux-gnu/cmake`, `share/cmake`)
+but a file of its own there (Debian's cmake lays
+`share/cmake/debtoolchainfilegen`), and a package file
+(`<Name>Config.cmake`, `<name>-config.cmake`) at every other place its
+config mode looks -- the prefix, `(cmake|CMake)`, `<name>*`,
+`<name>*/(cmake|CMake)`, `<name>*/(cmake|CMake)/<name>*`, and
+`(lib/<multiarch>|lib*|share)/cmake/<name>*`,
+`(lib/<multiarch>|lib*|share)/<name>*` and
+`(lib/<multiarch>|lib*|share)/<name>*/(cmake|CMake)`, each of the last
+three also below `<name>*` -- at its own path or through a link (the
+interdiff review's decision 1 (a)); all but the environment's own LLVM
+release, whose compilers a part of the line is built and keyed with -- a
+link to a directory it holds, and the package files within it -- where
+the closure lays no LLVM or Clang package of its own, as Debian's Clang
+lays `lib/cmake/clang-19` and Debian's LLVM `lib/llvm-19/cmake`: the
+line lays its own LLVM's packages at `/opt/llvm`, outside the prefix,
+and this mirrors it (the coordinator's ruling of 2026-12-31 on the
+review's decision 2, (b)); and one that holds, in its own directories
+its compilers search before the line's (`/usr/include/x86_64-linux-gnu`,
+`/usr/lib/x86_64-linux-gnu`), a header or a library to link (`.so`,
+`.a`) by a name the closure lays, which the compiler would take in its
+stead; over the toolchain's root none of these is asked, as the root is
+the line's own and the environment's directories are not searched. Nothing
+of the closure runs: over the toolchain's root, which is laid `noexec`
+whole, and over the environment, where each of its programs and ELF files
+is mounted `noexec` on itself, as a whole place was before, so that a
+configure check cannot run it or load its library and its key may hold
+its interface alone. A header or a library of the environment's
+that a compiler or a CMake find module reaches elsewhere under `/usr`,
+by a name no recipe of the closure lays, is not refused by the door; a
+build root without the environment's development files is the hermetic
+sandbox's (M24.72).
+
+**Linked only what is declared.** After a recipe's build, every program
+and library of its destination is read for the libraries it needs
+(`DT_NEEDED`, by `atomos_elf::read`, the one reader of ELF), before the
+store keeps it: each is one the recipe lays itself, one the toolchain's
+root ships -- for a part of the line, built in a Debian environment,
+also one its compilers link with of their own runtime under another
+name, Debian's Clang's `libstdc++.so.6` for the line's `libc++.so.1`
+(each result built so records it, and neither the line's root nor an
+image takes one; it goes when a part builds in the line's own root,
+01-buildpath3's cold run; the coordinator's ruling of 2026-12-31) -- or
+one of an input it declares. A library of an input's input it does not
+declare is refused by name -- the recipe, the file, the library and the
+input whose it is -- and so is one no recipe of the closure lays: the
+closure lays what a build reads, and the recipe still declares what it
+links. A file of another machine, an object file or a static library
+needs nothing of the line's loader.
+
+An input is named once; a recipe is not its own; and the line holds every input to a recipe
+of its own and orders them, each after what it is built from, by the one
+dependency model's engine (decision 0159) -- an input of no recipe, or a
+cycle, refuses the line, naming it. A configure or meson run-check against
+a `link` input cannot run its program; the hold step refuses such a check
+by its loader's refusal ([above](#the-effective-switches)), and the input
+is then declared `run`. MPFR runs GMP, and Giac and MPFI link their
+libraries ([below](#giac-and-the-libraries-it-links), where their plans
+were run with each input laid at a place of its own, as builds were laid
+before one root); libgcrypt's input libgpg-error is not in the line yet
+and is declared when its recipe is laid. libtool's archives (`.la`) are
+left out of every recipe's outputs: each names the libraries its library
+was linked with by their installed path, pkg-config and the linker need
+none of them, and libtool stopped at them while each input was laid at a
+place of its own. util-linux names ncurses, libcap-ng, readline and
+libmagic, each `link`; readline names ncurses.
 
 An input's own library may need another's: libreadline names
 `libtinfow.so.6`, ncurses's, which GNU ld looks for when it links a
 program against libreadline but never along `-L` -- only along
-`-rpath-link`, the run path and the host's directories
-(binutils' `ld` manual, `-rpath-link`). So the plan gives each input's
-library directory to the linker twice, `-L` and `-Wl,-rpath-link`:
-without the second, on a build VM whose host lacks libtinfow
-(atomos-build19, 2026-12-30), util-linux's configure ended with
+`-rpath-link`, the run path and the host's directories (binutils' `ld`
+manual, `-rpath-link`). Without it, on a build VM whose host lacks
+libtinfow (atomos-build19, 2026-12-30), util-linux's configure ended with
 "readline selected but libreadline not found", and its checks for
-ncurses's `resizeterm` and `vw_printw`, which link libncursesw alone,
-said no and ended nothing. That is GNU ld's search, the linker of that
-build; `-rpath-link` writes nothing into what is linked. A libtool `.la`
-file in an input would: libtool takes the library it names, finds it
-moved from the `libdir` it records, and gives the program a run path of
-the input's place -- `more` was given libmagic's (atomos-build18,
-2026-12-30), until libmagic's recipe left its `.la` out. A test of
+ncurses's `resizeterm` and `vw_printw`, which link libncursesw alone, said
+no and ended nothing. A `link` input and its own lie in the line's
+libraries below the root, which the link line names by `-rpath-link`
+once ([above](#its-inputs)); a `run` input's place is given to the linker
+twice, `-L` and `-Wl,-rpath-link,/inputs/<recipe>/usr/lib`. That is GNU
+ld's search, the linker of that build; `-rpath-link` writes nothing into
+what is linked. A libtool `.la` file in an input would: libtool takes the
+library it names, finds it moved from the `libdir` it records, and gives
+the program a run path of the input's place -- `more` was given
+libmagic's (atomos-build18, 2026-12-30), while each input was laid at a
+place of its own, until libmagic's recipe left its `.la` out. A test of
 `atomos-base-line` holds every recipe another names as an input to the
 rule above. What it cannot reach -- a run path a build writes some other
 way -- waits for a hold of every output's run path against `/inputs`,
@@ -1609,7 +1719,7 @@ SHA-256 of that list, each name and digest framed by its length
 | `root` | the toolchain's root every image recipe is compiled and linked against, laid at `/sysroot`: the toolchain's artefact (buildpath's hand-over 2, item 4) |
 | `compiler gcc` | of a recipe GCC compiles, GCC's identity: the toolchain's artefact |
 | `tool <name>` | the identity of each tree of programs laid for the build at a place of its own, by the release it was fetched as: the official LLVM in every build -- its Clang compiles, its `llvm-objcopy` splits off every build's debug information -- and Rust's release where cargo builds it. The line lays a build exactly the tools its key holds (`Keyed::tools`), so a tree laid and not keyed cannot be written (buildspeed-r12-4, 2026-12-30) |
-| `input <recipe>` | how the input is used, and of a `link` input its interface digest, of a `run` input its output digest |
+| `input <recipe>` | per recipe it declares as its input, and per recipe its `link` inputs reach in turn (its closure), in the order of their names: how it is laid, and of one laid `link` its interface digest, of one laid `run` its output digest: a change of an input's input moves the key |
 
 Nothing else: not a citation, a reason, the watch, the release's licence,
 how its source is authenticated or its tag's tree -- but for the files the
@@ -1627,13 +1737,15 @@ keeps the key. The base line's recipes are not yet built by this key: the
 store keeps a recipe's result under the engine's epoch until the facility
 runs a plan by `keyed` (M24.4).
 
-The places the sandbox lays for the build -- each input's artefact by its
-output digest, `noexec` where it is linked, and the compilers -- are worked
-out from the same value the key is, by the one function that keys it
-(`Recipe::keyed`): an input the recipe does not declare is refused, one it
-declares and nobody built has no key yet, so what is laid is what the key
-holds, and an input the key forgot cannot be laid at all. The facility that
-lays them as mounts is M24.4's.
+What the sandbox lays for the build -- each recipe of its closure by its
+output digest, nothing of it run, each `run` input at its place
+(`Keyed::places`), and the compilers -- is worked out from the same value
+the key is, by the one function that keys it (`Recipe::keyed`): an
+artefact given of a recipe that is none of its inputs or its closure is
+refused, one of them nobody built
+has no key yet, so what is laid is what the key holds, and an input the
+key forgot cannot be laid at all. The facility that lays them is M24.4's
+(`atomos_engine::line`).
 
 **Why a recipe is built again** is the parts of its key that changed since
 the key a record kept, each by its name with both digests -- `its input
