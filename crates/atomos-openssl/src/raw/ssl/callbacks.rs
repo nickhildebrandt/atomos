@@ -395,3 +395,219 @@ pub(super) fn server_name(extension: &[u8]) -> Option<&str> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    //! The choice of a protocol by ALPN over a handshake between a client
+    //! and a server of this crate: the server's closure, reached through
+    //! `select_alpn`, agrees, refuses or panics, and each end says what
+    //! was agreed.
+
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::thread;
+
+    use super::super::tests::{presenting, serving, trusting};
+    use crate::error::ErrorStack;
+    use crate::ex_data::Index;
+    use crate::raw::foreign::ForeignType;
+    use crate::raw::sys as ffi;
+    use crate::ssl::{Ssl, SslContext, Unagreed, Unfinished, callbacks, new_index};
+
+    /// What a client offers: HTTP/1.1, then NTS's key exchange (RFC 8915
+    /// section 4), in ALPN's wire form.
+    const OFFERED: &[u8] = b"\x08http/1.1\x07ntske/1";
+
+    /// A server whose choice answers `chosen` of the list it is handed.
+    fn choosing(
+        chosen: impl for<'a> Fn(&'a [u8]) -> Result<&'a [u8], Unagreed> + Send + Sync + 'static,
+    ) -> SslContext {
+        let mut context = presenting();
+        context.set_alpn_select_callback(move |_, offered| chosen(offered));
+        context.build()
+    }
+
+    /// The protocol the client agreed, then the server's.
+    type Agreed = (Option<Vec<u8>>, Option<Vec<u8>>);
+
+    /// The protocol each side agreed, after a handshake of a client
+    /// offering `offered`, where one is, with a server of `context`; or
+    /// the client's error, said whole.
+    fn agreed(context: SslContext, offered: Option<&[u8]>) -> Result<Agreed, String> {
+        let (socket, served) = serving(context, |stream| {
+            stream.ssl().selected_alpn_protocol().map(<[u8]>::to_vec)
+        });
+        let mut client = trusting();
+        if let Some(offered) = offered {
+            client
+                .set_alpn_protos(offered)
+                .expect("a list of the wire's form");
+        }
+        let connected = Ssl::new(&client.build())
+            .expect("a session")
+            .connect(socket);
+        let stream = connected.map_err(|unfinished| match unfinished {
+            Unfinished::SetupFailure(stack) => stack.to_string(),
+            Unfinished::Failure(midway) | Unfinished::WouldBlock(midway) => {
+                atomos_error::said(midway.error())
+            }
+        });
+        let answered = served.join().expect("the server");
+        let stream = stream?;
+        let answered = answered.map_err(|_| "the server's handshake".to_owned())?;
+        Ok((
+            stream.ssl().selected_alpn_protocol().map(<[u8]>::to_vec),
+            answered,
+        ))
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: specification.
+    #[test]
+    fn a_protocol_the_client_offered_is_agreed_and_said_on_both_sides() {
+        let server = choosing(|offered| Ok(&offered[10..]));
+        assert_eq!(
+            agreed(server, Some(OFFERED)),
+            Ok((Some(b"ntske/1".to_vec()), Some(b"ntske/1".to_vec())))
+        );
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_client_that_offers_none_is_never_asked_of_and_agrees_none() {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&asked);
+        let server = choosing(move |offered| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(offered)
+        });
+        assert_eq!(agreed(server, None), Ok((None, None)));
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
+    #[test]
+    fn no_choice_or_one_the_client_did_not_offer_ends_the_handshake_with_the_fatal_alert() {
+        // RFC 7301 section 3.2: `no_application_protocol`, never a
+        // handshake that goes on with none agreed.
+        let refused = |server| {
+            let why = agreed(server, Some(OFFERED)).expect_err("refused");
+            assert!(why.contains("no application protocol"), "{why}");
+        };
+        refused(choosing(|_| Err(Unagreed::ALERT_FATAL)));
+        refused(choosing(|_| Ok(b"h2")));
+        refused(choosing(|offered| Ok(&offered[1..5])));
+        refused(choosing(|offered| Ok(&offered[..0])));
+    }
+
+    /// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_choice_s_panic_ends_the_handshake_and_resumes_in_the_server() {
+        let mut context = presenting();
+        context.set_alpn_select_callback(|_, _| panic!("the choice panics"));
+        let context = context.build();
+        let (socket, server) = super::super::tests::pair();
+        let serving = thread::spawn(move || {
+            catch_unwind(AssertUnwindSafe(|| {
+                Ssl::new(&context)
+                    .expect("a session")
+                    .accept(server)
+                    .is_ok()
+            }))
+        });
+        let mut client = trusting();
+        client.set_alpn_protos(OFFERED).expect("the list");
+        assert!(
+            Ssl::new(&client.build())
+                .expect("a session")
+                .connect(socket)
+                .is_err()
+        );
+        let panic = serving
+            .join()
+            .expect("the thread")
+            .expect_err("the panic resumed");
+        assert_eq!(panic.downcast_ref::<&str>(), Some(&"the choice panics"));
+    }
+
+    /// Verifies: REQ-CRYPTO-278, OS-8. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_context_whose_choice_was_not_kept_refuses_every_list() {
+        let context = presenting().build();
+        // SAFETY: OS-3, OS-8: the context is live and ours, the callback the
+        // crate's; no selector is its argument, which is what is tested.
+        unsafe {
+            ffi::SSL_CTX_set_alpn_select_cb(
+                context.as_ptr(),
+                Some(callbacks::select_alpn),
+                std::ptr::null_mut(),
+            );
+        }
+        let why = agreed(context, Some(OFFERED)).expect_err("refused");
+        assert!(why.contains("no application protocol"), "{why}");
+    }
+
+    /// Verifies: OS-5, OS-8. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_choice_set_again_replaces_the_one_before_which_is_freed() {
+        let first = Arc::new(AtomicUsize::new(0));
+        let kept = Arc::clone(&first);
+        let mut context = presenting();
+        context.set_alpn_select_callback(move |_, _| {
+            kept.fetch_add(1, Ordering::SeqCst);
+            Err(Unagreed::ALERT_FATAL)
+        });
+        assert_eq!(Arc::strong_count(&first), 2);
+        context.set_alpn_select_callback(|_, offered| Ok(&offered[10..]));
+        assert_eq!(Arc::strong_count(&first), 1, "the first freed");
+        assert_eq!(
+            agreed(context.build(), Some(OFFERED)),
+            Ok((Some(b"ntske/1".to_vec()), Some(b"ntske/1".to_vec())))
+        );
+        assert_eq!(first.load(Ordering::SeqCst), 0, "the first never asked");
+    }
+
+    /// Verifies: OS-5. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_value_for_a_slot_no_context_has_is_refused_and_dropped() {
+        let held = Arc::new(());
+        // SAFETY: OS-1: no slot has the index; it is given only to be refused.
+        let nowhere = unsafe { Index::<SslContext, Arc<()>>::from_raw(-1) };
+        let mut context = presenting();
+        assert!(context.set_ex_data(nowhere, Arc::clone(&held)).is_err());
+        assert_eq!(Arc::strong_count(&held), 1, "dropped by the refusal");
+        let index =
+            new_index::<SslContext, Arc<()>>(ffi::CRYPTO_EX_INDEX_SSL_CTX).expect("an index");
+        assert!(context.set_ex_data(index, Arc::clone(&held)).is_ok());
+        drop(context);
+        assert_eq!(Arc::strong_count(&held), 1, "freed with the context");
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: syntax. Oracle: specification.
+    #[test]
+    fn a_list_not_of_the_wire_s_form_is_refused() {
+        let mut client = trusting();
+        for list in [&b"\x09short"[..], b"\x00", b"\x07ntske/1\x00"] {
+            let refused: Result<(), ErrorStack> = client.set_alpn_protos(list);
+            assert!(refused.is_err(), "{list:?}");
+        }
+        assert!(client.set_alpn_protos(OFFERED).is_ok());
+    }
+
+    /// Verifies: REQ-CRYPTO-277, OS-6. Technique: syntax, boundary. Oracle: specification.
+    #[test]
+    fn a_list_is_read_entry_by_entry_up_to_the_first_empty_or_cut_short() {
+        let read = |list: &[u8]| -> Vec<(u8, Vec<u8>)> {
+            callbacks::protocols(list)
+                .map(|(length, name)| (length, name.to_vec()))
+                .collect()
+        };
+        assert_eq!(
+            read(OFFERED),
+            [(8, b"http/1.1".to_vec()), (7, b"ntske/1".to_vec())]
+        );
+        assert_eq!(read(b""), []);
+        assert_eq!(read(b"\x02h2\x00\x02h3"), [(2, b"h2".to_vec())]);
+        assert_eq!(read(b"\x02h2\x05cut"), [(2, b"h2".to_vec())]);
+    }
+}

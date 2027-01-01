@@ -35,7 +35,10 @@ and the BIO's read, about 160). Its system time is the bare loop's: two
 reads a request -- a record's header, then its body, as OpenSSL reads a
 record from the socket -- and one send, as speed-r18 counted them on the
 same base (21,318 reads less the 1,318 of the handshakes for 10,000 kept
-requests, `strace -f -c`). **That is about 0.4 µs of user time
+requests, `strace -f -c`). *(Amended 2026-12-31, block reactorsending,
+[measurement 0591](0591-the-reactor-s-sending-unsent-bytes-records-and-silent-connections.md):
+one read a request since -- the acceptor's sessions read ahead, the
+reactor's and the bare loop's alike.)* **That is about 0.4 µs of user time
 a request (3.70 to 3.79 against 3.27 to 3.38 on atomos-build7), 2.5 to
 3 % of a request's 15 µs, as wide as the bar itself.** The block took
 about 480 instructions a request away (15,122 on the base): a deadline

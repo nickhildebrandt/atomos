@@ -27,14 +27,17 @@
 //! the kernel in one vectored send; its blocks go back to the pool as soon
 //! as they are empty. Its TLS, where the reactor is given an acceptor, is
 //! atomos-cryptography's policy without blocking
-//! ([`atomos_cryptography::tls::nonblocking`]).
+//! ([`atomos_cryptography::tls::nonblocking`]), its session begun at the
+//! connection's first byte -- one that says nothing holds none -- and each
+//! read taking all the socket has, whole records held read at once.
 //!
 //! Every resource is bounded ([`Bounds`]): the connections a thread holds,
 //! those of one source across all threads (API-1118), the bytes a
-//! connection reads into and queues to send, the blocks a thread lends,
-//! the bytes a connection reads a turn -- one that never stops sending is
-//! served again at the next turn, after the others -- and the time a
-//! connection spends in each phase of a request and in all.
+//! connection reads into and queues to send and those the kernel holds of
+//! it unsent, the blocks a thread lends, the bytes a connection reads a
+//! turn -- one that never stops sending is served again at the next turn,
+//! after the others -- and the time a connection spends in each phase of a
+//! request, waits for its answer to be taken, and in all.
 //!
 //! A protocol is a [`Service`], which gives each connection a
 //! [`Handler`] -- told its [`Peer`]: a TCP peer's address, or the user the
@@ -195,7 +198,11 @@ pub enum Verdict {
 }
 
 /// The phase a connection is in, each with its deadline ([`Bounds`]):
-/// set by its handler as a request goes on.
+/// set by its handler as a request goes on. While an answer is queued its
+/// connection is held to the send progress deadline instead
+/// ([`Bounds::send`]), whatever its phase: the phase's deadline counts from
+/// the moment the answer is all sent, or the phase is set, whichever is
+/// later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Phase {
     /// A request's head is awaited: where a connection starts.
@@ -214,7 +221,8 @@ pub enum Ending {
     Closed,
     /// The peer ended its sending, and the answer was sent.
     Peer,
-    /// Its phase's deadline, or its lifetime's, passed.
+    /// Its phase's deadline, its answer's send progress deadline, or its
+    /// lifetime's, passed.
     Deadline,
     /// Its input filled its block, the handler using none of it.
     Overflow,
@@ -226,6 +234,13 @@ pub enum Ending {
 
 /// The connections one source holds by default: 256.
 const PER_SOURCE: NonZeroU32 = NonZeroU32::MIN.saturating_add(255);
+
+/// The least rate a queued answer is taken at by default: 1 KiB a second.
+const SEND_RATE: NonZeroU32 = NonZeroU32::MIN.saturating_add(1_023);
+
+/// The bytes the kernel holds unsent of a connection by default, past the
+/// segment it builds: 16 KiB.
+pub(crate) const UNSENT: NonZeroU32 = NonZeroU32::MIN.saturating_add((16 << 10) - 1);
 
 /// The bounds of a reactor's resources.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -252,8 +267,44 @@ pub struct Bounds {
     pub head: Duration,
     /// The time a request's body may take to come.
     pub body: Duration,
-    /// The time a connection is kept with no request under way.
+    /// The time a connection is kept with no request under way, from the
+    /// moment its answer is all handed to the kernel -- which holds at most
+    /// [`Bounds::unsent`] of it unsent on a TCP connection, and on a Unix
+    /// one what its send buffer takes.
     pub idle: Duration,
+    /// The send progress deadline: the time a connection's queued answer
+    /// may wait with nothing of it taken by the kernel, renewed as bytes
+    /// are taken, but at [`Bounds::send_rate`] -- a connection whose peer
+    /// takes nothing, and which is not behind that rate, is ended this
+    /// long after the last byte it took. Over TLS the bytes are counted as
+    /// each record is taken whole, up to 16 KiB: a bound shorter than a
+    /// record's time at the least rate (16 s at the defaults) ends a peer
+    /// that takes at that rate.
+    pub send: Duration,
+    /// The least rate, in bytes a second, a queued answer is taken at:
+    /// each byte the kernel takes moves the connection's deadline on by
+    /// its share of a second at this rate, and never further than
+    /// [`Bounds::send`] from now. A peer that takes more banks no more
+    /// than that, and one that takes less is ended once it falls
+    /// [`Bounds::send`] behind -- a byte every while holds no connection
+    /// for its lifetime.
+    pub send_rate: NonZeroU32,
+    /// The bytes the kernel holds of a TCP connection's answer unsent,
+    /// past the segment it builds (`TCP_NOTSENT_LOWAT`, set on the
+    /// listeners and taken by each connection at its accept): the rest
+    /// waits in the connection's queue ([`Bounds::output`]), counted by the
+    /// reactor, rather than in the kernel's memory of every socket of the
+    /// machine. `u32::MAX` is no bound. Nought is none either -- the kernel
+    /// reads it as the machine's `net.ipv4.tcp_notsent_lowat`, no bound by
+    /// default -- and so no bound of this type:
+    ///
+    /// ```compile_fail
+    /// let bounds = atomos_reactor::Bounds {
+    ///     unsent: 0,
+    ///     ..atomos_reactor::Bounds::default()
+    /// };
+    /// ```
+    pub unsent: NonZeroU32,
     /// The time a connection is kept in all.
     pub lifetime: Duration,
     /// The time a connection its handler closed lingers, its answer sent
@@ -269,8 +320,11 @@ impl Default for Bounds {
     /// A server's bounds: 16 KiB blocks, 16,384 of them a thread
     /// (256 MiB), 256 KiB queued and 64 KiB read a turn a connection,
     /// 16,384 connections a thread and 256 a source, 10 seconds for a
-    /// head, 60 for a body, 60 idle and an hour in all; a close lingers
-    /// 5 seconds and 1 MiB at most (nginx's `lingering_timeout`).
+    /// head, 60 for a body, 60 idle and an hour in all; an answer taken
+    /// at 1 KiB a second at least, and nothing of it for 60 seconds at
+    /// most (nginx's `send_timeout`), and 16 KiB of it unsent in the
+    /// kernel; a close lingers 5 seconds and 1 MiB at most (nginx's
+    /// `lingering_timeout`).
     fn default() -> Self {
         Self {
             block: 16 << 10,
@@ -283,6 +337,9 @@ impl Default for Bounds {
             head: Duration::from_secs(10),
             body: Duration::from_secs(60),
             idle: Duration::from_secs(60),
+            send: Duration::from_secs(60),
+            send_rate: SEND_RATE,
+            unsent: UNSENT,
             lifetime: Duration::from_secs(3_600),
             linger: Duration::from_secs(5),
             linger_bytes: 1 << 20,
@@ -448,11 +505,13 @@ impl Reactor {
                     processors.len(),
                     config.backlog,
                     config.congestion.as_deref(),
+                    config.bounds.unsent,
                 )?;
                 (listeners, Some(address), false)
             }
             Listening::Given(socket) => {
-                let (listeners, address) = sockets::given(socket, processors.len())?;
+                let unsent = config.bounds.unsent;
+                let (listeners, address) = sockets::given(socket, processors.len(), unsent)?;
                 (listeners, address, true)
             }
         };
