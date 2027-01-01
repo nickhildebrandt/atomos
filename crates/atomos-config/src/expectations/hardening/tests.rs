@@ -496,6 +496,66 @@ fn every_unit_of_the_sound_stack_cites_its_research_by_its_template_s_row() {
     }
 }
 
+/// Verifies: REQ-PERM-293, its claims shown able to fail (Q-230).
+/// Technique: partition -- each layer of a helper's confinement, asked
+/// alone and under the walls of a program whose helpers confine
+/// themselves. Oracle: the kernel's calls of each layer, landlock(7)'s
+/// three and seccomp(2): each layer's breaker refuses calls of its own
+/// layer alone and declares the first of them, so that the refusal it
+/// declares is the one the helper meets whatever layer it lays before
+/// (9aaeba15847 lays Landlock before the filter).
+#[test]
+fn each_layer_s_breaker_refuses_the_calls_of_its_own_layer_alone() {
+    use crate::expectations::Breaker;
+    let own = |layer: &str| -> &[&str] {
+        if layer == "landlock" {
+            &[
+                "landlock_create_ruleset",
+                "landlock_add_rule",
+                "landlock_restrict_self",
+            ]
+        } else {
+            &["seccomp"]
+        }
+    };
+    let layers = super::helpers::helper_layers();
+    let confined = super::helpers::confined_helpers();
+    for (expectation, layer) in layers
+        .iter()
+        .chain(&confined)
+        .zip(["landlock", "seccomp"].into_iter().cycle())
+    {
+        let Breaker::Refusing {
+            breaks, provoked, ..
+        } = &expectation.breaker
+        else {
+            panic!("{}: a breaker that declares its refusal", expectation.id);
+        };
+        let refused: Vec<&str> = breaks
+            .split("SystemCallFilter=~")
+            .skip(1)
+            .flat_map(|after| {
+                after
+                    .split(['\n', '\''])
+                    .next()
+                    .unwrap_or_default()
+                    .split_whitespace()
+            })
+            .collect();
+        assert!(
+            !refused.is_empty() && refused.iter().all(|call| own(layer).contains(call)),
+            "{}: refuses {refused:?}, not calls of {layer} alone",
+            expectation.id
+        );
+        assert_eq!(
+            Some(provoked.object.as_str()),
+            own(layer).first().copied(),
+            "{}: declares another call than its layer's first",
+            expectation.id
+        );
+    }
+}
+
 /// Verifies: REQ-ARG-17. Technique: partition -- each layer, asked alone
 /// and under the walls of a program whose helpers confine themselves.
 /// Oracle: specification (the words the claims write; atomos-testd's own
