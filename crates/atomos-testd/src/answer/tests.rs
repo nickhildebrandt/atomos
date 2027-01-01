@@ -162,22 +162,11 @@ fn the_lines_an_asking_is_told_are_handed_on_once_in_their_order() {
 }
 
 #[test]
-fn a_list_beneath_a_file_or_a_program_that_is_not_there_says_why() {
+fn a_program_that_is_not_there_says_why_it_was_not_started() {
     let temporary = tempfile::Builder::new()
-        .prefix("atomos-answer-unreadable-")
+        .prefix("atomos-answer-unstarted-")
         .tempdir()
         .expect("a directory of the test's own");
-    let file = temporary.path().join("file");
-    std::fs::write(&file, "x").expect("written");
-    let beneath = format!("{}/x", file.display());
-    let Err(Answer::Failed(why)) = super::acl_of(&beneath) else {
-        panic!("a list beneath a file was read");
-    };
-    assert!(
-        why.starts_with(&format!("{beneath}'s access control list cannot be read: "))
-            && why.ends_with("(os error 20)"),
-        "{why}"
-    );
     let nowhere = temporary.path().join("nowhere");
     let program = nowhere.to_str().expect("UTF-8");
     let Err(why) = super::start(&[program]) else {
@@ -196,45 +185,6 @@ fn a_list_beneath_a_file_or_a_program_that_is_not_there_says_why() {
             && why.ends_with("(os error 2)"),
         "{why}"
     );
-}
-
-#[test]
-fn an_access_control_list_is_read_as_getfacl_writes_it() {
-    let acl = |entries: &[(u16, u16, u32)]| {
-        let mut value = 2u32.to_le_bytes().to_vec();
-        for (tag, bits, id) in entries {
-            value.extend(tag.to_le_bytes());
-            value.extend(bits.to_le_bytes());
-            value.extend(id.to_le_bytes());
-        }
-        value
-    };
-    let any = u32::MAX;
-    assert_eq!(
-        super::entries(&acl(&[
-            (1, 7, any),
-            (2, 6, 4243),
-            (4, 5, any),
-            (8, 5, 4242),
-            (0x10, 5, any),
-            (0x20, 0, any)
-        ])),
-        Some(
-            [
-                "user::rwx",
-                "user:4243:rw-",
-                "group::r-x",
-                "group:4242:r-x",
-                "mask::r-x",
-                "other::---"
-            ]
-            .map(str::to_owned)
-            .to_vec()
-        )
-    );
-    assert_eq!(super::entries(b"\x01\0\0\0"), None, "another version");
-    assert_eq!(super::entries(&[2, 0, 0, 0, 1]), None, "not whole entries");
-    assert_eq!(super::entries(&acl(&[(0x40, 7, any)])), None, "no such tag");
 }
 
 /// Verifies: REQ-SEC-3. Technique: example. Oracle: specification --
@@ -353,68 +303,12 @@ fn a_path_without_an_access_control_list_holds_no_entry() {
     assert!(why.ends_with("is not there"), "{why}");
 }
 
-use atomos_accounts::Database;
 use proptest::prelude::{Just, Strategy as _, prop_assert_eq, proptest};
 
 use super::{
-    Answer, Failing, Listed, Outcome, Owner, Said, about, content, in_walking_order, name_among,
-    shorten, value,
+    Answer, Failing, Listed, Outcome, Said, about, content, in_walking_order, shorten, value,
 };
 use crate::claim::Claim;
-
-#[test]
-fn an_id_is_named_by_the_first_entry_of_its_database_that_has_it() {
-    let passwd = "root:x:0:0:root:/root:/bin/sh\n+::::::\nwww-data:x:33:33::/var/www:/bin/sh\nweb:x:33:33::/:/bin/sh\n";
-    assert_eq!(
-        name_among(Database::Passwd, passwd, 33).as_deref(),
-        Some("www-data")
-    );
-    assert_eq!(name_among(Database::Passwd, passwd, 34), None);
-    let group = "root:x:0:\nwww-data:x:33:\n";
-    assert_eq!(
-        name_among(Database::Group, group, 33).as_deref(),
-        Some("www-data")
-    );
-    assert_eq!(
-        name_among(Database::Group, passwd, 0),
-        None,
-        "a passwd line is no group"
-    );
-}
-
-#[test]
-fn an_owner_is_judged_by_its_number_or_the_name_the_database_gives_it() {
-    let owner = Owner {
-        id: 33,
-        path: "/srv/www",
-        relation: "owned by",
-    };
-    let passwd = "root:x:0:0:root:/root:/bin/sh\nwww-data:x:33:33::/var/www:/usr/sbin/nologin\n";
-    let judged = |contents, wanted| owner.judged(Database::Passwd, contents, wanted);
-    assert_eq!(judged(None, "33"), Answer::Ok(value("33")));
-    assert_eq!(
-        judged(None, "34"),
-        Answer::Failed("/srv/www is owned by 33, not 34".to_owned())
-    );
-    assert_eq!(
-        judged(Some(passwd), "www-data"),
-        Answer::Ok(value("www-data (33)"))
-    );
-    assert_eq!(
-        judged(Some(passwd), "root"),
-        Answer::Failed("/srv/www is owned by \"www-data\", not \"root\"".to_owned())
-    );
-    assert_eq!(
-        judged(Some("root:x:0:0:root:/root:/bin/sh\n"), "www-data"),
-        Answer::Failed(
-            "/srv/www is owned by 33, not \"www-data\": /etc/passwd does not name 33".to_owned()
-        )
-    );
-    assert_eq!(
-        judged(None, "www-data"),
-        Answer::Failed("/etc/passwd is not readable, so \"www-data\" is a guess".to_owned())
-    );
-}
 
 /// A claim of this kind, with these fields.
 fn claim(kind: &str, fields: &[&str]) -> Claim {
@@ -1318,23 +1212,6 @@ fn a_mode_that_is_not_the_one_claimed_says_the_one_it_is() {
     };
     // The path, what it is and what was wanted: a departure said whole.
     assert_eq!(why, format!("{} is 640, not 644", &*path), "{why}");
-}
-
-#[test]
-fn an_owner_is_looked_up_where_the_names_are() {
-    // This test runs as whoever runs it, so what is asserted is the
-    // lookup rather than a particular name: the file belongs to somebody,
-    // and claiming it belongs to root is wrong unless it does.
-    let path = file("owner", "x");
-    let Answer::Failed(why) = about(&claim("file-owner", &[&path, "definitely_not_a_user"])) else {
-        panic!("nobody is called that");
-    };
-    assert!(
-        why.contains("owned by") || why.contains("does not name"),
-        "{why}"
-    );
-    // And the owner that was wanted, beside the one found.
-    assert!(why.contains(", not \"definitely_not_a_user\""), "{why}");
 }
 
 #[test]

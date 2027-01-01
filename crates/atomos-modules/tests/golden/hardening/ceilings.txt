@@ -504,9 +504,10 @@ atomos-shell-switcher.service 0.8
     RestrictAddressFamilies_AF_UNIX
 atomos-ssh-host-key-agent.service 0.6
     RestrictAddressFamilies_AF_UNIX
-atomos-time-retain-journal.service 1.2
+atomos-time-retain-journal.service 1.0
     UserOrDynamicUser
     ProtectClock
+    RestrictAddressFamilies_AF_UNIX
     SystemCallFilter_clock
 atomos-time-serve.service 0.7
     RestrictAddressFamilies_AF_UNIX

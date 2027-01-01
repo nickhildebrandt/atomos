@@ -1335,8 +1335,9 @@ messages! {
         title: "The steerer's account could not be read, and the journal was not judged",
         explanation: "The journal's retention dates the journal by the time \
                       service's steerer's records, which it knows by the \
-                      number the machine's accounts (/etc/passwd) give the \
-                      steerer (decision 0295). The accounts could not be read, \
+                      number the machine's accounts give the steerer \
+                      (decision 0295), as systemd's user database answers \
+                      it (decision 0317). The database did not answer, \
                       named no steerer, or gave it another number than the one \
                       older boots' records were taken by; the entry says which, \
                       and nothing was removed.",

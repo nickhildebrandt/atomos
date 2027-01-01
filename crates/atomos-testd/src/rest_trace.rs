@@ -33,10 +33,10 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
 
-use atomos_accounts::Database;
 use atomos_error::said;
 use atomos_frametrace::marker::Marker;
 use atomos_frametrace::tracefs::{self, GROUP, Tracefs};
+use atomos_user_database::Database;
 
 /// The events recorded, as directories under `events/`: who wakes whom,
 /// and by which timer's expiry or interrupt; the work a kernel worker runs,
@@ -82,18 +82,19 @@ pub(crate) fn trace_rest(arguments: &[String], out: &mut impl Write) -> ExitCode
             &Machine {
                 tracefs: Path::new(tracefs::ROOT),
                 proc: Path::new("/proc"),
-                passwd: Path::new(Database::Passwd.path()),
+                accounts: &Database::machine(),
             },
             out,
         ),
     )
 }
 
-/// Where the machine's tracefs, processes and accounts are.
+/// Where the machine's tracefs and processes are, and the user database
+/// that names its accounts (decision 0317).
 struct Machine<'a> {
     tracefs: &'a Path,
     proc: &'a Path,
-    passwd: &'a Path,
+    accounts: &'a Database,
 }
 
 /// The rest `arguments` ask for traced on `machine`, every line said on
@@ -108,12 +109,11 @@ fn traced(arguments: &[String], machine: &Machine<'_>, out: &mut impl Write) -> 
         .ok()
         .filter(|seconds| *seconds <= LONGEST)
         .ok_or_else(|| format!("{seconds} is no rest of 0 to {LONGEST} seconds"))?;
-    let passwd = std::fs::read_to_string(machine.passwd)
-        .map_err(|error| format!("{}: {}", machine.passwd.display(), said(&error)))?;
-    let person = Database::Passwd
-        .identities(&passwd)
-        .find(|identity| identity.name == person)
-        .map(|identity| identity.id)
+    let person = machine
+        .accounts
+        .user_by_name(person)
+        .map_err(|error| said(&error))?
+        .map(|record| record.uid)
         .ok_or_else(|| format!("{person} has no account"))?;
     let mut recorder = Tracefs::recording(machine.tracefs, &EVENTS, &FILTERS);
     recorder.start(BUFFER_KIB).map_err(|error| said(&error))?;
@@ -194,6 +194,9 @@ fn seen(proc: &Path, text: &mut String) {
 mod tests {
     use std::path::Path;
 
+    use atomos_user_database::multiplexer::{self, Multiplexer, Records};
+    use atomos_user_database::{Database, WITHIN};
+
     use super::{EVENTS, FILTERS, Machine, traced};
 
     /// A file's text.
@@ -204,8 +207,8 @@ mod tests {
 
     /// A machine laid out as the kernel's, its files plain: a tracefs that
     /// finds the `local` clock and a buffer of 1408 KiB, a stale probe of
-    /// the harness's, one process of the person's with two threads, and
-    /// the person's account.
+    /// the harness's, and one process of the person's with two threads;
+    /// the person's account is the test's user database's ([`accounts`]).
     fn machine(directory: &Path) {
         let tracefs = directory.join("tracing");
         for event in EVENTS {
@@ -249,24 +252,33 @@ mod tests {
         )
         .expect("written");
         std::fs::create_dir_all(directory.join("proc/self")).expect("made");
-        std::fs::write(
-            directory.join("passwd"),
-            "root:x:0:0:root:/root:/bin/sh\nada:x:1000:1000::/home/ada:/bin/sh\n",
+    }
+
+    /// The person's account and root's, as the test's user database at
+    /// `directory` answers them for as long as it is kept.
+    fn accounts(directory: &Path) -> Multiplexer {
+        Multiplexer::serving(
+            &directory.join("userdb"),
+            Records {
+                users: vec![multiplexer::user("root", 0), multiplexer::user("ada", 1000)],
+                ..Records::default()
+            },
         )
-        .expect("written");
+        .expect("the user database served")
     }
 
     #[test]
     fn a_rest_is_traced_with_its_events_and_filters_and_said_with_the_processes_around_it() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         machine(directory.path());
+        let _served = accounts(directory.path());
         let tracefs = directory.path().join("tracing");
         let proc = directory.path().join("proc");
-        let passwd = directory.path().join("passwd");
+        let database = Database::at(directory.path().join("userdb"), WITHIN);
         let machine = Machine {
             tracefs: &tracefs,
             proc: &proc,
-            passwd: &passwd,
+            accounts: &database,
         };
         let mut said = Vec::new();
         let arguments = ["0".to_owned(), "ada".to_owned()];
@@ -328,14 +340,16 @@ mod tests {
     fn a_rest_asked_wrongly_or_of_a_machine_that_cannot_trace_it_is_refused() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         machine(directory.path());
+        let _served = accounts(directory.path());
         let tracefs = directory.path().join("tracing");
         let proc = directory.path().join("proc");
-        let passwd = directory.path().join("passwd");
+        let database = Database::at(directory.path().join("userdb"), WITHIN);
         let nowhere = directory.path().join("nowhere");
+        let unreached = Database::at(nowhere.clone(), WITHIN);
         let machine = Machine {
             tracefs: &tracefs,
             proc: &proc,
-            passwd: &passwd,
+            accounts: &database,
         };
         let asked = |arguments: &[&str], machine: &Machine<'_>| {
             let arguments: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
@@ -356,7 +370,7 @@ mod tests {
         let why = asked(
             &["0", "ada"],
             &Machine {
-                passwd: &nowhere,
+                accounts: &unreached,
                 ..machine
             },
         )
@@ -381,7 +395,7 @@ mod tests {
             &Machine {
                 tracefs: &tracefs,
                 proc: &proc,
-                passwd: &passwd,
+                accounts: &database,
             },
         )
         .expect_err("no filter");
@@ -398,7 +412,7 @@ mod tests {
             &Machine {
                 tracefs: &tracefs,
                 proc: &proc,
-                passwd: &passwd,
+                accounts: &database,
             },
             &mut said,
         );
@@ -428,8 +442,9 @@ mod tests {
     fn a_rest_whose_teardown_or_saying_fails_says_why_after_what_it_could() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         machine(directory.path());
+        let _served = accounts(directory.path());
         let tracefs = directory.path().join("tracing");
-        let passwd = directory.path().join("passwd");
+        let database = Database::at(directory.path().join("userdb"), WITHIN);
         let nowhere = directory.path().join("nowhere");
         // A buffer the kernel never expanded is given back by
         // `free_buffer`, which refuses here: the trace is said all the same,
@@ -454,7 +469,7 @@ mod tests {
             let machine = Machine {
                 tracefs: &tracefs,
                 proc,
-                passwd: &passwd,
+                accounts: &database,
             };
             let refused = traced(&arguments, &machine, &mut said);
             assert!(
@@ -476,7 +491,7 @@ mod tests {
         let machine = Machine {
             tracefs: &tracefs,
             proc: &proc,
-            passwd: &passwd,
+            accounts: &database,
         };
         let why = traced(&arguments, &machine, &mut Refusing).expect_err("refused");
         assert!(why.starts_with("the rest could not be said: "), "{why}");

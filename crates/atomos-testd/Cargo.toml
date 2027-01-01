@@ -28,9 +28,6 @@ kind = "own"
 # A mediator's access record, read by its one reader (decision 0297 point
 # 6): a refusal it records fails `nothing-refused` (D-20261227-1526-6, roadmap M4.283).
 atomos-access = { workspace = true }
-# The machine's /etc/passwd and /etc/group read by the one reader of
-# them (decision 0290): an owner named by its account or group.
-atomos-accounts = { workspace = true }
 # Its command line's tree, by which it reads its words and answers `--help`
 # and `--version` (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
@@ -40,6 +37,7 @@ atomos-catalogue = { workspace = true }
 # The CRC-16 a UDF disc's descriptor tags carry, ECMA-167's: the one of
 # atomos's own code (decision 0234).
 atomos-checksum = { workspace = true }
+
 # A service's code coverage in a coverage run (decision 0277 §9): V8's,
 # which Node.js writes, laid over the sources in the machine and answered
 # as LCOV, by the one crate of the kind of data.
@@ -294,6 +292,11 @@ atomos-unbound-control = { workspace = true }
 # server's `host:port`, read by the one reader of URI references and of an
 # authority (RFC 3986).
 atomos-uri = { workspace = true }
+# Who owns a file, is in a group or an access control list's entry, and
+# who a test's file is placed for, asked of systemd's user database
+# (decision 0317) -- every account, the build's and a service's
+# `DynamicUser=` alike; and the name it gives a user ID (`account`).
+atomos-user-database = { workspace = true }
 # The scan service asked as an app asks it, its pages taken as the
 # descriptors beside its replies (`ask-scanner`): Varlink's one client
 # (decision 0136).
@@ -355,6 +358,8 @@ atomos-testkit = { workspace = true }
 # without being a service manager. A development dependency alone: the
 # daemon links nothing of it.
 atomos-time = { workspace = true }
+# The user database a test's machine names its accounts with.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

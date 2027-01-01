@@ -3,7 +3,7 @@
 //! The program: the agent of the session it runs in, on the system bus,
 //! until the service manager or the compositor ends it.
 //!
-//! [`run`] is the machine's: logind's records, `/proc`, the account
+//! [`run`] is the machine's: logind's records, `/proc`, systemd's user
 //! database, polkit's helper socket, the system bus and the journal, and
 //! the end asked by `SIGTERM` or `SIGINT`. [`serve`] is the same program
 //! with what it reaches named, which the tests run on their own.
@@ -26,15 +26,13 @@ use atomos_desktop_kit::{program, translation};
 use atomos_journal::Priority;
 use atomos_journal::message::polkit_agent::POLKIT_AGENT_NOT_UNREGISTERED;
 use atomos_syscall_process::process::Signal;
+use atomos_user_database::Database;
 use gio::prelude::*;
 
 use crate::agent::{self, Agent, Settings};
 use crate::fault;
 use crate::messages::DOMAIN;
 use crate::session::{Places, Session};
-
-/// The account database on a machine.
-pub const ACCOUNTS: &str = "/etc/passwd";
 
 /// The exit code of an agent with no session to serve, or no polkitd to
 /// serve it for: `EX_UNAVAILABLE`.
@@ -57,7 +55,7 @@ pub fn machine() -> Settings {
         authority: AUTHORITY.to_owned(),
         helper: PathBuf::from(atomos_polkit_agent_model::helper::SOCKET),
         places: Places::machine(),
-        accounts: PathBuf::from(ACCOUNTS),
+        accounts: Database::machine(),
         locale: locale(|name| std::env::var(name).ok()),
         journal: Rc::new(RefCell::new(atomos_journal::Process)),
     }

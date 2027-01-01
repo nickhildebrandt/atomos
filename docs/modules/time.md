@@ -599,7 +599,9 @@ a virtual machine's step is not a real machine's.
   journal's reader takes a record as the steerer's by that number, in
   older boots' journals too, so an image on which another account holds
   it is refused, and a reader that finds the account at another number
-  judges nothing (decision 0295, amended 2026-12-26). The program itself reaches the
+  judges nothing (decision 0295, amended 2026-12-26) -- the reader finds
+  it by asking systemd's user database for its name, and one that cannot
+  ask judges nothing either (decision 0317). The program itself reaches the
   image as every program of atomos's does, built by the engine. Where its
   step runs among the others is worked out from what each reads and writes
   (Q-106).

@@ -70,3 +70,7 @@ msgstr "Твърде много неуспешни опити. Опитайте 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
 msgstr "Сесията не може да бъде стартирана."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The accounts cannot be read just now. Trying again…"
+msgstr "В момента регистрациите не могат да бъдат прочетени. Нов опит…"

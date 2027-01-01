@@ -106,7 +106,10 @@ pub enum Root {
     /// directories are root's, which systemd's own rule of `tmpfiles.d`
     /// gives them, and a file is removed only by who may write its
     /// directory -- a user of the moment could not, and one granted that
-    /// would be the uid the next service is given.
+    /// would be the uid the next service is given. It asks systemd's user
+    /// database for the steerer's account's number over the multiplexer's
+    /// socket (decision 0317), so it opens a local socket, shown it alone in
+    /// its own `/run`.
     JournalRetention,
     /// What keeps a machine's SSH host key sealed to its TPM on the ESP --
     /// its directory made, the key opened and sealed (decision 0065): the key
@@ -403,13 +406,15 @@ impl Root {
             | Self::DeviceVaultRecord
             | Self::HostKeyMaking
             | Self::Barrier
-            | Self::JournalBack => true,
+            | Self::JournalBack
+            // It asks the user database for the steerer's number (decision
+            // 0317), over the one socket its own `/run` shows it.
+            | Self::JournalRetention => true,
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550); a project's service granted
             // root by its project's ([`Root::reaches_the_network`]).
             Self::Storage
             | Self::PoolUpkeep
-            | Self::JournalRetention
             | Self::HostKey
             | Self::Update
             | Self::Consoles
@@ -426,8 +431,9 @@ impl Root {
 
     /// Whether it asks systemd's measuring service to measure into a PCR
     /// ([`crate::PCR_EXTENSION`]), the one Varlink service of systemd's in
-    /// `/run/systemd` a case is shown: the barrier before the pools, argued
-    /// above. That service extends a PCR by what it is sent and nothing
+    /// `/run/systemd` a case is shown that changes anything -- the user
+    /// database's multiplexer ([`crate::USER_DATABASE`]) only answers --:
+    /// the barrier before the pools, argued above. That service extends a PCR by what it is sent and nothing
     /// else -- it starts nothing, and a PCR is only ever extended, never set
     /// -- so the case asks for no more than its own measurement.
     #[must_use]

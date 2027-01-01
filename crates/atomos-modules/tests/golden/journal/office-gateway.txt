@@ -114,14 +114,18 @@ KillSignal=SIGKILL
 # As root (§12b): this unit removes the journal's files once the security evidence's period has passed, from journald's directories, which are root's: never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
+PrivateUsers=yes
 PrivatePIDs=yes
-ReadWritePaths=-/var/log/journal -/run/log/journal
+TemporaryFileSystem=/run:noexec
+BindReadOnlyPaths=/run/systemd/userdb/io.systemd.Multiplexer
+BindPaths=/run/log/journal
+ReadWritePaths=-/var/log/journal
 TimeoutStartSec=10min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 PrivateDevices=yes
 NoNewPrivileges=yes
@@ -152,8 +156,8 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=-/var/log/journal -/run/log/journal
-X-AtomosExposure=1.2
+NoExecPaths=/run/log/journal -/var/log/journal
+X-AtomosExposure=1.0
 == /etc/systemd/system/atomos-time-retain-journal.timer  file, 0644, 0:0
 # Written by atomos: when atomos-time-retain-journal runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -261,6 +265,10 @@ enable NetworkManager.service
 enable atomos-resolver-tls.service
 enable atomos-resolver-tls.socket
 enable unbound.service
+
+# The units the nss module runs:
+# systemd-userdbd.socket starts because every program asks it who has an account, and the multiplexer starts on the first question
+enable systemd-userdbd.socket
 
 # The units the setup module runs:
 enable atomos-setup-installed.path

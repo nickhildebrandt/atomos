@@ -54,7 +54,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_journal::Journal;
 use atomos_journal::message::authority::AUTHORITY_SUBJECT_REFUSED;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_peer::accounts::Accounts;
+use atomos_user_database::accounts::Accounts;
 
 use crate::interface::{DESCRIBED, FEATURES, INTERFACE, PATH, REASON, error, implicit};
 use crate::resolve::{Machine, Process, Unresolved};
@@ -99,7 +99,8 @@ pub enum Error {
 pub struct Settings {
     /// The image's table, as its build compiled it.
     pub table: Table,
-    /// The machine's accounts, which a record names a subject's user by.
+    /// The machine's accounts, which a record names a subject's user by, as
+    /// systemd's user database listed them at the start.
     pub accounts: Accounts,
     /// Where processes are read.
     pub machine: Machine,

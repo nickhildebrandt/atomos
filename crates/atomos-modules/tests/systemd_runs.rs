@@ -873,14 +873,16 @@ fn a_case_of_root_s_with_a_local_socket_sees_a_run_of_its_own_whatever_its_calle
 
 /// Requirement: decision 0327 -- of systemd's directory a caller shows the
 /// password agents' and, to read, the image's signed PCR policy (decision
-/// 0258 as amended 2026-12-23) and logind's records -- each directory
-/// itself, nothing above or below it -- alone, and nothing of the bus's or
+/// 0258 as amended 2026-12-23), logind's records and the user database's
+/// multiplexer (decision 0317 point 7) -- each itself, nothing above or
+/// below it -- alone, and nothing of the bus's or
 /// the users': the notify socket and the bus are the unit module's to
 /// show, by kind and case, and the manager's own sockets, and each user
 /// manager's, nobody's. Technique: equivalence partitioning -- the
 /// directories themselves, a socket in each, a name that only begins like
 /// one, the paths a caller may show, a record below logind's directories,
-/// and the policy's files and logind's records shown to write. Oracle: the
+/// the policy's files, logind's records and the multiplexer shown to
+/// write, and the manager's own socket beside the multiplexer. Oracle: the
 /// decision's table, and systemd 257's sockets under /run/systemd.
 #[test]
 fn a_caller_shows_of_systemd_s_directory_the_agents_the_pcr_policy_and_logind_s_records() {
@@ -888,7 +890,9 @@ fn a_caller_shows_of_systemd_s_directory_the_agents_the_pcr_policy_and_logind_s_
         "/run/systemd",
         "/run/systemd/private",
         "/run/systemd/io.systemd.ManagedOOM",
+        "/run/systemd/userdb",
         "/run/systemd/userdb/io.systemd.DynamicUser",
+        "/run/systemd/userdb/io.systemd.Multiplexerx",
         "/run/systemd/notify",
         "/run/systemd/ask-password/sck.x",
         "/run/systemd/sessions/c1",
@@ -905,6 +909,7 @@ fn a_caller_shows_of_systemd_s_directory_the_agents_the_pcr_policy_and_logind_s_
         atomos_program_manifest::PCR_POLICY
             .into_iter()
             .chain(atomos_program_manifest::SESSION_RECORDS)
+            .chain([atomos_program_manifest::USER_DATABASE])
             .map(Shown::written),
     ) {
         let path = shown.path.clone();
@@ -925,6 +930,7 @@ fn a_caller_shows_of_systemd_s_directory_the_agents_the_pcr_policy_and_logind_s_
         atomos_program_manifest::PCR_POLICY[1],
         atomos_program_manifest::SESSION_RECORDS[0],
         atomos_program_manifest::SESSION_RECORDS[1],
+        atomos_program_manifest::USER_DATABASE,
         "/run/systemdx",
         "/run/dbusy/socket",
         "/run/users",
