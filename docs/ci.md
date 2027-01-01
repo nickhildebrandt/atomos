@@ -3717,9 +3717,10 @@ to. The key is Git's hash
 - the version of cargo-mutants `ci/tools.tsv` pins, every argument the
   stage hands it (`--in-place --workspace --in-diff <change> --shard
   <k>/<n> --sharding round-robin --no-shuffle --timeout-multiplier 5
-  --output <results>`, the paths and the shard written as placeholders),
-  and the version of the stage's rules of what a run's results come to --
-  what makes the mutants, how each is run and how it is judged.
+  --jobserver-tasks 2 --output <results>`, the paths and the shard
+  written as placeholders), and the version of the stage's rules of what
+  a run's results come to -- what makes the mutants, how each is run and
+  how it is judged.
 
 A change of any of them is a key of its own, and the unit runs again. So a
 fold runs only its units the record holds no verdict of or whose key moved
@@ -3767,24 +3768,34 @@ not hold but the copy's own build directory, which the next unit builds
 on), every file the commit's, its mode with it. cargo-mutants' own copies
 make each file anew and lose the executable bit of a program a test starts
 from its tree -- the backup's `zfs` of atomos-modules' tests failed every
-baseline so (2026-12-23) -- so each copy runs `cargo mutants --in-place
---shard <k>/<n> --sharding round-robin`, mutating the copy it runs in,
-never the checkout. A copy for each three cores the ledger grants, and
-for each 6 GiB of the machine's memory, sixteen at most, and no more than
-the disk has room for at 8 GiB a copy -- a machine with room for none
-tests nothing and fails, saying so, rather than fill the disk it shares.
-A unit is judged in eight copies at most; where there are more, two units
-are judged side by side, each in its own half of the copies, each taking
-the next unit not yet begun -- two units of ninety minutes one after the
-other are too long for a landing (the coordinator, 2026-12-27). A lane
-whose unit could not be judged, or that was asked to end, begins no other. Their home and temporary directory are in a
-directory of the run's own in `/var/tmp` -- made exclusively, mode 0700,
-where the tests' sockets keep short paths. Each copy runs in a scope of
-the person's service manager (`systemd-run --user --scope`), 6 GiB of
-memory at most and held back above 4 GiB, so that a mutant that grows a
-list without end is the one program the kernel stops; the scopes are
-stopped when the run ends, and what a hung test left goes with them, the
-copies with the run. cargo-mutants sets each mutant's time from the
+baseline so (2026-12-23) -- so each copy runs
+`cargo mutants --in-place --shard <k>/<n> --sharding round-robin`,
+mutating the copy it runs in, never the checkout. Each copy compiles
+within its three cores: its cargo-mutants runs a jobserver of two tokens
+(`--jobserver-tasks 2`), and the cargo it starts, which follows the
+jobserver it inherits rather than `CARGO_BUILD_JOBS`, counts a third as
+its own, make's rule for a recipe. At cargo-mutants' own default, a token
+for each of the machine's processors, a copy of atomos-config ran 51
+compilers at once on a machine of 64, sat at its high mark and spent three
+quarters of its time stalled there, its baseline unbuilt after 25 minutes;
+held to its share it builds and tests its baseline and a mutant in five,
+its build within 2.3 GB of anonymous memory (measurement 0592). A copy for
+each three cores the ledger grants, and for each 6 GiB of the machine's
+memory, sixteen at most, and no more than the disk has room for at 8 GiB a
+copy -- a machine with room for none tests nothing and fails, saying so,
+rather than fill the disk it shares. A unit is judged in eight copies at
+most; where there are more, two units are judged side by side, each in its
+own half of the copies, each taking the next unit not yet begun -- two
+units of ninety minutes one after the other are too long for a landing
+(the coordinator, 2026-12-27). A lane whose unit could not be judged, or
+that was asked to end, begins no other. Their home and temporary directory
+are in a directory of the run's own in `/var/tmp` -- made exclusively,
+mode 0700, where the tests' sockets keep short paths. Each copy runs in a
+scope of the person's service manager (`systemd-run --user --scope`), 6
+GiB of memory at most and held back above 4 GiB, so that a mutant that
+grows a list without end is the one program the kernel stops; the scopes
+are stopped when the run ends, and what a hung test left goes with them,
+the copies with the run. cargo-mutants sets each mutant's time from the
 baseline's tests, five times as long (`--timeout-multiplier 5`); a whole
 run is bounded to twelve hours over the core. The stage's deadline is the
 backstop: in stage 2 two hours a unit -- each commit since the base and
@@ -3794,14 +3805,14 @@ within its ninety minutes, is never ended for their sum. What a whole run
 may take is the sum of its jobs' deadlines -- a stage that compiles
 nothing counted twice, as one slow at its first run runs again at once,
 and a whole commit tier twice with the wait for a quiet machine between,
-as it may run once more there -- which `cargo xtask test --bound`
-(or `validate` or `publish`, with the run's arguments) prints in seconds, from the machine's own history
-as the run reads it: a gate bounds its run by that and a margin, never by
-a figure of its own. Each unit's results stay in `target/mutants/<unit>/`, the units
-numbered from 0 in their order: each copy's in `<copy>/mutants.out/`, and
-gathered beside them.
-Generated code is not mutated (`exclude_globs` of `.cargo/mutants.toml`):
-the protocols' code is mutated in its generator.
+as it may run once more there -- which `cargo xtask test --bound` (or
+`validate` or `publish`, with the run's arguments) prints in seconds, from
+the machine's own history as the run reads it: a gate bounds its run by
+that and a margin, never by a figure of its own. Each unit's results stay
+in `target/mutants/<unit>/`, the units numbered from 0 in their order:
+each copy's in `<copy>/mutants.out/`, and gathered beside them. Generated
+code is not mutated (`exclude_globs` of `.cargo/mutants.toml`): the
+protocols' code is mutated in its generator.
 
 **Every crate, continuously.** `cargo xtask __mutation run <results>`,
 with `<i>/<n>` after it where a machine runs its share, is one step of the
@@ -3829,12 +3840,13 @@ and recorded.
   workspace's `Cargo.toml`, `.cargo/config.toml`, `Cargo.lock`,
   `.cargo/mutants.toml` and `rust-toolchain.toml`, every path those
   crates' sources name beyond their trees, the version of cargo-mutants
-  `ci/tools.tsv` pins and the stage's `--timeout-multiplier`, as `HEAD`
-  holds them -- and a part's copies are turned to `HEAD`'s commit, so
-  that what is tested is what is keyed, whatever the working tree holds
-  beside it. A part recorded at the crate's key is done; a crate
-  done at its key is passed over. A round after a move of `develop` runs
-  the crates the move reached, the riskiest first.
+  `ci/tools.tsv` pins and every argument the stage hands it (above), its
+  `--timeout-multiplier` and `--jobserver-tasks` among them, as `HEAD`
+  holds them -- and a part's copies are turned to `HEAD`'s commit, so that
+  what is tested is what is keyed, whatever the working tree holds beside
+  it. A part recorded at the crate's key is done; a crate done at its key
+  is passed over. A round after a move of `develop` runs the crates the
+  move reached, the riskiest first.
 - *The record.* `<results>/mutation.tsv`, a line a part:
   `<YYYY-MM-DDTHH:MM:SSZ>`, the crate, its key, `<part>/<parts>`, the
   revision, `tested`, `baseline-failed`, `unfinished` or `empty`, and the
@@ -3869,18 +3881,22 @@ and recorded.
   the unit puts there, and its copies' scopes, which the job starts there
   -- while a claim of a live process is there, and thaws it once none is;
   no unit outside the slice is ever frozen.
-  A frozen copy stops where it stands, its processors, caches and disk
-  given up; its memory is held to its high mark, 4 GiB. A claim whose
-  process is gone (a driver killed outright) or started again counts for
-  nothing at the next change, and is taken away then; an entry that is no
-  claim -- a link, a directory, a FIFO, a name or text out of the form, a
-  claim of a process that runs as another account than the one that owns
-  the file -- is said and counts for nothing, as the directory is
-  everyone's to write; each is opened through no link and never waited
-  for, and read to a claim's length. The copies' scopes are units beside
-  the job's and take `CPUWeight=idle` of their own; they take the job's
-  niceness and disk class as its children. The unit's `MemoryMax` bounds
-  the driver; the copies are bounded by their scopes.
+  A frozen copy stops where it stands, its processors and disk given up;
+  its memory it keeps: its anonymous memory whole, as its scope may not
+  swap (`MemorySwapMax=0`), up to its scope's 6 GiB, and only its file
+  cache can be taken back, which the kernel takes under pressure anyway --
+  the high mark, 4 GiB, holds back a running copy's growth, not what a
+  frozen one holds. A claim whose process is gone (a driver killed
+  outright) or started again counts for nothing at the next change, and is
+  taken away then; an entry that is no claim -- a link, a directory, a
+  FIFO, a name or text out of the form, a claim of a process that runs as
+  another account than the one that owns the file -- is said and counts
+  for nothing, as the directory is everyone's to write; each is opened
+  through no link and never waited for, and read to a claim's length. The
+  copies' scopes are units beside the job's and take `CPUWeight=idle` of
+  their own; they take the job's niceness and disk class as its children.
+  The unit's `MemoryMax` bounds the driver; the copies are bounded by
+  their scopes.
 - *Its unit.* A step that finds every crate done at its key exits 5, and
   its unit does not start again until what it follows moves: no step asks
   in vain. That end is a good run (`SuccessExitStatus=5`), so that the
