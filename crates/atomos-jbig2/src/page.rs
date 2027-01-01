@@ -9,14 +9,12 @@
 //! combined onto the page or kept for a refinement, until the end of the
 //! page.
 
-use std::sync::Arc;
-
 use atomos_budget::{Budget, HeldVec};
 
 use crate::bitmap::{self, Bitmap};
 use crate::decode::halftone;
 use crate::decode::pattern::{self, PatternDictionary};
-use crate::decode::symbol::{self, MAX_SYMBOLS, SymbolDictionary};
+use crate::decode::symbol::{self, MAX_SYMBOLS, Symbol, SymbolDictionary};
 use crate::decode::text;
 use crate::decode::{CombinationOperator, RegionSegmentInfo, generic, generic_refinement};
 use crate::error::Error;
@@ -153,7 +151,7 @@ impl Dictionaries {
         referred: &[u32],
         globals: Option<&'a Self>,
         budget: &Fuel<'_>,
-    ) -> Result<(HeldVec<&'a Arc<Bitmap>>, HeldVec<&'a HuffmanTable>), Error> {
+    ) -> Result<(HeldVec<&'a Symbol>, HeldVec<&'a HuffmanTable>), Error> {
         let mut symbols = HeldVec::new(budget);
         let mut tables = HeldVec::new(budget);
 
@@ -303,14 +301,15 @@ struct Placement<'a> {
 
 /// Decodes the page of `segments` at `size`: each segment spends a unit
 /// of work, an immediate region that fails is left out but for the rows
-/// it decoded before its data ended, and the page ends at its end-of-page
-/// segment. Says whether the page was decoded whole: no segment of it cut
-/// and no region's data ended before its last row.
+/// it decoded before its data ended, an intermediate region the data end
+/// inside is left out, and the page ends at its end-of-page segment. Says
+/// whether the page was decoded whole: no segment of it cut and no
+/// region's data ended before its last row.
 ///
 /// # Errors
 ///
-/// [`Error::Stopped`] when the budget refuses, and what a dictionary or
-/// an intermediate region refuses.
+/// [`Error::Stopped`] when the budget refuses, and what a dictionary or a
+/// whole intermediate region refuses.
 pub(crate) fn decode_segments<'s>(
     segments: impl Iterator<Item = &'s Segment<'s>>,
     globals: Option<&Dictionaries>,
@@ -346,6 +345,15 @@ pub(crate) fn decode_segments<'s>(
                     // does not depend on one that failed; it is left out,
                     // and the page is no longer what its data state.
                     Err(error) if immediate && !matches!(error, Error::Stopped(_)) => {
+                        complete = false;
+                    }
+                    // An intermediate region whose data end inside it is
+                    // the stream's last segment read, though not always
+                    // its last by number: it is left out, the segments
+                    // numbered after it decoded as the page's others, a
+                    // refinement of it refining the page beneath, as one
+                    // that refers to no region (T.88 7.4.7.5).
+                    Err(error) if segment.cut && !matches!(error, Error::Stopped(_)) => {
                         complete = false;
                     }
                     Err(error) => return Err(error),
@@ -566,13 +574,11 @@ fn page_area_of(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use atomos_budget::{Budget, HeldVec, Limits, Resource};
 
     use super::Dictionaries;
     use crate::bitmap::Bitmap;
-    use crate::decode::symbol::SymbolDictionary;
+    use crate::decode::symbol::{Symbol, SymbolDictionary};
     use crate::fuel::{CELL, Fuel, PIXELS_PER_UNIT};
 
     /// Verifies: REQ-PDF-18. Technique: boundary. Oracle: specification.
@@ -585,10 +591,10 @@ mod tests {
     #[test]
     fn every_symbol_a_segment_gathers_is_paid() {
         let budget = Budget::new(Limits::UNLIMITED);
-        let symbol = Arc::new(Bitmap::new(1, 1, &budget).expect("a symbol"));
+        let symbol = Symbol::new(Bitmap::new(1, 1, &budget).expect("a bitmap")).expect("a symbol");
         let mut exported = HeldVec::new(&budget);
         for _ in 0..1000 {
-            exported.push(Arc::clone(&symbol)).expect("unlimited");
+            exported.push(symbol.clone()).expect("unlimited");
         }
         let mut dictionaries = Dictionaries::new(&budget);
         dictionaries

@@ -16,8 +16,9 @@ use atomos_jbig2::{Error, File, Page};
 
 use common::{
     IMMEDIATE_REFINEMENT_REGION, IMMEDIATE_TEXT_REGION, INTERMEDIATE_GENERIC_REGION,
-    ONE_SYMBOL_IDS, assert_picture, decode, decode_file, embedded, huffman_text_region_data,
-    limited, one_pixel_dictionary, reference, region_information, segment, stream, unlimited,
+    ONE_SYMBOL_IDS, SYMBOL_DICTIONARY, assert_picture, decode, decode_file, embedded,
+    huffman_text_region_data, limited, one_pixel_dictionary, reference, region_information,
+    segment, stream, unlimited,
 };
 
 /// The bytes of a page's words: rows of whole 32-bit words.
@@ -310,6 +311,80 @@ fn memory_streams_decode_or_are_refused_within_their_bytes() {
             "{name}: every byte given back"
         );
     }
+}
+
+/// `bits`, the first the most significant of its byte, packed into
+/// bytes; the last byte padded with 0.
+fn packed(bits: &[bool]) -> Vec<u8> {
+    bits.chunks(8)
+        .map(|byte| {
+            byte.iter()
+                .zip((0..8).rev())
+                .fold(0, |packed, (&bit, shift)| packed | (u8::from(bit) << shift))
+        })
+        .collect()
+}
+
+/// The `length` low bits of `value`, the most significant first.
+fn bits_of(value: u32, length: u32) -> impl Iterator<Item = bool> {
+    (0..length)
+        .rev()
+        .map(move |shift| (value >> shift) & 1 == 1)
+}
+
+/// The embedded page of 1 by 1 pixel holding one Huffman symbol
+/// dictionary of `count` symbols of no width, one row high, all exported,
+/// by the standard tables B.4, B.2 and B.1 (attack-r30, pdf.md F7): HCDH
+/// 1 ('0'), `count` widths of 0 ('0' each), OOB ('111111'), BMSIZE 0
+/// ('0 0000'), aligned -- the collective bitmap, of no column, has no
+/// byte --, then the export runs 0 ('0 0000') and `count` ('110' and 16
+/// bits above 272, for a count of 272 to 65,807).
+fn symbols_of_no_width(count: u32) -> Vec<u8> {
+    let mut bits = vec![false];
+    bits.extend(std::iter::repeat_n(
+        false,
+        usize::try_from(count).expect("a count fits"),
+    ));
+    bits.extend([true; 6]);
+    bits.extend([false; 5]);
+    bits.resize(bits.len().div_ceil(8) * 8, false);
+    bits.extend([false; 5]);
+    bits.extend([true, true, false]);
+    bits.extend(bits_of(count - 272, 16));
+    let mut data = vec![0x00, 0x01];
+    data.extend_from_slice(&count.to_be_bytes());
+    data.extend_from_slice(&count.to_be_bytes());
+    data.extend(packed(&bits));
+    embedded(1, 1, 0, &[segment(1, SYMBOL_DICTIONARY, &[], 1, &data)])
+}
+
+/// Verifies: REQ-PDF-17. Technique: boundary (a dictionary of 4,096 symbols
+/// of no pixels, attack-r30's of 2^20 made small, held to its budget at the
+/// least bytes that decode it and one fewer). Oracle: specification (each
+/// symbol holds its allocation however few its pixels: the bitmap and its
+/// `Arc`'s two counts, 80 bytes on a 64-bit target, beside its pointers in
+/// the dictionary's lists, 8 in its new symbols and 8 in its exported ones,
+/// so the dictionary holds more than 96 bytes a symbol at its most -- 172
+/// on the build VMs, where the code before held 92, its lists and widths
+/// alone; exactly those bytes decode the page, one fewer is refused, and
+/// every byte comes back).
+/// Escape: ESC-117.
+#[test]
+fn a_dictionary_of_symbols_of_no_pixels_holds_each_symbol_s_allocation() {
+    let count = 4_096;
+    let data = symbols_of_no_width(count);
+    let page = Page::embedded(&data, None, &unlimited()).expect("the page reads");
+    let measured = unlimited();
+    let bitmap = page.decode(&measured).expect("the page decodes");
+    assert_eq!((bitmap.width(), bitmap.height()), (1, 1));
+    drop(bitmap);
+    let most = measured.most_held();
+    assert!(most > u64::from(count) * 96, "{most} bytes at the most");
+    let budget = limited(most, u64::MAX);
+    assert!(page.decode(&budget).is_ok());
+    let budget = limited(most - 1, u64::MAX);
+    assert!(refused(&page.decode(&budget), Resource::Bytes));
+    assert_eq!(budget.drawn(Resource::Bytes), 0, "every byte given back");
 }
 
 /// A file of the random-access organisation (Annex D.2): a page of 8 by 8

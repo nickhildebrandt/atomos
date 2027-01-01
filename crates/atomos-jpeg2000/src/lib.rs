@@ -24,19 +24,21 @@
 //! - [`Error`]: why an image could not be read or decoded.
 //!
 //! Every byte handed over comes from outside the machine, and a codestream
-//! of a hundred bytes may state an image of four billion samples a side.
-//! So the decode reckons from the header, with checked arithmetic and
-//! before any plane exists, the bytes its planes and its output will
-//! hold, and reserves them from the [`Budget`] it is given; every other
-//! list whose length the codestream decides -- tiles, precincts,
-//! code-blocks, segments, the wavelet's buffers -- is reserved as it
-//! grows. Its work is spent from the same budget as it computes: one
-//! unit per 1,024 samples, and at least one per tile, tile-part, packet,
-//! precinct, row and code-block a packet visits. A refusal, or a stale request, stops the
-//! decode with [`Error::Stopped`] and no image. A grid of more tiles than
-//! a tile-part can name -- 65,535, T.800 A.4.2 -- is refused as the header
-//! is read ([`Error::TooManyTiles`]), so that a decode drawn small, whose
-//! bytes are few, never walks billions of empty tiles.
+//! of a hundred bytes may state an image of four billion samples a side. So
+//! the decode reckons from the header, with checked arithmetic and before
+//! any plane exists, the bytes its planes and its output will hold, and
+//! reserves them from the [`Budget`] it is given; every other list whose
+//! length the codestream decides -- tiles, precincts, code-blocks,
+//! segments, the wavelet's buffers -- is reserved as it grows. Its work is
+//! spent from the same budget as it computes: one unit per 1,024 samples,
+//! nodes of a precinct's tag trees, or samples of rows with 16 beside each
+//! row, and at least one per tile, tile-part, packet, precinct, tag tree,
+//! run of rows and code-block a packet visits. A refusal, or a stale
+//! request, stops the decode with [`Error::Stopped`] and no image. A grid
+//! of more tiles than a tile-part can name -- 65,535, T.800 A.4.2 -- is
+//! refused as the header is read ([`Error::TooManyTiles`]), so that a
+//! decode drawn small, whose bytes are few, never walks billions of empty
+//! tiles.
 //!
 //! The decoder is lenient as PDF needs: a codestream cut short after its
 //! first tile-part's header decodes as far as its data go, as other

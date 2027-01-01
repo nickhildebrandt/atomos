@@ -95,22 +95,27 @@ fn ignored_if_broken<T>(read: Result<T, Error>) -> Result<Option<T>, Error> {
     }
 }
 
-/// Reads a JP2 file: its boxes and its codestream's main header. A
-/// palette turns decode-time scaling off: a reduced resolution would mix
-/// the indices.
+/// Reads a JP2 file: its boxes and its codestream's main header. The
+/// header box is read before the codestream, wherever the file places it,
+/// so that a palette turns decode-time scaling off before the reduction is
+/// chosen: a reduced resolution would mix the indices (attack-r30, pdf.md
+/// D14). T.800 I.2.2 places the header box first; a file that places it
+/// after the codestream decodes as the same file in that order would. The
+/// first header box and the first codestream box are read, the others
+/// passed over (I.5.3 allows one header box; I.5.4 has a reader decode
+/// the first codestream).
 ///
 /// # Errors
 ///
-/// [`Error::Truncated`] where the data end inside a box before the file's
-/// header box and codestream box are read; [`Error::NoCodestream`] where
-/// the file, read to its end, lacks either; the error of a box or of the
-/// codestream's main header.
+/// [`Error::Truncated`] where the data end inside the header box, or
+/// inside a box before the file's header box and codestream box are read;
+/// [`Error::NoCodestream`] where the file, read to its end, lacks either;
+/// the error of a box or of the codestream's main header.
 pub(crate) fn read<'a>(
     data: &'a [u8],
     settings: &Settings,
     budget: &Budget,
 ) -> Result<(ImageBoxes<'a>, Codestream<'a>), Error> {
-    let mut settings = *settings;
     let mut reader = CodestreamReader::new(data);
     // The caller found the signature box's length and type.
     boxes::read(&mut reader)?;
@@ -119,7 +124,7 @@ pub(crate) fn read<'a>(
         return Err(Error::NoFileType);
     }
 
-    let mut image_boxes = None;
+    let mut header = None;
     let mut codestream = None;
     let mut cut = file_type.cut;
     while !reader.at_end() {
@@ -136,25 +141,29 @@ pub(crate) fn read<'a>(
         };
         cut |= current.cut;
         match current.box_type {
-            boxes::JP2_HEADER => {
-                image_boxes = Some(header_boxes(
-                    current.data,
-                    current.cut,
-                    &mut settings,
-                    budget,
-                )?);
-            }
-            boxes::CONTIGUOUS_CODESTREAM => {
-                codestream = Some(codestream::read(current.data, &settings, budget)?);
+            boxes::JP2_HEADER if header.is_none() => header = Some(current),
+            boxes::CONTIGUOUS_CODESTREAM if codestream.is_none() => {
+                codestream = Some(current.data);
             }
             _ => {}
         }
     }
+    let mut settings = *settings;
+    let image_boxes = match header {
+        Some(header) => Some(header_boxes(
+            header.data,
+            header.cut,
+            &mut settings,
+            budget,
+        )?),
+        None => None,
+    };
     if cut && (image_boxes.is_none() || codestream.is_none()) {
         return Err(Error::Truncated("before the JP2 file's codestream"));
     }
     let mut image_boxes = image_boxes.ok_or(Error::NoCodestream)?;
     let codestream = codestream.ok_or(Error::NoCodestream)?;
+    let codestream = codestream::read(codestream, &settings, budget)?;
     // A palette without a component mapping maps component 0 through each
     // of its columns.
     if let Some(palette) = &image_boxes.palette

@@ -9,8 +9,6 @@
 //! (section 7.4.3): symbols placed in strips, each instance optionally
 //! refined.
 
-use std::sync::Arc;
-
 use atomos_budget::HeldVec;
 
 use super::generic_refinement::{self, Refinement};
@@ -21,6 +19,7 @@ use super::{
 use crate::arithmetic_decoder::{ArithmeticDecoder, Context};
 use crate::bitmap::Bitmap;
 use crate::decode::generic;
+use crate::decode::symbol::Symbol;
 use crate::error::Error;
 use crate::fuel::{self, Fuel};
 use crate::huffman_table::{
@@ -40,7 +39,7 @@ use crate::segment_reader::SegmentReader;
 pub(crate) fn decode(
     header: &TextRegionHeader<'_>,
     cut: bool,
-    symbols: &[&Arc<Bitmap>],
+    symbols: &[&Symbol],
     referred_tables: &[&HuffmanTable],
     region: &mut Bitmap,
     budget: &Fuel<'_>,
@@ -611,13 +610,13 @@ pub(crate) enum SymbolIdCodes<'a> {
 /// new symbols so far.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SymbolBitmaps<'a> {
-    first: &'a [&'a Arc<Bitmap>],
-    second: &'a [Arc<Bitmap>],
+    first: &'a [&'a Symbol],
+    second: &'a [Symbol],
 }
 
 impl<'a> SymbolBitmaps<'a> {
     /// `first`, then `second`.
-    pub(crate) fn new(first: &'a [&'a Arc<Bitmap>], second: &'a [Arc<Bitmap>]) -> Self {
+    pub(crate) fn new(first: &'a [&'a Symbol], second: &'a [Symbol]) -> Self {
         Self { first, second }
     }
 

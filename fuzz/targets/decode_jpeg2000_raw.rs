@@ -16,9 +16,13 @@
 //! dropped.
 //!
 //! Its seeds are `decode_jpeg2000`'s six without their three bytes of
-//! settings, a codestream cut to two thirds, and a code-block of 32 bit-
-//! planes, refused. The input is a `JPXDecode` image in a PDF from anywhere
-//! (decision 0254, M22.188).
+//! settings, a codestream cut to two thirds, a code-block of 32 bit-planes,
+//! refused, and four of tall, narrow precincts whose tag trees were built
+//! down to their empty quarters unpaid (attack-r30, pdf.md D5):
+//! archreview-r184's probes, one sample wide and 65,552 or 1,048,832 high
+//! in code-blocks of 4 by 4 (Q2-2), and the two hangs archreview-r159 found
+//! here, of 32 by 8,984 and 32 by 16,408 samples (Q2-8). The input is a
+//! `JPXDecode` image in a PDF from anywhere (decision 0254, M22.188).
 //!
 //! Checksums: none: the segmentation symbol a code-block's style may ask for
 //! after each cleanup pass (T.800 D.5) is read and, as PDF readers do, not
