@@ -119,6 +119,24 @@ pub(crate) fn ask(address: Ipv4Addr, name: &str, port: u16, roots: &Path) -> Res
     Ok(())
 }
 
+/// How long a port's ceiling of connections from one address takes at the
+/// most to give one back once it is spent: one at 30 a minute, as tight as
+/// the clock's key exchanges (the firewall's `served.nts.<network>`) have
+/// ever been held, and tighter than any other port a server of the
+/// machine's is audited on.
+pub(crate) const REFILLED: Duration = Duration::from_secs(2);
+
+/// A wait of [`REFILLED`]: what an audit of a server waits before it makes
+/// an offer again that the port's ceiling may have reset.
+pub(crate) fn refilled() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the subject is a while: a ceiling of connections from one address gives one back \
+                  only as time passes, and no event says it"
+    )]
+    std::thread::sleep(REFILLED);
+}
+
 /// [`ask`]'s asking, the time asked on `ntp` where the exchange names no
 /// port of its own: what the clock answered, or how it did not -- or why it
 /// could not be asked.

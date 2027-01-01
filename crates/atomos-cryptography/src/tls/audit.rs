@@ -56,6 +56,14 @@ pub enum Error {
         /// What OpenSSL said.
         why: String,
     },
+    /// The connection was reset under the handshake: by the server, or by
+    /// a firewall before it that refuses the connection -- never a refusal
+    /// of what was offered, which a server says by its alert.
+    #[error("no handshake: {why}")]
+    Reset {
+        /// What OpenSSL said.
+        why: String,
+    },
 }
 
 /// A version of TLS a handshake may offer: the four the checker asks a
@@ -319,9 +327,19 @@ fn unmet<S>(error: atomos_openssl::ssl::Unfinished<S>) -> Error {
         Unfinished::SetupFailure(why) => Error::Unbegun {
             why: Refused::from(why),
         },
-        Unfinished::Failure(mid) | Unfinished::WouldBlock(mid) => Error::Unmet {
-            why: atomos_error::said(&mid.into_error()),
-        },
+        Unfinished::Failure(mid) | Unfinished::WouldBlock(mid) => {
+            let reset = matches!(
+                mid.error(),
+                atomos_openssl::ssl::Error::Stream(Some(error))
+                    if error.kind() == std::io::ErrorKind::ConnectionReset
+            );
+            let why = atomos_error::said(&mid.into_error());
+            if reset {
+                Error::Reset { why }
+            } else {
+                Error::Unmet { why }
+            }
+        }
     }
 }
 
@@ -1011,6 +1029,36 @@ mod tests {
         assert!(
             offered(Some(b"\x09ntske/1"))
                 .is_err_and(|error| matches!(error, Error::Unoffered { .. }))
+        );
+    }
+
+    /// Technique: fault injection -- the server's end resets the
+    /// connection as the handshake begins. Oracle: socket(7) (`SO_LINGER`
+    /// of nought resets the connection at its close): a reset is said as
+    /// one, no refusal of what was offered.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client, to reset it (decision 0381)"
+    )]
+    fn a_connection_reset_under_the_handshake_is_said_as_a_reset() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bound");
+        let port = listener.local_addr().expect("its address").port();
+        let resetting = std::thread::spawn(move || {
+            let (socket, _) = listener.accept().expect("accepted");
+            atomos_syscall::net::sockopt::set_socket_linger(
+                &socket,
+                Some(std::time::Duration::ZERO),
+            )
+            .expect("set");
+            drop(socket);
+        });
+        let reset = handshake(connected(port), "site.test", &Offer::tls13());
+        resetting.join().expect("reset");
+        assert!(
+            matches!(&reset, Err(Error::Reset { .. })),
+            "{:?}",
+            reset.map(|_| ())
         );
     }
 
