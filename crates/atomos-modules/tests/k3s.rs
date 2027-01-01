@@ -181,6 +181,66 @@ fn the_binary_is_the_download_laid_down_and_the_settings_name_the_member() {
     }
 }
 
+/// Verifies: M5.88. Technique: partition. Oracle: specification.
+/// The policy of the pods a node creates (decision 0148; attack-r65-1), as
+/// the image ships it for the agent to lay: a pod's create alone -- no
+/// subresource, so a node still says the status of the pods bound to it
+/// and evicts them -- refused to every requester named as a node, with the
+/// requester, the pod and why said, and refusing where it cannot evaluate.
+/// Read back whole: its one rule, its one validation, its binding.
+#[test]
+fn the_policy_the_image_ships_refuses_a_pod_s_create_to_every_node() {
+    let built = common::built_assembled(common::cluster().swap_remove(1));
+    let podless = text(&built.image, atomos_modules::k3s::NODE_PODS);
+    let (policy, binding) = podless
+        .split_once("---\n")
+        .unwrap_or_else(|| panic!("a policy and its binding:\n{podless}"));
+    assert!(
+        policy.ends_with(
+            "apiVersion: admissionregistration.k8s.io/v1\n\
+             kind: ValidatingAdmissionPolicy\n\
+             metadata:\n\
+             \x20 name: atomos-node-pods\n\
+             spec:\n\
+             \x20 failurePolicy: Fail\n\
+             \x20 matchConstraints:\n\
+             \x20   resourceRules:\n\
+             \x20     - apiGroups: [\"\"]\n\
+             \x20       apiVersions: [v1]\n\
+             \x20       operations: [CREATE]\n\
+             \x20       resources: [pods]\n\
+             \x20 validations:\n\
+             \x20   - expression: \"!request.userInfo.username.startsWith('system:node:')\"\n\
+             \x20     messageExpression: >-\n\
+             \x20       request.userInfo.username + ' may not CREATE pods ' + request.namespace +\n\
+             \x20       '/' + request.name + \": a node creates no pod: atomos runs no static pod, \
+             and a mirror pod would be a node's word alone about a workload (decision 0148)\"\n\
+             \x20     reason: Forbidden\n"
+        ),
+        "{policy}"
+    );
+    // And why, said above it.
+    assert!(
+        policy.contains(
+            "# atomos runs no static pod, so the one pod a node may create -- a mirror\n"
+        ),
+        "{policy}"
+    );
+    assert_eq!(
+        binding,
+        "apiVersion: admissionregistration.k8s.io/v1\n\
+         kind: ValidatingAdmissionPolicyBinding\n\
+         metadata:\n\
+         \x20 name: atomos-node-pods\n\
+         spec:\n\
+         \x20 policyName: atomos-node-pods\n\
+         \x20 validationActions: [Deny]\n"
+    );
+    // The reason is said inside a string of the expression's language:
+    // nothing in it ends that string.
+    assert!(!atomos_config::project::NODE_PODS_REFUSAL.contains(['"', '\\']));
+}
+
 #[test]
 fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing() {
     let built = common::built_assembled(common::cluster().swap_remove(0));
@@ -762,6 +822,19 @@ fn the_agent_and_the_configuration_name_one_data_directory_and_one_port() {
     assert_eq!(
         atomos_node::cluster::WORKLOAD_OBJECTS_MANIFEST,
         atomos_config::project::WORKLOAD_OBJECTS_MANIFEST
+    );
+    assert_eq!(
+        atomos_node::cluster::NODE_PODS_MANIFEST,
+        atomos_config::project::NODE_PODS_MANIFEST
+    );
+    // And the manifest's name is the policy's, as k3s's deploy controller
+    // names what it applied by its file.
+    assert_eq!(
+        atomos_config::project::NODE_PODS_MANIFEST,
+        format!(
+            "server/manifests/{}.yaml",
+            atomos_config::project::NODE_PODS_POLICY
+        )
     );
     // The kubelet's root is k3s's own control group in the workload's
     // slice, and the pods' group the kubelet makes below it there.

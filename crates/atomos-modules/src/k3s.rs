@@ -25,31 +25,31 @@
 //!   there as carried and not inventoried ([`CARRIED`]) until those
 //!   programs are built from recipes of their own (roadmap M24.74).
 //! - **Its configuration**, `/etc/rancher/k3s/config.yaml` ([`settings`]):
-//!   the member's name and address on the cluster's network, the pods'
-//!   and the services' addresses, flannel's `WireGuard` backend between the
+//!   the member's name and address on the cluster's network, the pods' and
+//!   the services' addresses, flannel's `WireGuard` backend between the
 //!   members, the secrets encrypted in etcd, the API server, the kubelet and
 //!   etcd at TLS 1.3 and nothing older, its requests audited to the journal
-//!   ([`AUDIT`]), every pod below the base in the workload's slice, in
-//!   k3s's own control group, which k3s alone writes (`cgroup-root`,
-//!   decision 0152, roadmap M11.22), every
-//!   pod held to Kubernetes's restricted standard ([`ADMISSION`]) and no
-//!   namespace labelled with less ([`POLICY`], which `atomos-node cluster-join` lays among the manifests
-//!   k3s applies at its start, beside the objects of the workloads the
-//!   cluster runs, [`WORKLOADS`], derived from their lines), no object
-//!   written by hand into a workload's namespace ([`WORKLOAD_OBJECTS`],
-//!   laid beside them; roadmap M5.88), the
-//!   kubelet held to the kernel's settings the hardening module writes, the
-//!   kubelet's and the controller manager's `FlexVolume` directory below
-//!   `/var` (`/var/lib/kubelet/volumeplugins`), where a start writes
-//!   (STD-STRUCT-27), its pods told of a resolver file of atomos's own
-//!   ([`PODS_RESOLVER`]), and
-//!   none of k3s's bundled components -- Traefik, its load balancer, its
-//!   local storage, its metrics, `CoreDNS`, the Helm controller and the
-//!   Gateway API's definitions, a chart of the Helm controller's -- whose
-//!   images a member does not pull: no registry is asked
-//!   ([`REGISTRIES`], `disable-default-registry-endpoint`), as none is the
-//!   machine's to ask until the cluster's images are built (roadmap M5.9).
-//!   How it joins is a drop-in of the start's own ([`atomos_node::cluster`]).
+//!   ([`AUDIT`]), every pod below the base in the workload's slice, in k3s's
+//!   own control group, which k3s alone writes (`cgroup-root`, decision 0152,
+//!   roadmap M11.22), every pod held to Kubernetes's restricted standard
+//!   ([`ADMISSION`]) and no namespace labelled with less ([`POLICY`], which
+//!   `atomos-node cluster-join` lays among the manifests k3s applies at its
+//!   start, beside the objects of the workloads the cluster runs,
+//!   [`WORKLOADS`], derived from their lines), no object written by hand into
+//!   a workload's namespace ([`WORKLOAD_OBJECTS`], laid beside them; roadmap
+//!   M5.88), no pod created by a node of the cluster ([`NODE_PODS`], laid
+//!   beside them), the kubelet held to the kernel's settings the hardening
+//!   module writes, the kubelet's and the controller manager's `FlexVolume`
+//!   directory below `/var` (`/var/lib/kubelet/volumeplugins`), where a start
+//!   writes (STD-STRUCT-27), its pods told of a resolver file of atomos's own
+//!   ([`PODS_RESOLVER`]), and none of k3s's bundled components -- Traefik,
+//!   its load balancer, its local storage, its metrics, `CoreDNS`, the Helm
+//!   controller and the Gateway API's definitions, a chart of the Helm
+//!   controller's -- whose images a member does not pull: no registry is
+//!   asked ([`REGISTRIES`], `disable-default-registry-endpoint`), as none is
+//!   the machine's to ask until the cluster's images are built (roadmap
+//!   M5.9). How it joins is a drop-in of the start's own
+//!   ([`atomos_node::cluster`]).
 //! - **Where its pods ask about names** (roadmap M5.245): the kubelet's
 //!   resolver file, naming the member's own resolver on its address on the
 //!   cluster's network -- answered there to the pods' range and the member
@@ -89,8 +89,8 @@ use std::fmt::Write as _;
 use atomos_config::layers::{AGENT_OOM_SCORE_ADJUST, Layer};
 use atomos_config::project::{
     CLUSTER_DATA, CLUSTER_DATASET, CLUSTER_RESOLVER, K3S_KUBECONFIG, K3S_PROGRAM, K3S_SETTINGS,
-    K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_GROUP,
-    PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
+    K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SIZE, K3S_VERSION, NODE_PODS_POLICY, NODE_PODS_REFUSAL,
+    NODE_USER_PREFIX, POD_PREFIX, POD_RANGE, PODS_GROUP, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Served;
@@ -228,6 +228,12 @@ pub const WORKLOADS: &str = atomos_node::cluster::WORKLOADS;
 /// cluster-join` to lay among k3s's manifests
 /// ([`atomos_node::cluster::WORKLOAD_OBJECTS`]).
 pub const WORKLOAD_OBJECTS: &str = atomos_node::cluster::WORKLOAD_OBJECTS;
+
+/// The policy that refuses every pod a node of the cluster asks to create
+/// (decision 0148, "What one member's root holds"), as the image ships it
+/// for `atomos-node cluster-join` to lay among k3s's manifests
+/// ([`atomos_node::cluster::NODE_PODS`]).
+pub const NODE_PODS: &str = atomos_node::cluster::NODE_PODS;
 
 /// The unit that lays the cluster's authorities down.
 pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities";
@@ -374,6 +380,7 @@ impl Legacy for K3s {
             POLICY,
             WORKLOADS,
             WORKLOAD_OBJECTS,
+            NODE_PODS,
         ] {
             step = step.writes(Place::path(path));
         }
@@ -494,7 +501,7 @@ fn files(
     (name, network, address): (&str, &str, &str),
     asked: Option<&str>,
     objects: &str,
-) -> [(&'static str, String, &'static str); 8] {
+) -> [(&'static str, String, &'static str); 9] {
     [
         (
             SETTINGS,
@@ -537,6 +544,11 @@ fn files(
             WORKLOAD_OBJECTS,
             workload_objects(),
             "no object written by hand into a workload's namespace (roadmap M5.88, Q-396)",
+        ),
+        (
+            NODE_PODS,
+            node_pods(),
+            "no pod created by a node of the cluster (decision 0148)",
         ),
     ]
 }
@@ -1092,6 +1104,56 @@ fn workload_objects() -> String {
          \x20 validationActions: [Deny]\n"
     );
     out
+}
+
+/// The policy that refuses every pod a node of the cluster asks to create
+/// (decision 0148, "What one member's root holds"; attack-r65-1), bound to
+/// refuse. Under `NodeRestriction` the one pod a node may create is a
+/// mirror pod -- bound to itself, owned by its own `Node`, in any namespace
+/// and with any labels -- whose status it then says; a Service's endpoints
+/// take it for a copy of whichever workload's labels it carries, and a
+/// disruption budget counts it (measured on k3s v1.37.4+k3s1, 2027-01-01).
+/// atomos runs no static pod, so no node has a pod of its own to say. A
+/// node is told by its user name alone ([`NODE_USER_PREFIX`]): the one
+/// form Kubernetes gives a node's rights to. A rule that names a resource
+/// matches none of its subresources, so what a node says of the pods
+/// bound to it -- `status`, `eviction` -- is not asked. What else a node
+/// writes about itself, and who believes it: the module's page, "What a
+/// node writes about itself".
+fn node_pods() -> String {
+    format!(
+        "# atomos runs no static pod, so the one pod a node may create -- a mirror\n\
+         # pod, bound to itself -- would be its word alone about a workload, which a\n\
+         # Service's endpoints would take for a copy of it. What a node says of the\n\
+         # pods bound to it -- their status, their eviction -- is a subresource,\n\
+         # and is not asked.\n\
+         apiVersion: admissionregistration.k8s.io/v1\n\
+         kind: ValidatingAdmissionPolicy\n\
+         metadata:\n\
+         \x20 name: {NODE_PODS_POLICY}\n\
+         spec:\n\
+         \x20 failurePolicy: Fail\n\
+         \x20 matchConstraints:\n\
+         \x20   resourceRules:\n\
+         \x20     - apiGroups: [\"\"]\n\
+         \x20       apiVersions: [v1]\n\
+         \x20       operations: [CREATE]\n\
+         \x20       resources: [pods]\n\
+         \x20 validations:\n\
+         \x20   - expression: \"!request.userInfo.username.startsWith('{NODE_USER_PREFIX}')\"\n\
+         \x20     messageExpression: >-\n\
+         \x20       request.userInfo.username + ' may not CREATE pods ' + request.namespace +\n\
+         \x20       '/' + request.name + \": {NODE_PODS_REFUSAL}\"\n\
+         \x20     reason: Forbidden\n\
+         ---\n\
+         apiVersion: admissionregistration.k8s.io/v1\n\
+         kind: ValidatingAdmissionPolicyBinding\n\
+         metadata:\n\
+         \x20 name: {NODE_PODS_POLICY}\n\
+         spec:\n\
+         \x20 policyName: {NODE_PODS_POLICY}\n\
+         \x20 validationActions: [Deny]\n"
+    )
 }
 
 /// Each kind the applier writes said in the policy's comment, by its

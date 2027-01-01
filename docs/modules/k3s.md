@@ -433,6 +433,56 @@ roadmap M5.157.
   to it at every start, a row of the state model's (STD-STRUCT-27); no
   registry asked; etcd at
   TLS 1.3 for its clients and its peers.
+- **No pod created by a node** (decision 0148, "What one member's root
+  holds"; attack-r65-1): a third `ValidatingAdmissionPolicy`,
+  `atomos-node-pods`, bound to refuse, shipped at
+  `/etc/rancher/k3s/node-pods.yaml` and laid beside the other two. It
+  refuses a pod's create to every requester whose user name begins
+  `system:node:`, naming the requester, the pod and why. atomos runs no
+  static pod, so the one pod a node may create -- a mirror pod, bound to
+  itself and owned by its own `Node` -- would be its word alone about a
+  workload: in any namespace and with any labels, a workload's among them,
+  and said Ready at any address, it is a ready endpoint of that workload's
+  Service and a copy its disruption budget counts. It matches no
+  subresource, so a node still says the status of the pods bound to it and
+  evicts and deletes them. It takes away no mirror pod laid before it --
+  an administrator's delete does, or the garbage collector once its `Node`
+  is deleted -- so it stands before any agent joins.
+
+### What a node writes about itself
+
+Measured on the pinned k3s v1.37.4+k3s1 (2027-01-01; a server of its own,
+`--authorization-mode=Node,RBAC`, `NodeRestriction`), by request with a
+node's own kubelet certificate (`system:node:node-b`, group
+`system:nodes`), as an agent's join gives one. `kubectl auth can-i
+--list` shows none of it: the node authorizer resolves no rules and
+`NodeRestriction` narrows after it. A member of `system:nodes` by another
+name, and `system:node:<name>` without the group, are given no pod by the
+cluster's roles (403): the policy reads the user name alone.
+
+| What the node writes | The pinned k3s | Who believes it | Beyond its own business |
+| --- | --- | --- | --- |
+| A mirror pod: bound to itself, owned by its `Node`, any namespace, any labels, no Secret, service account or ConfigMap | Admitted (201); a pod without the annotation, bound to another node, or naming a Secret refused (403) | The `EndpointSlice` controller, so a Service's endpoints -- kube-proxy's and the edge's upstreams; a workload's autoscaler, which selects its pods by their labels (read, not run: no metrics server yet); the disruption controller, which counted one said Ready as a copy of a workload and let its honest copy be evicted under `minAvailable: 1` | Yes: refused by `atomos-node-pods` |
+| The status of a pod bound to it: Ready, at any address (192.0.2.77 taken) | Admitted (200); another node's pod's refused (403) | The same endpoints; the API server audits none of it (`pods/status` at level `None`) | No: it runs the pod, and holds its traffic already |
+| Eviction and delete of a pod bound to it | Admitted; another node's refused (403) | The pod's controller, which makes another copy | No |
+| Its own `Node` at registration, any podCIDR among its fields | Admitted (201): a node joining by the agent token alone registered itself with another node's subnet and kept it beside it, the node IPAM controller leaving both | flannel on every member, which routes a node's subnet to it (read, not run) | Yes: finding nodeslaynopods-1 (below) |
+| Its own `Node`'s labels, but `node-role.kubernetes.io/*` and `node-restriction.kubernetes.io/*`; its annotations; `spec.unschedulable` | Admitted (200); those labels, taints, another node and a subnet once given refused (403, 422); its own delete refused (403) | The scheduler, by `kubernetes.io/hostname` | Yes: finding attack-r51-1, carried by its own blocks |
+| Its own `nodes/status`: addresses (another node's taken), conditions, capacity | Admitted (200) | The scheduler; the API server's way to its kubelet | No |
+| Events, core and `events.k8s.io`, about any object of any namespace | Admitted (201) | No reader of atomos's | No |
+| Its own `Lease` in `kube-node-lease` | Admitted; another's, or one in `kube-system`, refused (403) | The node lifecycle controller | No |
+| A certificate request for its own name, the kubelet's client signer | Admitted (201), not approved; another node's name or `system:masters` refused (403) | None: k3s's supervisor issues a node's certificates | No |
+| A token of the service account of a pod bound to it | Refused without the pod's uid, and for another node's pod (403); with the uid, not run | The API server, as that pod | No |
+| Its own `CSINode`; a `ResourceSlice` of its own node | Admitted (201); another node's refused (403) | The scheduler, for a claim of a device: atomos writes none | No |
+| `EndpointSlices`, `Endpoints`, disruption budgets and their status, autoscalers, a `ConfigMap`, a lease elsewhere | Refused (403) | -- | -- |
+
+**Finding nodeslaynopods-1, not mended here:** a node that registers
+itself may name any subnet as its own (`spec.podCIDR`, which may be set
+from empty alone), another member's among them. Measured: a node joining
+by the agent token alone registered itself with another node's subnet and
+kept it, the two nodes holding the same one, the node IPAM controller
+leaving both. flannel's `WireGuard` backend on every member gives a
+node's subnet to that node's key (read in how flannel routes by the
+`Node`, not run here).
 
 ## Cut to atomos
 
@@ -455,6 +505,7 @@ Debian ships no k3s and no server-side Kubernetes.
 | Security | Roots of their own, apart from the project's internal CA | Its name constraints exclude the API server's names, and a shared client CA would let every device log in (M18.13) |
 | Security | The secure token, its hash the servers' authority's | A joining member checks whom it joins before it sends the password |
 | Security | API server, kubelet and etcd at TLS 1.3; audit, restricted pods, no profiling | The hardening guide's controls that apply to a server with no workload images yet, and TLS 1.3 on every connection |
+| Security | No pod created by a node (`atomos-node-pods`) | atomos runs no static pod, and a mirror pod is a node's word about a workload that a Service's endpoints and a disruption budget believe (attack-r65-1) |
 | Security | k3s and its pods in the workload's layer, below the base | A pod's leak or fork bomb never starves the machine's own services (decision 0152, Q-623) |
 | Security | No registry, no bundled component | Their images are pulled by tag; decision 0047 asks for digests, signed, in the SBOM |
 | Stability | etcd on every member, even one; one, or three to seven | The owner's decisions; a quorum that survives one loss from three on, two from five; seven the most etcd recommends until agents |
@@ -481,6 +532,7 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:tls/etcd`, `k3s:tls/etcd_peers` | 3 | etcd's clients' and peers' ports speak TLS 1.3 by `X25519MLKEM768`, verified by etcd's own authorities, and refuse TLS 1.2 to a client that shows its certificate |
 | `k3s:pod_security_labels` | 3 | A namespace labelled `privileged` refused by the policy, one named `kubevirt` labelled so refused too, an unlabelled one admitted, a privileged pod refused in `default` as `restricted:latest`; asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
 | `k3s:workload_objects` | 3 | In a namespace of the member's own the applier makes (as by impersonation) and takes away however the claim ends: refused, each naming `system:admin`, the object and the policy's reason -- an administrator's namespace labelled as a workload's, an administrator's Deployment into one, the applier's Deployment deleted by an administrator, the label taken away by a label and through `status`, the namespace's delete, a workload's own service account's ConfigMap; admitted -- the applier's namespace and Deployment of no copies, the ReplicaSet its controller makes, an administrator's scale of it, a `kube-system` controller's ConfigMap, and an administrator's Deployment into `default`, no workload's. Every request but the applier's asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
+| `k3s:node_pods` | 3 | As the member's own node, by its kubelet's certificate (`agent/kubelet.kubeconfig`), in a namespace of the member's own the applier makes marked as a workload's and takes away however the claim ends: a mirror pod of the node's -- bound to it, its `Node` by its uid its owner, a workload's two labels, held to the restricted standard -- refused by `atomos-node-pods` -- asked again a second apart, ten times at most, while the policy just bound is not yet applied -- naming the node, the pod and the reason, so that neither `NodeRestriction` nor Pod Security refused it first; the refusal in the API server's audit; the same pod of an administrator's admitted; no pod of the cluster a mirror pod; and no `Failed creating a mirror pod` of the kubelet's in k3s's journal at this boot, read through the test daemon. The pod asked with `--dry-run=server`, then made, refused both times; the administrator's asked with `--dry-run=server` and read as a mirror pod by the same words that list the cluster's pods. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first: the node's mirror pod admitted, made and said Ready at `192.0.2.1`, and read as a ready endpoint of a `Service` the applier makes over a workload's labels, which the failure names beside the API server's answer to the node's ask (a policy applied but bound to warn says so there, a missing one does not); the member's own kubelet takes a mirror pod of no static pod away within two seconds, so the pod is made again once it is gone, five times at most, and the endpoint is read by a watch |
 | `k3s:workload_bounds` | 3 | A workload's autoscaler ([decision 0431](../decisions/0431-an-application-s-copies-follow-its-load.md)), in a namespace of the member's own the applier makes (as by impersonation) and takes away however the claim ends: an administrator's autoscaler refused there by the policy of a workload's objects, naming `system:admin`, the object and the policy's reason; the applier's Deployment, which writes no count, and its autoscaler -- atomos's own derivation, between two and three copies -- admitted; the Deployment raised to its fewest by k3s's controller, and brought back to its most after an administrator's scale to five, the autoscaler's two steps before it asks for any metric, which hold while no pod runs. Asked with a member gone too. Broken by a policy that refuses every scale of a Deployment in the claim's namespace but the administrator's, bound once the API server has checked it; mended by its delete |
 | `k3s:pods_resolver` | 3 | The kubelet reads atomos's resolver file, as it says its configuration (`configz`, through the API server), and the file names the member's own resolver alone, which answers there an asker the member is -- or no name server, where the member runs none. Broken by taking `resolv-conf` out of k3s's configuration and starting k3s again: the kubelet then reads the machine's own `/etc/resolv.conf` where that names a resolver other than the loopback, and otherwise a file k3s's agent writes, naming Google's resolvers. Mended by putting the configuration back, taking the agent's file away where it wrote one, and starting k3s again |
 | `k3s:pod_sources` | 3 | The firewall's set `pods_own`, which a frame from a pod's interface is held to, holds this member's subnet alone, as the cluster gave it to its node (`.spec.podCIDR`). Broken by emptying the set, mended by loading the unit's file again |
