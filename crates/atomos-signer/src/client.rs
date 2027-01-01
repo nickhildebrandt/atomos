@@ -304,13 +304,14 @@ mod tests {
         use std::process::Stdio;
         use std::sync::Arc;
 
+        use atomos_cryptography::certificate::Certificate;
         use atomos_cryptography::policy::{Allowance, DeclaredException, Named};
-        use atomos_cryptography::tls::Exceptions;
         use atomos_cryptography::tls::forwarding::{
             ForwardingKey, HOLDER_STACK, HeldKey, Holder, Role, SignatureDigest, Signing,
             TranscriptHash, Unanswered, Usage, certificate_verify_content, holder_stack_reached,
         };
         use atomos_cryptography::tls::nonblocking::{Acceptor, Step, Want};
+        use atomos_cryptography::tls::{Exceptions, Server};
         use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
         use atomos_testkit::timeout::Timeout;
 
@@ -459,13 +460,33 @@ mod tests {
             }
         }
 
-        /// A client's TLS 1.2 handshake up to its `CertificateVerify`, each
-        /// message of four bytes.
-        fn handshake() -> Vec<u8> {
-            [1, 2, 11, 12, 13, 14, 11, 16]
-                .into_iter()
-                .flat_map(|kind| [kind, 0, 0, 4, kind, kind, kind, kind])
-                .collect()
+        /// A client's TLS 1.2 handshake up to its `CertificateVerify` with
+        /// the test's server for `server`: its `Certificate` carries that
+        /// server's own, every other message four bytes.
+        fn handshake(server: &str) -> Vec<u8> {
+            /// `bytes` after their 24-bit length.
+            fn lengthed(bytes: &[u8]) -> Vec<u8> {
+                let length = u32::try_from(bytes.len()).expect("a length").to_be_bytes();
+                [&length[1..], bytes].concat()
+            }
+            let served = Server::self_certified(server).expect("a server");
+            let certificate = Certificate::read_pem(served.certificate().as_bytes())
+                .expect("its certificate")
+                .der()
+                .expect("DER");
+            let list = lengthed(&lengthed(&certificate));
+            let short = |kind: u8| vec![kind, 0, 0, 4, kind, kind, kind, kind];
+            [
+                short(1),
+                short(2),
+                [&[11_u8][..], &lengthed(&list)].concat(),
+                short(12),
+                short(13),
+                short(14),
+                short(11),
+                short(16),
+            ]
+            .concat()
         }
 
         /// Verifies: REQ-CRYPTO-286, REQ-CRYPTO-287, REQ-TPM-35. Technique:
@@ -632,32 +653,39 @@ mod tests {
                     &signature
                 ));
             }
-            let signature = asked(&to_eap, &twelve("radius.example", handshake())).expect("signed");
+            let messages = handshake("radius.example");
+            let signature =
+                asked(&to_eap, &twelve("radius.example", messages.clone())).expect("signed");
             assert!(verified(
                 at,
                 &eap_public,
                 SignatureDigest::Sha256,
-                &handshake(),
+                &messages,
                 &signature
             ));
             let client = Signing::CertificateVerify {
                 role: Role::Client,
                 transcript: TranscriptHash::Sha256([7; 32]),
             };
-            let mut unframed = handshake();
+            let mut unframed = handshake("radius.example");
             unframed.extend([20, 0, 0, 0]);
             for (holder, signing, said) in [
                 (&to_server, &client, "its own purpose alone"),
                 (
                     &to_server,
-                    &twelve("radius.example", handshake()),
+                    &twelve("radius.example", handshake("radius.example")),
                     "its own purpose alone",
                 ),
                 (&to_eap, &client, "its own purpose alone"),
                 (
                     &to_eap,
-                    &twelve("other.example", handshake()),
+                    &twelve("other.example", handshake("other.example")),
                     "`server: other.example` with `allows: tls_1_2` (Q-412)",
+                ),
+                (
+                    &to_eap,
+                    &twelve("radius.example", handshake("other.example")),
+                    "an exception holds for the server the handshake shows alone",
                 ),
                 (
                     &to_eap,
