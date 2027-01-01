@@ -674,11 +674,14 @@ pub(crate) mod tests {
     const DISK: u64 = 320 << 20;
 
     /// Where its ESP is and how large: from the first mebibyte, large
-    /// enough to be FAT32 in sectors of 4096 bytes as well.
-    const ESP: (u64, u64) = (1 << 20, 260 << 20);
+    /// enough to be FAT32 in sectors of 4096 bytes as well beside the
+    /// machine record's two rooms of 4 MiB (`Format::ESP`'s
+    /// `Room::MachineRecord`): 272 MiB leave some 67,400 clusters of
+    /// 4096 bytes, past FAT32's least of 65,525.
+    const ESP: (u64, u64) = (1 << 20, 272 << 20);
 
     /// Where the partition beside it is, of a mebibyte.
-    const BESIDE: u64 = 262 << 20;
+    const BESIDE: u64 = 274 << 20;
 
     /// A machine's ID, as every installed disk's ESP holds it.
     const ID: &[u8] = b"0123456789abcdef0123456789abcdef\n";
@@ -1368,7 +1371,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
-        // Each case lays out a disk with a FAT volume of 260 MiB in a
+        // Each case lays out a disk with a FAT volume of 272 MiB in a
         // sparse file: a few dozen cover the kinds of disk and the three
         // machines many times over (§5d rule 34).
         #![proptest_config(atomos_testkit::properties::with_cases(48))]
