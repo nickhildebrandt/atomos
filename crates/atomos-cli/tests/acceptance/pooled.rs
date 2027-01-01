@@ -213,7 +213,13 @@ fn pooled_built_in(
     ),
     form: Option<&crate::common::fixtures::Form>,
 ) -> String {
-    let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| {
+    // The pooled machine of the form's fixture: `pooled`'s own, or one of
+    // a project of its own that names it.
+    let directory = form.map_or("data/machines/pooled".to_owned(), |form| {
+        format!("data/machines/{}", form.fixture)
+    });
+    let fixture = format!("{directory}/pooled.atomos.yaml");
+    let configuration = changed_in_its_project(at, &fixture, |fixture| {
         let fixture = changed(fixture);
         match form.and_then(|form| form.machine) {
             Some((_, change)) => change(&fixture),
@@ -224,6 +230,19 @@ fn pooled_built_in(
         let file = at.join(atomos_config::project::FILE);
         let declared = std::fs::read_to_string(&file).expect("the project");
         std::fs::write(&file, change(&declared)).expect("the project, changed");
+    }
+    // Every other machine its project names, beside it, as its fixture
+    // writes it: built by no test here.
+    let beside = Path::new(env!("CARGO_MANIFEST_DIR")).join(&directory);
+    for entry in std::fs::read_dir(&beside).expect("the fixture") {
+        let path = entry.expect("an entry of the fixture").path();
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if name.ends_with(".atomos.yaml") && name != "pooled.atomos.yaml" {
+            std::fs::copy(&path, at.join(name)).expect("a machine beside it");
+        }
     }
     admitted(at.as_os_str());
     if let Some(form) = form {

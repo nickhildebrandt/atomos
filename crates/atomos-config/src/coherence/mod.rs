@@ -94,7 +94,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     // about it holds: a configuration whose networks contradict each other has
     // a more useful thing to be told first.
     a_machine_that_serves_dns_says_where_it_asks(path, config)?;
-    every_resolver_is_reached(path, config)?;
     resolvers_are_two_different_machines(path, config)?;
     a_resolver_is_not_this_machine(path, config)?;
     Ok(())
@@ -159,6 +158,18 @@ fn fixed(network: &crate::schema::networks::Network) -> bool {
     matches!(network.told(), Told::ByItsProvider(_) | Told::Nothing)
 }
 
+/// Where a machine asks, checked once the project's providers are
+/// introduced: it is told a resolver ([`told_a_resolver`]), and reaches
+/// every one it names ([`every_resolver_is_reached`]).
+///
+/// # Errors
+///
+/// [`Error::Contradiction`] at the first that does not hold.
+pub(crate) fn resolvers_once_introduced(path: &str, config: &Config) -> Result<(), Error> {
+    told_a_resolver(path, config)?;
+    every_resolver_is_reached(path, config)
+}
+
 /// A machine that runs no network asks a resolver somebody tells it of: a
 /// DHCP server or a PPPoE session, the project's provider of a network it
 /// holds a fixed address on -- its address -- or its own `dns.upstream`.
@@ -171,7 +182,7 @@ fn fixed(network: &crate::schema::networks::Network) -> bool {
 /// # Errors
 ///
 /// [`Error::Contradiction`] at the first fixed address.
-pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> {
+fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> {
     let Some(first) = config
         .networks
         .iter()
@@ -210,7 +221,15 @@ pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> 
 /// Every resolver is one the machine has a way to (Q-268): through its way
 /// out, or on a network of its own. One nothing reaches is a resolver every
 /// query waits for, until it gives up -- and a machine with no way out
-/// answers its own names without one.
+/// answers its own names without one. Checked once the project's providers
+/// are introduced, as [`told_a_resolver`] is: a way out through a network
+/// another machine of the project routes out is the project's to derive
+/// (`project::introduce`), so that a machine behind its site's router
+/// forwards to the resolvers beyond it.
+///
+/// # Errors
+///
+/// [`Error::Contradiction`] at the first resolver nothing reaches.
 fn every_resolver_is_reached(path: &str, config: &Config) -> Result<(), Error> {
     let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Ok(());

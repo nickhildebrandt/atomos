@@ -143,6 +143,8 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("walled_counted", "")
         .with("reserved", "")
         .with("answered", "")
+        .with("printing", "")
+        .with("printing_declared", "")
 }
 
 #[test]

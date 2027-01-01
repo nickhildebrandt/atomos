@@ -58,8 +58,8 @@ atomos-testd COMMAND [OPTION]... [OPERAND]...
 atomos-testd verify [CLAIMS]
 ```
 
-Every start of the daemon names a command. `verify` is the daemon proper:
-it judges the claims of the expectations file `CLAIMS` --
+Every start of the daemon names a command. `verify` is the daemon proper: it
+judges the claims of the expectations file `CLAIMS` --
 `/usr/lib/atomos/expectations` where none is named, which is the file the
 test's unit names (`ExecStart=/usr/lib/atomos/atomos-testd verify
 /usr/lib/atomos/expectations`) -- then serves the line protocol of [asked on
@@ -68,21 +68,24 @@ judging a system against claims derived from what it was specified to be.
 Every other command is one of its parts started on its own -- by the daemon
 itself, in a namespace, under socat or systemd-run, or by a claim's script
 -- each described where its claim is: the journal's (`journal-cursor`,
-`journal-says`, `read-journal`), the world's servers
-(`serve-dhcp`, `serve-dns`, `serve-update`, `serve-provider`, `serve-page`,
-`serve-time`, `serve-scanners`, `listen`), the prober's askers and checkers
-(`ask-time`, `ask-nts`, `ask-scanner`, `ask-signer`, `audit-tls`,
-`audit-ssh`, `horizon`, `ask-certificate`, `time-connections`, `send-syn`, `watch-segments`,
-`flood-discoveries`, `flood-syns`, `announce`, `hear-reflections`,
-`flood-announcements`, `service-manager`, `confinement`, `xdp-stopped`,
-`mark-unsynchronised`), the attackers (`hold-threads`, `fill-memory`), the
-test's devices (`air`, `attach-ppp`), the cost of reading the system
-(`read-cost`) and which of its files are in memory (`resident-pages`). The commands not yet declared word by word -- `ask-page`,
-`ask-from-vlan`, `card-returned`, `carry`, `grant-device`, `held-back`,
-`io-uring`, `load-profiles`, `manager-out-of-reach`, `manager-reached`,
-`mapping`, `opened-beneath`, `confinement-within`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `uncarry`, `unlink`, `vxlan` and
-`weighed` -- take their words in POSIX's order, the first ending the options, and read them themselves,
-as each is described where its claim is.
+`journal-says`, `read-journal`), the world's servers (`serve-dhcp`,
+`serve-dns`, `serve-update`, `serve-provider`, `serve-page`, `serve-time`,
+`serve-scanners`, `serve-printers`, `listen`), the prober's askers and
+checkers (`ask-time`, `ask-nts`, `ask-scanner`, `print`, `job`, `printers`,
+`ask-signer`, `audit-tls`, `audit-ssh`, `horizon`, `ask-certificate`,
+`time-connections`, `send-syn`, `watch-segments`, `flood-discoveries`,
+`flood-syns`, `announce`, `hear-reflections`, `flood-announcements`,
+`service-manager`, `confinement`, `xdp-stopped`, `mark-unsynchronised`), the
+attackers (`hold-threads`, `fill-memory`), the test's devices (`air`,
+`attach-ppp`), the cost of reading the system (`read-cost`) and which of its
+files are in memory (`resident-pages`). The commands not yet declared word
+by word -- `ask-page`, `ask-from-vlan`, `card-returned`, `carry`,
+`grant-device`, `held-back`, `io-uring`, `load-profiles`,
+`manager-out-of-reach`, `manager-reached`, `mapping`, `opened-beneath`,
+`confinement-within`, `set-kernel-setting`, `draft-writes`, `trace-rest`,
+`uncarry`, `unlink`, `vxlan` and `weighed` -- take their words in POSIX's
+order, the first ending the options, and read them themselves, as each is
+described where its claim is.
 
 The words are read by atomos's one reader of command lines,
 `atomos-arguments` (GNU `getopt_long`'s grammar, D-20261223-0659-4), by the
@@ -3466,6 +3469,38 @@ pages -- are
 covered by the daemon's tests, the answers read back by the browse's own
 reader; the machine's own part -- the card changed, the sockets bound on a
 booted machine -- by the acceptance that runs it.
+
+### A site's printers
+
+The machine that provides its site's print service prints to the devices its
+configuration names, at their addresses ([decision
+0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md),
+roadmap M12.103), and its acceptance stands them up itself, behind the
+machine, as it does the scanners: `serve-printers <card>`, run by `ip netns
+exec` in the namespace at the far end of the test's wire. It stands two
+printers at fixed addresses of 10.231.0.0/24 -- `office` at .20 and
+`impostor` at .21, each the IPP Everywhere printer of `atomos-ipp-simulator`,
+which the print service's own tests are held to, taking PDF over TLS at port
+631 under a key of its own -- and a scan-only device at .22, the eSCL scanner
+of `atomos-escl-simulator` at port 443, which answers no IPP. Nothing is
+published: the service is told each device's address and never searches for
+one. What it says is one JSON object a line, `at` beside each: each device as
+it stands (its name, its URI and its key's fingerprints as a person compares
+them), then `"printers": "listening"` once every device stands, then every
+request each printer hears and each job it takes, with its document's length
+and SHA-256 and every attribute it was sent. It takes no orders and ends with
+its input.
+
+`print <printer> <file>`, `job <printer> <job>` and `printers` are the app:
+the file sent as a PDF in one Print-Job to the service's printer at its local
+socket, one Get-Job-Attributes for a job of it, and one CUPS-Get-Printers as
+libcups lists a machine's printers -- each a `POST` of its own connection, its
+head written by atomos-http and its body by atomos-ipp, no
+`requesting-user-name` sent, since the service names its caller by the
+kernel's word alone -- and each answer said as one JSON object a line. A
+refusal is said as any other answer; the program fails only where no
+conversation could be had. A test that waits for a job's end waits for the
+service's journal line of it and then asks once, with `job`.
 
 ## What reading the system costs
 

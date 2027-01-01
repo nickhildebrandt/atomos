@@ -186,6 +186,9 @@ fn assemble_one(
         tests: with_the_project_s(machine.tests, project, entry),
         kiosk: machine.kiosk,
         desktop: machine.desktop,
+        // Placed in the project once every machine is read
+        // (`hardcopy::placed`).
+        hardcopy_devices: machine.hardcopy_devices,
         ssh: machine.ssh,
         diagnostics: machine.diagnostics,
         wireguard,
@@ -1315,6 +1318,7 @@ pub(super) fn assemble_without<'p>(
     // networks is inferred only from networks it has.
     let declared = declared_networks(project, &read)?;
     one_provider_each(&read)?;
+    super::hardcopy::provided_once_a_site(&read)?;
     let used: Vec<Option<&BTreeSet<String>>> = apart
         .iter()
         .map(|(.., seen)| seen.as_ref().map(|seen| seen.used))
@@ -1396,6 +1400,9 @@ pub(super) fn assemble_without<'p>(
     pair::partnered(&mut assembled);
     cluster::clustered(project, project_path, &mut assembled, &left_out)?;
     introduce::introduce(&mut assembled)?;
+    // After the introductions: a device written by its name is asked of
+    // the resolver its machine is told, which they name.
+    super::hardcopy::placed(project, &mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
     super::sitesgroup::seated((project, project_path), &seats, &mut assembled)?;
     backups::derived(
@@ -1413,9 +1420,21 @@ pub(super) fn assemble_without<'p>(
     }
     // Last, as what a machine is depended on for is all of the above.
     crate::single_points::derived(project, project_path, &mut assembled, apart.is_empty());
-    for (_, path, config) in &assembled {
-        crate::coherence::told_a_resolver(path, config)?;
+    coherent(&assembled)?;
+    Ok(assembled)
+}
+
+/// What every machine of `assembled` must hold once the project is
+/// assembled whole: its resolvers, once introduced, and each network's
+/// ceilings with connections to hold.
+///
+/// # Errors
+///
+/// The first machine's refusal, at its file.
+fn coherent(assembled: &[(&Entry, String, Config)]) -> Result<(), Error> {
+    for (_, path, config) in assembled {
+        crate::coherence::resolvers_once_introduced(path, config)?;
         crate::coherence::a_network_s_ceilings_have_connections_to_hold(path, config)?;
     }
-    Ok(assembled)
+    Ok(())
 }

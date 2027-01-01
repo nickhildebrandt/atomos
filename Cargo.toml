@@ -316,6 +316,7 @@ members = [
     "crates/atomos-pdf-font",
     "crates/atomos-pdf-write",
     "crates/atomos-ipp",
+    "crates/atomos-ipp-simulator",
     "crates/atomos-printd",
     "crates/atomos-cbor",
     "crates/atomos-security-documents",
@@ -799,6 +800,8 @@ atomos-http = { path = "crates/atomos-http", version = "0.1.0" }
 atomos-http-agent = { path = "crates/atomos-http-agent", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-ipp = { path = "crates/atomos-ipp", version = "0.1.0" }
+atomos-ipp-simulator = { path = "crates/atomos-ipp-simulator", version = "0.1.0" }
+atomos-printer-raster = { path = "crates/atomos-printer-raster", version = "0.1.0" }
 atomos-fat = { path = "crates/atomos-fat", version = "0.1.0" }
 atomos-uri = { path = "crates/atomos-uri", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }

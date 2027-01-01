@@ -722,8 +722,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`print-request-failed`](#print-request-failed) | `atomos-printd` | A print request could not be answered |
 | [`print-directory-unread`](#print-directory-unread) | `atomos-printd` | The print service's printers or rights could not be read |
 | [`print-document-not-removed`](#print-document-not-removed) | `atomos-printd` | A print job's document could not be removed |
-| [`printers-not-browsed`](#printers-not-browsed) | `atomos-printd` | The local network could not be asked for printers |
 | [`printer-key-changed`](#printer-key-changed) | `atomos-printd` | A printer showed another key than the one confirmed for it |
+| [`printer-address-refused`](#printer-address-refused) | `atomos-printd` | A printer is at an address the print service does not reach |
+| [`printer-key-not-confirmed`](#printer-key-not-confirmed) | `atomos-printd` | A printer's key is not confirmed |
+| [`printer-unprintable`](#printer-unprintable) | `atomos-printd` | No page can be written for a printer |
 | [`print-job-taken`](#print-job-taken) | `atomos-printd` | A print job was taken by its printer |
 | [`print-job-waiting`](#print-job-waiting) | `atomos-printd` | A print job waits for its printer |
 | [`print-job-unanswered`](#print-job-unanswered) | `atomos-printd` | A print job's printer did not answer whether it took it |
@@ -9697,7 +9699,7 @@ Nothing, where atomos-printd.socket was stopped on purpose. Otherwise see whethe
 
 ### What it says
 
-The print service answers at most 32 connections at once, and at most 8 of one account's or of all users no account names together, so that no program keeps the others from printing. A connection past one of these bounds, or one whose user the kernel could not name, was answered 503 and closed; the entry says which bound.
+The print service answers at most 16 connections at once, and at most 8 of one account's or of all users no account names together, so that no program keeps the others from printing. A connection past one of these bounds, one whose user the kernel could not name, or one the machine could start no thread to answer, was answered 503 and closed; the entry says which.
 
 ### What to do
 
@@ -9739,29 +9741,53 @@ The print service keeps a job's document in /var/lib/atomos-printd/jobs until th
 
 Remove what is left in /var/lib/atomos-printd/jobs while the service is stopped, and see why it could not be: a file system mounted read-only, or something else in its place.
 
-## printers-not-browsed
-
-**The local network could not be asked for printers.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=722cfabebff64b158d026a391b4c5e13`
-
-### What it says
-
-The print service finds the device directory's printers on the local network by DNS-SD over multicast DNS, and could not ask, for the cause the entry gives. No printer is found until the next question, and a job for one waits as for a printer that does not answer.
-
-### What to do
-
-See whether the machine has a network that multicast DNS may be sent on. Nothing, where the machine was between networks.
-
 ## printer-key-changed
 
 **A printer showed another key than the one confirmed for it.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8bd123c357444b41927aa318a8f0993d`
 
 ### What it says
 
-The print service reaches a printer of the device directory over IPPS alone, by the key confirmed for it, and the printer the entry names showed the key it gives instead: another device answers in its place, or the printer was reset or given a new certificate. Nothing is printed to it until its key is confirmed again.
+The print service reaches a printer the configuration names over IPPS alone, by the fingerprint of the key written for it, and the printer the entry names showed the key it gives instead: another device answers at its address, or the printer was reset or given a new certificate. It is listed stopped, not accepting jobs, saying so, and nothing is printed to it until its key is confirmed again.
 
 ### What to do
 
-Where the printer was reset or given a new certificate, confirm its new key in the device directory. Otherwise find what answers in its name: something may be waiting for the documents printed there.
+Where the printer was reset or given a new certificate, compare its new key with the one its own panel shows and write its fingerprint in the configuration's hardcopy_devices. Otherwise find what answers at its address: something may be waiting for the documents printed there.
+
+## printer-address-refused
+
+**A printer is at an address the print service does not reach.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a0e6842e64bf45838085b27a2ed05b1a`
+
+### What it says
+
+The print service reaches printers at addresses of the local networks alone -- never this machine's own, the internet's, or an IPv6 link-local one -- and the printer the entry names is at none of them, or its name led to none of them. It was not connected to, and no job is sent to it.
+
+### What to do
+
+Write the printer's address in the configuration's hardcopy_devices, an address of a network of the project, or see where its name leads in its network's zone.
+
+## printer-key-not-confirmed
+
+**A printer's key is not confirmed.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9b19b388150f4dc395fdd64ee982a322`
+
+### What it says
+
+The configuration names the printer the entry names without the fingerprint of its key, so the print service cannot tell it from another device at its address. It is listed as not confirmed, never connected to, and nothing is sent to it.
+
+### What to do
+
+Compare the printer's key with the one its own panel shows, and write its fingerprint, SHA256: and the digest, as the printer's fingerprint in the configuration's hardcopy_devices.
+
+## printer-unprintable
+
+**No page can be written for a printer.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0ba74008a5fc4c7fa32638299d38484a`
+
+### What it says
+
+atomos sends every job's pages as raster, PWG Raster or Apple Raster, in the types it writes, and the printer the entry names states neither form, or the raster forms only in types atomos does not write; the entry names what it states. It is listed saying so, and a job for it is refused.
+
+### What to do
+
+Nothing on the machine: atomos prints to driverless printers, IPP Everywhere and AirPrint, alone. See whether the printer's own settings offer IPP Everywhere, or print to another printer.
 
 ## print-job-taken
 
@@ -9781,7 +9807,7 @@ Nothing.
 
 ### What it says
 
-The print service could not send a job now: its printer did not answer, was busy or stopped, or said why not, as the entry quotes it. The job is sent again after a pause that grows, for as long as the service waits for a printer, and aborted then.
+The print service could not send a job now: its printer did not answer, was busy or stopped, or said why not, as the entry quotes it. The job is sent again after a pause that grows, for as long as the service waits for a printer, and aborted then. A job the machine could start no thread to send waits until one is started for it: with its printer's next job, the service's next connection, or within a minute.
 
 ### What to do
 

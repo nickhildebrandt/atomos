@@ -3,8 +3,9 @@
 //! The print service end to end (decision 0249, roadmap M12.72): a caller
 //! on the service's socket, speaking IPP over HTTP as libcups and the print
 //! dialogs' backend speak it, and the service printing onward over IPPS to
-//! the IPP Everywhere simulator (`atomos_testkit::ipp`), which a browse
-//! finds as a printer of the local network would be found.
+//! the IPP Everywhere simulator (`atomos_ipp_simulator`), which the
+//! directory names by its own `ipps` URI, as it names a printer of the
+//! local network.
 //!
 //! Each test names the requirement it verifies, its technique and its
 //! oracle. The oracle of what reaches a printer is the simulator, whose
@@ -14,19 +15,24 @@
 
 mod common;
 
+use std::fmt::Write as _;
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
-use atomos_ipp::message::{Attribute, Tag, Value};
+use atomos_ipp::message::{self, Attribute, Message, Tag, Value};
+use atomos_ipp_simulator::{self as simulator, Device, Faults};
 use atomos_journal::Priority;
 use atomos_journal::message::printd::{PRINT_JOB_TAKEN, PRINT_JOB_WAITING, PRINTER_KEY_CHANGED};
 use atomos_printd::jobs::{Patience, State};
-use atomos_printd::service::Caller;
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
+use atomos_printd::service::{Caller, Work, started};
+use atomos_printd::serving;
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    OFFICE, PAGE, QUICK, Served, alice, caller, ended_as, job_id, outcomes, print_job, request,
-    status_message, value_of,
+    PAGE, QUICK, Served, alice, answered, caller, ended_as, job_id, no_thread, none_at_first,
+    nowhere, outcomes, posted, print_job, request, status_message, value_of,
 };
 
 /// Verifies: REQ M12.72 (a caller with the print right prints a PDF over
@@ -36,7 +42,8 @@ use common::{
 /// Oracle: the simulator's record of the job; the outcome's fields.
 #[test]
 fn a_page_printed_by_an_account_with_the_right_reaches_its_printer_and_its_outcome_is_said() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let answer = served.ask(&alice(), &print_job("office", PAGE));
     assert_eq!(answer.code, 0x0000, "{}", status_message(&answer));
@@ -48,7 +55,7 @@ fn a_page_printed_by_an_account_with_the_right_reaches_its_printer_and_its_outco
     );
     let job = served.over(id, Timeout::Answer);
     assert_eq!(job.state, State::Completed);
-    assert!(simulated.wait_jobs(1, Timeout::Answer));
+    assert!(simulated.wait_jobs(1, Timeout::Answer.duration()));
     let printed = &simulated.jobs()[0];
     assert_eq!(printed.document, PAGE);
     // The job is printed for the account the kernel named, never for the
@@ -115,7 +122,8 @@ fn a_page_printed_by_an_account_with_the_right_reaches_its_printer_and_its_outco
 /// simulator, which no job reaches. A breaker of the security claim.
 #[test]
 fn a_caller_without_the_print_right_is_refused_and_nothing_reaches_the_printer() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let answer = served.ask(&caller(1001, "bob"), &print_job("office", PAGE));
     assert_eq!(answer.code, 0x0401);
@@ -158,7 +166,8 @@ fn a_busy_printer_is_waited_out_and_the_job_printed_after() {
         busy_before_job: 2,
         ..Faults::default()
     };
-    let simulated = simulator::Printer::start_tls(Device::office(), faults, "localhost");
+    let simulated =
+        simulator::Printer::start_tls(Device::office(), faults, "localhost").expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     let job = served.over(id, Timeout::Answer);
@@ -183,7 +192,8 @@ fn a_busy_printer_is_waited_out_and_the_job_printed_after() {
 #[test]
 fn a_stopped_printer_holds_its_job_until_the_service_s_patience_ends() {
     let device = Device::office().stopped(&["media-empty-error"]);
-    let simulated = simulator::Printer::start_tls(device, Faults::default(), "localhost");
+    let simulated =
+        simulator::Printer::start_tls(device, Faults::default(), "localhost").expect("a printer");
     let served = Served::office(&simulated, QUICK);
     // A stopped printer is listed as it says it stands.
     let listed = served.ask(
@@ -220,7 +230,8 @@ fn a_stopped_printer_holds_its_job_until_the_service_s_patience_ends() {
 #[test]
 fn a_printer_that_takes_no_pdf_is_refused_saying_why() {
     let device = Device::office().with_formats(&["image/pwg-raster", "image/jpeg"]);
-    let simulated = simulator::Printer::start_tls(device, Faults::default(), "localhost");
+    let simulated =
+        simulator::Printer::start_tls(device, Faults::default(), "localhost").expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let answer = served.ask(&alice(), &print_job("office", PAGE));
     assert_eq!(answer.code, 0x040A);
@@ -256,7 +267,8 @@ fn a_job_its_owner_cancels_is_cancelled_at_its_printer_and_nobody_else_s() {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     // A job its printer took is asked after at once, then an hour on: it
     // stays printing until it is cancelled.
     let patience = Patience {
@@ -265,7 +277,7 @@ fn a_job_its_owner_cancels_is_cancelled_at_its_printer_and_nobody_else_s() {
     };
     let served = Served::office(&simulated, patience);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
-    assert!(simulated.wait_jobs(1, Timeout::Answer));
+    assert!(simulated.wait_jobs(1, Timeout::Answer.duration()));
     let cancel = |who: &Caller| {
         served.ask(
             who,
@@ -326,7 +338,8 @@ fn a_job_its_owner_cancels_is_cancelled_at_its_printer_and_nobody_else_s() {
 /// incoming -> queued -> completed. Oracle: the simulator's record.
 #[test]
 fn a_job_created_then_sent_its_document_is_printed_as_lp_prints() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(
         &alice(),
@@ -357,7 +370,8 @@ fn a_job_created_then_sent_its_document_is_printed_as_lp_prints() {
 /// Oracle: `client-error-document-format-not-supported`, nothing kept.
 #[test]
 fn a_document_that_is_no_pdf_is_refused_and_nothing_kept() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let jpeg = request(
         0x0002,
@@ -393,17 +407,19 @@ fn a_document_that_is_no_pdf_is_refused_and_nothing_kept() {
 #[test]
 fn a_printer_showing_another_key_than_the_one_confirmed_is_sent_nothing() {
     let mut simulated =
-        simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+        simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+            .expect("a printer");
     let served = Served::office(&simulated, QUICK);
-    simulated.presenting_another();
+    simulated.presenting_another().expect("another key");
     let presented = simulated.fingerprint().expect("a key");
     let answer = served.ask(&alice(), &print_job("office", PAGE));
     assert_eq!(answer.code, 0x0506);
     assert_eq!(
         status_message(&answer),
         format!(
-            "the printer shows the key {presented}, not the one confirmed for it: it is not \
-             printed to until its key is confirmed again"
+            "the printer office's identity changed: it shows the key {presented}, not the one \
+             confirmed for it, and nothing is printed to it until an administrator confirms its \
+             key again"
         )
     );
     // Said as a warning naming the printer and the key it showed.
@@ -412,7 +428,8 @@ fn a_printer_showing_another_key_than_the_one_confirmed_is_sent_nothing() {
     assert_eq!(changed.len(), 1, "{said:?}");
     assert_eq!(changed[0].priority, Priority::Warning);
     assert!(
-        changed[0].text.contains(" office ") && changed[0].text.contains(&presented.to_string()),
+        changed[0].text.contains("printer office's ")
+            && changed[0].text.contains(&presented.to_string()),
         "{said:?}"
     );
     assert_eq!(simulated.jobs(), []);
@@ -425,7 +442,8 @@ fn a_printer_showing_another_key_than_the_one_confirmed_is_sent_nothing() {
 /// document names.
 #[test]
 fn libcups_lists_the_printers_it_may_print_to_and_its_default_as_cups_names_them() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let listed = served.ask(
         &alice(),
@@ -439,9 +457,21 @@ fn libcups_lists_the_printers_it_may_print_to_and_its_default_as_cups_names_them
         Some(Value::Uri("ipp://localhost/printers/office".to_owned()))
     );
     assert_eq!(printer("auth-info-required"), Some(Value::keyword("none")));
+    // The queue's own UUID, the same for its name on every run.
+    let uuid = printer("printer-uuid");
+    assert!(
+        uuid.as_ref()
+            .and_then(Value::string)
+            .is_some_and(|uuid| uuid.starts_with("urn:uuid:") && uuid.len() == 45),
+        "{uuid:?}"
+    );
+    let again = served.ask(
+        &alice(),
+        &request(0x4002, "office", Vec::new(), Vec::new(), b""),
+    );
     assert_eq!(
-        printer("printer-uuid"),
-        Some(Value::Uri(format!("urn:uuid:{OFFICE}")))
+        value_of(&again, Tag::Printer, "printer-uuid").cloned(),
+        uuid
     );
     // Black and white, colour, duplex, copies, the default, not shared:
     // cups_ptype_t's bits 0x4, 0x8, 0x10, 0x40, 0x20000 and 0x200000.
@@ -494,13 +524,226 @@ fn libcups_lists_the_printers_it_may_print_to_and_its_default_as_cups_names_them
     assert_eq!(names, ["printer-name", "printer-state"]);
 }
 
+/// Verifies: clarity rounds 26 and 37 (A37-7: the listing carries
+/// printerraster's keyword and sentence for each printer) and the review of
+/// printdevices of 2026-12-31 (findings 3, 4, 6 and 12; decision 3, a
+/// printer whose key changed listed stopped and not accepting, the reason
+/// in plain words), through CUPS-Get-Printers against the served
+/// simulator: a printer is listed as it states itself, and a device that
+/// answers no IPP -- a scanner, say -- is not listed at all. Technique:
+/// equivalence partitioning of what a device states -- PDF and PWG Raster,
+/// PWG Raster alone, PDF alone, PWG Raster in a type atomos does not
+/// write, another key than the one confirmed, no IPP. Oracle:
+/// `atomos_printer_raster::choose`'s keywords, RFC 8011's
+/// `printer-state-reasons` and `printer-is-accepting-jobs`, the
+/// coordinator's words.
+#[test]
+fn each_device_is_listed_as_it_states_itself_and_one_that_answers_no_ipp_is_not() {
+    let started = |device: Device, faults: Faults| {
+        simulator::Printer::start_tls(device, faults, "localhost").expect("a printer")
+    };
+    let office = started(Device::office(), Faults::default());
+    let raster = started(
+        Device::office().with_formats(&[simulator::PWG_RASTER]),
+        Faults::default(),
+    );
+    let pdf = started(
+        Device::office().with_formats(&["application/pdf"]),
+        Faults::default(),
+    );
+    let adobe = started(
+        Device::office()
+            .with_formats(&[simulator::PWG_RASTER])
+            .with_pwg_types(&["adobe-rgb_8"]),
+        Faults::default(),
+    );
+    let mut changed = started(Device::office(), Faults::default());
+    let scanner = started(
+        Device::office(),
+        Faults {
+            not_ipp: true,
+            ..Faults::default()
+        },
+    );
+    let (printers, rights) = directory_of(&[
+        ("office", &office),
+        ("raster", &raster),
+        ("pdf", &pdf),
+        ("adobe", &adobe),
+        ("changed", &changed),
+        ("scanner", &scanner),
+    ]);
+    let served = Served::new(&printers, &rights, QUICK);
+    changed.presenting_another().expect("another key");
+    let presented = changed.fingerprint().expect("a key");
+    let answer = served.ask(
+        &alice(),
+        &request(0x4002, "office", Vec::new(), Vec::new(), b""),
+    );
+    assert_eq!(answer.code, 0x0000);
+    let each = listed(&answer);
+    let names: Vec<&str> = each.iter().map(|one| one.name.as_str()).collect();
+    assert_eq!(names, ["office", "raster", "pdf", "adobe", "changed"]);
+    let of = |name: &str| {
+        each.iter()
+            .find(|one| one.name == name)
+            .unwrap_or_else(|| panic!("{name} listed"))
+    };
+    // PDF and PWG Raster: idle, taking jobs, nothing to say.
+    assert_eq!(of("office").state, 3);
+    assert_eq!(of("office").reasons, ["none"]);
+    assert!(of("office").accepting);
+    // PWG Raster alone: a raster atomos writes, so no reason of
+    // printerraster's; held only until the service renders pages.
+    assert!(
+        of("raster")
+            .reasons
+            .iter()
+            .all(|reason| !reason.starts_with("atomos-no-raster")),
+        "{:?}",
+        of("raster")
+    );
+    // PDF alone: no raster form, with printerraster's keyword and sentence.
+    assert!(
+        of("pdf")
+            .reasons
+            .contains(&"atomos-no-raster-format".to_owned()),
+        "{:?}",
+        of("pdf")
+    );
+    let sentence = atomos_printer_raster::choose(
+        &atomos_printer_raster::Stated {
+            formats: &["application/pdf".to_owned()],
+            apple: &[],
+            pwg: &[],
+        },
+        atomos_printer_raster::Mode::Monochrome,
+    )
+    .expect_err("unprintable")
+    .to_string();
+    assert_eq!(of("pdf").message.as_deref(), Some(sentence.as_str()));
+    // PWG Raster only in a type atomos does not write.
+    assert!(
+        of("adobe")
+            .reasons
+            .contains(&"atomos-no-raster-type".to_owned()),
+        "{:?}",
+        of("adobe")
+    );
+    // Neither takes a job, nor is sent the PDF the one takes: stopped,
+    // not accepting, and a Print-Job refused with the sentence.
+    // The one takes PDF and is refused as not accepting; the other takes
+    // raster alone and is refused its format, as develop's rule has it
+    // until the service renders pages (07-printraster).
+    for (name, simulated, code) in [("pdf", &pdf, 0x0506), ("adobe", &adobe, 0x040A)] {
+        unprintable_refused_as_listed(&served, of(name), simulated, code);
+    }
+    // Its key changed: listed, stopped and taking no job, saying why.
+    assert_eq!(of("changed").state, 5);
+    assert!(!of("changed").accepting);
+    assert_eq!(
+        of("changed").message,
+        Some(format!(
+            "the printer changed's identity changed: it shows the key {presented}, not the one \
+             confirmed for it, and nothing is printed to it until an administrator confirms its \
+             key again"
+        ))
+    );
+}
+
+/// That `one`, a device no page is written for, is listed stopped and not
+/// accepting, and that a Print-Job for it is refused as `code`, with its
+/// listing's sentence, and sends `simulated` nothing.
+fn unprintable_refused_as_listed(
+    served: &Served,
+    one: &Listed,
+    simulated: &simulator::Printer,
+    code: u16,
+) {
+    let name = one.name.as_str();
+    assert_eq!(one.state, 5, "{name}");
+    assert!(!one.accepting, "{name}");
+    let refused = served.ask(&alice(), &print_job(name, PAGE));
+    assert_eq!(refused.code, code, "{name}");
+    assert_eq!(Some(status_message(&refused)), one.message, "{name}");
+    assert_eq!(simulated.jobs(), [], "{name}");
+}
+
+/// The directory of printers and the rights of alice to each of
+/// `devices`, each by its name at its simulator's address and key.
+fn directory_of(devices: &[(&str, &simulator::Printer)]) -> (String, String) {
+    let mut printers = String::new();
+    let mut rights = String::new();
+    for (name, simulated) in devices {
+        let key = simulated.fingerprint().expect("a key");
+        writeln!(printers, "{name} {} {key}", simulated.uri()).expect("written");
+        writeln!(rights, "{name} alice").expect("written");
+    }
+    (printers, rights)
+}
+
+/// A printer as CUPS-Get-Printers lists it.
+#[derive(Debug)]
+struct Listed {
+    /// Its name.
+    name: String,
+    /// Its state: 3 idle, 5 stopped.
+    state: i32,
+    /// Its state's reasons.
+    reasons: Vec<String>,
+    /// Whether it takes jobs.
+    accepting: bool,
+    /// What it says of its state, where it says something.
+    message: Option<String>,
+}
+
+/// Each printer `answer` lists, in its order.
+fn listed(answer: &Message) -> Vec<Listed> {
+    answer
+        .groups
+        .iter()
+        .filter(|group| group.tag == Tag::Printer)
+        .map(|group| {
+            let first = |name: &str| {
+                group
+                    .get(name)
+                    .and_then(|attribute| attribute.values.first())
+            };
+            Listed {
+                name: first("printer-name")
+                    .and_then(Value::string)
+                    .unwrap_or_default()
+                    .to_owned(),
+                state: first("printer-state")
+                    .and_then(Value::number)
+                    .unwrap_or_default(),
+                reasons: group
+                    .get("printer-state-reasons")
+                    .map_or_else(Vec::new, |attribute| {
+                        attribute
+                            .values
+                            .iter()
+                            .filter_map(Value::string)
+                            .map(str::to_owned)
+                            .collect()
+                    }),
+                accepting: first("printer-is-accepting-jobs") == Some(&Value::Boolean(true)),
+                message: first("printer-state-message")
+                    .and_then(Value::string)
+                    .map(str::to_owned),
+            }
+        })
+        .collect()
+}
+
 /// Verifies: REQ M12.72 (a PPD asked is not found, which makes GTK's and
 /// libcups's clients build a job's choices from IPP; HTTP's framing held
 /// to RFC 9112). Technique: equivalence partitioning of methods and
 /// content. Oracle: the statuses RFC 9110 names.
 #[test]
 fn a_ppd_is_not_found_and_what_is_no_ipp_request_is_refused_by_http() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let (status, _) = served.http(
         &alice(),
@@ -528,17 +771,18 @@ fn a_ppd_is_not_found_and_what_is_no_ipp_request_is_refused_by_http() {
 /// waiting (unreachable) -> aborted. Oracle: the job's outcome, said.
 #[test]
 fn a_job_for_a_printer_that_does_not_answer_waits_then_is_aborted_said() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let key = simulated.fingerprint().expect("a key");
     let patience = Patience {
         busy: Duration::from_millis(300),
         ..QUICK
     };
-    // The directory names it, and no browse finds it.
+    // The directory names it where nothing listens.
+    let nowhere = nowhere();
     let served = Served::new(
-        &format!("office {OFFICE} {key}\n"),
+        &format!("office {} {key}\n", nowhere.uri),
         "office alice\n",
-        Vec::new(),
         patience,
     );
     let answer = served.ask(&alice(), &print_job("office", PAGE));
@@ -548,9 +792,178 @@ fn a_job_for_a_printer_that_does_not_answer_waits_then_is_aborted_said() {
         panic!("not aborted: {job:?}");
     };
     assert!(
-        why.ends_with(
-            "the printer does not answer on the local network: it may be off, or elsewhere"
+        why.starts_with(
+            "its printer could not take it for as long as the service waits: the printer could \
+             not be reached"
         ),
         "{why}"
     );
+}
+
+/// Verifies: the review of printdevices' rounds of 2027-01-01 (finding 1:
+/// a printer's worker the machine starts no thread for frees its place
+/// and leaves its job queued, said; it is no end of the service, and no
+/// printer left without a worker for good). Technique: error guessing --
+/// a machine that starts no thread once -- then the printer's next job.
+/// Oracle: the job not over nor sent, the line said, and both jobs
+/// completed once a worker runs.
+#[test]
+fn a_job_whose_worker_the_machine_cannot_start_waits_and_goes_with_the_next() {
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
+    let served = Served::office(&simulated, QUICK).threaded(none_at_first);
+    let first = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    let said = served.said();
+    assert!(
+        said.of(&PRINT_JOB_WAITING).iter().any(|entry| {
+            entry.priority == Priority::Warning
+                && entry.text.starts_with(&format!(
+                    "job {first} waits for the printer office: no thread could be started to send it: "
+                ))
+        }),
+        "{said:?}"
+    );
+    assert!(
+        served
+            .service
+            .jobs()
+            .iter()
+            .any(|job| job.id == first && job.state == State::Queued),
+        "{:?}",
+        served.service.jobs()
+    );
+    assert_eq!(simulated.jobs(), []);
+    let second = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    for id in [first, second] {
+        assert_eq!(served.over(id, Timeout::Answer).state, State::Completed);
+    }
+    assert!(simulated.wait_jobs(2, Timeout::Answer.duration()));
+}
+
+/// What the machine of [`another_then_none`] does while it is asked for
+/// its first thread: a job asked on a connection of its own.
+static MEANWHILE: Mutex<Option<Work>> = Mutex::new(None);
+
+/// A machine that, asked for its first thread, first does what
+/// [`MEANWHILE`] holds and then starts none, the work dropped unstarted;
+/// every one after it starts.
+fn another_then_none(work: Work) -> Result<(), std::io::Error> {
+    let meanwhile = MEANWHILE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    match meanwhile {
+        Some(meanwhile) => {
+            meanwhile();
+            drop(work);
+            Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
+        }
+        None => started(work),
+    }
+}
+
+/// Verifies: the review of printdevices' rounds of 2027-01-01, its
+/// second (finding 2: a job queued for a printer while the thread of the
+/// printer's worker is asked for -- its place taken, so it starts none of
+/// its own -- and that thread then not started, is said to wait as the
+/// first is, and neither is left without a worker for good). Technique:
+/// error guessing -- the second job asked between the place taken and
+/// the thread refused. Oracle: both lines said, neither job sent, and
+/// both completed at the service's next wake.
+#[test]
+fn a_job_queued_while_its_printer_s_worker_fails_to_start_waits_said_and_goes_at_the_wake() {
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
+    let served = Served::office(&simulated, QUICK).threaded(another_then_none);
+    let (asked, second) = mpsc::channel();
+    let service = Arc::clone(&served.service);
+    let sent = posted(&print_job("office", PAGE));
+    *MEANWHILE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(move || {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let caller = alice();
+        std::thread::spawn(move || serving::connection(&service, &caller, theirs, serving::QUIET));
+        let (status, body) = answered(ours, &sent);
+        assert_eq!(status, 200, "{body:?}");
+        let _sent = asked.send(job_id(&message::read(&body).expect("an IPP answer")));
+    }));
+    let first = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    let second = second
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("the second job, asked meanwhile");
+    let said = served.said();
+    for id in [first, second] {
+        assert!(
+            said.of(&PRINT_JOB_WAITING).iter().any(|entry| {
+                entry.priority == Priority::Warning
+                    && entry.text.starts_with(&format!(
+                        "job {id} waits for the printer office: no thread could be started to send it: "
+                    ))
+            }),
+            "job {id}: {said:?}"
+        );
+    }
+    let jobs = served.service.jobs();
+    assert!(
+        [first, second].iter().all(|id| jobs
+            .iter()
+            .any(|job| job.id == *id && job.state == State::Queued)),
+        "{jobs:?}"
+    );
+    assert_eq!(simulated.jobs(), []);
+    served.service.woken();
+    for id in [first, second] {
+        assert_eq!(served.over(id, Timeout::Answer).state, State::Completed);
+    }
+    assert!(simulated.wait_jobs(2, Timeout::Answer.duration()));
+}
+
+/// How many threads the machine of [`none_four_times`] was asked for.
+static ASKED: AtomicUsize = AtomicUsize::new(0);
+
+/// A machine that starts no thread the first four times it is asked, as
+/// [`no_thread`] starts none, and every one after.
+fn none_four_times(work: Work) -> Result<(), std::io::Error> {
+    if ASKED.fetch_add(1, Ordering::SeqCst) < 4 {
+        no_thread(work)
+    } else {
+        started(work)
+    }
+}
+
+/// Verifies: the review of printdevices' rounds of 2027-01-01, its
+/// third (finding 1: a job waiting for a worker no thread was started for
+/// is said to wait once -- not again at each start that fails after it,
+/// each connection's wake under the same pressure, whose repeats would
+/// spend journald's bound of the unit's lines -- until a worker starts).
+/// Technique: error guessing -- a machine that starts no thread four
+/// times: the first job's, the second's, and two wakes in a row. Oracle:
+/// each job's waiting line counted, and both completed once a thread is
+/// started.
+#[test]
+fn a_job_waiting_for_a_thread_is_said_once_however_often_no_thread_starts() {
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
+    let served = Served::office(&simulated, QUICK).threaded(none_four_times);
+    let first = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    let second = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    served.service.woken();
+    served.service.woken();
+    let times = |id: i32| {
+        let said = served.said();
+        let prefix = format!(
+            "job {id} waits for the printer office: no thread could be started to send it: "
+        );
+        said.of(&PRINT_JOB_WAITING)
+            .iter()
+            .filter(|entry| entry.text.starts_with(&prefix))
+            .count()
+    };
+    assert_eq!((times(first), times(second)), (1, 1), "{:?}", served.said());
+    assert_eq!(simulated.jobs(), []);
+    served.service.woken();
+    for id in [first, second] {
+        assert_eq!(served.over(id, Timeout::Answer).state, State::Completed);
+    }
+    assert!(simulated.wait_jobs(2, Timeout::Answer.duration()));
+    assert_eq!((times(first), times(second)), (1, 1), "{:?}", served.said());
 }

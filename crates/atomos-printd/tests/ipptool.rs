@@ -4,7 +4,7 @@
 //! client of libcups written apart from atomos, runs CUPS's own test files
 //! -- RFC 8011's conformance suite `ipp-1.1.test` and the standard tests of
 //! single operations -- against the IPP Everywhere simulator
-//! (`atomos_testkit::ipp`) on a port of the loopback of its own, and
+//! (`atomos_ipp_simulator`) on a port of the loopback of its own, and
 //! against the print service on its Unix socket, reached as any program of
 //! libcups reaches it (decision 0249, amended 2026-12-23).
 //!
@@ -20,9 +20,9 @@ mod common;
 
 use std::path::Path;
 
+use atomos_ipp_simulator::{self as simulator, Device, Faults};
 use atomos_journal::message::printd::PRINT_JOB_OVER;
 use atomos_printd::outcome;
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
 use common::{PAGE, QUICK, Served, field, on_a_socket};
@@ -130,7 +130,8 @@ fn uri_of(socket: &Path) -> String {
 #[test]
 #[ignore = "an oracle: needs ipptool, and the mechanism stage runs it"]
 fn ipptool_holds_the_printer_simulator_to_rfc_8011_and_cups_s_standard_tests() {
-    let simulated = simulator::Printer::start(Device::office(), Faults::default());
+    let simulated =
+        simulator::Printer::start(Device::office(), Faults::default()).expect("a printer");
     let files: Vec<&str> = STANDARD
         .iter()
         .chain(&["create-job.test"])
@@ -156,7 +157,8 @@ fn ipptool_holds_the_printer_simulator_to_rfc_8011_and_cups_s_standard_tests() {
 #[test]
 #[ignore = "an oracle: needs ipptool, and the mechanism stage runs it"]
 fn ipptool_holds_the_print_service_to_rfc_8011_and_cups_s_standard_tests() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let directory = tempfile::tempdir().expect("a directory");
     let served = Served::office(&simulated, QUICK);
     let (socket, _serving) = on_a_socket(

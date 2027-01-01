@@ -30,7 +30,10 @@
 //! the machine for, over its HTTPS again, as `serve-page` ([`page`]). To be the scanners of a person's network, it
 //! stands them up behind the machine, published by multicast DNS, as
 //! `serve-scanners`, and asks the machine's scan service about them as an
-//! app does, as `ask-scanner` ([`scanners`]). On a machine that joins a WLAN it stands
+//! app does, as `ask-scanner` ([`scanners`]); the printers of its site's
+//! network, as `serve-printers`, which an app prints to through the
+//! machine's print service as `print`, asks after as `job` and lists as
+//! `printers` ([`printers`]). On a machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
 //! from there as `audit-tls` ([`tls`]), its SSH server as `audit-ssh`
@@ -79,6 +82,7 @@ mod answer;
 mod arc;
 mod asked;
 mod attacks;
+mod behind;
 mod breaking;
 mod claim;
 mod confinement;
@@ -123,6 +127,7 @@ mod page;
 mod page_asked;
 mod pods;
 mod pool_services;
+mod printers;
 mod probe;
 mod profiles;
 mod program;

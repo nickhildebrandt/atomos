@@ -19,10 +19,10 @@ use crate::{
     alone, answer, asked, attacks, breaking, claim, confinement, credentials, devices, dhcp, dns,
     draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring,
     journal, manager, mapping, measured, memory, network_state, nts, opened_beneath, opening, page,
-    page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded, resident_pages,
-    resolver, rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd,
-    taken, threads, tls, tracked, transcript, undumpable, units, unsynchronised, usurped, way,
-    woken, written,
+    page_asked, printers, probe, profiles, provider, quorum, radios, read_cost, reloaded,
+    resident_pages, resolver, rest_trace, scanners, service_manager, settling, signer, sockets,
+    ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units, unsynchronised,
+    usurped, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -620,6 +620,13 @@ fn served(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
                 std::io::stdin().lock(),
             ),
         ),
+        // The printers of a site's network, stood up where the test's
+        // namespace is, and the machine's print service printed through to
+        // them as an app prints (roadmap M12.103).
+        ["serve-printers"] => exited(
+            "serve-printers",
+            printers::serve(&one::<String>(invocation, 0)?, std::io::stdin().lock()),
+        ),
         // The world's time servers' requests, handed on to them once the
         // world's clock was set (decision 0132).
         ["serve-time"] => probe::clock::serve_time(
@@ -640,8 +647,9 @@ fn served(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
 }
 
 /// [`ran`]'s command where it asks the machine -- its clock, its journal,
-/// its scan service, its signer, its kernel, its manager, what reading it
-/// costs -- as one of its clients does: none where it is another.
+/// its scan service, its print service, its signer, its kernel, its
+/// manager, what reading it costs -- as one of its clients does: none where
+/// it is another.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
@@ -668,6 +676,24 @@ fn asked_of_the_machine(
                 &scanners::asking::Asked::of(invocation)?,
                 &mut std::io::stdout().lock(),
             ),
+        ),
+        ["print"] => exited(
+            "print",
+            printers::asking::print(
+                &printers::asking::Asked::of(invocation)?,
+                &mut std::io::stdout().lock(),
+            ),
+        ),
+        ["job"] => exited(
+            "job",
+            printers::asking::job(
+                &printers::asking::AskedAfter::of(invocation)?,
+                &mut std::io::stdout().lock(),
+            ),
+        ),
+        ["printers"] => exited(
+            "printers",
+            printers::asking::printers(&mut std::io::stdout().lock()),
         ),
         // The device signer asked as one of the test's units asks it
         // (roadmap M4.69): in the moment, after it, for the attestation
@@ -2224,9 +2250,11 @@ pub(crate) mod tests {
     /// it needs but unable to do it: a DHCP server on a card there is none
     /// of, a time asked where no request may be sent (the broadcast
     /// address, refused a socket that did not ask for it), a provider whose
-    /// terms are not there; and a listener told no ports, which listens on
-    /// nothing and is done. Oracle: specification (each command's exit
-    /// status, 1 for what could not be done).
+    /// terms are not there, printers on a card there is none of, a file not
+    /// there printed, a print service not there asked; and a listener told
+    /// no ports, which listens on nothing and is done. Oracle:
+    /// specification (each command's exit status, 1 for what could not be
+    /// done).
     #[test]
     fn a_command_told_what_it_needs_and_unable_to_do_it_fails() {
         for words in [
@@ -2285,6 +2313,13 @@ pub(crate) mod tests {
             &["serve-update", "127.0.0.1:0", "/nonexistent/provider"],
             &["serve-provider", "127.0.0.1:0", "/nonexistent/provider"],
             &["serve-page", "127.0.0.1:0", "/nonexistent/pages"],
+            // The printers stood on a card there is none of; a file that is
+            // not there printed; a job asked after and the printers listed
+            // where no print service listens.
+            &["serve-printers", "atomos-none0"],
+            &["print", "office", "/nonexistent/page.pdf"],
+            &["job", "office", "7"],
+            &["printers"],
         ] {
             assert_eq!(
                 ran(words),

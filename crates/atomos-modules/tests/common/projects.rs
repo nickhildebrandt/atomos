@@ -139,3 +139,73 @@ fn machines_of(directory: &Path) -> Vec<(String, atomos_config::schema::Config)>
         .map(|(_, path, config)| (path, config))
         .collect()
 }
+
+/// An office whose router provides its people's network and two of their
+/// own for the devices; `files`, on the people's, provides the print
+/// service.
+const PRINTING_OFFICE: &str = "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    internet: exposed
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: printers
+    range: 10.231.0.0/24
+    vlan: 31
+    subdomain: printers
+    dhcp: 10.231.0.100-10.231.0.200
+  - name: scanners
+    range: 10.232.0.0/24
+    vlan: 32
+    subdomain: scanners
+    dhcp: 10.232.0.100-10.232.0.200
+machines:
+  - name: gw
+    instances: one
+  - name: files
+    instances: one
+";
+
+/// The office's router, which provides its networks.
+const PRINTING_ROUTER: &str = "\
+networks:
+  - network: lan
+    role: provider
+  - network: printers
+    role: provider
+  - network: scanners
+    role: provider
+  - network: uplink
+    role: consumer
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
+";
+
+/// The office's `files` ([`PRINTING_OFFICE`]), providing the print
+/// service to the devices written as `devices` -- the lines of
+/// `hardcopy_devices` -- with a resolver of its own.
+pub(crate) fn print_service(devices: &str) -> Config {
+    let files = format!(
+        "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\ndns:\n  \
+         upstream: [192.168.10.1, 192.168.10.2]\n  tls_name: gw.lan.office.example.com\n\
+         hardcopy_devices:\n{devices}"
+    );
+    atomos_config::recommended::by_name(
+        PRINTING_OFFICE,
+        &[("gw", PRINTING_ROUTER), ("files", &files)],
+    )
+    .unwrap_or_else(|error| panic!("the office assembles: {}", atomos_error::said(&error)))
+    .into_iter()
+    .find(|config| config.name.value == "files")
+    .expect("the office's files")
+}

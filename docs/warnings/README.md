@@ -577,6 +577,8 @@ space of the identifiers here.
 | [`conflict-unknown`](conflict-unknown.md) | security | An addition may take what atomos holds, and what it takes is not known | held until acknowledged | object the addition claims, in decision 0275's spelling -- `control:clock` |
 | [`conflict-dormant`](conflict-dormant.md) | configuration sense | An addition would take what atomos holds, and nothing starts it | information | -- |
 | [`dataset-uncompressed`](dataset-uncompressed.md) | configuration sense | A dataset is written uncompressed | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
+| [`desktop-prints-nowhere`](desktop-prints-nowhere.md) | configuration sense | A desktop's programs print to no printer yet | operational | -- |
+| [`printers-not-routed`](printers-not-routed.md) | configuration sense | The router lets nothing through to the print service's devices yet | operational | -- |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing makes the device's own vault key but atomos Setup, which does not make it yet | held until acknowledged | -- |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | held until acknowledged | -- |

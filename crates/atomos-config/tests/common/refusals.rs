@@ -102,3 +102,13 @@ pub(crate) fn expect_secret_refused<T>(
     );
     (invalid.path, invalid.location)
 }
+
+/// The line of `needle`'s first occurrence in `text`, as a refusal counts
+/// it, from one.
+pub(crate) fn line_holding(text: &str, needle: &str) -> u64 {
+    let index = text
+        .lines()
+        .position(|line| line.contains(needle))
+        .unwrap_or_else(|| panic!("{needle:?} is in no line of {text}"));
+    u64::try_from(index).expect("a line number fits") + 1
+}

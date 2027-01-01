@@ -739,7 +739,7 @@ pub struct Unkept {
 
 /// Every state directory kept nowhere, made again by its service at every
 /// start or run by no image, with why.
-pub const REBUILT: [Unkept; 11] = [
+pub const REBUILT: [Unkept; 12] = [
     Unkept {
         directory: crate::expectations::NAMING,
         because: "what it told the resolver, which the resolver forgets at its own every start \
@@ -795,6 +795,12 @@ pub const REBUILT: [Unkept; 11] = [
                   firmware's store into the journal, and keeps no copy here (decision 0250) -- \
                   the record is where the journal is: on the machine's pool, and shipped where \
                   the journal is shipped",
+    },
+    Unkept {
+        directory: crate::printing::PRINTD_ACCOUNT,
+        because: "the print service's queue, each job's document until its job is over \
+                  (decision 0249): a start begins with none, and a job its printer had not \
+                  printed is its person's to print again -- nobody is left unprotected by it",
     },
 ];
 

@@ -79,7 +79,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 22] = [
+pub(crate) const FORMS: [Form; 23] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -216,6 +216,7 @@ pub(crate) const FORMS: [Form; 22] = [
         project: Some(flipped_project_wired),
         acknowledges: HOME_ON_A_POOL,
     },
+    PRINTING,
 ];
 
 /// The pooled machine made a router: a network it provides, tagged on its
@@ -339,6 +340,31 @@ pub(crate) fn pooled_project_providing(project: &str) -> String {
     );
     format!("{declared}plane: pooled\n")
 }
+
+/// The pooled machine made the one that provides its site's print service
+/// (roadmap M12.103, decision 0249), as the fixture `printing` writes it:
+/// [`PROVIDING`]'s machine -- a router, whose resolver of its own a device
+/// named by its host's name is asked of -- with the devices the test
+/// stands behind it (`atomos-testd serve-printers`) on the printers'
+/// network, which it is not on: the office printer named at its address,
+/// the colour printer by its name in that network's zone ([`COLOUR`]), and
+/// the scan-only device at its address, none of their keys confirmed --
+/// the test confirms the keys they show once they stand. The network's
+/// router, `gw`, which provides it and so gives it its zone, is a machine
+/// of the project the test never builds or boots. Of a project with its
+/// Management Plane on the machine, as a project that names its devices is
+/// (the trace of the print service's profile, REQ-PRINT-147).
+pub(crate) const PRINTING: Form = Form {
+    name: "the pooled machine, providing its site's print service",
+    fixture: "printing",
+    machine: None,
+    project: None,
+    acknowledges: &[],
+};
+
+/// The colour printer's name in the printers' network's zone, as
+/// [`PRINTING`]'s machine writes it.
+pub(crate) const COLOUR: &str = "colour.printers.home.arpa";
 
 /// The project's own services the pooled machine serves (M3.22): each but
 /// the last a probe of the devices its words open, running coreutils' `dd`

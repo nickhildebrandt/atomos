@@ -1930,6 +1930,22 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         "a desktop machine",
         &rules(&build(DESKTOP, &Recording::default())),
     );
+    // The print service's account is the image's, which the namespace the
+    // oracle checks in has none of (its accounts are the host's and the
+    // environment's packages'): its rules are checked as root's, the set
+    // and its elements as written.
+    nftables_accepts(
+        "the machine that provides the print service, a device by its address beside \
+         a name of another network and an address inside the range that name opened",
+        &rules(
+            &common::built_assembled(common::projects::print_service(
+                "  - name: office\n    address: 10.231.0.20\n  - name: colour\n    hostname: \
+                 colour.scanners.office.example.com\n  - name: lab\n    address: 10.232.0.9\n",
+            ))
+            .image,
+        )
+        .replace("meta skuid \"atomos-printd\"", "meta skuid \"root\""),
+    );
 }
 
 /// A desktop session for Ada.

@@ -552,6 +552,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `tests` | image | Of the file it is in: tests of this build's machine | of its file |
 | `kiosk` | image | This build's one page or program | |
 | `desktop` | image | This build's desktop session; the persons its `users` name leave for runtime data with M3.34, as `users`' persons do | |
+| `hardcopy_devices` | image | The devices the print service of this build's site prints to, on the one machine of the site that provides it (D-20261224-1340-2, -1431) | |
 | `ssh` | image | Whether this build is reached by SSH, and from where; the persons its `users` name and their keys leave for runtime data with M3.34, as `users`' persons do | |
 | `dyndns` | image | This build keeps the domain pointing at itself | |
 | `services` | image | This build's own programs run as services | |

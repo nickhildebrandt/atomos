@@ -126,7 +126,12 @@ fn a_reach_held_to_the_local_networks_allows_their_addresses_alone() {
         networks: &LOCAL_NETWORKS,
         groups: &MDNS,
     };
-    let reach = ProgramManifest { network, ..plain() }.walls().reach();
+    let reach = ProgramManifest {
+        network: network.clone(),
+        ..plain()
+    }
+    .walls()
+    .reach();
     assert_eq!(
         values(&reach, "RestrictAddressFamilies"),
         ["AF_UNIX AF_INET AF_INET6"]
@@ -146,6 +151,40 @@ fn a_reach_held_to_the_local_networks_allows_their_addresses_alone() {
     .walls()
     .reach();
     assert_eq!(values(&internet, "IPAddressAllow"), Vec::<&str>::new());
+}
+
+// Requirement: a program held to the addresses its configuration names
+// reaches IPv4 in the machine's namespace, every address refused but
+// those, each a prefix as systemd reads it -- what the print service
+// reaches, its devices alone (D-20261224-1340-2) -- and one that names
+// none is told apart by its address list being empty. Technique: the
+// one case and the empty boundary. Oracle: systemd.resource-control(5)
+// (`IPAddressDeny=`, `IPAddressAllow=`).
+#[test]
+fn a_reach_held_to_named_addresses_allows_those_alone() {
+    let devices = vec![
+        Prefix::host(IpAddr::V4(Ipv4Addr::new(10, 231, 0, 20))),
+        Prefix::block(IpAddr::V4(Ipv4Addr::new(10, 232, 0, 0)), 24),
+    ];
+    let network = Network::Addresses(devices);
+    let reach = ProgramManifest {
+        network: network.clone(),
+        ..plain()
+    }
+    .walls()
+    .reach();
+    assert_eq!(
+        values(&reach, "RestrictAddressFamilies"),
+        ["AF_UNIX AF_INET"]
+    );
+    assert_eq!(values(&reach, "IPAddressDeny"), ["any"]);
+    assert_eq!(
+        values(&reach, "IPAddressAllow"),
+        ["10.231.0.20/32 10.232.0.0/24"]
+    );
+    assert!(!reach.contains(&"PrivateNetwork=yes".to_owned()));
+    assert!(network.reaches_ip());
+    assert!(!network.namespaced());
 }
 
 // Requirement: a program held to the machine's own loopback reaches IPv4
@@ -190,7 +229,12 @@ fn each_network_opens_its_own_families_and_its_namespace_and_addresses_follow() 
         (Network::Ipv4, "AF_UNIX AF_INET", false, false),
     ];
     for (network, families, private, no_address) in cases {
-        let reach = ProgramManifest { network, ..plain() }.walls().reach();
+        let reach = ProgramManifest {
+            network: network.clone(),
+            ..plain()
+        }
+        .walls()
+        .reach();
         assert_eq!(
             values(&reach, "RestrictAddressFamilies"),
             [families],
@@ -285,13 +329,14 @@ fn bluetooth_is_added_to_what_the_network_opens_and_only_where_asked() {
         ["AF_BLUETOOTH"]
     );
     for network in [Network::None, Network::Kernel, Network::Internet] {
+        let said = format!("{network:?}");
         let closed = ProgramManifest { network, ..plain() };
         assert!(
             !closed
                 .walls()
                 .families()
                 .contains(&AddressFamily::Bluetooth),
-            "{network:?}"
+            "{said}"
         );
     }
 }

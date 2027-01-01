@@ -1561,6 +1561,10 @@ pub struct ImageFile {
     /// A desktop session, for the people it names (Q-465).
     #[serde(default)]
     pub desktop: Option<Spanned<crate::schema::desktop::Desktop>>,
+    /// The devices of the print service the machine provides
+    /// (D-20261224-1340-2): where each is, and its key.
+    #[serde(default)]
+    pub hardcopy_devices: Vec<crate::schema::hardcopy::Device>,
     /// Remote access by SSH.
     #[serde(default)]
     pub ssh: Option<crate::schema::Ssh>,
@@ -1641,6 +1645,7 @@ impl Described for ImageFile {
             tests,
             kiosk,
             desktop,
+            hardcopy_devices,
             ssh,
             diagnostics,
             dyndns,
@@ -1673,6 +1678,7 @@ impl Described for ImageFile {
                 tests,
                 kiosk,
                 desktop,
+                hardcopy_devices,
                 ssh,
                 diagnostics,
                 dyndns,
@@ -1705,6 +1711,7 @@ impl Described for ImageFile {
                 Some(tests),
                 Some(kiosk),
                 Some(desktop),
+                Some(hardcopy_devices),
                 Some(ssh),
                 Some(diagnostics),
                 Some(dyndns),
@@ -1722,7 +1729,7 @@ impl Described for ImageFile {
             None => (
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None,
+                None, None,
             ),
         };
         &Block {
@@ -1871,6 +1878,18 @@ impl Described for ImageFile {
                     Kind::Feature,
                     Absence::Nothing("nothing"),
                     "A desktop session, for the people it names (Q-465).",
+                ),
+                Field::of(
+                    hardcopy_devices,
+                    "hardcopy_devices",
+                    Kind::List,
+                    Absence::Nothing("none: the machine provides no print service"),
+                    "The printers, scanners and multifunction devices the print service of its \
+                        site serves, on the one machine of the site that provides it, in the \
+                        order a person chooses among them, the first that prints the default \
+                        (D-20261224-1340-2): refused on a class, on a second machine of one \
+                        site, and in a project without a plane, where a machine prints by USB \
+                        alone (D-20261224-1431).",
                 ),
                 Field::of(
                     ssh,

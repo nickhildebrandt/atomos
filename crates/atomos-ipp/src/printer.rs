@@ -17,12 +17,12 @@
 
 use crate::Unusable;
 use crate::attributes;
-use crate::message::{self, Message, Tag};
+use crate::message::{self, Message, Resolution, Tag};
 use crate::operation::Operation;
 
 /// The attributes the description is read from, as a client asks for
 /// them in `requested-attributes`.
-pub const REQUESTED: [&str; 25] = [
+pub const REQUESTED: [&str; 29] = [
     "printer-uri-supported",
     "uri-security-supported",
     "uri-authentication-supported",
@@ -48,6 +48,10 @@ pub const REQUESTED: [&str; 25] = [
     "copies-supported",
     "job-creation-attributes-supported",
     "ipp-features-supported",
+    "pwg-raster-document-type-supported",
+    "pwg-raster-document-resolution-supported",
+    "pwg-raster-document-sheet-back",
+    "urf-supported",
 ];
 
 /// A printer's description.
@@ -97,6 +101,30 @@ pub struct Description {
     /// The features of IPP it says it has: `ipp-everywhere` among them for
     /// a printer of PWG 5100.14.
     pub features: Vec<String>,
+    /// What it says of the PWG Raster it takes (PWG 5102.4; PWG 5100.14
+    /// section 5.6, which every IPP Everywhere printer takes), as it says
+    /// it: nothing where it says nothing.
+    pub pwg_raster: PwgRaster,
+    /// What it says of the Apple Raster it takes (`urf-supported`): its
+    /// keywords, `CP1`, `RS300`, `W8`, `SRGB24` and their kind, as it says
+    /// them; none where it says none.
+    pub urf: Vec<String>,
+}
+
+/// What a printer says of the PWG Raster it takes (PWG 5100.14 section
+/// 5.6.2): each as it says it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PwgRaster {
+    /// Its colour spaces and bit depths,
+    /// `pwg-raster-document-type-supported`: `black_1`, `sgray_8`,
+    /// `srgb_8` and their kind.
+    pub types: Vec<String>,
+    /// Its resolutions, `pwg-raster-document-resolution-supported`.
+    pub resolutions: Vec<Resolution>,
+    /// How it lays the back of a sheet printed on both sides,
+    /// `pwg-raster-document-sheet-back`: `normal`, `flipped`, `rotated`
+    /// or `manual-tumble`; none where it says none.
+    pub sheet_back: Option<String>,
 }
 
 /// The values a job's attribute may take on the printer, and the one it
@@ -270,5 +298,14 @@ pub(crate) fn described(message: &Message) -> Result<Description, Unusable> {
         copies,
         creation: attributes::strings(group, "job-creation-attributes-supported")?,
         features: attributes::strings(group, "ipp-features-supported")?,
+        pwg_raster: PwgRaster {
+            types: attributes::strings(group, "pwg-raster-document-type-supported")?,
+            resolutions: attributes::resolutions(
+                group,
+                "pwg-raster-document-resolution-supported",
+            )?,
+            sheet_back: attributes::string(group, "pwg-raster-document-sheet-back")?,
+        },
+        urf: attributes::strings(group, "urf-supported")?,
     })
 }

@@ -17,7 +17,8 @@
 //!
 //! The kinds of the words are read where the tree reads them: an IPv4
 //! address, a number and a frame in hexadecimal here, a closed list's word,
-//! a scanner, a device's announcement and the others in [`crate::values`].
+//! a scanner, a printer, a device's announcement and the others in
+//! [`crate::values`].
 
 use std::ffi::OsStr;
 use std::net::Ipv4Addr;
@@ -30,8 +31,8 @@ use atomos_arguments::{
 };
 
 use crate::values::{
-    Announcement, Exception, Flood, Layer, Listened, Method, Named, Parameters, ProcessId,
-    Protocol, Served, Started, State, Within,
+    Announcement, Exception, Flood, JobId, Layer, Listened, Method, Named, Parameters, Printer,
+    ProcessId, Protocol, Served, Started, State, Within,
 };
 
 /// The test daemon's command line.
@@ -65,6 +66,10 @@ static ROOT: Command = Command {
         &ASK_NTS,
         &SERVE_SCANNERS,
         &ASK_SCANNER,
+        &SERVE_PRINTERS,
+        &PRINT,
+        &JOB,
+        &PRINTERS,
         &ASK_SIGNER,
         &JOURNAL_CURSOR,
         &JOURNAL_SAYS,
@@ -396,6 +401,70 @@ pub static ASK_SCANNER: Command = Command {
     ],
     exits: &EXITS,
     ..Command::named("ask-scanner", "Ask the scan service")
+};
+
+/// `serve-printers CARD`.
+pub static SERVE_PRINTERS: Command = Command {
+    description: "Stands up on CARD the printers of a site's network, each at its fixed address \
+                  -- the office printer and an impostor, over IPP with TLS, and a scan-only \
+                  device -- and says each request a printer hears and each job it takes, until \
+                  standard input ends.",
+    operands: &[Operand::new(
+        Argument::new("CARD", Kind::Text),
+        Arity::One,
+        "the card they stand on",
+    )],
+    exits: &EXITS,
+    ..Command::named("serve-printers", "Stand up network printers")
+};
+
+/// The printer `print` and `job` name, by its name in the print service's
+/// directory.
+const PRINTER: Operand = Operand::new(
+    Argument::new("PRINTER", Kind::Text).read_as::<Printer>(),
+    Arity::One,
+    "the printer, by its name in the print service's directory",
+);
+
+/// `print PRINTER FILE`.
+pub static PRINT: Command = Command {
+    description: "Prints FILE as a PDF to PRINTER of the machine's print service in one \
+                  Print-Job, as an app prints, and says the answer.",
+    operands: &[
+        PRINTER,
+        Operand::new(
+            Argument::new("FILE", Kind::Path),
+            Arity::One,
+            "the file printed",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("print", "Print through the print service")
+};
+
+/// `job PRINTER JOB`.
+pub static JOB: Command = Command {
+    description: "Asks the machine's print service once after the job JOB of PRINTER, by one \
+                  Get-Job-Attributes, and says the answer.",
+    operands: &[
+        PRINTER,
+        Operand::new(
+            Argument::new("JOB", Kind::Number).read_as::<JobId>(),
+            Arity::One,
+            "the job's number, as the service gave it",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("job", "Ask after a print job")
+};
+
+/// `printers`.
+pub static PRINTERS: Command = Command {
+    description: "Lists the printers of the machine's print service by one CUPS-Get-Printers, \
+                  as an app's dialog lists them, and says each with its state and whether it \
+                  accepts jobs.",
+    exits: &EXITS,
+    ..Command::named("printers", "List the print service's printers")
 };
 
 /// The file the key `early` or `attesting` makes is kept in, and `late`
@@ -1565,6 +1634,10 @@ mod tests {
             &["ask-scanner"],
         ),
         (&["ask-scanner", "/s", "ListScanners"], &["ask-scanner"]),
+        (&["serve-printers", "print1"], &["serve-printers"]),
+        (&["print", "office", "/run/page.pdf"], &["print"]),
+        (&["job", "office", "7"], &["job"]),
+        (&["printers"], &["printers"]),
         (&["ask-signer", "early", "/run/k"], &["ask-signer", "early"]),
         (
             &["ask-signer", "attesting", "/run/a"],
@@ -1910,6 +1983,22 @@ mod tests {
             &["ask-scanner", "/s", "Scan", "[]"],
             "invalid argument '[]' for 'PARAMETERS': no JSON object",
         ),
+        (&["serve-printers"], "missing card operand"),
+        (
+            &["serve-printers", "print1", "10.231.0.20/24"],
+            "extra operand '10.231.0.20/24'",
+        ),
+        (
+            &["print", "of/fice", "/run/page.pdf"],
+            "invalid argument 'of/fice' for 'PRINTER': no printer's name, printable ASCII and \
+             no slash",
+        ),
+        (&["print", "office"], "missing file operand"),
+        (
+            &["job", "office", "0"],
+            "invalid argument '0' for 'JOB': no job's number, 1 to 2147483647",
+        ),
+        (&["printers", "office"], "extra operand 'office'"),
         (
             &["journal-says", "--within", "86401", "--line", "a"],
             "invalid argument '86401' for '--within': more than a day",
@@ -1973,10 +2062,10 @@ mod tests {
     /// Verifies: REQ-ARG-17. Technique: partition -- one breaker of each
     /// kind the old reader refused: no command, an unknown one, a missing
     /// operand, an extra one, an address, a port, a number, a choice, a
-    /// scanner, a device, a frame, a method and parameters that are none, a
-    /// relation broken, and words for `journalctl` not after `--`. Oracle:
-    /// specification (coreutils' and glibc's refusals, as
-    /// `atomos-arguments` words them).
+    /// scanner, a device, a frame, a method and parameters, a printer and a
+    /// job that are none, a relation broken, and words for `journalctl` not
+    /// after `--`. Oracle: specification (coreutils' and glibc's refusals,
+    /// as `atomos-arguments` words them).
     #[test]
     fn each_kind_of_mistake_is_refused_in_gnu_s_words() {
         for (words, why) in MISTAKES {

@@ -261,6 +261,10 @@ mod supplied;
 // (decision 0318).
 #[path = "qemu/carried.rs"]
 mod carried;
+// The machine that provides its site's print service, its devices from
+// its YAML (roadmap M12.103).
+#[path = "qemu/printed.rs"]
+mod printed;
 
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]

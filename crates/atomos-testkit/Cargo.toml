@@ -84,10 +84,9 @@ atomos-cryptography = { workspace = true }
 # The bus's GUID, as its broker is handed one, and a connection to it,
 # greeted, by atomos's own client.
 atomos-dbus = { workspace = true }
-# The one server of a simulated device of the local network, which the IPP
-# printer a test stands up answers through, as the eSCL scanner does (ipp);
-# and its port module, the one way a server's port is kept while the
-# server is away (http).
+# The one server of a simulated device, which the dyndns2 provider a test
+# stands up answers through (dyndns2); and its port module, the one way a
+# server's port is kept while the server is away (http).
 atomos-device-simulator = { workspace = true }
 # What a golden file and the output held to it differ by, shown as `diff
 # -u` shows it, by the workspace's one difference (decision 0387).
@@ -220,9 +219,6 @@ atomos-test-world = { workspace = true }
 # A unit's start lines read as the words its program receives, by the one
 # reader of unit files (REQ-ARG-17).
 atomos-unit-file = { workspace = true }
-# The printer-uri an IPP request names, read by the one reader of URI
-# references (RFC 3986): the printer judges its path alone (ipp).
-atomos-uri = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }

@@ -87,7 +87,7 @@ impl AddressFamily {
 }
 
 /// What a service may reach.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Network {
     /// Nothing. A network namespace of its own with nothing in it.
     None,
@@ -156,6 +156,16 @@ pub enum Network {
         /// `224.0.0.251`.
         groups: &'static [Group],
     },
+    /// The addresses its configuration names alone, over IPv4: the
+    /// machine's network namespace, local sockets and IPv4's, every address
+    /// but those held by the kernel (`IPAddressDeny=any`, `IPAddressAllow=`
+    /// them) -- what the print service is, which reaches the devices the
+    /// configuration names and nothing else (D-20261224-1340-2), each a
+    /// prefix the build derived: a device's address, or its network's
+    /// range. Never the internet, any other address of the networks it
+    /// reaches into, or this machine's own loopback. No IPv6, and no
+    /// packet socket.
+    Addresses(Vec<Prefix>),
 }
 
 /// A capability a service was granted.
@@ -1032,17 +1042,22 @@ impl Capability {
 impl Network {
     /// Whether it reaches anything over IP.
     #[must_use]
-    pub fn reaches_ip(self) -> bool {
+    pub fn reaches_ip(&self) -> bool {
         matches!(
             self,
-            Self::Internet | Self::Link | Self::Ipv4 | Self::Loopback | Self::Local { .. }
+            Self::Internet
+                | Self::Link
+                | Self::Ipv4
+                | Self::Loopback
+                | Self::Local { .. }
+                | Self::Addresses(_)
         )
     }
 
     /// The address families a service may open a socket in: none at all
     /// for one that reaches no network or only the machine's interfaces.
     #[must_use]
-    pub fn families(self) -> &'static [AddressFamily] {
+    pub fn families(&self) -> &'static [AddressFamily] {
         match self {
             Self::None | Self::Interfaces => &[],
             Self::Unix => &[AddressFamily::Unix],
@@ -1063,7 +1078,9 @@ impl Network {
                 AddressFamily::Inet,
                 AddressFamily::Packet,
             ],
-            Self::Ipv4 | Self::Loopback => &[AddressFamily::Unix, AddressFamily::Inet],
+            Self::Ipv4 | Self::Loopback | Self::Addresses(_) => {
+                &[AddressFamily::Unix, AddressFamily::Inet]
+            }
         }
     }
 
@@ -1071,7 +1088,7 @@ impl Network {
     /// it: one that reaches no network, or local sockets alone, which are
     /// reached across it.
     #[must_use]
-    pub fn namespaced(self) -> bool {
+    pub fn namespaced(&self) -> bool {
         matches!(self, Self::None | Self::Unix)
     }
 }
