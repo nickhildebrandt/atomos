@@ -50,7 +50,11 @@
 //!   nobody took it. Exhaustion is said, once until an address frees.
 //! - **One server per network, the network's authority**: a request for
 //!   an address that is not the client's here is refused at once (Kea's
-//!   `authoritative`).
+//!   `authoritative`), the refusal saying why in its Message option. A
+//!   request in INIT-REBOOT is judged by its network first: an address of
+//!   another network is refused whatever the server's record of the
+//!   client, and only a client without a record on the right network is
+//!   not answered (RFC 2131, section 4.3.2).
 //!
 //! What it never does: answer a relay (`giaddr`, RFC 3046 -- no decision
 //! asks for relays), send FORCERENEW (RFC 3203, which atomos's client
@@ -76,6 +80,7 @@ pub mod kept;
 pub mod network;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
@@ -166,13 +171,18 @@ impl ClientKey {
         &self.0
     }
 
-    /// Where in a range of `size` addresses its first choice is: FNV-1a's
-    /// 32 bits of its bytes, the same on every machine and every build.
+    /// Where in a range of `size` addresses its first choice is: the
+    /// workspace's one FNV-1a of its bytes (atomos-checksum's, 64 bits),
+    /// reduced to the range -- the same on every machine and every build.
+    /// A range holds fewer than 2^16 addresses, so the remainder of 64
+    /// bits favours no place by more than 2^-48.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a remainder below `size`, a u32"
+    )]
     fn place(&self, size: u32) -> u32 {
-        let hash = self.0.iter().fold(0x811c_9dc5_u32, |hash, byte| {
-            (hash ^ u32::from(*byte)).wrapping_mul(0x0100_0193)
-        });
-        hash % size.max(1)
+        let hash = atomos_checksum::fnv::hash(&self.0, atomos_checksum::fnv::START);
+        (hash % u64::from(size.max(1))) as u32
     }
 }
 
@@ -362,6 +372,46 @@ enum Why {
     /// Whether the address the client declined is held by another card:
     /// a forged decline names a lease only its own card answers for.
     Declined,
+}
+
+/// Why a request is refused (RFC 2131, section 4.3.2): each kind of
+/// refusal said to the client in the refusal's Message option (Table 3),
+/// in one short line of ASCII.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Nak {
+    /// The address is of another network.
+    OffNetwork,
+    /// The address is on the network but not one the server hands this
+    /// client: outside the range, or of the reserve, which a server keeping
+    /// its leases hands no new client.
+    OutsideRange,
+    /// As many leases last as a network holds, and the client holds no
+    /// lease of the address.
+    NoneLeft,
+    /// Another client's lease, offer or probe has the address, or a card
+    /// holds it, or it was declined.
+    InUse,
+    /// The client's card holds as many leases as a card may
+    /// ([`MOST_PER_CARD`]), and the client does not answer for the address
+    /// itself.
+    CardFull,
+    /// The server serves from memory and cannot tell whether the address is
+    /// a kept lease's whose client is away.
+    RecordsAway,
+}
+
+/// What the refusal's Message option says.
+impl fmt::Display for Nak {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::OffNetwork => "requested address is not on this network",
+            Self::OutsideRange => "requested address is not leased by this server",
+            Self::NoneLeft => "no address is left to lease",
+            Self::InUse => "requested address is in use",
+            Self::CardFull => "this card holds as many leases as it may",
+            Self::RecordsAway => "lease records unavailable; discover again",
+        })
+    }
 }
 
 /// An address a probe found unanswered, vouched for one client a while.
@@ -626,11 +676,22 @@ impl Server {
                 }
                 address
             }
-            // INIT-REBOOT: the address it remembers -- where the server has
-            // no record of the client, unanswered (section 4.3.2: it MUST
-            // remain silent); the client discovers, asking for the address
-            // again, and is offered it where a probe finds it free.
+            // INIT-REBOOT: the address it remembers, judged by its network
+            // first (section 4.3.2; decision 0292, point 1, as amended by
+            // dhcp-1): one of another network refused, whatever the record
+            // -- `giaddr` is nought, the server answering no relay, so the
+            // request came from its own network --; on the right network,
+            // where the server has no record of the client, unanswered (it
+            // MUST remain silent): the client discovers, asking for the
+            // address again, and is offered it where a probe finds it free.
             (None, Some(Ok(address)), true) => {
+                // Refused at once, before a probe under way for the client
+                // takes the request as the one its outcome answers: no
+                // probe changes where the address is.
+                if !self.network.on_network(address) {
+                    out.push(Output::Send(self.refused(&asked, Nak::OffNetwork)));
+                    return;
+                }
                 if !self
                     .bindings
                     .values()
@@ -649,8 +710,8 @@ impl Server {
         if self.probing_for(&client, &asked) {
             return;
         }
-        if !self.may_have(now, address, (&client, asked.hardware)) {
-            out.push(Output::Send(self.refused(&asked)));
+        if let Some(why) = self.refusal(now, address, (&client, asked.hardware)) {
+            out.push(Output::Send(self.refused(&asked, why)));
             return;
         }
         // A card at its most leases is given no other; the address it
@@ -665,11 +726,11 @@ impl Server {
             return;
         }
         if full && !self.answered_itself(now, address, &client) {
-            out.push(Output::Send(self.refused(&asked)));
+            out.push(Output::Send(self.refused(&asked, Nak::CardFull)));
             return;
         }
         if self.memory && !self.memory_gives(now, address, &client) {
-            out.push(Output::Send(self.refused(&asked)));
+            out.push(Output::Send(self.refused(&asked, Nak::RecordsAway)));
             return;
         }
         self.grant(now, address, client, &asked, out);
@@ -1106,7 +1167,7 @@ impl Server {
             return own;
         }
         if let Some(requested) = requested.filter(|address| {
-            self.may_have(now, *address, (client, hardware))
+            self.refusal(now, *address, (client, hardware)).is_none()
                 && (!self.memory || self.network.reserve().holds(*address))
         }) {
             return Some(requested);
@@ -1141,16 +1202,17 @@ impl Server {
         lapsed.map(|(_, address)| address)
     }
 
-    /// Whether `client` may have `address` it asks for: the address is on
-    /// the network, in the range -- its normal part, or anywhere in it for
-    /// a client asking for its own again from memory or holding it already
-    /// -- and free for it.
-    fn may_have(
+    /// Why `client` may not have `address` it asks for, where it may not;
+    /// none where it may: the address is on the network, in the range --
+    /// its normal part, or anywhere in it for a client asking for its own
+    /// again from memory or holding it already --, a lease is left for a
+    /// new client, and the address is free for it.
+    fn refusal(
         &self,
         now: Now,
         address: Ipv4Addr,
         (client, hardware): (&ClientKey, HardwareAddress),
-    ) -> bool {
+    ) -> Option<Nak> {
         let holds = self
             .bindings
             .get(&address)
@@ -1160,7 +1222,17 @@ impl Server {
         } else {
             self.network.normal().holds(address)
         };
-        part && (holds || self.room(now)) && self.free_for(now, address, (client, Some(hardware)))
+        if !self.network.on_network(address) {
+            Some(Nak::OffNetwork)
+        } else if !part {
+            Some(Nak::OutsideRange)
+        } else if !holds && !self.room(now) {
+            Some(Nak::NoneLeft)
+        } else if !self.free_for(now, address, (client, Some(hardware))) {
+            Some(Nak::InUse)
+        } else {
+            None
+        }
     }
 
     /// Whether a new client may be leased an address: fewer leases last
@@ -1241,13 +1313,7 @@ impl Server {
             live: true,
             proven: true,
         };
-        let mut reply = self.leased(Kind::Ack, asked, address, time);
-        if asked.kind == Kind::Discover {
-            reply
-                .message
-                .options
-                .insert(option::RAPID_COMMIT, Vec::new());
-        }
+        let reply = self.leased(Kind::Ack, asked, address, time);
         let told = served(address, &binding);
         if self.memory {
             out.push(Output::Send(reply));
@@ -1325,7 +1391,8 @@ impl Server {
     }
 
     /// A reply of `kind` giving `address` for `time`, to where RFC 2131's
-    /// section 4.1 sends it.
+    /// section 4.1 sends it -- an acknowledgement of a discovery with
+    /// Rapid Commit's option (RFC 4039, section 4).
     fn leased(&self, kind: Kind, asked: &Message, address: Ipv4Addr, time: Duration) -> Reply {
         let mut reply = Message::new(kind, asked.transaction, asked.hardware);
         reply.broadcast = asked.broadcast;
@@ -1347,6 +1414,9 @@ impl Server {
             option::REBINDING_TIME,
             (seconds / 8 * 7).to_be_bytes().to_vec(),
         );
+        if kind == Kind::Ack && asked.kind == Kind::Discover {
+            reply.options.insert(option::RAPID_COMMIT, Vec::new());
+        }
         self.told(&mut reply, asked);
         let to = if !asked.client_address.is_unspecified() {
             Destination {
@@ -1366,7 +1436,8 @@ impl Server {
 
     /// What every lease carries, onto `reply` to `asked`: the network's
     /// options, its encrypted resolvers where the client asks for them, and
-    /// the client's identifier echoed (RFC 6842).
+    /// the client's identifier echoed (RFC 6842) -- all in the order the
+    /// client asked for them in.
     fn told(&self, reply: &mut Message, asked: &Message) {
         if !reply.options.contains(option::SERVER_IDENTIFIER) {
             reply.options.insert(
@@ -1389,18 +1460,24 @@ impl Server {
                 .insert(option::ENCRYPTED_DNS, encrypted.to_vec());
         }
         echoed(reply, asked);
+        ordered(reply, asked);
     }
 
-    /// The refusal of `asked` (section 4.3.2), sent to every card: the
-    /// client may hold no address to be reached at.
-    fn refused(&self, asked: &Message) -> Reply {
+    /// The refusal of `asked` (section 4.3.2) for `why`, said in its
+    /// Message option (RFC 2131, Table 3, a SHOULD) and sent to every card:
+    /// the client may hold no address to be reached at.
+    fn refused(&self, asked: &Message, why: Nak) -> Reply {
         let mut reply = Message::new(Kind::Nak, asked.transaction, asked.hardware);
         reply.broadcast = asked.broadcast;
         reply.options.insert(
             option::SERVER_IDENTIFIER,
             self.network.own().octets().to_vec(),
         );
+        reply
+            .options
+            .insert(option::MESSAGE, why.to_string().into_bytes());
         echoed(&mut reply, asked);
+        ordered(&mut reply, asked);
         Reply {
             message: reply,
             to: BROADCAST,
@@ -1486,6 +1563,34 @@ fn echoed(reply: &mut Message, asked: &Message) {
             .options
             .insert(option::CLIENT_IDENTIFIER, identifier.to_vec());
     }
+}
+
+/// The options of `reply` in the order `asked`'s Parameter Request List
+/// names them (RFC 2132, section 9.8, which has a server try it), each at
+/// its first mention; those it does not name after them, in the order they
+/// were in.
+fn ordered(reply: &mut Message, asked: &Message) {
+    let wanted = asked
+        .options
+        .get(option::PARAMETER_REQUEST_LIST)
+        .unwrap_or_default();
+    let rank = |code: u8| {
+        wanted
+            .iter()
+            .position(|named| *named == code)
+            .unwrap_or(wanted.len())
+    };
+    // Each option's rank, then its position: the options of one rank keep
+    // their order.
+    let mut ranked: Vec<(usize, usize)> = reply
+        .options
+        .codes()
+        .enumerate()
+        .map(|(position, code)| (rank(code), position))
+        .collect();
+    ranked.sort_unstable();
+    let order: Vec<usize> = ranked.into_iter().map(|(_, position)| position).collect();
+    reply.options.reorder(&order);
 }
 
 /// The served lease the model is told of `address` by `binding`.

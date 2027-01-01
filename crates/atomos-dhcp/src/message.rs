@@ -242,7 +242,9 @@ impl Options {
     }
 
     /// The options in the order `order` gives their positions: what a client
-    /// on a foreign network shuffles them by (RFC 7844, section 3.1).
+    /// on a foreign network shuffles them by (RFC 7844, section 3.1), and
+    /// the server puts them in the order a client asks for them by (RFC
+    /// 2132, section 9.8).
     ///
     /// # Panics
     ///

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the tests of atomos-dhcp share: randomness they choose, and the
-//! messages a server answers with.
+//! What the tests of atomos-dhcp share: randomness they choose, the
+//! messages a server answers with, and what the server's own tests share
+//! ([`server`]).
 
 #![expect(
     dead_code,
     reason = "every test binary compiles all of this and none uses all of it"
 )]
+
+pub(crate) mod server;
 
 use std::net::Ipv4Addr;
 use std::time::Duration;
