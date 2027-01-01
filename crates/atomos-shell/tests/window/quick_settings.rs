@@ -97,6 +97,10 @@ pub(crate) fn quick_settings_tests() -> Vec<Test> {
             do_not_disturb_follows_the_shell_s_name,
         ),
         test(
+            "quick_settings::the_notification_daemon_is_asked_as_its_name_gains_an_owner",
+            the_notification_daemon_is_asked_as_its_name_gains_an_owner,
+        ),
+        test(
             "quick_settings::the_power_menu_offers_what_its_owners_offer",
             the_power_menu_offers_what_its_owners_offer,
         ),
@@ -1670,6 +1674,130 @@ fn do_not_disturb_follows_the_shell_s_name() {
     drained();
     window.destroy();
     drop(owners);
+}
+
+fn the_notification_daemon_is_asked_as_its_name_gains_an_owner() {
+    // Technique: state transition (the shell's name handed over while the
+    // daemon's has no owner, then the daemon come). Oracle: the bus's
+    // `NameOwnerChanged` and `NameAcquired` (the D-Bus specification,
+    // "Message Bus Messages"), de.ts13.atomos.Notifications1 -- its `State`
+    // a `(bu)` answered to the shell's name's owner alone. A start of the
+    // desktop where the shell is first said nothing of a daemon not yet
+    // there (roadmap M22.420, realuse-r3).
+    let Laptop {
+        power,
+        sound,
+        notifications,
+        session,
+    } = laptop();
+    drop(notifications);
+    until_undrained("the daemon's name let go", || {
+        name_owner(NOTIFICATIONS.word()).is_none()
+    });
+    let (state, _) = state();
+    let model = state.quick_settings();
+    quick_settings::own_shell_name(&bus());
+    model.follow(&bus());
+    until_undrained("the other owners read", || {
+        model.brightness() == 50 && model.can_suspend()
+    });
+    pinged();
+    let before = atomos_desktop_testkit::journal::recorded().entries.len();
+    // The shell's name handed over again while the daemon is away: the
+    // bus's `NameAcquired`, at which nothing is asked of a name with no
+    // owner, so that nothing is said of it.
+    bus()
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ReleaseName",
+            Some(&(SHELL.word(),).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    quick_settings::own_shell_name(&bus());
+    until_undrained("the name back", || {
+        name_owner(SHELL.word()).as_deref() == bus().unique_name().as_deref()
+    });
+    // Twice: `NameAcquired` may be handled while the first ping is under
+    // way, and a call made then is answered before the second.
+    pinged();
+    pinged();
+    // What the step said: the name's loss, by each model that follows the
+    // bus -- this test's and those earlier tests left --, and no asking
+    // left unanswered.
+    let said = atomos_desktop_testkit::journal::recorded().entries;
+    let said: Vec<&str> = said
+        .get(before..)
+        .unwrap_or_default()
+        .iter()
+        .filter(|entry| entry.priority <= Priority::Warning)
+        .map(|entry| entry.text.as_str())
+        .collect();
+    assert!(!said.is_empty(), "the name's loss was said");
+    assert!(
+        said.iter().all(|text| *text
+            == "the shell lost de.ts13.atomos.DesktopShell: Do Not Disturb is not known"),
+        "the shell's name handed over beside no notification daemon: {said:?}"
+    );
+    assert!(!model.notifications_reached());
+    // The daemon comes: its name's owner is asked its state -- by each
+    // model that follows the bus, earlier tests' among them -- and the
+    // state shown.
+    let (daemon, _, _) = notification_daemon(true);
+    until_undrained("the daemon's state", || {
+        model.notifications_reached() && model.do_not_disturb()
+    });
+    let asked = daemon.methods();
+    assert!(
+        !asked.is_empty() && asked.iter().all(|method| method == "State"),
+        "{asked:?}"
+    );
+    drop((daemon, power, sound, session));
+}
+
+/// The connection that owns `name` on the test's bus, where one does.
+fn name_owner(name: &str) -> Option<String> {
+    bus()
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "GetNameOwner",
+            Some(&(name,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+        .ok()
+        .and_then(|owner| owner.get::<(String,)>())
+        .map(|(owner,)| owner)
+}
+
+/// The bus pinged through the main loop, and the loop drained: a call the
+/// shell made before has its answer in, as the bus answers a connection in
+/// order.
+fn pinged() {
+    atomos_desktop_testkit::wait::completed(
+        "the bus's answer to a ping",
+        bus().call_future(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus.Peer",
+            "Ping",
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+        ),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
 }
 
 fn the_power_menu_offers_what_its_owners_offer() {

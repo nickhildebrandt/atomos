@@ -266,8 +266,10 @@ gnome-shell's order.
   the notification daemon, which answers the owner of
   `de.ts13.atomos.DesktopShell` alone -- the top bar asks the bus for that name
   once (`RequestName`, queued, never replacing and never replaceable), and
-  asks the daemon's `State` as the daemon comes and as the bus hands it
-  the name (`NameAcquired`); Suspend, Restart, Power Off and Log Out from
+  asks the daemon's `State` as the daemon's name gains an owner and as the
+  bus hands it the name (`NameAcquired`) while the daemon's name has one --
+  never a name nobody owns, which a start where the shell comes first said
+  at warning (roadmap M22.420); Suspend, Restart, Power Off and Log Out from
   the session manager (`org.gnome.SessionManager`'s `Suspend`, `Reboot`,
   `Shutdown`, `Logout(0)`, `CanSuspend`, `CanReboot`, `CanShutdown`
   answering gnome-session main's `ActionAvailability`), as gnome-shell main
