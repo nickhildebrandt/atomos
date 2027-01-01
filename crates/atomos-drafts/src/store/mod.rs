@@ -79,7 +79,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::os::fd::AsFd as _;
-use std::os::unix::fs::DirBuilderExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -110,6 +110,10 @@ const PRIVATE: u32 = 0o600;
 
 /// The mode of every directory the store makes: the person's alone.
 const PRIVATE_DIRECTORY: u32 = 0o700;
+
+/// The bits of a mode by which a directory's group or others may write in
+/// it: a directory of the store that has either is refused.
+const WRITTEN_BY_OTHERS: u32 = 0o022;
 
 /// Why the store did not do what it was asked.
 #[derive(Debug, thiserror::Error)]
@@ -782,8 +786,19 @@ impl Store {
         }
     }
 
-    /// The store's lock, in its directory, held as `hold` asks.
+    /// The store's lock, in its directory, held as `hold` asks: a store
+    /// whose directory is not the person's alone to write in is neither
+    /// read nor written ([`private`]).
     fn lock(&self, hold: Hold) -> Result<Locked, Error> {
+        let place = |source| Error::Place {
+            path: self.directory.clone(),
+            source,
+        };
+        private(
+            &fs::symlink_metadata(&self.directory).map_err(place)?,
+            &self.directory,
+        )
+        .map_err(place)?;
         held(&self.directory.join(LOCK), hold)
     }
 
@@ -864,17 +879,57 @@ enum Hold {
 }
 
 /// The directory at `path` made, and every one above it that is not
-/// there, each the person's alone.
+/// there, each the person's alone; the directory itself, made now or there
+/// before, held to what a directory of the store is ([`private`]).
 fn made(path: &Path) -> Result<(), io::Error> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(PRIVATE_DIRECTORY)
-        .create(path)
+        .create(path)?;
+    private(&fs::symlink_metadata(path)?, path)
 }
 
-/// The directory at `path`, opened to name files in.
+/// The directory at `path`, opened to name files in, and held, as it was
+/// opened, to what a directory of the store is ([`private`]): the files
+/// of a write are named in the directory opened, whatever took its path
+/// since.
 fn opened_directory(path: &Path) -> Result<File, io::Error> {
-    File::open(path)
+    let directory = File::open(path)?;
+    private(&directory.metadata()?, path)?;
+    Ok(directory)
+}
+
+/// `found`, the status of the directory at `path`, held to what a
+/// directory the store keeps drafts and locks in is: a directory, no link
+/// to one, the person's own, and one nobody else may write in -- neither
+/// its group nor others. Another who may write there could take a draft's
+/// parts away, or name files of their own where the store reads its own.
+/// One that others may read is taken: every file the store writes is the
+/// person's alone ([`PRIVATE`]), so a reader there meets names, not text.
+fn private(found: &fs::Metadata, path: &Path) -> Result<(), io::Error> {
+    if !found.file_type().is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotADirectory,
+            format!("{} is no directory", path.display()),
+        ));
+    }
+    if found.uid() != atomos_syscall::process::geteuid().as_raw() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{} is not the person's own", path.display()),
+        ));
+    }
+    if found.mode() & WRITTEN_BY_OTHERS != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "{} may be written in by others (its mode is {:o})",
+                path.display(),
+                found.mode() & 0o7777
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// The names in the directory at `path`.
