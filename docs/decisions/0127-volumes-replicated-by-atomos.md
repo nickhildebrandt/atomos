@@ -1,6 +1,7 @@
 # 0127 -- Volumes replicated by atomos
 
-**Date:** 2026-12-20 · **Status:** amended 2026-12-28 by 0420 and 2026-12-30 (below); accepted 2026-12-20: replication of the
+**Date:** 2026-12-20 · **Status:** amended 2026-12-28 by 0420, 2026-12-30
+and 2026-12-31 (below); accepted 2026-12-20: replication of the
 volumes that do not replicate themselves, its failover and its drain by the
 owner's voice (F10, 03:35 to 03:50), its automatic failover taken back by
 him 2026-12-26 (D-20261226-1644, -1658) and 2026-12-27 (D-20261227-2253),
@@ -252,6 +253,28 @@ cluster nodes are counted as such, not as "servers".
 >   Lease of 6 s, went with the model. "What the model check found" and the
 >   Alternatives on client-go and stateright stay as the history of the
 >   superseded rules.
+
+> **Amended 2026-12-31** (servinglayersrecord; finding SL-F2 of the study
+> servinglayers, which drafted [decision
+> 0458](0458-the-serving-layers-each-stands-once.md)). The Consequences'
+> bullet "Not built, and not designed: the manual failover with two nodes"
+> still says "The owner decided that failover is automatic from three
+> nodes or sites and manual with two". He took that back on 2026-12-26
+> (D-20261226-1644): every automatic move of an application or a virtual
+> machine to another server is dropped, and high availability is the
+> application's own matter; so the number of nodes decides nothing any
+> more, and between sites a step stands on a majority of the sites. What
+> runs on or starts elsewhere by itself is said by [decision
+> 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+> item 1, inside a site and between sites alike (D-20261227-1930,
+> D-20261227-2253): a workload with no data of its own; one whose data are
+> in atomos's PostgreSQL or S3, which keep their one writer themselves;
+> and a planned move, which loses nothing -- maintenance or a move by
+> hand, by commands alone (D-20261226-1709), and a server shut down as
+> planned by itself (D-20261226-1658; rule 8 as amended 2026-12-30). After
+> an unplanned failure only a workload on ordinary storage waits: for one
+> administrator's declaration (D-20261227-2253). The sentence stays in the
+> bullet as the history of 2026-12-20, read through this amendment.
 
 ## Context
 
@@ -731,6 +754,10 @@ proves them.
   fenced by the token on the data path alone -- is the design question
   of roadmap M5.30, with the site's standing. *Struck 2026-12-30 as an open
   question (above): primarysite3 designs two servers at one site.*
+  *Amended 2026-12-31 (above): its "automatic from three nodes or sites"
+  taken back by D-20261226-1644; what runs on by itself, inside a site and
+  between sites, is decision 0420 item 1's; the sentence stays as the
+  history of 2026-12-20.*
 - The model's timing is the standard's shape at a scale the explorer
   covers: a Lease of 6 s, margins of 500 ms, a drift of 5 %. The real
   values are measured under the virtual-machine fault tests.
