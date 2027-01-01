@@ -4698,7 +4698,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-json` depends of this project on `atomos-error`, by which
   `json!` says a value that is no JSON whole, and `atomos-text-location`,
   the place its refusals name and the kind they name a refused value by,
-  and of the libraries on
+  and `atomos-secret`, whose wipe takes what its readers copy and drop
+  (decision 0156), and of the libraries on
   `serde`, `itoa`, `memchr`, `zmij` and `thiserror`: serde_json 1.0.157
   adopted (roadmap M3.104), what the original linked and no more.
   It is the one reader and writer of JSON on every side of the workspace

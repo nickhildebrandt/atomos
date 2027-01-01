@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A secret that grows as it is written: [`Buffer`], in secret memory as
 //! every secret is, for what is made a piece at a time -- a frame, a file,
