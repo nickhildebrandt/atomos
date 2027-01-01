@@ -2313,3 +2313,37 @@ fn a_claim_about_what_is_not_built_is_broken_as_the_claim_inside_it() {
         .expect_err("a command's claim");
     assert!(why.contains("a command-succeeds claim"), "{why}");
 }
+
+/// Verifies: M3.226. Technique: state-transition. Oracle: specification
+/// (docs/boot/testd.md, `break <id>`: the first fault, then the other, then
+/// the first again; a kind of one fault the same each time).
+#[test]
+fn a_claim_of_two_faults_is_broken_by_each_in_turn() {
+    let manager = Manager::forgetting();
+    let mut one_by_one = OneByOne::new("", manager.machine());
+    let spoken = claim("encrypted", &["office", "office", "tcp/8443"]);
+    let mut outcomes = Vec::new();
+    for _ in 0..3 {
+        let (_, outcome) = one_by_one.by_kind(&spoken).expect("a fault");
+        one_by_one.planted_by_kind(&spoken);
+        outcomes.push((outcome, one_by_one.another(&spoken.id)));
+    }
+    assert_eq!(
+        outcomes,
+        [
+            (Outcome::Refused, true),
+            (Outcome::Otherwise, false),
+            (Outcome::Refused, true)
+        ]
+    );
+    let closed = claim("port-closed", &["office", "tcp/23", "office"]);
+    let mut one_by_one = OneByOne::new("", manager.machine());
+    for _ in 0..2 {
+        assert_eq!(
+            one_by_one.by_kind(&closed).expect("a fault").1,
+            Outcome::Otherwise
+        );
+        one_by_one.planted_by_kind(&closed);
+        assert!(!one_by_one.another(&closed.id));
+    }
+}

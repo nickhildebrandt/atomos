@@ -1740,7 +1740,7 @@ fn told_done(image: &mut dyn Asked, (word, done): (&str, &str), id: &str) -> Res
         if done == "broke" {
             report::broke(line, id).map(|broke| match broke {
                 report::Broke::Not(why) => Err(why),
-                report::Broke::To(_) | report::Broke::Unsaid(_) => Ok(()),
+                report::Broke::To { .. } | report::Broke::Unsaid(_) => Ok(()),
             })
         } else {
             report::done(line, done, id)
