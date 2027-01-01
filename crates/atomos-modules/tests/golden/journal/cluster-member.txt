@@ -154,6 +154,15 @@ ExecStop=/usr/bin/journalctl --smart-relinquish-var
 # By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 == /etc/systemd/system/timers.target.wants/atomos-time-retain-journal.timer  link to ../atomos-time-retain-journal.timer, 0777, 0:0
+== /etc/systemd/system/var-log-journal.mount.d/20-atomos-flushed-again.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of var-log-journal.mount.
+# Changes here are replaced on the next build; change the configuration instead.
+# journald back on the pool as soon as its place is: a stop of anything the
+# journal's mount requires takes the flush with it, whose stop has journald
+# leave the pool for memory, and a start propagates to nothing that requires
+# the started unit -- so the mount wants the flush (open-reds bc1cd99fdb).
+[Unit]
+Wants=systemd-journal-flush.service
 == /usr/lib/systemd/catalog/atomos.catalog  file, 0644, 0:0
 # Written by atomos: what atomos's messages mean and what to do about them, for journalctl -x.
 # Changes here are replaced on the next build; change the configuration instead.
