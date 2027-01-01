@@ -67,7 +67,8 @@ pub struct Entry {
     /// Its name, which a page names it by and its file is called.
     pub id: String,
     /// The reference picture it is, from the workspace's root:
-    /// `crates/<crate>/tests/golden/<topic>/<name>.png` or `.ppm.gz`.
+    /// `tests/golden/<topic>/<name>.png` or `.ppm.gz` of its crate, flat or
+    /// in its place (`crates/[<place>/]<crate>/tests/golden/...`).
     pub source: String,
     /// What it shows, for whoever cannot see it.
     pub alt: String,

@@ -815,13 +815,24 @@ fn held_kept(tree: &Tree, adopted: &[Adopted<'_>], found: &mut Vec<Finding>) {
             );
         }
     }
+    // Each adopted crate's `ATTRIBUTION.md` by its folder's name, the last
+    // part of its manifest's directory, flat or in its place as the crates'
+    // manifests were found: the listing a cut names by its crate.
+    let attributions: BTreeMap<&str, &str> = adopted
+        .iter()
+        .filter_map(|crate_| {
+            let directory = crate_.manifest.strip_suffix("/Cargo.toml")?;
+            let folder = directory.rsplit('/').next()?;
+            Some((folder, crate_.attribution.as_str()))
+        })
+        .collect();
     for crate_ in adopted {
         for (upstream, path, by, line) in &crate_.cut {
-            let listing = format!("crates/{by}/ATTRIBUTION.md");
+            let listing = attributions.get(by.as_str());
             let listed = lists
                 .get(upstream.as_str())
                 .and_then(|listed| listed.get(path.as_str()))
-                .is_some_and(|(attribution, _)| *attribution == listing);
+                .is_some_and(|(attribution, _)| Some(attribution) == listing);
             if !listed {
                 found.push(finding(
                     &crate_.attribution,
@@ -1302,6 +1313,62 @@ mod tests {
                     ("1.0.0", Some("1.0.1"), "MIT", Some(checksum.as_str()))
                 );
             }
+        }
+    }
+
+    /// Verifies: REQ-CI-635. Technique: partition over where the crates
+    /// lie: flat, in a domain and in a component. Oracle: specification
+    /// and the domains' layout (roadmap M3.82) -- a file cut from one
+    /// another crate lists is held to that crate's `ATTRIBUTION.md`
+    /// wherever the crates lie: listed there it passes; a file that crate
+    /// does not list, and one listed by no crate, are found.
+    #[test]
+    fn a_cut_is_held_to_the_listing_crate_flat_or_in_its_place() {
+        let cut = &super::RULE.passers[1];
+        let unlisted = super::RULE
+            .breakers
+            .iter()
+            .find(|case| case.name == "a file cut from one another crate does not list")
+            .expect("the case of a cut another crate does not list");
+        for place in crate::domains::CASE_PLACES {
+            let laid = |case: &crate::Case| {
+                let mut tree = crate::Tree::new();
+                for (path, text) in case.files {
+                    tree.insert(crate::domains::laid(place, path), text.as_bytes());
+                }
+                tree
+            };
+            assert_eq!((super::RULE.check)(&laid(cut)), [], "{place}");
+            let attribution = crate::domains::laid(place, "crates/atomos-v/ATTRIBUTION.md");
+            let cuts = |found: &[crate::Finding], path: &str, by: &str| {
+                found.iter().any(|finding| {
+                    finding.path == attribution
+                        && finding.message
+                            == format!(
+                                "cuts a file from smithay:{path} as listed by {by}, whose \
+                                 ATTRIBUTION.md lists no such line"
+                            )
+                })
+            };
+            let found = (super::RULE.check)(&laid(unlisted));
+            assert!(
+                cuts(&found, "src/wayland/socket.rs", "atomos-x"),
+                "{place}: {found:#?}"
+            );
+            // The listing crate there, in its place, and the file one it
+            // does not list.
+            let mut other = laid(cut);
+            let text = String::from_utf8_lossy(other.file(&attribution).expect("its record"))
+                .replace(
+                    "smithay:src/wayland/socket.rs",
+                    "smithay:src/wayland/other.rs",
+                );
+            other.insert(attribution.as_str(), text.into_bytes());
+            let found = (super::RULE.check)(&other);
+            assert!(
+                cuts(&found, "src/wayland/other.rs", "atomos-w"),
+                "{place}: {found:#?}"
+            );
         }
     }
 }

@@ -29,8 +29,8 @@
 //!   program on GTK.
 //! - **The rulebook's R23.13**: the compositor alone keeps a window's
 //!   place, size and state (decision 0361): no app's settings schema --
-//!   a `crates/<app>/data/*.gschema.xml` -- holds a key of its window's
-//!   size ([`SIZE_KEYS`]), GNOME's names for them.
+//!   a `data/*.gschema.xml` of its crate's, flat or in its place -- holds a
+//!   key of its window's size ([`SIZE_KEYS`]), GNOME's names for them.
 
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, syntax, workspace};
 
@@ -355,14 +355,13 @@ fn languages(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
-/// Whether `path` is an app's settings schema: a
-/// `crates/<app>/data/<name>.gschema.xml`.
+/// Whether `path` is an app's settings schema: a `data/<name>.gschema.xml`
+/// of its crate's, `crates/<app>/data/` before the move and
+/// `crates/<place>/<app>/data/` after it ([`crate::domains::in_crate`]).
 fn is_schema(path: &str) -> bool {
-    path.strip_prefix("crates/")
-        .and_then(|rest| rest.split_once("/data/"))
-        .is_some_and(|(app, file)| {
-            !app.contains('/') && !file.contains('/') && file.ends_with(".gschema.xml")
-        })
+    crate::domains::in_crate(path)
+        .and_then(|app| app.within.strip_prefix("data/"))
+        .is_some_and(|file| !file.contains('/') && file.ends_with(".gschema.xml"))
 }
 
 /// Every key of an app's settings schema that keeps its window's size.
@@ -944,9 +943,27 @@ mod tests {
     /// Verifies: REQ-CI-48. Technique: partition. Oracle: specification
     /// (the desktop's rulebook, R23.13; decision 0361).
     /// Each key of a window's size in an app's schema is named where it
-    /// stands; a summary that names one, and a test's fixture, are not.
+    /// stands, its crate flat or in its place as the move lays it; a
+    /// summary that names one, and a test's fixture, are not.
     #[test]
     fn each_key_of_a_window_s_size_in_an_app_s_schema_is_named() {
+        let breaker = &WINDOW_STATE_RULE.breakers[0];
+        for place in crate::domains::CASE_PLACES {
+            let laid = |path: &str| crate::domains::laid(place, path);
+            let mut tree = crate::Tree::new();
+            for (path, text) in breaker.files {
+                tree.insert(laid(path), text.as_bytes());
+            }
+            let schema = laid("crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml");
+            assert_eq!(
+                (WINDOW_STATE_RULE.check)(&tree)
+                    .iter()
+                    .map(|finding| (finding.path.clone(), finding.line))
+                    .collect::<Vec<_>>(),
+                [(schema.clone(), 3), (schema.clone(), 4), (schema, 5)],
+                "{place}"
+            );
+        }
         let schema = "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml";
         let remedy = "which the compositor keeps of every window (decision 0361): take the key \
                       out, and let the window open at its default size (R23.13)";

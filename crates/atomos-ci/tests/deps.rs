@@ -1002,6 +1002,41 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     assert_eq!(repository.locks(), locks, "a job changes no lock");
 }
 
+/// The crates laid in their places, by name and place, as the move lays
+/// them (roadmap M3.82): one in a domain's folder, one in a component's.
+const PLACED: [(&str, &str); 2] = [
+    ("atomos-beta", "foundation"),
+    ("atomos-gamma", "desktop/apps/clocks"),
+];
+
+/// `repository`'s workspace with the crates of [`PLACED`] as members beside
+/// its flat ones, each laid in its place with its manifest and an empty
+/// library, all of it added to the index.
+fn with_placed_members(repository: &Repository) {
+    let members: Vec<String> = PLACED
+        .iter()
+        .map(|(name, place)| format!(", \"crates/{place}/{name}\""))
+        .collect();
+    repository.write(
+        "Cargo.toml",
+        &root(
+            &format!(
+                "\"crates/atomos-alpha\", \"crates/atomos-cli\"{}",
+                members.concat()
+            ),
+            "",
+        ),
+    );
+    for (name, place) in PLACED {
+        repository.write(
+            &format!("crates/{place}/{name}/Cargo.toml"),
+            &member(name, place, "A placed library.", ""),
+        );
+        repository.write(&format!("crates/{place}/{name}/src/lib.rs"), "");
+    }
+    repository.git(&["add", "."]);
+}
+
 /// The findings of a graph job at the page of the dependency tables. The
 /// stand-ins are built from a path, which the sources' rule finds beside
 /// them, so the job fails whatever the page holds: every finding not at the
@@ -1181,14 +1216,17 @@ fn a_tree_whose_tables_cannot_be_read_leaves_its_page_unjudged() {
 }
 
 /// Verifies: REQ-CI-499 (cargo-machete over the crates a change touched;
-/// the rulescost2 block). Technique: state-transition over the repository:
-/// no commit, a clean tree, a staged change to one crate. Oracle:
-/// specification -- every crate where there is no ancestor on develop or
-/// the tree is clean, the touched crate alone otherwise, and the fuzz
+/// the rulescost2 block). Technique: state-transition over the repository,
+/// a member flat, one in a domain's folder and one in a component's as the
+/// move lays them: no commit, a clean tree, a staged change to one crate,
+/// then to the placed ones as well. Oracle: specification -- every crate
+/// where there is no ancestor on develop or the tree is clean, the touched
+/// crates alone otherwise, wherever the manifests lay them, and the fuzz
 /// targets always, each run saying which.
 #[test]
 fn machete_in_the_commit_tier_judges_the_crates_a_change_touched() {
     let repository = Repository::new();
+    with_placed_members(&repository);
     let cargo = &Program::new(repository.cargo(&[]));
     let run = || {
         judged(&repository, |root, log| {
@@ -1230,7 +1268,28 @@ fn machete_in_the_commit_tier_judges_the_crates_a_change_touched() {
         called.starts_with("machete --with-metadata ")
             && called.contains("/crates/atomos-alpha ")
             && !called.contains("atomos-cli")
+            && !called.contains("atomos-beta")
+            && !called.contains("atomos-gamma")
             && called.ends_with("/fuzz"),
+        "{called}"
+    );
+    for (name, place) in PLACED {
+        repository.write(
+            &format!("crates/{place}/{name}/src/lib.rs"),
+            "pub fn g() {}\n",
+        );
+    }
+    repository.git(&["add", "."]);
+    let all = run();
+    assert_eq!(all.outcome, Outcome::Passed, "{}", all.log);
+    assert!(all.log.contains("3 package(s) judged"), "{}", all.log);
+    let called = last();
+    assert!(
+        called.contains("/crates/atomos-alpha ")
+            && PLACED
+                .iter()
+                .all(|(name, place)| called.contains(&format!("/crates/{place}/{name} ")))
+            && !called.contains("atomos-cli"),
         "{called}"
     );
     let shared = deps::shared(&repository.root()).expect("the run's files");

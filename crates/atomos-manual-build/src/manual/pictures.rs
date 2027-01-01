@@ -227,8 +227,8 @@ fn entry_faults(entry: &Entry) -> Vec<String> {
     if !golden(&entry.source) {
         faults.push(format!(
             "{LIST}: the picture {id} is `{}`, and a picture of the manual is a test's reference \
-             picture: crates/<crate>/{GOLDEN}/<topic>/<name>.png, or .ppm.gz for a QEMU test's \
-             screen",
+             picture: a crate's {GOLDEN}/<topic>/<name>.png, flat or in its place \
+             (crates/[<place>/]<crate>/{GOLDEN}/...), or .ppm.gz for a QEMU test's screen",
             entry.source
         ));
     }
@@ -282,18 +282,25 @@ fn entry_faults(entry: &Entry) -> Vec<String> {
     faults
 }
 
-/// Whether `source` names a test's reference picture: a crate's, beneath
-/// its [`GOLDEN`] directory and a topic's, a window's or a screen's.
+/// Whether `source` names a test's reference picture: a crate's -- flat,
+/// `crates/<folder>`, or in its place, `crates/<place>/<folder>`, as the
+/// domain table reads it ([`atomos_conformance::domains::in_crate`]) --
+/// beneath its [`GOLDEN`] directory and a topic's, a window's or a
+/// screen's.
 fn golden(source: &str) -> bool {
-    let parts: Vec<&str> = source.split('/').collect();
-    matches!(
-        parts.as_slice(),
-        ["crates", krate, "tests", "golden", topic, name]
-            if [krate, topic, name]
-                .iter()
-                .all(|part| !part.is_empty() && !part.starts_with('.'))
-                && ENDINGS.iter().any(|ending| name.len() > ending.len() && name.ends_with(ending))
-    )
+    let sound = |part: &str| !part.is_empty() && !part.starts_with('.');
+    atomos_conformance::domains::in_crate(source)
+        .filter(|krate| sound(krate.folder))
+        .and_then(|krate| krate.within.strip_prefix(&format!("{GOLDEN}/")))
+        .is_some_and(|within| {
+            matches!(
+                within.split('/').collect::<Vec<_>>().as_slice(),
+                [topic, name]
+                    if sound(topic)
+                        && sound(name)
+                        && ENDINGS.iter().any(|ending| name.len() > ending.len() && name.ends_with(ending))
+            )
+        })
 }
 
 /// The picture `entry` names, made from the workspace `workspace`; or why
@@ -514,7 +521,7 @@ pub(crate) mod tests {
             .write_all(b"P6\n1 1\n255\n\x80\x80\x80")
             .expect("in memory");
         put(
-            "crates/cli/tests/golden/desktop/arranged.ppm.gz",
+            "crates/atomos-cli/tests/golden/desktop/arranged.ppm.gz",
             &screen.finish().expect("in memory"),
         );
         directory
@@ -527,7 +534,7 @@ pub(crate) mod tests {
         \x20   alt: \"The app's window: a red pixel & a <green> one\"\n\
         \x20   caption: \"The window \\\"as it opens\\\".\"\n\
         \x20 - id: desktop\n\
-        \x20   source: crates/cli/tests/golden/desktop/arranged.ppm.gz\n\
+        \x20   source: crates/atomos-cli/tests/golden/desktop/arranged.ppm.gz\n\
         \x20   alt: \"One grey pixel\"\n\
         \x20   caption: \"The desktop, as a VM shows it.\"\n";
 
@@ -741,9 +748,10 @@ pub(crate) mod tests {
                 ),
                 format!(
                     "{LIST}: the picture -Bad id is `docs/window.png`, and a picture of the \
-                     manual is a test's reference picture: \
-                     crates/<crate>/tests/golden/<topic>/<name>.png, or .ppm.gz for a QEMU \
-                     test's screen"
+                     manual is a test's reference picture: a crate's \
+                     tests/golden/<topic>/<name>.png, flat or in its place \
+                     (crates/[<place>/]<crate>/tests/golden/...), or .ppm.gz for a QEMU test's \
+                     screen"
                 ),
                 format!(
                     "{LIST}: the picture -Bad id has no alt; a picture has its alt text and its \
@@ -829,6 +837,10 @@ pub(crate) mod tests {
         for sound in [
             "crates/atomos-calculator/tests/golden/basic/window.png",
             "crates/atomos-cli/tests/golden/desktop/arranged.ppm.gz",
+            // In its place, as the move lays a crate: in a domain, and in a
+            // component.
+            "crates/cli/atomos-cli/tests/golden/desktop/arranged.ppm.gz",
+            "crates/desktop/apps/calculator/atomos-calculator/tests/golden/basic/window.png",
         ] {
             assert!(golden(sound), "{sound}");
         }
@@ -842,6 +854,11 @@ pub(crate) mod tests {
             "/crates/a/tests/golden/b/c.png",
             "site/pictures/desktop.png",
             "crates/a/tests/golden/b/c/d.png",
+            "crates/a/b/c/d/e/tests/golden/b/c.png",
+            "crates/a//tests/golden/b/c.png",
+            "crates/foundation/tests/golden/b/c.png",
+            "crates/atomos-cli/tests/fixtures/tests/golden/a/b.png",
+            "crates/foundation/atomos-cli/tests/fixtures/tests/golden/a/b.png",
         ] {
             assert!(!golden(refused), "{refused}");
         }
