@@ -224,3 +224,17 @@ key loses neither the vault nor the right to sign. `validate` refuses fewer
 > (fewer than two in a large project) and `too-many-owners` (more than four
 > at any scale; CIS Microsoft 365 Foundations 1.1.3, Microsoft's "fewer
 > than five") -- roadmap M18.57.
+
+> **Amended 2026-12-30** (planelessone; the owner, 2026-12-29 21:52,
+> D-20261229-2152-16: "we do not need several administrators without
+> central management, as we had decided" (translated from the owner's
+> German); supersedes.tsv, 2026-12-29 22:10): the amendment of 2026-12-28 is taken back for its
+> count. A project without a Management Plane has one administrator again
+> (D-20261225-0852): `atomos validate` refuses a file that admits a second
+> person, at that admission, and `atomos admin add` refuses the grant
+> before anything is written. Several administrators, from Identity's
+> groups, are a plane's. The shared project key does not come back. The
+> rest stands: an administrator is in force once signed, and the owners
+> are counted once; `too-many-owners` and `every-administrator-an-owner`
+> have a subject only with a plane, and `sole-owner-at-organisation-scale`
+> names the plane as the way to a second owner where there is none.

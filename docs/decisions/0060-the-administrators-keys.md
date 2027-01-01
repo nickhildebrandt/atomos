@@ -159,7 +159,9 @@ end.)
 > *Changed 2026-12-28* (adminidentity; D-20261227-1526-31,
 > D-20261228-0305-4): without a plane a project has as many administrators
 > as its owners admit, each in force once signed; machines read the
-> image's list all the same.
+> image's list all the same. *Changed 2026-12-30* (planelessone;
+> D-20261229-2152-16): the change of 2026-12-28 is taken back: without a
+> plane a project has one administrator again, and a second is refused.
 
 **The vault has one key, wrapped to each administrator's key** as age
 wraps a file key to an `ssh-ed25519` recipient: the Ed25519 public key

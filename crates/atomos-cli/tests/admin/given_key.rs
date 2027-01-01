@@ -11,11 +11,9 @@ use std::path::Path;
 
 use atomos_vault::administrator::{PrivateKey, PublicKey};
 
+use crate::common::founding::plane_on_its_machine;
 use crate::common::{Workspace, answered_at_a_terminal, every_file};
-use crate::{
-    PHRASE, admitted_in, founded, opens, plane_on_its_machine, printed_words, project_with, run,
-    stored,
-};
+use crate::{PHRASE, admitted_in, founded, opens, printed_words, project_with, run, stored};
 
 /// The question a key said by name and fingerprint is vouched for with on
 /// the terminal.

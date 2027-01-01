@@ -382,7 +382,21 @@ pub(crate) struct Replacing {
 /// The [`Replacing`] of the project whose file is `project`: its machines
 /// read once -- or, where they do not read, why, said by both.
 pub(crate) fn replacing(project: &Path) -> Replacing {
-    let read = crate::reading::resolution(project).and_then(|read| {
+    replacing_read(crate::reading::resolution(project))
+}
+
+/// [`replacing`], of the project's file as `source` says it: the file a
+/// command is about to write. A successor removing the one gone reads it
+/// so -- the file before, of two persons without a plane, is one no
+/// machine reads (D-20261229-2152-16), the file after, of one, is; the
+/// machines, and so what they derive and escrow, are the same in both.
+pub(crate) fn replacing_after(project: &Path, source: String) -> Replacing {
+    replacing_read(crate::reading::resolution_of(project, source))
+}
+
+/// The [`Replacing`] of a project read as `read`, or why it did not read.
+fn replacing_read(read: Result<std::sync::Arc<crate::reading::Resolution>, Error>) -> Replacing {
+    let read = read.and_then(|read| {
         let machines = read.machines()?;
         Ok(Replacing {
             rotations: crate::derived::rotations_of(machines),
