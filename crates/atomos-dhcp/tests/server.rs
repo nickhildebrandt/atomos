@@ -1123,18 +1123,69 @@ mod replies {
         }
     }
 
+    /// `codes` as a reply sends them, by a list that names `wanted` of them:
+    /// the list's order, each at its first mention, then the rest in the
+    /// order `codes` holds them -- but the subnet mask before the router
+    /// where both are sent, just before it where the list puts the router
+    /// first (RFC 2132, sections 3.3 and 9.8).
+    fn in_the_list_s_order(codes: &[u8], wanted: &[u8]) -> Vec<u8> {
+        let mut named: Vec<u8> = Vec::new();
+        for code in wanted {
+            if codes.contains(code) && !named.contains(code) {
+                named.push(*code);
+            }
+        }
+        let rest = codes.iter().copied().filter(|code| !named.contains(code));
+        let mut order: Vec<u8> = named.iter().copied().chain(rest).collect();
+        let at = |order: &[u8], code| order.iter().position(|present| *present == code);
+        if let (Some(mask), Some(router)) =
+            (at(&order, option::SUBNET_MASK), at(&order, option::ROUTER))
+            && router < mask
+        {
+            order.remove(mask);
+            order.insert(router, option::SUBNET_MASK);
+        }
+        order
+    }
+
+    /// The codes of the options on the wire of `bytes`, a message as it is
+    /// sent: after the fixed part and the magic cookie (RFC 2131, section
+    /// 3), each option's code, its length and its value, up to End.
+    fn codes_on_the_wire(bytes: &[u8]) -> Vec<u8> {
+        let mut rest = bytes.get(240..).expect("a message's options");
+        let mut codes = Vec::new();
+        while let [code, tail @ ..] = rest {
+            match *code {
+                option::PAD => rest = tail,
+                option::END => break,
+                _ => {
+                    let [length, value @ ..] = tail else {
+                        panic!("option {code} has no length: {bytes:?}");
+                    };
+                    codes.push(*code);
+                    rest = value
+                        .get(usize::from(*length)..)
+                        .expect("an option's value whole");
+                }
+            }
+        }
+        codes
+    }
+
     /// Verifies: REQ-DHCP-7. Technique: partition. Oracle: specification
-    /// (RFC 2132, section 9.8).
+    /// (RFC 2132, sections 3.3 and 9.8).
     #[test]
     fn an_acknowledgement_lists_the_options_asked_for_first_in_their_order() {
+        // The router named before the mask: the mask just before it all the
+        // same (section 3.3, a MUST).
         let (_, sent) = answered(0, false, Some(&[42, 6, 3, 1, 6, 99]));
         assert_eq!(
             codes(&sent.message),
             [
                 option::NTP_SERVERS,
                 option::DOMAIN_NAME_SERVER,
-                option::ROUTER,
                 option::SUBNET_MASK,
+                option::ROUTER,
                 option::SERVER_IDENTIFIER,
                 option::LEASE_TIME,
                 option::RENEWAL_TIME,
@@ -1144,16 +1195,53 @@ mod replies {
         );
     }
 
+    /// Verifies: REQ-DHCP-7. Technique: partition. Oracle: specification
+    /// (RFC 2132, section 3.3: "If both the subnet mask and the router
+    /// option are specified in a DHCP reply, the subnet mask option MUST
+    /// be first").
+    #[test]
+    fn the_subnet_mask_goes_on_the_wire_before_the_router_whatever_the_list_asks() {
+        // The router named and the mask not; the router before the mask;
+        // both in the list's order; no list.
+        for wanted in [
+            Some(&[3, 6][..]),
+            Some(&[3, 1][..]),
+            Some(&[1, 3][..]),
+            None,
+        ] {
+            for shape in [0, 1, 3] {
+                let (_, sent) = answered(shape, false, wanted);
+                let on_the_wire = codes_on_the_wire(&sent.message.bytes());
+                assert_eq!(
+                    on_the_wire,
+                    [&[option::MESSAGE_TYPE][..], &codes(&sent.message)].concat(),
+                    "{wanted:?}"
+                );
+                let at = |code| on_the_wire.iter().position(|present| *present == code);
+                let (Some(mask), Some(router)) = (at(option::SUBNET_MASK), at(option::ROUTER))
+                else {
+                    panic!("{wanted:?}, shape {shape}: {on_the_wire:?}");
+                };
+                assert_eq!(
+                    mask + 1,
+                    router,
+                    "{wanted:?}, shape {shape}: {on_the_wire:?}"
+                );
+            }
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-DHCP-7. Technique: property. Oracle: specification
-        /// (RFC 2132, section 9.8).
+        /// (RFC 2132, sections 3.3 and 9.8).
         ///
         /// Whatever list a client sends -- codes the server has, codes it
         /// has not, a code twice, none -- the reply's options are the ones
         /// the list names, each at its first mention, then the rest in the
-        /// order a reply to no list has them; an acknowledgement, an
-        /// answer to an inform, a refusal and a Rapid Commit alike.
+        /// order a reply to no list has them, the subnet mask before the
+        /// router where both are sent; an acknowledgement, an answer to an
+        /// inform, a refusal and a Rapid Commit alike.
         #[test]
         fn the_options_come_in_the_order_the_client_asks_for_them_the_rest_after(
             shape in 0..4u8,
@@ -1161,18 +1249,7 @@ mod replies {
         ) {
             let plain = codes(&answered(shape, true, None).1.message);
             let ordered = codes(&answered(shape, true, Some(&wanted)).1.message);
-            let mut named: Vec<u8> = Vec::new();
-            for code in &wanted {
-                if plain.contains(code) && !named.contains(code) {
-                    named.push(*code);
-                }
-            }
-            let rest: Vec<u8> = plain
-                .iter()
-                .copied()
-                .filter(|code| !named.contains(code))
-                .collect();
-            prop_assert_eq!(ordered, [named, rest].concat());
+            prop_assert_eq!(ordered, in_the_list_s_order(&plain, &wanted));
         }
     }
 }
