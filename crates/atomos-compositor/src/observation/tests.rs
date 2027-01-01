@@ -23,7 +23,7 @@ use atomos_journal::Said;
 use atomos_journal::message::compositor::{
     COMPOSITOR_OBSERVER_GIVEN_UP, COMPOSITOR_OBSERVER_GONE, COMPOSITOR_OBSERVER_REFUSED,
 };
-use atomos_journal::message::journal::CONNECTION_NOT_ACCEPTED;
+use atomos_journal::message::journal::SOCKET_SHUT;
 use atomos_json::{Map, Value};
 use atomos_peer::Refusal;
 use atomos_serving::accepting::{Accepted, Listener as _};
@@ -624,11 +624,12 @@ fn the_socket_is_bound_anew_in_the_compositor_s_directory_and_taken_away_with_it
 }
 
 #[test]
-fn a_connection_the_listener_cannot_accept_ends_the_turn_s_accepting_and_is_said() {
+fn a_listener_that_listens_no_more_leaves_the_loop_and_is_said() {
     let directory = tempfile::tempdir().expect("a directory");
     let mut observation = listening(directory.path());
     // A socket that listens for nothing in its place, made readable: the
-    // kernel answers each accept that it is invalid.
+    // kernel answers its accept that it is invalid (`EINVAL`), which no
+    // pause mends (`atomos_serving::accepting::BROKEN`).
     let (connected, other) = UnixStream::pair().expect("a pair");
     observation.listener = UnixListener::from(std::os::fd::OwnedFd::from(connected));
     (&other).write_all(b"ready").expect("written");
@@ -638,10 +639,8 @@ fn a_connection_the_listener_cannot_accept_ends_the_turn_s_accepting_and_is_said
         .insert_source(
             observation.accepting().expect("its accepting"),
             |accepted, said: &mut Vec<Said>| match accepted {
-                Accepted::Refused {
-                    said: Some(line), ..
-                } => said.push(line),
-                unrefused => panic!("not refused: {unrefused:?}"),
+                Accepted::Shut(line) => said.push(line),
+                unshut => panic!("not left: {unshut:?}"),
             },
         )
         .expect("watched");
@@ -650,13 +649,13 @@ fn a_connection_the_listener_cannot_accept_ends_the_turn_s_accepting_and_is_said
         .dispatch(Some(Timeout::Answer.duration()), &mut said)
         .expect("a turn");
     // Said once, on the serving loop's accepting path, by where it
-    // listens; the socket then pauses.
+    // listens; the socket then leaves the loop.
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, atomos_journal::Priority::Warning);
-    assert_eq!(said[0].1, &CONNECTION_NOT_ACCEPTED);
+    assert_eq!(said[0].1, &SOCKET_SHUT);
     assert!(
         said[0].2.starts_with(&format!(
-            "{}: a connection could not be accepted, 1 time(s) in a row: ",
+            "{}: the socket is no listening socket any more: ",
             observation.path().display()
         )),
         "{said:?}"

@@ -934,6 +934,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`nts-keys-agreed-again`](#nts-keys-agreed-again) | `atomos-time` | Keys are agreed with a time server again |
 | [`server-certificate-provisional`](#server-certificate-provisional) | `atomos-time` | A time server's certificate was judged before the clock is set |
 | [`server-certificate-lapsed`](#server-certificate-lapsed) | `atomos-time` | A time server's certificate ended before the clock's time |
+| [`project-resolver-certificate-ending`](#project-resolver-certificate-ending) | `atomos-time` | A project's resolver presents a certificate that ends within thirty days |
+| [`project-resolver-certificate-ended`](#project-resolver-certificate-ended) | `atomos-time` | A project's resolver presents a certificate that ended |
+| [`project-resolver-unanswered`](#project-resolver-unanswered) | `atomos-time` | A project's resolver answers no handshake |
 | [`time-server-refused-client`](#time-server-refused-client) | `atomos-time` | A time server refused this machine |
 | [`time-server-loop`](#time-server-loop) | `atomos-time` | A time server takes its time from this machine |
 | [`time-answer-not-taken`](#time-answer-not-taken) | `atomos-time` | A time server's answer was not taken |
@@ -1119,7 +1122,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`detail-raised`](#detail-raised) | every program | The program says its debug entries |
 | [`connection-not-accepted`](#connection-not-accepted) | every program | A connection could not be accepted |
 | [`accepting-again`](#accepting-again) | every program | Connections are accepted again |
-| [`socket-shut`](#socket-shut) | every program | A listening socket was shut and accepts no more |
+| [`socket-shut`](#socket-shut) | every program | A listening socket was shut, or listens no more, and accepts no more |
 | [`connection-closed-as-it-came`](#connection-closed-as-it-came) | every program | A connection was closed as it came |
 | [`holding-again`](#holding-again) | every program | Connections are held again |
 | [`connection-severed`](#connection-severed) | every program | Connections were severed for a failure |
@@ -6216,11 +6219,11 @@ Start its socket unit, not the service: systemd then starts the service with the
 
 ### What it says
 
-The vsock socket systemd handed the node's listener of the instance channel accepts no connection any more -- it was shut for reading --, and the listener ended. A failure to accept, for want of a descriptor or of memory or any other, is no such thing: the listener waits it out and goes on. Its socket unit starts it again with the next connection an instance makes.
+The vsock socket systemd handed the node's listener of the instance channel accepts no connection any more -- it was shut, or the kernel says it listens no more; the entry says which --, and the listener ended. A failure to accept one connection, for want of a descriptor or of memory, is no such thing: the listener waits it out and goes on. Its socket unit starts it again with the next connection an instance makes.
 
 ### What to do
 
-Read the entries just before this one for what shut the socket, and report them with this one.
+Read the entries just before this one for what shut the socket or what the kernel answered. Where it ends again at once, see that the vhost-vsock module is loaded and the host's context ID is the one the kernel gave.
 
 ## instance-socket-not-watched
 
@@ -12276,6 +12279,42 @@ A time server's certificate ended after the image's date and before the clock as
 
 Where the clock is right, the server's certificate has expired: its operator renews it. Where the clock is ahead, nothing: the servers that agree set it back.
 
+## project-resolver-certificate-ending
+
+**A project's resolver presents a certificate that ends within thirty days.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=942ce9259ea54873b7b84835e0332d46`
+
+### What it says
+
+The synchronising process looks once a day at each of the project's resolvers this machine asks every name of over TLS -- the handshake alone -- and its router's certificate, or the router's issuing intermediate above it, ends within thirty days: the router was not updated for two months, and its intermediate lasts ninety days from its last image (decision 0392). The entry names the resolver, its address and both days; it is said every day until the router is updated.
+
+### What to do
+
+Update the router before the earlier day: build it where the project's vault is, which issues another intermediate, and deliver the update. After that day this machine is answered no name over TLS until the router is updated.
+
+## project-resolver-certificate-ended
+
+**A project's resolver presents a certificate that ended.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=07094519df494d7dac7ce0d0ef292ea7`
+
+### What it says
+
+A project's resolver this machine asks every name of over TLS presents a certificate that ended -- its own, or its router's issuing intermediate, which ends ninety days after the router's last image (decision 0392) -- or closes before its handshake, as a router's front does once its certificate is out of its time, and the certificate this machine's last good look saw ended. No name is answered over TLS, and none is asked in the clear instead (D-20261224-0545): it is why every name fails. Said once a day, by the daily look or by a key exchange whose server's name could not be asked; the entry names the resolver and the day it ended.
+
+### What to do
+
+Update the router: build it where the project's vault is, which issues another intermediate, and deliver the update -- by a medium where the site is cut off. Names are answered again from its next start.
+
+## project-resolver-unanswered
+
+**A project's resolver answers no handshake.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4c5e708c3b114e369b47bc153ed7519f`
+
+### What it says
+
+A project's resolver this machine asks every name of over TLS takes the connection and closes it before its handshake. That says nothing of its certificate's days: a router whose vault is still shut answers so as well as one whose front's certificate is out of its time. No name is answered by it now; the names are asked of it again when the network or the router comes back. An ended certificate is said only of one this machine saw in its time (project-resolver-certificate-ended). Said once a day.
+
+### What to do
+
+See the router's own journal, which says why its front serves no certificate. Where the router was not updated for ninety days, update it -- by a medium where the site is cut off.
+
 ## time-server-refused-client
 
 **A time server refused this machine.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ec3e00c3672a452db005bbc0d596d06d`
@@ -14502,11 +14541,11 @@ Nothing.
 
 ## socket-shut
 
-**A listening socket was shut and accepts no more.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e0263b0dd80340d4b2561ee8060908fe`
+**A listening socket was shut, or listens no more, and accepts no more.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e0263b0dd80340d4b2561ee8060908fe`
 
 ### What it says
 
-The program serves a socket that was shut for reading -- by the program's own code or by whoever holds the socket with it -- and accepts no connection on it any more: the socket left the program's loop. The program goes on with its other sources.
+The program serves a socket that was shut for reading -- by the program's own code or by whoever holds the socket with it --, or that the kernel says is no listening socket any more -- the entry says which --, and accepts no connection on it any more: the socket left the program's loop. The program goes on with its other sources.
 
 ### What to do
 
