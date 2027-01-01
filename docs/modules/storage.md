@@ -1822,9 +1822,10 @@ The acceptance tests (QEMU) create real pools:
   Secure Boot, every claim of the pool's, its scrub and its trim among them
   — and **`a_machine_keeps_the_host_key_its_first_boot_made`**, whose first
   start creates the pool its host key is kept on;
-- **`a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start`**
-  asks the pooled machine for a reboot (Ctrl-Alt-Del at its console) once
-  its first start says it creates its pool: nothing fails to start, and
+- **`a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_next_start`**
+  asks the pooled machine for a reboot (Ctrl-Alt-Del at its console, which
+  this test's image alone lays back: every image masks it) once its first
+  start says it creates its pool: nothing fails to start, and
   in the stop -- read from the journal by systemd's own message ids, never
   by wording ([its stops](../boot/testd.md#its-stops)) -- no unit fails and
   none queued before the stop is started in it; an import or a mount the
@@ -1864,9 +1865,9 @@ The acceptance tests (QEMU) create real pools:
   ([setup](setup.md#what-does-not-start-in-setup));
 - **`a_machine_with_a_pool_clones_no_block_and_reads_and_frees_those_cloned_before`**
   holds `storage:block_cloning_off`, sees `cp --reflink=always` refused,
-  clones a file with cloning turned on for the moment, and after a reboot
-  with it off reads the clone whole and frees its blocks, the pool healthy
-  after a scrub;
+  clones a file with cloning turned on for the moment, and after a power-off
+  by its button and a start again with it off reads the clone whole and
+  frees its blocks, the pool healthy after a scrub;
 - **`a_pool_full_of_what_snapshots_hold_takes_writes_again_by_the_command_its_warning_names`**
   holds `storage:properties/data` -- the root's properties, `failmode=wait`
   and the headroom of a tenth of a virtual disk --; mounts two datasets as a

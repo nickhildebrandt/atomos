@@ -10,18 +10,26 @@
 //! machine's own settings stand. And the empty battery's power-off (roadmap
 //! M22.73), asked of systemd's own manager over the system bus from the
 //! service's confinement (decision 0327). And the way into sleep and back,
-//! held in memory where the machine may sleep (decision 0400).
+//! held in memory where the machine may sleep (decision 0400). And no key
+//! ends a machine's run (D-20261229-2358-3): Ctrl-Alt-Del, once or in a
+//! burst, in the initramfs, at a console and in a desktop session.
 
-use atomos_config::expectations::reading;
+use std::path::Path;
+
+use atomos_config::expectations::{CTRL_ALT_DEL_MANAGER, reading};
 use atomos_qemu::machine::Display;
 use atomos_test_world::answer::{Answer, Verdict};
-use atomos_testkit::qemu::{self, Machines, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use crate::acceptance::desktop;
+use crate::acceptance::login::a_machine_of_its_project_started;
+use crate::acceptance::pooled::{RESTARTING, as_root};
 use crate::acceptance::prober;
 use crate::acceptance::realtime::a_seated_desktop;
 use crate::acceptance::session_scope::a_kiosk_to_log_in_to;
+use crate::acceptance::vm::root_logs_in;
 use crate::common::shown_property;
 use crate::nothing_failed_to_start;
 
@@ -488,4 +496,273 @@ fn the_way_to_sleep_and_back_reads_no_disk() {
     let at = workspace();
     let desktop = crate::acceptance::alarms::a_desktop_installed_to_log_in_to(&at);
     crate::acceptance::sleeping::the_way_to_sleep_and_back_reads_no_disk(&desktop);
+}
+
+/// What systemd says as it starts, PID 1 handed over from the initramfs.
+const SYSTEMD_RUNS: &str = "running in system mode";
+
+/// The machine's boot disk read at no more than `bytes_per_second`, or at
+/// its own pace again where it is 0: QEMU's own throttle on the drive
+/// (`block_set_io_throttle`), nothing changed in the machine, which runs on
+/// all the while -- a disk slower than a build VM's. QMP asked anew, and let
+/// go at once: it takes one client at a time, and the keys are another.
+///
+/// # Panics
+///
+/// Where QEMU cannot be asked, or refuses.
+fn reads_limited(machine: &Machine, bytes_per_second: u64) {
+    machine
+        .monitor()
+        .and_then(|mut qmp| {
+            qmp.execute(&format!(
+                r#"{{"execute":"block_set_io_throttle","arguments":{{"device":"disk0","bps":0,"bps_rd":{bytes_per_second},"bps_wr":0,"iops":0,"iops_rd":0,"iops_wr":0}}}}"#
+            ))
+        })
+        .unwrap_or_else(|why| panic!("the disk's reads limited to {bytes_per_second}: {why}"));
+}
+
+/// What the boot disk is read at while the chord is pressed in the
+/// initramfs: so slowly that `atomos-init`, which reads systemd and the
+/// root it runs from off that disk, cannot hand over before the keys are
+/// in -- however soon after its first line the limit arrives.
+const CRAWLING: u64 = 4096;
+
+/// The boot's id, as the kernel says it to `port`'s root by `root`'s key:
+/// one for each start of the machine.
+fn boot_id(port: u16, root: &Path) -> String {
+    as_root(port, root, crate::acceptance::ctrl_alt_del::BOOT_ID)
+        .trim()
+        .to_owned()
+}
+
+/// The chord pressed in `machine`'s initramfs, and what the start goes on
+/// to: from `atomos-init`'s first line, its disk crawling ([`CRAWLING`]),
+/// the chord pressed once and then in a burst of
+/// [`BURST`](crate::acceptance::ctrl_alt_del::BURST) before systemd says it
+/// runs, and the disk let go; one start to its end, which systemd never
+/// heard the chord in, and every claim held.
+///
+/// # Panics
+///
+/// Where the press came too late, or ended the start.
+fn the_initramfs_takes_the_chord(machine: &Machine) {
+    use crate::acceptance::ctrl_alt_del::{BURST, ctrl_alt_del_pressed, refused_in};
+
+    // In the initramfs, from atomos-init's first line, its disk crawling.
+    let runs = format!("atomos-init {} (", env!("CARGO_PKG_VERSION"));
+    let _ = machine.until(&[&runs], Timeout::Boot.duration());
+    reads_limited(machine, CRAWLING);
+    ctrl_alt_del_pressed(machine, 1);
+    ctrl_alt_del_pressed(machine, BURST);
+    // Every press is in the machine once the presses return, none queued
+    // in QEMU behind them: what the console said by then, it said while
+    // they came, the disk still crawling.
+    let pressed_in = plain(&machine.said());
+    reads_limited(machine, 0);
+    assert!(
+        !pressed_in.contains(SYSTEMD_RUNS),
+        "the machine was past its initramfs when the chord was pressed:\n{}",
+        tail(&pressed_in)
+    );
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
+    it_handed_over(&said);
+    assert!(
+        !said.contains(RESTARTING) && said.matches(runs.as_str()).count() == 1,
+        "Ctrl-Alt-Del in the initramfs started the machine again:\n{}",
+        tail(&said)
+    );
+    assert_eq!(
+        refused_in(&said),
+        0,
+        "systemd heard the chord pressed in the initramfs: it came too late to say anything \
+         of the initramfs"
+    );
+    every_claim_it_makes_about_itself(&said, &[], 20);
+}
+
+/// Verifies: REQ-POWER-25. Technique: state-transition, scenario. Oracle: specification.
+///
+/// D-20261229-2358-3 and the coordinator's ruling D-20261230-0504-2: a
+/// keyboard ends no machine's run -- here a machine without a desktop, at its
+/// console, as an administrator's remote console sends the chord to the wrong
+/// host. In the initramfs: as soon as `atomos-init` says it runs -- its first
+/// act, the kernel's Ctrl-Alt-Del handed to itself, done by then -- its boot
+/// disk's reads slowed to a crawl ([`CRAWLING`]), the machine running on, the
+/// chord pressed once and then in a burst while systemd has not yet said it
+/// runs, and the disk let go: the start goes on to its end, one start, and
+/// systemd never hears the chord, which the initramfs took. (The kernel's own
+/// Ctrl-Alt-Del would restart the machine at the press, without a sync: what a
+/// start of an `atomos-init` without its first act shows.) At the console:
+/// pressed once, systemd refuses it by its target's mask, and the boot is the
+/// same; a burst of [`BURST`](crate::acceptance::ctrl_alt_del::BURST), each
+/// press refused alike -- a burst's action `none`, systemd takes every press
+/// as one --: the boot the same. And the breakers, each on the running
+/// machine: the target unmasked, one press restarts it; the target masked and
+/// `CtrlAltDelBurstAction=` left to systemd's own default, a burst restarts
+/// it.
+#[test]
+fn ctrl_alt_del_ends_no_run_in_the_initramfs_nor_at_the_console_once_or_in_a_burst() {
+    use crate::acceptance::ctrl_alt_del::{
+        BURST, BURST_TAKEN, SYSTEMD_S_JOURNAL, TAKEN_ONE_BY_ONE, ctrl_alt_del_pressed,
+        refused_at_the_console, refused_in, refused_in_the_journal,
+    };
+
+    // The machine of its project, given its 1 GiB or what its image needs
+    // where that is more (`on_what_it_needs`).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        atomos_qemu::machine::mebibytes(1024).max(crate::acceptance::atomos_test::image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
+    let at = workspace();
+    let (machine, port, _) =
+        a_machine_of_its_project_started(&at, atomos_qemu::machine::mebibytes(1024), |_| ());
+    let root = at.join("keys/ssh-root");
+
+    the_initramfs_takes_the_chord(&machine);
+    root_logs_in(&machine, port, &root);
+    let first = boot_id(port, &root);
+
+    // At the console, once: refused by the target's mask, the boot the same.
+    let from = machine.said().len();
+    ctrl_alt_del_pressed(&machine, 1);
+    let once = refused_at_the_console(&machine, from, 1);
+    assert!(!once.contains(RESTARTING), "{once}");
+    assert_eq!(boot_id(port, &root), first, "one press ended the run");
+    // What systemd's journal says of it: the one press, as the console
+    // said it -- the journal the desktop's test reads, heard here.
+    let journal = as_root(port, &root, SYSTEMD_S_JOURNAL);
+    assert_eq!(refused_in_the_journal(&journal), 1, "{}", tail(&journal));
+
+    // The breaker: the target unmasked, one press restarts the machine.
+    as_root(
+        port,
+        &root,
+        "systemctl unmask --quiet ctrl-alt-del.target && systemctl daemon-reload",
+    );
+    let from = machine.said().len();
+    let transcript = machine.transcript().len();
+    ctrl_alt_del_pressed(&machine, 1);
+    let again = machine.waiting_for(
+        "a restart by one press, its target unmasked, and its claims after it",
+        Timeout::Boot.duration() * 2,
+        |said| {
+            said.get(from..).is_some_and(|own| own.contains(RESTARTING))
+                && said
+                    .transcript()
+                    .get(transcript..)
+                    .is_some_and(|own| own.contains("TESTD summary"))
+        },
+    );
+    let (before, after) = again
+        .get(from..)
+        .and_then(|own| own.split_once(RESTARTING))
+        .expect("the restart said");
+    assert_eq!(
+        refused_in(before),
+        0,
+        "the unmasked target refused the press:\n{}",
+        tail(&plain(before))
+    );
+    it_handed_over(&plain(after));
+    root_logs_in(&machine, port, &root);
+    let second = boot_id(port, &root);
+    assert_ne!(second, first, "the breaker's restart left the boot");
+
+    // At the console, a burst: every press refused by the target's mask --
+    // its action `none`, systemd takes each as one -- the boot the same.
+    let from = machine.said().len();
+    ctrl_alt_del_pressed(&machine, BURST);
+    let burst = refused_at_the_console(&machine, from, BURST);
+    assert_eq!(boot_id(port, &root), second, "a burst ended the run");
+    assert!(
+        !burst.contains(RESTARTING) && !burst.contains(BURST_TAKEN),
+        "{}",
+        tail(&burst)
+    );
+
+    // The breaker: the manager's drop-in moved aside and read again, the
+    // target still masked, a burst restarts the machine at once -- systemd's
+    // own default, `reboot-force`.
+    let default = as_root(
+        port,
+        &root,
+        &format!(
+            "mv {CTRL_ALT_DEL_MANAGER} /run/atomos-broken-ctrl-alt-del && \
+             systemctl daemon-reload && systemctl show --property=CtrlAltDelBurstAction"
+        ),
+    );
+    assert_eq!(
+        default.trim(),
+        "CtrlAltDelBurstAction=reboot-force",
+        "{default}"
+    );
+    let from = machine.said().len();
+    ctrl_alt_del_pressed(&machine, BURST);
+    let forced = machine.waiting_for(
+        "a restart by a burst, its action systemd's own",
+        Timeout::Boot.duration(),
+        |said| said.get(from..).is_some_and(|own| own.contains(RESTARTING)),
+    );
+    let forced = plain(forced.get(from..).unwrap_or_default());
+    assert!(
+        forced.contains(BURST_TAKEN) && refused_in(&forced) <= TAKEN_ONE_BY_ONE,
+        "the restart was not the burst's:\n{}",
+        tail(&forced)
+    );
+    drop(machine);
+}
+
+/// Verifies: REQ-POWER-25. Technique: scenario. Oracle: specification.
+///
+/// D-20261229-2358-3 in a person's desktop session: the compositor holds
+/// the keyboard, and Ctrl-Alt-Del is a key like any other there -- pressed
+/// once and in a burst of [`BURST`](crate::acceptance::ctrl_alt_del::BURST),
+/// systemd never hears it, neither at the console nor in its journal (which
+/// the console test shows says every press systemd hears), the boot is the
+/// same and nothing failed. (A kiosk's is
+/// `a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out`'s, among the
+/// chords that would lead out of a session.)
+#[test]
+fn ctrl_alt_del_in_a_desktop_session_is_a_key_and_ends_no_run() {
+    use crate::acceptance::ctrl_alt_del::{
+        BOOT_ID, BURST, SYSTEMD_S_JOURNAL, ctrl_alt_del_pressed, refused_after,
+        refused_in_the_journal,
+    };
+
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
+    let at = workspace();
+    let seated = a_seated_desktop(&at);
+    let boot = seated.as_root(BOOT_ID);
+    let from = seated.machine.said().len();
+    ctrl_alt_del_pressed(&seated.machine, 1);
+    ctrl_alt_del_pressed(&seated.machine, BURST);
+    // Asked once every press is in the machine: the presses return when
+    // QEMU has handed its keyboard the last key event, so the root's
+    // command comes after them.
+    assert_eq!(
+        seated.as_root(BOOT_ID),
+        boot,
+        "Ctrl-Alt-Del ended the session's machine's run"
+    );
+    // Counted on the raw console after `from`, the offset taken of it.
+    let raw = seated.machine.said();
+    assert_eq!(
+        refused_after(&seated.machine, from),
+        0,
+        "systemd heard Ctrl-Alt-Del from under the compositor:\n{}",
+        tail(&plain(raw.get(from..).unwrap_or_default()))
+    );
+    let said = plain(&raw);
+    let journal = seated.as_root(SYSTEMD_S_JOURNAL);
+    assert_eq!(
+        refused_in_the_journal(&journal),
+        0,
+        "systemd's journal says it heard Ctrl-Alt-Del from under the compositor:\n{}",
+        tail(&journal)
+    );
+    assert!(!said.contains(RESTARTING), "{}", tail(&said));
+    nothing_failed_to_start(&said, &seated.machine);
 }

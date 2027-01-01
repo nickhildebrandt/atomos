@@ -3,7 +3,16 @@
 PID 1 inside the image. The kernel unpacks the [initramfs](../output/initramfs.md),
 finds this, and runs it. What it does is short and in one order:
 
-1. Mount `/proc`, `/sys` and `/dev`, which nothing else works without. `/dev`
+1. Before anything else, switch the kernel's Ctrl-Alt-Del off (`reboot(2)`'s
+   `RB_DISABLE_CAD`): the kernel otherwise restarts the machine at once,
+   without a sync, as the chord is pressed; switched off, it hands the chord
+   to PID 1 as `SIGINT`, which PID 1 ignores -- a keyboard ends no machine's
+   run (D-20261229-2358-3; systemd, once it runs, refuses it by its masked
+   target, [hardening](../modules/hardening.md#no-key-ends-the-machines-run)).
+   A refusal of the kernel's, which the first process is never given, is
+   said, and the start goes on.
+
+   Then mount `/proc`, `/sys` and `/dev`, which nothing else works without. `/dev`
    is a devtmpfs rather than a written-down set of nodes, because the
    device-mapper's device does not exist until the kernel is asked for one.
 2. Say which atomos made it, as the first line it writes to the kernel's log,

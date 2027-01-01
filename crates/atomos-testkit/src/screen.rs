@@ -797,6 +797,66 @@ pub fn click_after_super(
     Ok(())
 }
 
+/// How long apart two presses of [`chord_pressed`] are: longer than a
+/// machine takes to read one, and short enough that eight presses lie well
+/// within the two seconds systemd counts a burst of Ctrl-Alt-Del in. A
+/// press of Ctrl-Alt-Del reaches systemd as `SIGINT`, a signal that does
+/// not queue behind one still pending, and QEMU's PS/2 keyboard keeps 16
+/// bytes for a guest that has not read them yet: presses back to back can
+/// lose one -- likely so in foldtrainb74's QEMU run 9 of 2027-01-01, where
+/// of a burst of eight sent back to back systemd heard seven, 7 to 36 ms
+/// apart as it logged them.
+const CHORDS_APART: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// The steps of [`chord_pressed`], in order: each key of `keys` held down
+/// in turn and let go the other way round -- as a hand does, no key left
+/// held for the next press or for what the machine is asked after --
+/// `times` over, [`CHORDS_APART`] from one press to the next.
+fn chords(keys: &[&str], times: usize) -> Result<Vec<Step>, Error> {
+    let mut steps = Vec::new();
+    for press in 0..times {
+        if press > 0 {
+            steps.push(Step::Pause(CHORDS_APART));
+        }
+        for key in keys {
+            steps.push(Step::Event(key_event(key, true)?));
+        }
+        for key in keys.iter().rev() {
+            steps.push(Step::Event(key_event(key, false)?));
+        }
+    }
+    Ok(steps)
+}
+
+/// The chord `keys` -- Ctrl-Alt-Del, say, as QEMU names its keys -- pressed
+/// `times` over, 100 ms from one press to the next, over `qmp` as [`hold`]
+/// holds a key. Each event goes as QMP's `input-send-event`, which
+/// QEMU hands the machine's keyboard before it answers -- where `send-key`
+/// answers at once and queues all but its first event behind a delay of
+/// its own, 10 ms each (`qemu_input_event_send_key_delay`) -- so that once
+/// this returns, every press is in the machine.
+///
+/// # Errors
+///
+/// [`Error`] when QEMU cannot be asked, or does not know a key.
+pub fn chord_pressed(qmp: &mut Qmp, keys: &[&str], times: usize) -> Result<(), Error> {
+    for step in chords(keys, times)? {
+        match step {
+            Step::Event(event) => {
+                qmp.execute(&event)?;
+            }
+            Step::Pause(pause) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest has read one press before the next"
+                )]
+                std::thread::sleep(pause);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Move the pointer to the pixel `at` of a screen `size` pixels big, as an
 /// absolute pointing device does -- a tablet, or the VMware mouse a q35
 /// machine has -- and let it rest there; asked over `qmp`, a machine's
@@ -1603,6 +1663,34 @@ mod tests {
                 Event(super::left_button(false)),
             ]
         );
+    }
+
+    /// Verifies: REQ-POWER-25. Technique: partition. Oracle: specification.
+    ///
+    /// A chord pressed twice, as the tests send Ctrl-Alt-Del key event by
+    /// key event: Ctrl, Alt and Delete held down in that order -- the
+    /// kernel's keyboard sees the chord at Delete's press -- and let go the
+    /// other way round, so that no key is left held; the pause between the
+    /// two presses alone, none before the first or after the last; and no
+    /// press, no step.
+    #[test]
+    fn a_chord_is_held_down_in_turn_let_go_the_other_way_and_paced_between_presses() {
+        use super::Step::{Event, Pause};
+        let chord = ["ctrl", "alt", "delete"];
+        let key = |name, down| Event(super::key_event(name, down).expect("a key"));
+        let press = [
+            key("ctrl", true),
+            key("alt", true),
+            key("delete", true),
+            key("delete", false),
+            key("alt", false),
+            key("ctrl", false),
+        ];
+        let mut twice = press.to_vec();
+        twice.push(Pause(super::CHORDS_APART));
+        twice.extend(press);
+        assert_eq!(super::chords(&chord, 2).expect("the steps"), twice);
+        assert_eq!(super::chords(&chord, 0).expect("the steps"), Vec::new());
     }
 
     #[test]

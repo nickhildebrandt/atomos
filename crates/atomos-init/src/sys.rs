@@ -404,6 +404,17 @@ fn map_consoles(path: &Path) -> Result<(), io::Error> {
     Ok(atomos_syscall::fs::ioctl_fbioput_con2fbmap(&device, 1, 0)?)
 }
 
+/// Hand the kernel's Ctrl-Alt-Del to this process as `SIGINT`, which the
+/// machine's first process ignores, rather than have the kernel restart the
+/// machine at once ([`atomos_syscall::system::disable_ctrl_alt_del`]).
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn ctrl_alt_del_off() -> Result<(), io::Error> {
+    Ok(atomos_syscall::system::disable_ctrl_alt_del()?)
+}
+
 /// Stop the machine: the processor stops and the screen keeps what was last
 /// written to it.
 ///

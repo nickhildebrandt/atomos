@@ -404,16 +404,16 @@ fn a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted() {
 
 #[test]
 fn a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_next_start() {
-    // Roadmap M19.58 and Q-370: a reboot asked by Ctrl-Alt-Del as the first
-    // start creates the pool leaves the pool whole or made anew, whichever
-    // end the stop took -- waited for, or, where Debian's systemd 257 took
-    // the creation for none of its children, killed right after its SIGTERM
-    // (roadmap M24.79), a cut the next start finishes -- and fails nothing
-    // to start in the shutdown nor after -- the import, still to start, is
-    // cancelled rather than started with the ESP gone -- nothing failing or
-    // started in the stop, as its journal's message ids say
-    // (docs/boot/testd.md, "Its stops"), and the start after imports the
-    // pool, by the GUID its ESP keeps.
+    // Roadmap M19.58 and Q-370: a reboot asked by Ctrl-Alt-Del -- laid back in
+    // this test's image alone -- as the first start creates the pool leaves
+    // the pool whole or made anew, whichever end the stop took -- waited for,
+    // or, where Debian's systemd 257 took the creation for none of its
+    // children, killed right after its SIGTERM (roadmap M24.79), a cut the
+    // next start finishes -- and fails nothing to start in the shutdown nor
+    // after -- the import, still to start, is cancelled rather than started
+    // with the ESP gone -- nothing failing or started in the stop, as its
+    // journal's message ids say (docs/boot/testd.md, "Its stops"), and the
+    // start after imports the pool, by the GUID its ESP keeps.
     let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     its_pool_created_during_a_stop_is_whole_or_made_anew(&workspace());
 }
@@ -515,16 +515,16 @@ fn a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_b
 #[test]
 fn a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_and_heals() {
     // Decision 0054, Q-509 and roadmap M0.358 on a running machine: four
-    // disks, one RAIDZ2 by the table. Its first start a disk short,
-    // stopped by Ctrl-Alt-Del while the creation waits for the disk: it
-    // ends, writing nothing, and says so -- or, where Debian's systemd 257
-    // took it for none of its children, is killed at once (roadmap
-    // M24.79); started so again, the creation finds nothing written and
-    // refuses the pool, writing nothing; created whole, zpool
-    // lists one RAIDZ2; two disks absent, imported without them, never
-    // forced, exactly the claims of its health and its
-    // disks failing; every disk absent, the import refuses the pool once a
-    // minute has passed; all back, ZFS resilvers them and every claim holds.
+    // disks, one RAIDZ2 by the table. Its first start a disk short, stopped by
+    // Ctrl-Alt-Del -- laid back in this test's image alone -- while the
+    // creation waits for the disk: it ends, writing nothing, and says so --
+    // or, where Debian's systemd 257 took it for none of its children, is
+    // killed at once (roadmap M24.79); started so again, the creation finds
+    // nothing written and refuses the pool, writing nothing; created whole,
+    // zpool lists one RAIDZ2; two disks absent, imported without them, never
+    // forced, exactly the claims of its health and its disks failing; every
+    // disk absent, the import refuses the pool once a minute has passed; all
+    // back, ZFS resilvers them and every claim holds.
     // Five: each start but the first, which is gone before the next, is
     // held powered off -- its reservation with it -- until the test ends.
     let _machines = qemu::declared(Machines::of(
@@ -612,8 +612,8 @@ fn openzfs_s_open_defects_are_met_by_their_loads_on_a_machine_with_a_pool() {
 fn a_machine_with_a_pool_clones_no_block_and_reads_and_frees_those_cloned_before() {
     // The owner, 2026-12-24 14:24 (Q-510, as amended): block cloning off
     // until OpenZFS mends its issue 19739 -- a copy shares no block -- and a
-    // pool that holds blocks cloned before reads them through a reboot and
-    // frees them.
+    // pool that holds blocks cloned before reads them through a power-off by
+    // the machine's button and a start again, and frees them.
     let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     reads_and_frees_what_was_cloned_before_cloning_was_off(&workspace());
 }

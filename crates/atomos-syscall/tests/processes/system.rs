@@ -14,8 +14,8 @@ use atomos_error::said;
 use atomos_syscall::fs::{self, MemfdFlags, SealFlags};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::system::{
-    ModuleFlags, RebootCommand, finit_module, io_uring_creatable, nodename, reboot, setdomainname,
-    sethostname,
+    ModuleFlags, RebootCommand, disable_ctrl_alt_del, finit_module, io_uring_creatable, nodename,
+    reboot, setdomainname, sethostname,
 };
 use atomos_syscall::userfaultfd::Userfaultfd;
 use atomos_syscall_process::Errno;
@@ -48,6 +48,10 @@ pub(crate) const TESTS: &[Test] = &[
     Test {
         name: "a_restart_and_a_halt_end_a_pid_namespace_of_their_own",
         body: a_restart_and_a_halt_end_a_pid_namespace_of_their_own,
+    },
+    Test {
+        name: "ctrl_alt_del_is_switched_off_by_the_machine_s_first_process_alone",
+        body: ctrl_alt_del_is_switched_off_by_the_machine_s_first_process_alone,
     },
     Test {
         name: "a_process_without_capabilities_is_answered_as_the_kernel_s_switch_says",
@@ -92,6 +96,18 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "reboot_refused",
         run: reboot_refused,
+    },
+    Part {
+        name: "ctrl_alt_del_in_a_pid_namespace",
+        run: ctrl_alt_del_in_a_pid_namespace,
+    },
+    Part {
+        name: "ctrl_alt_del_asked_of_a_namespace",
+        run: ctrl_alt_del_asked_of_a_namespace,
+    },
+    Part {
+        name: "ctrl_alt_del_refused",
+        run: ctrl_alt_del_refused,
     },
     Part {
         name: "io_uring_as_switched",
@@ -236,6 +252,48 @@ fn reboot_refused() -> Result<(), String> {
         check(refused == Errno::PERM, || format!("{command:?}: {refused}"))?;
     }
     Ok(())
+}
+
+/// Verifies: REQ-POWER-25, SC-16. Technique: partition. Oracle: specification.
+///
+/// The classes: the first process of a PID namespace of its own, holding
+/// `CAP_SYS_BOOT` there; a process without it. The specification: reboot(2)
+/// and Linux 6.12's `kernel/reboot.c`: the command
+/// `LINUX_REBOOT_CMD_CAD_OFF` asked in any PID namespace but the first is
+/// refused `EINVAL` by `reboot_pid_ns` -- and returns, where a restart or a
+/// halt asked there ends the namespace -- and without `CAP_SYS_BOOT`
+/// `EPERM`; the kernel's answer read as it gave it, never as the errno a
+/// call before left. What it does where it is taken, on the machine's
+/// first process, is atomos-init's claim in the initramfs
+/// (`power::ctrl_alt_del_ends_no_run_in_the_initramfs_nor_at_the_console_once_or_in_a_burst`,
+/// a QEMU test).
+fn ctrl_alt_del_is_switched_off_by_the_machine_s_first_process_alone() -> Result<(), Failed> {
+    ran("ctrl_alt_del_in_a_pid_namespace", Start::bare())?.passed()?;
+    ran("ctrl_alt_del_refused", Start::bare())?.passed()
+}
+
+fn ctrl_alt_del_in_a_pid_namespace() -> Result<(), String> {
+    in_namespaces()?;
+    unshare(UnshareFlags::NEWPID).map_err(|error| format!("a PID namespace: {}", said(&error)))?;
+    // The grandchild, the namespace's first process, holding every
+    // capability of the user namespace that owns it: refused, and alive.
+    ran("ctrl_alt_del_asked_of_a_namespace", Start::bare())
+        .map_err(|failed| crate::why(&failed))?
+        .passed()
+        .map_err(|failed| crate::why(&failed))
+}
+
+fn ctrl_alt_del_asked_of_a_namespace() -> Result<(), String> {
+    let asked = disable_ctrl_alt_del();
+    check(asked == Err(Errno::INVAL), || {
+        format!("asked in a PID namespace of its own: {asked:?}")
+    })
+}
+
+fn ctrl_alt_del_refused() -> Result<(), String> {
+    without_capabilities()?;
+    let asked = disable_ctrl_alt_del();
+    check(asked == Err(Errno::PERM), || format!("{asked:?}"))
 }
 
 /// Verifies: REQ-SEC-251, SC-5. Technique: decision-table. Oracle: observation.

@@ -576,6 +576,40 @@ pub fn as_a_program(first: bool, arguments: &[std::ffi::OsString]) -> bool {
     !first || matches!(arguments, [word] if known(word))
 }
 
+/// What PID 1 holds once it asked the kernel to hand it Ctrl-Alt-Del
+/// ([`ctrl_alt_del_off_first`]), made there alone: each mount of its start
+/// asks for it, so that no mount -- nothing PID 1 does -- can come before
+/// the switch (D-20261229-2358-3). The order is the type's, never a
+/// reviewer's.
+#[derive(Debug)]
+pub struct CtrlAltDelOff(());
+
+/// The machine's first process's first act, before anything else it does:
+/// the kernel's Ctrl-Alt-Del switched off by `switch_off` (reboot(2)'s
+/// `RB_DISABLE_CAD`), so that the chord is handed to this process as
+/// `SIGINT` -- which a first process without a handler for it ignores --
+/// rather than restarting the machine at once, without a sync, while the
+/// initramfs runs: a keyboard ends no machine's run (D-20261229-2358-3).
+/// Where the kernel refused, which it never does its first process, `say`
+/// is handed why, as a warning, and the start goes on: no start stops over
+/// it. The proof it was asked, which every mount of the start takes.
+pub fn ctrl_alt_del_off_first<E: std::error::Error>(
+    switch_off: impl FnOnce() -> Result<(), E>,
+    say: impl FnOnce(atomos_journal::Priority, &str),
+) -> CtrlAltDelOff {
+    if let Err(why) = switch_off() {
+        say(
+            atomos_journal::Priority::Warning,
+            &format!(
+                "atomos-init: Ctrl-Alt-Del is not switched off, and restarts the machine at once \
+                 until systemd switches it off: {}\n",
+                atomos_error::said(&why)
+            ),
+        );
+    }
+    CtrlAltDelOff(())
+}
+
 /// Where every image carries `atomos-init` in its root, for emergency and
 /// rescue mode ([`crate::emergency`]) and for the words of
 /// [`AS_A_PROGRAM`] its units run it with: the initramfs it starts from
@@ -816,6 +850,53 @@ mod tests {
         // line rather than boot.
         assert!(super::as_a_program(false, &[]));
         assert!(super::as_a_program(false, &[word()]));
+    }
+
+    /// Verifies: REQ-POWER-25. Technique: partition. Oracle: specification.
+    ///
+    /// PID 1's first act switches Ctrl-Alt-Del off (D-20261229-2358-3): the
+    /// switch asked, once, and nothing said where the kernel took it; and
+    /// what it answers is the proof each mount of the start asks for, which
+    /// nothing else makes -- so that a mount before it does not compile (the
+    /// breaker the brief names: the call moved after the first mount).
+    #[test]
+    fn ctrl_alt_del_is_switched_off_and_its_proof_is_what_a_mount_asks_for() {
+        let asked = std::cell::Cell::new(0);
+        let said = std::cell::Cell::new(false);
+        let off: super::CtrlAltDelOff = super::ctrl_alt_del_off_first(
+            || {
+                asked.set(asked.get() + 1);
+                Ok::<(), std::io::Error>(())
+            },
+            |_, _| said.set(true),
+        );
+        assert_eq!((asked.get(), said.get()), (1, false), "{off:?}");
+    }
+
+    /// Verifies: REQ-POWER-25. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A refusal of the kernel's -- `EPERM`, which a process without
+    /// `CAP_SYS_BOOT` is answered, as `std::io::Error` reads it -- is
+    /// said, once, as a warning with its words, and the start goes on with
+    /// the proof all the same: no start stops over it.
+    #[test]
+    fn a_refused_switch_is_said_and_the_start_goes_on() {
+        let said = std::cell::RefCell::new(Vec::new());
+        let _off = super::ctrl_alt_del_off_first(
+            || Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+            |priority, line| said.borrow_mut().push((priority, line.to_owned())),
+        );
+        assert_eq!(
+            said.into_inner(),
+            [(
+                atomos_journal::Priority::Warning,
+                format!(
+                    "atomos-init: Ctrl-Alt-Del is not switched off, and restarts the machine at \
+                     once until systemd switches it off: {}\n",
+                    atomos_error::said(&std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+                )
+            )]
+        );
     }
 
     /// The options of `line`, as an image's own line that the kernel was

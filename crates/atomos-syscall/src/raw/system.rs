@@ -88,13 +88,15 @@ pub(crate) fn sync() {
     unsafe { libc::sync() };
 }
 
-/// `reboot(2)` with a command that ends the machine, or the PID namespace
-/// of a process that is its first; returns only where the kernel refused.
-pub(crate) fn reboot(command: libc::c_int) -> Errno {
+/// `reboot(2)`: the kernel's answer to `command` -- nothing where it took
+/// a command that returns, the error number where it refused. A command
+/// that ends the machine, or the PID namespace of a process that is its
+/// first, returns only refused.
+pub(crate) fn reboot(command: libc::c_int) -> Result<(), Errno> {
     // SAFETY: SC-16 -- an integer the kernel checks; the commands this
-    // crate passes (`RB_AUTOBOOT`, `RB_HALT_SYSTEM`) read no memory.
-    unsafe { libc::reboot(command) };
-    Errno::last()
+    // crate passes (`RB_AUTOBOOT`, `RB_HALT_SYSTEM`, `RB_DISABLE_CAD`)
+    // read no memory.
+    checked(unsafe { libc::reboot(command) }).map(drop)
 }
 
 /// `ioctl(2)` of a device-mapper request on its control device, the request

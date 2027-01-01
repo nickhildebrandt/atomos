@@ -519,6 +519,30 @@ rule cannot see; the gettys' templates are not unpacked, and `agetty`
 leaves the image with M4.235. The
 kernel's and PID 1's messages reach the console by its level, as before.
 
+### No key ends the machine's run
+
+A keyboard at most locks a machine; ending its run is done at the machine
+and confirmed there -- on its screen, or by its own power button where it
+has none (the owner, 2026-12-29 23:58, D-20261229-2358-3; the coordinator,
+D-20261230-0028-2). Ctrl-Alt-Del at a console -- the machine's own keyboard,
+or a remote console's "send Ctrl-Alt-Del" sent to the wrong host -- reaches
+the machine's first process: systemd answers it by starting
+`ctrl-alt-del.target`, a restart, and answers more than seven presses within
+two seconds by `CtrlAltDelBurstAction=`, whose default `reboot-force`
+restarts at once without a shutdown. On every image, atomos Setup's start
+included, the target is masked (`/etc/systemd/system/ctrl-alt-del.target`, a
+link to `/dev/null`, a row of `MASKED_UNITS`), so that a press starts
+nothing and systemd says so at the warning level (`Unit ctrl-alt-del.target
+is masked`), and the manager is told `CtrlAltDelBurstAction=none`
+(`/etc/systemd/system.conf.d/90-atomos-ctrl-alt-del.conf`), so that a burst
+is no burst: systemd takes each press as one, refused by the mask. Before
+systemd runs, `atomos-init` has the kernel hand it the chord, as its first
+act ([atomos-init](../boot/atomos-init.md)), and ignores it: the kernel
+would otherwise restart the machine at once, without a sync. Under a
+compositor -- a desktop's session, a kiosk's -- the chord is a key like any
+other and never reaches systemd. A restart at the machine is an act chosen
+on its screen and confirmed there.
+
 ### What the machine takes from outside its image
 
 systemd 257 imports credentials at boot from the firmware's SMBIOS table
@@ -1224,6 +1248,9 @@ Not taken, each with its reason:
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs` -- none of a package's: the kernel's own list leaves it out, as `hardening:modules/blocked` holds. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:generator_masked/systemd-ssh-generator`, `/systemd-debug-generator`, `/systemd-fstab-generator`, `/systemd-getty-generator` | L2 | `/etc/systemd/system-generators/<name>` is a link to `/dev/null` | systemd runs none of the four ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)). Broken by the link pointed elsewhere |
 | `hardening:consoles/logind-file` | L1 | `/etc/systemd/logind.conf.d/atomos-consoles.conf` says `NAutoVTs=0` and `ReserveVT=0` | logind is told to start no login on a virtual terminal and to reserve none (D-20261226-1715) |
+| `hardening:consoles/ctrl-alt-del-file` | L1 | `/etc/systemd/system.conf.d/90-atomos-ctrl-alt-del.conf` says `CtrlAltDelBurstAction=none` | systemd is told that a burst of Ctrl-Alt-Del does nothing (D-20261229-2358-3) |
+| `hardening:consoles/ctrl-alt-del-burst` | L3 | systemd's own `CtrlAltDelBurstAction`, `systemctl show --property=CtrlAltDelBurstAction`, is `none` | A burst of Ctrl-Alt-Del restarts nothing, as the manager holds it with every drop-in read. Broken by the file moved aside and systemd told to read its configuration again (`daemon-reload`, which reads `system.conf` and its drop-ins in systemd 257), and mended the same way |
+| `hardening:unit_masked/ctrl-alt-del.target` | L2 | `systemctl show --property=LoadState` says `LoadState=masked` | Nothing starts the restart Ctrl-Alt-Del asks for (D-20261229-2358-3). Broken by `systemctl unmask`, mended by `systemctl mask` |
 | `hardening:consoles/login-prompts` | L2 | `systemctl show --property=LoadState getty.target` says `LoadState=not-found` | systemd knows no target of the logins on a console, "Login Prompts", so no boot announces it reached: it went with the logins (roadmap M4.235). Broken by a target of that name added in `/etc/systemd/system` and systemd told to read its units again, and mended by taking it away |
 | `hardening:consoles/logind` | L3 | logind's own `NAutoVTs` property, read over the bus, is `u 0` | logind starts no login when a person switches to a virtual terminal. Broken by the file moved aside and logind told to read its configuration again, and mended the same way |
 | `hardening:consoles/emergency` | L3 | `systemctl show --property=ExecStart emergency.service` holds `argv[]=/usr/lib/atomos/atomos-init emergency ;` | emergency mode runs atomos-init's message as the manager holds it, every drop-in read, a generator's in `/run` too, which the image's audit never sees. Broken by a drop-in in `/run/systemd/system` that runs `systemd-sulogin-shell` again and a reload, mended by taking it away |
@@ -1309,6 +1336,26 @@ image's line and has PID 1, as root, load Debian's own signed `minix` with
 kernel saying `Module minix is blacklisted`, while `fat`, as signed and as
 free of needs, loads beside it. Its breaker boots the same guest without the
 word: the kernel lists nothing, and `minix` loads.
+
+The **QEMU test of Ctrl-Alt-Del** --
+`power::ctrl_alt_del_ends_no_run_in_the_initramfs_nor_at_the_console_once_or_in_a_burst`,
+`atomos-cli`'s (REQ-POWER-25) -- starts a machine without a desktop and, as
+soon as `atomos-init` says it runs, slows its boot disk's reads to a crawl
+(QEMU's `block_set_io_throttle`, the machine running on) so that systemd
+cannot yet run: the chord pressed there once and then in a burst of eight,
+the disk let go, the start goes on to its end, one start, and systemd never
+hears it. At the console, one press is refused by the target's mask, at the
+console and in systemd's journal, and a burst of eight has each press
+refused alike, the boot's id the same each time. Its breakers, on the
+running machine: the target unmasked, one press restarts the machine; the
+manager's drop-in moved aside, a burst restarts it, systemd saying the
+burst. `ctrl_alt_del_in_a_desktop_session_is_a_key_and_ends_no_run` presses
+it in a person's session, where systemd never hears it, neither at the
+console nor in its journal, and
+`atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfirmed`
+presses it once and then in a burst of eight while atomos Setup asks, each
+press refused, and Setup asks on; a kiosk's is among the chords
+`a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out` presses.
 
 The **QEMU test of DMA** --
 `dma::every_device_is_translated_and_the_stub_keeps_a_bridged_device_from_memory`,

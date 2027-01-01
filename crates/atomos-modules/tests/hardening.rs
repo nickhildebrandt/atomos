@@ -7,6 +7,10 @@
 //! test that only asked one of them would let them drift apart.
 
 mod common;
+/// What the consoles are written with, as the claims `hardening:consoles/*`
+/// hold an image to.
+#[path = "hardening/consoles_written.rs"]
+mod consoles_written;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -165,7 +169,8 @@ fn closed_to_the_outside(image: &Rootfs) -> Vec<(String, String)> {
 #[test]
 fn every_image_takes_nothing_of_systemd_s_from_outside_it_but_what_atomos_reads() {
     // The units of systemd's credentials and the debug shell closed on every
-    // image, with or without a network of its own (decision 0337).
+    // image, with or without a network of its own (decision 0337), and the
+    // restart Ctrl-Alt-Del starts masked (D-20261229-2358-3).
     for image in [
         build("", &Nothing),
         common::build_config(&provider(), &Nothing),
@@ -305,18 +310,6 @@ fn sets(settings: &str, key: &str, value: &str) -> bool {
     })
 }
 
-/// No login on any console (D-20261226-1715): logind's file is what both
-/// claims `hardening:consoles/*` hold the machine to -- the one read as the
-/// machine has it, the other from logind, which reads it -- so `image` has
-/// it as the claims say.
-fn logind_is_written_to_start_no_login(image: &Rootfs, rest: &str) {
-    let written = text(image, atomos_config::expectations::CONSOLES_LOGIND);
-    assert!(
-        written.ends_with(atomos_config::expectations::CONSOLES_LOGIND_SAYS),
-        "hardening:{rest} claims logind's file, and the image says:\n{written}"
-    );
-}
-
 /// Whether the image's audit answers the hardening claim `rest`, and
 /// panics with the audit's reason when it refuses the image.
 fn held_by_the_audit(rest: &str, image: &Rootfs) -> bool {
@@ -437,7 +430,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 continue;
             }
             if rest.starts_with("consoles/") {
-                logind_is_written_to_start_no_login(&image, rest);
+                consoles_written::consoles_are_written_as_claimed(&image, rest);
                 continue;
             }
             // UDF, read-only (Q-636): udisks's file is what the claim holds

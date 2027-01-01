@@ -156,11 +156,13 @@ pub(crate) const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
 /// The machine in `at` started from `disk` with `members` beside it, each
 /// saying it writes `physical` bytes whole ([`beside_its_own`]), in a
 /// workspace of its own called `name`, and stopped -- Ctrl-Alt-Del at its
-/// console, the reboot it asks for -- once its console says `said`: what
-/// the console said to the reboot, which is done; the machine then let go.
-/// The stop comes among the boot's units, which Debian's systemd 257 may
-/// take for none of its children and then kill right after `SIGTERM` where
-/// each runs alone in its unit (roadmap M24.79): the caller judges both.
+/// console, the reboot it asks for where the disk's test image lays it back
+/// ([`the_chord_laid_back`](super::ctrl_alt_del::the_chord_laid_back)) -- once
+/// its console says `said`: what the console said to the reboot, which is
+/// done; the machine then let go. The stop comes among the boot's units, which
+/// Debian's systemd 257 may take for none of its children and then kill right
+/// after `SIGTERM` where each runs alone in its unit (roadmap M24.79): the
+/// caller judges both.
 ///
 /// # Panics
 ///
@@ -197,9 +199,7 @@ pub(crate) fn stopped_once_it_says(
         "{name}: its console never said {said:?}:\n{}",
         tail(&heard)
     );
-    machine
-        .press_together(&["ctrl", "alt", "delete"])
-        .unwrap_or_else(|why| panic!("{name}: Ctrl-Alt-Del: {why}"));
+    super::ctrl_alt_del::ctrl_alt_del_pressed(&machine, 1);
     let console = plain(&machine.until(&[RESTARTING], Timeout::Boot.duration()));
     let Some((stopped, _)) = console.split_once(RESTARTING) else {
         panic!("{name}: the reboot asked was not done:\n{}", tail(&console));
