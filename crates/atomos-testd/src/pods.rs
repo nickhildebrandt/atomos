@@ -19,6 +19,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_json::Value;
+use atomos_syscall_process::control_group::{self, Group};
 
 use crate::answer::{Answer, output_within};
 use crate::attacks::KUBECONFIG;
@@ -266,22 +267,24 @@ fn bounds(groups: &Path, group: &str) -> Result<Bounds, String> {
         ));
     }
     let workload = group.split('/').next().unwrap_or(group);
-    let number = |at: &str, file: &str| -> Result<u64, String> {
-        let path = groups.join(at).join(file);
-        let read =
-            std::fs::read_to_string(&path).map_err(|why| format!("{}: {why}", path.display()))?;
-        let read = read.trim();
-        read.parse().map_err(|_| {
-            format!(
-                "{} says {read:?}, not a number: the group is not bounded",
-                path.display()
-            )
-        })
+    // Each bound as the one reader of a group's files reads it.
+    let bound = |at: &str,
+                 file: &str,
+                 read: fn(&Group) -> Result<Option<u64>, control_group::Error>|
+     -> Result<u64, String> {
+        match read(&Group::at(groups.join(at))) {
+            Ok(Some(bound)) => Ok(bound),
+            Ok(None) => Err(format!(
+                "{} says `max`: the group is not bounded",
+                groups.join(at).join(file).display()
+            )),
+            Err(error) => Err(atomos_error::said(&error)),
+        }
     };
     Ok(Bounds {
-        pods: number(group, "pids.max")?,
-        workload: number(workload, "pids.max")?,
-        memory: number(group, "memory.max")?,
+        pods: bound(group, "pids.max", Group::pids_bound)?,
+        workload: bound(workload, "pids.max", Group::pids_bound)?,
+        memory: bound(group, "memory.max", Group::memory_bound)?,
     })
 }
 
