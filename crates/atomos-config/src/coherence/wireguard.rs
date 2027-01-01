@@ -37,8 +37,7 @@ pub(super) fn validate(
     }
     one_access_a_port(path, config, judged)?;
     a_written_link_port_is_its_own(path, config, judged)?;
-    one_tunnel_an_interface(path, config)?;
-    a_generated_peer_knows_where_to_reach(path, config)
+    one_tunnel_an_interface(path, config)
 }
 
 /// A peer that sends everything through the tunnel (Q-197) has the machine
@@ -96,62 +95,6 @@ fn way_out(config: &Config, network: &str) -> bool {
             .iter()
             .any(|route| route.from.value == network && route.to.value == public.name.value)
     })
-}
-
-/// A device whose pair the build makes is handed a file that says where it
-/// reaches this machine (Q-158): the instance's `domain`, which `dyndns` keeps
-/// pointing here -- where it is no name set aside for use inside a network,
-/// which nothing on the internet answers -- else the exposed network's fixed
-/// address. Where the file can say neither, there is no way in, and the build
-/// refuses rather than hand over a file that leads nowhere.
-fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<(), Error> {
-    if config.reached_at().is_some() {
-        return Ok(());
-    }
-    let generated = config.wireguard.iter().find_map(|access| {
-        Some((
-            access,
-            access.peers.value.iter().find(|peer| peer.generated())?,
-        ))
-    });
-    let Some((access, peer)) = generated else {
-        return Ok(());
-    };
-    let related = config
-        .domain
-        .as_ref()
-        .map(|domain| Anchor {
-            file: None,
-            location: location(domain),
-            field: "domain".to_owned(),
-            note: format!(
-                "{}: a name for inside, which nothing on the internet answers",
-                domain.value
-            ),
-        })
-        .into_iter()
-        .collect();
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!(
-            "the device {:?} on {:?} is to be handed a file that says where it reaches this \
-             machine, and nothing says where",
-            peer.name.value, access.network.value
-        ),
-        primary: Anchor {
-            file: None,
-            location: location(&peer.key),
-            field: "wireguard.peers.key".to_owned(),
-            note: "generate: the build makes its pair and its file".to_owned(),
-        },
-        related,
-        remedy: "make the instance's `domain` a public one, which `dyndns` keeps pointing here \
-                 where the address changes -- not one set aside for inside, such as \
-                 `home.arpa` -- or give the exposed network a fixed address; or write the \
-                 public key the device made, whose file is the device's own"
-            .to_owned(),
-    }
-    .at())
 }
 
 /// Each tunnel beside a wire is an interface of its own, named after its
@@ -539,7 +482,7 @@ mod tests {
         for (network, peer) in [("dhcp", "10.99.0.2"), ("10.99.0.1/24", "a.b.c.d")] {
             let mut config = crate::recommended::on(
                 "domain: home.arpa\nnetworks:\n  - name: vpn\n    range: 10.99.0.0/24\n    \
-                 wireguard:\n      peers:\n        - name: phone\n          address: \
+                 vpn:\n      peers:\n        - name: phone\n          address: \
                  10.99.0.2\n          key: \
                  AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: uplink\n    internet: exposed\n",
                 "vault:\n  unlock: passphrase\nnetworks:\n  - network: vpn\n    role: \

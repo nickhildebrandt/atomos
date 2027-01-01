@@ -294,6 +294,13 @@ pub struct Peer {
     /// Whether this machine keeps the way to it open, every 25 seconds:
     /// where nothing reaches this machine but what it sends.
     pub keepalive: bool,
+    /// The vault entry of the preshared key this pair of peers mixes into
+    /// every handshake, where it has one (decision 0066): a foreign
+    /// device's, which the profile leaves to the keyring as it leaves the
+    /// private key. None for the test's own device and a link's other end,
+    /// whose pair derives its own from the link attestation
+    /// (D-20261222-2218).
+    pub preshared: Option<String>,
 }
 
 impl Peer {
@@ -305,6 +312,18 @@ impl Peer {
             allowed: vec![format!("{address}/32")],
             endpoint: None,
             keepalive: false,
+            preshared: None,
+        }
+    }
+
+    /// A foreign device the project writes (D-20261229-2152-19): its key,
+    /// the one address it sends from, and the vault entry of its preshared
+    /// key.
+    #[must_use]
+    pub fn foreign(public: &str, address: &str, preshared: &str) -> Self {
+        Self {
+            preshared: Some(preshared.to_owned()),
+            ..Self::device(public, address)
         }
     }
 
@@ -327,6 +346,11 @@ impl Peer {
         }
         if self.keepalive {
             lines.push(pair("persistent-keepalive", &KEEPALIVE.to_string())?);
+        }
+        // Its preshared key the keyring's, as the private key is: no file of
+        // the machine's holds it (decision 0032).
+        if self.preshared.is_some() {
+            lines.push(pair("preshared-key-flags", "1")?);
         }
         Ok(lines)
     }
@@ -1361,7 +1385,29 @@ fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
                 .joined
                 .as_ref()
                 .map(|tunnel| line(&tunnel.interface, "wireguard", "private-key", &tunnel.entry));
-            own.into_iter().chain(beside)
+            // Each foreign device's preshared key, by the group its peer is
+            // written in, as NetworkManager's keyfile names it.
+            let tunnels = match &network.address {
+                Address::Tunnel(tunnel) => Some(tunnel),
+                _ => None,
+            }
+            .into_iter()
+            .chain(network.joined.as_ref());
+            let preshared: Vec<String> = tunnels
+                .flat_map(|tunnel| {
+                    tunnel.peers.iter().filter_map(|peer| {
+                        peer.preshared.as_ref().map(|entry| {
+                            line(
+                                &tunnel.interface,
+                                &format!("wireguard-peer.{}", peer.public),
+                                "preshared-key",
+                                entry,
+                            )
+                        })
+                    })
+                })
+                .collect();
+            own.into_iter().chain(beside).chain(preshared)
         })
         .collect();
     (!lines.is_empty()).then(|| File {

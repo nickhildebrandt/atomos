@@ -339,7 +339,7 @@ fn a_machine_at_a_tunnel_s_peer_s_address_is_refused_naming_both() {
             refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
-        ("atomos.project.yaml: networks.wireguard.peers.address", 15)
+        ("atomos.project.yaml: networks.vpn.peers.address", 15)
     );
     assert!(
         refused.remedy.contains("a peer sends from its address"),

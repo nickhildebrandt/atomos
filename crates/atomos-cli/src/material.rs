@@ -38,9 +38,11 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
 }
 
 /// The private halves already in the directory, for the names this build wants
-/// whose pair the build makes itself: a `WireGuard` peer's. An account's SSH
+/// whose pair the build makes itself -- of no kind today: an account's SSH
 /// pair is the signer's beside the build, which reads it where it keeps it
-/// ([`KeptIn`]): the build's process reads none.
+/// ([`KeptIn`]), and a `WireGuard` device's pair is never the build's
+/// (D-20261229-2152-19). The build's process reads none, and holds the
+/// directory to `ssh`'s trust all the same.
 ///
 /// A name with no file is simply absent — that is a first build, or a machine
 /// that has just been given a new account — and the engine makes a fresh pair
@@ -958,41 +960,6 @@ pub(crate) fn made_by_the_signer(directory: &Path, name: &str) -> String {
     )
 }
 
-/// The public half of each server whose network has a peer the build makes a
-/// pair for, by network: what the peer's file names (Q-158) -- from the keys
-/// directory the build keeps its material in, or else from beside the
-/// configuration, where the build that makes the key writes it.
-///
-/// # Errors
-///
-/// A server whose public half is in neither, which the peer's file could not
-/// name.
-pub(crate) fn servers_of_peers(
-    directory: &Path,
-    configuration: &Path,
-    handed: &[crate::peers::Handed],
-) -> Result<std::collections::BTreeMap<String, String>, Error> {
-    let mut out = std::collections::BTreeMap::new();
-    for network in handed.iter().map(|device| &device.network) {
-        let file = format!("wireguard-{network}.pub");
-        let public = [directory.join(&file), beside(configuration).join(&file)]
-            .iter()
-            .find_map(|path| std::fs::read_to_string(path).ok())
-            .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "{}: the access to {network:?} hands its devices a file that names this \
-                     machine's public key, and {file} is neither in {} nor beside the \
-                     configuration, though the vault holds the key: `atomos key rotate \
-                     wireguard --of {network}` makes it anew and writes it there",
-                    configuration.display(),
-                    directory.display()
-                )
-            })?;
-        out.insert(network.clone(), public.trim().to_owned());
-    }
-    Ok(out)
-}
-
 /// Make sure the material can be kept, before anything is built.
 ///
 /// A key this build generates exists only in memory until it is written, and it
@@ -1301,8 +1268,10 @@ pub(crate) mod tests {
     /// The name of the pair [`wanted`] wants.
     const PEER: &str = "wireguard-private-phone";
 
-    /// A pair the build makes and keeps itself: a `WireGuard` peer's. An
-    /// account's SSH pair is its signer's ([`super::KeptIn`]).
+    /// A want of a `WireGuard` peer's pair, which the build would read where
+    /// one were wanted -- none is: a device's pair is never the build's
+    /// (D-20261229-2152-19), and an account's SSH pair is its signer's
+    /// ([`super::KeptIn`]).
     fn wanted() -> Vec<Want> {
         vec![Want {
             name: PEER.to_owned(),
@@ -1320,8 +1289,31 @@ pub(crate) mod tests {
         }]
     }
 
+    /// An account's pair, [`an_account_s`], made by a signer that keeps it
+    /// in `directory` as the build's signer keeps a machine's pairs
+    /// ([`super::KeptIn`]): no kind's private half is the build's own, an
+    /// account's being the signer's and a `WireGuard` device's never the
+    /// build's (D-20261229-2152-19).
+    fn kept_by_its_signer(directory: &Directory) -> Material {
+        let keys = atomos_build_signer::Keys::of_a_test_run()
+            .expect("keys of the run's own")
+            .keeping(Ok(Box::new(super::KeptIn(directory.path.clone()))));
+        let signing =
+            atomos_engine::signing::Signing::new(keys.on_a_thread().expect("a thread of its own"));
+        Material::produced(&an_account_s(), &super::Given::new(), &signing).expect("a key")
+    }
+
+    /// What the signer's keeper in `directory` reads of the account's pair
+    /// [`an_account_s`] names.
+    fn read_by_its_keeper(
+        directory: &Directory,
+    ) -> Result<Option<atomos_secret::SecretString>, atomos_build_signer::ssh::Error> {
+        use atomos_build_signer::ssh::Keeper as _;
+        super::KeptIn(directory.path.clone()).kept("ssh-nick")
+    }
+
     /// The signer of the tests' run, asked for no pair of an account's
-    /// here: a peer's pair is the build's own.
+    /// here.
     fn signing() -> &'static atomos_engine::signing::Signing {
         static SIGNING: std::sync::OnceLock<atomos_engine::signing::Signing> =
             std::sync::OnceLock::new();
@@ -1653,27 +1645,30 @@ pub(crate) mod tests {
     #[test]
     fn what_was_written_is_what_comes_back() {
         let directory = Directory::new("roundtrip");
-        let material =
-            Material::produced(&wanted(), &super::Given::new(), signing()).expect("a key");
+        let material = kept_by_its_signer(&directory);
         let written = keep(&directory.path, &material).expect("it is written");
         assert_eq!(written.len(), 2, "the private half and the public one");
 
-        let read_back = given(&directory.path, &wanted()).expect("it is read");
+        let read_back = read_by_its_keeper(&directory)
+            .expect("it is read")
+            .expect("it is there");
         let (name, pair) = material.pairs().next().expect("one pair");
-        assert_eq!(Some(read_back[name].expose_secret()), pair.private());
+        assert_eq!(
+            atomos_build_signer::ssh::public_half(name, read_back.expose_secret()).expect("a key"),
+            pair.public()
+        );
     }
 
     #[test]
     fn a_private_key_is_readable_by_its_owner_and_nobody_else() {
         let directory = Directory::new("modes");
-        let material =
-            Material::produced(&wanted(), &super::Given::new(), signing()).expect("a key");
+        let material = kept_by_its_signer(&directory);
         keep(&directory.path, &material).expect("it is written");
 
         assert_eq!(mode(&directory.path), 0o700, "and so is the directory");
-        assert_eq!(mode(&directory.path.join(PEER)), 0o600);
+        assert_eq!(mode(&directory.path.join("ssh-nick")), 0o600);
         assert_eq!(
-            mode(&directory.path.join(format!("{PEER}.pub"))),
+            mode(&directory.path.join("ssh-nick.pub")),
             0o644,
             "the public half is public: it gets pasted into other machines"
         );
@@ -1684,31 +1679,43 @@ pub(crate) mod tests {
         // The property everything else here exists for. The operator has the
         // only copy; a build that replaced it would end the machine's life as
         // something anybody can log into.
+        use atomos_build_signer::ssh::Keeper as _;
         let directory = Directory::new("never-overwritten");
-        let first = Material::produced(&wanted(), &super::Given::new(), signing()).expect("a key");
+        let first = kept_by_its_signer(&directory);
         keep(&directory.path, &first).expect("it is written");
-        let on_disk = std::fs::read(directory.path.join(PEER)).expect("it is there");
+        let on_disk = std::fs::read(directory.path.join("ssh-nick")).expect("it is there");
 
-        // A second build that made a new key anyway -- which is what would
-        // happen if somebody moved the directory and put it back, or if two
-        // builds ran at once. The key on disk stays, and the build stops: its
-        // image trusts the key it made, which nobody would have.
-        let second =
-            Material::produced(&wanted(), &super::Given::new(), signing()).expect("another key");
-        let said = format!("{:#}", keep(&directory.path, &second).expect_err("refused"));
-        assert!(said.contains("not put in place"), "{said}");
+        // A new key made anyway -- which is what would happen if somebody
+        // moved the directory and put it back, or if two builds ran at once.
+        // The key on disk stays, and the signer stops: the image would trust
+        // the key it made, which nobody would have.
+        let another = atomos_build_signer::ssh::made(
+            atomos_cryptography::policy::keys::KeyKind::AccountSsh,
+            "nick@gw",
+        )
+        .expect("another key");
+        let said = atomos_error::said(
+            &super::KeptIn(directory.path.clone())
+                .keep("ssh-nick", &another)
+                .expect_err("refused"),
+        );
+        assert!(said.contains("appeared"), "{said}");
         assert_eq!(
-            std::fs::read(directory.path.join(PEER)).expect("still there"),
+            std::fs::read(directory.path.join("ssh-nick")).expect("still there"),
             on_disk
         );
 
-        // A build that read the key and used it again writes nothing, and
-        // that is not an error.
-        let given = given(&directory.path, &wanted()).expect("it is read");
-        let again = Material::produced(&wanted(), &given, signing()).expect("the same key");
+        // A build whose signer read the key and used it again writes
+        // nothing, and that is not an error.
+        let again = kept_by_its_signer(&directory);
+        assert!(again.fresh().is_empty(), "{:?}", again.fresh());
         assert_eq!(
             keep(&directory.path, &again).expect("kept"),
             Vec::<std::path::PathBuf>::new()
+        );
+        assert_eq!(
+            std::fs::read(directory.path.join("ssh-nick")).expect("still there"),
+            on_disk
         );
     }
 
@@ -1731,20 +1738,16 @@ pub(crate) mod tests {
     fn a_key_or_directory_others_can_touch_is_not_trusted() {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("open");
-        let material =
-            Material::produced(&wanted(), &super::Given::new(), signing()).expect("a key");
+        let material = kept_by_its_signer(&directory);
         keep(&directory.path, &material).expect("it is written");
 
-        let key = directory.path.join(PEER);
+        let key = directory.path.join("ssh-nick");
         #[expect(
             clippy::disallowed_methods,
             reason = "made here: the test opens the key it just made to others to provoke a refusal"
         )]
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("opened");
-        let said = format!(
-            "{:#}",
-            given(&directory.path, &wanted()).expect_err("refused")
-        );
+        let said = atomos_error::said(&read_by_its_keeper(&directory).expect_err("refused"));
         assert!(said.contains("can be read by others"), "{said}");
         assert!(said.contains("chmod 600"), "and says how: {said}");
 
@@ -1759,10 +1762,7 @@ pub(crate) mod tests {
         )]
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
             .expect("opened");
-        let said = format!(
-            "{:#}",
-            given(&directory.path, &wanted()).expect_err("refused")
-        );
+        let said = atomos_error::said(&read_by_its_keeper(&directory).expect_err("refused"));
         #[expect(
             clippy::disallowed_methods,
             reason = "made here: the test closes its own directory again for cleanup"
@@ -1779,8 +1779,7 @@ pub(crate) mod tests {
         // is other people.
         use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("group");
-        let material =
-            Material::produced(&wanted(), &super::Given::new(), signing()).expect("a key");
+        let material = kept_by_its_signer(&directory);
         keep(&directory.path, &material).expect("it is written");
         let mode = |bits| {
             #[expect(
@@ -1792,12 +1791,9 @@ pub(crate) mod tests {
         };
 
         mode(0o770);
-        given(&directory.path, &wanted()).expect("its own group is the builder");
+        read_by_its_keeper(&directory).expect("its own group is the builder");
         mode(0o702);
-        let said = format!(
-            "{:#}",
-            given(&directory.path, &wanted()).expect_err("refused")
-        );
+        let said = atomos_error::said(&read_by_its_keeper(&directory).expect_err("refused"));
         assert!(said.contains("can be written to by others"), "{said}");
         mode(0o700);
     }

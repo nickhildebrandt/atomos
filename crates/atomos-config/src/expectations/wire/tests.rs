@@ -275,6 +275,20 @@ fn a_claim_about_a_wireguard_device_is_written_with_its_fields() {
         "area:facet\twireguard-peer-removed\tvpn\tAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\t\
          silent\n"
     );
+    // And its joining by its preshared key, by that key changed, on a line
+    // of its own too.
+    assert_eq!(
+        super::breakers(&[Expectation {
+            breaker: Breaker::WireguardPresharedChanged {
+                device: "vpn".to_owned(),
+                key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned(),
+                outcome: Outcome::Silent,
+            },
+            ..claim(Check::ArcLimits { share: 50 })
+        }]),
+        "area:facet\twireguard-preshared-changed\tvpn\t\
+         AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\tsilent\n"
+    );
 }
 
 #[test]
@@ -492,7 +506,7 @@ fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
         on(
             &format!(
                 "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \
-                 name: vpn\n    range: {range}\n    wireguard:\n      peers:\n        - name: \
+                 name: vpn\n    range: {range}\n    vpn:\n      peers:\n        - name: \
                  sensor-hall\n          address: 10.99.0.2\n          key: \
                  AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
             ),

@@ -297,6 +297,18 @@ words above do not rename what they remove:
   in the YAML. Their row is Identity's and M3.34's, not this record's.
 - **Foreign devices are runtime data** (Q-487): a WireGuard peer that is
   not an atomos machine leaves `networks.wireguard.peers` with its key.
+  *Amended 2026-12-31 (01-wireguardpeers): superseded for a device with
+  VPN access by the owner's D-20261229-2152-19 ("foreign devices with VPN
+  access are written in the project"): such a device is a fixed entry of
+  that list, written in the project and changed only by a signed version,
+  its public key written by `atomos vpn add`: a pair the device makes
+  itself never leaves it, and a private key the command makes is shown
+  once and kept nowhere; Q-487 is amended so for its WireGuard half, and
+  other foreign devices stay runtime membership. The list's key is
+  `networks.vpn.peers` since the coordinator's ruling of 2026-12-31 12:2x
+  on archreview-r160-7 (b): the project file's key follows the command
+  line's noun `vpn`, and `wireguard:` is refused with no alias (decision
+  0082).*
 - **The administrator list becomes signed acts in the ledger** (Q-491,
   roadmap M9.43): `administrators` and `recovery` leave the project's file.
 

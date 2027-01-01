@@ -644,7 +644,7 @@ fn countries_on_a_port_the_machine_sends_from_are_refused() {
     // its keys age: a service narrowed there would drop a peer's answers.
     let project = OFFICE.replace(
         "    vlan: 10\n",
-        "    vlan: 10\n    wireguard:\n      peers:\n        - name: sensor\n          \
+        "    vlan: 10\n    vpn:\n      peers:\n        - name: sensor\n          \
              address: 192.168.10.50\n          key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
     );

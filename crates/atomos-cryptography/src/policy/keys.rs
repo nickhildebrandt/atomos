@@ -22,14 +22,15 @@
 //! What still makes key material without a kind, named so that it is not
 //! taken for covered: a key derived from a seed or a phrase everybody has
 //! -- the test world's authority and zone
-//! ([`crate::key::PrivateKey::ed25519_from_seed`]), the test device's
-//! `WireGuard` key ([`crate::key::x25519_clamped`]); a key the TPM makes
-//! under a template, the journal's anchor; a secret drawn by
+//! ([`crate::key::PrivateKey::ed25519_from_seed`]), the test world's
+//! `WireGuard` keys ([`crate::wireguard::Pair::the_test_world_s`]); a key
+//! the TPM makes under a template, the journal's anchor; a secret drawn by
 //! [`crate::random::private`], which is for secrets no row names -- NTS's
-//! cookie keys among them, whose purposes the standard has no row for yet.
-//! [`KeyKind::Probe`], a test's key of an algorithm it names, is made only
-//! where the feature `probe` is on, which a dev-dependency alone turns on
-//! (C-CRYPTO-3).
+//! cookie keys and a `WireGuard` preshared key
+//! ([`crate::wireguard::PresharedKey`]) among them, whose purposes the
+//! standard has no row for yet. [`KeyKind::Probe`], a test's key of an
+//! algorithm it names, is made only where the feature `probe` is on, which
+//! a dev-dependency alone turns on (C-CRYPTO-3).
 //!
 //! Q-489 puts private keys in three homes alone -- people, the project's
 //! vault, a machine's TPM. A key made at every start and kept nowhere at
@@ -137,7 +138,8 @@ pub enum Holder {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Home {
     /// A person: their own key file under their passphrase, a file of
-    /// theirs in their home, or paper they keep.
+    /// theirs in their home, paper they keep, or a device of theirs that
+    /// is no machine of the project.
     Person,
     /// The project's vault: an entry of it, or a compartment.
     Vault,
@@ -173,7 +175,11 @@ impl Home {
         match self {
             Self::Person => matches!(
                 place,
-                Place::AdministratorFile | Place::Paper | Place::PersonHome | Place::Collection
+                Place::AdministratorFile
+                    | Place::Paper
+                    | Place::PersonHome
+                    | Place::Collection
+                    | Place::Device
             ),
             Self::Vault => matches!(
                 place,
@@ -246,6 +252,9 @@ pub enum Place {
     TpmResident,
     /// Memory alone.
     Memory,
+    /// The device itself, a person's that is no machine of the project,
+    /// which atomos never reads.
+    Device,
 }
 
 impl std::fmt::Display for Place {
@@ -271,6 +280,7 @@ impl std::fmt::Display for Place {
                 "a TPM primary made again from its template or a persistent handle, never a blob at rest"
             }
             Self::Memory => "memory",
+            Self::Device => "the device itself",
         })
     }
 }
@@ -299,7 +309,8 @@ impl Place {
             | Self::Collection
             | Self::TpmSealed
             | Self::TpmResident
-            | Self::Memory => None,
+            | Self::Memory
+            | Self::Device => None,
         }
     }
 }
@@ -1220,28 +1231,26 @@ register! {
         revocation: "rotated",
         loss: VAULT_ENTRY_LOST,
     },
-    /// A foreign device's `WireGuard` key, made by the build where its
-    /// peer says `generate`.
+    /// A foreign device's `WireGuard` key: the device's own, or made in
+    /// memory by `atomos vpn add` and shown once, the project writing its
+    /// public half alone (D-20261229-2152-19, Q-487).
     WireGuardPeer = "wireguard-peer" => KeyRow {
         what: "a foreign device's WireGuard key",
         class: Class::KeyAgreement,
         holder: Holder::Device,
         home: Home::Person,
-        kept: &[Place::KeysDirectory],
+        kept: &[Place::Device],
         copies: &[],
-        moving: Some(
-            "Q-487: shown to the device's person once, never stored (roadmap M18.39, \
-             01-wireguardpeers)",
-        ),
+        moving: None,
         purpose: Purpose::WireGuard,
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "build",
-            given: "after its file is taken out of the keys directory",
+            words: "vpn add",
+            given: "with the device's new public key, after `atomos vpn remove` of its old one",
         },
-        revocation: "the peer removed from the configuration",
-        loss: "a new one made, and the device given it",
+        revocation: "`atomos vpn remove`, in force once the next version runs",
+        loss: "a new one made on the device, and the device let in again by `atomos vpn add`",
     },
     /// An account's SSH key, made by the build where its `keys` say
     /// `generate`.

@@ -100,8 +100,9 @@ pub(super) fn a_home_s_router_and_laptops_need_no_plane_until_a_service_asks_one
 
 /// The home's `WireGuard` access `vpn`, as its project declares it: its one
 /// peer, a phone, written with its address and its key.
-const VPN: &str = "  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
-                   name: phone\n          address: 10.99.0.2\n          key: generate\n";
+const VPN: &str = "  - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        - \
+                   name: phone\n          address: 10.99.0.2\n          key: \
+                   AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
 /// Verifies: REQ-PLANE-10, REQ-UPDATE-140. Technique: one case. Oracle:
 /// approved.

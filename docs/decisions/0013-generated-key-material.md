@@ -6,7 +6,7 @@ without `ssh-key` and `ring` ([0040](0040-openssl-everywhere.md)) ·
 **Paragraphs:** §4, §5, §13; [decision 0010](0010-the-tree-is-data.md);
 [decision 0012](0012-the-vault-format.md); Q-039, Q-048 · **Superseded in
 part by:** [0040](0040-openssl-everywhere.md); Q-489 (2026-12-16, amended
-2026-12-20), as amended below on 2026-12-24
+2026-12-20), as amended below on 2026-12-24 and 2026-12-31
 
 ## Context
 
@@ -183,12 +183,17 @@ by parts (roadmap M4.58):
   The build's note asks for the commit; no check holds it.
 - **Still here, each with its carrier:** the Secure Boot db key and the PCR
   policy key, until L2 holds on real firmware (R-23 as the coordinator ruled
-  it, 2026-12-24 13:00; roadmap M4.58); a foreign device's WireGuard key and
-  the file it is handed, which Q-487 has shown once and never stored
-  (01-wireguardpeers); the private halves of `keys: [generate]`, which are
+  it, 2026-12-24 13:00; roadmap M4.58); the private halves of `keys: [generate]`, which are
   never kept in the project's vault (the coordinator's ruling of
   2026-12-24 13:00; their home stays the question of archreview-r11 and the
   personal-secrets addendum).
+- **Gone, 2026-12-31 (wireguardpeers):** a foreign device's WireGuard key and
+  the file it was handed. No build makes, keeps or reads back a device's
+  pair: a device is an entry of the project's `peers`, its public half
+  written there (D-20261229-2152-19), and a pair made for one is made in
+  memory by `atomos vpn add`, shown once and stored nowhere (Q-487, Q-489).
+  `key: generate` for a device is refused where it is written (decision
+  0082).
 
 ## Amended 2026-12-31: the vault as this computer wrote it last
 

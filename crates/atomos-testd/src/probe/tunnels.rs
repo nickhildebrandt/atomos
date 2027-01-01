@@ -8,12 +8,20 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::ports::Reached;
-use super::{Address, CROSSING, Device, Joined, Network, Prober, RUN, Side, Stand, run};
+use super::{Address, CROSSING, Device, Joined, Network, Prober, RUN, Side, Stand};
 use crate::answer::{Answer, value};
+// What a device's tunnel is made and asked by: a command run, for what it
+// printed, and a file kept that only the daemon reads -- the daemon's own on
+// the machine it runs in; in the tests, a stand-in that records them.
+#[cfg(test)]
+use tests::{keep, run};
+#[cfg(not(test))]
+use {super::run, crate::restricted::file as keep};
 
 /// The devices as `atomos test` hands them, a line each -- the network, the
 /// name, the address, the private half, the machine's public half, the port,
-/// and what goes through the tunnel, comma-separated -- each at the address
+/// what goes through the tunnel, comma-separated, and the preshared key, `-`
+/// where there is none -- each at the address
 /// the machine has on its network. A device on a network the machine has no
 /// address of its own on is none the prober can stand where.
 ///
@@ -28,10 +36,18 @@ pub(crate) fn devices(
     let mut out = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let wrong = |why: &str| format!("devices, line {}: {why}", index + 1);
-        let [network, name, own, private, server, port, allowed] =
-            line.split('\t').collect::<Vec<_>>()[..]
+        let [
+            network,
+            name,
+            own,
+            private,
+            server,
+            port,
+            allowed,
+            preshared,
+        ] = line.split('\t').collect::<Vec<_>>()[..]
         else {
-            return Err(wrong("seven fields, separated by tabs"));
+            return Err(wrong("eight fields, separated by tabs"));
         };
         let Some(Address::Static {
             address: target, ..
@@ -55,6 +71,7 @@ pub(crate) fn devices(
                 .split(',')
                 .map(|cidr| cidr.trim().to_owned())
                 .collect(),
+            preshared: (preshared != "-").then(|| preshared.to_owned()),
         });
     }
     Ok(out)
@@ -195,7 +212,18 @@ fn tunnelled(
     let namespace = format!("device{index}");
     let interface = format!("join{index}");
     let key = Path::new(RUN).join(format!("{namespace}.key"));
-    crate::restricted::file(&key, format!("{}\n", device.private).as_bytes())?;
+    keep(&key, format!("{}\n", device.private).as_bytes())?;
+    // The preshared key beside it, as `wg` reads one: from a file only the
+    // daemon reads, never an argument another process could see.
+    let preshared = device
+        .preshared
+        .as_ref()
+        .map(|preshared| {
+            let file = preshared_file(&namespace);
+            keep(&file, format!("{preshared}\n").as_bytes())
+                .map(|()| file.to_string_lossy().into_owned())
+        })
+        .transpose()?;
     run(&["ip", "netns", "add", &namespace])?;
     run(&["ip", "-n", &namespace, "link", "set", "lo", "up"])?;
     run(&[
@@ -208,7 +236,8 @@ fn tunnelled(
         "type",
         "wireguard",
     ])?;
-    run(&[
+    let endpoint = format!("{at}:{}", device.port);
+    let mut set = vec![
         "ip",
         "netns",
         "exec",
@@ -217,20 +246,27 @@ fn tunnelled(
         "set",
         &interface,
         "private-key",
-        &key.to_string_lossy(),
+    ];
+    let key = key.to_string_lossy();
+    set.extend([
+        &*key,
         "peer",
         &device.server,
         "endpoint",
-        &format!("{at}:{}", device.port),
+        &endpoint,
         // Everything, rather than what the file sends: the prober stands for
         // the network, and what reaches the machine is the machine's to let
         // through or not -- the file's own list is held to WireGuard's tools
-        // where the build writes it.
+        // where the engine writes it.
         "allowed-ips",
         "0.0.0.0/0",
         "persistent-keepalive",
         "25",
-    ])?;
+    ]);
+    if let Some(preshared) = &preshared {
+        set.extend(["preshared-key", preshared.as_str()]);
+    }
+    run(&set)?;
     run(&[
         "ip", "-n", public, "link", "set", &interface, "netns", &namespace,
     ])?;
@@ -250,6 +286,13 @@ fn tunnelled(
         ])?;
     }
     Ok((namespace, interface))
+}
+
+/// Where the preshared key of the device in the namespace `namespace` is
+/// kept while the prober stands as it: a file of the daemon's run directory,
+/// which only the daemon reads.
+fn preshared_file(namespace: &str) -> std::path::PathBuf {
+    Path::new(RUN).join(format!("{namespace}.psk"))
 }
 
 /// Whether the device's handshake with the machine is made, now: the
@@ -281,8 +324,15 @@ fn handshaken_by(
     };
     let interface = joined.interface.as_str();
     let server = joined.device.server.as_str();
+    // Put back as it was set: its preshared key too, from the file
+    // [`tunnelled`] wrote, or the handshake is one the machine refuses.
+    let preshared = joined.device.preshared.as_ref().map(|_| {
+        preshared_file(&joined.namespace)
+            .to_string_lossy()
+            .into_owned()
+    });
     let again = within(&["wg", "set", interface, "peer", server, "remove"]).and_then(|_| {
-        within(&[
+        let mut set = vec![
             "wg",
             "set",
             interface,
@@ -294,7 +344,11 @@ fn handshaken_by(
             "0.0.0.0/0",
             "persistent-keepalive",
             "25",
-        ])
+        ];
+        if let Some(preshared) = &preshared {
+            set.extend(["preshared-key", preshared.as_str()]);
+        }
+        within(&set)
     });
     if let Err(why) = again {
         return Answer::Failed(why);
@@ -330,14 +384,17 @@ fn handshake_made(shown: &str) -> Option<Answer> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::net::Ipv4Addr;
+    use std::path::Path;
     use std::time::Duration;
 
     use atomos_testkit::timeout::Timeout;
 
     use super::super::ports::Reached;
-    use super::{devices, handshake_made, handshaken_by, through_the_tunnel};
+    use super::{
+        RUN, devices, handshake_made, handshaken, handshaken_by, through_the_tunnel, tunnelled,
+    };
     use crate::answer::{Answer, value};
     use crate::probe::layout::networks;
     use crate::probe::{Device, Joined};
@@ -358,6 +415,7 @@ mod tests {
                 server: "c2VydmVy".to_owned(),
                 port: 51820,
                 allowed: vec!["10.99.0.0/24".to_owned()],
+                preshared: None,
             },
         }
     }
@@ -397,6 +455,181 @@ mod tests {
             Answer::Ok(value(
                 "the latest handshake at 1766800000 seconds since the epoch"
             ))
+        );
+    }
+
+    thread_local! {
+        /// The commands the stand-in ran, each one's words joined by spaces.
+        static RAN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        /// The files the stand-in kept, each with what it holds.
+        static KEPT: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// The namespace no command of the stand-in's runs in, as one the
+    /// kernel would not make.
+    const REFUSED: &str = "refused";
+
+    /// The device whose files the stand-in cannot keep, as a run directory
+    /// that is full.
+    const UNKEPT: &str = "device9";
+
+    /// The preshared key's file the stand-in cannot keep, its device's key
+    /// kept before it: a run directory that fills between the two.
+    const UNKEPT_PRESHARED: &str = "device8.psk";
+
+    /// The stand-in of the daemon's run of a command: the command kept, and
+    /// `wg show`'s latest handshake answered as one made; one in the
+    /// namespace [`REFUSED`] refused.
+    pub(super) fn run(argv: &[&str]) -> Result<String, String> {
+        RAN.with_borrow_mut(|ran| ran.push(argv.join(" ")));
+        if argv.contains(&REFUSED) {
+            return Err(format!("{}: Cannot open network namespace", argv.join(" ")));
+        }
+        let shown = argv.contains(&"latest-handshakes");
+        Ok(if shown { "c2VydmVy\t1798300800\n" } else { "" }.to_owned())
+    }
+
+    /// The stand-in of [`crate::restricted::file`]: the file kept, with
+    /// what it holds; one of the device [`UNKEPT`], and the preshared
+    /// key [`UNKEPT_PRESHARED`], refused.
+    pub(super) fn keep(path: &Path, contents: &[u8]) -> Result<(), String> {
+        let named = path.display().to_string();
+        if named.contains(UNKEPT) || named.ends_with(UNKEPT_PRESHARED) {
+            return Err(format!("{named}: No space left on device"));
+        }
+        let holds = String::from_utf8_lossy(contents).into_owned();
+        KEPT.with_borrow_mut(|kept| kept.push((named, holds)));
+        Ok(())
+    }
+
+    /// Verifies: decision 0066 (a device's preshared key mixed into its
+    /// handshake), Q-159. Technique: equivalence partitions of a device --
+    /// with a preshared key, without one -- joined and asked for its
+    /// handshake, against a stand-in of the machine. Oracle: wg(8) --
+    /// `preshared-key` and `private-key` name files `wg` reads -- and
+    /// proc(5): a command's words are every process's to read, so neither
+    /// key is among them.
+    #[test]
+    fn a_device_s_preshared_key_is_handed_to_wg_by_a_file_of_the_daemon_s_alone() {
+        let networks = networks(
+            "external\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n",
+        )
+        .expect("networks");
+        let tunnels = crate::probe::world::world("tunnel\tvpn\t10.99.0.1/24\t51820\t-\t-\n")
+            .expect("the world")
+            .tunnels;
+        let handed = "vpn\tsensor-hall\t10.99.0.2\tcHJpdmF0ZQ==\tc2VydmVy\t51820\t10.99.0.0/24\t\
+                      cHJlc2hhcmVk\nvpn\tatomos-test\t10.99.0.254\tcHJpdmF0ZQ==\tc2VydmVy\t51820\t\
+                      0.0.0.0/0\t-\n";
+        let at = Ipv4Addr::new(203, 0, 113, 1);
+        let stood = devices(handed, &networks, &tunnels).expect("read");
+        for (index, device) in stood.into_iter().enumerate() {
+            RAN.with_borrow_mut(Vec::clear);
+            KEPT.with_borrow_mut(Vec::clear);
+            let preshared = device.preshared.is_some();
+            let (namespace, interface) = tunnelled("public", at, index, &device).expect("joined");
+            let joined = Joined {
+                namespace,
+                interface,
+                endpoint: format!("{at}:51820"),
+                device,
+            };
+            assert_eq!(
+                handshaken(&joined),
+                Answer::Ok(value(
+                    "the latest handshake at 1798300800 seconds since the epoch"
+                ))
+            );
+            let (ran, kept) = (
+                RAN.with_borrow(Clone::clone),
+                KEPT.with_borrow(Clone::clone),
+            );
+            let file = format!("{RUN}/device{index}.psk");
+            // Set as the device joins, and again as the machine is put back.
+            let set: Vec<&String> = ran
+                .iter()
+                .filter(|command| command.contains(" peer c2VydmVy endpoint 203.0.113.1:51820 "))
+                .collect();
+            assert_eq!(set.len(), 2, "{ran:#?}");
+            let mut expected = vec![(
+                format!("{RUN}/device{index}.key"),
+                "cHJpdmF0ZQ==\n".to_owned(),
+            )];
+            if preshared {
+                expected.push((file.clone(), "cHJlc2hhcmVk\n".to_owned()));
+            }
+            assert_eq!(kept, expected);
+            for command in set {
+                let named = command.ends_with(&format!(" preshared-key {file}"));
+                assert_eq!(named, preshared, "{command}");
+            }
+            for command in &ran {
+                assert!(!command.contains("cHJlc2hhcmVk"), "{command}");
+                assert!(!command.contains("cHJpdmF0ZQ"), "{command}");
+            }
+        }
+    }
+
+    /// Verifies: Q-159 (a device the prober cannot stand as is said, never
+    /// stood for). Technique: fault injection against the stand-in -- a key
+    /// the run directory cannot keep, a preshared key's file it cannot keep
+    /// once the key is kept, a namespace the kernel will not make a tunnel
+    /// in, and one its handshake cannot be asked in. Oracle:
+    /// docs/boot/testd.md ("What it says") -- each said with why, and no
+    /// command run once a key is not kept.
+    #[test]
+    fn a_device_whose_key_or_tunnel_cannot_be_made_is_said_with_why() {
+        let networks = networks(
+            "external\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n",
+        )
+        .expect("networks");
+        let tunnels = crate::probe::world::world("tunnel\tvpn\t10.99.0.1/24\t51820\t-\t-\n")
+            .expect("the world")
+            .tunnels;
+        let handed = "vpn\tsensor-hall\t10.99.0.2\tcHJpdmF0ZQ==\tc2VydmVy\t51820\t10.99.0.0/24\t\
+                      cHJlc2hhcmVk\n";
+        let device = devices(handed, &networks, &tunnels)
+            .expect("read")
+            .remove(0);
+        let at = Ipv4Addr::new(203, 0, 113, 1);
+        RAN.with_borrow_mut(Vec::clear);
+        assert_eq!(
+            tunnelled("public", at, 9, &device),
+            Err(format!("{RUN}/{UNKEPT}.key: No space left on device"))
+        );
+        assert!(RAN.with_borrow(Vec::is_empty), "a command ran");
+        KEPT.with_borrow_mut(Vec::clear);
+        assert_eq!(
+            tunnelled("public", at, 8, &device),
+            Err(format!("{RUN}/{UNKEPT_PRESHARED}: No space left on device"))
+        );
+        assert!(RAN.with_borrow(Vec::is_empty), "a command ran");
+        assert_eq!(
+            KEPT.with_borrow(|kept| kept
+                .iter()
+                .map(|(named, _)| named.clone())
+                .collect::<Vec<_>>()),
+            [format!("{RUN}/device8.key")],
+            "the device's key kept before its preshared key's file"
+        );
+        let why = tunnelled(REFUSED, at, 0, &device).expect_err("refused");
+        assert_eq!(
+            why,
+            "ip -n refused link add join0 type wireguard: Cannot open network namespace"
+        );
+        let joined = Joined {
+            namespace: REFUSED.to_owned(),
+            interface: "join0".to_owned(),
+            endpoint: format!("{at}:51820"),
+            device,
+        };
+        assert_eq!(
+            handshaken(&joined),
+            Answer::Failed(
+                "ip netns exec refused wg set join0 peer c2VydmVy remove: Cannot open network \
+                 namespace"
+                    .to_owned()
+            )
         );
     }
 
@@ -484,7 +717,8 @@ mod tests {
             .expect("the world")
             .tunnels;
         let handed = "vpn\tsensor-hall\t10.99.0.2\tcHJpdmF0ZQ==\tc2VydmVy\t51820\t10.99.0.0/24, \
-                      192.168.20.0/24\nexternal\tnobody\t203.0.113.9\tcA==\tcw==\t51820\t0.0.0.0/0\n";
+                      192.168.20.0/24\tcHJlc2hhcmVk\nexternal\tnobody\t203.0.113.9\tcA==\tcw==\t51820\t\
+                      0.0.0.0/0\t-\n";
         let stood = devices(handed, &networks, &tunnels).expect("read");
         assert_eq!(stood.len(), 1, "{stood:?}");
         assert_eq!(stood[0].name, "sensor-hall");
@@ -496,6 +730,15 @@ mod tests {
         );
         assert_eq!(stood[0].allowed, ["10.99.0.0/24", "192.168.20.0/24"]);
         assert_eq!(stood[0].port, 51820);
+        assert_eq!(stood[0].preshared.as_deref(), Some("cHJlc2hhcmVk"));
+        // `-`: no preshared key, as the test's own device has none.
+        let own = devices(
+            "vpn\tatomos-test\t10.99.0.254\tcHJpdmF0ZQ==\tc2VydmVy\t51820\t0.0.0.0/0\t-\n",
+            &networks,
+            &tunnels,
+        )
+        .expect("read");
+        assert_eq!(own[0].preshared, None);
         let why = devices("vpn\tsensor-hall\n", &networks, &tunnels).expect_err("refused");
         assert!(
             crate::probe::world::world("tunnel\tvpn\tnowhere\t51820\t-\t-\n")

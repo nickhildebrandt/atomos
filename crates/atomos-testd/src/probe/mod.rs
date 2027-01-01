@@ -442,8 +442,9 @@ fn written_into(run: &Path, zone: Option<&str>) -> Result<(), String> {
 
 /// A device the prober joins as (Q-159): the network it joins and its name,
 /// its address there and the machine's, its private half, the machine's
-/// public half and the port it is reached on, and what goes through its
-/// tunnel -- what the file the build handed it says.
+/// public half and the port it is reached on, what goes through its
+/// tunnel, and the preshared key its pair of peers mixes into every
+/// handshake, where it has one (decision 0066).
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Device {
     network: String,
@@ -454,10 +455,11 @@ pub(crate) struct Device {
     server: String,
     port: u16,
     allowed: Vec<String>,
+    preshared: Option<String>,
 }
 
-/// Everything but the private half, which a failed test or a log line
-/// would print (CONTRIBUTING §5d rule 48).
+/// Everything but the private half and the preshared key, which a failed
+/// test or a log line would print (CONTRIBUTING §5d rule 48).
 impl std::fmt::Debug for Device {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter

@@ -1882,7 +1882,7 @@ mod tests {
         let tunnel = crate::recommended::on(
             &format!(
                 "{GATEWAY_BLOCKS}  - name: vpn\n    range: 10.99.0.0/24\n    isolation: none\n    \
-                 wireguard:\n      peers:\n        - name: phone\n          address: \
+                 vpn:\n      peers:\n        - name: phone\n          address: \
                  10.99.0.2\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
             ),
             &GATEWAY.replace(
@@ -1915,7 +1915,7 @@ mod tests {
         // whose clients reach each other (not named).
         let blocks = format!(
             "{GATEWAY_BLOCKS}  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n  - \
-             name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - name: \
+             name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        - name: \
              phone\n          address: 10.99.0.2\n          key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
         );
@@ -1976,7 +1976,7 @@ mod tests {
     fn the_link_s_control_plane_is_said_at_the_switch_once_for_every_network_served_on_a_wire() {
         let blocks = format!(
             "{GATEWAY_BLOCKS}  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    \
-             isolation: none\n  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      \
+             isolation: none\n  - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      \
              peers:\n        - name: phone\n          address: 10.99.0.2\n          key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
         );
