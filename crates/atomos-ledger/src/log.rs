@@ -361,13 +361,20 @@ impl<S: Store> Reader<S> {
         let mut handed = Vec::new();
         // The tiles wholly below the minimum, which pruning took away.
         let below = self.head.pruned.unwrap_or(0) / WIDTH;
+        // Those of them no entry is asked of: each gone is pruned, so only
+        // those the store still holds are read, found by listing it -- never
+        // looked for one by one, as a head may sign a minimum of any size.
+        let unasked = below.min(from.map_or(u64::MAX, |from| from / WIDTH));
+        let kept = kept_below(&self.store, unasked)?;
         let view = self.view();
+        let gone = unasked - u64::try_from(kept.len()).unwrap_or(u64::MAX);
         let mut verified = Verified {
             entries: 0,
-            pruned: 0,
+            pruned: gone * WIDTH,
         };
         let mut leafless = BTreeSet::new();
-        for tile in (0..).map_while(|index| Tile::of(Level::Entries, index, size)) {
+        let walk = kept.iter().copied().chain(unasked..);
+        for tile in walk.map_while(|index| Tile::of(Level::Entries, index, size)) {
             let leaves = Tile {
                 level: Level::Hashes(0),
                 ..tile
@@ -408,7 +415,8 @@ impl<S: Store> Reader<S> {
                 let held = view.hashes(above, parent.index)?;
                 for (index, hash) in (parent.index * WIDTH..).zip(&held) {
                     // A pruned leaf tile is gone; the tile above holds it.
-                    if level == 0 && leafless.contains(&index) {
+                    let gone = index < unasked && !kept.contains(&index);
+                    if level == 0 && (gone || leafless.contains(&index)) {
                         continue;
                     }
                     if *hash != climbed(&view.hashes(Level::Hashes(level), index)?) {
@@ -958,6 +966,43 @@ fn read<S: Store>(
         return Ok(bytes.clone());
     }
     fetched(store, tile)?.ok_or_else(|| Error::Absent { key: tile.path() })
+}
+
+/// The indices below `limit` of the entry bundles and leaf tiles `store`
+/// holds whole, found by listing its directories, their groups of indices
+/// at most as deep as an index of 64 bits is written, and a file named as
+/// a group passed over: what a reader reads below a signed minimum,
+/// whatever the minimum.
+fn kept_below<S: Store>(store: &S, limit: u64) -> Result<BTreeSet<u64>, Error> {
+    let mut kept = BTreeSet::new();
+    if limit == 0 {
+        return Ok(kept);
+    }
+    for level in [Level::Entries, Level::Hashes(0)] {
+        let mut directories = vec![(level.directory(), 0)];
+        while let Some((directory, depth)) = directories.pop() {
+            // A file named as a group is no group: nothing lies below it.
+            let names = match store.list(&directory) {
+                Err(error) if error.kind() == io::ErrorKind::NotADirectory => continue,
+                listed => listed?,
+            };
+            for name in names {
+                let path = format!("{directory}/{name}");
+                // A group is listed as deep as an index's path goes; a
+                // deeper one is no group, and its name, starting with `x`,
+                // is no tile's last group.
+                if name.starts_with('x') && depth < tile::GROUPS {
+                    directories.push((path, depth + 1));
+                } else if let Ok(tile) = path.parse::<Tile>()
+                    && tile.full()
+                    && tile.index < limit
+                {
+                    kept.insert(tile.index);
+                }
+            }
+        }
+    }
+    Ok(kept)
 }
 
 /// The bytes at `tile` in `store`, none where they are not there: a
