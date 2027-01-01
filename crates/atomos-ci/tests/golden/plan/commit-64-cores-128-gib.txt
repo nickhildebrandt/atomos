@@ -36,6 +36,7 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                        vale over manual/src, in manual/, the driver's own program: cargo xtask __job docs/style
 
 left out, not in the commit tier:
+  rustdoc          run in: feature
   contract         run in: feature, release
   clippy           run in: feature, release
   docbuild         run in: feature, after-landing, release
