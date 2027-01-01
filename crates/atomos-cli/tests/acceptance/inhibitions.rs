@@ -187,18 +187,20 @@ fn said_by_both(port: u16, key: &Path, root: &Path) -> String {
 }
 
 /// ada's user id.
-fn uid(port: u16, key: &Path) -> String {
-    as_ada(port, key, "id -u", "ada's user id")
-        .trim()
-        .to_owned()
+fn uid(port: u16, key: &Path) -> u32 {
+    let said = as_ada(port, key, "id -u", "ada's user id");
+    said.trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("ada's id is no number: {said}"))
 }
 
 /// The session manager is ada's, a unit of the system manager in her
-/// account's slice, holding `org.gnome.SessionManager` on her bus; an
-/// inhibition asked as GTK asks it is held, and let go with the connection
-/// that asked. Read once the image's claims are answered and her session,
-/// logged in to, has run no app ([`no_app_ran_since_login`]): the
-/// inhibitions are the session manager's alone until the Text Editor is
+/// session slice, `user-<uid>-session.slice` inside her account's slice
+/// ([`atomos_peer::unit::session_group`]), holding `org.gnome.SessionManager`
+/// on her bus; an inhibition asked as GTK asks it is held, and let go with
+/// the connection that asked. Read once the image's claims are answered and
+/// her session, logged in to, has run no app ([`no_app_ran_since_login`]):
+/// the inhibitions are the session manager's alone until the Text Editor is
 /// opened.
 pub(crate) fn the_session_manager_serves(machine: &Machine, port: u16, key: &Path, root: &Path) {
     no_app_ran_since_login(machine, port, (key, root));
@@ -210,8 +212,9 @@ pub(crate) fn the_session_manager_serves(machine: &Machine, port: u16, key: &Pat
         "the owner of the session manager's name",
     );
     for line in [
-        "Unit=atomos-session-manager.service".to_owned(),
-        format!("Slice=user-{uid}.slice"),
+        format!("Unit={MANAGER}"),
+        format!("Slice={}", atomos_peer::unit::session_slice(uid)),
+        format!("CGroup={}", atomos_peer::unit::session_group(uid, MANAGER)),
         format!("UID={uid}"),
     ] {
         assert!(

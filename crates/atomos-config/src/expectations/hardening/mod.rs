@@ -251,7 +251,7 @@ pub const POWER_UNIT: &str = "atomos-power.service";
 
 /// The unit of a desktop's session manager (decision 0209), which the
 /// desktop module lays for the person its session opens for, run as them in
-/// their account's slice.
+/// their session slice.
 pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 
 /// The key a unit atomos writes, or a drop-in it lays over a package's
