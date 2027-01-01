@@ -72,7 +72,8 @@ const DOWNLOAD_NOT_THERE: &str = "a download not there";
 /// A download, by its name.
 pub const DOWNLOAD: FieldName = FieldName::new("ATOMOS_DOWNLOAD");
 
-/// The address a download is fetched from.
+/// The address a line tells of: where a download is fetched from, a
+/// mirror's file or its root ([`crate::mirror`]).
 pub const ADDRESS: FieldName = FieldName::new("ATOMOS_ADDRESS");
 
 /// Why a download could not be pinned.

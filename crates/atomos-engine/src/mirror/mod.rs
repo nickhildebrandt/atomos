@@ -42,6 +42,7 @@ use std::collections::BTreeMap;
 use atomos_config::warnings::{self, Warning};
 use atomos_journal::entry::FieldName;
 
+use crate::download::ADDRESS;
 use crate::upstream::{Fetch, Unfetched};
 
 /// Debian's content delivery network: the root of Debian's archives each
@@ -62,9 +63,6 @@ pub const RACED: &str = "debian";
 /// The debug line of a mirror's answer passed over for Debian's network:
 /// where it was asked ([`ADDRESS`]) and why it was not taken ([`WHY`]).
 const MIRROR_FILE_NOT_TAKEN: &str = "a mirror's file not taken, asked of Debian's network";
-
-/// The address a line tells of: a file's, or a mirror's root.
-const ADDRESS: FieldName = FieldName::new("ATOMOS_ADDRESS");
 
 /// Why what a line tells of went as it did.
 const WHY: FieldName = FieldName::new("ATOMOS_WHY");
