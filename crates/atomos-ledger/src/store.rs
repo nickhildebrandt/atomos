@@ -206,7 +206,7 @@ impl Directory {
 
     /// The store in the directory `root`, which is there, its lock taken --
     /// waiting for a writer that holds it -- and whatever a writer cut off
-    /// left staged taken away.
+    /// left staged taken away: nothing written where nothing was.
     ///
     /// # Errors
     ///
@@ -219,6 +219,10 @@ impl Directory {
             .write(true)
             .open(root.join(LOCK))?;
         let lock = Locked::exclusive(lock)?;
+        // What a writer cut off left staged is taken away, and only then a
+        // directory written: a writer that opened the store and changed
+        // nothing -- the brake's keeper every hour -- writes nothing
+        // (REQ-UPDATE-281, measurement 0577).
         unstaged(&kept::Directory::handed(root)?)?;
         directory_synced(Name::path(root))?;
         Ok(Self {
@@ -1099,5 +1103,62 @@ mod tests {
                 "{key}"
             );
         }
+    }
+
+    /// The modification times of `paths`, each set to the epoch first: a
+    /// directory made, written or taken away in one of them, or one made anew
+    /// in its place, moves it.
+    fn aged(paths: &[&std::path::Path]) -> Vec<std::time::SystemTime> {
+        paths
+            .iter()
+            .map(|path| {
+                std::fs::File::open(path)
+                    .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
+                    .expect("its time set");
+                std::fs::metadata(path)
+                    .and_then(|metadata| metadata.modified())
+                    .expect("its time")
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-UPDATE-281. Technique: state-transition -- a store
+    /// opened by its writer with nothing staged, and with something staged
+    /// in it and in a directory below. Oracle: the modification times of
+    /// those directories.
+    #[test]
+    fn a_writer_that_finds_nothing_staged_writes_nothing_and_what_it_finds_is_taken_away_once() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path().join("log");
+        let store = Directory::open(&root).expect("a store");
+        store.create("tile/0/000", b"x").expect("written");
+        drop(store);
+        let below = root.join("tile/0");
+        let places = [root.as_path(), below.as_path()];
+        let times = || -> Vec<std::time::SystemTime> {
+            places
+                .iter()
+                .map(|path| {
+                    std::fs::metadata(path)
+                        .and_then(|metadata| metadata.modified())
+                        .expect("its time")
+                })
+                .collect()
+        };
+        let before = aged(&places);
+        drop(Directory::open(&root).expect("the store again"));
+        assert_eq!(times(), before, "nothing staged: nothing written");
+        // Something staged: taken away as the store is opened, once.
+        for staged in places {
+            std::fs::write(staged.join(format!("{STAGING}left")), b"cut off")
+                .expect("a staged file");
+        }
+        let before = aged(&places);
+        drop(Directory::open(&root).expect("the store again"));
+        assert_eq!(staged(&directory), 0);
+        assert_ne!(times(), before, "what was staged is taken away");
+        let before = aged(&places);
+        drop(Directory::open(&root).expect("the store again"));
+        assert_eq!(times(), before, "and nothing after");
     }
 }

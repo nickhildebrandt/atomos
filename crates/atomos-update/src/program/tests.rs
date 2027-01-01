@@ -14,9 +14,9 @@ use atomos_journal::{Priority, Recording};
 
 use super::{
     EXHAUSTED, MODES, Mode, NOT_RAISED, REFUSED, RESTARTED, Starter, Unbraked, Unsaid,
-    blocked_by_the_brake, decided, marked_good_judged, not_held, outstanding_judged, passed_late,
-    passed_the_brake, refusal, restart_by_word, said_held, started_by, stayed_said, unconnected,
-    unmarked_said, unwritten,
+    blocked_by_the_brake, decided, ledger_kept_said, marked_good_judged, not_held,
+    outstanding_judged, passed_late, passed_the_brake, refusal, restart_by_word, said_held,
+    started_by, stayed_said, unconnected, unmarked_said, unwritten,
 };
 use crate::braked::{Blocked, Kept, Passed};
 use crate::machine::Restart;
@@ -927,6 +927,38 @@ fn a_failed_uncounted_boot_beside_a_version_out_of_tries_is_said_at_the_highest_
         unversioned
             .starts_with("the version, whose image says none, runs, its boot counted by nothing"),
         "{unversioned}"
+    );
+}
+
+/// Verifies: REQ-UPDATE-281. Technique: decision table over what the round
+/// changed. Oracle: specification.
+#[test]
+fn a_keeper_s_round_that_changed_nothing_says_nothing_and_one_that_did_says_what() {
+    // Brief poolrest, review 2: a writer of the journal at rest that has
+    // nothing to say writes nothing -- the hourly round said "0 leaves
+    // before, 0 now" in every rest (measurement 0577).
+    let round = |before, after, minimum_before, minimum| crate::ledger::Kept {
+        before,
+        after,
+        minimum,
+        minimum_before,
+        unauthenticated: 0,
+    };
+    assert_eq!(ledger_kept_said(90, &round(0, 0, 0, 0)), None);
+    assert_eq!(ledger_kept_said(90, &round(7, 7, 4, 4)), None);
+    assert_eq!(
+        ledger_kept_said(90, &round(7, 9, 4, 4)).as_deref(),
+        Some(
+            "the velocity brake's ledger is kept for 90 days: 7 leaves before, 9 now, every \
+             entry below 4 taken away"
+        )
+    );
+    assert_eq!(
+        ledger_kept_said(90, &round(9, 9, 4, 8)).as_deref(),
+        Some(
+            "the velocity brake's ledger is kept for 90 days: 9 leaves before, 9 now, every \
+             entry below 8 taken away"
+        )
     );
 }
 
