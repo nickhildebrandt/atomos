@@ -35,6 +35,10 @@ const UNDUMPABLE: &str = "undumpable ";
 /// keeps a descriptor for, and for no other.
 const DESCRIPTOR_AT: &str = "descriptor at ";
 
+/// The first line of the worker's part in this file: its frames are found
+/// by their place (`the_worker_s`).
+const WORKER_BEGINS: u32 = line!();
+
 /// The worker's part: for each line of its standard input, keep what
 /// [`CHILD`] says -- `text`, a `byte`, a `descriptor`, a `thread`, or
 /// `nothing`; or a descriptor for the lines [`DESCRIPTOR_AT`] numbers
@@ -90,6 +94,9 @@ fn the_worker_keeps_for_each_line_what_its_variable_says_when_it_is_one() {
     }
     std::process::exit(0);
 }
+
+/// The last line of the worker's part in this file.
+const WORKER_ENDS: u32 = line!();
 
 /// What the worker under memcheck keeps of each line when it keeps
 /// `keeping`, and memcheck's log.
@@ -193,11 +200,52 @@ fn after_each_round<T>(counted: impl Fn(u32) -> T) -> Vec<T> {
         .collect()
 }
 
-/// Whether `frames` name the worker's part.
+/// Whether one of `frames` -- memcheck's `<function> (<file>:<line>)` --
+/// is the worker's part, by its place: this file, between
+/// [`WORKER_BEGINS`] and [`WORKER_ENDS`]. Not by its function's name: a
+/// coverage build keeps a record of each function, `__covrec_<hash>`, in a
+/// section never loaded, whose symbols' values are offsets into that
+/// section; memcheck reads them as addresses of the program's text, and
+/// where the records are many enough, names the worker's frames by them.
 fn the_worker_s(frames: &[String]) -> bool {
-    frames
-        .iter()
-        .any(|frame| frame.contains("the_worker_keeps_for_each_line_what_its_variable_says"))
+    let file = file!().rsplit('/').next().unwrap_or(file!());
+    let at = format!(" ({file}:");
+    frames.iter().any(|frame| {
+        frame
+            .strip_suffix(')')
+            .and_then(|frame| frame.rsplit_once(&at))
+            .and_then(|(_, line)| line.parse::<u32>().ok())
+            .is_some_and(|line| (WORKER_BEGINS..=WORKER_ENDS).contains(&line))
+    })
+}
+
+/// Technique: partition -- a frame named by the function, and by a
+/// coverage build's record. Oracle: memcheck's frames as it said them.
+/// Escape: ESC-115.
+#[test]
+fn the_worker_s_frames_are_found_by_their_place_whatever_names_them() {
+    // The frames of a kept line's text, as memcheck said them of a coverage
+    // build (the driver's coverage on 878c9bf1473) and of a plain one: the
+    // worker's by its place, under either name; not the allocator's, a line
+    // of this file past the worker's, another file's line of the same
+    // number, nor a frame unclosed.
+    let worker = WORKER_BEGINS + 30;
+    let past = WORKER_ENDS + 1;
+    for name in [
+        "__covrec_C31B685833B48FFE",
+        "retained::the_worker_keeps_for_each_line_what_its_variable_says_when_it_is_one",
+    ] {
+        assert!(the_worker_s(&[
+            "realloc (vg_replace_malloc.c:1801)".to_owned(),
+            format!("{name} (retained.rs:{worker})"),
+        ]));
+        assert!(!the_worker_s(&[
+            "realloc (vg_replace_malloc.c:1801)".to_owned(),
+            format!("{name} (retained.rs:{past})"),
+            format!("{name} (mod.rs:{worker})"),
+            format!("{name} (retained.rs:{worker}"),
+        ]));
+    }
 }
 
 #[test]
