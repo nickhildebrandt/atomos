@@ -3013,18 +3013,53 @@ as before.
 
 ## Blessing on a build VM
 
-A golden file is written again by its test, `ATOMOS_BLESS=1`
-(CONTRIBUTING §5d rule 32). `cargo xtask build golden --package PACKAGE
---test TEST` runs `cargo test` of that test target -- `lib` for
-the unit tests; its ignored tests alone with `--ignored`, an oracle's; the
-one test `--only NAME` names where it names one -- with every feature, and lists each
-file of the work tree the run changed, made or took away: a line each, its Git object and its path, or
-`deleted`, in `target/bless/written.tsv`, said on standard output. A file
-changed before the run and left as it was is not the run's. Where a test
-needs what this machine lacks, the bless runs on a build VM, and exactly
-the listed files come back; `cargo xtask validate golden --list
+A golden file is written again by its test, `ATOMOS_BLESS=1` (CONTRIBUTING
+§5d rule 32). `cargo xtask build golden --package PACKAGE --test TEST`
+runs that test target -- `lib` for the unit tests; its ignored tests alone
+with `--ignored`, an oracle's; the one test `--only NAME` names where it
+names one -- with every feature, and lists each file of the work tree the
+run changed, made or took away: a line each, its Git object and its path,
+or `deleted`, in `target/bless/written.tsv`, said on standard output. A
+file changed before the run and left as it was is not the run's. Where a
+test needs what this machine lacks, the bless runs on a build VM, and
+exactly the listed files come back; `cargo xtask validate golden --list
 target/bless/written.tsv` then holds each where it arrived to its object,
 and a file the list took away to being gone.
+
+**One build of every test that writes files (REQ-CI-6272, roadmap
+M0.242).** `cargo xtask build generated` -- writing, `--settled` and
+`cargo xtask validate generated` alike -- builds every test the rows of
+`ci/generated.tsv` name for `cargo xtask build golden` to run, not
+`held:`, in one `cargo test --all-features` of their packages, with the
+libraries' unit tests and each test target named, under one resolution of
+features; `cargo xtask build golden` builds the same selection, its own
+test added where no row names it, and runs its one program out of it. A
+golden is so written and held under the one resolution. The driver's own
+program is cargo's runner, as in a stage's test step (decision 0144): it
+records how cargo starts each program and starts none, into a file of the
+run's own that is gone once read, and cargo's artifact messages name each
+program's target. A test program cargo linked and the runner did not
+record refuses the build. Each test's program -- its package's test target
+of its name, or its library's unit tests for `lib` -- is then started as
+cargo would have started it, in its package's directory with the
+environment cargo handed it, and handed `--ignored` and its filter; one
+whose binaries were built again since is not started. Cargo takes `--lib`
+and each `--test` for every package selected, so the build holds more
+programs than the tests -- 109 where the tests need about 60 -- and where
+a change reaches only the tests, a warm run compiles more than one call a
+package did, while it compiles fewer where the change reaches their
+libraries; every test's program is found before any runs, and a test whose
+program the build does not hold is refused by its name. A test whose
+binary was built again since the build, or that runs past its hour, fails
+with its reason, and the tests after it still run. One `cargo test` a
+package, the form this replaced, resolved the features of the crates the
+tests share anew in each call, and so compiled the same libraries again
+under other hashes, most of them in nearly every call (roadmap M0.242
+gives the counts). `atomos-manual-build`'s `cargo run` stays a call of its
+own: a program's build resolves the features of its one package without
+any test's dev-dependencies, and to join the tests' build its package
+would be taken among theirs, moving every test's resolution, and its
+program would be started out of a test build, as no stage starts one.
 
 ## A release, built once and signed as tested
 

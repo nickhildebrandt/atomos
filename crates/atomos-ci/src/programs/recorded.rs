@@ -19,10 +19,18 @@
 //! - [`again`]: its programs as cargo starts them handed other arguments,
 //!   so that the groups of a crate that name their tests are asked of cargo
 //!   once.
+//!
+//! A recording is made by cargo's runner: [`runner`] writes the
+//! configuration that makes the driver's own program ([`own_program`])
+//! the runner of the host `rustc` names ([`host`]) -- for a stage's one
+//! build of its test programs ([`crate::test_steps::built`]), the first
+//! answer ([`crate::first_answer`]) and the one build of the tests that
+//! write files ([`crate::bless::built`]).
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use atomos_conformance::lists::identity::{Target, TestIdentity};
 use atomos_json::Value;
@@ -253,6 +261,74 @@ pub fn of_this_process(program: String, arguments: Vec<String>) -> Result<Record
     Ok(Recorded::new(program, arguments, directory, environment))
 }
 
+/// `text` as a basic string of TOML, its quotes and backslashes escaped.
+fn toml_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// The configuration that makes the driver's `__programs record` cargo's
+/// runner of the host `host`, writing to `recording`, as a stage's
+/// recording pass sets it (`ci/legacy.sh`, `test_step_record`): cargo then
+/// starts none of the programs, and the runner learns how it would have.
+/// Given on cargo's command line, it goes before a runner of the
+/// environment or of a configuration file.
+#[must_use]
+pub fn runner(host: &str, driver: &Path, recording: &Path) -> String {
+    let words = [
+        driver.display().to_string(),
+        "__programs".to_owned(),
+        "record".to_owned(),
+        recording.display().to_string(),
+    ]
+    .map(|word| toml_string(&word));
+    format!("target.{host}.runner = [{}]", words.join(", "))
+}
+
+/// The driver's own program, which records the programs of a build as
+/// cargo's runner ([`runner`]).
+///
+/// # Errors
+///
+/// [`Error::File`] where it cannot be named.
+pub fn own_program() -> Result<PathBuf, Error> {
+    std::env::current_exe().map_err(unread(Path::new("/proc/self/exe")))
+}
+
+/// What a file at `path` that could not be read is: [`Error::File`].
+fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Error {
+    let path = path.to_owned();
+    move |source| Error::File {
+        path,
+        what: "read",
+        source,
+    }
+}
+
+/// How long `rustc -vV` may take.
+const ASKED_WITHIN: Duration = Duration::from_mins(1);
+
+/// The host's target, as `rustc -vV` in `root` names it: the one whose
+/// runner [`runner`] sets; none where it names none.
+///
+/// # Errors
+///
+/// `rustc` could not be started, or ran past its bound.
+pub fn host(root: &Path) -> Result<Option<String>, atomos_syscall_process::supervision::Error> {
+    let said =
+        crate::process::Program::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+            .arg("-vV")
+            .current_dir(root)
+            .output(ASKED_WITHIN)?;
+    Ok(hosted(&String::from_utf8_lossy(&said.output)))
+}
+
+/// The host `rustc -vV` names in what it `said`.
+fn hosted(said: &str) -> Option<String> {
+    said.lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .map(str::to_owned)
+}
+
 /// `recorded` appended to the recording at `path`, as one line.
 ///
 /// # Errors
@@ -321,11 +397,7 @@ pub fn stale(paths: &[PathBuf]) -> Result<Vec<PathBuf>, Error> {
 /// [`Error::File`] where it cannot be read, [`Error::Unicode`] for an
 /// argument that is no text.
 pub fn handed(path: &Path) -> Result<Vec<String>, Error> {
-    let bytes = std::fs::read(path).map_err(|source| Error::File {
-        path: path.to_owned(),
-        what: "read",
-        source,
-    })?;
+    let bytes = std::fs::read(path).map_err(unread(path))?;
     let mut words: Vec<&[u8]> = bytes.split(|byte| *byte == 0).collect();
     // What follows the last zero byte ends no argument.
     words.pop();
@@ -386,7 +458,52 @@ mod tests {
 
     use atomos_conformance::lists::identity::Target;
 
-    use super::{Error, Recorded, again, built, handed, noted, read, stale, write};
+    use super::{
+        Error, Recorded, again, built, handed, host, hosted, noted, own_program, read, runner,
+        stale, write,
+    };
+
+    /// Verifies: REQ-CI-6128, REQ-CI-6272. Technique: syntax -- a path with
+    /// a quote and a backslash. Oracle: specification -- TOML's basic
+    /// string, as cargo reads `--config`.
+    #[test]
+    fn the_runner_is_written_as_toml_cargo_reads() {
+        assert_eq!(
+            runner(
+                "x86_64-unknown-linux-gnu",
+                Path::new("/t/atomos-xtask"),
+                Path::new("/r/a\"b\\c.recorded")
+            ),
+            "target.x86_64-unknown-linux-gnu.runner = [\"/t/atomos-xtask\", \"__programs\", \
+             \"record\", \"/r/a\\\"b\\\\c.recorded\"]"
+        );
+    }
+
+    /// Verifies: REQ-CI-6128, REQ-CI-6272. Technique: partition -- the host
+    /// `rustc -vV` names, none, and the compiler of the test's own build
+    /// asked. Oracle: reference -- rustc's own output, and the target this
+    /// test was built for.
+    #[test]
+    fn the_host_is_the_one_rustc_names() {
+        assert_eq!(
+            hosted("rustc 1.101.0\nhost: x86_64-unknown-linux-gnu\nrelease: 1.101.0\n"),
+            Some("x86_64-unknown-linux-gnu".to_owned())
+        );
+        assert_eq!(hosted("rustc 1.101.0\n"), None);
+        let asked = host(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("rustc answered");
+        assert!(
+            asked
+                .as_deref()
+                .is_some_and(|host| host.starts_with(std::env::consts::ARCH)),
+            "{asked:?}"
+        );
+        // The driver's own program: the one this test runs in.
+        assert_eq!(
+            own_program().ok(),
+            std::env::current_exe().ok(),
+            "the program that records is this one"
+        );
+    }
 
     fn program(arguments: &[&str]) -> Recorded {
         Recorded::new(
