@@ -435,6 +435,12 @@ pub static SEAL_OPENING: Command = claimed(
     &ROOT_ALONE,
     "Measure how this start opened what the TPM seals",
 );
+/// `memory-overwrite`.
+pub static MEMORY_OVERWRITE: Command = claimed(
+    Claim::MemoryOverwrite,
+    &ROOT_ALONE,
+    "Measure the firmware's time before the boot loader, beside the Memory Overwrite Request",
+);
 /// `restore-rate`.
 pub static RESTORE_RATE: Command = claimed(
     Claim::RestoreRate,
@@ -467,7 +473,7 @@ pub static SCROLLING: Command = claimed(
 );
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 48] = [
+pub static CLAIMS: [&Command; 49] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -511,6 +517,7 @@ pub static CLAIMS: [&Command; 48] = [
     &APP_SEARCHES,
     &STORM,
     &SEAL_OPENING,
+    &MEMORY_OVERWRITE,
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
     &DMABUF,
@@ -684,7 +691,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 54] = [
+static COMMANDS: [&Command; 55] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -728,6 +735,7 @@ static COMMANDS: [&Command; 54] = [
     &APP_SEARCHES,
     &STORM,
     &SEAL_OPENING,
+    &MEMORY_OVERWRITE,
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
     &DMABUF,

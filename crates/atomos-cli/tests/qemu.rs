@@ -78,6 +78,10 @@ mod enforced;
 mod crashed;
 #[path = "qemu/diagnosed.rs"]
 mod diagnosed;
+// The firmware asked to overwrite memory after every reset, and what it costs
+// (measurement 0583).
+#[path = "qemu/memory_overwrite.rs"]
+mod memory_overwrite;
 // A timer's run missed while the machine was off, made up once at its next
 // start (decision 0094's kept place of systemd's timer records).
 #[path = "qemu/made_up.rs"]

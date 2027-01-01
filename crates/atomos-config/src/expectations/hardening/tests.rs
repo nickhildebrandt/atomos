@@ -563,6 +563,23 @@ fn each_layer_s_breaker_refuses_the_calls_of_its_own_layer_alone() {
     }
 }
 
+/// Verifies: M4.332. Technique: example. Oracle: specification.
+#[test]
+fn the_memory_overwrite_request_is_claimed_set_and_shown_able_to_fail_elsewhere() {
+    let claim = super::memory_overwrite::memory_overwrite_requested();
+    assert_eq!(claim.id, "hardening:memory_overwrite_requested");
+    assert_eq!(claim.check, Check::MemoryOverwriteRequested);
+    assert!(
+        matches!(
+            claim.breaker,
+            Breaker::Unbreakable(super::super::Why::Elsewhere, why)
+                if why.contains("the test daemon's tests")
+        ),
+        "{:?}",
+        claim.breaker
+    );
+}
+
 /// Verifies: REQ-ARG-17. Technique: partition -- each layer, asked alone
 /// and under the walls of a program whose helpers confine themselves.
 /// Oracle: specification (the words the claims write; atomos-testd's own

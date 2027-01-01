@@ -33,6 +33,7 @@ mod enforced;
 mod helpers;
 mod io_uring;
 mod media;
+mod memory_overwrite;
 mod unbound_control;
 
 use atomos_ingress_definition::attachment::Protection;
@@ -2532,6 +2533,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         ]
         .concat(),
     );
+    // And the firmware's overwrite of memory after every reset, which
+    // atomos-init asks for at every start.
+    out.push(memory_overwrite::memory_overwrite_requested());
 
     out.extend(udisks_udf_read_only(config));
     out.extend(confinement(config));

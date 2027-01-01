@@ -6605,6 +6605,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-time",
  "atomos-time-record",
+ "atomos-uefi-variables",
  "atomos-unbound-control",
  "atomos-uri",
  "atomos-varlink",

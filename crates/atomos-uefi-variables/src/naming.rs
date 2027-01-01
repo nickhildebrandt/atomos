@@ -30,6 +30,15 @@ impl Vendor {
     /// the kernel knows.
     pub const LINUX_CRASH: Self = Self("cfc8fc79-be2e-4ddc-97f0-9f98bfe298a0");
 
+    /// `MEMORY_ONLY_RESET_CONTROL_GUID`: the TCG's Memory Overwrite Request
+    /// (PC Client Platform Reset Attack Mitigation 1.2, section 4.1.1).
+    pub const MEMORY_ONLY_RESET_CONTROL: Self = Self("e20939be-32d4-41be-a150-897f85d49829");
+
+    /// `MEMORY_OVERWRITE_REQUEST_CONTROL_LOCK_GUID`: the request's lock
+    /// (section 4.2.1).
+    pub const MEMORY_OVERWRITE_REQUEST_CONTROL_LOCK: Self =
+        Self("bb983ccf-151d-40e1-a07b-4a17be168292");
+
     /// The GUID, as efivarfs writes it.
     #[must_use]
     pub const fn word(self) -> &'static str {
@@ -212,6 +221,31 @@ impl Variable {
     /// `LoaderEntries`: every entry systemd-boot offered.
     pub const LOADER_ENTRIES: Self = Self::known("LoaderEntries", Vendor::BOOT_LOADER_INTERFACE);
 
+    /// `LoaderTimeInitUSec`: the microseconds from the processor's reset to
+    /// systemd-boot's start, a text of decimal digits.
+    pub const LOADER_TIME_INIT: Self =
+        Self::known("LoaderTimeInitUSec", Vendor::BOOT_LOADER_INTERFACE);
+
+    /// `LoaderTimeExecUSec`: the same to systemd-boot's hand-over to the
+    /// kernel.
+    pub const LOADER_TIME_EXEC: Self =
+        Self::known("LoaderTimeExecUSec", Vendor::BOOT_LOADER_INTERFACE);
+
+    /// `MemoryOverwriteRequestControl`: the TCG's Memory Overwrite Request,
+    /// one byte -- bit 0 `ClearMemory`, bit 4 `DisableAutoDetect` (section
+    /// 4.1.2) -- which the firmware keeps.
+    pub const MEMORY_OVERWRITE_REQUEST: Self = Self::known(
+        "MemoryOverwriteRequestControl",
+        Vendor::MEMORY_ONLY_RESET_CONTROL,
+    );
+
+    /// `MemoryOverwriteRequestControlLock`: the request's lock, one byte --
+    /// 0 unlocked, 1 locked, 2 locked with a key (section 4.2.2).
+    pub const MEMORY_OVERWRITE_REQUEST_LOCK: Self = Self::known(
+        "MemoryOverwriteRequestControlLock",
+        Vendor::MEMORY_OVERWRITE_REQUEST_CONTROL_LOCK,
+    );
+
     /// The variable `name` of `vendor`.
     #[must_use]
     pub const fn new(name: Name, vendor: Vendor) -> Self {
@@ -275,6 +309,8 @@ mod tests {
             Vendor::IMAGE_SECURITY_DATABASE,
             Vendor::BOOT_LOADER_INTERFACE,
             Vendor::LINUX_CRASH,
+            Vendor::MEMORY_ONLY_RESET_CONTROL,
+            Vendor::MEMORY_OVERWRITE_REQUEST_CONTROL_LOCK,
         ] {
             let groups: Vec<usize> = vendor.word().split('-').map(str::len).collect();
             assert_eq!(groups, [8, 4, 4, 4, 12], "{vendor:?}");
@@ -302,6 +338,10 @@ mod tests {
             Variable::LOADER_DEVICE_PART_UUID,
             Variable::LOADER_IMAGE_IDENTIFIER,
             Variable::LOADER_ENTRIES,
+            Variable::LOADER_TIME_INIT,
+            Variable::LOADER_TIME_EXEC,
+            Variable::MEMORY_OVERWRITE_REQUEST,
+            Variable::MEMORY_OVERWRITE_REQUEST_LOCK,
         ] {
             let name = variable.name().as_str();
             assert_eq!(Name::new(name).as_ref(), Some(variable.name()), "{name}");
@@ -322,6 +362,14 @@ mod tests {
         assert_eq!(
             Variable::SIGNATURES.file_name(),
             "db-d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+        );
+        assert_eq!(
+            Variable::MEMORY_OVERWRITE_REQUEST.file_name(),
+            "MemoryOverwriteRequestControl-e20939be-32d4-41be-a150-897f85d49829"
+        );
+        assert_eq!(
+            Variable::MEMORY_OVERWRITE_REQUEST_LOCK.file_name(),
+            "MemoryOverwriteRequestControlLock-bb983ccf-151d-40e1-a07b-4a17be168292"
         );
     }
 
@@ -412,5 +460,6 @@ mod tests {
         assert!(!Variable::new(Name::boot_entry(0xA1), Vendor::GLOBAL).made_immutable());
         assert!(Variable::SECURE_BOOT.made_immutable());
         assert!(Variable::LOADER_ENTRY_ONE_SHOT.made_immutable());
+        assert!(Variable::MEMORY_OVERWRITE_REQUEST.made_immutable());
     }
 }

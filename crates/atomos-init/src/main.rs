@@ -860,6 +860,16 @@ fn run(seen: &mut atomos_init::esp::Seen<PathBuf>) -> Result<(), Failure> {
     }
     // A class's device named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
+    // And the firmware asked to overwrite memory after every reset, an
+    // orderly stop's included, before systemd starts anything that holds a
+    // secret (decision 0250, amended 2026-12-31).
+    let asked = machine_id::overwrite_asked();
+    for (priority, said) in atomos_init::memory_overwrite::said(
+        asked.used.as_ref().map(Option::as_ref),
+        asked.unmounted.as_ref().err(),
+    ) {
+        say(priority, &said);
+    }
     // And the SSH host key its TPM keeps on the ESP just mounted: handed on
     // to be opened only where it is sealed as atomos seals it, to the
     // policy just handed (decision 0065).

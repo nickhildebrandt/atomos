@@ -57,7 +57,7 @@ fn what_the_host_took_stands_first_in_a_failed_answer_and_nowhere_else() {
     for held in [
         Answer::Ok(value("gw")),
         Answer::Measured("1 ms".to_owned()),
-        Answer::Elsewhere("the prober's"),
+        Answer::elsewhere("the prober's"),
         Answer::Unbuilt("later".to_owned()),
     ] {
         let line = read(&held);
@@ -251,6 +251,27 @@ fn a_locked_password_is_asked_of_the_machine_s_own_shadow_file() {
         panic!("no account of that name is on this machine: {answer:?}");
     };
     assert!(why.starts_with("/etc/shadow "), "{why}");
+}
+
+/// Verifies: M4.332. Technique: example. Oracle: specification -- the
+/// daemon asks the request of the machine's own efivarfs, whichever answer
+/// the machine the test runs on gives.
+#[test]
+fn the_memory_overwrite_request_is_asked_of_the_machine_s_own_efivarfs() {
+    let request = atomos_uefi_variables::Variables::at(atomos_uefi_variables::EFIVARS)
+        .file(&atomos_uefi_variables::Variable::MEMORY_OVERWRITE_REQUEST);
+    let request = request.display().to_string();
+    match about(&claim("memory-overwrite-requested", &[])) {
+        Answer::Ok(_) => {}
+        Answer::Elsewhere(why) => assert!(why.contains(&request), "{why}"),
+        Answer::Failed(why) => assert!(
+            why.starts_with("the request is ")
+                || why.starts_with(&request)
+                || why.starts_with("the request cannot be read: "),
+            "{why}"
+        ),
+        other => panic!("not the request's answer: {other:?}"),
+    }
 }
 
 /// Technique: example. Oracle: specification -- a mount-option claim is
@@ -891,7 +912,7 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
         );
     }
     for (answer, verdict) in [
-        (Answer::Elsewhere("the prober"), Verdict::Elsewhere),
+        (Answer::elsewhere("the prober"), Verdict::Elsewhere),
         (Answer::Unbuilt("later".to_owned()), Verdict::Unbuilt),
         (Answer::Unjudged("not made".to_owned()), Verdict::Unjudged),
         (Answer::Measured("3 ms".to_owned()), Verdict::Ok),
@@ -1902,6 +1923,7 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "tls-audited",
         "joined",
         "joined-out",
+        "wires-encrypted",
         "kept",
         "logs-in",
         "greets",
@@ -2287,7 +2309,7 @@ fn every_answer_line_says_its_kind_what_was_asked_its_raw_answer_and_when() {
             None,
         ),
         (Answer::Failed("gx".to_owned()), None),
-        (Answer::Elsewhere("the prober"), None),
+        (Answer::elsewhere("the prober"), None),
         (Answer::Unbuilt("later".to_owned()), None),
         (Answer::Unjudged("not made".to_owned()), None),
     ] {
@@ -2335,8 +2357,8 @@ fn the_word_and_the_detail_are_what_the_report_prints() {
     assert!(!Answer::Failed(String::new()).holds());
     assert_eq!(Answer::Failed("why".to_owned()).word(), "failed");
     assert_eq!(Answer::Failed("why".to_owned()).detail(), "why");
-    assert_eq!(Answer::Elsewhere("who").word(), "elsewhere");
-    assert_eq!(Answer::Elsewhere("who").detail(), "who");
+    assert_eq!(Answer::elsewhere("who").word(), "elsewhere");
+    assert_eq!(Answer::elsewhere("who").detail(), "who");
 }
 
 #[test]
@@ -2720,7 +2742,7 @@ fn a_failure_said_again_keeps_how_it_failed() {
             Answer::compared(false, "asked: x".to_owned(), "1".to_owned(), "2".to_owned()),
         ),
         (Answer::Ok(value("x")), Answer::Ok(value("x"))),
-        (Answer::Elsewhere("who"), Answer::Elsewhere("who")),
+        (Answer::elsewhere("who"), Answer::elsewhere("who")),
     ] {
         assert_eq!(again(before.clone()), after, "{before:?}");
     }

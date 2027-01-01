@@ -362,6 +362,11 @@ hardware harness, which QA runs:
   kernel modules, and the Secure Boot state;
 - `restore-rate`: one scratch file of `/srv/work` written and read back
   past the cache, a fifth of the disk kept free.
+- `memory-overwrite`: the firmware's time before systemd-boot with the
+  TCG Memory Overwrite Request set, `0x11` as atomos-init writes it at
+  every start, and the memory it would overwrite; the claim writes no
+  firmware variable, and is not run on the laptop (measurement 0583,
+  roadmap M4.332).
 
 ## What waits
 
