@@ -6819,7 +6819,9 @@ dependencies = [
  "atomos-foreign",
  "atomos-hexadecimal",
  "atomos-secret",
+ "atomos-syscall",
  "atomos-testkit",
+ "proptest",
  "tempfile",
  "thiserror",
 ]

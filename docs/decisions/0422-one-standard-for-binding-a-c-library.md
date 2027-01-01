@@ -1,13 +1,16 @@
 # 0422 -- One standard for binding a C library
 
 **Date:** 2026-12-29 (drafted 2026-12-27 by the study cbindings) ·
-**Status:** accepted: the owner's, 2026-12-27 19:53, D-20261227-1953-5
+**Status:** amended; accepted: the owner's, 2026-12-27 19:53, D-20261227-1953-5
 ("every binding to a C library atomos uses is written by atomos, by one
 standard for form, place and checks: a core task"); its form the
 coordinator's under D-20261227-1526-33 (`unsafe` is the coordinator's,
 only where needed, well enclosed, tested, reasoned, tidy in the crates);
 with D-20261222-2036 (one rule for every C library: generated, one checked
-wrapper, a row on the short list) · **Paragraphs:** CONTRIBUTING §3
+wrapper, a row on the short list) · **Amended by:** the brief
+tpmtransport (2027-01-01, the coordinator's call on foldtrainb73's hung
+tests; roadmap M3.425: tpm2-tss's transmission interface atomos's own) ·
+**Paragraphs:** CONTRIBUTING §3
 ("Binding a C library", the table of binding crates), §5, §7, §15.1 ·
 **Amends:** [0074](0074-the-cryptography-crate.md) (2026-12-29: the TPM
 through atomos's own binding, `atomos-tss2`, not `tss-esapi`),
@@ -432,6 +435,20 @@ shared library, by a binding of atomos's own, as 0300 (plan, 2026-12-24)
 says -- never compiled into a program while the C programs map the shared
 library, which would be the second copy D-20261223-2358 rules out (form A
 of the study compressionports, 2026-12-28).
+
+*Amended 2027-01-01* (the brief tpmtransport, roadmap M3.425, REQ-TPM-40;
+the coordinator's of 2027-01-01 on foldtrainb73's hung tests): tpm2-tss's
+family is bound as esys, mu and rc, with the layout of a transmission
+interface from `<tss2/tss2_tcti.h>`; its loader, tctildr, is no longer
+bound, and the interface the ESAPI speaks through is atomos's own, in Rust
+(`atomos-tss2`'s `transport`), though tpm2-tss's device interface still
+ships in the image for systemd. The second implementation is bounded -- the
+framing of one message by its header and one descriptor --, and its oracle
+is the ESAPI itself on the build hosts; it is written because no binding
+can mend what the library's own did: its interfaces opened their
+descriptors without closing them on `exec`, so that a program another
+thread started during a command held the TPM. Section 3's modules the
+library loads itself no longer include the interfaces for atomos-tss2.
 
 ### 9. The checks
 

@@ -118,6 +118,15 @@ pub enum Error {
     /// A program could not be run.
     #[error(transparent)]
     Run(#[from] supervision::Error),
+    /// A callback's type rustfmt leaves without its `SAFETY:` comment,
+    /// however the comment is put.
+    #[error("rustfmt leaves callbacks' types in {path} without their SAFETY comment: {unsaid:?}")]
+    Unsaid {
+        /// The binding's file.
+        path: PathBuf,
+        /// The aliases, or the lines, of the callbacks.
+        unsaid: Vec<String>,
+    },
     /// A program ended otherwise than well.
     #[error("{program} ended with status {status}: {said}")]
     Failed {
@@ -615,7 +624,7 @@ pub fn generate(
         &safety_text,
         &list,
     )?;
-    std::fs::write(out, text).map_err(|source| Error::File {
+    std::fs::write(out, &text).map_err(|source| Error::File {
         path: out.to_owned(),
         done: "written",
         source,
@@ -623,6 +632,7 @@ pub fn generate(
     ran(&Program::new(&tools.rustfmt)
         .args(["--edition", "2024"])
         .arg(out))?;
+    said_again(out, &text, tools)?;
     let declarations = read(out)?;
     let declared = declared(&declarations);
     let missing: Vec<String> = list.symbols.difference(&declared).cloned().collect();
@@ -634,6 +644,40 @@ pub fn generate(
     match probe::generated(crate_root, binding, headers, &index, &defines, &licence)? {
         Some(text) => beside(out, PROBE_FILE, &text, tools),
         None => Ok(()),
+    }
+}
+
+/// The binding at `out`, as rustfmt left it from `annotated`, with each
+/// callback's alias whose `SAFETY:` comment the formatting dropped kept as
+/// it is written ([`annotation::unsaid`], [`annotation::kept_as_written`]),
+/// and formatted again.
+///
+/// # Errors
+///
+/// [`Error::Unsaid`] where a callback's type is still without its comment.
+fn said_again(out: &Path, annotated: &str, tools: &Tools) -> Result<(), Error> {
+    let unsaid = annotation::unsaid(&read(out)?);
+    if unsaid.is_empty() {
+        return Ok(());
+    }
+    std::fs::write(out, annotation::kept_as_written(annotated, &unsaid)).map_err(|source| {
+        Error::File {
+            path: out.to_owned(),
+            done: "written",
+            source,
+        }
+    })?;
+    ran(&Program::new(&tools.rustfmt)
+        .args(["--edition", "2024"])
+        .arg(out))?;
+    let unsaid = annotation::unsaid(&read(out)?);
+    if unsaid.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Unsaid {
+            path: out.to_owned(),
+            unsaid,
+        })
     }
 }
 

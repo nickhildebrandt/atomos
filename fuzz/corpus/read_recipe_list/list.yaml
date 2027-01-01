@@ -260,7 +260,7 @@ pam:
 tpm2-tss:
   planned:
     row: M24.19
-    libraries: [libtss2-esys.so.0, libtss2-mu.so.0, libtss2-tctildr.so.0]
+    libraries: [libtss2-esys.so.0, libtss2-mu.so.0, libtss2-rc.so.0]
   development: [libtss2-dev]
 
 # The compositor's input libraries, which M24.22 builds since the GNOME
@@ -942,12 +942,6 @@ fonts-noto:
 # named by desktop/mod.rs:431; 0300 point 2: fonts and icon data finished;
 # D-20261226-1702 every face our languages need
 fonts-noto-cjk:
-  finished: "0300"
-# named by fonts.rs:792 (EMOJI, Debian 13's bitmap build, a dated debt);
-# 0300 point 2: fonts taken finished; D-20261226-1702 colour emoji in the
-# desktop image; block 03-emojivector takes its place by noto-emoji's own
-# Noto-COLRv1.ttf and this entry leaves with it
-fonts-noto-color-emoji:
   finished: "0300"
 # 0300 point 2: icon data taken finished; the debianexit report's list: take
 # finished (GTK 4 fallback theme, adwaita-icon-theme)
