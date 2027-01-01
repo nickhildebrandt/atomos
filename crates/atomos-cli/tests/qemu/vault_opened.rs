@@ -835,6 +835,15 @@ fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
         .plain();
     it_handed_over(&said);
     let opened = held_claims(&said);
+    // The resolver's front, which the vault shut keeps down
+    // (`WITHOUT_ITS_VAULT`), runs once it is open: the exception hides no
+    // front that never starts.
+    let front = "hardening:running/atomos-resolver-tls.service";
+    assert!(
+        opened.iter().any(|held| held == front),
+        "{front} did not hold with the vault open:\n{}",
+        tail(&said)
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
