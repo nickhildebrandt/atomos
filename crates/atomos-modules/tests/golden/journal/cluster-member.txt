@@ -239,7 +239,6 @@ Description=Keep the journal for the security evidence's period by the clock the
 [Timer]
 OnCalendar=hourly
 RandomizedDelaySec=5min
-Persistent=yes
 Unit=atomos-time-retain-journal.service
 
 [Install]

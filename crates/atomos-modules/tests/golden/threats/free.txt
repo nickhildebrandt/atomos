@@ -312,7 +312,6 @@ Description=Fetch the threat feeds every quarter of an hour
 [Timer]
 OnCalendar=*:0/15
 RandomizedDelaySec=2min
-Persistent=yes
 Unit=atomos-feeds.service
 
 [Install]
