@@ -714,7 +714,9 @@ fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_us
         "{target}"
     );
     // What starts with the graphical session: the session's
-    // infrastructure, each linked to it, and nothing else of the image's.
+    // infrastructure that asks for it, each linked to it, and nothing else
+    // of the image's -- the Secret Service, started by its bus name alone,
+    // is not among them.
     let wanted = format!("{PERSON_UNITS}/graphical-session.target.wants/");
     let mut started: Vec<String> = image
         .entries()
@@ -725,11 +727,7 @@ fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_us
     started.sort();
     assert_eq!(
         started,
-        [
-            "atomos-clocks-alarms.service",
-            "atomos-search.service",
-            "atomos-secret-service.service"
-        ]
+        ["atomos-clocks-alarms.service", "atomos-search.service"]
     );
     let apps = atomos_programs::desktop()
         .into_iter()
@@ -1297,12 +1295,12 @@ fn a_desktop_session_installs_what_its_programs_link_and_load_and_its_person_s_b
 fn a_person_s_unit_whose_start_cannot_be_linked_is_refused_saying_so() {
     use atomos_modulekit::module::Legacy as _;
 
-    // Where the link that starts the Secret Service with the graphical
+    // Where the link that starts the alarm service with the graphical
     // session goes, a directory: the step says what it could not do.
     let mut image = common::image();
     image
         .directory(
-            "/usr/lib/systemd/user/graphical-session.target.wants/atomos-secret-service.service",
+            "/usr/lib/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service",
             0o755,
             atomos_modulekit::rootfs::Owner::ROOT,
         )
@@ -1313,7 +1311,7 @@ fn a_person_s_unit_whose_start_cannot_be_linked_is_refused_saying_so() {
         atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("person", "ada")
-    .with("part", "secrets");
+    .with("part", "alarms");
     let error = atomos_modules::desktop::Desktop
         .run(
             &step,
@@ -1327,7 +1325,7 @@ fn a_person_s_unit_whose_start_cannot_be_linked_is_refused_saying_so() {
         .expect_err("the link's place is taken");
     let said = atomos_error::said(&error);
     assert!(
-        said.contains("starting atomos-secret-service.service with graphical-session.target"),
+        said.contains("starting atomos-clocks-alarms.service with graphical-session.target"),
         "{said}"
     );
 }
@@ -1414,18 +1412,21 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
         "BusName=org.freedesktop.secrets\n",
         "ConditionUser=ada\n",
         "ExecStart=/usr/lib/atomos/atomos-secret-service\n",
-        // Beside the portal's front end, the one unit its back end answers.
+        // The session's infrastructure's slice.
         "Slice=session.slice\n",
         "NoNewPrivileges=yes\n",
         // It holds the person's secrets: none of its memory leaves it.
         "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n",
-        "WantedBy=graphical-session.target\n",
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
     }
-    assert!(image.exists(
-        "/usr/lib/systemd/user/graphical-session.target.wants/atomos-secret-service.service"
-    ));
+    // Its one starter is its bus name (decision 0242 as amended
+    // 2027-01-01): its unit ends with its service, which no section
+    // installs, and its bus file starts it.
+    assert!(
+        unit.ends_with("MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n"),
+        "{unit}"
+    );
     assert!(text(&image, SECRETS_BUS_FILE).ends_with(
         "[D-BUS Service]\nName=org.freedesktop.secrets\nExec=/bin/false\n\
              SystemdService=atomos-secret-service.service\n"

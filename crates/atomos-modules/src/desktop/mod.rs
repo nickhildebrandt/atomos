@@ -94,11 +94,11 @@
 //!   (GLib, GIO, `GStreamer`), the plugins that play the bell's Ogg Vorbis,
 //!   and the session's bus.
 //! - **The person's secrets** (decision 0242): atomos's own Secret Service,
-//!   a user unit of the session's infrastructure started with the graphical
-//!   session and by its bus name, `org.freedesktop.secrets` -- an internal
-//!   program of the atomos Desktop, as the alarm service is -- with
-//!   OpenSSL, which it links. Its clients are the apps, over the session
-//!   bus or the Secret portal, and no command-line client is laid.
+//!   a user unit of the session's infrastructure started by its bus name
+//!   alone, `org.freedesktop.secrets`, at the first call for it -- an
+//!   internal program of the atomos Desktop, as the alarm service is --
+//!   with OpenSSL, which it links. Its clients are the apps, over the
+//!   session bus, and no command-line client is laid.
 //! - **The scanners** (decision 0224): atomos's scan service,
 //!   `atomos-scand`, the one owner of every scanner of the local networks,
 //!   serving `de.ts13.atomos.Scanner` to the apps over Varlink -- a system
@@ -225,7 +225,7 @@ use atomos_program_manifest::{
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::person::{self, Unit};
+use crate::systemd::person::{self, Starter, Unit};
 use crate::systemd::{self, Framing, Listening, Service, Stage, Starts};
 use crate::systemfile::{self, SystemFile};
 use consoles::{consoles_first, consoles_laid};
@@ -1281,10 +1281,12 @@ pub fn alarms_unit() -> Unit {
         arguments: Vec::new(),
         local_sockets_only: false,
         unswapped: false,
-        because: vec![
-            "The session's infrastructure, where the broker that wakes the".to_owned(),
-            "machine looks for it (decision 0138).".to_owned(),
-        ],
+        starter: Starter::GraphicalSession {
+            because: vec![
+                "The session's infrastructure, where the broker that wakes the".to_owned(),
+                "machine looks for it (decision 0138).".to_owned(),
+            ],
+        },
     }
 }
 
@@ -1395,8 +1397,10 @@ pub fn console_host_unit() -> Unit {
 }
 
 /// The Secret Service's unit, of the person's service manager: a D-Bus
-/// service of the session's infrastructure, started with the graphical
-/// session or by its name.
+/// service of the session's infrastructure, started by its name alone
+/// ([`secrets_bus_file`]) at the first call of a program for the person's
+/// secrets -- no session starts it before one asks (decision 0242 as
+/// amended 2027-01-01).
 #[must_use]
 pub fn secrets_unit() -> Unit {
     Unit::Infrastructure {
@@ -1410,10 +1414,7 @@ pub fn secrets_unit() -> Unit {
         // passes through its other memory on the way -- a message on the
         // bus, a secret being sealed -- stays there too.
         unswapped: true,
-        because: vec![
-            "The session's infrastructure, beside the Secret portal's front end".to_owned(),
-            "it answers (decision 0242).".to_owned(),
-        ],
+        starter: Starter::BusName,
     }
 }
 

@@ -21,17 +21,16 @@ pub static COMMAND_LINE: Program = Program {
 };
 
 /// What the program ends with: its help or its version said; failed, its
-/// session's places, store, bus or socket not had, or the session bus gone
-/// -- the end of every run that serves; or its command line refused.
+/// session's places, store or bus not had, or the session bus gone -- the
+/// end of every run that serves; or its command line refused.
 static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 
 /// The program.
 static ROOT: Command = Command {
     description: "Serves the person's secrets, sealed at rest, as the freedesktop.org Secret \
-                  Service on the session bus as org.freedesktop.secrets and on a socket of its \
-                  own, and answers the Secret portal, until the session bus goes away. The \
-                  person's service manager starts it, with the graphical session or for its \
-                  bus name; what it says goes to the journal.",
+                  Service on the session bus as org.freedesktop.secrets, until the session bus \
+                  goes away. The person's service manager starts it for its bus name; what it \
+                  says goes to the journal.",
     exits: &EXITS,
     ..Command::named("atomos-secret-service", "Keep the person's secrets")
 };

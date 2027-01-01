@@ -88,14 +88,6 @@ const SESSION_XML: &str = concat!(
     "  </interface>\n",
 );
 
-/// The Secret portal's back end's interface.
-const PORTAL_XML: &str = concat!(
-    "  <interface name=\"org.freedesktop.impl.portal.Secret\">\n",
-    "    <method name=\"RetrieveSecret\"><arg name=\"handle\" type=\"o\" direction=\"in\"/><arg name=\"app_id\" type=\"s\" direction=\"in\"/><arg name=\"fd\" type=\"h\" direction=\"in\"/><arg name=\"options\" type=\"a{sv}\" direction=\"in\"/><arg name=\"response\" type=\"u\" direction=\"out\"/><arg name=\"results\" type=\"a{sv}\" direction=\"out\"/></method>\n",
-    "    <property name=\"version\" type=\"u\" access=\"read\"/>\n",
-    "  </interface>\n",
-);
-
 /// What the object at `path` says of itself, as `peer` sees the objects:
 /// none where no object is there and none is below it.
 #[must_use]
@@ -105,7 +97,6 @@ pub fn of(service: &Service, path: &str, peer: &Peer) -> Option<String> {
         Some(super::Resolved::Collection(_)) => Some(COLLECTION_XML),
         Some(super::Resolved::Item(..)) => Some(ITEM_XML),
         Some(super::Resolved::Session(_)) => Some(SESSION_XML),
-        Some(super::Resolved::Portal) => Some(PORTAL_XML),
         None => None,
     };
     let below = children(service, path, peer);
@@ -144,7 +135,7 @@ fn children(service: &Service, path: &str, peer: &Peer) -> BTreeSet<String> {
 /// The path of every object `peer` sees.
 fn every_path(service: &Service, peer: &Peer) -> Vec<String> {
     let store = service.store();
-    let mut every = vec![objects::SERVICE.to_owned(), objects::PORTAL.to_owned()];
+    let mut every = vec![objects::SERVICE.to_owned()];
     for (id, collection) in &store.collections {
         every.push(Object::Collection(id.clone()).path());
         every.extend(collection.items.keys().map(|number| {

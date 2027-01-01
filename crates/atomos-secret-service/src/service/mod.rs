@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The Secret Service API answered: every method of the freedesktop.org
-//! Secret Service specification on the objects of [`crate::objects`], and
-//! the Secret portal's back end, as a core without a socket -- a call and
-//! who made it in, the answer, the signals it causes and whether the store
-//! changed out ([`Outcome`]). The program ([`crate::program`]) moves the
-//! messages; the tests, the afl target `drive_secret_service` and the
-//! program drive this same code.
+//! Secret Service specification on the objects of [`crate::objects`], as a
+//! core without a connection -- a call and who made it in, the answer, the
+//! signals it causes and whether the store changed out ([`Outcome`]). The
+//! program ([`crate::program`]) moves the messages; the tests, the afl
+//! target `drive_secret_service` and the program drive this same code.
 //!
 //! Where the specification is silent, the provider answers as
 //! gnome-keyring 48 does -- recorded once from it, on a bus of its own, in
@@ -23,16 +22,15 @@
 //!   shown as locked would claim a protection it does not have.
 //! - **A public value outside the group is refused**, where gnome-keyring
 //!   takes 0 and 1, which make the session's key known to any watcher.
-//! - **`plain` is refused on the session bus** ([`crate::transfer`]).
+//! - **`plain` is refused** ([`crate::transfer`]).
 //! - **A session is its opener's** alone; another connection that names it
 //!   is told there is no such session.
 //!
 //! **A change is on disk before it is answered.** Every call that changes
 //! the store has it kept ([`Service::new`]'s `keep`) before its answer is
-//! made -- and before the Secret portal hands an app a secret it made --
-//! so that nothing a caller is told of, or holds, is lost to a crash. A
-//! change that cannot be kept is undone, the store again what the disk
-//! holds, and the call is answered `Failed`.
+//! made, so that nothing a caller is told of is lost to a crash. A change
+//! that cannot be kept is undone, the store again what the disk holds, and
+//! the call is answered `Failed`.
 
 pub mod introspection;
 
@@ -62,8 +60,7 @@ use crate::store::{
     self, Collection, Item, LONGEST_SECRET, LONGEST_TEXT, MOST_ATTRIBUTES, MOST_COLLECTIONS,
     MOST_ITEMS, Sealed, Store,
 };
-use crate::transfer::{Carried, Peer, Session, byte_array};
-use crate::{portal, transfer};
+use crate::transfer::{self, Carried, Peer, Session, byte_array};
 
 /// The interface of the service object.
 pub const SERVICE: ReverseDomainName =
@@ -121,13 +118,13 @@ pub struct Caller {
     pub peer: Peer,
     /// The program behind it, as the kernel and the person's service
     /// manager place its process ([`crate::program`]): what the journal
-    /// names, and what the Secret portal's back end judges.
+    /// names.
     pub program: Program,
 }
 
-/// The program a caller is: told by the unit its process runs in, which
-/// the program reads from the pidfd the bus or the socket hands over --
-/// never by what the caller says of itself.
+/// The program a caller is: told by the unit its process runs in, which the
+/// program reads from the pidfd the bus hands over -- never by what the
+/// caller says of itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Program {
     /// A process in a unit of the person's service manager.
@@ -143,15 +140,6 @@ pub enum Program {
 }
 
 impl Caller {
-    /// Whether the caller is the Secret portal's front end: a process in
-    /// its unit, [`portal::FRONT_END`], directly in its slice.
-    #[must_use]
-    pub fn is_front_end(&self) -> bool {
-        matches!(&self.program, Program::Unit(placement)
-            if placement.slices == [portal::FRONT_END_SLICE]
-                && placement.unit == portal::FRONT_END.name)
-    }
-
     /// Its fields of an audit record: the program and the connection, each
     /// as data a reader selects by ([`Program::field`], [`Peer::field`]) --
     /// the program, an application a person ran, personal detail.
@@ -227,8 +215,8 @@ pub struct Outcome {
 
 /// An audit record a call says (decision 0256 §3): an instance of a
 /// message of the journal's catalogue, its text, and its fields -- who
-/// asked, and which item or app, never a secret -- said whole however many
-/// there are.
+/// asked, and which item, never a secret -- said whole however many there
+/// are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Audit {
     /// The catalogue's message it is an instance of.
@@ -331,7 +319,6 @@ enum Resolved {
     Collection(String),
     Item(String, u32),
     Session(u32),
-    Portal,
 }
 
 /// The provider's state: the store, where it is kept, and the open
@@ -346,9 +333,6 @@ pub struct Service {
     /// The bytes last kept: what a change that cannot be kept is undone
     /// to. Ordinary memory: each secret in them is sealed.
     kept: Vec<u8>,
-    /// Whether the call answered now had its change kept already, within
-    /// it: the Secret portal's, before it hands a secret out.
-    kept_within: bool,
 }
 
 impl std::fmt::Debug for Service {
@@ -417,7 +401,6 @@ impl Service {
             keep: Box::new(keep),
             key,
             kept,
-            kept_within: false,
         }
     }
 
@@ -440,12 +423,11 @@ impl Service {
 
     /// `call`, made by `caller` at `now` (seconds since the epoch),
     /// answered. A message that is no method call is answered by nothing.
-    pub fn answer(&mut self, call: &mut Message, caller: &Caller, now: u64) -> Outcome {
+    pub fn answer(&mut self, call: &Message, caller: &Caller, now: u64) -> Outcome {
         let mut outcome = Outcome::default();
         if call.kind() != Kind::MethodCall {
             return outcome;
         }
-        self.kept_within = false;
         // A caller the provider does not serve is answered nothing else.
         let answered = if matches!(caller.program, Program::Unadmitted(_)) {
             outcome.said.push(Audit::new(
@@ -470,22 +452,20 @@ impl Service {
         outcome
     }
 
-    /// The change `outcome` made kept, where it made one not kept yet: or
-    /// undone, the store again the bytes last kept, its signals and its
-    /// words dropped.
+    /// The change `outcome` made kept, where it made one: or undone, the
+    /// store again the bytes last kept, its signals and its words dropped.
     ///
     /// # Errors
     ///
     /// [`Refusal::Failed`] where the change could not be kept.
     fn kept(&mut self, caller: &Caller, outcome: &mut Outcome) -> Result<(), Refusal> {
-        if !outcome.changed || self.kept_within {
+        if !outcome.changed {
             return Ok(());
         }
         let bytes = self.store.bytes();
         match (self.keep)(&bytes) {
             Ok(()) => {
                 self.kept = bytes;
-                self.kept_within = true;
                 Ok(())
             }
             Err(error) => {
@@ -512,7 +492,7 @@ impl Service {
     /// The method `call` names, on its object.
     fn dispatch(
         &mut self,
-        call: &mut Message,
+        call: &Message,
         caller: &Caller,
         now: u64,
         outcome: &mut Outcome,
@@ -569,17 +549,7 @@ impl Service {
                 self.sessions.remove(&number);
                 Ok(Vec::new())
             }
-            Resolved::Portal if request.member == portal::RETRIEVE => {
-                request.arguments::<4>("osha{sv}")?;
-                let retrieved =
-                    portal::retrieve(&mut self.store, &self.key, call, caller, outcome)?;
-                // A secret made is on disk before the app holds it: the app
-                // keeps its own secrets under it, which one made again
-                // would never open.
-                self.kept(caller, outcome)?;
-                Ok(portal::hand_out(retrieved, outcome))
-            }
-            Resolved::Session(_) | Resolved::Portal => Err(request.unknown()),
+            Resolved::Session(_) => Err(request.unknown()),
         }
     }
 
@@ -712,7 +682,6 @@ impl Service {
     fn resolve(&self, path: &str, peer: &Peer) -> Option<Resolved> {
         match Object::read(path)? {
             Object::Service => Some(Resolved::Service),
-            Object::Portal => Some(Resolved::Portal),
             Object::Collection(id) => self
                 .store
                 .collections
@@ -1327,7 +1296,6 @@ impl Service {
                 ]
             }
             Resolved::Session(_) => Vec::new(),
-            Resolved::Portal => vec![("version", Value::from(portal::VERSION))],
         }
     }
 
@@ -1418,7 +1386,6 @@ const fn interface_of(object: &Resolved) -> ReverseDomainName {
         Resolved::Collection(_) => COLLECTION,
         Resolved::Item(..) => ITEM,
         Resolved::Session(_) => SESSION,
-        Resolved::Portal => portal::INTERFACE,
     }
 }
 
@@ -1645,16 +1612,22 @@ fn item_fields(id: &str, number: u32, caller: &Caller) -> Vec<Field> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::secret_service::{ALGORITHM, Exchange};
     use atomos_dbus::value::Value;
 
-    use super::{Resolved, Service};
+    use super::{Refusal, Resolved, Service};
     use crate::store::Store;
-    use crate::transfer::Peer;
+    use crate::transfer::{Peer, bytes_value};
 
-    /// A `plain` session opened for `peer`: its number.
+    /// An encrypted session opened for `peer`: its number.
     fn opened(service: &mut Service, peer: &Peer) -> u32 {
+        let client = Exchange::new().expect("a pair");
         let answered = service
-            .open_session(&Value::from("plain"), &Value::from(""), peer)
+            .open_session(
+                &Value::from(ALGORITHM),
+                &bytes_value(&client.public().expect("public")),
+                peer,
+            )
             .expect("opened");
         answered[1]
             .string_or_path()
@@ -1670,7 +1643,7 @@ mod tests {
             atomos_secret::SecretBox::new(Box::new([1; 32])),
             |_| Ok(()),
         );
-        let (ada, grace) = (Peer::Direct(1), Peer::Direct(2));
+        let (ada, grace) = (Peer(":1.1".to_owned()), Peer(":1.2".to_owned()));
         assert_eq!(opened(&mut service, &ada), 1);
         service.next_session = u32::MAX;
         assert_eq!(opened(&mut service, &grace), u32::MAX);
@@ -1687,5 +1660,43 @@ mod tests {
             service.resolve("/org/freedesktop/secrets/session/1", &grace),
             None
         );
+    }
+
+    /// Verifies: REQ-SECRETS-5, REQ-SECRETS-73. Technique: partition --
+    /// `plain`, an algorithm not spoken, and the one spoken given no public
+    /// value. Oracle: specification (the transfer's refusals, answered as
+    /// the API's errors of the same name).
+    #[test]
+    fn a_session_the_transfer_refuses_is_answered_with_its_refusal() {
+        let mut service = Service::new(
+            Store::first(1),
+            atomos_secret::SecretBox::new(Box::new([1; 32])),
+            |_| Ok(()),
+        );
+        let ada = Peer(":1.1".to_owned());
+        let refused = |service: &mut Service, algorithm: &str, input: Value| {
+            service
+                .open_session(&Value::from(algorithm), &input, &ada)
+                .expect_err("refused")
+        };
+        assert!(matches!(
+            refused(&mut service, "plain", Value::from("")),
+            Refusal::NotSupported(why) if why.contains(ALGORITHM)
+        ));
+        assert!(matches!(
+            refused(&mut service, "rot13", Value::from("")),
+            Refusal::NotSupported(why) if why.contains(ALGORITHM)
+        ));
+        assert!(matches!(
+            refused(&mut service, ALGORITHM, Value::from("not bytes")),
+            Refusal::InvalidArgs(why) if why.contains("array of bytes")
+        ));
+        assert_eq!(service.sessions(), 0);
+        // A key the transfer could not make is answered as a failure, its
+        // words kept.
+        assert!(matches!(
+            Refusal::from(crate::transfer::Refusal::Failed("no key".to_owned())),
+            Refusal::Failed(why) if why == "no key"
+        ));
     }
 }

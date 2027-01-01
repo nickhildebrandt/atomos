@@ -843,7 +843,7 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
     // Decision 0242: ada keeps a secret with secret-tool, libsecret's, laid
     // on this test's machine alone, and reads it back, while a capture of
     // her session bus records it all; the secret is in none of it, and its
-    // attribute is (the control).
+    // attribute is (the control). It is started by its first call alone.
     use acceptance::secrets::{
         a_desktop_with_a_client_of_its_secrets, a_secret_is_kept_and_read_and_never_seen_on_the_bus,
     };
@@ -1351,8 +1351,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::desktop_apps::no_app_ran_since_login(&machine, port, (&key, &root));
     // And what does start with it runs (rulebook R22.63), read from the
     // image's units themselves: her session's target, the graphical
-    // session, what that wants -- the alarm service and the Secret Service
-    // -- and the shell's parts.
+    // session, what that wants -- the alarm service and the search -- and
+    // the shell's parts.
     acceptance::desktop_apps::the_session_s_own_units_run(port, &key);
     its_first_boot_holds_what_it_claims(&told.said().plain(), &machine, port, &root);
     acceptance::journal::the_boot_said_no_error_and_its_sound_stack_no_warning(

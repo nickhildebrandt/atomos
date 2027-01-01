@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The objects the provider serves, by their paths: the service, its
-//! collections -- by id or by an alias -- their items, the transfer
-//! sessions, and the Secret portal's back end. The paths are the ones
-//! gnome-keyring serves, which clients have been written against
-//! (libsecret stores into `/org/freedesktop/secrets/aliases/default`
-//! without asking which collection it names).
+//! collections -- by id or by an alias -- their items and the transfer
+//! sessions. The paths are the ones gnome-keyring serves, which clients
+//! have been written against (libsecret stores into
+//! `/org/freedesktop/secrets/aliases/default` without asking which
+//! collection it names).
 
 use crate::store::path_name;
 
@@ -20,9 +20,6 @@ const ALIASES: &str = "/org/freedesktop/secrets/aliases/";
 
 /// Where the sessions are.
 const SESSIONS: &str = "/org/freedesktop/secrets/session/";
-
-/// The path every portal back end serves.
-pub const PORTAL: &str = "/org/freedesktop/portal/desktop";
 
 /// The path that names no object: a prompt that is not needed, an alias
 /// that names nothing.
@@ -46,8 +43,6 @@ pub enum Object {
     },
     /// A transfer session.
     Session(u32),
-    /// The Secret portal's back end.
-    Portal,
 }
 
 impl Object {
@@ -55,10 +50,8 @@ impl Object {
     /// provider serves: whether it is there is the store's to say.
     #[must_use]
     pub fn read(path: &str) -> Option<Self> {
-        match path {
-            SERVICE => return Some(Self::Service),
-            PORTAL => return Some(Self::Portal),
-            _ => {}
+        if path == SERVICE {
+            return Some(Self::Service);
         }
         if let Some(rest) = path.strip_prefix(COLLECTIONS) {
             return match rest.split_once('/') {
@@ -85,7 +78,6 @@ impl Object {
     pub fn path(&self) -> String {
         match self {
             Self::Service => SERVICE.to_owned(),
-            Self::Portal => PORTAL.to_owned(),
             Self::Collection(id) => format!("{COLLECTIONS}{id}"),
             Self::Alias(alias) => format!("{ALIASES}{alias}"),
             Self::Item { collection, number } => format!("{COLLECTIONS}{collection}/{number}"),
@@ -110,7 +102,6 @@ mod tests {
     fn every_kind_of_object_is_read_from_its_path_and_written_back() {
         for (path, object) in [
             ("/org/freedesktop/secrets", Object::Service),
-            ("/org/freedesktop/portal/desktop", Object::Portal),
             (
                 "/org/freedesktop/secrets/collection/login",
                 Object::Collection("login".to_owned()),
@@ -161,7 +152,7 @@ mod tests {
         /// Whatever a path says, what is read of it is written as that
         /// very path, or it names nothing.
         #[test]
-        fn any_path_reads_as_itself_or_as_nothing(path in "/org/freedesktop/(secrets|portal)(/(collection|aliases|session|desktop)(/[a-z0-9_]{0,4}(/[0-9]{0,3})?)?)?") {
+        fn any_path_reads_as_itself_or_as_nothing(path in "/org/freedesktop/secrets(/(collection|aliases|session)(/[a-z0-9_]{0,4}(/[0-9]{0,3})?)?)?") {
             if let Some(object) = Object::read(&path) {
                 prop_assert_eq!(object.path(), path);
             }
