@@ -1,8 +1,10 @@
 # 0285 -- The command-line standard, written and held by the grammar
 
-**Date:** 2026-12-22 · **Status:** amended 2026-12-28 by 0409 (the
-standard every program's: Parts A, B and C, a scope on every rule; the
-exit statuses 130 and 141 and CLI-075's sentence on `-h` withdrawn);
+**Date:** 2026-12-22 · **Status:** amended 2026-12-31 by 0457 (the verb
+vocabulary's effect: six words, a verb's effect the floor of a command's,
+raised by its flags and keys), 2026-12-28 by 0409 (the standard every
+program's: Parts A, B and C, a scope on every rule; the exit statuses 130
+and 141 and CLI-075's sentence on `-h` withdrawn);
 accepted 2026-12-22 at the
 coordinator's intake (the standardscli block; R12-3); amended 2026-12-24
 (D-20261223-0659-4, roadmap M3.219): CLI-082 rewritten after GNU's
@@ -25,7 +27,29 @@ clause: `--yes=<machine>` (CLI-056);
 §6b, §10 · roadmap M3.39, M3.40 · **Relates:** Q-422, Q-501, Q-452, decision 0028,
 decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft) ·
 **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed: `status` in, `doctor` out of the top-level list);
-[0409](0409-what-a-window-can-do-a-command-can-do.md) (every program's standard: Parts A, B and C; 130, 141 and `-h`)
+[0409](0409-what-a-window-can-do-a-command-can-do.md) (every program's standard: Parts A, B and C; 130, 141 and `-h`);
+[0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md) (the verb vocabulary's effect, six words, a verb's the floor)
+
+> **Amended 2026-12-31** by [decision 0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+> (the owner's D-20261231-1818: every action declared once, serving menu,
+> shortcut, command and tool alike; the coordinator's ruling Q2 of
+> 2026-12-31 19:2x on the study 00-aiinterface), amending the book as 0409
+> amended it: the one verb vocabulary (B1) gains a column, the verb's
+> **effect**, one of six words -- `reads`, `changes`, `destroys`, `sends`,
+> `grants`, `pays` -- derived from what the verb means and kept once, in
+> the commands' model that every face reads (`--help --json`, help,
+> completion, the AI interface), never a second time beside it. A verb's
+> effect is the floor of its commands': a flag or a key that raises it
+> declares so on itself (`--force` overwriting, a sync's `--delete`:
+> `destroys`); a command that reaches any network destination is at least
+> `sends`; one whose change sets up a later send or run -- a forwarding
+> rule, an autostart, a shell's start file, a hook, a key, a proxy, a
+> search engine, an AI client's own configuration -- is `grants`. A
+> person asked to confirm a command is shown its exact argv with its
+> operands resolved, never a dry run's text: many programs have none, and
+> its words are the program's (the study's second correction). CLI-060's
+> `--dry-run` is unchanged. The column and the model's fields are built by
+> 00-clidescribe (roadmap M3.410).
 
 > **Amended 2026-12-28** by [decision 0409](0409-what-a-window-can-do-a-command-can-do.md)
 > (the owner, 2026-12-27 15:26, D-20261227-1526-25: the commands follow
