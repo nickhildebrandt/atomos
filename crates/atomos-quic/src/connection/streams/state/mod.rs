@@ -104,8 +104,7 @@ pub(crate) struct StreamsState {
     /// The streams the peer may open and which are not wholly closed, by
     /// direction.
     pub(super) allocated_remote_count: [u64; 2],
-    /// The number of streams the peer may have open at once, by direction;
-    /// below `allocated_remote_count` after `set_max_concurrent` lowered it.
+    /// The number of streams the peer may have open at once, by direction.
     max_concurrent_remote_count: [u64; 2],
     /// The index of the lowest stream of the peer's it has not opened yet,
     /// by direction.
@@ -922,19 +921,6 @@ impl StreamsState {
     /// Whether stream `id`, which this endpoint opens, has never been open.
     pub(crate) fn is_local_unopened(&self, id: StreamId) -> bool {
         id.index() >= self.next[id.dir() as usize]
-    }
-
-    /// Sets the number of streams the peer may have open at once in
-    /// direction `dir`.
-    pub(crate) fn set_max_concurrent(&mut self, dir: Dir, count: VarInt) {
-        self.max_concurrent_remote_count[dir as usize] = count.into();
-        self.ensure_remote_streams(dir);
-    }
-
-    /// The number of streams the peer may have open at once in direction
-    /// `dir`.
-    pub(crate) fn max_concurrent(&self, dir: Dir) -> u64 {
-        self.allocated_remote_count[dir as usize]
     }
 
     /// Sets the most data this endpoint buffers to send.

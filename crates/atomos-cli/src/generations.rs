@@ -833,7 +833,7 @@ mod tests {
         );
         assert_eq!(
             running(&project, &[]).expect("none").of("shop-key"),
-            Delivered::to_no_holder()
+            Delivered::of([])
         );
     }
 
@@ -863,10 +863,7 @@ mod tests {
         ] {
             assert_eq!(unknown.of("shop-key"), Delivered::of([None]), "{unknown:?}");
         }
-        assert_eq!(
-            Running(Vec::new()).of("shop-key"),
-            Delivered::to_no_holder()
-        );
+        assert_eq!(Running(Vec::new()).of("shop-key"), Delivered::of([]));
     }
 
     /// A member's file at `address`, as a cluster's member is written.
@@ -1088,7 +1085,7 @@ mod tests {
     #[test]
     fn each_shape_calls_for_its_phase_and_no_other() {
         let made = Generations::first(Some(0));
-        let none = Delivered::to_no_holder();
+        let none = Delivered::of([]);
         let image = |generations: &Generations| Delivered::of([Some(Built::of(generations))]);
         assert_eq!(called_for(None, (0, &none, false)), Some(Ok(Phase::Make)));
         assert_eq!(called_for(Some(made), (BOUND * 10, &none, false)), None);

@@ -1358,7 +1358,7 @@ fn a_qm_answer_within_a_network_with_no_room_left_is_withheld_and_counted() {
         .expect("asked");
     let files = service("Files", "_smb._tcp", "server.local", SERVER, 445);
     let answered = reflector
-        .heard_directly("office", at(SERVER), &response(files), now)
+        .heard_directly_within("office", at(SERVER), &response(files), usize::MAX, now)
         .expect("answered");
     assert!(
         into(&answered.sent, "office").is_empty(),
@@ -1485,7 +1485,7 @@ fn a_unicast_answer_within_a_network_whose_pair_holds_the_bound_is_withheld() {
         .expect("asked");
     let files = service("Files", "_smb._tcp", "files.local", SERVER, 445);
     let answered = reflector
-        .heard_directly("office", at(SERVER), &response(files), now)
+        .heard_directly_within("office", at(SERVER), &response(files), usize::MAX, now)
         .expect("answered");
     assert_eq!(
         (answered.sent.len(), answered.withheld),
@@ -2255,11 +2255,23 @@ fn a_host_s_answer_within_its_network_is_multicast_to_a_qm_asker_and_sent_to_the
     let files = service("Files", "_smb._tcp", "server.local", SERVER, 445);
     let other = Ipv4Addr::new(10, 0, 1, 30);
     let spoken_for = reflector
-        .heard_directly("office", at(other), &response(files.clone()), now)
+        .heard_directly_within(
+            "office",
+            at(other),
+            &response(files.clone()),
+            usize::MAX,
+            now,
+        )
         .expect("heard");
     assert!(spoken_for.sent.is_empty(), "another device's answer");
     let answered = reflector
-        .heard_directly("office", at(SERVER), &response(files.clone()), now)
+        .heard_directly_within(
+            "office",
+            at(SERVER),
+            &response(files.clone()),
+            usize::MAX,
+            now,
+        )
         .expect("answered");
     assert_eq!(
         into(&answered.sent, "office").len(),
@@ -2273,7 +2285,13 @@ fn a_host_s_answer_within_its_network_is_multicast_to_a_qm_asker_and_sent_to_the
         &question(CLASS_IN),
     );
     let again = reflector
-        .heard_directly("office", at(SERVER), &response(files.clone()), now)
+        .heard_directly_within(
+            "office",
+            at(SERVER),
+            &response(files.clone()),
+            usize::MAX,
+            now,
+        )
         .expect("answered again");
     assert!(
         into(&again.sent, "office").is_empty(),
@@ -2288,13 +2306,13 @@ fn a_host_s_answer_within_its_network_is_multicast_to_a_qm_asker_and_sent_to_the
     );
     let printing = service("Print", "_ipp._tcp", "server.local", SERVER, 445);
     let unasked = reflector
-        .heard_directly("office", at(SERVER), &response(printing), now)
+        .heard_directly_within("office", at(SERVER), &response(printing), usize::MAX, now)
         .expect("answered");
     assert!(unasked.sent.is_empty(), "an answer to no question asked");
     let after = now + LEGACY_WINDOW;
     reflector.expire(after);
     let late = reflector
-        .heard_directly("office", at(SERVER), &response(files), after)
+        .heard_directly_within("office", at(SERVER), &response(files), usize::MAX, after)
         .expect("answered");
     assert!(late.sent.is_empty(), "the window ended");
 }
@@ -2338,16 +2356,16 @@ fn what_comes_to_the_machine_s_own_address_but_a_host_s_answer_is_ignored() {
         ("elsewhere", at(SERVER), &files, Ignored::Unknown),
     ] {
         assert_eq!(
-            reflector.heard_directly(network, from, bytes, now),
+            reflector.heard_directly_within(network, from, bytes, usize::MAX, now),
             Err(ignored)
         );
     }
     assert!(matches!(
-        reflector.heard_directly("office", at(SERVER), &[0_u8; 3], now),
+        reflector.heard_directly_within("office", at(SERVER), &[0_u8; 3], usize::MAX, now),
         Err(Ignored::Malformed(_))
     ));
     let none_within = reflector
-        .heard_directly("printers", at(PRINTER), &files, now)
+        .heard_directly_within("printers", at(PRINTER), &files, usize::MAX, now)
         .expect("heard");
     assert_eq!((none_within.sent.len(), none_within.withheld), (0, 0));
 }
@@ -2653,7 +2671,13 @@ fn within_an_isolated_network_a_legacy_question_beyond_the_zones_is_answered_by_
     );
     let files = service("Files", "_smb._tcp", "files.local", SERVER, 445);
     let back = reflector
-        .heard_directly("office", at(SERVER), &response(files.clone()), now)
+        .heard_directly_within(
+            "office",
+            at(SERVER),
+            &response(files.clone()),
+            usize::MAX,
+            now,
+        )
         .expect("heard");
     assert_eq!(back.sent, [], "the legacy asker is not answered");
     reflector
@@ -2674,7 +2698,7 @@ fn within_an_isolated_network_a_legacy_question_beyond_the_zones_is_answered_by_
         )
         .expect("heard");
     let answer = reflector
-        .heard_directly("office", at(SERVER), &response(files), now)
+        .heard_directly_within("office", at(SERVER), &response(files), usize::MAX, now)
         .expect("heard");
     assert!(
         !into(&answer.sent, "office").is_empty(),
@@ -2789,7 +2813,7 @@ proptest! {
         for (network, directly, from, datagram, after) in heard {
             now += Duration::from_secs(after);
             let outcome = if directly {
-                reflector.heard_directly(network, from, &datagram, now)
+                reflector.heard_directly_within(network, from, &datagram, usize::MAX, now)
             } else {
                 reflector.heard(network, from, &datagram, now)
             };

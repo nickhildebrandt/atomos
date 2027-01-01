@@ -36,8 +36,8 @@
 //!   itself by, and `prlimit64`, which it lowers its limits by -- with
 //!   `@privileged` and `@resources` refused: a second wall around the
 //!   engine's own list, which allows every call the engine makes from its
-//!   start, its list's and its confinement's (`START_SYSTEM_CALLS`, traced
-//!   as the list is).
+//!   start, its list's and its confinement's (the Network Manager's
+//!   `data/engine-start-system-calls`, traced as the list is).
 //! - **As many connections as engines run, twice over**: one for each
 //!   link that hears neighbours, and one for an engine started again while
 //!   the instance before it still ends.

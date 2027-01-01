@@ -16,12 +16,15 @@ use atomos_namespace::ReverseDomainName;
 use atomos_notifications::caller::{Caller, Error};
 use atomos_notifications::record;
 use atomos_notifications::service::{
-    self, Answer, CAPABILITIES, Chosen, FREEDESKTOP, FREEDESKTOP_PATH, GTK, GTK_PATH, INTERFACE,
-    PATH, SHELL,
+    self, Answer, CAPABILITIES, Chosen, FREEDESKTOP, FREEDESKTOP_PATH, GTK, INTERFACE, PATH, SHELL,
 };
 use atomos_notifications::store::{Store, Urgency};
 
 use common::{TOKEN, carried};
+
+/// The object GLib's `GNotification` asks at: the daemon answers
+/// [`GTK`] by its interface.
+const GTK_PATH: &str = "/org/gtk/Notifications";
 
 /// `member` of `interface` at `path` with `body`, as the daemon receives it
 /// from `sender`.

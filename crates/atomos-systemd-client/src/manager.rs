@@ -222,16 +222,6 @@ pub fn stop_unit(to: Instance<'_>, name: &str, mode: Mode) -> Result<Call<Job>, 
     queued(to, "StopUnit", name, mode)
 }
 
-/// `RestartUnit`: the unit `name` restarted, or started where it does not
-/// run.
-///
-/// # Errors
-///
-/// [`Error::Message`] where the message cannot be made.
-pub fn restart_unit(to: Instance<'_>, name: &str, mode: Mode) -> Result<Call<Job>, Error> {
-    queued(to, "RestartUnit", name, mode)
-}
-
 /// `TryRestartUnit`: the unit `name` restarted where it runs, and left as
 /// it is where it does not.
 ///

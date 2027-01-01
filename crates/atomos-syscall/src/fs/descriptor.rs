@@ -605,8 +605,8 @@ mod tests {
         // A pipe has no pages to advise on.
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         assert_eq!(
-            super::fadvise(&reader, 0, None, Advice::DontNeed),
-            Err(Errno::SPIPE)
+            super::fadvise(&reader, 0, None, Advice::DontNeed).map_err(Errno::raw_os_error),
+            Err(libc::ESPIPE)
         );
     }
 

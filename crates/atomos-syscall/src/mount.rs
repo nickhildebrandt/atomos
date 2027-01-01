@@ -176,21 +176,6 @@ pub fn mount_move(source: impl Argument, target: impl Argument) -> Result<(), Er
     })
 }
 
-/// `mount(2)` with `MS_REMOUNT`: the file system mounted at `target` given
-/// the options `data` in place of its own -- a tmpfs's `size=` and
-/// `nr_inodes=` -- its mount's flags cleared.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::INVAL`] for a tmpfs given less room
-/// than it holds already, [`Errno::PERM`] without `CAP_SYS_ADMIN` over its
-/// namespace.
-pub fn mount_remount(target: impl Argument, data: impl Argument) -> Result<(), Errno> {
-    target.with_c_str(|target| {
-        data.with_c_str(|data| raw::mount::mount(None, target, None, libc::MS_REMOUNT, Some(data)))
-    })
-}
-
 /// `mount(2)` changing a mount's propagation.
 ///
 /// # Errors

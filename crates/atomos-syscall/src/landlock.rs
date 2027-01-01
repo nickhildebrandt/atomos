@@ -330,8 +330,9 @@ mod tests {
             Err(Errno::INVAL)
         );
         assert_eq!(
-            landlock_add_path_beneath(&ruleset, AccessFs::empty(), &directory),
-            Err(Errno::NOMSG)
+            landlock_add_path_beneath(&ruleset, AccessFs::empty(), &directory)
+                .map_err(Errno::raw_os_error),
+            Err(libc::ENOMSG)
         );
         std::fs::write(place.path().join("file"), "").expect("written");
         let file = std::fs::File::open(place.path().join("file")).expect("opened");
@@ -340,8 +341,9 @@ mod tests {
             Err(Errno::INVAL)
         );
         assert_eq!(
-            landlock_add_path_beneath(&directory, AccessFs::WRITE_FILE, &directory),
-            Err(Errno::BADFD)
+            landlock_add_path_beneath(&directory, AccessFs::WRITE_FILE, &directory)
+                .map_err(Errno::raw_os_error),
+            Err(libc::EBADFD)
         );
     }
 
@@ -377,8 +379,10 @@ mod tests {
             scoped: Scope::empty(),
         };
         assert_eq!(
-            landlock_create_ruleset(nothing).map(drop),
-            Err(Errno::NOMSG)
+            landlock_create_ruleset(nothing)
+                .map(drop)
+                .map_err(Errno::raw_os_error),
+            Err(libc::ENOMSG)
         );
         let file = std::fs::File::open("/dev/null").expect("opened");
         let refused = std::thread::spawn(move || {
@@ -387,6 +391,6 @@ mod tests {
         })
         .join()
         .expect("the thread ended");
-        assert_eq!(refused, Err(Errno::BADFD));
+        assert_eq!(refused.map_err(Errno::raw_os_error), Err(libc::EBADFD));
     }
 }

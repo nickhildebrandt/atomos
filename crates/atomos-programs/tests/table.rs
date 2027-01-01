@@ -1375,7 +1375,12 @@ fn the_facts_of_every_program_hold_together() {
                 "{program:?}"
             );
         }
-        let named = program.data.iter().any(|kind| kind.named_by_identifier());
+        // Every kind of data but the catalogues, whose domain is their
+        // name, is named by the program's identifier.
+        let named = program
+            .data
+            .iter()
+            .any(|kind| !matches!(kind, Datum::Catalogue));
         assert!(!named || program.identifier.is_some(), "{program:?}");
         if program.desktop {
             assert!(program.carried(), "{program:?}");

@@ -42,7 +42,7 @@ use proptest::prelude::{prop_assert_eq, proptest};
 use proptest::strategy::{Just, Strategy};
 
 use common::persons::{laptop, wired_dock, wireless_home};
-use common::{name, prefix, wired_card, wireless_card};
+use common::{joined_on, name, prefix, wired_card, wireless_card};
 
 /// A `WireGuard` key of zeros, as `wg` prints one: no key anybody holds.
 const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
@@ -213,7 +213,7 @@ fn joins_follow_their_rules_and_each_refusal_says_why() {
         "nothing is joined on wlp2s0"
     );
     made(&mut layer, join(&wireless_home(), "wlp2s0"));
-    assert_eq!(layer.joined_on(&name("wlp2s0")), Some(&wireless_home()));
+    assert_eq!(joined_on(&layer, &name("wlp2s0")), Some(&wireless_home()));
     // Joined again where it is: nothing to refuse.
     assert_eq!(
         layer.refusal(&join(&wireless_home(), "wlp2s0"), &laptop()),
@@ -242,7 +242,7 @@ fn joins_follow_their_rules_and_each_refusal_says_why() {
     // joined on another card; kept as it is where its card stays.
     made(&mut layer, join(&wired_dock("enx0"), "enx0"));
     made(&mut layer, Change::Keep(wired_dock("enx0")));
-    assert_eq!(layer.joined_on(&name("enx0")), Some(&wired_dock("enx0")));
+    assert_eq!(joined_on(&layer, &name("enx0")), Some(&wired_dock("enx0")));
     made(&mut layer, Change::Keep(wired_dock("enx1")));
     assert!(layer.joined().is_empty());
     // A wireless profile kept anew stays joined.
@@ -255,9 +255,7 @@ fn joins_follow_their_rules_and_each_refusal_says_why() {
         }),
     );
     assert_eq!(
-        layer
-            .joined_on(&name("wlp2s0"))
-            .map(|profile| profile.autoconnect),
+        joined_on(&layer, &name("wlp2s0")).map(|profile| profile.autoconnect),
         Some(false)
     );
 }
@@ -331,7 +329,7 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     let made_for = automatic(&name("enx0"));
     assert_eq!(made_for.owner, Owner::Everyone);
     assert!(made_for.autoconnect);
-    assert_eq!(layer.joined_on(&name("enx0")), Some(&made_for));
+    assert_eq!(joined_on(&layer, &name("enx0")), Some(&made_for));
     assert!(layer.made(&made_for.key()));
     assert_eq!(layer.kept().count(), 1, "kept nowhere");
     // Said once: joined, nothing more to say.
@@ -341,7 +339,7 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     made(&mut layer, Change::Keep(wired_dock("enx1")));
     cards.insert(name("enx1"), wired_card(true));
     layer.autoconnect(&cards);
-    assert_eq!(layer.joined_on(&name("enx1")), Some(&wired_dock("enx1")));
+    assert_eq!(joined_on(&layer, &name("enx1")), Some(&wired_dock("enx1")));
     assert!(!layer.made(&wired_dock("enx1").key()));
     // The card gone: left, and the profile made for it with it; a kept
     // one stays kept.
@@ -369,7 +367,7 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
         layer.autoconnect(&cards),
         ["the card enx1 has a carrier, and a profile of uid 1000 is joined on it by itself"]
     );
-    assert_eq!(layer.joined_on(&name("enx0")), None);
+    assert_eq!(joined_on(&layer, &name("enx0")), None);
 }
 
 fn proven() -> impl Strategy<Value = Proven> {
@@ -446,7 +444,7 @@ fn a_radio_s_carrier_joins_no_wired_profile() {
     assert_eq!(layer.autoconnect(&cards), [] as [String; 0]);
     made(&mut layer, Change::Leave(name("wlp2s0")));
     assert_eq!(layer.autoconnect(&cards), [] as [String; 0]);
-    assert_eq!(layer.joined_on(&name("wlp2s0")), None);
+    assert_eq!(joined_on(&layer, &name("wlp2s0")), None);
     assert!(
         !layer
             .profiles()
@@ -513,7 +511,7 @@ fn a_joined_profile_changed_into_another_kind_is_left() {
         }),
     );
     assert!(
-        layer.joined_on(&name("enx0")).is_some(),
+        joined_on(&layer, &name("enx0")).is_some(),
         "the same kind stays"
     );
     made(
@@ -523,10 +521,18 @@ fn a_joined_profile_changed_into_another_kind_is_left() {
             ..wired_dock("enx0")
         }),
     );
-    assert_eq!(layer.joined_on(&name("enx0")), None, "wired made wireless");
+    assert_eq!(
+        joined_on(&layer, &name("enx0")),
+        None,
+        "wired made wireless"
+    );
     made(&mut layer, join(&wired_dock("enx0"), "wlan9"));
     made(&mut layer, Change::Keep(wired_dock("wlan9")));
-    assert_eq!(layer.joined_on(&name("wlan9")), None, "wireless made wired");
+    assert_eq!(
+        joined_on(&layer, &name("wlan9")),
+        None,
+        "wireless made wired"
+    );
     made(&mut layer, join(&wired_dock("wlan9"), "wlan9"));
     made(
         &mut layer,
@@ -535,7 +541,11 @@ fn a_joined_profile_changed_into_another_kind_is_left() {
             ..wired_dock("wlan9")
         }),
     );
-    assert_eq!(layer.joined_on(&name("wlan9")), None, "wired made a tunnel");
+    assert_eq!(
+        joined_on(&layer, &name("wlan9")),
+        None,
+        "wired made a tunnel"
+    );
 }
 
 #[test]

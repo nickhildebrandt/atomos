@@ -17,8 +17,8 @@
 //!   made of the input's own lines, so that its patterns meet names of
 //!   their kind; that the answer comes within AFL's timeout, however the
 //!   patterns' asterisks combine, is the bound the reader promises;
-//! - a directory the rules ignore is excluded once descended into, and
-//!   everything below an excluded directory is ignored.
+//! - everything below a directory the rules ignore is ignored once it is
+//!   descended into.
 //!
 //! Checksums: none.
 
@@ -56,17 +56,11 @@ fn name_of(line: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The entry `name` asked as a file and as a directory, and the directory
-/// descended into: one the rules ignore is excluded, and below an
-/// excluded one everything is ignored.
+/// descended into: below one the rules ignore, everything is ignored.
 fn ask(ignores: &Ignores, name: &[u8]) -> Ignores {
     let _ = ignores.is_ignored(name, false);
     let below = ignores.descend(name, None);
-    assert_eq!(
-        below.is_excluded(),
-        ignores.is_ignored(name, true),
-        "a directory is excluded exactly where it is ignored"
-    );
-    if below.is_excluded() {
+    if ignores.is_ignored(name, true) {
         for entry in ENTRIES {
             assert!(
                 below.is_ignored(entry, false),

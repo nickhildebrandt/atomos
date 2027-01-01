@@ -114,20 +114,6 @@ impl CMap {
             .clone()
     }
 
-    /// `Identity-H`: every two-byte code is the CID of its value, written
-    /// horizontally.
-    #[must_use]
-    pub fn identity_h() -> Self {
-        Self::identity(WritingMode::Horizontal, b"Identity-H")
-    }
-
-    /// `Identity-V`: every two-byte code is the CID of its value, written
-    /// vertically.
-    #[must_use]
-    pub fn identity_v() -> Self {
-        Self::identity(WritingMode::Vertical, b"Identity-V")
-    }
-
     /// What the `CMap` says of itself.
     #[must_use]
     pub fn metadata(&self) -> &Metadata {
@@ -321,40 +307,6 @@ impl CMap {
         self.notdef_ranges.make_disjoint();
         self.bf_entries = disjoint(std::mem::take(&mut self.bf_entries), |entry| &entry.range);
         self
-    }
-
-    /// An identity `CMap` named `name`, written in `writing_mode`.
-    fn identity(writing_mode: WritingMode, name: &[u8]) -> Self {
-        let mut cid_ranges = PartitionedRanges::default();
-        cid_ranges.push(
-            2,
-            CidRange {
-                range: Range {
-                    start: 0,
-                    end: 0xFFFF,
-                },
-                cid_start: 0,
-            },
-        );
-        Self {
-            metadata: Metadata {
-                character_collection: Some(CharacterCollection {
-                    family: CidFamily::AdobeIdentity,
-                    supplement: 0,
-                }),
-                name: Some(name.to_vec()),
-                writing_mode: Some(writing_mode),
-            },
-            codespace_ranges: vec![CodespaceRange {
-                number_bytes: 2,
-                low: 0x0000,
-                high: 0xFFFF,
-            }],
-            cid_ranges,
-            notdef_ranges: PartitionedRanges::default(),
-            bf_entries: Vec::new(),
-            base: None,
-        }
     }
 
     /// The `bf` mapping of this `CMap` itself that covers `code`.
@@ -572,11 +524,6 @@ const SPELLINGS: [(CMapName<'static>, &[u8]); 65] = [
     (CMapName::V, b"V"),
 ];
 
-impl CMapName<'_> {
-    /// Every predefined name, in the order of the compiled-in set.
-    pub const PREDEFINED: &'static [CMapName<'static>] = &PREDEFINED_NAMES;
-}
-
 impl<'a> CMapName<'a> {
     /// The name written as `name`: a predefined one where it is spelled so,
     /// else [`Self::Custom`].
@@ -605,17 +552,6 @@ impl<'a> CMapName<'a> {
         SPELLINGS.iter().position(|(known, _)| known == self)
     }
 }
-
-/// The predefined names alone, in the order of [`SPELLINGS`].
-const PREDEFINED_NAMES: [CMapName<'static>; PREDEFINED_COUNT] = {
-    let mut names = [CMapName::H; PREDEFINED_COUNT];
-    let mut index = 0;
-    while index < PREDEFINED_COUNT {
-        names[index] = SPELLINGS[index].0;
-        index += 1;
-    }
-    names
-};
 
 /// What a `CMap` says of itself.
 #[derive(Debug, Clone)]
@@ -675,18 +611,6 @@ impl CidFamily {
                 registry: registry.to_vec(),
                 ordering: ordering.to_vec(),
             },
-        }
-    }
-
-    /// The predefined `CMap` from UTF-16 to the family's CIDs, horizontal.
-    #[must_use]
-    pub fn unicode_cmap(&self) -> Option<CMapName<'static>> {
-        match self {
-            Self::AdobeJapan1 => Some(CMapName::UniJisUtf16H),
-            Self::AdobeGB1 => Some(CMapName::UniGbUtf16H),
-            Self::AdobeCNS1 => Some(CMapName::UniCnsUtf16H),
-            Self::AdobeKorea1 => Some(CMapName::UniKsUtf16H),
-            Self::AdobeIdentity | Self::Custom { .. } => None,
         }
     }
 
@@ -1021,7 +945,117 @@ fn big_endian(bytes: &[u8]) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use crate::cmap::{BfRange, CidRange, PartitionedRanges, Range, disjoint};
+    use std::sync::Arc;
+
+    use crate::cmap::{
+        BfRange, CMap, CMapName, CidRange, PartitionedRanges, Range, SPELLINGS, disjoint,
+    };
+
+    /// The predefined `CMap` named `name`.
+    fn predefined(name: CMapName<'_>) -> Arc<CMap> {
+        CMap::predefined(name).expect("the predefined CMap is compiled in")
+    }
+
+    /// Every predefined name, in the order of the compiled-in set.
+    fn predefined_names() -> impl Iterator<Item = CMapName<'static>> {
+        SPELLINGS.iter().map(|(name, _)| *name)
+    }
+
+    /// Verifies: REQ-PDF-36. Technique: equivalence partitioning
+    /// (every predefined name; upstream's
+    /// `embedded_cmaps_follow_predefined_order`). Oracle: specification (each
+    /// compiled-in `CMap` names itself as it is asked for).
+    #[test]
+    fn every_predefined_cmap_is_read_under_its_own_name() {
+        for name in predefined_names() {
+            let cmap = predefined(name);
+            assert_eq!(cmap.metadata().name.as_deref(), Some(name.to_bytes()));
+            assert_eq!(CMapName::from_bytes(name.to_bytes()), name);
+        }
+        assert!(CMap::predefined(CMapName::Custom(b"NoSuchCMap")).is_none());
+        assert_eq!(
+            CMapName::from_bytes(b"NoSuchCMap"),
+            CMapName::Custom(b"NoSuchCMap")
+        );
+        assert_eq!(CMapName::Custom(b"NoSuchCMap").to_bytes(), b"NoSuchCMap");
+        let first = predefined(CMapName::GbkEucH);
+        let again = predefined(CMapName::GbkEucH);
+        assert!(
+            Arc::ptr_eq(&first, &again),
+            "a predefined CMap is read once"
+        );
+    }
+
+    /// The big-endian bytes of the code `code` of `length` bytes.
+    fn bytes_of(code: u32, length: u8) -> Vec<u8> {
+        code.to_be_bytes()[4 - usize::from(length)..].to_vec()
+    }
+
+    /// Whether `code` of `length` bytes lies, byte by byte, in a codespace
+    /// range of that length of `cmap` or its bases.
+    fn in_codespace(cmap: &CMap, code: u32, length: u8) -> bool {
+        std::iter::successors(Some(cmap), |cmap| cmap.base()).any(|cmap| {
+            cmap.codespace_ranges().iter().any(|range| {
+                range.byte_len() == length
+                    && bytes_of(code, length)
+                        .iter()
+                        .zip(
+                            bytes_of(range.low(), length)
+                                .iter()
+                                .zip(bytes_of(range.high(), length)),
+                        )
+                        .all(|(byte, (low, high))| (*low..=high).contains(byte))
+            })
+        })
+    }
+
+    /// Verifies: REQ-PDF-36, REQ-PDF-35. Technique:
+    /// property-based (invariant) over every CID range of every predefined
+    /// `CMap` -- its first, middle and last code. Oracle: invariant (a code
+    /// that one range alone covers selects the CID counted from the range's
+    /// first; the first and last code of a range, where they lie in a
+    /// codespace range, read back from their bytes as themselves).
+    #[test]
+    fn every_predefined_cmap_round_trips_each_code_range_it_declares() {
+        let mut checked = 0_usize;
+        for name in predefined_names() {
+            let cmap = predefined(name);
+            for length in 1..=4_u8 {
+                let ranges = cmap.cid_ranges(length);
+                let mut reach: Option<u32> = None;
+                for (index, range) in ranges.iter().enumerate() {
+                    let overlaps_before = reach.is_some_and(|end| end >= range.start());
+                    let overlaps_after = ranges
+                        .get(index + 1)
+                        .is_some_and(|next| next.start() <= range.end());
+                    reach = Some(reach.map_or(range.end(), |end| end.max(range.end())));
+                    if overlaps_before || overlaps_after || range.start() > range.end() {
+                        continue;
+                    }
+                    let middle = range.start() + (range.end() - range.start()) / 2;
+                    for code in [range.start(), middle, range.end()] {
+                        let expected = range.cid_start() + (code - range.start());
+                        assert_eq!(
+                            cmap.lookup_cid_code(code, length),
+                            Some(expected),
+                            "{name:?}: code {code:#x} of {length} bytes"
+                        );
+                        checked += 1;
+                    }
+                    for code in [range.start(), range.end()] {
+                        if in_codespace(&cmap, code, length) {
+                            assert_eq!(
+                                cmap.read_code(&bytes_of(code, length)),
+                                Some((code, length)),
+                                "{name:?}: code {code:#x} read from its bytes"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 1_000, "the predefined CMaps' ranges were walked");
+    }
 
     /// Verifies: REQ-PDF-37. Technique: boundary value analysis (codes of
     /// no byte and of five, either side of one to four). Oracle:

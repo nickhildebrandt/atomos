@@ -64,8 +64,6 @@ pub(crate) struct Held {
     pub(crate) count: Option<u64>,
     /// Whether the TPM holds no record at all.
     pub(crate) missing: bool,
-    /// Every count written, in turn.
-    pub(crate) written: Vec<u64>,
 }
 
 impl Record {
@@ -84,11 +82,6 @@ impl Record {
             ..Held::default()
         })))
     }
-
-    /// Every count written into it, in turn.
-    pub(crate) fn written(&self) -> Vec<u64> {
-        self.0.lock().expect("the record").written.clone()
-    }
 }
 
 impl Anchor for Record {
@@ -106,7 +99,6 @@ impl Anchor for Record {
             return Err(atomos_tpm::Error::Missing(INDEX));
         }
         held.count = Some(count);
-        held.written.push(count);
         Ok(())
     }
 }

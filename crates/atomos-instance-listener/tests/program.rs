@@ -1187,11 +1187,9 @@ fn the_program_ends_where_it_cannot_listen_and_says_why() {
 #[test]
 fn a_caller_of_the_node_itself_is_refused_unread() {
     let listener = net::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
-    net::bind(
-        &listener,
-        &SocketAddrVsock::new(SocketAddrVsock::ANY_CID, SocketAddrVsock::ANY_PORT),
-    )
-    .expect("bound");
+    // VMADDR_CID_ANY and VMADDR_PORT_ANY: every context ID of this machine,
+    // on a port the kernel chooses.
+    net::bind(&listener, &SocketAddrVsock::new(u32::MAX, u32::MAX)).expect("bound");
     net::listen(&listener, 4).expect("listening");
     let port = SocketAddrVsock::try_from(net::getsockname(&listener).expect("its address"))
         .expect("vsock")
@@ -1200,10 +1198,8 @@ fn a_caller_of_the_node_itself_is_refused_unread() {
     let directory = atomos_testkit::shallow::directory("instance-node").expect("a directory");
     let mut program = Program::new(&directory.path().join("never-asked"));
     let caller = net::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
-    if let Err(errno) = net::connect(
-        &caller,
-        &SocketAddrVsock::new(SocketAddrVsock::LOCAL_CID, port),
-    ) {
+    // VMADDR_CID_LOCAL: this machine itself, over the loopback transport.
+    if let Err(errno) = net::connect(&caller, &SocketAddrVsock::new(1, port)) {
         // Without the loopback transport the call fails `ENODEV`, or goes to
         // the transport to a hypervisor where the machine is a guest.
         let loopback = Path::new("/sys/module/vsock_loopback").exists();

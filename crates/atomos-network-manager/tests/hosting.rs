@@ -28,14 +28,15 @@ use atomos_json::{Map, Value, json};
 use atomos_netlink::route::{KernelKind, KernelLink, Observed, OperationalState};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::engine::interface::{REFUSED, SERVE, Serve, read_serve};
+use atomos_network_manager::engine::neighbours::MOST;
 use atomos_network_manager::engine::sessions;
 use atomos_network_manager::engine::slot::Slot;
 use atomos_network_manager::hosting::reply::{
     Broken, LONGEST_REASON, LONGEST_SHOWN, MOST_FACTS, Neighbour, NeighbourKey, Told, read,
 };
 use atomos_network_manager::hosting::{
-    Engines, FIRST_RESTART, Heard, LAST_RESTART, LONGEST_REPLY, MOST_A_TRANSACTION, PACE, kept,
-    lldp_filter, session_filter,
+    Engines, FIRST_RESTART, Heard, LAST_RESTART, LONGEST_REPLY, PACE, kept, lldp_filter,
+    session_filter,
 };
 use atomos_network_plan::{Authentication, InterfaceName, Renewal, SecretReference, Session};
 use atomos_network_pppoe::{Established, Fact as LineFact, Failure, Ipv4, LeftBehind};
@@ -626,11 +627,12 @@ fn a_link_s_neighbours_reach_the_model_once_a_pace_each_as_last_told() {
     assert_eq!(engines.due(), None);
 }
 
-/// Verifies: REQ-NET-810. Technique: boundary. Oracle: specification.
+/// Verifies: REQ-NET-810. Technique: boundary. Oracle: specification --
+/// an engine's table holds [`MOST`] neighbours.
 ///
-/// The most one hand-over of a link brings is [`MOST_A_TRANSACTION`]:
-/// every neighbour the model holds of it gone, and as many others
-/// present -- the engine's whole table changed within a pace.
+/// The most one hand-over of a link brings is twice [`MOST`] facts: every
+/// neighbour the model holds of it gone, and as many others present -- the
+/// engine's whole table changed within a pace.
 #[test]
 fn a_link_s_hand_over_brings_at_most_its_table_gone_and_another_present() {
     let (mut engines, hosting) = engines(&["lan_a"]);
@@ -639,26 +641,30 @@ fn a_link_s_hand_over_brings_at_most_its_table_gone_and_another_present() {
     engines.read(now);
     let mut engine = hosting.engine();
     called(&mut engine);
-    let table: Vec<Value> = (0..32).map(switch_port).collect();
+    // The chassis numbers run to twice the table, less one: both tables
+    // are told within a chassis byte.
+    let last = u8::try_from(2 * MOST - 1).expect("both tables within a chassis byte's count");
+    let most = last / 2 + 1;
+    let table: Vec<Value> = (0..most).map(switch_port).collect();
     assert_eq!(
         sent(&mut engines, &mut engine, &engine_reply(&table), now)
             .facts
             .len(),
-        32
+        MOST
     );
-    let gone: Vec<Value> = (0..32).map(switch_port_gone).collect();
-    let others: Vec<Value> = (32..64).map(switch_port).collect();
+    let gone: Vec<Value> = (0..most).map(switch_port_gone).collect();
+    let others: Vec<Value> = (most..=last).map(switch_port).collect();
     sent(&mut engines, &mut engine, &engine_reply(&gone), now);
     sent(&mut engines, &mut engine, &engine_reply(&others), now);
     let handed = engines.read(now + PACE);
-    assert_eq!(handed.facts.len(), MOST_A_TRANSACTION);
+    assert_eq!(handed.facts.len(), 2 * MOST);
     assert_eq!(
         handed
             .facts
             .iter()
             .filter(|fact| matches!(fact, Fact::NeighbourGone { .. }))
             .count(),
-        MOST_A_TRANSACTION / 2
+        MOST
     );
 }
 

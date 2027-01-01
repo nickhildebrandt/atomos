@@ -265,8 +265,6 @@ impl Modifiers {
     pub const CONTROL: Self = Self(4);
     /// Super (the Windows or Command key).
     pub const SUPER: Self = Self(8);
-    /// Hyper.
-    pub const HYPER: Self = Self(16);
     /// Meta, as kitty's protocol tells it apart from Alt.
     pub const META: Self = Self(32);
     /// Caps Lock on.
@@ -365,6 +363,9 @@ mod tests {
             Modifiers::from_parameter(Some(8)),
             Some(Modifiers::SHIFT | Modifiers::ALT | Modifiers::CONTROL)
         );
+        // Hyper's bit, which no caller tells apart and no constant names:
+        // read as the others are.
+        let hyper = Modifiers(16);
         assert_eq!(
             Modifiers::from_parameter(Some(256)),
             Some(
@@ -372,7 +373,7 @@ mod tests {
                     | Modifiers::ALT
                     | Modifiers::CONTROL
                     | Modifiers::SUPER
-                    | Modifiers::HYPER
+                    | hyper
                     | Modifiers::META
                     | Modifiers::CAPS_LOCK
                     | Modifiers::NUM_LOCK

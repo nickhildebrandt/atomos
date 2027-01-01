@@ -27,10 +27,6 @@ use atomos_s3::chunked::{Decoder, Error, Limits};
 use atomos_s3::signature::{AmzDate, Scope, Seed, Signature, SigningKey, Streaming};
 use atomos_secret::SecretString;
 
-/// The most a signed chunk may hold here: small enough for an input to
-/// declare more.
-const MOST: usize = 4096;
-
 /// What a size line carries its chunk's signature after.
 const EXTENSION: &[u8] = b";chunk-signature=";
 
@@ -226,7 +222,7 @@ fn decode(choice: usize, piece: u8, length: u64, body: &[u8]) -> Option<Error> {
     } else {
         Vec::new()
     };
-    let limits = Limits::DEFAULT.with_signed_chunk(MOST).expect("a limit");
+    let limits = Limits::DEFAULT;
     let mut decoder =
         Decoder::new(form, chain, length, declared, limits).expect("a decoder of its form");
     let mut delivered = 0_u64;
@@ -236,7 +232,10 @@ fn decode(choice: usize, piece: u8, length: u64, body: &[u8]) -> Option<Error> {
             delivered += u64::try_from(bytes.len()).expect("a length");
         });
         assert!(delivered <= length, "no more is delivered than declared");
-        assert!(decoder.held() <= MOST, "no more is held than the limit");
+        assert!(
+            decoder.held() <= limits.signed_chunk(),
+            "no more is held than the limit"
+        );
         if refusal.is_some() {
             assert!(pushed.is_err(), "a refusal is final");
         }

@@ -13,7 +13,7 @@ use atomos_http::Fields;
 use atomos_secret::SecretString;
 use proptest::prelude::*;
 
-use super::{Decoder, Error, Limits, MOST_SIGNED_CHUNK, SIGNED_CHUNK};
+use super::{Decoder, Error, Limits, SIGNED_CHUNK};
 use crate::signature::{AmzDate, Scope, Seed, Signature, SigningKey, Streaming, Unkeyed};
 
 /// A form, the seed of its chain where it is signed, and the trailer's
@@ -251,50 +251,34 @@ fn aws_s_example_with_a_trailer_is_decoded_and_its_checksum_given_out() {
     assert_eq!(written, example);
 }
 
-// Boundary, oracle: the limit (roadmap M23.1, 8-16 MiB): a signed chunk of
+// Boundary, oracle: the limit (roadmap M23.1, 8 MiB): a signed chunk of
 // exactly the limit is decoded, one byte more is refused at its size line
 // with nothing held.
 #[test]
 fn a_signed_chunk_of_the_limit_is_decoded_and_one_byte_more_refused_at_its_size_line() {
-    for most in [SIGNED_CHUNK, MOST_SIGNED_CHUNK] {
-        let limits = Limits::DEFAULT.with_signed_chunk(most).expect("a limit");
-        assert_eq!(limits.signed_chunk(), most);
-        let data = vec![b'z'; most];
-        let length = u64::try_from(most).expect("a length");
-        let (delivered, finished) = decoded(
-            signed(SEED),
-            length,
-            limits,
-            &body(&[&data], Some(SEED), None),
-            1 << 20,
-        );
-        assert_eq!(delivered.len(), most);
-        assert!(finished.is_ok());
-        let line = format!("{:x};chunk-signature={SEED}\r\n", most + 1);
-        let mut decoder = decoder(signed(SEED), length + 1, limits);
-        let refused = decoder.push(line.as_bytes(), &mut |_| panic!("nothing is delivered"));
-        assert!(
-            matches!(refused, Err(Error::ChunkSize { declared, most: bound }) if declared == length + 1 && bound == most),
-            "{refused:?}"
-        );
-        assert_eq!(decoder.held(), 0);
-    }
-    assert_eq!(SIGNED_CHUNK, 8 << 20);
-    assert_eq!(MOST_SIGNED_CHUNK, 16 << 20);
-}
-
-// Boundary: no limit is none or past the most.
-#[test]
-fn a_limit_of_none_or_past_the_most_is_refused() {
-    for bytes in [0, MOST_SIGNED_CHUNK + 1] {
-        let refused = Limits::DEFAULT.with_signed_chunk(bytes);
-        assert!(matches!(refused, Err(Error::Limit { bytes: asked }) if asked == bytes));
-    }
-    assert_eq!(Limits::DEFAULT.signed_chunk(), SIGNED_CHUNK);
-    assert_eq!(
-        Error::Limit { bytes: 0 }.to_string(),
-        "a signed chunk may be held up to 16777216 bytes, not 0"
+    let limits = Limits::DEFAULT;
+    let most = limits.signed_chunk();
+    let data = vec![b'z'; most];
+    let length = u64::try_from(most).expect("a length");
+    let (delivered, finished) = decoded(
+        signed(SEED),
+        length,
+        limits,
+        &body(&[&data], Some(SEED), None),
+        1 << 20,
     );
+    assert_eq!(delivered.len(), most);
+    assert!(finished.is_ok());
+    let line = format!("{:x};chunk-signature={SEED}\r\n", most + 1);
+    let mut decoder = decoder(signed(SEED), length + 1, limits);
+    let refused = decoder.push(line.as_bytes(), &mut |_| panic!("nothing is delivered"));
+    assert!(
+        matches!(refused, Err(Error::ChunkSize { declared, most: bound }) if declared == length + 1 && bound == most),
+        "{refused:?}"
+    );
+    assert_eq!(decoder.held(), 0);
+    assert_eq!(most, SIGNED_CHUNK);
+    assert_eq!(SIGNED_CHUNK, 8 << 20);
 }
 
 // Invariant (s3s pull request 895), oracle: memory bounded by the

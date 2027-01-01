@@ -1289,17 +1289,6 @@ pub enum Unretried {
     Unmade,
 }
 
-impl Unretried {
-    /// The attempt, where it was handed back.
-    #[must_use]
-    pub fn into_incoming(self) -> Option<Incoming> {
-        match self {
-            Self::Retried(incoming) => Some(*incoming),
-            Self::Unmade => None,
-        }
-    }
-}
-
 /// The reset tokens peers gave, by the addresses they are sent to. Both are
 /// the peer's, so `atomos_lookup`'s [`Lookup`], std's keyed hash, holds them;
 /// a token, compared in constant time, has no order.

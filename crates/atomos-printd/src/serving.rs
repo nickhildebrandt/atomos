@@ -54,10 +54,6 @@ use crate::service::{Caller, LONGEST_DOCUMENT, Service};
 /// may connect.
 pub const SOCKET_UNIT: &str = include_str!("../data/atomos-printd.socket");
 
-/// The service unit it starts: a user of the moment, its state directory,
-/// the hardening baseline of every atomos unit and the local network.
-pub const SERVICE_UNIT: &str = include_str!("../data/atomos-printd.service");
-
 /// The socket systemd listens on for the service (`atomos-printd.socket`).
 pub const SOCKET: &str = "/run/atomos-printd/ipp";
 

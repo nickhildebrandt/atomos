@@ -409,19 +409,6 @@ pub fn chain(listed: impl IntoIterator<Item = (Generation, u64)>) -> Result<Vec<
     Ok(chain)
 }
 
-/// The generation a home's list says it holds the volume in: its newest
-/// snapshot's, as the signed list states it -- a home states it nowhere
-/// else, and the caller verifies each snapshot's signature before -- and the
-/// first where it lists none, which no record that named a home passes.
-#[must_use]
-pub fn held_generation(chain: &[Listed]) -> Generation {
-    chain
-        .iter()
-        .map(|listed| listed.generation)
-        .max()
-        .unwrap_or(Generation::FIRST)
-}
-
 /// Where a dataset set aside as diverged is kept, below its pool: by its
 /// volume and the generation it was written in.
 #[must_use]
@@ -475,8 +462,8 @@ mod tests {
     use proptest::strategy::Strategy;
 
     use super::{
-        Kind, Listed, Pull, Refusal, Snapshot, Source, Unreadable, chain, diverged,
-        held_generation, plan, received, taken,
+        Kind, Listed, Pull, Refusal, Snapshot, Source, Unreadable, chain, diverged, plan, received,
+        taken,
     };
     use crate::generation::{self, Generation};
     use crate::home::Home;
@@ -1048,7 +1035,6 @@ mod tests {
                         prop_assert_eq!(listed.place().number(), place);
                     }
                     prop_assert!(numbered.windows(2).all(|pair| pair[0].place() < pair[1].place()));
-                    prop_assert_eq!(held_generation(&numbered), numbered.last().map_or(Generation::FIRST, |newest| newest.generation));
                 }
                 Err(refused) => {
                     prop_assert!(!rising);
@@ -1061,19 +1047,12 @@ mod tests {
     }
 
     #[test]
-    fn a_home_lists_its_newest_snapshot_s_generation_and_the_first_where_it_lists_none() {
-        // Technique: partition (none, one generation, several); oracle:
-        // decision 0127 rule 9 (a source listing a generation below the
-        // record's is refused) with the copy path's signed list
-        // (replication-review §3.2: the list names the generation it holds).
-        assert_eq!(held_generation(&[]), Generation::FIRST);
-        let numbered = chain([
-            (generation(1), 11),
-            (generation(1), 12),
-            (generation(3), 31),
-        ])
-        .expect("a rising chain");
-        assert_eq!(held_generation(&numbered), generation(3));
+    fn a_nought_guid_and_an_empty_list_behind_its_record_are_refused() {
+        // Technique: partition; oracle: decision 0127 rule 9 (a source
+        // listing a generation below the record's is refused) with the copy
+        // path's signed list (replication-review §3.2: the list names the
+        // generation it holds).
+        //
         // A GUID of nought is refused here as a snapshot's reader refuses it.
         assert_eq!(
             chain([(generation(1), 11), (generation(1), 0)]),
@@ -1088,7 +1067,7 @@ mod tests {
         // record's generation.
         assert_eq!(
             plan(
-                &Source::answered("b", held_generation(&[]), &[], &B_HOME),
+                &Source::answered("b", Generation::FIRST, &[], &B_HOME),
                 &[],
                 generation(0)
             ),

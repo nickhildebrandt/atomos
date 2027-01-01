@@ -164,7 +164,13 @@ file of quinn-proto it follows and what is atomos's own.
   which only `received_reset` asked; `PendingStreamsQueue::clear`, which
   only the rejection of 0-RTT called; `Streams::state`, of the `fuzzing`
   configuration; `Header::is_1rtt` (its callers ask `is_short`); and
-  `VarInt::from_u64_unchecked`, so that no value is made unchecked.
+  `VarInt::from_u64_unchecked`, so that no value is made unchecked. What
+  only the ported tests called (decision 0382, point 8 as amended):
+  `EndpointConfig::get_max_udp_payload_size`; `RetryError::into_incoming`,
+  here `Unretried`'s; and `Connection`'s `path_changed`,
+  `set_max_concurrent_streams` with `max_concurrent_streams` and the
+  change of the peer's stream limit at run time, and `remote_address`,
+  which stays a view of the tests'.
 - **Cut along its seams.** `connection/mod.rs` is split into the
   transmission, reception, recovery, handshake and migration of its child
   modules; a directory module holds its tests beside it in `tests.rs`
@@ -197,7 +203,7 @@ arise.
 
 quinn-proto 0.11.19 brings 300 test functions in 26 files (313 cases:
 `range_set/tests.rs`'s 13 run for both sets). Each was read and given a
-verdict: 227 run here, and 73 test what was removed or what no end of
+verdict: 224 run here, and 76 test what was removed or what no end of
 the link can build. A ported test keeps upstream's oracle and is renamed
 for what it holds (CONTRIBUTING §7); its doc comment says `Adapted:` and
 how wherever its body had to change beyond what every test changed alike
@@ -237,6 +243,9 @@ connection's states; the readers' fuzz targets are in `fuzz/targets/`.
 - `quinn-proto:src/connection/streams/recv.rs` -> `src/connection/streams/recv/tests.rs`
 - `quinn-proto:src/connection/streams/send.rs` `byte_slice` -- not ported: the send stream's chunk sources are gone, a write taking a slice
 - `quinn-proto:src/connection/streams/send.rs` `bytes_array` -- not ported: the send stream's chunk sources are gone, a write taking a slice
+- `quinn-proto:src/connection/streams/state.rs` `remote_stream_capacity` -- not ported: tests the stream limit set at run time, which no caller asked and which went (decision 0382, point 8 as amended)
+- `quinn-proto:src/connection/streams/state.rs` `stream_limit_grows` -- not ported: tests the stream limit set at run time, which no caller asked and which went (decision 0382, point 8 as amended)
+- `quinn-proto:src/connection/streams/state.rs` `stream_limit_shrinks` -- not ported: tests the stream limit set at run time, which no caller asked and which went (decision 0382, point 8 as amended)
 - `quinn-proto:src/connection/streams/state.rs` -> `src/connection/streams/state/tests.rs`
 - `quinn-proto:src/frame.rs` -> `src/frame/tests.rs`
 - `quinn-proto:src/frame.rs` `ack_frequency_coding` -- not ported: the ACK frequency draft is not taken

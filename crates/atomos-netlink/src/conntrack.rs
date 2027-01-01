@@ -93,9 +93,6 @@ const NETFILTER: usize = 4;
 /// `IPS_SEEN_REPLY` of an entry's [`Tracked::status`]: the tracker has seen
 /// a packet of the reply direction.
 pub const SEEN_REPLY: u32 = 1 << 1;
-/// `IPS_ASSURED`: the connection is established both ways and is the last
-/// the tracker drops when its table is full.
-pub const ASSURED: u32 = 1 << 2;
 /// `IPS_SRC_NAT`: the connection's source is translated -- the machine
 /// masquerades it.
 pub const SOURCE_NAT: u32 = 1 << 4;
@@ -121,8 +118,8 @@ pub struct Tracked {
     /// the entry lives and nothing to compute with.
     pub id: Option<u32>,
     /// Its status (`CTA_STATUS`), the kernel's `IPS_*` bits -- [`SEEN_REPLY`],
-    /// [`ASSURED`], [`SOURCE_NAT`], [`DESTINATION_NAT`] among them --; nought
-    /// where the entry says none.
+    /// [`SOURCE_NAT`], [`DESTINATION_NAT`] among them --; nought where the
+    /// entry says none.
     pub status: u32,
     /// A TCP connection's state (`CTA_PROTOINFO_TCP_STATE` in
     /// `CTA_PROTOINFO_TCP` of `CTA_PROTOINFO`), the kernel's
@@ -414,8 +411,8 @@ mod tests {
     use proptest::prelude::{any, proptest};
 
     use super::{
-        ASSURED, Asked, COUNTERS_REPLY, Counted, Counters, DELETE, DESTINATION_NAT, ENTRY,
-        ESTABLISHED, GET, SEEN_REPLY, SOURCE_NAT, TIMESTAMP, Tracked, read,
+        Asked, COUNTERS_REPLY, Counted, Counters, DELETE, DESTINATION_NAT, ENTRY, ESTABLISHED, GET,
+        SEEN_REPLY, SOURCE_NAT, TIMESTAMP, Tracked, read,
     };
     use crate::flags::{ACKNOWLEDGE, DUMP, REQUEST};
     use crate::{Answer, Requests};
@@ -761,7 +758,8 @@ mod tests {
         );
         // Present: in network byte order, as `nla_put_be32` writes them.
         let said = one(&with(&[
-            attribute(3, &(SEEN_REPLY | ASSURED | 8 | SOURCE_NAT).to_be_bytes()),
+            // `IPS_ASSURED` (4) and `IPS_CONFIRMED` (8) beside the named bits.
+            attribute(3, &(SEEN_REPLY | 4 | 8 | SOURCE_NAT).to_be_bytes()),
             attribute(12, &0x0102_0304u32.to_be_bytes()),
         ]));
         assert_eq!(said.status, 0b1_1110);
@@ -786,10 +784,7 @@ mod tests {
         ));
         assert_eq!(one(&message(ENTRY, &body)).protocol, None);
         // The bits as the kernel's header numbers them.
-        assert_eq!(
-            [SEEN_REPLY, ASSURED, SOURCE_NAT, DESTINATION_NAT],
-            [2, 4, 16, 32]
-        );
+        assert_eq!([SEEN_REPLY, SOURCE_NAT, DESTINATION_NAT], [2, 16, 32]);
         assert_eq!(ESTABLISHED, 3);
     }
 
