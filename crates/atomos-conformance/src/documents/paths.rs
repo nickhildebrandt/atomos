@@ -61,7 +61,7 @@ use super::read;
 use crate::generated;
 use crate::markdown::cells;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DOCS-5";
@@ -106,8 +106,8 @@ const UPSTREAMS: &[&str] = &["Mesa", "cargo-fuzz"];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}8",
-    holds: "every path of the repository a hand-written page names in its code is one the tree holds",
+    statement: "every path of the repository a hand-written page names in its code is one the tree holds",
+    verifies: &[],
     // The pages' names matched to the tree they name.
     class: Class::Positive,
     set: Set::Docs,
@@ -115,16 +115,21 @@ pub(crate) const RULE: Rule = Rule {
     places: &[""],
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a page that names a file taken away",
             files: &[
                 ("docs/a.md", "See `ci/gone.sh`, which held it.\n"),
                 ("ci/run.sh", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/a.md",
+                line: 1,
+                says: "names `ci/gone.sh`, which the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a page that names a file moved, at a line",
             files: &[
                 (
@@ -134,24 +139,39 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/src/rule/mod.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "CONTRIBUTING.md",
+                line: 3,
+                says: "names `crates/a/src/rule.rs`, which the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a script's line that runs a file taken away",
             files: &[
                 ("README.md", "```sh\nsudo bash ./ci/nowhere.sh --yes\n```\n"),
                 ("ci/run.sh", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "README.md",
+                line: 2,
+                says: "names `ci/nowhere.sh`, which the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate's file named after the crate, which it does not hold",
             files: &[
                 ("docs/a.md", "atomos-a's `tests/gone.rs` holds it.\n"),
                 ("crates/atomos-a/tests/here.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/a.md",
+                line: 1,
+                says: "names `tests/gone.rs` of atomos-a, which the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a path a possessive not an upstream's names, renamed since",
             files: &[
                 (
@@ -161,8 +181,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-epoch/data/resolved-features.tsv", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/a.md",
+                line: 1,
+                says: "names `crates/atomos-epoch/data/resolved.tsv`, which the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a requirement in force that names a list taken away",
             files: &[
                 (
@@ -174,9 +199,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("ci/here.tsv", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/specification/ci.md",
+                line: 3,
+                says: "names `ci/gone.tsv`, which the tree does not hold",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "files, directories and links of the tree, as a reader writes them",
             files: &[
@@ -277,7 +307,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Whether the page at `path` is one a person writes whole or in part:
@@ -543,6 +573,7 @@ mod tests {
     fn every_breaker_is_found_at_the_line_that_names_the_path() {
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| said(&case.tree()))
             .collect();

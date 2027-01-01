@@ -85,7 +85,7 @@ use super::groups::{Group, ORACLES, Row, rows};
 use crate::calls::{Index, TestFunction};
 use crate::lists::identity::TestIdentity;
 use crate::obsolete::inventory;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ORACLES-2";
@@ -167,10 +167,10 @@ const RADIOS: [(&str, &str); 2] = [
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§7",
-    holds: "an oracle test that asks the pinned environment is run by pinned groups alone, and \
+    statement: "an oracle test that asks the pinned environment is run by pinned groups alone, and \
             a pinned group runs one; every test that asks it is a row of ci/oracles-asked.tsv, \
             and every row such a test",
+    verifies: &[],
     // Positive (decision 0279): the groups and the list held to the
     // tests' call graphs, both ways.
     class: Class::Positive,
@@ -179,8 +179,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "foldtrain4's rebase, 2026-12-26: a test that asks the pinned bash through a \
                    helper, in a group without `pinned`",
             files: &[
@@ -202,8 +202,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/expectations/updates/waiting.rs",
+                line: 14,
+                says: "asks the pinned environment",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a pinned group whose tests ask nothing of the environment, and one that runs \
                    no test",
             files: &[
@@ -223,8 +228,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/oracles.tsv",
+                    line: 3,
+                    says: "lays the pinned environment out for its tests (`pinned`), and none of the oracle tests it runs asks it: take `pinned` out of its programs, or give it the tests",
+                },
+                Expected {
+                    path: "ci/oracles.tsv",
+                    line: 4,
+                    says: "lays the pinned environment out for its tests (`pinned`), and none of the oracle tests it runs asks it: take `pinned` out of its programs, or give it the tests",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a test that asks the environment run by its crate's general group without \
                    `pinned` beside a pinned group of another test",
             files: &[
@@ -252,8 +269,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/shells.rs",
+                line: 10,
+                says: "asks the pinned environment (atomos_a::tests::bash_completes ->",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the test kit without the constant that names the environment, and a group \
                    that lays the environment out",
             files: &[
@@ -265,8 +287,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-testkit/src/oracle.rs",
+                line: 0,
+                says: "holds no constant oracle::ENVIRONMENT, which names the pinned environment to a test and",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file the parser refuses",
             files: &[
                 ORACLE_KIT,
@@ -277,8 +304,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f( {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 5",
+            }]),
         },
-        Case {
+        Breaker {
             name: "2026-12-30: a QEMU test that asks the environment through a helper two calls \
                    deep, in a module a `#[path]` moves, which the list does not name",
             files: &[
@@ -289,8 +321,13 @@ pub(crate) const RULE: Rule = Rule {
                 (LIST, "# @generated\n# kind: data\n# columns:\ttest\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-testkit/tests/qemu/radios.rs",
+                line: 4,
+                says: "asks the pinned environment (atomos_testkit::tests::radios::the_radios_are_read_as_iw_reads_them -> atomos_testkit::tests::radios::environment ->",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test that asks the environment in a file no program's modules reach",
             files: &[
                 ORACLE_KIT,
@@ -302,8 +339,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/stray.rs",
+                line: 2,
+                says: "asks the pinned environment (atomos_a::stray::asks -> atomos_testkit::run::pinned -> atomos_testkit::oracle::words -> atomos_testkit::oracle::ENVIRONMENT), and",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose test is gone",
             files: &[
                 ORACLE_KIT,
@@ -315,9 +357,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/oracles-asked.tsv",
+                line: 4,
+                says: "names the test atomos-a/test/shells/bash_completes, and no test of the tree by that name asks the pinned environment: write the list again with `cargo xtask",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the clock's test in its group with `pinned`, a test that asks the machine's \
                    program in a group without it, and a group with `pinned` whose test asks \
@@ -423,7 +470,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A finding of the rule.
@@ -778,7 +825,7 @@ mod tests {
 
     /// Each finding of the rule's breaker `at`, as it is said.
     fn found(at: usize) -> Vec<String> {
-        check(&RULE.breakers[at].tree())
+        check(&RULE.breakers.all()[at].tree())
             .iter()
             .map(ToString::to_string)
             .collect()
@@ -786,7 +833,7 @@ mod tests {
 
     /// A finding at `at`, saying `said`, as the rule says it.
     fn said(at: &str, said: &str) -> String {
-        format!("{at}: {said} ({ID}, \u{a7}7)")
+        format!("{at}: {said} ({ID})")
     }
 
     /// Verifies: REQ-CI-6084, REQ-CI-6210. Technique: partition
@@ -900,7 +947,7 @@ mod tests {
     /// there are some, and without its list where there are none.
     fn listing(rows: &[&str]) -> Tree {
         let mut tree = Tree::new();
-        for (path, text) in RULE.passers[0].files {
+        for (path, text) in RULE.passers.all()[0].files {
             if *path != LIST {
                 tree.insert(*path, *text);
             }
@@ -975,9 +1022,10 @@ mod tests {
         let mut written = tree.clone();
         written.insert(LIST, text);
         assert_eq!(check(&written), Vec::new());
-        let refused = listed(&RULE.breakers[4].tree()).expect_err("a file that does not read");
+        let refused =
+            listed(&RULE.breakers.all()[4].tree()).expect_err("a file that does not read");
         assert_eq!(refused.len(), 1, "{refused:?}");
-        let none = listed(&RULE.breakers[1].tree()).expect("a list");
+        let none = listed(&RULE.breakers.all()[1].tree()).expect("a list");
         assert!(none.ends_with("# columns:\ttest\n"), "{none}");
     }
 

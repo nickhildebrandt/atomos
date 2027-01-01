@@ -22,7 +22,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SETTINGS-1";
@@ -150,9 +150,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "decision 0410 point 1",
-    holds: "a setting's handle is made only in a constant, so that an unsound definition stops \
+    statement: "a setting's handle is made only in a constant, so that an unsound definition stops \
             the build",
+    verifies: &[],
     // A construction (decision 0279): the handles' `const fn`s refuse an
     // unsound definition, and this holds every handle to a constant, where
     // that refusal is the compiler's.
@@ -165,8 +165,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a preference made in a function's body",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
@@ -174,8 +174,13 @@ pub(crate) const RULE: Rule = Rule {
                  let _ = p.set(Preference::new(&DEFINITIONS[0]), true);\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 2,
+                says: "makes a setting's handle outside a constant, where an unsound definition stops the program at run time rather than the build",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a setting by its whole path with its type, in an assertion, and a preference's \
                    new handed on",
             files: &[(
@@ -185,25 +190,47 @@ pub(crate) const RULE: Rule = Rule {
                  let _ = DEFINITIONS.iter().map(Preference::<bool>::new);\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/a.rs",
+                    line: 2,
+                    says: "makes a setting's handle outside a constant, where an unsound definition stops the program at run time rather than the build",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/a.rs",
+                    line: 3,
+                    says: "makes a setting's handle outside a constant, where an unsound definition stops the program at run time rather than the build",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a setting made in a const fn, which runs at run time too",
             files: &[(
                 "fuzz/targets/a.rs",
                 "const fn dark() -> Setting<bool> { Setting::new(&DEFINITIONS[0]) }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/a.rs",
+                line: 1,
+                says: "makes a setting's handle outside a constant, where an unsound definition stops the program at run time rather than the build",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source that does not parse",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "fn f( { Preference::new(&D) }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "handles made in a const item, a static, an associated constant of an impl and of a \
                trait and a const block, the model's own crate, and a new of another type",
         files: &[
@@ -225,7 +252,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -234,7 +261,7 @@ mod tests {
 
     /// The places each breaker's handles are found at.
     fn found(index: usize) -> Vec<(String, usize, usize)> {
-        (RULE.check)(&RULE.breakers[index].tree())
+        (RULE.check)(&RULE.breakers.all()[index].tree())
             .into_iter()
             .map(|finding| (finding.path, finding.line, finding.column))
             .collect()
@@ -253,7 +280,7 @@ mod tests {
         assert_eq!(found(1), [(test.clone(), 2, 19), (test, 3, 36)]);
         assert_eq!(found(2), [("fuzz/targets/a.rs".to_owned(), 1, 36)]);
         assert_eq!(found(3), [(lib, 0, 0)]);
-        let said = (RULE.check)(&RULE.breakers[0].tree())
+        let said = (RULE.check)(&RULE.breakers.all()[0].tree())
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>();
@@ -262,8 +289,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:2:19: makes a setting's handle outside a \
                  constant, where an unsound definition stops the program at run time rather \
-                 than the build; make it in a `const` or `static` item (C-SETTINGS-1, decision \
-                 0410 point 1)"
+                 than the build; make it in a `const` or `static` item (C-SETTINGS-1)"
             ]
         );
     }
@@ -274,6 +300,6 @@ mod tests {
     /// Verifies: REQ-PREFERENCES-2. Technique: partition. Oracle: specification.
     #[test]
     fn handles_made_in_constants_pass() {
-        assert_eq!((RULE.check)(&RULE.passers[0].tree()), []);
+        assert_eq!((RULE.check)(&RULE.passers.all()[0].tree()), []);
     }
 }

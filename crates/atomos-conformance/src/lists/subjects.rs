@@ -60,7 +60,7 @@ use atomos_tsv::list::rows;
 use super::{lists, open};
 use crate::flat::{Delimiter, Stream, Token};
 use crate::syntax::is_punct;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §10.
 const ID: &str = "C-LISTS-3";
@@ -112,11 +112,11 @@ const STRUCK_BY: &[(&str, &str)] = &[("ci/mutants-survived.tsv", "cargo xtask ca
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}10",
-    holds: "every row of a list of ci/ names a thing the tree has, in every column whose kind the \
+    statement: "every row of a list of ci/ names a thing the tree has, in every column whose kind the \
             list's header declares -- a path, a crate of the locks, an item or a mutated function \
             a file names, the file that uses a tool -- and every word of clippy.toml's \
             doc-valid-idents is one a documentation comment writes",
+    verifies: &[],
     // Positive (decision 0279): each row is matched to what it names.
     class: Class::Positive,
     set: Set::Lint,
@@ -126,8 +126,8 @@ pub(crate) const RULE: Rule = Rule {
     // tokens alone.
     reads: Reads::Tokens,
     check,
-    breakers: BREAKERS,
-    passers: PASSERS,
+    breakers: Cases::of(BREAKERS),
+    passers: Cases::of(PASSERS),
 };
 
 /// What every cell of a column names.
@@ -618,8 +618,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 const PATHS: &str = "ci/core-paths.tsv";
 
 /// The trees that break the rule.
-const BREAKERS: &[Case] = &[
-    Case {
+const BREAKERS: &[Breaker] = &[
+    Breaker {
         name: "a data list's row naming a file that is gone",
         files: &[(
             PATHS,
@@ -627,8 +627,13 @@ const BREAKERS: &[Case] = &[
              crates/a/src/gone.rs\tthe core\n",
         )],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/core-paths.tsv",
+            line: 4,
+            says: "names crates/a/src/gone.rs, which the tree does not have: the row goes with its subject, or names what the tree has",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an exception list's debt naming a folder that is gone",
         files: &[
             (
@@ -639,8 +644,13 @@ const BREAKERS: &[Case] = &[
             ("crates/a/src/moved/mod.rs", "fn f() {}\n"),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/temporary-code.tsv",
+            line: 4,
+            says: "names crates/a/src/move, which the tree does not have: the row goes with its subject, or names what the tree has",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a written list's survivor of a function its file no longer names",
         files: &[
             (
@@ -652,8 +662,13 @@ const BREAKERS: &[Case] = &[
             ("crates/a/src/lib.rs", "fn kept() {}\n"),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/mutants-survived.tsv",
+            line: 4,
+            says: "names the function gone, which crates/a/src/lib.rs no longer names: the list's writer strikes the row: run `cargo xtask campaign prune`, never by hand",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a crate no lock holds",
         files: &[
             (
@@ -667,8 +682,13 @@ const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/root-examples.tsv",
+            line: 4,
+            says: "names the crate atomos-gone, which neither Cargo.lock nor fuzz/Cargo.lock holds: the row goes with its subject, or names what the tree has",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an item its file no longer names",
         files: &[
             (
@@ -680,8 +700,13 @@ const BREAKERS: &[Case] = &[
             ("crates/a/src/lib.rs", "impl Daemon { fn linked() {} }\n"),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/pauses.tsv",
+            line: 4,
+            says: "names `Daemon::linking`, which crates/a/src/lib.rs no longer defines: the row goes with its subject, or names what the tree has",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a tool whose user no longer starts it",
         files: &[
             (
@@ -693,8 +718,13 @@ const BREAKERS: &[Case] = &[
             ("crates/a/src/lib.rs", "fn flood() {}\n"),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/tools.tsv",
+            line: 4,
+            says: "names `trafgen`, which crates/a/src/lib.rs no longer names: the row goes with its subject, or names what the tree has",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a tool a stage needs whose user is a record",
         files: &[
             (
@@ -710,8 +740,13 @@ const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/tools.tsv",
+            line: 4,
+            says: "names the record docs/measurements/0353-web-traffic-at-the-ingress.md as the user of `nghttp2-client`, which the stages tests need: a record starts no program,",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a tool whose user is the script that sets every row up",
         files: &[
             (
@@ -726,22 +761,37 @@ const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/tools.tsv",
+            line: 4,
+            says: "names ci/host-setup.sh as the user of `perf-events`, the script that sets up every row and names each to do it: the user is the file that starts the program,",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a kind that is none",
         files: &[(
             PATHS,
             "# kind: data\n# columns:\tpath\twhy\n# subjects:\tpath: file\n",
         )],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/core-paths.tsv",
+            line: 3,
+            says: "declares that `path` names `file`, which is no kind: a column names a `path`, a `crate`, an `item in <column>`, a `mutation in <column>` or the `user of",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a word of the documentation no comment writes",
         files: &[
             (CLIPPY, "doc-valid-idents = [\"VirtualBox\", \"..\"]\n"),
             ("crates/a/src/lib.rs", "//! A VMware guest.\n"),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "clippy.toml",
+            line: 1,
+            says: "doc-valid-idents names VirtualBox, which no documentation of the Rust sources Clippy lints writes: the word goes with the last text that wrote it",
+        }]),
     },
 ];
 
@@ -1000,7 +1050,7 @@ mod tests {
             [
                 "ci/mutants-survived.tsv:4:0: names crates/a/src/lib.rs, which the tree does not \
                  have: the list's writer strikes the row: run `cargo xtask campaign prune`, \
-                 never by hand (C-LISTS-3, \u{a7}10)"
+                 never by hand (C-LISTS-3)"
             ]
         );
     }
@@ -1077,7 +1127,7 @@ mod tests {
     #[test]
     fn a_gone_subject_is_said_at_its_row_with_its_mend() {
         let said_of = |case: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -1086,15 +1136,14 @@ mod tests {
             said_of(0),
             [
                 "ci/core-paths.tsv:4:0: names crates/a/src/gone.rs, which the tree does not have: \
-                 the row goes with its subject, or names what the tree has (C-LISTS-3, \u{a7}10)"
+                 the row goes with its subject, or names what the tree has (C-LISTS-3)"
             ]
         );
         assert_eq!(
             said_of(1),
             [
                 "ci/temporary-code.tsv:4:0: names crates/a/src/move, which the tree does not \
-                 have: the row goes with its subject, or names what the tree has (C-LISTS-3, \
-                 \u{a7}10)"
+                 have: the row goes with its subject, or names what the tree has (C-LISTS-3)"
             ]
         );
         assert_eq!(
@@ -1102,7 +1151,7 @@ mod tests {
             [
                 "ci/mutants-survived.tsv:4:0: names the function gone, which crates/a/src/lib.rs \
                  no longer names: the list's writer strikes the row: run `cargo xtask campaign \
-                 prune`, never by hand (C-LISTS-3, \u{a7}10)"
+                 prune`, never by hand (C-LISTS-3)"
             ]
         );
         assert!(
@@ -1118,7 +1167,7 @@ mod tests {
                  no device and checks no setting -- the user is the code or the script that does, \
                  and a row nothing uses goes; a record is the user of a tool of a measurement \
                  done by hand alone, its stages `by-hand`: the row goes with its subject, or names \
-                 what the tree has (C-LISTS-3, \u{a7}10)"]
+                 what the tree has (C-LISTS-3)"]
         );
         assert_eq!(
             said_of(7),
@@ -1127,8 +1176,7 @@ mod tests {
                  script that sets up every row and names each to do it: the user is the file that \
                  starts the program, opens the device or checks the setting, or \
                  `ci/host-setup.sh (<program>)` where the script starts a program of the row \
-                 itself: the row goes with its subject, or names what the tree has (C-LISTS-3, \
-                 \u{a7}10)"
+                 itself: the row goes with its subject, or names what the tree has (C-LISTS-3)"
             ]
         );
         assert_eq!(
@@ -1136,8 +1184,7 @@ mod tests {
             [
                 "ci/core-paths.tsv:3:0: declares that `path` names `file`, which is no kind: a \
                  column names a `path`, a `crate`, an `item in <column>`, a `mutation in <column>` \
-                 or the `user of <column>`, each <column> a named column of the list (C-LISTS-3, \
-                 \u{a7}10)"
+                 or the `user of <column>`, each <column> a named column of the list (C-LISTS-3)"
             ]
         );
         assert_eq!(
@@ -1145,7 +1192,7 @@ mod tests {
             [
                 "clippy.toml:1:0: doc-valid-idents names VirtualBox, which no documentation of \
                  the Rust sources Clippy lints writes: the word goes with the last text that \
-                 wrote it (C-LISTS-3, \u{a7}10)"
+                 wrote it (C-LISTS-3)"
             ]
         );
     }
@@ -1214,7 +1261,7 @@ mod tests {
                 found(undefined, "item"),
                 [
                     "ci/pauses.tsv:4:0: names `item`, which crates/a/src/lib.rs no longer defines: \
-                  the row goes with its subject, or names what the tree has (C-LISTS-3, \u{a7}10)"
+                  the row goes with its subject, or names what the tree has (C-LISTS-3)"
                 ],
                 "{undefined}"
             );
@@ -1237,7 +1284,7 @@ mod tests {
             gone,
             [
                 "ci/pauses.tsv:4:0: names `item` in crates/a/src/gone.rs, which the tree does not have: \
-              the row goes with its subject, or names what the tree has (C-LISTS-3, \u{a7}10)"
+              the row goes with its subject, or names what the tree has (C-LISTS-3)"
             ]
         );
     }
@@ -1371,8 +1418,7 @@ mod tests {
                 } else {
                     expected.push(format!(
                         "ci/core-paths.tsv:{}:0: names {path}, which the tree does not have: the \
-                         row goes with its subject, or names what the tree has (C-LISTS-3, \
-                         \u{a7}10)",
+                         row goes with its subject, or names what the tree has (C-LISTS-3)",
                         index + 4
                     ));
                 }

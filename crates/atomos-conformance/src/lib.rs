@@ -3,15 +3,16 @@
 //! The repository's rules, as pure functions over the tree a commit holds
 //! (decision 0200).
 //!
-//! A rule is a value ([`Rule`]): its id (decision 0279), which its book
-//! writes beside the rule and every finding of it names, the paragraph that
-//! states it, its class and its stage's set, the places it reads, the
-//! function that reads them, and its cases -- the
-//! breakers, trees that break the rule and that the rule must find, and the
-//! passers, trees that keep it and that it must pass. [`RULES`] is every
-//! rule; a test of this crate fails a rule without a breaker, a breaker it
-//! does not find and a passer it does, so that no rule can stand that could
-//! not fail.
+//! A rule is a value ([`Rule`]), in the one shape decision 0279 gives every
+//! rule and check of the registry: its id, which its book writes beside the
+//! rule and every finding of it names, its statement, the ids it verifies
+//! beside its own, its class and its stage's set, the places it reads, the
+//! function that reads them, and its cases -- the breakers, trees that
+//! break the rule, each with the findings the rule must make of it, and the
+//! passers, trees that keep it and that it must pass. A rule's cases are
+//! [`Cases`], which are never none: a rule that could not fail is no rule
+//! the crate compiles. [`RULES`] is every rule; a test of this crate fails a
+//! breaker the rule finds otherwise than it expects, and a passer it finds.
 //!
 //! The tree ([`Tree`]) is what the CI's driver reads from the index or the
 //! commit being gated, never the working directory, and a Rust file in it
@@ -20,9 +21,10 @@
 //! clock: the driver hands the tree in, and says what comes back.
 //!
 //! A check is found by what its finding names: its id, `C-<TOPIC>-<n>`, given
-//! once and never reused ([`Rule::id`]), beside the paragraph of
-//! CONTRIBUTING.md that states it, which moves as the text does
-//! ([`Rule::paragraph`]). [`RULES`] is every rule over
+//! once and never reused ([`Rule::id`]), which its book writes beside the
+//! paragraph that states it; the paragraph moves as the text does, and is no
+//! key. A test names what it verifies by the same ids, in the one form that
+//! [`trace`] reads. [`RULES`] is every rule over
 //! one tree, each of one stage's set ([`Set`]); [`CHANGE_RULES`] every rule over a
 //! change, which reads each commit against the tree before it, from the change's
 //! base, and its last tree on the day of the run ([`check_history`]). Each
@@ -53,6 +55,7 @@ mod blessing;
 pub mod budgets;
 pub mod calls;
 mod cargo_lock;
+mod cases;
 mod catalogue;
 mod change;
 pub mod character_database;
@@ -153,6 +156,7 @@ pub mod technology_register;
 pub mod terminal_tables;
 mod test_code;
 mod testing;
+pub mod trace;
 mod transient;
 mod unsafety;
 mod upstreams;
@@ -169,12 +173,14 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+pub use cases::Cases;
 pub use change::{
-    CHANGE_RULES, Change, ChangeRule, Compared, History, Judged, LastTree, Pair, Step,
+    CHANGE_RULES, Change, ChangeRule, Compared, History, Judged, LastTree, Pair, PairBreaker, Step,
     change_places, check_history, compared_places,
 };
 pub use day::Day;
 pub use markers::holds_a_marker;
+pub use registry::{registered, unknown_verified};
 pub use testing::measured;
 pub use unsafety::{EXCEPTION_SOURCE, exception_crates};
 
@@ -348,22 +354,11 @@ pub fn placed(rule: &Rule, tree: &Tree, finding: &Finding) -> bool {
 }
 
 /// The finding as its reader is told it: the place, what is wrong there,
-/// and the rule as [`Rule::cited`] cites a rule of either list --
-/// `crates/a/src/lib.rs:3:1: ... (C-UNSAFE-1, §3)` -- or by its id alone,
-/// for a rule of no list. The tree as a whole is said as `.`.
+/// and the rule by its id -- `crates/a/src/lib.rs:3:1: ... (C-UNSAFE-1)` --
+/// which its book writes beside the rule's paragraph. The tree as a whole
+/// is said as `.`.
 impl fmt::Display for Finding {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let cited = RULES
-            .iter()
-            .find(|rule| rule.id == self.rule)
-            .map(Rule::cited)
-            .or_else(|| {
-                CHANGE_RULES
-                    .iter()
-                    .find(|rule| rule.id == self.rule)
-                    .map(ChangeRule::cited)
-            })
-            .unwrap_or_else(|| self.rule.to_owned());
         let path = if self.path.is_empty() {
             "."
         } else {
@@ -371,14 +366,14 @@ impl fmt::Display for Finding {
         };
         write!(
             formatter,
-            "{path}:{}:{}: {} ({cited})",
-            self.line, self.column, self.message
+            "{path}:{}:{}: {} ({})",
+            self.line, self.column, self.message, self.rule
         )
     }
 }
 
-/// A tree a rule is asked about by its own test: files written out in the
-/// rule's source.
+/// A tree a rule is asked about by its own test and must pass: files
+/// written out in the rule's source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Case {
     /// What the case is, as a sentence.
@@ -393,15 +388,126 @@ impl Case {
     /// The case as a tree.
     #[must_use]
     pub fn tree(&self) -> Tree {
-        let mut tree = Tree::new();
-        for (path, text) in self.files {
-            tree.insert(*path, text.as_bytes());
-        }
-        for path in self.links {
-            tree.insert_link(*path);
-        }
-        tree
+        tree_of(self.files, self.links)
     }
+}
+
+/// A tree that breaks a rule, written out in the rule's source, with every
+/// finding the rule must make of it: the rule is found for the reason the
+/// breaker's name gives, at the places it gives, and for no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Breaker {
+    /// What the case is, as a sentence.
+    pub name: &'static str,
+    /// Its files: each path from the root, and its text.
+    pub files: &'static [(&'static str, &'static str)],
+    /// Its symbolic links, by their paths from the root.
+    pub links: &'static [&'static str],
+    /// The findings the rule makes of it, each once, and no others --
+    /// written from the rule's message, never taken from a run.
+    pub expects: Cases<Expected>,
+}
+
+impl Breaker {
+    /// The case as a tree.
+    #[must_use]
+    pub fn tree(&self) -> Tree {
+        tree_of(self.files, self.links)
+    }
+}
+
+/// A tree of `files` and `links`.
+fn tree_of(files: &[(&str, &str)], links: &[&str]) -> Tree {
+    let mut tree = Tree::new();
+    for (path, text) in files {
+        tree.insert(*path, text.as_bytes());
+    }
+    for path in links {
+        tree.insert_link(*path);
+    }
+    tree
+}
+
+/// A finding a breaker expects: its file, its line, and words its message
+/// says, which name the reason it is found for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Expected {
+    /// The file, from the repository's root.
+    pub path: &'static str,
+    /// Its line, from one; nought for the file as a whole.
+    pub line: usize,
+    /// Words the message says, as it says them.
+    pub says: &'static str,
+}
+
+impl Expected {
+    /// Whether `finding` is the one expected: of its file and line, and
+    /// saying its words.
+    #[must_use]
+    pub fn is(&self, finding: &Finding) -> bool {
+        finding.path == self.path
+            && finding.line == self.line
+            && finding.message.contains(self.says)
+    }
+}
+
+/// What `expects` and `found` do not share: each expectation no finding
+/// meets, and each finding no expectation is -- nothing, where the rule
+/// found its breaker as it should. The two are paired one to one, each
+/// expectation with a finding it is ([`Expected::is`]), as many pairs as
+/// can be made (a maximum matching, by augmenting paths), so that the
+/// order in which they are written decides nothing; what is left of either
+/// side is what they do not share.
+#[must_use]
+pub fn unmet(expects: &[Expected], found: &[Finding]) -> (Vec<Expected>, Vec<Finding>) {
+    // For each finding, the expectation it is paired with.
+    let mut paired: Vec<Option<usize>> = vec![None; found.len()];
+    for expected in 0..expects.len() {
+        let mut visited = vec![false; found.len()];
+        pair(expected, expects, found, &mut paired, &mut visited);
+    }
+    let mut met = vec![false; expects.len()];
+    let mut left = Vec::new();
+    for (finding, with) in found.iter().zip(&paired) {
+        match with {
+            Some(expected) => met[*expected] = true,
+            None => left.push(finding.clone()),
+        }
+    }
+    let missed = expects
+        .iter()
+        .zip(met)
+        .filter(|(_, met)| !met)
+        .map(|(expected, _)| *expected)
+        .collect();
+    (missed, left)
+}
+
+/// Whether the expectation `expected` is paired with a finding: one it is
+/// that is free, or one whose expectation can be paired with another --
+/// an augmenting path of the matching `paired`.
+fn pair(
+    expected: usize,
+    expects: &[Expected],
+    found: &[Finding],
+    paired: &mut [Option<usize>],
+    visited: &mut [bool],
+) -> bool {
+    for finding in 0..found.len() {
+        if visited[finding] || !expects[expected].is(&found[finding]) {
+            continue;
+        }
+        visited[finding] = true;
+        let free = match paired[finding] {
+            None => true,
+            Some(other) => pair(other, expects, found, paired, visited),
+        };
+        if free {
+            paired[finding] = Some(expected);
+            return true;
+        }
+    }
+    false
 }
 
 /// What kind of check a rule is (decision 0279's classes, measurement
@@ -437,23 +543,39 @@ impl Class {
     }
 }
 
-/// A rule of the repository.
+/// A rule a check outside this crate holds -- a job of the CI's driver --
+/// as the check declares it in its own definition (decision 0279, section
+/// 1): the rule's id, which the check's findings name, and the check's
+/// class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Held {
+    /// The rule's id, as its book writes it.
+    pub id: &'static str,
+    /// What kind of check holds it.
+    pub class: Class,
+}
+
+/// A rule of the repository, as its check: one shape for every rule and
+/// check of the registry (decision 0279, section 1) -- its id, its
+/// statement, what it verifies, its class -- with what the check reads,
+/// the check itself and its cases.
 #[derive(Debug, Clone, Copy)]
 pub struct Rule {
     /// Its id (decision 0279, section 1), the key a finding and a trace
     /// name it by: bare, unique across the registry and never reused --
     /// its book's own where the book numbers its rules (the desktop's
     /// rulebook's `R6.5`), else `<BOOK>-<TOPIC>-<n>` (CONTRIBUTING's
-    /// `C-UNSAFE-1`), written beside the rule in its book. The ids of both
-    /// lists, [`RULES`] and [`CHANGE_RULES`], are held to that grammar, and
-    /// none twice, when the crate compiles.
+    /// `C-UNSAFE-1`), written beside the rule in its book, which says where
+    /// it stands. The ids of both lists, [`RULES`] and [`CHANGE_RULES`],
+    /// are held to that grammar, and none twice, when the crate compiles.
     pub id: &'static str,
-    /// The paragraph that states it, for the reader: `§15.15`, the
-    /// rulebook's `R6.5`. No key: paragraphs are renumbered, and two have
-    /// had one number.
-    pub paragraph: &'static str,
     /// What it holds, as a sentence.
-    pub holds: &'static str,
+    pub statement: &'static str,
+    /// The ids it verifies beside its own, in a test's `Verifies:` form
+    /// ([`trace`]): the requirements of the specification it holds, and the
+    /// rules of another book it is the check of. None where its own id is
+    /// all it holds.
+    pub verifies: &'static [&'static str],
     /// What kind of check it is.
     pub class: Class,
     /// The stage whose set it is of: the stage runs it, and no other.
@@ -479,10 +601,10 @@ pub struct Rule {
     pub reads: Reads,
     /// The rule itself: every place in the tree that breaks it.
     pub check: fn(&Tree) -> Vec<Finding>,
-    /// Trees that break it, each of which it must find.
-    pub breakers: &'static [Case],
+    /// Trees that break it, each with the findings it must make of it.
+    pub breakers: Cases<Breaker>,
     /// Trees that keep it, each of which it must pass.
-    pub passers: &'static [Case],
+    pub passers: Cases<Case>,
 }
 
 /// What a rule reads of the Rust files of its places ([`Rule::reads`]):
@@ -791,35 +913,6 @@ pub const RULES: &[Rule] = &[
     escapes::WORDS_RULE,
     escapes::ENTRIES_RULE,
 ];
-
-impl Rule {
-    /// The rule as its reader is told it, the one form a finding and the
-    /// driver's lines cite it in: its id and the paragraph that states it,
-    /// `C-UNSAFE-1, §3`, or its id alone where the id is the paragraph's
-    /// own number, a rulebook's `R6.5`.
-    #[must_use]
-    pub fn cited(&self) -> String {
-        cited(self.id, self.paragraph)
-    }
-}
-
-impl ChangeRule {
-    /// The rule as its reader is told it, as [`Rule::cited`]:
-    /// `C-LISTS-1, §10`.
-    #[must_use]
-    pub fn cited(&self) -> String {
-        cited(self.id, self.paragraph)
-    }
-}
-
-/// A rule of `id`, stated in `paragraph`, as its reader is told it.
-fn cited(id: &str, paragraph: &str) -> String {
-    if paragraph == id {
-        id.to_owned()
-    } else {
-        format!("{id}, {paragraph}")
-    }
-}
 
 // Every rule's id, of both lists, in decision 0279's grammar, and none an
 // earlier rule's: a list that breaks either does not compile: the
@@ -1201,8 +1294,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        CHANGE_RULES, Case, Class, Finding, RULES, Reach, Reads, Rule, Scope, Set, Tree, flat,
-        owners, syntax,
+        Breaker, Case, Cases, Class, Expected, Finding, RULES, Reach, Reads, Rule, Scope, Set,
+        Tree, flat, owners, syntax,
     };
     use crate::syntax::Ending;
 
@@ -1406,13 +1499,14 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-21, REQ-CI-42. Technique: exhaustive, by fault
-    /// injection. Oracle: specification. Every rule of the one list finds
-    /// each of its breakers and passes each of its passers.
+    /// injection. Oracle: specification -- each breaker's own expectations,
+    /// written from its rule's message. Every rule of the one list finds each
+    /// of its breakers as it expects, each finding by its place and its
+    /// reason and none beside them, only where it reads, and passes each of
+    /// its passers.
     #[test]
-    fn every_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
+    fn every_rule_finds_its_breakers_as_they_expect_and_passes_its_passers() {
         for rule in RULES {
-            assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.id);
-            assert!(!rule.passers.is_empty(), "{}: no passer", rule.id);
             assert!(!rule.places.is_empty(), "{}: reads nothing", rule.id);
             // What a rule of a file's reach judges every file by is read
             // from the index with its places.
@@ -1425,12 +1519,19 @@ mod tests {
                     );
                 }
             }
-            for breaker in rule.breakers {
+            for breaker in rule.breakers.all() {
                 let found = (rule.check)(&breaker.tree());
-                // Each finding names the rule by its id.
                 assert!(
-                    !found.is_empty() && found.iter().all(|finding| finding.rule == rule.id),
-                    "{}: the breaker '{}' is not found: {found:?}",
+                    found.iter().all(|finding| finding.rule == rule.id),
+                    "{}: '{}' is found under another id: {found:?}",
+                    rule.id,
+                    breaker.name
+                );
+                let (missed, unexpected) = super::unmet(breaker.expects.all(), &found);
+                assert!(
+                    missed.is_empty() && unexpected.is_empty(),
+                    "{}: '{}' is not found as it expects: expected and not found {missed:?}; \
+                     found and not expected {unexpected:?}",
                     rule.id,
                     breaker.name
                 );
@@ -1448,7 +1549,7 @@ mod tests {
                     );
                 }
             }
-            for passer in rule.passers {
+            for passer in rule.passers.all() {
                 assert_eq!(
                     (rule.check)(&passer.tree()),
                     [],
@@ -1472,7 +1573,7 @@ mod tests {
     fn every_breaker_s_finding_lies_in_its_tree_or_at_its_rule_s_place() {
         let mut astray = Vec::new();
         for rule in RULES {
-            for breaker in rule.breakers {
+            for breaker in rule.breakers.all() {
                 let tree = breaker.tree();
                 for finding in (rule.check)(&tree) {
                     if !super::placed(rule, &tree, &finding) {
@@ -1485,6 +1586,69 @@ mod tests {
             astray.is_empty(),
             "found neither in a file of the breaker's tree nor at one of its rule's places:\n{}",
             astray.join("\n")
+        );
+    }
+
+    /// Verifies: REQ-CI-21. Technique: error guessing, the ways a breaker's
+    /// findings can differ from what it expects. Oracle: specification: an
+    /// expectation is met by one finding of its file, line and words, each
+    /// finding by one expectation.
+    #[test]
+    fn a_breaker_found_for_another_reason_or_elsewhere_is_unmet() {
+        let finding = |path: &str, line, message: &str| Finding {
+            path: path.to_owned(),
+            line,
+            column: 1,
+            rule: "C-OURS-1",
+            message: message.to_owned(),
+        };
+        let expected = |path, line, says| Expected { path, line, says };
+        let expects = [expected("a", 1, "marker"), expected("a", 2, "marker")];
+        let right = [
+            finding("a", 2, "a marker"),
+            finding("a", 1, "the marker here"),
+        ];
+        assert_eq!(super::unmet(&expects, &right), (vec![], vec![]));
+        // Another reason, another line, another file, and one finding for
+        // two expectations.
+        for (found, missed) in [
+            (
+                vec![finding("a", 1, "unreadable"), right[0].clone()],
+                expects[0],
+            ),
+            (
+                vec![finding("a", 3, "a marker"), right[0].clone()],
+                expects[0],
+            ),
+            (
+                vec![finding("b", 1, "a marker"), right[0].clone()],
+                expects[0],
+            ),
+        ] {
+            let (unmet, unexpected) = super::unmet(&expects, &found);
+            assert_eq!((unmet, unexpected), (vec![missed], vec![found[0].clone()]));
+        }
+        assert_eq!(
+            super::unmet(&expects, &right[..1]),
+            (vec![expects[0]], vec![])
+        );
+        // Two expectations of one line, the first of which either finding
+        // meets: paired one to one whatever their order.
+        let narrow = [expected("a", 1, "marker"), expected("a", 1, "the marker")];
+        let both = [finding("a", 1, "the marker"), finding("a", 1, "a marker")];
+        assert_eq!(super::unmet(&narrow, &both), (vec![], vec![]));
+        // One finding for two expectations meets the one it is.
+        assert_eq!(super::unmet(&narrow, &both[1..]), (vec![narrow[1]], vec![]));
+        // Two expectations one finding alone meets: one is met, and the
+        // other cannot take it from the first.
+        let twice = [expected("a", 1, "marker"), expected("a", 1, "marker")];
+        assert_eq!(super::unmet(&twice, &both[1..]), (vec![twice[1]], vec![]));
+        // A finding no expectation names.
+        let mut more = right.to_vec();
+        more.push(finding("a", 1, "a marker"));
+        assert_eq!(
+            super::unmet(&expects, &more),
+            (vec![], vec![more[2].clone()])
         );
     }
 
@@ -1504,29 +1668,34 @@ mod tests {
 
     const EVERY_FILE: Rule = Rule {
         id: "C-OURS-1",
-        paragraph: "\u{a7}0",
-        holds: "no file under ours/",
+        statement: "no file under ours/",
+        verifies: &["REQ-CI-21"],
         class: Class::Positive,
         set: Set::Lint,
         reach: Reach::Tree,
         places: &["ours/", "also/"],
         reads: Reads::Text,
         check: every_file,
-        breakers: &[Case {
+        breakers: Cases::of(&[Breaker {
             name: "a file under ours",
             files: &[("ours/a", "")],
             links: &[],
-        }],
-        passers: &[Case {
+            expects: Cases::of(&[Expected {
+                path: "ours/a",
+                line: 0,
+                says: "a file",
+            }]),
+        }]),
+        passers: Cases::of(&[Case {
             name: "a file elsewhere",
             files: &[("theirs/a", "")],
             links: &["theirs/link"],
-        }],
+        }]),
     };
 
     #[test]
     fn the_findings_of_every_rule_come_in_order_once_each() {
-        let mut tree = EVERY_FILE.breakers[0].tree();
+        let mut tree = EVERY_FILE.breakers.all()[0].tree();
         tree.insert("ours/b", "x");
         tree.insert("theirs/c", "x");
         assert_eq!(tree.len(), 3);
@@ -1551,9 +1720,16 @@ mod tests {
             ]
         );
         assert_eq!(super::places(&[EVERY_FILE, EVERY_FILE]), ["also/", "ours/"]);
-        assert_eq!(EVERY_FILE.holds, "no file under ours/");
         assert_eq!(
-            super::check(&[EVERY_FILE], &EVERY_FILE.passers[0].tree(), Scope::Whole),
+            (EVERY_FILE.statement, EVERY_FILE.verifies),
+            ("no file under ours/", &["REQ-CI-21"][..])
+        );
+        assert_eq!(
+            super::check(
+                &[EVERY_FILE],
+                &EVERY_FILE.passers.all()[0].tree(),
+                Scope::Whole
+            ),
             []
         );
         // A stack no machine maps: the same answer, on the caller's thread,
@@ -1880,9 +2056,19 @@ mod tests {
     #[test]
     fn a_rule_that_judges_file_by_file_finds_the_same_read_whole_or_a_file_at_a_time() {
         for rule in RULES {
-            for case in rule.breakers.iter().chain(rule.passers) {
-                if let Err(why) = decomposed(rule, &case.tree()) {
-                    panic!("{}, '{}': {why}", rule.id, case.name);
+            let breakers = rule
+                .breakers
+                .all()
+                .iter()
+                .map(|case| (case.name, case.tree()));
+            let passers = rule
+                .passers
+                .all()
+                .iter()
+                .map(|case| (case.name, case.tree()));
+            for (name, tree) in breakers.chain(passers) {
+                if let Err(why) = decomposed(rule, &tree) {
+                    panic!("{}, '{name}': {why}", rule.id);
                 }
             }
         }
@@ -2230,9 +2416,10 @@ mod tests {
         let mut readings = std::collections::BTreeMap::new();
         for tree in rule
             .breakers
+            .all()
             .iter()
-            .chain(rule.passers)
-            .map(Case::tree)
+            .map(Breaker::tree)
+            .chain(rule.passers.all().iter().map(Case::tree))
             .chain([every.clone()])
         {
             // On a thread of the run's stack, whose count is its own.
@@ -2278,16 +2465,15 @@ mod tests {
     /// A rule that cannot hold: it panics.
     const PANICKING: Rule = Rule {
         id: "C-OURS-2",
-        paragraph: "\u{a7}0",
-        holds: "nothing",
+        statement: "nothing",
+        verifies: &[],
         class: Class::Security,
         set: Set::Docs,
         reach: Reach::Tree,
         places: &["ours/"],
         reads: Reads::Text,
         check: |_| panic!("the rule's own"),
-        breakers: &[],
-        passers: &[],
+        ..EVERY_FILE
     };
 
     /// Partition: each class says its letter, as decision 0279 writes it.
@@ -2308,59 +2494,35 @@ mod tests {
         assert_eq!(letters, "PCTBS");
     }
 
-    /// Verifies: REQ-CI-592. Technique: equivalence partitioning -- a rule of
-    /// each stage's set, a rulebook's rule whose id is its number, a rule
-    /// over a change, and a rule of no list. Oracle: specification
-    /// (decision 0279, section 1, and CONTRIBUTING's ids beside their
-    /// paragraphs): a finding names its rule by the id, and tells its reader
-    /// the paragraph that states it.
+    /// Verifies: REQ-CI-592. Technique: exhaustive over both lists of
+    /// rules. Oracle: specification (decision 0279, section 1): a finding of
+    /// any rule names its rule by the id alone, the key its book writes
+    /// beside the paragraph.
     #[test]
-    fn a_finding_names_its_rule_s_id_and_paragraph() {
-        let said = |rule: &'static str| {
-            Finding {
+    fn a_finding_names_its_rule_by_its_id() {
+        let ids = RULES
+            .iter()
+            .map(|rule| rule.id)
+            .chain(super::CHANGE_RULES.iter().map(|rule| rule.id));
+        for id in ids {
+            let said = Finding {
                 path: "crates/a/src/lib.rs".to_owned(),
                 line: 3,
                 column: 1,
-                rule,
+                rule: id,
                 message: "wrong".to_owned(),
             }
-            .to_string()
-        };
-        for (id, cited) in [
-            ("C-FORM-3", "C-FORM-3, \u{a7}5d rule 24"),
-            ("C-UNSAFE-1", "C-UNSAFE-1, \u{a7}3"),
-            ("R6.5", "R6.5"),
-            ("C-DOCS-6", "C-DOCS-6, \u{a7}8"),
-            ("C-API-1", "C-API-1, \u{a7}12g"),
-            ("C-DEPS-1", "C-DEPS-1, \u{a7}4"),
-        ] {
-            let rule = RULES
-                .iter()
-                .find(|rule| rule.id == id)
-                .unwrap_or_else(|| panic!("{id} is a rule of the list"));
-            assert_eq!(rule.cited(), cited);
-            assert_eq!(
-                said(id),
-                format!("crates/a/src/lib.rs:3:1: wrong ({cited})")
-            );
+            .to_string();
+            assert_eq!(said, format!("crates/a/src/lib.rs:3:1: wrong ({id})"));
         }
-        assert_eq!(CHANGE_RULES[0].cited(), "C-LISTS-1, \u{a7}10");
-        assert_eq!(
-            said("C-LISTS-2"),
-            "crates/a/src/lib.rs:3:1: wrong (C-LISTS-2, \u{a7}10)"
-        );
-        assert_eq!(
-            said("C-OURS-9"),
-            "crates/a/src/lib.rs:3:1: wrong (C-OURS-9)"
-        );
     }
 
     /// A rule that says it reads no Rust and lexes every file it reads,
     /// under an id of no rule's, as a helper shared by rules reads.
     const READS_UNSAID: Rule = Rule {
         id: "C-OURS-5",
-        paragraph: "\u{a7}0",
-        holds: "nothing it reads is Rust",
+        statement: "nothing it reads is Rust",
+        verifies: &[],
         class: Class::Positive,
         set: Set::Lint,
         reach: Reach::Tree,
@@ -2371,8 +2533,7 @@ mod tests {
                 .filter_map(|(path, bytes)| syntax::lexed(path, bytes, "\u{a7}0").err())
                 .collect()
         },
-        breakers: &[],
-        passers: &[],
+        ..EVERY_FILE
     };
 
     /// Verifies: REQ-CI-42 (the stage1clock block). Technique: partition

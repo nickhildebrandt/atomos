@@ -44,7 +44,7 @@ pub mod properties;
 
 use std::fmt::Write as _;
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-UNICODE-1";
@@ -929,12 +929,161 @@ const fn joined<const N: usize>(
 /// The small database whole: [`SMALL`]'s files and [`SMALL_PROPERTIES`]'.
 const SMALL_DATABASE: [(&str, &str); 21] = joined(&SMALL, &SMALL_PROPERTIES);
 
+/// The rule's passers: trees that keep it.
+const PASSERS: &[Case] = &[
+    Case {
+        name: "the width table the files make",
+        files: &{
+            let [general, width, emoji, hangul, core] = SMALL;
+            [general, width, emoji, hangul, core, (TABLE, SMALL_TABLE)]
+        },
+        links: &[],
+    },
+    Case {
+        name: "both tables the files make",
+        files: &joined::<23>(
+            &SMALL_DATABASE,
+            &[
+                (TABLE, SMALL_TABLE),
+                (properties::TABLE, SMALL_PROPERTIES_TABLE),
+            ],
+        ),
+        links: &[],
+    },
+];
+
+/// The rule's breakers: trees that break it, each with what it must find.
+const BREAKERS: &[Breaker] = &[
+    Breaker {
+        name: "a table edited by hand",
+        files: &{
+            let [general, width, emoji, hangul, core] = SMALL;
+            [
+                general,
+                width,
+                emoji,
+                hangul,
+                core,
+                (TABLE, "// Edited by hand.\n"),
+            ]
+        },
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-terminal-text/src/columns/table.rs",
+            line: 0,
+            says: "no manifest says the licence of the table's crate, and the table names none in its first line: the table carries its crate's licence (C-LICENCE-2)",
+        }]),
+    },
+    Breaker {
+        name: "a file of another version than the rest",
+        files: &{
+            let [_, width, emoji, hangul, core] = SMALL;
+            [
+                (
+                    "crates/atomos-terminal-text/data/character-database/\
+                         DerivedGeneralCategory.txt",
+                    "# DerivedGeneralCategory-16.0.0.txt\n",
+                ),
+                width,
+                emoji,
+                hangul,
+                core,
+                (TABLE, SMALL_TABLE),
+            ]
+        },
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-terminal-text/data/character-database/",
+            line: 0,
+            says: "EastAsianWidth.txt is of Unicode 17.0.0, and DerivedGeneralCategory.txt of 16.0.0",
+        }]),
+    },
+    Breaker {
+        name: "a file of the database missing",
+        files: &{
+            let [general, width, emoji, hangul, _] = SMALL;
+            [general, width, emoji, hangul, (TABLE, SMALL_TABLE)]
+        },
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-terminal-text/data/character-database/DerivedCoreProperties.txt",
+            line: 0,
+            says: "a table's file of the Unicode Character Database is missing: put Unicode's file of the version the others are of here",
+        }]),
+    },
+    Breaker {
+        name: "the properties' table edited by hand",
+        files: &joined::<23>(
+            &SMALL_DATABASE,
+            &[
+                (TABLE, SMALL_TABLE),
+                (properties::TABLE, "# Edited by hand.\n"),
+            ],
+        ),
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-text/tests/fixtures/character-database/properties.tsv",
+            line: 0,
+            says: "the properties' table is not what the Unicode Character Database's files make: run cargo xtask format, and change the files or the generator, never the table",
+        }]),
+    },
+    Breaker {
+        name: "a file of the properties' database that names a value no alias names",
+        files: &{
+            let mut files = joined::<23>(
+                &SMALL_DATABASE,
+                &[
+                    (TABLE, SMALL_TABLE),
+                    (properties::TABLE, SMALL_PROPERTIES_TABLE),
+                ],
+            );
+            files[SMALL.len() + 8] = (
+                "crates/atomos-terminal-text/data/character-database/LineBreak.txt",
+                "# LineBreak-17.0.0.txt\n# @missing: 0000..10FFFF; XX\n0028 ; QQ\n",
+            );
+            files
+        },
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-terminal-text/data/character-database/",
+            line: 0,
+            says: "LineBreak.txt gives lb the value QQ, which PropertyValueAliases.txt names not",
+        }]),
+    },
+    Breaker {
+        name: "the properties' table missing",
+        files: &joined::<22>(&SMALL_DATABASE, &[(TABLE, SMALL_TABLE)]),
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-text/tests/fixtures/character-database/properties.tsv",
+            line: 0,
+            says: "the properties' table is not what the Unicode Character Database's files make: run cargo xtask format, and change the files or the generator, never the table",
+        }]),
+    },
+    Breaker {
+        name: "the properties' table without the files it is made from",
+        files: &joined::<7>(
+            &SMALL,
+            &[
+                (TABLE, SMALL_TABLE),
+                (properties::TABLE, SMALL_PROPERTIES_TABLE),
+            ],
+        ),
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-terminal-text/data/character-database/BidiBrackets.txt",
+            line: 0,
+            says: "a table's file of the Unicode Character Database is missing: put Unicode's file of the version the others are of here",
+        }]),
+    },
+];
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}6b",
-    holds: "the width table and the properties' table are what the Unicode Character Database's \
+    statement: "the width table and the properties' table are what the Unicode Character Database's \
             files make of them, byte for byte",
+    verifies: &["REQ-OUT-4"],
     // Positive (decision 0279): the table is matched to what its generator
     // makes of the files the tree holds.
     class: Class::Positive,
@@ -943,116 +1092,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
-            name: "a table edited by hand",
-            files: &{
-                let [general, width, emoji, hangul, core] = SMALL;
-                [
-                    general,
-                    width,
-                    emoji,
-                    hangul,
-                    core,
-                    (TABLE, "// Edited by hand.\n"),
-                ]
-            },
-            links: &[],
-        },
-        Case {
-            name: "a file of another version than the rest",
-            files: &{
-                let [_, width, emoji, hangul, core] = SMALL;
-                [
-                    (
-                        "crates/atomos-terminal-text/data/character-database/\
-                         DerivedGeneralCategory.txt",
-                        "# DerivedGeneralCategory-16.0.0.txt\n",
-                    ),
-                    width,
-                    emoji,
-                    hangul,
-                    core,
-                    (TABLE, SMALL_TABLE),
-                ]
-            },
-            links: &[],
-        },
-        Case {
-            name: "a file of the database missing",
-            files: &{
-                let [general, width, emoji, hangul, _] = SMALL;
-                [general, width, emoji, hangul, (TABLE, SMALL_TABLE)]
-            },
-            links: &[],
-        },
-        Case {
-            name: "the properties' table edited by hand",
-            files: &joined::<23>(
-                &SMALL_DATABASE,
-                &[
-                    (TABLE, SMALL_TABLE),
-                    (properties::TABLE, "# Edited by hand.\n"),
-                ],
-            ),
-            links: &[],
-        },
-        Case {
-            name: "a file of the properties' database that names a value no alias names",
-            files: &{
-                let mut files = joined::<23>(
-                    &SMALL_DATABASE,
-                    &[
-                        (TABLE, SMALL_TABLE),
-                        (properties::TABLE, SMALL_PROPERTIES_TABLE),
-                    ],
-                );
-                files[SMALL.len() + 8] = (
-                    "crates/atomos-terminal-text/data/character-database/LineBreak.txt",
-                    "# LineBreak-17.0.0.txt\n# @missing: 0000..10FFFF; XX\n0028 ; QQ\n",
-                );
-                files
-            },
-            links: &[],
-        },
-        Case {
-            name: "the properties' table missing",
-            files: &joined::<22>(&SMALL_DATABASE, &[(TABLE, SMALL_TABLE)]),
-            links: &[],
-        },
-        Case {
-            name: "the properties' table without the files it is made from",
-            files: &joined::<7>(
-                &SMALL,
-                &[
-                    (TABLE, SMALL_TABLE),
-                    (properties::TABLE, SMALL_PROPERTIES_TABLE),
-                ],
-            ),
-            links: &[],
-        },
-    ],
-    passers: &[
-        Case {
-            name: "the width table the files make",
-            files: &{
-                let [general, width, emoji, hangul, core] = SMALL;
-                [general, width, emoji, hangul, core, (TABLE, SMALL_TABLE)]
-            },
-            links: &[],
-        },
-        Case {
-            name: "both tables the files make",
-            files: &joined::<23>(
-                &SMALL_DATABASE,
-                &[
-                    (TABLE, SMALL_TABLE),
-                    (properties::TABLE, SMALL_PROPERTIES_TABLE),
-                ],
-            ),
-            links: &[],
-        },
-    ],
+    breakers: Cases::of(BREAKERS),
+    passers: Cases::of(PASSERS),
 };
 
 #[cfg(test)]

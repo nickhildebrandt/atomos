@@ -76,8 +76,8 @@ use atomos_tsv::list::{Row, WHOLE, rows};
 
 use self::questions::{Question, is_question, questions};
 use crate::{
-    Change, ChangeRule, Class, Compared, Day, Finding, LastTree, Tree, dependencies, generated,
-    quarantine,
+    Cases, Change, ChangeRule, Class, Compared, Day, Finding, LastTree, Tree, dependencies,
+    generated, quarantine,
 };
 
 /// The id of the rule over the lists' rows.
@@ -401,30 +401,30 @@ const WRITTEN: &[(&str, &str)] = &[
 /// The rule over the lists' rows.
 pub(crate) const ROWS: ChangeRule = ChangeRule {
     id: ROWS_ID,
-    paragraph: "\u{a7}10",
-    holds: "every list of ci/ declares whether it is data or exceptions and its columns; every row \
+    statement: "every list of ci/ declares whether it is data or exceptions and its columns; every row \
             is of those columns; a data row says why; an exception is a debt -- its last day, at \
             most 92 days ahead (the quarantine's seven) and not passed, and the roadmap row that \
             ends it, open: neither built nor closed by the roadmap's mark -- or the owner's \
             grant, a settled question",
+    verifies: &[],
     class: Class::Positive,
     places: &["ci/", ROADMAP, QUESTIONS],
     compared: None,
     held: Some(held_rows),
-    breakers: cases::ROWS_BREAKERS,
-    passers: cases::ROWS_PASSERS,
+    breakers: Cases::of(cases::ROWS_BREAKERS),
+    passers: Cases::of(cases::ROWS_PASSERS),
 };
 
 /// The rule over each commit of the change against the tree before it.
 pub(crate) const BASE: ChangeRule = ChangeRule {
     id: BASE_ID,
-    paragraph: "\u{a7}10",
-    holds: "commit by commit, a list gains a breach, a debt's last day moves later or goes, a \
+    statement: "commit by commit, a list gains a breach, a debt's last day moves later or goes, a \
             breach or a list of exceptions becomes data, an exception widens, a new list stands \
             by a grant and a crate's figure rises only by the owner's grant: a question settled \
             on the change's base that names the list and that the list there cites on no row, \
             or one of the owner's standing grants of rows; a debt whose columns go is paid \
             only where its list's own rule proves from the tree that its breach is over",
+    verifies: &[],
     class: Class::Budget,
     // The manifests too: a crate's figure is one crate's by its name, which
     // its manifest may declare it changes with the move -- read in each step
@@ -455,8 +455,8 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
         grown: held_against_before,
     }),
     held: None,
-    breakers: cases::BASE_BREAKERS,
-    passers: cases::BASE_PASSERS,
+    breakers: Cases::of(cases::BASE_BREAKERS),
+    passers: Cases::of(cases::BASE_PASSERS),
 };
 
 /// The commit that brought in the first list of `ci/` whose declaration
@@ -1845,7 +1845,7 @@ mod tests {
         ] {
             assert!(
                 found.iter().any(|finding| finding.contains(says)
-                    && finding.ends_with("-- by second, against first (C-LISTS-2, \u{a7}10)")),
+                    && finding.ends_with("-- by second, against first (C-LISTS-2)")),
                 "{says}: {found:?}"
             );
         }
@@ -1946,7 +1946,7 @@ mod tests {
                 "ci/g.tsv:3:0: ci/a.lock cargo xtask oracle update ci/a is a breach the list \
                  before had not: end a breach instead, or cite the owner's grant beside it, \
                  granted: Q-<n>, a settled question that names ci/g.tsv and that the list cites \
-                 nowhere else -- by the change as a whole, against the base (C-LISTS-2, \u{a7}10)"
+                 nowhere else -- by the change as a whole, against the base (C-LISTS-2)"
             ]
         );
         // The change of its own after the subject's: `held:` alone.
@@ -2015,7 +2015,7 @@ mod tests {
         ] {
             assert!(
                 found.iter().any(|finding| finding.starts_with(says)
-                    && finding.ends_with("-- by mended, against broken (C-LISTS-2, \u{a7}10)")),
+                    && finding.ends_with("-- by mended, against broken (C-LISTS-2)")),
                 "{says}: {found:?}"
             );
         }
@@ -2084,7 +2084,7 @@ mod tests {
                 &found,
                 "ci/a.tsv:3:0: moves the last day of crates/c1/src/x0.rs from 2027-01-31 to \
                  2027-03-01 against the list before",
-                "-- by the change as a whole, against the base (C-LISTS-2, \u{a7}10)"
+                "-- by the change as a whole, against the base (C-LISTS-2)"
             ),
             "{found:?}"
         );
@@ -2126,7 +2126,7 @@ mod tests {
                 &found,
                 "ci/a.tsv:3:0: writes the last day of crates/c1/src/x0.rs as `soon`, which is no \
                  day, where the list before ends it on 2027-01-31",
-                "-- by first, against the base (C-LISTS-2, \u{a7}10)"
+                "-- by first, against the base (C-LISTS-2)"
             ),
             "{found:?}"
         );
@@ -2157,7 +2157,7 @@ mod tests {
             holds(
                 &found,
                 "ci/a.tsv:3:0: raises the lines of crates/c1 from 10 to 20 against the tree before",
-                "-- by second, against first (C-LISTS-2, \u{a7}10)"
+                "-- by second, against first (C-LISTS-2)"
             ),
             "{found:?}"
         ); // The list taken out, and its figure written into another while
@@ -2173,7 +2173,7 @@ mod tests {
             holds(
                 &found,
                 "ci/b.tsv:3:0: raises the lines of crates/c1 from 0 to 10 against the tree before",
-                "-- by second, against first (C-LISTS-2, \u{a7}10)"
+                "-- by second, against first (C-LISTS-2)"
             ),
             "{found:?}"
         );
@@ -2256,6 +2256,7 @@ mod tests {
         let found = |rule: &crate::ChangeRule, name: &str| {
             let pair = rule
                 .breakers
+                .all()
                 .iter()
                 .find(|pair| pair.name == name)
                 .unwrap_or_else(|| panic!("no breaker '{name}'"));
@@ -2269,7 +2270,7 @@ mod tests {
             found(&ROWS, "a debt whose day has passed"),
             [
                 "ci/a.tsv:3:0: a.rs expired on 2026-12-21: end the breach and take the row off -- a \
-              later day is the owner's to grant (granted: Q-<n>) (C-LISTS-1, \u{a7}10)"
+              later day is the owner's to grant (granted: Q-<n>) (C-LISTS-1)"
             ]
         );
         assert_eq!(
@@ -2279,7 +2280,7 @@ mod tests {
               over every list that counts them, 0 of them granted: lower them, or cite the owner's \
               grant on the rows that raise them, granted: Q-<n>, a settled question that names \
               their list and that it cites nowhere else -- by the change, against the base \
-              (C-LISTS-2, \u{a7}10)"
+              (C-LISTS-2)"
             ]
         );
     }
@@ -2292,12 +2293,12 @@ mod tests {
     /// Verifies: REQ-CI-618
     #[test]
     fn the_obsolete_list_grows_by_the_owner_s_decision_its_row_names() {
-        let found = |pairs: &[crate::Pair], name: &str| {
-            let pair = pairs
-                .iter()
-                .find(|pair| pair.name == name)
+        let found = |pairs: Vec<(&str, Option<crate::History>)>, name: &str| {
+            let (_, history) = pairs
+                .into_iter()
+                .find(|(pair, _)| *pair == name)
                 .unwrap_or_else(|| panic!("no case '{name}'"));
-            crate::check_history(&[BASE], &pair.history().expect("a day"))
+            crate::check_history(&[BASE], &history.expect("a day"))
                 .findings
                 .iter()
                 .map(|finding| (finding.path.clone(), finding.line))
@@ -2309,14 +2310,25 @@ mod tests {
             "a row of the obsolete list under a decision still open on the base",
         ] {
             assert_eq!(
-                found(BASE.breakers, breaker),
+                found(
+                    BASE.breakers
+                        .all()
+                        .iter()
+                        .map(|pair| (pair.name, pair.history()))
+                        .collect(),
+                    breaker
+                ),
                 [("ci/obsolete.tsv".to_owned(), 3)],
                 "{breaker}"
             );
         }
         assert_eq!(
             found(
-                BASE.passers,
+                BASE.passers
+                    .all()
+                    .iter()
+                    .map(|pair| (pair.name, pair.history()))
+                    .collect(),
                 "the obsolete list grown by rows under the owner's decisions, no grant cited"
             ),
             Vec::<(String, usize)>::new()

@@ -36,7 +36,7 @@ use atomos_tsv::list;
 use regex::Regex;
 
 use crate::domains::in_crate;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DATA-1";
@@ -362,11 +362,11 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§5d rule 7",
-    holds: "a crate's data is in its data/, a test's in tests/fixtures/<topic>/ or \
+    statement: "a crate's data is in its data/, a test's in tests/fixtures/<topic>/ or \
             tests/golden/<id>/, a screen kept from a QEMU run has its source beside it, and a \
             crate's Rust climbs into another crate's sources only where ci/data-places.tsv says \
             why",
+    verifies: &["REQ-CI-50"],
     // Positive (decision 0279): every file's place matched to the places
     // its kind has, and every climbing path to the list's rows, both ways.
     class: Class::Positive,
@@ -377,18 +377,28 @@ pub(crate) const RULE: Rule = Rule {
     places: &["crates/", LISTED],
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "data under src/",
             files: &[("crates/atomos-a/src/table.tsv", "a\tb\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/table.tsv",
+                line: 0,
+                says: "is data under src/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test's input beside the tests",
             files: &[("crates/atomos-a/tests/input.yaml", "a: b\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/input.yaml",
+                line: 0,
+                says: "is in neither tests/fixtures/<topic>/ nor tests/golden/<id>/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a raw string climbing into another crate's tests",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -398,8 +408,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "reads atomos-b/tests, another crate's",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list's row without its reason, and one whose file climbs no more",
             files: &[
                 (
@@ -413,8 +428,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/data-places.tsv",
+                    line: 4,
+                    says: "lists crates/atomos-a/build.rs, which has no column `why`, which its list declares: write it, a tab before it; its reason says, after a tab, why it reads",
+                },
+                Expected {
+                    path: "crates/atomos-a/build.rs",
+                    line: 1,
+                    says: "reads atomos-c/src, another crate's: what two crates need sits in the data/ of the crate that owns it; reach it through that crate's API or a path into its",
+                },
+                Expected {
+                    path: "ci/data-places.tsv",
+                    line: 0,
+                    says: "lists crates/atomos-b/build.rs, which names no path into another crate's src/ or tests/ now",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a list whose header declares other columns",
             files: &[
                 (
@@ -428,13 +460,30 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/data-places.tsv",
+                    line: 0,
+                    says: "declares the columns `file why`, where its reader reads `path why`",
+                },
+                Expected {
+                    path: "crates/atomos-a/build.rs",
+                    line: 1,
+                    says: "reads atomos-b/src, another crate's: what two crates need sits in the data/ of the crate that owns it; reach it through that crate's API or a path into its",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a kept screen without its source",
             files: &[("crates/atomos-a/tests/fixtures/desktop/open.ppm.gz", "P6")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/fixtures/desktop/open.ppm.gz",
+                line: 0,
+                says: "is a screen kept from a QEMU run with no generator and no source beside it (\u{a7}5d rule 32): write crates/atomos-a/tests/fixtures/desktop/open.source.txt, a line",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a kept screen whose source says no run and an empty date",
             files: &[
                 ("crates/atomos-a/tests/fixtures/desktop/open.ppm.gz", "P6"),
@@ -444,9 +493,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/fixtures/desktop/open.ppm.gz",
+                line: 0,
+                says: "is a screen kept from a QEMU run whose source crates/atomos-a/tests/fixtures/desktop/open.source.txt does not say its run, date (\u{a7}5d rule 32): add a line",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "Rust under src/, fixtures, goldens and regressions in place, a kept screen with its \
                source, one a generator makes and a picture of another topic, a path into the \
                crate's own sources and into another's data/, one in a comment, and a listed \
@@ -502,7 +556,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -541,7 +595,7 @@ mod tests {
     #[test]
     fn each_file_out_of_place_and_each_climb_is_said_with_its_remedy() {
         let said = |case: usize| -> Vec<String> {
-            let mut said: Vec<String> = (RULE.check)(&RULE.breakers[case].tree())
+            let mut said: Vec<String> = (RULE.check)(&RULE.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect();
@@ -552,7 +606,7 @@ mod tests {
             said(0),
             [
                 "crates/atomos-a/src/table.tsv:0:0: is data under src/: what the crate compiles in \
-              goes to its data/, a test's input to tests/fixtures/<topic>/ (C-DATA-1, §5d rule 7)"
+              goes to its data/, a test's input to tests/fixtures/<topic>/ (C-DATA-1)"
             ]
         );
         assert!(
@@ -563,7 +617,7 @@ mod tests {
             [
                 "crates/atomos-a/src/lib.rs:2:0: reads atomos-b/tests, another crate's: what two \
               crates need sits in the data/ of the crate that owns it; reach it through that \
-              crate's API or a path into its data/ (C-DATA-1, §5d rule 7)"
+              crate's API or a path into its data/ (C-DATA-1)"
             ]
         );
         assert_eq!(
@@ -571,24 +625,24 @@ mod tests {
             [
                 "ci/data-places.tsv:0:0: lists crates/atomos-b/build.rs, which names no path into \
                  another crate's src/ or tests/ now: take the line out, the list only shrinks \
-                 (C-DATA-1, §5d rule 7)",
+                 (C-DATA-1)",
                 "ci/data-places.tsv:4:0: lists crates/atomos-a/build.rs, which has no column \
                  `why`, which its list declares: write it, a tab before it; its reason says, \
                  after a tab, why it reads another crate's source and what would end the \
-                 exception (C-DATA-1, §5d rule 7)",
+                 exception (C-DATA-1)",
                 "crates/atomos-a/build.rs:1:0: reads atomos-c/src, another crate's: what two \
                  crates need sits in the data/ of the crate that owns it; reach it through that \
-                 crate's API or a path into its data/ (C-DATA-1, §5d rule 7)",
+                 crate's API or a path into its data/ (C-DATA-1)",
             ]
         );
         assert_eq!(
             said(4),
             [
                 "ci/data-places.tsv:0:0: declares the columns `file why`, where its reader reads \
-                 `path why` (C-DATA-1, §5d rule 7)",
+                 `path why` (C-DATA-1)",
                 "crates/atomos-a/build.rs:1:0: reads atomos-b/src, another crate's: what two \
                  crates need sits in the data/ of the crate that owns it; reach it through that \
-                 crate's API or a path into its data/ (C-DATA-1, §5d rule 7)",
+                 crate's API or a path into its data/ (C-DATA-1)",
             ]
         );
         assert_eq!(
@@ -597,7 +651,7 @@ mod tests {
                 "crates/atomos-a/tests/fixtures/desktop/open.ppm.gz:0:0: is a screen kept from a \
                  QEMU run with no generator and no source beside it (§5d rule 32): write \
                  crates/atomos-a/tests/fixtures/desktop/open.source.txt, a line `commit: `, \
-                 `test: `, `run: ` and `date: ` each (C-DATA-1, §5d rule 7)"
+                 `test: `, `run: ` and `date: ` each (C-DATA-1)"
             ]
         );
         assert_eq!(
@@ -606,7 +660,7 @@ mod tests {
                 "crates/atomos-a/tests/fixtures/desktop/open.ppm.gz:0:0: is a screen kept from a \
                  QEMU run whose source crates/atomos-a/tests/fixtures/desktop/open.source.txt \
                  does not say its run, date (§5d rule 32): add a line `<what>: <value>` for each \
-                 (C-DATA-1, §5d rule 7)"
+                 (C-DATA-1)"
             ]
         );
     }
@@ -616,7 +670,7 @@ mod tests {
     /// file under `crates/` that is no crate's.
     #[test]
     fn what_the_rule_admits_passes_and_a_file_of_no_crate_is_none_of_its_business() {
-        for case in RULE.passers {
+        for case in RULE.passers.all() {
             let mut tree = case.tree();
             assert!((RULE.check)(&tree).is_empty(), "{}", case.name);
             tree.insert("crates/README.md", "# The crates.\n");
@@ -628,7 +682,7 @@ mod tests {
     /// (defect D8: a rule that cannot look never passes).
     #[test]
     fn an_expression_that_finds_no_crate_and_one_refused_are_no_pass() {
-        let tree = RULE.breakers[2].tree();
+        let tree = RULE.breakers.all()[2].tree();
         assert_eq!(checked(&tree, r"\.\./"), []);
         let refused = checked(&tree, "(");
         assert!(

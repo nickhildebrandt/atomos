@@ -42,7 +42,7 @@ mod numbered;
 mod questions;
 mod references;
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 pub(crate) use decisions::{in_force, out_of_force};
 
@@ -188,12 +188,12 @@ const SECOND_LEVEL: &str = "# 0002 -- The second\n\n**Date:** 2026-12-02 · **St
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}8 records",
-    holds: "the records are level: one id a row of an index, one heading a milestone of the \
+    statement: "the records are level: one id a row of an index, one heading a milestone of the \
             roadmap, one number a rule of a paragraph, \
             the decisions agree with their index and with one another, the questions' relations \
             are said by both their rows, and every reference to a decision or a numbered rule \
             resolves",
+    verifies: &[],
     // Positive (decision 0279): each id, number, relation and reference
     // names one thing that is there.
     class: Class::Positive,
@@ -202,8 +202,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "one question's id on two rows",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -215,8 +215,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/QUESTIONS.md",
+                line: 2,
+                says: "is the id of 2 rows",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the rulebook gone",
             files: &[
                 (INDEX, INDEX_LEVEL),
@@ -227,8 +232,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "CONTRIBUTING.md",
+                line: 0,
+                says: "is not there, and the records' rule reads it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "two rules of one paragraph under one number",
             files: &[
                 (
@@ -244,8 +254,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "CONTRIBUTING.md",
+                line: 7,
+                says: "numbers a rule 2 at line 6 too",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a supersession said by one end alone",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -260,8 +275,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/decisions/0002-second.md",
+                line: 3,
+                says: "has no Supersedes naming 0001",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an index row's state not its record's",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -278,8 +298,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/decisions/README.md",
+                line: 7,
+                says: "row says it is accepted, and its record says superseded",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a decision named that is nowhere",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -295,8 +320,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-x/src/lib.rs",
+                line: 1,
+                says: "names decision 0215, which is no record",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a rule named that is no rule",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -309,8 +339,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("ci/x.py", "# CONTRIBUTING §5d rule 47\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/x.py",
+                line: 1,
+                says: "which is no numbered rule of",
+            }]),
         },
-        Case {
+        Breaker {
             name: "one milestone's heading twice",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -325,8 +360,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/roadmap.md",
+                line: 3,
+                says: "the milestone M0 has 2 headings, lines 1, 3",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a question superseded and not marked",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -341,8 +381,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/QUESTIONS.md",
+                line: 1,
+                says: "Q-002 says it supersedes Q-001, and Q-001's row is not marked: mark it where it is overtaken, in bold, naming Q-002 (`**Superseded <date> by Q-002**`, or in",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a question's supersession its later row does not name",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -357,8 +402,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/QUESTIONS.md",
+                line: 2,
+                says: "Q-001 says it is superseded by Q-002, and Q-002's row does not name Q-001: a relation is said by both its rows, the later saying what it supersedes, amends or",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a question's mark paid and its debt still listed",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -375,9 +425,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/questions-unmarked.tsv",
+                line: 3,
+                says: "Q-001 is marked as overtaken by Q-002, or no row of docs/QUESTIONS.md says that relation: the debt is paid, so its row goes (the list only shrinks)",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "records level with one another",
         files: &[
             (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -398,7 +453,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -426,7 +481,7 @@ mod tests {
     #[test]
     fn each_breaker_is_found_where_it_breaks_and_said_so() {
         let said = |index: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[index].tree())
+            (RULE.check)(&RULE.breakers.all()[index].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -435,14 +490,14 @@ mod tests {
             said(0),
             [
                 "docs/QUESTIONS.md:2:1: Q-1 is the id of 2 rows, lines 1, 2: give the newer row \
-              the next free id (claim-number.sh), and name it so wherever it is referred to (C-RECORDS-1, \u{a7}8 records)"
+              the next free id (claim-number.sh), and name it so wherever it is referred to (C-RECORDS-1)"
             ]
         );
         assert_eq!(
             said(1),
             [
                 "CONTRIBUTING.md:0:0: is not there, and the records' rule reads it: a \
-              record moved is a rule moved with it (§10) (C-RECORDS-1, \u{a7}8 records)"
+              record moved is a rule moved with it (§10) (C-RECORDS-1)"
             ]
         );
         assert_eq!(
@@ -450,14 +505,14 @@ mod tests {
             [
                 "CONTRIBUTING.md:7:0: §5d numbers a rule 2 at line 6 too: the older of the two \
               keeps its number, the newer takes the next free one of its paragraph, and each \
-              reference is mended to the rule it means (C-RECORDS-1, \u{a7}8 records)"
+              reference is mended to the rule it means (C-RECORDS-1)"
             ]
         );
         assert_eq!(
             said(3),
             [
                 "docs/decisions/0002-second.md:3:0: 0001's Superseded by names 0002, and 0002 \
-              has no Supersedes naming 0001: a relation is said by both its records (C-RECORDS-1, \u{a7}8 records)"
+              has no Supersedes naming 0001: a relation is said by both its records (C-RECORDS-1)"
             ]
         );
         assert_eq!(
@@ -465,21 +520,21 @@ mod tests {
             [
                 "docs/decisions/README.md:7:0: 0001's row says it is accepted, and its record \
               says superseded: the row begins *(superseded and the record's Status with the \
-              same, or neither (C-RECORDS-1, \u{a7}8 records)"
+              same, or neither (C-RECORDS-1)"
             ]
         );
         assert_eq!(
             said(5),
             [
                 "crates/atomos-x/src/lib.rs:1:0: names decision 0215, which is no record of \
-              docs/decisions/: name one that is, or the roadmap row the work waits in (C-RECORDS-1, \u{a7}8 records)"
+              docs/decisions/: name one that is, or the roadmap row the work waits in (C-RECORDS-1)"
             ]
         );
         assert_eq!(
             said(6),
             [
                 "ci/x.py:1:0: names §5d rule 47, which is no numbered rule of §5d in \
-              CONTRIBUTING.md (C-RECORDS-1, \u{a7}8 records)"
+              CONTRIBUTING.md (C-RECORDS-1)"
             ]
         );
         assert_eq!(
@@ -487,7 +542,7 @@ mod tests {
             [
                 "docs/planning/roadmap.md:3:1: the milestone M0 has 2 headings, lines 1, 3: a \
               milestone is one section -- move the later section's rows into the first one's \
-              table by their numbers, and drop the later heading (C-RECORDS-1, \u{a7}8 records)"
+              table by their numbers, and drop the later heading (C-RECORDS-1)"
             ]
         );
         assert_eq!(
@@ -495,7 +550,7 @@ mod tests {
             [
                 "docs/QUESTIONS.md:1:0: Q-002 says it supersedes Q-001, and Q-001's row is not \
               marked: mark it where it is overtaken, in bold, naming Q-002 (`**Superseded <date> \
-              by Q-002**`, or in part, amended, withdrawn) (C-RECORDS-1, \u{a7}8 records)"
+              by Q-002**`, or in part, amended, withdrawn) (C-RECORDS-1)"
             ]
         );
         assert_eq!(
@@ -503,7 +558,7 @@ mod tests {
             [
                 "docs/QUESTIONS.md:2:0: Q-001 says it is superseded by Q-002, and Q-002's row \
               does not name Q-001: a relation is said by both its rows, the later saying what it \
-              supersedes, amends or withdraws (C-RECORDS-1, \u{a7}8 records)"
+              supersedes, amends or withdraws (C-RECORDS-1)"
             ]
         );
         assert_eq!(
@@ -511,7 +566,7 @@ mod tests {
             [
                 "ci/questions-unmarked.tsv:3:0: Q-001 is marked as overtaken by Q-002, or no \
               row of docs/QUESTIONS.md says that relation: the debt is paid, so its row goes \
-              (the list only shrinks) (C-RECORDS-1, \u{a7}8 records)"
+              (the list only shrinks) (C-RECORDS-1)"
             ]
         );
     }

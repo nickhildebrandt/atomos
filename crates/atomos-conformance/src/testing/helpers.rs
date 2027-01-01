@@ -38,7 +38,7 @@ use crate::manifests::toml_of;
 use crate::syntax::{is_rust, is_test_function_attribute, place, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::attribute;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-TESTCODE-3";
@@ -67,8 +67,8 @@ const MANIFEST: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 30",
-    holds: "a name two files of one crate's tests/ define is one helper of its tests/common/",
+    statement: "a name two files of one crate's tests/ define is one helper of its tests/common/",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): each crate's tests define a name once,
     // matched against the list of the exceptions both ways.
     class: Class::Positive,
@@ -77,8 +77,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &[CRATES, LIST],
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a struct copied into two files of the tests",
             files: &[
                 (
@@ -91,8 +91,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/two.rs",
+                line: 1,
+                says: "Workspace is defined in one.rs and two.rs of the crate's tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "two meanings under one name, in three files, and main of two harnessed targets",
             files: &[
                 MANIFEST,
@@ -110,21 +115,55 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/b.rs",
+                    line: 1,
+                    says: "Recording is defined in a.rs, b.rs and c/mod.rs of the crate's tests",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/b.rs",
+                    line: 2,
+                    says: "main is defined in a.rs and b.rs of the crate's tests",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row that excepts no name defined twice, and a row without its reason",
             files: &[
                 (LIST, "atomos-a\tgone\twhy\natomos-a\tlater\n"),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/test-helpers.tsv",
+                    line: 2,
+                    says: "lists atomos-a without all of its columns",
+                },
+                Expected {
+                    path: "ci/test-helpers.tsv",
+                    line: 1,
+                    says: "lists gone in atomos-a, which its tests no longer define twice",
+                },
+                Expected {
+                    path: "ci/test-helpers.tsv",
+                    line: 2,
+                    says: "lists later in atomos-a, which its tests no longer define twice",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of the tests the lexer refuses",
             files: &[("crates/atomos-a/tests/a.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/a.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program of the tests that defines no main",
             files: &[
                 ("crates/atomos-a/tests/programs/lone.rs", "fn run() {}\n"),
@@ -134,8 +173,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/programs/lone.rs",
+                line: 0,
+                says: "is in tests/programs/, which holds the programs a test builds with rustc, and defines no main: a program there is one whole file, and a helper two tests share",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the programs taken in as a module, by mod and by a path attribute",
             files: &[
                 ("crates/atomos-a/tests/a.rs", "mod programs;\n"),
@@ -150,13 +194,30 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/a.rs",
+                    line: 1,
+                    says: "takes tests/programs/ in as a module, which holds the programs a test builds with rustc, each one whole file: build it, never include it",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/b.rs",
+                    line: 1,
+                    says: "takes tests/programs/ in as a module, which holds the programs a test builds with rustc, each one whole file: build it, never include it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a program no file of the tests builds",
             files: &[("crates/atomos-a/tests/programs/stray.rs", "fn main() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/programs/stray.rs",
+                line: 0,
+                says: "is in tests/programs/, and no file of the crate's tests names it (tests/programs/stray.rs): a program there is one a test builds, and one no test builds goes",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a helper beside a program's main defined again in a test",
             files: &[
                 (
@@ -169,9 +230,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/programs/p.rs",
+                line: 2,
+                says: "said is defined in a.rs and programs/p.rs of the crate's tests: one helper copied moves into tests/common/ and is used from there; two meanings under one name",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "one helper in tests/common/, tests and mains, a listed name, goldens, inner items \
                and two programs the tests build",
         files: &[
@@ -220,7 +286,7 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/atomos-c/tests/a.rs", "fn directory() {}\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The path of a Rust file of a crate's `tests/` from there, where it is
@@ -540,7 +606,7 @@ mod tests {
         format!(
             "{at}: {name} is defined in {files} of the crate's tests: one helper copied moves \
              into tests/common/ and is used from there; two meanings under one name are each \
-             named for what they are (C-TESTCODE-3, \u{a7}5d rule 30)"
+             named for what they are (C-TESTCODE-3)"
         )
     }
 
@@ -552,6 +618,7 @@ mod tests {
     fn each_breaker_is_found_as_the_legacy_check_found_it() {
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .take(4)
             .map(|case| found(&case.tree()))
@@ -575,21 +642,21 @@ mod tests {
                 vec![
                     "ci/test-helpers.tsv:1:0: lists gone in atomos-a, which its tests no \
                      longer define twice: take the row out, the list only shrinks \
-                     (C-TESTCODE-3, \u{a7}5d rule 30)"
+                     (C-TESTCODE-3)"
                         .to_owned(),
                     "ci/test-helpers.tsv:2:0: lists atomos-a without all of its columns: \
                      write <crate>, a tab, the name, a tab, why the two files cannot share \
-                     one helper (C-TESTCODE-3, \u{a7}5d rule 30)"
+                     one helper (C-TESTCODE-3)"
                         .to_owned(),
                     "ci/test-helpers.tsv:2:0: lists later in atomos-a, which its tests no \
                      longer define twice: take the row out, the list only shrinks \
-                     (C-TESTCODE-3, \u{a7}5d rule 30)"
+                     (C-TESTCODE-3)"
                         .to_owned(),
                 ],
                 vec![
                     "crates/atomos-a/tests/a.rs:0:0: is no Rust the rule can read (line 1, \
                      column 10: cannot parse string into token stream; the compiler refuses it \
-                     too) (C-TESTCODE-3, \u{a7}5d rule 30)"
+                     too) (C-TESTCODE-3)"
                         .to_owned()
                 ],
             ]
@@ -603,11 +670,12 @@ mod tests {
     /// programs a test builds, and only their `main` is not counted.
     #[test]
     fn each_breaker_of_the_programs_place_is_found() {
-        let place = |at: &str, what: &str| format!("{at}: {what} (C-TESTCODE-3, \u{a7}5d rule 30)");
+        let place = |at: &str, what: &str| format!("{at}: {what} (C-TESTCODE-3)");
         let taken = "takes tests/programs/ in as a module, which holds the programs a test \
                      builds with rustc, each one whole file: build it, never include it";
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .skip(4)
             .map(|case| found(&case.tree()))
@@ -658,7 +726,7 @@ mod tests {
         assert_eq!(
             found[0],
             "crates/atomos-a/Cargo.toml:3:0: crates/atomos-a/Cargo.toml is no TOML: unclosed \
-             array table, expected `]` (C-TESTCODE-3, \u{a7}5d rule 30)"
+             array table, expected `]` (C-TESTCODE-3)"
         );
         assert!(
             found[1].starts_with("crates/atomos-a/tests/b.rs:"),
@@ -719,7 +787,7 @@ mod tests {
     /// shrinks.
     #[test]
     fn a_listed_name_passes_while_it_is_defined_twice_and_is_found_after() {
-        let mut tree = RULE.breakers[0].tree();
+        let mut tree = RULE.breakers.all()[0].tree();
         tree.insert("ci/test-helpers.tsv", "atomos-a\tWorkspace\twhy\n");
         assert_eq!(found(&tree), Vec::<String>::new());
         tree.insert("crates/atomos-a/tests/two.rs", "struct Other;\n");
@@ -727,8 +795,7 @@ mod tests {
             found(&tree),
             [
                 "ci/test-helpers.tsv:1:0: lists Workspace in atomos-a, which its tests no longer \
-                 define twice: take the row out, the list only shrinks (C-TESTCODE-3, \u{a7}5d \
-                 rule 30)"
+                 define twice: take the row out, the list only shrinks (C-TESTCODE-3)"
             ]
         );
     }
@@ -759,7 +826,7 @@ mod tests {
         /// leaves its findings as they were.
         #[test]
         fn another_crate_s_helper_changes_no_finding(index in 0usize..4) {
-            let base = RULE.breakers[index].tree();
+            let base = RULE.breakers.all()[index].tree();
             let mut grown = base.clone();
             grown.insert("crates/atomos-z/tests/a.rs", "fn Workspace() {}\nstruct Recording;\n");
             prop_assert_eq!(check(&grown), check(&base));

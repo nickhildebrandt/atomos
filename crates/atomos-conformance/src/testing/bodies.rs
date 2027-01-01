@@ -36,7 +36,7 @@ use crate::listed::Listed;
 use crate::syntax::{is_test_function_attribute, place, unraw};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, streams};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-TESTCODE-19";
@@ -57,8 +57,8 @@ const LONGEST_UNREAD: usize = 120;
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 30",
-    holds: "a test's body is written once in the workspace: a body two tests share is one helper",
+    statement: "a test's body is written once in the workspace: a body two tests share is one helper",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): each test's body is one of its own,
     // matched against the list of the exceptions both ways.
     class: Class::Positive,
@@ -67,8 +67,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &[CRATES, LIST],
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a test copied into another crate, its whitespace changed",
             files: &[
                 (
@@ -90,8 +90,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-b/tests/sums.rs",
+                line: 2,
+                says: "three_add_up_to_six's body is the_sum_is_six's, at crates/atomos-a/src/lib.rs:4, written twice: where the code under test is one function, its one test goes",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a copy with only a comment changed, three times, in a proptest block",
             files: &[(
                 "crates/atomos-a/tests/laws.rs",
@@ -111,8 +116,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/laws.rs",
+                    line: 10,
+                    says: "the_law_copied_with_a_comment's body is three_add_to_six_by_law's, at crates/atomos-a/tests/laws.rs:3, written twice: where the code under test is one",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/laws.rs",
+                    line: 19,
+                    says: "the_law_copied_and_ignored's body is three_add_to_six_by_law's, at crates/atomos-a/tests/laws.rs:3, written twice: where the code under test is one function,",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row whose two tests no longer share their body, and a row without its reason",
             files: &[
                 (
@@ -126,14 +143,36 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/test-bodies.tsv",
+                    line: 2,
+                    says: "lists crates/atomos-a/src/lib.rs without all of its columns: write the first test's file, a tab, its name, a tab, the second test's file, a tab, its name, a",
+                },
+                Expected {
+                    path: "ci/test-bodies.tsv",
+                    line: 2,
+                    says: "lists crates/atomos-a/src/lib.rs one_test_here, which names no two tests: take the row out, the list only shrinks",
+                },
+                Expected {
+                    path: "ci/test-bodies.tsv",
+                    line: 1,
+                    says: "lists one_test_here of crates/atomos-a/src/lib.rs and one_test_there of crates/atomos-b/src/lib.rs, whose bodies are no longer one: take the row out, the list",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file the lexer refuses",
             files: &[("crates/atomos-a/tests/a.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/a.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 10: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a near copy that differs in a literal, a short body twice, a listed pair, a helper \
                twice, a test in a string and attributes of tests on no test's block",
         files: &[
@@ -183,7 +222,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// A test: its file, its name and where the name stands.
@@ -372,7 +411,7 @@ mod tests {
         format!(
             "{at}: {second}'s body is {first}'s, at {place}, written twice: where the code under \
              test is one function, its one test goes with it; else what the two share is one \
-             helper, and each test keeps what is its own (C-TESTCODE-19, \u{a7}5d rule 30)"
+             helper, and each test keeps what is its own (C-TESTCODE-19)"
         )
     }
 
@@ -400,6 +439,7 @@ mod tests {
     fn each_breaker_is_found_at_the_later_test_naming_the_first() {
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| found(&case.tree()))
             .collect();
@@ -429,23 +469,22 @@ mod tests {
                 vec![
                     "ci/test-bodies.tsv:1:0: lists one_test_here of crates/atomos-a/src/lib.rs \
                      and one_test_there of crates/atomos-b/src/lib.rs, whose bodies are no \
-                     longer one: take the row out, the list only shrinks (C-TESTCODE-19, \
-                     \u{a7}5d rule 30)"
+                     longer one: take the row out, the list only shrinks (C-TESTCODE-19)"
                         .to_owned(),
                     "ci/test-bodies.tsv:2:0: lists crates/atomos-a/src/lib.rs one_test_here, \
                      which names no two tests: take the row out, the list only shrinks \
-                     (C-TESTCODE-19, \u{a7}5d rule 30)"
+                     (C-TESTCODE-19)"
                         .to_owned(),
                     "ci/test-bodies.tsv:2:0: lists crates/atomos-a/src/lib.rs without all of \
                      its columns: write the first test's file, a tab, its name, a tab, the \
                      second test's file, a tab, its name, a tab, the debt's until: and row:, \
-                     then why the two bodies are one still (C-TESTCODE-19, \u{a7}5d rule 30)"
+                     then why the two bodies are one still (C-TESTCODE-19)"
                         .to_owned(),
                 ],
                 vec![
                     "crates/atomos-a/tests/a.rs:0:0: is no Rust the rule can read (line 1, \
                      column 10: cannot parse string into token stream; the compiler refuses it \
-                     too) (C-TESTCODE-19, \u{a7}5d rule 30)"
+                     too) (C-TESTCODE-19)"
                         .to_owned()
                 ],
             ]
@@ -512,7 +551,7 @@ mod tests {
     /// the list only shrinks.
     #[test]
     fn a_listed_pair_passes_while_its_bodies_are_one_and_is_found_after() {
-        let mut tree = RULE.breakers[0].tree();
+        let mut tree = RULE.breakers.all()[0].tree();
         tree.insert(
             "ci/test-bodies.tsv",
             "crates/atomos-a/src/lib.rs\tthe_sum_is_six\tcrates/atomos-b/tests/sums.rs\t\
@@ -531,7 +570,7 @@ mod tests {
             [
                 "ci/test-bodies.tsv:1:0: lists the_sum_is_six of crates/atomos-a/src/lib.rs and \
                  three_add_up_to_six of crates/atomos-b/tests/sums.rs, whose bodies are no longer \
-                 one: take the row out, the list only shrinks (C-TESTCODE-19, \u{a7}5d rule 30)"
+                 one: take the row out, the list only shrinks (C-TESTCODE-19)"
             ]
         );
     }

@@ -38,10 +38,7 @@ use crate::flat::{Delimiter, Stream, Token};
 use crate::listed::Listed;
 use crate::syntax::{is_punct, is_test_attribute, place, string_value};
 use crate::test_code::{CRATES, TestCode};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
-
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 45";
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The table of budgets, whose absolute budgets the `budgets` stage runs.
 const LIST: &str = crate::budgets::LIST;
@@ -401,12 +398,12 @@ const ID: &str = "C-BUDGETS-3";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every absolute budget is judged through atomos_testkit::budget::Absolute and named \
+    statement: "every absolute budget is judged through atomos_testkit::budget::Absolute and named \
             by a row of ci/budgets.tsv that the judgement measures, its scope the test its \
             `test` names, which the budgets stage runs, and every such row names the test of \
             one; a test that reads processor time without one is a row of \
             ci/processor-time-tests.tsv, by the kind of its reading",
+    verifies: &[],
     // Positive (decision 0279): the table's absolute budgets are what the
     // code declares, both ways, and the stage that runs them says each test
     // ran.
@@ -418,8 +415,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &[CRATES, LIST, READERS],
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an absolute budget no row names, and one that names no test",
             files: &[
                 (LIST, HEADER),
@@ -432,8 +429,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/speed.rs",
+                    line: 2,
+                    says: "an absolute budget whose test the_work_keeps_its_budget no row of ci/budgets.tsv names in this file's target, so that no stage judges it on a machine reserved",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/speed.rs",
+                    line: 3,
+                    says: "an absolute budget that names no test as a string (`test: \"..\"`), the name its runs apart and its row of ci/budgets.tsv know it by",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row of a test no absolute budget names",
             files: &[
                 (
@@ -461,8 +470,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/budgets.tsv",
+                line: 4,
+                says: "names the_work_that_went of test/other in atomos-a, which no absolute budget of that target of crates/atomos-a names as its test",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of another crate's test, of another target, of no target of tests, and \
                    one whose scope names no test",
             files: &[
@@ -495,8 +509,40 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/speed.rs",
+                    line: 2,
+                    says: "an absolute budget whose test the_work_keeps_its_budget no row of ci/budgets.tsv names in this file's target, so that no stage judges it on a machine reserved",
+                },
+                Expected {
+                    path: "ci/budgets.tsv",
+                    line: 3,
+                    says: "names the_work_keeps_its_budget of test/speed in atomos-b, which no absolute budget of that target of crates/atomos-b names as its test",
+                },
+                Expected {
+                    path: "ci/budgets.tsv",
+                    line: 4,
+                    says: "names the_work_keeps_its_budget of test/slow in atomos-a, which no absolute budget of that target of crates/atomos-a names as its test",
+                },
+                Expected {
+                    path: "ci/budgets.tsv",
+                    line: 5,
+                    says: "names the target bin/speed, which is no test/<name> or lib/<name> as cargo names a target of tests",
+                },
+                Expected {
+                    path: "ci/budgets.tsv",
+                    line: 5,
+                    says: "names the_work_keeps_its_budget of bin/speed in atomos-a, which no absolute budget of that target of crates/atomos-a names as its test",
+                },
+                Expected {
+                    path: "ci/budgets.tsv",
+                    line: 6,
+                    says: "untested: an absolute budget, measured by crates/atomos-testkit/src/budget/mod.rs::judged_where, whose scope test:atomos-a/test/speed names no test: write",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a test that reads processor time past the judgement and no row's, a row of \
                    no kind of rule 45's, and one of a file that reads none",
             files: &[
@@ -519,9 +565,26 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/clock.rs",
+                    line: 3,
+                    says: "its tests read processor time and it declares no absolute budget: judge the budget through atomos_testkit::budget::Absolute, or say the kind of the reading --",
+                },
+                Expected {
+                    path: "ci/processor-time-tests.tsv",
+                    line: 3,
+                    says: "names crates/atomos-a/tests/quiet.rs, whose tests read no processor time without an absolute budget: take the row off",
+                },
+                Expected {
+                    path: "ci/processor-time-tests.tsv",
+                    line: 4,
+                    says: "says the reading of crates/atomos-a/src/way.rs is quick, no kind of rule 45's: share, liveness, lower-bound, kept-bound, measurement, subject",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a test, a trial and a unit test each named by its row, and the judgement's own",
         files: &[
             (
@@ -590,7 +653,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -618,7 +681,7 @@ mod tests {
     /// are what the code declares, both ways, by name.
     #[test]
     fn every_absolute_budget_is_a_row_and_every_row_an_absolute_budget_s_test() {
-        let [missing, gone, misplaced, _] = RULE.breakers else {
+        let [missing, gone, misplaced, _] = RULE.breakers.all() else {
             panic!("four breakers");
         };
         let missing = found(&RULE, missing.files);
@@ -673,7 +736,10 @@ mod tests {
              target as cargo names it (test/<name> or lib/<name>) and the test as its program \
              lists it"
         );
-        assert_eq!(found(&RULE, RULE.passers[0].files), Vec::<String>::new());
+        assert_eq!(
+            found(&RULE, RULE.passers.all()[0].files),
+            Vec::<String>::new()
+        );
     }
 
     /// Verifies: REQ-CI-6086. Technique: partition (a test file reading a
@@ -685,7 +751,7 @@ mod tests {
     /// or says the kind of its reading.
     #[test]
     fn a_test_that_reads_processor_time_holds_an_absolute_budget_or_says_its_kind() {
-        let [.., unsaid] = RULE.breakers else {
+        let [.., unsaid] = RULE.breakers.all() else {
             panic!("a breaker");
         };
         assert_eq!(
@@ -703,7 +769,10 @@ mod tests {
                  measurement, subject",
             ]
         );
-        assert_eq!(found(&RULE, RULE.passers[0].files), Vec::<String>::new());
+        assert_eq!(
+            found(&RULE, RULE.passers.all()[0].files),
+            Vec::<String>::new()
+        );
     }
 
     /// Verifies: REQ-CI-6086. Technique: partition (a file of a test

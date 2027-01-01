@@ -61,7 +61,7 @@ pub(super) fn ledger(fixture: &super::Fixture) {
     let words = atomos_conformance::RULES
         .iter()
         .filter(|rule| rule.id == "C-ESCAPES-1")
-        .flat_map(|rule| rule.passers)
+        .flat_map(|rule| rule.passers.all())
         .flat_map(|case| case.files)
         .find(|(path, _)| *path == atomos_conformance::escapes::LEDGER)
         .map_or("", |(_, text)| text);

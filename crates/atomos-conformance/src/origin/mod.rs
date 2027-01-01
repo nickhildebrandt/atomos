@@ -60,7 +60,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_cargo_workspace::origin::{self, Kind, Origin, TABLE, Upstream};
 
 use crate::manifests::crate_manifests;
-use crate::{Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Cases, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-ORIGIN-1";
@@ -1002,8 +1002,7 @@ fn held_orphans<T>(tree: &Tree, declared: &BTreeMap<&str, T>, found: &mut Vec<Fi
 /// C-ORIGIN-1's rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 47",
-    holds: "every crate declares its origin in its manifest; a crate of any kind but own has an \
+    statement: "every crate declares its origin in its manifest; a crate of any kind but own has an \
             ATTRIBUTION.md whose head is the manifest's upstreams; an adopted crate's is the one \
             closed template, its sections in their order and each line in its form, lists every \
             file of its src/ with its relation to the upstream file it follows, and the upstream \
@@ -1012,14 +1011,15 @@ pub(crate) const RULE: Rule = Rule {
             change taken, upstream test and name it records names what the crate has, each \
             citation of an upstream's change in its comments resolves to one, and each file of \
             its src/ states the origin its lines derive",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: cases::BREAKERS,
-    passers: cases::PASSERS,
+    breakers: Cases::of(cases::BREAKERS),
+    passers: Cases::of(cases::PASSERS),
 };
 
 #[cfg(test)]

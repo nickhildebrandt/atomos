@@ -3,7 +3,7 @@
 //! The breakers and passers of the budgets' rules: trees and changes each
 //! rule must find, and those it must pass.
 
-use crate::{Case, Pair};
+use crate::{Breaker, Case, Cases, Expected, Pair, PairBreaker};
 
 /// The table's head.
 const HEAD: &str = concat!(
@@ -50,8 +50,8 @@ const TABLE: &str = concat!(
 const LIST: &str = super::LIST;
 
 /// The trees C-BUDGETS-1 must find.
-pub(super) const ROWS_BREAKERS: &[Case] = &[
-    Case {
+pub(super) const ROWS_BREAKERS: &[Breaker] = &[
+    Breaker {
         name: "a count gate that counts the wall clock",
         files: &[
             RECORD,
@@ -70,13 +70,42 @@ pub(super) const ROWS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 3,
+                says: "warm-time: counts the wall clock in a count-gate: a gate counts what the code controls -- processor time or a count --, and a wait on the clock is a",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 0,
+                says: "the bench's scenario lobby-cold has no row of its shift: add one, an ab-regression with instrument bench:lobby-cold",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a budget on a measurement record the tree does not hold",
         files: &[CODE, BENCH, (LIST, TABLE)],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 4,
+                says: "warm-steps: names the measurement 0204, which docs/measurements/ does not hold: a budget stands on a measurement record (decision 0279 section 4)",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 5,
+                says: "bench-lobby-cold: names the measurement 0204, which docs/measurements/ does not hold: a budget stands on a measurement record (decision 0279 section 4)",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 6,
+                says: "start-wait: names the measurement 0204, which docs/measurements/ does not hold: a budget stands on a measurement record (decision 0279 section 4)",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an instrument that is no function of its file, and a breaker that is no test",
         files: &[
             RECORD,
@@ -85,13 +114,57 @@ pub(super) const ROWS_BREAKERS: &[Case] = &[
             (LIST, TABLE),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 4,
+                says: "warm-steps: its instrument crates/a/src/lib.rs::measured is no function of crates/a/src/lib.rs",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 4,
+                says: "warm-steps: its breaker crates/a/src/lib.rs::fails is no test of crates/a/src/lib.rs: name the #[test] that proves the gate fails beyond its bound",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 5,
+                says: "bench-lobby-cold: its breaker crates/a/src/lib.rs::fails is no test of crates/a/src/lib.rs: name the #[test] that proves the gate fails beyond its bound",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 6,
+                says: "start-wait: its instrument crates/a/src/lib.rs::measured is no function of crates/a/src/lib.rs",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a breaker in a file the tree does not hold",
         files: &[RECORD, BENCH, (LIST, TABLE)],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 4,
+                says: "warm-steps: its instrument crates/a/src/lib.rs::measured: crates/a/src/lib.rs is not in the tree",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 4,
+                says: "warm-steps: its breaker crates/a/src/lib.rs::fails: crates/a/src/lib.rs is not in the tree",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 5,
+                says: "bench-lobby-cold: its breaker crates/a/src/lib.rs::fails: crates/a/src/lib.rs is not in the tree",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 6,
+                says: "start-wait: its instrument crates/a/src/lib.rs::measured: crates/a/src/lib.rs is not in the tree",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "one id on two rows",
         files: &[
             RECORD,
@@ -116,8 +189,13 @@ pub(super) const ROWS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/budgets.tsv",
+            line: 4,
+            says: "warm-steps: the id stands on line 3 as well: a budget's id is its own",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a scenario of the bench without the row of its shift",
         files: &[
             RECORD,
@@ -136,8 +214,13 @@ pub(super) const ROWS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/budgets.tsv",
+            line: 0,
+            says: "the bench's scenario lobby-cold has no row of its shift: add one, an ab-regression with instrument bench:lobby-cold",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a shift of a scenario the bench does not have",
         files: &[
             RECORD,
@@ -149,13 +232,30 @@ pub(super) const ROWS_BREAKERS: &[Case] = &[
             (LIST, TABLE),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 5,
+                says: "bench-lobby-cold: bench:lobby-cold is no scenario of the bench (cargo xtask scenario list)",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 0,
+                says: "the bench's scenario lobby-warm has no row of its shift: add one, an ab-regression with instrument bench:lobby-warm",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a shift of the bench in a tree without the bench",
         files: &[RECORD, CODE, (LIST, TABLE)],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/budgets.tsv",
+            line: 5,
+            says: "bench-lobby-cold: bench:lobby-cold names the bench, whose scenarios, crates/atomos-ci/src/bench/scenario.rs, the tree does not hold",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a table that does not declare the budgets' columns",
         files: &[
             RECORD,
@@ -167,6 +267,18 @@ pub(super) const ROWS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 0,
+                says: "declares the columns id why, where the budgets' are id quantity unit scope class bound noise instrument measurement rule breaker [accepted:] [follows:] why:",
+            },
+            Expected {
+                path: "ci/budgets.tsv",
+                line: 0,
+                says: "the bench's scenario lobby-cold has no row of its shift: add one, an ab-regression with instrument bench:lobby-cold",
+            },
+        ]),
     },
 ];
 
@@ -245,10 +357,9 @@ const BEFORE: &str = concat!(
 );
 
 /// The changes C-BUDGETS-2 must find.
-pub(super) const BASE_BREAKERS: &[Pair] = &[
-    Pair {
+pub(super) const BASE_BREAKERS: &[PairBreaker] = &[
+    PairBreaker {
         name: "an invariant count loosened with a reason, no grant",
-        says: "a count that does not follow from the configuration",
         base: &[(LIST, BEFORE)],
         tree: &[
             RECORD,
@@ -274,10 +385,14 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
             ),
         ],
         today: "2026-12-24",
+        expects: Cases::of(&[Expected {
+            path: "ci/budgets.tsv",
+            line: 5,
+            says: "warm-steps: count-gate = 0 steps by crates/a/src/lib.rs::measured at the base, count-gate <= 2 steps by crates/a/src/lib.rs::measured now: a count that does",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "stage 1's processor time loosened without the owner's grant",
-        says: "processor time loosens only by the owner's grant",
         base: &[(LIST, BEFORE), QUESTIONS],
         tree: &[
             RECORD,
@@ -304,20 +419,25 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
             ),
         ],
         today: "2026-12-24",
+        expects: Cases::of(&[Expected {
+            path: "ci/budgets.tsv",
+            line: 4,
+            says: "stage-one: cpu-gate <= 230 processor-seconds by crates/a/src/lib.rs::measured at the base, cpu-gate <= 240 processor-seconds by crates/a/src/lib.rs::measured",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a shift accepted by a grant the change settles itself",
-        says: "accepts +10 % for the release 0123456789abcdef0123456789abcdef01234567: processor \
-               time loosens only by the owner's grant",
         base: &[(LIST, BEFORE)],
         tree: &[RECORD, QUESTIONS, (LIST, ACCEPTED)],
         today: "2026-12-24",
+        expects: Cases::of(&[Expected {
+            path: "ci/budgets.tsv",
+            line: 3,
+            says: "bench-lobby-cold: accepts +10 % for the release 0123456789abcdef0123456789abcdef01234567: processor time loosens only by the owner's grant: granted: Q-<n>, a",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a shift judged on the clock in place of the processor",
-        says: "bench-lobby-cold: ab-regression +3 % processor-seconds by bench:lobby-cold at the \
-               base, ab-regression +3 % wall-seconds by bench:lobby-cold now: processor time \
-               loosens only by the owner's grant",
         base: &[(LIST, BEFORE), QUESTIONS],
         tree: &[
             RECORD,
@@ -344,10 +464,14 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
             ),
         ],
         today: "2026-12-24",
+        expects: Cases::of(&[Expected {
+            path: "ci/budgets.tsv",
+            line: 3,
+            says: "bench-lobby-cold: ab-regression +3 % processor-seconds by bench:lobby-cold at the base, ab-regression +3 % wall-seconds by bench:lobby-cold now: processor time",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "wall time loosened on the base's own measurement",
-        says: "wall time loosens with a measurement record the change brings",
         base: &[(LIST, BEFORE), RECORD],
         tree: &[
             RECORD,
@@ -373,10 +497,14 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
             ),
         ],
         today: "2026-12-24",
+        expects: Cases::of(&[Expected {
+            path: "ci/budgets.tsv",
+            line: 6,
+            says: "warm-wait: ab-regression +3 % wall-seconds by bench:lobby-cold at the base, ab-regression +5 % wall-seconds by bench:lobby-cold now: wall time loosens with a",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a gate's row dropped while it is still a gate",
-        says: "drops the cpu-gate stage-one: a gate is retired by making it a measurement first",
         base: &[(LIST, BEFORE)],
         tree: &[
             RECORD,
@@ -399,6 +527,11 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
             ),
         ],
         today: "2026-12-24",
+        expects: Cases::of(&[Expected {
+            path: "ci/budgets.tsv",
+            line: 0,
+            says: "drops the cpu-gate stage-one: a gate is retired by making it a measurement first, with its justification, and its row goes after -- by the change, against the",
+        }]),
     },
 ];
 
@@ -406,14 +539,12 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
 pub(super) const BASE_PASSERS: &[Pair] = &[
     Pair {
         name: "every bound kept",
-        says: "",
         base: &[(LIST, BEFORE)],
         tree: &[RECORD, (LIST, BEFORE)],
         today: "2026-12-24",
     },
     Pair {
         name: "bounds tightened",
-        says: "",
         base: &[(LIST, BEFORE)],
         tree: &[
             RECORD,
@@ -442,21 +573,18 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a shift accepted for one release by the owner's grant settled on the base",
-        says: "",
         base: &[(LIST, BEFORE), QUESTIONS],
         tree: &[RECORD, QUESTIONS, (LIST, ACCEPTED)],
         today: "2026-12-24",
     },
     Pair {
         name: "an accepted shift taken back, the row's own standing",
-        says: "",
         base: &[(LIST, ACCEPTED), QUESTIONS],
         tree: &[RECORD, QUESTIONS, (LIST, BEFORE)],
         today: "2026-12-24",
     },
     Pair {
         name: "wall time loosened by a measurement the change brings",
-        says: "",
         base: &[(LIST, BEFORE), RECORD],
         tree: &[
             RECORD,
@@ -486,7 +614,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a count that follows from the configuration loosened with its reason",
-        says: "",
         base: &[(
             LIST,
             concat!(
@@ -514,14 +641,12 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a measurement's row dropped",
-        says: "",
         base: &[(LIST, MEASURED)],
         tree: &[RECORD, (LIST, HEAD)],
         today: "2026-12-24",
     },
     Pair {
         name: "a base with stage 1's bound in its former table, and without this one",
-        says: "",
         base: &[(
             super::FORMER[1],
             "# kind: data\n# columns:\tbound\tstep\twhy\n230\tM0.213\tmeasured\n",

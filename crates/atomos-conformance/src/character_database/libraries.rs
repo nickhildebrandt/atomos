@@ -29,7 +29,7 @@ use std::collections::BTreeSet;
 
 use crate::cargo_lock::Graph;
 use crate::manifests::{self, finding};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id.
 pub(crate) const ID: &str = "C-UNICODE-2";
@@ -293,11 +293,11 @@ const LISTED: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}6b",
-    holds: "every library atomos-text is built or tested with is in ci/unicode-libraries.tsv, \
+    statement: "every library atomos-text is built or tested with is in ci/unicode-libraries.tsv, \
             each with tables held by tests of atomos-text that are there, one whose tables no \
             interface reaches all of a development dependency alone, and no manifest turns on \
             icu_properties' feature unicode_bidi",
+    verifies: &[],
     // A table matched to the tree (decision 0279): the lock's libraries
     // and the manifests.
     class: Class::Positive,
@@ -306,8 +306,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &[ROOT, LOCK, LIST, "crates/"],
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "ICU4X's glue to unicode-bidi turned on",
             files: &[
                 (
@@ -322,8 +322,20 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "Cargo.toml",
+                    line: 0,
+                    says: "turns on the feature unicode_bidi of icu_properties, which makes ICU4X's map of classes a second data source of unicode-bidi, whose bracket pairs are of",
+                },
+                Expected {
+                    path: "crates/atomos-text/Cargo.toml",
+                    line: 0,
+                    says: "turns on the feature unicode_bidi of icu_properties, which makes ICU4X's map of classes a second data source of unicode-bidi, whose bracket pairs are of",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a library of the text stack the list names not",
             files: &[
                 WORKSPACE,
@@ -337,8 +349,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 0,
+                    says: "names not icu_properties_data, which atomos-text is built or tested with: a row says whether it has tables of Unicode and, where it has, the tests that hold",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 0,
+                    says: "names not smallvec, which atomos-text is built or tested with: a row says whether it has tables of Unicode and, where it has, the tests that hold every",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row of a library beneath no crate of the text stack",
             files: &[
                 WORKSPACE,
@@ -354,8 +378,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 4,
+                    says: "names regex-syntax, which atomos-text is neither built nor tested with: take the row out",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 0,
+                    says: "names not smallvec, which atomos-text is built or tested with: a row says whether it has tables of Unicode and, where it has, the tests that hold every",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a library named twice",
             files: &[
                 WORKSPACE,
@@ -370,8 +406,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 4,
+                    says: "names icu_properties_data a second time",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 0,
+                    says: "names not smallvec, which atomos-text is built or tested with: a row says whether it has tables of Unicode and, where it has, the tests that hold every",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "tables held by a test that is not there",
             files: &[
                 WORKSPACE,
@@ -381,8 +429,13 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/unicode-libraries.tsv",
+                line: 4,
+                says: "names the test icu4x_agrees, which crates/atomos-text/tests/character_database.rs holds not: a library's tables are held by tests that are there",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a library of unreached tables a crate is built with",
             files: &[
                 WORKSPACE,
@@ -396,8 +449,13 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-text/Cargo.toml",
+                line: 0,
+                says: "builds with harfrust, whose tables ci/unicode-libraries.tsv says no interface lets the tests reach all of: a development dependency alone until they are",
+            }]),
         },
-        Case {
+        Breaker {
             name: "rows that are none: a library of tables held by no test, one without that \
                    names one, a kind of no meaning, a row of three columns",
             files: &[
@@ -412,8 +470,50 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 1,
+                    says: "is no row: the package, a tab, none or tables or `tables, development only`, a tab, the tests that hold its tables apart by spaces or - where it has none, a",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 2,
+                    says: "is no row: the package, a tab, none or tables or `tables, development only`, a tab, the tests that hold its tables apart by spaces or - where it has none, a",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 3,
+                    says: "is no row: the package, a tab, none or tables or `tables, development only`, a tab, the tests that hold its tables apart by spaces or - where it has none, a",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 4,
+                    says: "is no row: the package, a tab, none or tables or `tables, development only`, a tab, the tests that hold its tables apart by spaces or - where it has none, a",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 0,
+                    says: "names not harfrust, which atomos-text is built or tested with: a row says whether it has tables of Unicode and, where it has, the tests that hold every",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 0,
+                    says: "names not icu_properties, which atomos-text is built or tested with: a row says whether it has tables of Unicode and, where it has, the tests that hold every",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 0,
+                    says: "names not icu_properties_data, which atomos-text is built or tested with: a row says whether it has tables of Unicode and, where it has, the tests that hold",
+                },
+                Expected {
+                    path: "ci/unicode-libraries.tsv",
+                    line: 0,
+                    says: "names not smallvec, which atomos-text is built or tested with: a row says whether it has tables of Unicode and, where it has, the tests that hold every",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a crate's manifest that is no TOML",
             files: &[
                 WORKSPACE,
@@ -423,8 +523,13 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-text/Cargo.toml",
+                line: 1,
+                says: "crates/atomos-text/Cargo.toml is no TOML: unclosed table, expected `]`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lock that is no lock",
             files: &[
                 WORKSPACE,
@@ -434,11 +539,16 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "Cargo.lock",
+                line: 1,
+                says: "Cargo.lock is no lock Cargo writes: it says no version of its form before its first package",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "every library of the text stack in the list, its tables held",
         files: &[WORKSPACE, TEXT, LOCKED, HELD, LISTED],
         links: &[],
-    }],
+    }]),
 };

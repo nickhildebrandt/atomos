@@ -32,7 +32,7 @@ use std::fmt::Write as _;
 
 use atomos_tsv::{Fields, Form, Refused};
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-TERMINAL-1";
@@ -1666,9 +1666,9 @@ const SMALL_NAMES: &str = "// SPDX-License-Identifier: GPL-3.0-or-later\n\
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 7",
-    holds: "the terminal emulator's tables are what VTE's lists and X.Org's rgb.txt make of them, \
+    statement: "the terminal emulator's tables are what VTE's lists and X.Org's rgb.txt make of them, \
             byte for byte",
+    verifies: &[],
     // Positive (decision 0279): each table is matched to what its generator
     // makes of the sources the tree holds.
     class: Class::Positive,
@@ -1677,28 +1677,43 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a table edited by hand",
             files: &[(RGB, SMALL_RGB), (NAMES, "// Edited by hand.\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: NAMES,
+                line: 0,
+                says: "the table is not what its sources make",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source that does not read",
             files: &[(RGB, "255 250 256\t\tsnow\n"), (NAMES, SMALL_NAMES)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: RGB,
+                line: 0,
+                says: "row 1: a component that is no number up to 255",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source of a table missing",
             files: &[(NAMES, SMALL_NAMES)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: RGB,
+                line: 0,
+                says: "the source of crates/atomos-terminal-emulator/src/colour/names.rs is missing",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the table its source makes",
         files: &[(RGB, SMALL_RGB), (NAMES, SMALL_NAMES)],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]

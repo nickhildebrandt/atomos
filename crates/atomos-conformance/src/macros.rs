@@ -39,7 +39,7 @@ use atomos_tsv::list;
 use crate::flat::{Ident, Stream, Token};
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{links, streams, unread};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MACROS-1";
@@ -68,9 +68,9 @@ const REASONS: [&str; 3] = ["generated:", "repetition:", "debt:"];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 46 macros",
-    holds: "every file that defines macros is a row of ci/macros.tsv, with its count met exactly \
+    statement: "every file that defines macros is a row of ci/macros.tsv, with its count met exactly \
             and its reason, and no crate is one of procedural macros",
+    verifies: &["REQ-CI-53"],
     // Positive (decision 0279): the list is a table matched to the tree,
     // each file that defines macros a row and each row a file, count for
     // count. The procedural macros' part is an absence of a rule's breach,
@@ -85,8 +85,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a macro on no row",
             files: &[
                 (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
@@ -96,8 +96,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "is on no row of ci/macros.tsv",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate of procedural macros",
             files: &[
                 (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
@@ -108,13 +113,23 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/lib.rs", "\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/Cargo.toml",
+                line: 5,
+                says: "makes a crate of procedural macros",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/macros.tsv",
+                line: 0,
+                says: "is no file of the tree",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list whose header declares other columns",
             files: &[
                 (
@@ -128,8 +143,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/macros.tsv",
+                line: 0,
+                says: "declares the columns `path count why`, where its reader reads `path macros why`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose count is not met",
             files: &[
                 (
@@ -143,8 +163,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/macros.tsv",
+                line: 3,
+                says: "crates/atomos-a/src/lib.rs defines 1 macro(s), and its row says 2: a macro gone lowers the row; a new one is written as functions, or raises it with its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose file defines no macro",
             files: &[
                 (
@@ -155,8 +180,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/macros.tsv",
+                line: 3,
+                says: "crates/atomos-a/src/lib.rs defines no macro: take its row off the list",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of two fields, and a row whose count is no number",
             files: &[
                 (
@@ -168,8 +198,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/macros.tsv",
+                    line: 3,
+                    says: "\"crates/atomos-a/src/lib.rs\trepetition: each arity\" is not <file>, a tab, <count>, a tab, <reason>: a row names its file, how many macros it defines and why",
+                },
+                Expected {
+                    path: "ci/macros.tsv",
+                    line: 4,
+                    says: "\"crates/atomos-a/src/lib.rs\tone\trepetition: each arity\" is not <file>, a tab, <count>, a tab, <reason>: a row names its file, how many macros it defines and why",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a reason of no kind the rule names",
             files: &[
                 (
@@ -183,8 +225,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/macros.tsv",
+                line: 3,
+                says: "crates/atomos-a/src/lib.rs: its reason starts with none of generated:, repetition:, debt:; say which kind, and why",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file on two rows",
             files: &[
                 (
@@ -199,8 +246,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/macros.tsv",
+                line: 4,
+                says: "crates/atomos-a/src/lib.rs has its row on line 3 already: one row a file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a macro on no row in a fuzz target, in another macro's body",
             files: &[
                 (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
@@ -211,8 +263,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read.rs",
+                line: 2,
+                says: "is on no row of ci/macros.tsv",
+            }]),
         },
-        Case {
+        Breaker {
             name: "crates of procedural macros by a quoted key, a dotted key and an inline table",
             files: &[
                 (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
@@ -228,33 +285,65 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/Cargo.toml",
+                    line: 2,
+                    says: "makes a crate of procedural macros",
+                },
+                Expected {
+                    path: "crates/atomos-b/Cargo.toml",
+                    line: 1,
+                    says: "makes a crate of procedural macros",
+                },
+                Expected {
+                    path: "crates/atomos-c/Cargo.toml",
+                    line: 1,
+                    says: "makes a crate of procedural macros",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not lex",
             files: &[
                 (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 ("crates/atomos-a/src/lib.rs", "fn f() { \"open }\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[
                 (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &["crates/atomos-a/src/linked.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/linked.rs",
+                line: 0,
+                says: "is a symbolic link",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[
                 (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 ("fuzz/targets/read.rs", "fn main() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "every macro on its row, with its count and its reason, a debt with its \
                    last day and its roadmap row (C-LISTS-1)",
@@ -303,7 +392,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Whether `word` is `macro_rules`, as written or as a raw identifier.
@@ -798,10 +887,11 @@ mod tests {
     fn each_breaker_is_found_for_what_it_breaks_where_it_breaks_it() {
         let expected: Vec<(&str, Vec<Place>)> =
             of_the_list().into_iter().chain(of_the_sources()).collect();
-        assert_eq!(expected.len(), RULE.breakers.len());
+        assert_eq!(expected.len(), RULE.breakers.all().len());
         for (name, findings) in &expected {
             let breaker = RULE
                 .breakers
+                .all()
                 .iter()
                 .find(|breaker| breaker.name == *name)
                 .expect("a breaker of the name");

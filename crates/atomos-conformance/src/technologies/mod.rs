@@ -93,7 +93,7 @@ use crate::flat::{Stream, Token};
 use crate::lists::finding as at;
 use crate::manifests;
 use crate::owners::{self, Row, is_crate};
-use crate::{Class, Finding, Reach, Reads, Rule, Set, Tree, syntax, technology_register};
+use crate::{Cases, Class, Finding, Reach, Reads, Rule, Set, Tree, syntax, technology_register};
 
 /// The id of the rule over the owners.
 const OWNERSHIP: &str = "C-TECHNOLOGIES-1";
@@ -1837,8 +1837,7 @@ fn fuzzed(tree: &Tree) -> Vec<Finding> {
 /// the tree.
 pub(crate) const OWNERS: Rule = Rule {
     id: OWNERSHIP,
-    paragraph: "\u{a7}4",
-    holds: "every core technology of ci/technologies.tsv has one owner, a crate of the \
+    statement: "every core technology of ci/technologies.tsv has one owner, a crate of the \
             workspace -- or a module it holds -- whose built code depends on its libraries and \
             on none of its replaced packages; each library is a package of the lock, read by \
             one row and written by one; each replaced package is named by one row; neither is \
@@ -1850,6 +1849,7 @@ pub(crate) const OWNERS: Rule = Rule {
             ci/owners.tsv granting the owner or no place and naming the technology back, as \
             every row naming one back is its primitive; and every row says how a second \
             implementation is caught",
+    verifies: &[],
     // A construction (decision 0279 §2): cargo-deny refuses each library to
     // every crate but its owner, and each replaced package to every crate of
     // the workspace, over the resolved graph, from the entries this table
@@ -1861,17 +1861,17 @@ pub(crate) const OWNERS: Rule = Rule {
     places: OWNERSHIP_PLACES,
     reads: Reads::Tokens,
     check: owned,
-    breakers: cases::OWNERS_BREAKERS,
-    passers: cases::OWNERS_PASSERS,
+    breakers: Cases::of(cases::OWNERS_BREAKERS),
+    passers: Cases::of(cases::OWNERS_PASSERS),
 };
 
 /// C-FORMATS-2: every format or protocol read fuzzed through its owner.
 pub(crate) const FUZZ: Rule = Rule {
     id: FUZZING,
-    paragraph: "\u{a7}4",
-    holds: "every format or protocol of ci/technologies.tsv its owner reads names a fuzz \
+    statement: "every format or protocol of ci/technologies.tsv its owner reads names a fuzz \
             target, and each it names is a [[bin]] of fuzz/Cargo.toml at targets/<name>.rs that \
             names the owner's crate",
+    verifies: &[],
     // A property over the inventory of the tests (decision 0279 §2): every
     // reader of a format has a fuzz target.
     class: Class::TestRegistry,
@@ -1880,8 +1880,8 @@ pub(crate) const FUZZ: Rule = Rule {
     places: FUZZING_PLACES,
     reads: Reads::Tokens,
     check: fuzzed,
-    breakers: cases::FUZZ_BREAKERS,
-    passers: cases::FUZZ_PASSERS,
+    breakers: Cases::of(cases::FUZZ_BREAKERS),
+    passers: Cases::of(cases::FUZZ_PASSERS),
 };
 #[cfg(test)]
 mod tests {

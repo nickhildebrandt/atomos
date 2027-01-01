@@ -101,7 +101,7 @@ use crate::manifests::{
 use crate::secrets::{Place, derives, is_tests};
 use crate::syntax::{self, holds, is_test, last_name};
 use crate::test_code::{CRATES, TestCode};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of [`COMPARED`] (decision 0279).
 const COMPARED_ID: &str = "C-SECRET-2";
@@ -223,9 +223,9 @@ pub(crate) const WRITERS: &[(&str, &str, &str)] = &[
 /// §5d rule 56.
 pub(crate) const COMPARED: Rule = Rule {
     id: COMPARED_ID,
-    paragraph: "\u{a7}5d.56",
-    holds: "a secret compared in constant time: in a crate built with atomos-cryptography, no \
+    statement: "a secret compared in constant time: in a crate built with atomos-cryptography, no \
             exposed secret is compared by ==, !=, eq, ne or an assertion of equality",
+    verifies: &[],
     // A security invariant (decision 0279): a comparison of a secret that
     // stops at its first difference tells it by its time.
     class: Class::Security,
@@ -236,8 +236,8 @@ pub(crate) const COMPARED: Rule = Rule {
     places: &[ROOT, CRATES],
     reads: Reads::Rust,
     check: compared,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the drilled form: two codes compared by ==",
             files: &[
                 (
@@ -257,8 +257,13 @@ pub(crate) const COMPARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-recovery/src/code.rs",
+                line: 3,
+                says: "an exposed secret is compared by ==, which stops",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a token compared by != with what a request carries",
             files: &[
                 (
@@ -273,8 +278,13 @@ pub(crate) const COMPARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-testkit/src/published.rs",
+                line: 2,
+                says: "an exposed secret is compared by !=, which stops",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a passphrase compared by eq, and by ne",
             files: &[
                 (
@@ -291,8 +301,20 @@ pub(crate) const COMPARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-cli/src/admin/mod.rs",
+                    line: 2,
+                    says: "an exposed secret is compared by eq, which stops",
+                },
+                Expected {
+                    path: "crates/atomos-cli/src/admin/mod.rs",
+                    line: 5,
+                    says: "an exposed secret is compared by ne, which stops",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a secret compared through a name bound to it, and asserted equal",
             files: &[
                 (
@@ -310,8 +332,20 @@ pub(crate) const COMPARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-node/src/cluster.rs",
+                    line: 4,
+                    says: "an exposed secret is compared by assert_ne!, which stops",
+                },
+                Expected {
+                    path: "crates/atomos-node/src/cluster.rs",
+                    line: 6,
+                    says: "an exposed secret is compared by ==, which stops",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "atomos-cryptography's own code",
             files: &[
                 (
@@ -325,8 +359,13 @@ pub(crate) const COMPARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/src/chap.rs",
+                line: 2,
+                says: "an exposed secret is compared by ==, which stops",
+            }]),
         },
-        Case {
+        Breaker {
             name: "eq and ne called by their trait's path",
             files: &[
                 (
@@ -341,8 +380,20 @@ pub(crate) const COMPARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-https/src/proxy.rs",
+                    line: 2,
+                    says: "an exposed secret is compared by PartialEq::eq, which stops",
+                },
+                Expected {
+                    path: "crates/atomos-https/src/proxy.rs",
+                    line: 3,
+                    says: "an exposed secret is compared by std::cmp::PartialEq::ne, which stops",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a comparison within a writer the rule of what is said names",
             files: &[
                 (
@@ -356,8 +407,13 @@ pub(crate) const COMPARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cli/src/testing/handing.rs",
+                line: 2,
+                says: "an exposed secret is compared by !=, which stops",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a product's file that does not parse",
             files: &[
                 (
@@ -370,17 +426,34 @@ pub(crate) const COMPARED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-node/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "manifests that are no TOML",
             files: &[
                 ("Cargo.toml", "[workspace\n"),
                 ("crates/atomos-node/Cargo.toml", "[package\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "Cargo.toml",
+                    line: 1,
+                    says: "Cargo.toml is no TOML",
+                },
+                Expected {
+                    path: "crates/atomos-node/Cargo.toml",
+                    line: 1,
+                    says: "crates/atomos-node/Cargo.toml is no TOML",
+                },
+            ]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "lengths, parts made by a call, and the constant-time comparisons",
             files: &[
@@ -458,15 +531,15 @@ pub(crate) const COMPARED: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// §5d rule 57.
 pub(crate) const SAID: Rule = Rule {
     id: SAID_ID,
-    paragraph: "\u{a7}5d.57",
-    holds: "no secret said: no exposed secret is handed to a macro that makes text or to an \
+    statement: "no secret said: no exposed secret is handed to a macro that makes text or to an \
             error's construction, but by a writer named for its consumer",
+    verifies: &[],
     // A security invariant (decision 0279): no secret written to a log, a
     // message or an error, the second form of "no secret printed".
     class: Class::Security,
@@ -476,8 +549,8 @@ pub(crate) const SAID: Rule = Rule {
     places: &[CRATES],
     reads: Reads::Rust,
     check: said,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the drilled form: the TSIG key in the start's journal line",
             files: &[(
                 "crates/atomos-dyndns/src/main.rs",
@@ -485,8 +558,13 @@ pub(crate) const SAID: Rule = Rule {
                  say!(Priority::Info, \"{}: {}\", settings.said(), secret.expose_secret().trim());\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-dyndns/src/main.rs",
+                line: 2,
+                says: "an exposed secret is handed to say!, whose text",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a name bound to a secret, said as a capture",
             files: &[(
                 "crates/atomos-dyndns/src/main.rs",
@@ -494,8 +572,13 @@ pub(crate) const SAID: Rule = Rule {
                  if key.is_empty() { return; }\n    say!(Priority::Info, \"the key {key}\");\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-dyndns/src/main.rs",
+                line: 4,
+                says: "key, bound to an exposed secret, is written into say!'s text",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a secret read as text and trimmed, handed to anyhow and to write",
             files: &[(
                 "crates/atomos-feeds/src/fed.rs",
@@ -504,8 +587,20 @@ pub(crate) const SAID: Rule = Rule {
                  writeln!(lines, \"{}\", key)?;\n    Err(anyhow!(\"refused {key}\"))\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-feeds/src/fed.rs",
+                    line: 3,
+                    says: "an exposed secret is handed to writeln!, whose text",
+                },
+                Expected {
+                    path: "crates/atomos-feeds/src/fed.rs",
+                    line: 4,
+                    says: "key, bound to an exposed secret, is written into anyhow!'s text",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a secret carried into an error, by a literal and by a call",
             files: &[(
                 "crates/atomos-feeds/src/feed.rs",
@@ -514,8 +609,20 @@ pub(crate) const SAID: Rule = Rule {
                  Error::Refused { key: key.expose_secret().to_owned(), status: 401 }\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-feeds/src/feed.rs",
+                    line: 2,
+                    says: "an exposed secret is carried into the error std::io::Error::other, whose",
+                },
+                Expected {
+                    path: "crates/atomos-feeds/src/feed.rs",
+                    line: 3,
+                    says: "an exposed secret is carried into the error Error::Refused, whose",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "errors the tree declares by a derive and by an impl, whatever their names",
             files: &[
                 (
@@ -534,8 +641,20 @@ pub(crate) const SAID: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-dyndns/src/tsig.rs",
+                    line: 7,
+                    says: "an exposed secret is carried into the error Unkeyed::Short, whose",
+                },
+                Expected {
+                    path: "crates/atomos-keyring/src/refusal.rs",
+                    line: 5,
+                    says: "an exposed secret is carried into the error Refusal::Wrong, whose",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "errors built by Self within their own impls",
             files: &[
                 (
@@ -553,8 +672,20 @@ pub(crate) const SAID: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-dyndns/src/tsig.rs",
+                    line: 8,
+                    says: "an exposed secret is carried into the error Self::Short, whose",
+                },
+                Expected {
+                    path: "crates/atomos-keyring/src/error.rs",
+                    line: 4,
+                    says: "an exposed secret is carried into the error Self::Refused, whose",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a text a format! makes for the bytes crate's Bytes, which keeps nothing",
             files: &[(
                 "crates/atomos-quic/src/frame.rs",
@@ -562,8 +693,13 @@ pub(crate) const SAID: Rule = Rule {
                  Bytes::from(format!(\"{}\", token.expose_secret()))\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-quic/src/frame.rs",
+                line: 2,
+                says: "an exposed secret is handed to format!, whose text",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a hand-written Debug that prints the secret",
             files: &[(
                 "crates/atomos-clipboard-history/src/keeping.rs",
@@ -572,8 +708,13 @@ pub(crate) const SAID: Rule = Rule {
                  write!(formatter, \"Text({:?})\", self.expose_secret())\n    }\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-clipboard-history/src/keeping.rs",
+                line: 3,
+                says: "an exposed secret is handed to write!, whose text",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the journal's own forms: say! to the journal, and event!",
             files: &[(
                 "crates/atomos-dyndns/src/main.rs",
@@ -582,8 +723,20 @@ pub(crate) const SAID: Rule = Rule {
                  atomos_journal::event!(Info, &KEY_READ, \"the key {}\", secret.expose_secret());\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-dyndns/src/main.rs",
+                    line: 2,
+                    says: "an exposed secret is handed to say!, whose text",
+                },
+                Expected {
+                    path: "crates/atomos-dyndns/src/main.rs",
+                    line: 3,
+                    says: "an exposed secret is handed to event!, whose text",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a name a let-else binds to a secret read as text",
             files: &[(
                 "crates/atomos-feeds/src/token.rs",
@@ -592,8 +745,13 @@ pub(crate) const SAID: Rule = Rule {
                  bail!(\"refused {text}\")\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-feeds/src/token.rs",
+                line: 3,
+                says: "text, bound to an exposed secret, is written into bail!'s text",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a secret asserted equal, which a failing assertion prints, in a crate without \
                    atomos-cryptography",
             files: &[(
@@ -601,25 +759,40 @@ pub(crate) const SAID: Rule = Rule {
                 "fn typed(line: &SecretString) {\n    assert_eq!(line.expose_secret(), \"yes\");\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-tui/src/lib.rs",
+                line: 2,
+                says: "an exposed secret is handed to assert_eq!, whose text",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a product's file that does not parse",
             files: &[(
                 "crates/atomos-dyndns/src/main.rs",
                 "fn f() { x.expose_secret( }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-dyndns/src/main.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a named writer its file no longer defines",
             files: &[(
                 "crates/atomos-cli/src/testing/handing.rs",
                 "pub(super) fn devices(lines: &mut String) {}\nfn borrowed() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cli/src/testing/handing.rs",
+                line: 0,
+                says: "is named in the rule's list of writers for its function lent, which",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a length, a condition, a secret kept as one, and a value made of it",
             files: &[(
@@ -718,7 +891,7 @@ pub(crate) const SAID: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Every exposed secret compared by a comparison that stops at its first

@@ -25,10 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::lists::listed;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
-
-/// The paragraph the rule holds.
-const PARAGRAPH: &str = "\u{a7}5d rule 5's example";
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The libraries whose root documentation runs no example yet.
 const DEBTS: &str = "ci/root-examples.tsv";
@@ -46,9 +43,9 @@ const ID: &str = "C-EXAMPLES-1";
 /// §5d rule 5's example.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every library crate's root documentation holds an example its doc tests run, or \
+    statement: "every library crate's root documentation holds an example its doc tests run, or \
             stands as a debt",
+    verifies: &[],
     // A property of the inventory of the tests (decision 0279's class T):
     // the examples are run as doc tests, and each library has one.
     class: Class::TestRegistry,
@@ -57,8 +54,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &["crates/", DEBTS],
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a library whose root does not parse",
             files: &[
                 (
@@ -68,8 +65,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 2, column 9",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a library whose root documentation shows no example",
             files: &[
                 (
@@ -79,8 +81,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "shows in its //! no example its doc tests run",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a library whose example runs nothing",
             files: &[
                 (
@@ -92,8 +99,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "shows in its //! no example its doc tests run",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a library whose only block is no Rust",
             files: &[
                 (
@@ -104,8 +116,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "shows in its //! no example its doc tests run",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an example on an item only, none at the root",
             files: &[
                 (
@@ -115,8 +132,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "shows in its //! no example its doc tests run",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a debt of a library that runs its example",
             files: &[
                 (
@@ -130,8 +152,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/root-examples.tsv",
+                line: 3,
+                says: "names atomos-a, whose root documentation runs its example",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a debt of no library",
             files: &[
                 (
@@ -145,17 +172,27 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/root-examples.tsv",
+                line: 3,
+                says: "names atomos-gone, which is no library of crates/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list of the debts",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "//! A library.\n//!\n//! ```\n//! atomos_a::f();\n//! ```\npub fn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/root-examples.tsv",
+                line: 0,
+                says: "is not there",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "an example of each form rustdoc runs, a program, and a debt",
         files: &[
             (
@@ -200,7 +237,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The list of debts, without a row.
