@@ -15,7 +15,9 @@
 
 use atomos_test_world::{escape, unescape};
 
-use super::{Breaker, Check, Expectation, Guarded, Level, Outcome, Stop, Stopped, Takes};
+use super::{
+    Breaker, Check, Expectation, Guarded, LeaseAside, Level, Outcome, Stop, Stopped, Takes,
+};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
@@ -524,6 +526,15 @@ fn bound(at_least: bool) -> &'static str {
     if at_least { "at-least" } else { "less-than" }
 }
 
+/// Names joined by commas, as one field says them; `-` for none.
+fn joined_or_none(names: &[String]) -> String {
+    if names.is_empty() {
+        "-".to_owned()
+    } else {
+        names.join(",")
+    }
+}
+
 /// A claim's kind and its fields, as the file the daemon reads writes them
 /// (unescaped): what the surface's coverage reads a check's words from.
 pub(crate) fn fields(of: &Check) -> Vec<String> {
@@ -1003,6 +1014,22 @@ fn check(check: &Check) -> Vec<String> {
             "sent-refused".to_owned(),
             link.clone(),
             destination.to_string(),
+        ],
+        Check::LeaseAside(LeaseAside {
+            network,
+            way_out,
+            away,
+            range,
+            beside,
+            served,
+        }) => vec![
+            "lease-aside".to_owned(),
+            network.clone(),
+            way_out.clone().unwrap_or_else(|| "-".to_owned()),
+            away.to_string(),
+            range.map_or_else(|| "-".to_owned(), |range| range.to_string()),
+            joined_or_none(beside),
+            joined_or_none(served),
         ],
         Check::WireguardPeer {
             device,

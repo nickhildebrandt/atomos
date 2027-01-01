@@ -12,8 +12,8 @@
 /// this, the next the next: above the 255 a table id was once limited to,
 /// and so clear of `main`, `local` and `default`; clear of the ways out's
 /// places (`atomos_config::schema::networks::ROUTE_TABLES`, 1,000, and a
-/// byte), the learnt networks' (`atomos_network_manager::intended`'s
-/// `LEARNT_TABLES`, 2,000, and fewer than two hundred), and of every table
+/// byte), the learnt networks' ([`crate::LEARNT_TABLES`], 2,000, and
+/// [`crate::LEARNT_AT_MOST`]), and of every table
 /// k3s, its embedded kube-router and flannel use on a member, which keep
 /// their routes in `main` (docs/modules/networks.md).
 pub const TUNNEL_TABLES: u32 = 3_000;
@@ -22,7 +22,9 @@ pub const TUNNEL_TABLES: u32 = 3_000;
 /// this, the next the next: after the claims' breakers' rules at priority 1,
 /// and before `main` (32,766) -- so before every table a DHCP lease's route
 /// can be in: `main` for a machine's one way out, a learnt network's after
-/// it (`RULE_LEARNT`, 32,800), a way out's place's from 33,000. Clear of the
+/// it ([`crate::RULE_LEARNT`], 32,800) or, on NetworkManager's path, before
+/// it ([`crate::RULE_ASIDE`], 32,500), a way out's place's from 33,000.
+/// Clear of the
 /// rules k3s writes, which are none.
 pub const RULE_TUNNELS: u32 = 31_000;
 
@@ -33,7 +35,7 @@ pub const TUNNELS_AT_MOST: u32 = 1_000;
 
 /// The priority of the rule that asks `main`, which the kernel writes in
 /// every namespace.
-const RULE_MAIN: u32 = 32_766;
+pub(crate) const RULE_MAIN: u32 = 32_766;
 
 // The last tunnel's rule is asked before `main`, and so before every table a
 // lease's route can be in.
