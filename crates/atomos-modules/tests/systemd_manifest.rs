@@ -456,13 +456,14 @@ fn covers(wider: Network, narrower: Network) -> bool {
         && (!wider.namespaced() || narrower.namespaced())
 }
 
-const NETWORKS: [Network; 7] = [
+const NETWORKS: [Network; 8] = [
     Network::None,
     Network::Unix,
     Network::Internet,
     Network::Interfaces,
     Network::Kernel,
     Network::KernelAndUnix,
+    Network::KernelUnixAndFrames,
     Network::Link,
 ];
 
@@ -793,6 +794,7 @@ fn the_narrowings_move_down_an_order_of_networks() {
         (Network::Kernel, Network::Interfaces),
         (Network::KernelAndUnix, Network::Kernel),
         (Network::KernelAndUnix, Network::Unix),
+        (Network::KernelUnixAndFrames, Network::KernelAndUnix),
     ] {
         assert!(covers(wider, narrower), "{wider:?} covers {narrower:?}");
         assert!(

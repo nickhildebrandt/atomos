@@ -1115,6 +1115,7 @@ fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address(
         (Network::Interfaces, true),
         (Network::Kernel, true),
         (Network::KernelAndUnix, true),
+        (Network::KernelUnixAndFrames, true),
         (Network::Internet, false),
         (Network::Link, false),
         (Network::Ipv4, false),

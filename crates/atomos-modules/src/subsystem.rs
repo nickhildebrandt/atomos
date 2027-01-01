@@ -20,14 +20,17 @@
 //! directive derived from what the program does:
 //!
 //! - it writes the kernel's links, addresses, routes and rules over route
-//!   netlink, and hears udev's events of the cards over netlink, and nothing
-//!   else needs a capability: `CAP_NET_ADMIN` alone, as its bounding set
-//!   and its ambient one, run as an account of its own -- the socket of its
-//!   model is its group's, which a client of it is given;
-//! - it opens netlink sockets and local ones -- its model's, the system
-//!   bus to `wpa_supplicant` -- and no socket a packet leaves by:
-//!   `AF_NETLINK` and `AF_UNIX` alone, in the machine's network namespace
-//!   (`Network::KernelAndUnix`);
+//!   netlink, and hears udev's events of the cards over netlink:
+//!   `CAP_NET_ADMIN`; and it makes the packet socket of each link whose
+//!   neighbours are heard, which it hands that link's engine (decision
+//!   0139; roadmap M21.6): `CAP_NET_RAW`, which the kernel asks of every
+//!   packet socket's maker -- the two, as its bounding set and its
+//!   ambient one, run as an account of its own; the socket of its model is
+//!   its group's, which a client of it is given;
+//! - it opens netlink sockets, local ones -- its model's, the system bus
+//!   to `wpa_supplicant` -- and those packet sockets, and nothing over IP:
+//!   `AF_NETLINK`, `AF_UNIX` and `AF_PACKET`, in the machine's network
+//!   namespace (`Network::KernelUnixAndFrames`);
 //! - it tells systemd when the kernel holds the plan (`Type=notify`) and
 //!   that it is alive (`WatchdogSec=`), and keeps its model across a
 //!   restart in systemd's store, two descriptors at most, kept while it
@@ -161,7 +164,10 @@ pub fn unit() -> Service {
         watchdog: Some(WATCHDOG.to_owned()),
         restart: Restart::Recovering(RECOVERY),
         kept_descriptors: Some(KEPT),
-        capabilities: vec![Capability::ManageNetwork],
+        // `CAP_NET_RAW` for one thing alone: the packet socket of each link
+        // it hands that link's engine (`hosting`), which the kernel makes
+        // for no process without it.
+        capabilities: vec![Capability::ManageNetwork, Capability::RawSocket],
         // Its state its own (`atomos_config::state::NETWORK`), which the
         // image's audit knows by the mark, and its alone to enter: the
         // profiles kept there hold their secrets.
@@ -214,7 +220,7 @@ pub fn unit() -> Service {
         // The reconciler by its command's word: its tree takes `reconcile`
         // or `engine` and refuses no word at all (M3.222).
         .program(&atomos_programs::NETWORK_MANAGER, &["reconcile"])
-        .reaching(Network::KernelAndUnix)
+        .reaching(Network::KernelUnixAndFrames)
     };
     let mut service = Service::declared(program).in_layer(Layer::Network);
     // The firewall's load it waits for, and does not start without, is the
