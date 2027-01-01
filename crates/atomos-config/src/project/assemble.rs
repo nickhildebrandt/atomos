@@ -663,6 +663,15 @@ fn written_of_the_telemetry(
             "telemetry.security.to",
             "telemetry.security.to",
         );
+        // And its authority, whose claim (`telemetry:security-authority`)
+        // says it where the project's file writes it.
+        if let Some(authority) = security.authority {
+            take(
+                at(authority),
+                "telemetry.security.authority",
+                "telemetry.security.authority",
+            );
+        }
     }
 }
 
