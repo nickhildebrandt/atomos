@@ -15,12 +15,13 @@ use atomos_journal::{Priority, Recording};
 use super::{
     EXHAUSTED, MODES, Mode, NOT_RAISED, REFUSED, RESTARTED, Starter, Unbraked, Unsaid,
     blocked_by_the_brake, decided, marked_good_judged, not_held, outstanding_judged, passed_late,
-    passed_the_brake, refusal, restart_by_word, said_held, started_by, stayed_said, unconnected,
-    unmarked_said, unwritten,
+    passed_the_brake, refusal, restart_by_word, restriction_said, said_held, standing, started_by,
+    stayed_said, unconnected, unmarked_said, unwritten,
 };
 use crate::braked::{Blocked, Kept, Passed};
 use crate::machine::Restart;
 use crate::push::Verdict;
+use crate::standing::Keeping;
 
 #[test]
 fn the_administrator_s_word_on_the_quorum_risks_it_only_where_it_says_so() {
@@ -751,10 +752,181 @@ fn a_refusal_is_said_by_the_message_of_its_cause() {
             },
             Some(&update::UPDATE_NOT_TAKEN),
         ),
+        (
+            Error::Braked(crate::braked::Error::SignerLocked {
+                fingerprint: "SHA256:a".to_owned(),
+                act: "ac".repeat(32),
+            }),
+            Some(&update::SIGNER_LOCKED),
+        ),
         (Error::Clock(atomos_syscall_process::Errno::INVAL), None),
     ] {
         assert_eq!(refusal(&error), message, "{}", atomos_error::said(&error));
     }
+}
+
+/// A table of standing of `moment` standing the keys `[byte; 32]` of
+/// `rows` and locking those of `locked`.
+fn standing_of(moment: u64, rows: &[u8], locked: &[u8]) -> atomos_revocation::standing::Table {
+    use atomos_revocation::standing::{Kind, Locked, Public, Role, Row, Table};
+    let rows: Vec<Row> = rows
+        .iter()
+        .map(|byte| Row {
+            subject: [*byte; 32],
+            kind: Kind::Device,
+            role: Role::Endpoint,
+            public: Public::Unnamed,
+        })
+        .collect();
+    let locked: Vec<Locked> = locked
+        .iter()
+        .map(|byte| Locked {
+            digest: [*byte; 32],
+            act: [*byte; 32],
+        })
+        .collect();
+    Table::new(
+        atomos_cryptography::tls::revocation::Moment(moment),
+        &rows,
+        &locked,
+    )
+    .expect("a table")
+}
+
+/// Verifies: REQ-REVOCATION-35. Technique: state-transition. Oracle:
+/// specification (0415 item 6 as amended 2026-12-31, and the review of fix
+/// round 3, findings 1 and 2: a start whose table a later one on the ESP
+/// restricted says so by a message of its own, with both moments and the
+/// ESP's place; a table installed is never said to be not installed).
+///
+/// On a machine without a pool, each start says the table installed, and:
+/// after a fallback, the ESP keeping a later table, the restriction as a
+/// warning of its own; over a table planted on the ESP, the same with the
+/// planted moment and where it lies; where the ESP cannot keep the table,
+/// that as a warning of its own. None of them says the table was not
+/// installed. A start that dropped the restriction's warning would leave a
+/// table cut down with nobody told.
+#[test]
+fn a_start_whose_table_the_esp_s_restricts_says_so_by_its_own_message() {
+    use atomos_revocation::standing::PATH;
+    let root = tempfile::tempdir().expect("a directory");
+    let machine = crate::machine::Machine::under(root.path());
+    let context = super::Context {
+        root: root.path().to_path_buf(),
+        today: "2026-12-13".parse().expect("a day"),
+        idle: atomos_testkit::timeout::Timeout::Answer.duration(),
+        credentials: None,
+        clocks: || {
+            Ok(crate::braked::Clocks {
+                wall: 30,
+                boottime: 0,
+                synchronised: true,
+            })
+        },
+        boottime: || Ok(0),
+        peak: || Ok(None),
+        wait_for_the_clock: |_| panic!("no clock is waited for"),
+        tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
+        trigger: None,
+        floor_read: |_| -> crate::kept::Read { panic!("no minimum is read") },
+        manager: atomos_journal::notify::Systemd::default(),
+    };
+    let place = |path: &str| machine.path(path.trim_start_matches('/'));
+    let write = |path: &std::path::Path, bytes: &[u8]| {
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(path, bytes).expect("written");
+    };
+    let esp = machine.path(crate::machine::ESP).join(crate::esp::STANDING);
+    let started = |lost: bool| {
+        if lost {
+            std::fs::remove_file(place(PATH)).expect("the state lost");
+        }
+        let mut told = Recording::default();
+        assert_eq!(standing(&machine, &context, Keeping::Esp, &mut told), 0);
+        told
+    };
+    std::fs::create_dir_all(place(PATH).parent().expect("a directory")).expect("made");
+    write(
+        &place(crate::standing::CARRIED),
+        &standing_of(20, &[1], &[7]).write(),
+    );
+    assert_eq!(started(false).said(), [update::STANDING_INSTALLED.name]);
+    // A fallback: the state lost, the image an older version's.
+    write(
+        &place(crate::standing::CARRIED),
+        &standing_of(10, &[1, 2], &[5]).write(),
+    );
+    let restricted = [
+        update::STANDING_INSTALLED.name,
+        update::STANDING_RESTRICTED.name,
+    ];
+    let told = started(true);
+    assert_eq!(told.said(), restricted);
+    let said = told.of(&update::STANDING_RESTRICTED)[0];
+    assert_eq!(said.priority, Priority::Warning);
+    assert!(
+        said.text.contains("of 20 ms since the epoch")
+            && said.text.contains("of 10 ms")
+            && said.text.contains("1 of the image's rows withheld"),
+        "{}",
+        said.text
+    );
+    // A table planted on the ESP, later than any.
+    write(&esp, &standing_of(u64::MAX, &[9], &[]).write());
+    let told = started(true);
+    assert_eq!(told.said(), restricted);
+    let said = told.of(&update::STANDING_RESTRICTED)[0].text.clone();
+    assert!(
+        said.contains("of 18446744073709551615 ms since the epoch")
+            && said.contains(crate::esp::STANDING),
+        "{said}"
+    );
+    // An ESP that cannot keep the table: installed all the same.
+    let atomos = esp.parent().expect("its directory");
+    std::fs::remove_dir_all(atomos).expect("taken away");
+    std::fs::write(atomos, b"no directory").expect("a file in its place");
+    let told = started(true);
+    assert_eq!(
+        told.said(),
+        [
+            update::STANDING_INSTALLED.name,
+            update::STANDING_UNKEPT.name
+        ]
+    );
+    assert_eq!(told.entries[1].priority, Priority::Warning);
+}
+
+/// Verifies: REQ-REVOCATION-35. Technique: equivalence. Oracle:
+/// specification (0415 item 6 as amended 2026-12-31: a later table on the
+/// ESP that restricts the image's is said, with both moments, and the
+/// image's own locks are held first where the two lock more keys than a
+/// table holds).
+///
+/// A restriction that held every lock says both moments, the rows withheld
+/// and the ESP's place, and no lock left out; one that left locks out says
+/// how many. Breaker: a sentence without the count leaves locks out unsaid.
+#[test]
+fn a_restriction_by_the_esp_s_table_is_said_with_both_moments_and_what_it_left_out() {
+    let how = crate::standing::Restriction {
+        kept: atomos_cryptography::tls::revocation::Moment(9_000),
+        image: atomos_cryptography::tls::revocation::Moment(5_000),
+        withheld: 2,
+        unheld: 0,
+    };
+    let said = restriction_said(&how);
+    assert!(
+        said.contains("of 9000 ms since the epoch")
+            && said.contains("of 5000 ms")
+            && said.contains("2 of the image's rows withheld")
+            && said.contains(crate::esp::STANDING)
+            && !said.contains("left out"),
+        "{said}"
+    );
+    let said = restriction_said(&crate::standing::Restriction { unheld: 3, ..how });
+    assert!(
+        said.contains("its locks held, 3 of its locks left out"),
+        "{said}"
+    );
 }
 
 /// Requirement: decision 0078 -- the version that runs is said by the

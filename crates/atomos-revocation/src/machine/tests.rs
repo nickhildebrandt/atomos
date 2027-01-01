@@ -257,7 +257,7 @@ impl World {
     /// The table of standing at `moment` holding `subjects`, renamed into
     /// place.
     fn table(&self, moment: Moment, subjects: &[Digest]) {
-        let table = Table::new(moment, subjects).expect("a table");
+        let table = Table::new(moment, &rows(subjects), &[]).expect("a table");
         replaced(&self.place().project(), &table.write());
     }
 
@@ -1366,7 +1366,9 @@ fn a_directory_that_is_not_there_is_said_and_holds_nothing() {
     std::fs::create_dir(&place.standing).expect("the directory");
     replaced(
         &place.project(),
-        &Table::new(LISTED, &[[1; 32]]).expect("a table").write(),
+        &Table::new(LISTED, &rows(&[[1; 32]]), &[])
+            .expect("a table")
+            .write(),
     );
     assert_eq!(
         source.standing_of(&[1; 32]),
@@ -1404,7 +1406,9 @@ fn a_part_in_the_other_part_s_directory_is_not_read() {
     let world = World::new();
     let place = world.place();
     let now = listed_now();
-    let planted = Table::new(LISTED, &[[1; 32]]).expect("a table").write();
+    let planted = Table::new(LISTED, &rows(&[[1; 32]]), &[])
+        .expect("a table")
+        .write();
     replaced(&place.lists.join("project"), &planted);
     write_list(&place.standing.join("list"), LISTED, &[]);
     let mut source = world.source(false);
@@ -1610,4 +1614,18 @@ fn the_renewing_thread_ends_where_it_has_nothing_to_wait_on_and_says_why() {
             atomos_error::said(&Errno::BADF)
         ))
     );
+}
+
+/// A row of a device at an endpoint for each of `subjects`, the register
+/// naming no key beside it.
+fn rows(subjects: &[Digest]) -> Vec<crate::standing::Row> {
+    subjects
+        .iter()
+        .map(|subject| crate::standing::Row {
+            subject: *subject,
+            kind: crate::standing::Kind::Device,
+            role: crate::standing::Role::Endpoint,
+            public: crate::standing::Public::Unnamed,
+        })
+        .collect()
 }

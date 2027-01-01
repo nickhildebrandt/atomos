@@ -1439,6 +1439,7 @@ mod tests {
             administrators: Vec::new(),
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
+            standing: None,
         });
         assert!(crate::schema::time::settable(&config));
         config
@@ -2676,6 +2677,7 @@ esac
             administrators: Vec::new(),
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
+            standing: None,
         });
         assert_eq!(
             ids(&config),

@@ -25,6 +25,8 @@
 //! | lift | anything revoked | four eyes holding `full` |
 //! | wipe | a locked endpoint device or guest | `full`, or its owner |
 //! | wipe | a locked infrastructure device or guest | four eyes holding `full` |
+//! | lock | a key, by its digest | one holder of `lock` on the whole project, or `full` |
+//! | unlock | a key, by its digest | one holder of `lock` on the whole project, or `full` (decision 0418) |
 //! | suspend | an administrator's key, a plane instance | one `full` administrator |
 //! | release | a suspended key or instance | four eyes holding `full` |
 //! | grant | the first administrator | their own key, granted `full` |
@@ -120,6 +122,19 @@ pub struct Held {
     pub standing: Standing,
     /// Its admission.
     pub admission: Admission,
+}
+
+/// A key the register has locked by its digest (the coordinator's L2 on
+/// simpler-r30, 2026-12-30): an entry of the one list of locked keys while
+/// it is locked, naming no one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Keyed {
+    /// The SHA-256 of the key's public encoding in its own form.
+    pub digest: [u8; 32],
+    /// Where it stands: locked, or admitted again once unlocked.
+    pub standing: Standing,
+    /// The act that put it where it stands.
+    pub act: ActId,
 }
 
 /// An administrator's key on the register's list, and where it stands.
@@ -292,6 +307,15 @@ pub enum Refusal {
         /// Its fingerprint.
         fingerprint: String,
     },
+    /// A signer whose key is locked by its digest.
+    #[error(
+        "{fingerprint} is locked, and a locked key signs nothing until another administrator \
+         unlocks it: a lock acts at once (D-20261230-0015-4)"
+    )]
+    KeyLocked {
+        /// Its fingerprint.
+        fingerprint: String,
+    },
     /// An act its subject does not take.
     #[error("{} takes no {kind}", subject.said())]
     Inapplicable {
@@ -362,6 +386,16 @@ pub enum Refusal {
          key, and one key is never two pairs of eyes"
     )]
     Held {
+        /// The key's id.
+        about: Id,
+    },
+    /// A lock by its digest of the key of the last administrator who holds
+    /// `full`, admitted and with a key no lock holds.
+    #[error(
+        "{about} is the digest of the key of the last administrator who holds `full` and stands: \
+         a lock never takes the last administrator holding `full` (D-20261230-0015-8)"
+    )]
+    LastFull {
         /// The key's id.
         about: Id,
     },
@@ -475,6 +509,24 @@ struct Eyes<'a> {
     actor: Option<Actor>,
 }
 
+/// Where an act of `kind` leaves its subject, where it moves its standing.
+fn standing_after(kind: &Kind) -> Option<Standing> {
+    match kind {
+        Kind::Admit | Kind::Unlock | Kind::Lift | Kind::Release => Some(Standing::Admitted),
+        Kind::Lock => Some(Standing::Locked),
+        Kind::Wipe => Some(Standing::WipeOrdered),
+        Kind::Revoke => Some(Standing::Revoked),
+        Kind::Suspend => Some(Standing::Suspended),
+        Kind::Removal => Some(Standing::Removed),
+        Kind::Supersede
+        | Kind::Grant
+        | Kind::Renewal
+        | Kind::Recovery
+        | Kind::Scope
+        | Kind::Unknown(_) => None,
+    }
+}
+
 /// The register as its entries make it: every subject's standing, the
 /// administrator list and every act's id.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -483,6 +535,7 @@ pub struct Register {
     recovery: Option<PublicKey>,
     subjects: BTreeMap<Id, Held>,
     administrators: BTreeMap<Id, Administrator>,
+    keys: BTreeMap<Id, Keyed>,
     acts: BTreeSet<ActId>,
 }
 
@@ -497,6 +550,7 @@ impl Register {
             recovery: None,
             subjects: BTreeMap::new(),
             administrators: BTreeMap::new(),
+            keys: BTreeMap::new(),
             acts: BTreeSet::new(),
         }
     }
@@ -542,6 +596,11 @@ impl Register {
                 .find(|(_, held)| held.standing != Standing::Revoked)
                 .unwrap_or(first),
         )
+    }
+
+    /// Every key the register has locked by its digest, by its id.
+    pub fn keys(&self) -> impl Iterator<Item = (&Id, &Keyed)> {
+        self.keys.iter()
     }
 
     /// The administrator list, by each key's id.
@@ -697,21 +756,7 @@ impl Register {
     pub(crate) fn enact(&mut self, attested: &impl Attested) {
         let act = attested.act();
         self.acts.insert(act.id);
-        let standing = match act.kind {
-            Kind::Admit | Kind::Unlock | Kind::Lift | Kind::Release => Some(Standing::Admitted),
-            Kind::Lock => Some(Standing::Locked),
-            Kind::Wipe => Some(Standing::WipeOrdered),
-            Kind::Revoke => Some(Standing::Revoked),
-            Kind::Suspend => Some(Standing::Suspended),
-            Kind::Removal => Some(Standing::Removed),
-            Kind::Supersede
-            | Kind::Grant
-            | Kind::Renewal
-            | Kind::Recovery
-            | Kind::Scope
-            | Kind::Unknown(_) => None,
-        };
-        match (&act.body, standing) {
+        match (&act.body, standing_after(&act.kind)) {
             (Body::Admission(admission), _) => {
                 self.subjects.insert(
                     act.about,
@@ -758,7 +803,17 @@ impl Register {
                     .and_modify(|held| held.standing = standing);
             }
             (Body::Recovery(key), _) => self.recovery = Some(key.clone()),
-            (Body::Bare | Body::Fields(_), _) => {}
+            (Body::Digest(digest), Some(standing)) => {
+                self.keys.insert(
+                    act.about,
+                    Keyed {
+                        digest: *digest,
+                        standing,
+                        act: act.id,
+                    },
+                );
+            }
+            (Body::Bare | Body::Fields(_) | Body::Digest(_), _) => {}
         }
     }
 
@@ -802,6 +857,22 @@ impl Register {
         };
         if administrator.standing == Standing::Suspended {
             return Err(Refusal::Suspended {
+                fingerprint: key.fingerprint(),
+            });
+        }
+        // A key locked by its digest signs nothing, its own unlock neither:
+        // the lock acts at once, in the register as in the table
+        // (D-20261230-0015-4).
+        let digest = atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::OpenSshFingerprint,
+            &key.blob(),
+        );
+        if self
+            .keys
+            .get(&Id::of(&self.project, Subject::Key, &digest))
+            .is_some_and(|keyed| keyed.standing == Standing::Locked)
+        {
+            return Err(Refusal::KeyLocked {
                 fingerprint: key.fingerprint(),
             });
         }
@@ -937,6 +1008,9 @@ impl Register {
         if act.subject == Subject::Administrator {
             return self.administrators_rule(act, inapplicable, standing);
         }
+        if act.subject == Subject::Key {
+            return self.key_rule(act, inapplicable, standing);
+        }
         if matches!(act.kind, Kind::Admit | Kind::Supersede) {
             return self.admission_rule(act).ok_or_else(inapplicable)?;
         }
@@ -1051,6 +1125,83 @@ impl Register {
             return None;
         }
         Some(judged().map(|admission| (need, placed(admission))))
+    }
+
+    /// The rule of an act on a key by its digest: its lock, by one holder
+    /// of `lock` on the whole project, and its unlock, by one holder of it
+    /// (decision 0418) -- each naming the key's digest, whose id the act's
+    /// subject is.
+    fn key_rule<'a>(
+        &self,
+        act: &Act,
+        inapplicable: impl FnOnce() -> Refusal,
+        standing: impl Fn(&[Standing], Option<Standing>) -> Result<(), Refusal>,
+    ) -> Result<(Need, Option<Place<'a>>), Refusal> {
+        let Body::Digest(digest) = &act.body else {
+            return Err(inapplicable());
+        };
+        let computed = Id::of(&self.project, Subject::Key, digest);
+        if computed != act.about {
+            return Err(Refusal::Identity {
+                about: act.about,
+                computed,
+            });
+        }
+        let found = self.keys.get(&act.about).map(|keyed| keyed.standing);
+        let need = match act.kind {
+            Kind::Lock => {
+                if self.takes_the_last_full(digest) {
+                    return Err(Refusal::LastFull { about: act.about });
+                }
+                if found.is_some() {
+                    standing(&[Standing::Admitted], found)?;
+                }
+                Need::One {
+                    right: Right::Lock,
+                    owner: false,
+                }
+            }
+            // One holder's, as every act is (decision 0418): no second
+            // administrator's signature is asked.
+            Kind::Unlock => {
+                standing(&[Standing::Locked], found)?;
+                Need::One {
+                    right: Right::Lock,
+                    owner: false,
+                }
+            }
+            _ => return Err(inapplicable()),
+        };
+        Ok((need, None))
+    }
+
+    /// Whether a lock of the key whose digest is `digest` -- the SHA-256 of
+    /// its OpenSSH fingerprint's blob, as the table of standing locks an
+    /// administrator's key by -- takes the last administrator who holds
+    /// `full`, admitted and with a key no lock holds: every such
+    /// administrator's key is that one.
+    fn takes_the_last_full(&self, digest: &[u8; 32]) -> bool {
+        let locked: BTreeSet<[u8; 32]> = self
+            .keys
+            .values()
+            .filter(|keyed| keyed.standing == Standing::Locked)
+            .map(|keyed| keyed.digest)
+            .collect();
+        let mut standing = self
+            .administrators
+            .values()
+            .filter(|administrator| {
+                administrator.standing == Standing::Admitted && administrator.holds(Right::Full)
+            })
+            .map(|administrator| {
+                atomos_cryptography::digest::standard(
+                    atomos_cryptography::digest::Standard::OpenSshFingerprint,
+                    &administrator.key.blob(),
+                )
+            })
+            .filter(|fingerprinted| !locked.contains(fingerprinted))
+            .peekable();
+        standing.peek().is_some() && standing.all(|fingerprinted| fingerprinted == *digest)
     }
 
     /// The rule of an act on an administrator's key: the list's grants,
