@@ -607,6 +607,16 @@ writes its errors to `/var/log/nginx` unless `-e stderr` says otherwise
 before its configuration is read, and the service cannot write there. Point
 every log at standard error or the journal's socket, as the example does.
 
+**Node.js runs without its compiler.** `MemoryDenyWriteExecute` leaves it
+no page it may write and then run, and Node.js 20 without `--jitless` ends
+as it starts; with it, the interpreter runs every script and WebAssembly is
+not there. Its engine V8 still takes a memory protection key as it starts,
+whatever it is told, for the code WebAssembly would compile: the unit's
+filter refuses it, V8 goes on without, and the machine's test counts that
+one refusal as borne by the program, declared beside its walls
+(`atomos_program_manifest::A_NODE_SERVICE_BEARS`, roadmap M4.346). Every
+other refusal of Node.js's fails the test.
+
 ## Example
 
 The test laptop's release page (Q-332): Debian's nginx, on port 80 of the

@@ -154,6 +154,32 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
     {
         return Some(format!("{directive} is not the baseline's to lift"));
     }
+    // A daemon that may compile guards what it compiles by a memory
+    // protection key, which V8 takes as it starts: the refusal of it is
+    // borne only where nothing is compiled (roadmap M4.346,
+    // `atomos_program_manifest::A_NODE_SERVICE_BEARS`), so a daemon freed
+    // of `MemoryDenyWriteExecute` keeps the baseline's filter and is
+    // granted `@pkey` beside it, as the browser is
+    // (`atomos_program_manifest::Exception::Browser`). Freed of the filter
+    // too, its package's unit alone would say what it is refused: that is
+    // k3s's case of the closed list, never a package's daemon's.
+    let lifts = |directive: &str| daemon.lifted.iter().any(|(lifted, _)| *lifted == directive);
+    if lifts("MemoryDenyWriteExecute") {
+        if lifts("SystemCallFilter") {
+            return Some(
+                "it lifts MemoryDenyWriteExecute and SystemCallFilter both: a unit freed of both \
+                 is the container host's case, never a package's daemon's (roadmap M4.346)"
+                    .to_owned(),
+            );
+        }
+        if !daemon.system_calls.contains(&"@pkey") {
+            return Some(
+                "it lifts MemoryDenyWriteExecute without @pkey: what it compiles would lose the \
+                 memory protection key it is guarded by (roadmap M4.346)"
+                    .to_owned(),
+            );
+        }
+    }
     // A directory systemd makes is one name under its parent.
     if let Some(name) = daemon.runtime.iter().chain(&daemon.state).find(|name| {
         name.is_empty()
@@ -252,9 +278,10 @@ fn directories(part: &mut Part, daemon: &Daemon<'_>) {
 /// [`Error::Unsupported`] for a unit name that is not one, a reason that is
 /// not one line, a path or a device a unit cannot list, a mode no directory
 /// has, a mask no mode has or one `UMask` also lifted, a lift of a
-/// directive the baseline does not have, or a directory its own alone
-/// ([`Alone`]) where the daemon has none; [`Error::Tree`],
-/// naming the drop-in.
+/// directive the baseline does not have, a lift of
+/// `MemoryDenyWriteExecute` with `SystemCallFilter` or without `@pkey`, or
+/// a directory its own alone ([`Alone`]) where the daemon has none;
+/// [`Error::Tree`], naming the drop-in.
 pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if let Some(problem) = unsayable_daemon(daemon) {
         return Err(Error::Unsupported {

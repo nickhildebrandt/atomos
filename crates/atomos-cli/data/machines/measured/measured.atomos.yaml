@@ -5,6 +5,8 @@
 # Debian's, compiled software atomos does not build. Node.js runs without
 # its compiler (`--jitless`): the baseline's MemoryDenyWriteExecute leaves
 # it no page both writable and executable, and the interpreter needs none.
+# V8 still takes a memory protection key as it starts, which the unit's
+# filter refuses and Node.js bears (roadmap M4.346).
 
 target: vm
 
