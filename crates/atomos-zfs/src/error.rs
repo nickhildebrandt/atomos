@@ -195,15 +195,19 @@ pub enum Error {
         /// What was taken away.
         permissions: String,
     },
-    /// A resume token refused before libzfs read it.
+    /// The machine's own resume token refused before libzfs read it.
     #[error("a resume token was refused")]
     Token(#[from] resume::Malformed),
-    /// A resume token libzfs did not read: corrupt, its checksum wrong,
-    /// or its list not one.
+    /// The machine's own resume token, which libzfs did not read: corrupt,
+    /// its checksum wrong, or its list not one.
     #[error("libzfs did not read the resume token: {0}")]
     Unresumable(String),
-    /// A resume token of a send this sender does not serve.
-    #[error("a resume token was refused for the dataset served")]
+    /// The machine's own resume token, which asks no remainder: of a send
+    /// atomos does not resume, or its fields out of their form.
+    #[error("no send is resumed by the resume token")]
+    Remainder(#[from] resume::Unaskable),
+    /// A remainder of a send this sender does not serve.
+    #[error("a resumed send was refused for the dataset served")]
     Scope(#[from] OutOfScope),
     /// A device to be attached to a pool that is in use, which nothing was
     /// written to: a pool holds it, as its labels say, or it holds a file
@@ -227,11 +231,11 @@ pub enum Error {
     },
     /// An incremental's start that the dataset served holds no bookmark
     /// of: a resume starts from a bookmark alone.
-    #[error("{dataset} holds no bookmark of the GUID {guid} a resume token starts from")]
+    #[error("{dataset} holds no bookmark of the GUID {guid} a resumed send starts from")]
     Unmarked {
         /// The dataset served.
         dataset: String,
-        /// The GUID the token starts from.
+        /// The GUID the remainder starts from.
         guid: u64,
     },
 }
