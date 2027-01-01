@@ -36,8 +36,8 @@ use std::fmt::Write as _;
 
 use crate::facts::DISCONNECTED;
 use crate::{
-    AddressFamily, Capability, Device, Exception, Mounting, PCR_EXTENSION, Pids, Preserved,
-    ProgramManifest, Root, Slice, User,
+    AddressFamily, Capability, Device, Exception, JOURNAL_CONTROL, Mounting, PCR_EXTENSION, Pids,
+    Preserved, ProgramManifest, Root, Slice, User,
 };
 
 /// The policy ABI every profile is written against: what `AppArmor` 4.0 and
@@ -890,6 +890,24 @@ impl Compiler<'_> {
                 rules: vec![Rule::File {
                     owner: false,
                     path: PCR_EXTENSION.to_owned(),
+                    access: Access::WriteOnly,
+                }],
+            });
+        }
+        // journald's Varlink service it asks over that service's socket,
+        // which its unit shows it of the machine's `/run` (`Root`'s case that
+        // asks journald, ESC-57).
+        if let User::Root(case) = program.user
+            && case.asks_journald()
+        {
+            grants.push(Grant {
+                because: format!(
+                    "It asks journald to write the journal to the pool or to leave it, over its \
+                     Varlink socket (BindReadOnlyPaths={JOURNAL_CONTROL})."
+                ),
+                rules: vec![Rule::File {
+                    owner: false,
+                    path: JOURNAL_CONTROL.to_owned(),
                     access: Access::WriteOnly,
                 }],
             });
