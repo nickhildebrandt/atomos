@@ -674,6 +674,130 @@ fn a_handler_without_room_for_its_next_answer_slows_its_connection_rather_than_e
     reactor.stop().expect("stopped");
 }
 
+/// Each line answered with itself and then a body held once, both queued
+/// only where the connection's room holds them -- else left until its
+/// answers are sent --, and the connection idle once answered. Its
+/// connections' endings told on `ends`.
+struct Answers {
+    body: Arc<[u8]>,
+    ends: mpsc::Sender<Ending>,
+}
+
+/// One connection of [`Answers`].
+struct Answered {
+    body: Arc<[u8]>,
+    ends: mpsc::Sender<Ending>,
+}
+
+impl Service for Answers {
+    type Handler = Answered;
+
+    fn connected(&self, _thread: usize, _peer: &Peer) -> Answered {
+        Answered {
+            body: Arc::clone(&self.body),
+            ends: self.ends.clone(),
+        }
+    }
+}
+
+impl Handler for Answered {
+    fn serve(&mut self, io: &mut Io<'_>) -> Verdict {
+        while let Some(end) = io.input().iter().position(|&byte| byte == b'\n') {
+            if io.room() < end + 1 + self.body.len() {
+                // Served once what is queued is sent.
+                break;
+            }
+            let line = io.input()[..=end].to_vec();
+            io.consume(line.len());
+            io.served();
+            if io.send(&line).is_err() || io.send_shared(&self.body).is_err() {
+                return Verdict::Close;
+            }
+            io.phase(Phase::Idle);
+        }
+        Verdict::Keep
+    }
+
+    fn ended(&mut self, ending: Ending) {
+        let _ = self.ends.send(ending);
+    }
+}
+
+/// The bytes a narrow peer's receive buffer is asked to hold: the kernel
+/// keeps twice it.
+const NARROW: usize = 4 << 10;
+
+/// The unsent bytes the kernel holds for a connection in the tests of
+/// sending: the rest of an answer waits in the reactor.
+const UNSENT: std::num::NonZeroU32 = std::num::NonZeroU32::MIN.saturating_add((4 << 10) - 1);
+
+/// A reactor of one thread serving [`Answers`] of `body` bytes under
+/// `bounds`'s changes to the default -- the kernel holding [`UNSENT`] of
+/// an answer and the phases' bounds long --, and where its connections'
+/// endings are told.
+fn answering(
+    body: usize,
+    bounds: impl FnOnce(&mut atomos_reactor::Bounds),
+) -> (Reactor, mpsc::Receiver<Ending>) {
+    let (ends, told) = mpsc::channel();
+    let mut config = config(1);
+    config.bounds.unsent = UNSENT;
+    config.bounds.head = Duration::from_secs(600);
+    config.bounds.body = Duration::from_secs(600);
+    config.bounds.idle = Duration::from_secs(600);
+    bounds(&mut config.bounds);
+    let service = Answers {
+        body: Arc::from(vec![b'z'; body]),
+        ends,
+    };
+    (Reactor::start(config, service).expect("started"), told)
+}
+
+/// A connection to `reactor` whose receive buffer holds [`NARROW`] bytes,
+/// so that what it does not read waits in the server: read and written
+/// within [`Timeout::Answer`].
+fn narrow(reactor: &Reactor) -> Uninterrupted<TcpStream> {
+    use atomos_syscall::net::{AddressFamily, SocketType};
+    let socket = atomos_syscall::net::socket(AddressFamily::INET, SocketType::STREAM, None)
+        .expect("a socket");
+    atomos_syscall::net::sockopt::set_socket_recv_buffer_size(&socket, NARROW)
+        .expect("its receive buffer");
+    atomos_syscall::net::connect(&socket, &address(reactor)).expect("connected");
+    Uninterrupted::new(TcpStream::from(socket), Timeout::Answer.duration())
+}
+
+/// Verifies: REQ-SERVING-16 (`Handler::serve`: a request left for want of
+/// room is served once the answer is sent), finding speed-r18-1.
+/// Technique: scenario, answers that drain over many writes. Oracle:
+/// specification.
+///
+/// Ten requests pipelined, each answered only where the room holds its
+/// answer, which one answer fits and two do not; each answer many times
+/// what the kernel takes at once, so that it is sent over many writes and
+/// the output emptied by a write's readiness, not by the turn that queued
+/// it. All ten are answered, in order, the phases' deadlines ten minutes
+/// away: a request left lying would stall until the read's own bound.
+#[test]
+fn requests_left_for_room_are_served_once_an_answer_drained_over_many_writes() {
+    let body = 64 << 10;
+    let (reactor, _ends) = answering(body, |bounds| bounds.output = body + body / 2);
+    let mut stream = narrow(&reactor);
+    let asked: Vec<u8> = (0..10_u8)
+        .flat_map(|at| [b'0' + at / 10, b'0' + at % 10, b'\n'])
+        .collect();
+    stream.write_all(&asked).expect("written");
+    for at in 0..10 {
+        let mut line = [0; 3];
+        stream.read_exact(&mut line).expect("an answer's line");
+        assert_eq!(line, *format!("{at:02}\n").as_bytes());
+        let mut answer = vec![0; body];
+        stream.read_exact(&mut answer).expect("an answer's body");
+        assert!(answer.iter().all(|&byte| byte == b'z'));
+    }
+    assert_eq!(total(&reactor).expired, 0);
+    reactor.stop().expect("stopped");
+}
+
 #[test]
 fn a_connection_waiting_for_a_block_whose_peer_resets_it_ends_at_once() {
     let (heard, hearing) = mpsc::channel();
@@ -1030,8 +1154,8 @@ fn many_peers_resting_on_parts_of_records_hold_no_thread() {
 #[test]
 fn records_the_reactor_already_has_are_never_left_lying() {
     // Two records in one send: the session hands over the first alone,
-    // and the second, in the socket still, is read without the peer
-    // sending more.
+    // and the second -- read ahead and held in the session, or in the
+    // socket still -- is served without the peer sending more.
     let (reactor, client) = tls_reactor(None);
     let mut peer = TlsPeer::shaken(&reactor, &client);
     let records = peer.records(&[b"one\n", b"two\n"]);

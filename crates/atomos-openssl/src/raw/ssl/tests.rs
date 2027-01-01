@@ -398,6 +398,56 @@ mod handshake {
         drop(server.join().expect("the server"));
     }
 
+    /// The records a client of `read_ahead` holds after its first read of
+    /// a server that wrote `one` and `two` in a record each before the
+    /// read, and what its two reads handed over: whether it held more
+    /// after each.
+    fn read_after_two_records(read_ahead: bool) -> Vec<(String, bool)> {
+        let (written, writing) = std::sync::mpsc::channel();
+        let (done, ending) = std::sync::mpsc::channel::<()>();
+        // Nothing after the two records, not its close, until the client
+        // has read them.
+        let (socket, server) = serving(presenting().build(), move |stream| {
+            stream.write_all(b"one").expect("the first record");
+            stream.write_all(b"two").expect("the second record");
+            let _ = written.send(());
+            let _ = ending.recv();
+        });
+        let mut context = trusting();
+        context.set_read_ahead(read_ahead);
+        let mut session = Ssl::new(&context.build()).expect("a session");
+        session.set_hostname("foobar.com").expect("the name");
+        let mut stream = session.connect(socket).expect("a session");
+        writing.recv().expect("both records written");
+        let read = (0..2)
+            .map(|_| {
+                let mut room = [0; 16];
+                let count = stream.read(&mut room).expect("a record");
+                let said = String::from_utf8_lossy(&room[..count]).into_owned();
+                (said, stream.ssl().has_pending())
+            })
+            .collect();
+        drop((done, stream));
+        let _ = server.join().expect("the server");
+        read
+    }
+
+    /// Verifies: decision 0381 §6 (a TLS record a read), REQ-CRYPTO-278.
+    /// Technique: metamorphic, the same records read with and without
+    /// read-ahead. Oracle: specification (`SSL_CTX_set_read_ahead(3)`,
+    /// `SSL_has_pending(3)`).
+    ///
+    /// A session that reads ahead hands over one record a read and holds
+    /// the next, read with the first, which it says it holds; one that does
+    /// not reads the next from its stream, and holds nothing between.
+    #[test]
+    fn a_session_reading_ahead_holds_the_next_record_and_says_so() {
+        let one = |held| (String::from("one"), held);
+        let two = |held| (String::from("two"), held);
+        assert_eq!(read_after_two_records(true), [one(true), two(false)]);
+        assert_eq!(read_after_two_records(false), [one(false), two(false)]);
+    }
+
     /// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: relation.
     #[test]
     fn a_read_without_automatic_retry_goes_on_past_the_session_tickets() {

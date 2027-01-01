@@ -2,7 +2,8 @@
 
 //! Follows `rustix`: `src/backend/libc/net/sockopt.rs`, `src/net/sockopt.rs`,
 //! `src/net/types.rs`; `SO_BINDTODEVICE`, `SO_TIMESTAMPNS`, `SO_PEERGROUPS`,
-//! `SO_PEERPIDFD` and `UDP_GRO` are atomos's own.
+//! `SO_PEERPIDFD`, `UDP_GRO`, `TCP_NOTSENT_LOWAT` and `TCP_INFO`'s count of
+//! unsent bytes are atomos's own.
 //!
 //! A socket's options, socket(7), ip(7) and ipv6(7): each read or set by a
 //! function of its own, with its value's own type; and the one connect a
@@ -533,6 +534,62 @@ pub fn tcp_nodelay(socket: impl AsFd) -> Result<bool, Errno> {
     Ok(set != 0)
 }
 
+/// `setsockopt(TCP_NOTSENT_LOWAT)`: the bytes a TCP socket holds of what
+/// it was given and has not sent yet, past which a send takes nothing more
+/// than fills the segment it is building and the socket is not writable
+/// (tcp(7); `tcp_stream_memory_free`), whatever its send buffer has grown
+/// to -- so that what a peer stops reading waits in its sender, not in the
+/// kernel. A listening socket's value is its connections' from their
+/// accept.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOPROTOOPT` for a socket that is no TCP's.
+pub fn set_tcp_notsent_lowat(socket: impl AsFd, bytes: u32) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_NOTSENT_LOWAT,
+        // The kernel keeps an `unsigned int`: `u32::MAX`, no bound, too.
+        &libc::c_int::from_ne_bytes(bytes.to_ne_bytes()),
+    )
+}
+
+/// `getsockopt(TCP_NOTSENT_LOWAT)`: the unsent bytes past which a TCP
+/// socket takes no more, as [`set_tcp_notsent_lowat`] set them; nought
+/// where none were, `net.ipv4.tcp_notsent_lowat` holding then (`u32::MAX`,
+/// no bound, by default).
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn tcp_notsent_lowat(socket: impl AsFd) -> Result<u32, Errno> {
+    let bytes: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::IPPROTO_TCP, libc::TCP_NOTSENT_LOWAT)?;
+    // The kernel keeps an `unsigned int` and hands it back as it is.
+    Ok(u32::from_ne_bytes(bytes.to_ne_bytes()))
+}
+
+/// The bytes a TCP socket holds that it was given and has not sent yet
+/// (`getsockopt(TCP_INFO)`'s `tcpi_notsent_bytes`, tcp(7)): what its peer
+/// has not made room for, as the kernel counts it now.
+///
+/// # Errors
+///
+/// What the kernel answered: `EOPNOTSUPP` for a socket that is no TCP's;
+/// [`Errno::NOPROTOOPT`] where a kernel older than 4.6 says no such count.
+pub fn tcp_unsent_bytes(socket: impl AsFd) -> Result<u32, Errno> {
+    let mut info = [0_u8; std::mem::size_of::<libc::tcp_info>()];
+    let length =
+        raw::net::getsockopt_bytes(socket.as_fd(), libc::IPPROTO_TCP, libc::TCP_INFO, &mut info)?;
+    let at = std::mem::offset_of!(libc::tcp_info, tcpi_notsent_bytes);
+    info.get(at..at + 4)
+        .filter(|_| length >= at + 4)
+        .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+        .map(u32::from_ne_bytes)
+        .ok_or(Errno::NOPROTOOPT)
+}
+
 /// The longest name of a congestion control (`TCP_CA_NAME_MAX` less its
 /// NUL).
 const LONGEST_CONGESTION_CONTROL: usize = 15;
@@ -984,6 +1041,79 @@ mod tests {
             );
         }
         assert_eq!(super::tcp_congestion(&socket).as_deref(), Ok("reno"));
+    }
+
+    /// The most a segment a socket builds holds on the loopback: its
+    /// device's `gso_max_size`, 64 KiB.
+    const SEGMENT: u32 = 64 << 10;
+
+    /// A connection on the loopback, its two ends -- the one accepted
+    /// from `listener` first -- neither waiting.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn accepted(listener: &std::net::TcpListener) -> (std::net::TcpStream, std::net::TcpStream) {
+        let address = listener.local_addr().expect("its address");
+        let theirs = std::net::TcpStream::connect(address).expect("connected");
+        let (ours, _) = listener.accept().expect("accepted");
+        ours.set_nonblocking(true).expect("not waiting");
+        theirs.set_nonblocking(true).expect("not waiting");
+        (ours, theirs)
+    }
+
+    /// The bytes `socket` takes until it takes no more, its peer reading
+    /// nothing.
+    fn filled(socket: &mut std::net::TcpStream) -> usize {
+        use std::io::Write as _;
+        let chunk = vec![7_u8; 1 << 16];
+        let mut taken = 0;
+        while let Ok(count) = socket.write(&chunk) {
+            taken += count;
+        }
+        taken
+    }
+
+    /// Verifies: decision 0381 as amended 2026-12-31 (`TCP_NOTSENT_LOWAT`
+    /// and `TCP_INFO`'s unsent count for every user). Technique: boundary,
+    /// a peer that reads nothing. Oracle: specification, tcp(7).
+    ///
+    /// A listener's bound on what a socket holds unsent is its accepted
+    /// connections' from their accept, read back as it was set; a
+    /// connection whose peer reads nothing holds at most that bound and
+    /// one segment unsent, and one with no bound what its send buffer
+    /// takes, more -- the kernel's count of its unsent bytes says both.
+    /// A socket of UDP has neither.
+    #[test]
+    fn a_tcp_socket_holds_at_most_its_bound_and_a_segment_unsent_and_says_how_much() {
+        let bound = 16 << 10;
+        let listener =
+            std::net::TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        // None set: the machine's `net.ipv4.tcp_notsent_lowat` holds.
+        assert_eq!(super::tcp_notsent_lowat(&listener), Ok(0));
+        super::set_tcp_notsent_lowat(&listener, bound).expect("set");
+        let (mut ours, _theirs) = accepted(&listener);
+        assert_eq!(super::tcp_notsent_lowat(&ours), Ok(bound));
+        assert_eq!(super::tcp_unsent_bytes(&ours), Ok(0));
+        let taken = filled(&mut ours);
+        let unsent = super::tcp_unsent_bytes(&ours).expect("counted");
+        assert!(
+            unsent > 0 && unsent <= bound + SEGMENT,
+            "{unsent} of {taken} unsent"
+        );
+        // No bound: what the send buffer takes, past the bound and its
+        // segment.
+        super::set_tcp_notsent_lowat(&listener, u32::MAX).expect("set");
+        let (mut ours, _theirs) = accepted(&listener);
+        let taken = filled(&mut ours);
+        let unsent = super::tcp_unsent_bytes(&ours).expect("counted");
+        assert!(unsent > bound + SEGMENT, "{unsent} of {taken} unsent");
+        let udp = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        assert_eq!(
+            super::set_tcp_notsent_lowat(&udp, bound),
+            Err(Errno::NOPROTOOPT)
+        );
+        assert!(super::tcp_unsent_bytes(&udp).is_err());
     }
 
     #[test]

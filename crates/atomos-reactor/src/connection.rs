@@ -49,10 +49,13 @@ pub(crate) enum Came {
     /// So many bytes more, and whether more may be read at once: the read
     /// filled the room it was given, so that more may wait in the socket
     /// or -- over TLS -- decrypted in the session, of which the socket
-    /// says nothing. Where not, all there was is read, and the socket says
-    /// when it has more: a TLS session hands over a record's bytes alone,
-    /// never the next record's, and reads no record ahead, so that one it
-    /// holds a part of waits for the rest from the socket.
+    /// says nothing; or, over TLS, the session holds more of what it read
+    /// ahead. Where not, all there was is read, and the socket says when
+    /// it has more. A TLS session reads all the socket has at once and
+    /// hands over a record's bytes alone, never the next record's: one it
+    /// holds whole is handed over at the next read without the socket, and
+    /// one it holds a part of answers that read nothing, waiting for the
+    /// rest from the socket.
     Bytes {
         /// How many.
         count: usize,
@@ -63,7 +66,8 @@ pub(crate) enum Came {
     Ended,
     /// Nothing yet: the socket has nothing, or -- a TLS session's read
     /// that answers the peer's key update, or flushes what it owes -- no
-    /// room to write.
+    /// room to write; or the TLS session is not begun, the peer having
+    /// said nothing.
     Waits(Want),
     /// The pool had no block to read into.
     NoBlock,
@@ -190,6 +194,9 @@ pub(crate) struct Output {
     segments: VecDeque<Segment>,
     /// The bytes queued and not sent.
     queued: usize,
+    /// The bytes the kernel took of it, all told: what its send progress
+    /// is reckoned by.
+    taken: u64,
 }
 
 /// A send refused: the connection's bound on what it queues, or the
@@ -207,6 +214,11 @@ impl Output {
     /// Whether nothing is queued.
     pub(crate) const fn is_empty(&self) -> bool {
         self.queued == 0
+    }
+
+    /// The bytes the kernel took of what was queued, all told.
+    pub(crate) const fn taken(&self) -> u64 {
+        self.taken
     }
 
     /// The room left in the last block queued, which a send fills before
@@ -316,6 +328,9 @@ impl Output {
                         Err(errno) => return Err(errno.into()),
                     }
                 }
+                // Nothing is answered before the session is begun, at the
+                // peer's first bytes.
+                Transport::Silent(_) => return Ok(Some(Want::Read)),
                 Transport::Tls(session) => {
                     // The first segment is written from where it lies where
                     // it is all that is queued or fills a record alone; else
@@ -344,6 +359,9 @@ impl Output {
     /// empty at its end -- taken off, their blocks given back.
     fn advance(&mut self, mut count: usize, pool: &mut Pool) {
         self.queued = self.queued.saturating_sub(count);
+        self.taken = self
+            .taken
+            .saturating_add(u64::try_from(count).unwrap_or(u64::MAX));
         let mut whole = 0;
         for segment in &mut self.segments {
             let left = segment.bytes().len();
@@ -418,6 +436,12 @@ impl Write for Socket {
 pub(crate) enum Transport {
     /// As they are, on the socket.
     Plain(Held),
+    /// In TLS records, the peer having said nothing yet: its session is
+    /// begun at its first bytes, so that a connection that says nothing
+    /// holds no session -- OpenSSL's object and the buffers its first
+    /// step takes, 47 KB against the reactor's own 750 B (finding
+    /// speed-r18-8).
+    Silent(Held),
     /// In TLS records.
     Tls(Box<Session<Socket>>),
 }
@@ -426,9 +450,14 @@ impl Transport {
     /// The socket's holder's end.
     pub(crate) fn held(&self) -> &Held {
         match self {
-            Self::Plain(held) => held,
+            Self::Plain(held) | Self::Silent(held) => held,
             Self::Tls(session) => &session.get_ref().0,
         }
+    }
+
+    /// Whether its bytes go in TLS records.
+    const fn is_tls(&self) -> bool {
+        matches!(self, Self::Silent(_) | Self::Tls(_))
     }
 
     /// Bytes read into `into`.
@@ -440,12 +469,15 @@ impl Transport {
                 Err(errno) if errno == Errno::AGAIN => Ok(Came::Waits(Want::Read)),
                 Err(errno) => Err(errno.into()),
             },
+            Self::Silent(_) => Ok(Came::Waits(Want::Read)),
             Self::Tls(session) => match session.read(into).map_err(io::Error::other)? {
-                // Not `SSL_has_pending`, which a part of a record makes
-                // true as well: a read made again answers nothing until the
-                // rest comes, and a connection served again for it would
-                // spin.
-                Step::Done(count) => Ok(came(count, count == room)),
+                // What the session read ahead past this record is read at
+                // once: a whole record without the socket, a part of one
+                // answering nothing until the rest comes -- so that a read
+                // made again for it costs a `read(2)` where a record
+                // straddles two reads alone, and the connection waits for
+                // the socket, never spins.
+                Step::Done(count) => Ok(came(count, count == room || session.holds_unread())),
                 Step::Wants(want) => Ok(Came::Waits(want)),
             },
         }
@@ -515,7 +547,7 @@ impl Io<'_> {
     ///
     /// [`Full`] where the connection would queue more than its bound.
     pub fn send_shared(&mut self, bytes: &Arc<[u8]>) -> Result<(), Full> {
-        let copied = matches!(self.transport, Transport::Tls(_));
+        let copied = self.transport.is_tls();
         self.output.send_shared(bytes, self.bounds.output, copied)
     }
 
@@ -537,7 +569,9 @@ impl Io<'_> {
     }
 
     /// The connection in `phase` from now: its deadline that phase's,
-    /// counted from now.
+    /// counted from now -- or, while an answer is queued, from the moment
+    /// it is all handed to the kernel, the send progress deadline holding
+    /// the connection until then.
     pub const fn phase(&mut self, phase: Phase) {
         self.phase = Some(phase);
     }
@@ -553,7 +587,7 @@ impl Io<'_> {
     pub fn protocol(&self) -> Option<&[u8]> {
         match self.transport {
             Transport::Tls(session) => session.protocol(),
-            Transport::Plain(_) => None,
+            Transport::Plain(_) | Transport::Silent(_) => None,
         }
     }
 
@@ -710,7 +744,7 @@ mod tests {
             None
         );
         assert!(output.is_empty());
-        assert_eq!(pool.available(), 3);
+        assert_eq!((pool.available(), output.taken()), (3, 16));
         let mut received = [0; 16];
         theirs.read_exact(&mut received).expect("read");
         assert_eq!(&received, b"head-body-tail!x");
@@ -726,6 +760,37 @@ mod tests {
         assert!(output.queued() > 0);
         output.release(&mut pool);
         assert!(output.is_empty());
+    }
+
+    /// Verifies: REQ-SERVING-16 (a TLS session begun at the peer's first
+    /// bytes). Technique: state-transition. Oracle: specification.
+    ///
+    /// A TLS connection whose peer said nothing has no session yet: a read
+    /// waits for the socket, and what is queued waits with it, its bytes
+    /// counted for records.
+    #[test]
+    fn a_silent_tls_connection_reads_and_sends_nothing_until_its_session_is_begun() {
+        let (ours, _theirs) = UnixStream::pair().expect("a pair");
+        let mut transport = Transport::Silent(held(ours));
+        assert!(transport.is_tls());
+        let mut pool = Pool::new(8, 2, 2);
+        assert_eq!(
+            Input::default()
+                .read(&mut transport, &mut pool, 8)
+                .expect("read"),
+            Came::Waits(Want::Read)
+        );
+        let mut output = Output::default();
+        output.send(b"early", &mut pool, 8).expect("queued");
+        assert_eq!(
+            output
+                .flush(&mut transport, &mut pool, &mut Vec::new())
+                .expect("flushed"),
+            Some(Want::Read)
+        );
+        assert_eq!((output.queued(), output.taken()), (5, 0));
+        output.release(&mut pool);
+        assert!(!pair().0.is_tls());
     }
 
     #[test]
