@@ -536,36 +536,14 @@ fn a_target_of_the_toolchain_is_added_by_rustup_as_the_person() {
     );
 }
 
+/// Verifies: REQ-CI-382. Technique: partition (a word of no stage, and a row
+/// out of the form, which the list's one reader refuses). Oracle: specification
+/// (a row's stages are the pipeline's, a stage or a group of the list's; the
+/// rest of the row is the reader's, `atomos_conformance::tools`, whose own
+/// tests hold each refusal).
 #[test]
-fn a_row_out_of_the_form_is_named_by_its_line() {
+fn a_row_of_no_stage_is_named_by_its_line() {
     let said = |text: &str| read(text).map_err(|error| atomos_error::said(&error));
-    assert_eq!(
-        said("package\tgit\n"),
-        Err("ci/tools.tsv, line 1: has no column `version`: write it, a tab before it".to_owned())
-    );
-    assert_eq!(
-        said("tool\tgit\t-\tall\tci/host-setup.sh\twhy\n"),
-        Err("ci/tools.tsv, line 1: unknown kind \"tool\"".to_owned())
-    );
-    assert_eq!(
-        said("package\t\t-\tall\tci/host-setup.sh\twhy\n"),
-        Err(
-            "ci/tools.tsv, line 1: has the column `name` empty: every row writes every column"
-                .to_owned()
-        )
-    );
-    assert_eq!(
-        said("cargo\tcargo-deny\t-\tdeps\tci/host-setup.sh\twhy\n"),
-        Err("ci/tools.tsv, line 1: a cargo row names its version".to_owned())
-    );
-    assert_eq!(
-        said("package\tgit\t1\tall\tci/host-setup.sh\twhy\n"),
-        Err("ci/tools.tsv, line 1: a package row names no version, but -".to_owned())
-    );
-    assert_eq!(
-        said("setting\tswap\t-\tall\tci/host-setup.sh\twhy\n"),
-        Err("ci/tools.tsv, line 1: unknown setting \"swap\"".to_owned())
-    );
     assert_eq!(
         said("package\tgit\t-\tlnt\tci/host-setup.sh\twhy\n"),
         Err("ci/tools.tsv, line 1: unknown stage: lnt".to_owned())

@@ -213,8 +213,8 @@ pub const EXPORTED: &[&str] = &[
 ];
 
 /// The toolchain's pin, which names the release every job runs cargo, the
-/// compiler and the tools of.
-const PIN: &str = "rust-toolchain.toml";
+/// compiler and the tools of: the driver's name of it.
+const PIN: &str = crate::toolchain::PIN;
 
 /// The names of the files rustup takes a toolchain from: the nearest
 /// above the directory a program starts in, and of two in one directory

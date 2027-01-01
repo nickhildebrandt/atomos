@@ -49,6 +49,9 @@
 
 use atomos_cargo::configuration::{basic_string, strings};
 
+/// The file, from the workspace's root: the pin of its release of Rust.
+pub const PIN: &str = "rust-toolchain.toml";
+
 /// The one table the file holds.
 const TABLE: &str = "[toolchain]";
 

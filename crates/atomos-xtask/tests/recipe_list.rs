@@ -27,7 +27,7 @@ fn the_hosts_development_packages_are_the_recipe_list_s() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let packages: BTreeSet<&str> = tools
         .iter()
-        .filter(|tool| tool.kind == atomos_ci::tools::Kind::Package)
+        .filter(|tool| tool.kind == atomos_conformance::tools::Kind::Package)
         .map(|tool| tool.name.as_str())
         .collect();
     let list =

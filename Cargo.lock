@@ -1321,6 +1321,7 @@ dependencies = [
  "atomos-roadmap",
  "atomos-secret-patterns",
  "atomos-testkit",
+ "atomos-toolchain-file",
  "atomos-tree-digest",
  "atomos-tsv",
  "atomos-unit-file",
