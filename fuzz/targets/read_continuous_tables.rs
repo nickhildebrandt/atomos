@@ -2,16 +2,17 @@
 
 //! The tables the router's finds are returned in (decision 0059):
 //! `ci/mutants-survived.tsv`, `ci/fuzz-crashes.tsv`,
-//! `ci/continuous-jobs.tsv`, `ci/fuzz-regressions.tsv` and
-//! `ci/mutation-scores.tsv`, as `cargo xtask continuous import` reads them
-//! before it writes all but the fourth again. Whoever changes the checkout writes them; the last,
+//! `ci/continuous-jobs.tsv`, `ci/fuzz-regressions.tsv`,
+//! `ci/mutation-scores.tsv` and `ci/mutation-module-scores.tsv`, as `cargo
+//! xtask continuous import` reads them before it writes all but the fourth
+//! again; the two tables of scores share the fifth byte. Whoever changes the checkout writes them; the last,
 //! whoever writes a regression's unit test. The input's first byte picks
 //! the table; whatever the rest is, it is refused by its line, or its
 //! rows, written as the table, read as the same rows.
 //!
 //! Checksums: none.
 
-use atomos_ci::continuous::tables::{crashes, jobs, regressions, scores, survivors};
+use atomos_ci::continuous::tables::{crashes, jobs, modules, regressions, scores, survivors};
 
 /// One run: read the input as the table its first byte picks, and its rows
 /// written read back.
@@ -41,6 +42,12 @@ fn exercise(data: &[u8]) {
         4 => {
             if let Ok(mut rows) = scores::read(&text) {
                 let again = scores::read(&scores::write(&rows).expect("what reads is written"))
+                    .expect("written reads");
+                rows.sort();
+                assert_eq!(again, rows);
+            }
+            if let Ok(mut rows) = modules::read(&text) {
+                let again = modules::read(&modules::write(&rows).expect("what reads is written"))
                     .expect("written reads");
                 rows.sort();
                 assert_eq!(again, rows);

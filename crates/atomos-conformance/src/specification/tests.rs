@@ -635,3 +635,113 @@ proptest! {
         prop_assert!(findings[0].message.starts_with(&wanted), "{:?}", findings);
     }
 }
+
+/// A tree whose README holds a table of levels of `rows`, below a table
+/// of another header whose rows name levels too.
+fn levelled(rows: &str) -> Tree {
+    let mut tree = Tree::new();
+    tree.insert(
+        "docs/specification/README.md",
+        format!(
+            "# The specification\n\n| Code | Level |\n| --- | --- |\n| crates/atomos-tui/ | critical |\n\n\
+             | Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n{rows}"
+        ),
+    );
+    tree
+}
+
+/// Verifies: REQ-CI-425, REQ-CI-441. Technique: partition -- a file of
+/// its own row, below a directory's row, below two nested directories'
+/// rows, beside a row of a longer name that does not hold it, and below
+/// no row; a row whose level is no word of rule 10, a row of no path, a
+/// row of one cell, a table of another header and a second table of the
+/// header, which rule 10 does not judge; no README, and a README with no
+/// table of levels. Oracle: CONTRIBUTING section 7a rule 10, "the
+/// longest path that holds a file decides its level".
+#[test]
+fn a_file_takes_the_level_of_the_longest_row_that_holds_it() {
+    use super::{Level, Levels};
+    let levels = Levels::read(&levelled(concat!(
+        "| crates/atomos-vault/ | major | Q-115 | the crate |\n",
+        "| crates/atomos-vault/src/seal.rs | critical | REQ-VAULT-1 | the seal |\n",
+        "| crates/atomos-vault/src/wire/ | critical | Q-115 | the wire |\n",
+        "| crates/atomos-vault/src/wire/text/ | minor | Q-115 | its words |\n",
+        "| crates/atomos-vault/src/seal.rs.d/ | minor | Q-115 | a longer name |\n",
+        "| crates/atomos-cache/ | high | Q-115 | no level |\n",
+        "| ci/ | critical | Q-115 | the shell checks |\n",
+        "|  | critical | Q-115 | no path |\n",
+        "| crates/atomos-dns/ |\n",
+        "\n| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n",
+        "| crates/atomos-net/ | critical | Q-115 | a second table |\n",
+    )));
+    for (path, level) in [
+        ("crates/atomos-vault/src/seal.rs", Some(Level::Critical)),
+        ("crates/atomos-vault/src/lib.rs", Some(Level::Major)),
+        ("crates/atomos-vault/src/wire/mod.rs", Some(Level::Critical)),
+        (
+            "crates/atomos-vault/src/wire/text/words.rs",
+            Some(Level::Minor),
+        ),
+        ("crates/atomos-vault/src/seal.rs.d/x.rs", Some(Level::Minor)),
+        ("crates/atomos-vault-model/src/lib.rs", None),
+        ("crates/atomos-cache/src/lib.rs", None),
+        ("crates/atomos-tui/src/lib.rs", None),
+        ("crates/atomos-dns/src/lib.rs", None),
+        ("crates/atomos-net/src/lib.rs", None),
+        ("ci/legacy.sh", Some(Level::Critical)),
+        ("seal.rs", None),
+        ("", None),
+    ] {
+        assert_eq!(levels.of(path), level, "{path}");
+    }
+    // The row that decides: the module the file is held as.
+    assert_eq!(
+        levels.row("crates/atomos-vault/src/wire/mod.rs"),
+        Some(("crates/atomos-vault/src/wire/", Level::Critical))
+    );
+    assert_eq!(
+        levels.row("crates/atomos-vault/src/seal.rs"),
+        Some(("crates/atomos-vault/src/seal.rs", Level::Critical))
+    );
+    assert_eq!(
+        levels.row("crates/atomos-vault/src/lib.rs"),
+        Some(("crates/atomos-vault/", Level::Major))
+    );
+    assert_eq!(levels.row("crates/atomos-cache/src/lib.rs"), None);
+    assert!(!levels.is_empty());
+    assert_eq!(Levels::read(&Tree::new()), Levels::default());
+    assert!(Levels::read(&Tree::new()).is_empty());
+    assert!(Levels::read(&levelled("")).is_empty());
+    // A README with no table of levels levels nothing.
+    let mut untabled = Tree::new();
+    untabled.insert("docs/specification/README.md", "# The specification\n");
+    assert!(Levels::read(&untabled).is_empty());
+    assert_eq!(Levels::read(&levelled("")).of("ci/legacy.sh"), None);
+}
+
+/// Verifies: REQ-CI-425, REQ-CI-441. Technique: partition of the words a
+/// level cell may hold. Oracle: CONTRIBUTING section 7a rule 10, its
+/// three levels ranked critical above major above minor.
+#[test]
+fn every_word_of_rule_ten_reads_as_its_level_and_no_other_word_does() {
+    use super::Level;
+    let read: Vec<Option<Level>> = super::pages::LEVELS
+        .iter()
+        .map(|word| Level::read(word))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            Some(Level::Critical),
+            Some(Level::Major),
+            Some(Level::Minor)
+        ]
+    );
+    for level in [Level::Critical, Level::Major, Level::Minor] {
+        assert_eq!(Level::read(level.word()), Some(level));
+    }
+    for word in ["Critical", "high", "", " major", "minor "] {
+        assert_eq!(Level::read(word), None, "{word:?}");
+    }
+    assert!(Level::Critical > Level::Major && Level::Major > Level::Minor);
+}

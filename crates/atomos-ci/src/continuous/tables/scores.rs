@@ -116,7 +116,7 @@ pub fn write(rows: &[Score]) -> Result<String, atomos_tsv::Unwritable> {
 
 /// A score as the table writes it, `<whole>.<two digits>`, at most 100.00:
 /// in hundredths.
-fn hundredths(text: &str) -> Option<u32> {
+pub(super) fn hundredths(text: &str) -> Option<u32> {
     let (whole, fraction) = text.split_once('.')?;
     let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
     if !digits(whole) || fraction.len() != 2 || !digits(fraction) || whole.len() > 3 {

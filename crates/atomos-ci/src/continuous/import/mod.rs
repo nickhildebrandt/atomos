@@ -72,18 +72,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_conformance::Tree;
 use atomos_conformance::lists::subjects::{mutated, names};
+use atomos_conformance::specification::{Level, Levels};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::Timestamp;
 use jiff::civil::Date;
 
 use super::campaigns::{Campaign, Ended};
 use super::mutants::Mutant;
-use super::mutate::{self, Ran};
+use super::mutate::{self, Pass, Ran};
 use super::results::{self, Input, Outcome, Run, SanitizerRun, Snapshot};
 use super::runs::Tried;
 use super::tables::crashes::{self, Crash, SAYS};
 use super::tables::jobs::{self, Good, Job, State};
+use super::tables::modules::{self, ModuleScore};
 use super::tables::regressions;
 use super::tables::sanitizers::{self as sanitizer_finds, Code, Find};
 use super::tables::scores::{self, Score};
@@ -181,6 +184,11 @@ pub struct Repository {
     /// The workspace's crates, by their packages' names, as the commit
     /// holds their manifests: the only crates a mutation score is of.
     pub packages: BTreeSet<String>,
+    /// The specification's table of levels: the depth each module's
+    /// mutants are held to (section 7a rule 11; roadmap M0.133).
+    pub levels: Levels,
+    /// `ci/mutation-module-scores.tsv`.
+    pub module_scores: Vec<ModuleScore>,
 }
 
 /// A commit of `develop`'s line, and when it was committed.
@@ -265,6 +273,8 @@ pub struct Plan {
     pub sanitizer_finds: Vec<Find>,
     /// `ci/mutation-scores.tsv`'s rows.
     pub scores: Vec<Score>,
+    /// `ci/mutation-module-scores.tsv`'s rows.
+    pub module_scores: Vec<ModuleScore>,
     /// The files added to the corpora, each its path in the repository and
     /// its bytes.
     pub added: Vec<(String, Vec<u8>)>,
@@ -392,6 +402,8 @@ pub fn plan(
         sanitizers(&snapshot.sanitizer_runs),
     ];
     scores(&snapshot.parts, repository, &mut plan);
+    critical(repository, &mut plan);
+    module_scores(snapshot, repository, &mut plan);
     plan.said.extend(
         snapshot
             .passed_over
@@ -935,6 +947,7 @@ fn newest_tested(runs: &[Run]) -> BTreeMap<String, Tested<'_>> {
             ended,
             tested,
             missed,
+            ..
         } = &run.outcome
         {
             // In order of their start: a later run of a part replaces it.
@@ -1037,7 +1050,11 @@ fn survivors(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
     }
     // A mutation the table did not list survives: a find, said once a
     // crate. How many of a listed one survive moves as the parts run at
-    // their revisions, the code moving among them, and is no find.
+    // their revisions, the code moving among them, and is no find -- but
+    // in critical code a listed row's distinct places that grow are a find
+    // of their own (`critical`). A place the code moved between two parts'
+    // revisions reads as one more there: a false find, which the next pass
+    // at one revision clears, the cost accepted for critical code.
     let mut new: BTreeMap<String, (usize, &Survivor)> = BTreeMap::new();
     for row in &rows {
         if !before.contains_key(&(row.path.clone(), row.mutation.clone())) {
@@ -1104,6 +1121,302 @@ fn crate_of(path: &str) -> String {
         || path.split('/').next().unwrap_or_default().to_owned(),
         |krate| krate.directory.to_owned(),
     )
+}
+
+/// The survivors `plan` keeps held to the depth of critical code (section
+/// 7a rule 11; decision 0259 section 6; roadmap M0.133; REQ-CI-441): none
+/// survives. Each survivor of a file the table of levels `repository` holds
+/// rates critical that the table before the import did not list is a find
+/// of its own, by its place and mutation -- the next task, with the
+/// priority of a red stage-3 run. So is a new one of a row the table
+/// listed: a row holds every survivor of one mutation of one file, so a new
+/// one of a standing row's mutation joins it. Its survivors are counted by
+/// their distinct places, not by the row's count, which moves as the parts
+/// run at their revisions (the coordinator, 2026-12-22) -- two parts that
+/// test one place count it twice -- and a row of more distinct places than
+/// it had is a find by the places it lacked: critical code's exception to
+/// that ruling (integritydepth's interdiff 4, decision 1 (a)). Distinct
+/// places count a survivor two parts tested once only where both saw it at
+/// one place: one whose place the code moved between their revisions reads
+/// at both, as one more -- a false find, which the next pass at one
+/// revision clears, the cost accepted for critical code (interdiff 5,
+/// decision 1 (a)). One survivor gone and another come keeps their number,
+/// and is no find. Those it listed already, each a task, are said by their
+/// file and count, so that a new one is never lost among them. A survivor
+/// closes by a test that tells it from the code, or by its exclusion in
+/// `.cargo/mutants.toml` with why no test can; nothing else takes a row
+/// away. Its rule: section 7a rule 11, class T (decision 0279's draft
+/// classes): a depth of the tests, judged survivor by survivor.
+fn critical(repository: &Repository, plan: &mut Plan) {
+    let before: BTreeMap<(&str, &str), &Survivor> = repository
+        .survivors
+        .iter()
+        .map(|row| ((row.path.as_str(), row.mutation.as_str()), row))
+        .collect();
+    let mut standing: BTreeMap<&str, u64> = BTreeMap::new();
+    for row in &plan.survivors {
+        if repository.levels.of(&row.path) != Some(Level::Critical) {
+            continue;
+        }
+        let place = match before.get(&(row.path.as_str(), row.mutation.as_str())) {
+            Some(earlier) if distinct(row) <= distinct(earlier) => {
+                *standing.entry(row.path.as_str()).or_default() += u64::from(row.count);
+                continue;
+            }
+            Some(earlier) => {
+                *standing.entry(row.path.as_str()).or_default() += u64::from(earlier.count);
+                gained(row, earlier)
+            }
+            None => row
+                .at
+                .first()
+                .map_or_else(String::new, |(line, column)| format!(":{line}:{column}")),
+        };
+        plan.found.push(format!(
+            "{}{place}: `{}` survives in critical code (\u{a7}7a rule 11): the next task, with \
+             the priority of a red stage-3 run -- a test that tells it from the code, or its \
+             exclusion in .cargo/mutants.toml with why no test can",
+            row.path, row.mutation
+        ));
+    }
+    for (path, count) in standing {
+        plan.said.push(format!(
+            "{path}: {count} survivor(s) of critical code stand in {}, each the next task with \
+             the priority of a red stage-3 run (\u{a7}7a rule 11)",
+            survivors::PATH
+        ));
+    }
+}
+
+/// How many survivors `row` holds by their distinct places -- two parts
+/// that tested one place, at one revision, count it once -- or by its
+/// count where it names no place.
+fn distinct(row: &Survivor) -> usize {
+    if row.at.is_empty() {
+        usize::try_from(row.count).unwrap_or(usize::MAX)
+    } else {
+        row.at.iter().collect::<BTreeSet<_>>().len()
+    }
+}
+
+/// Where `row`, a standing row of the survivors with more distinct places
+/// than it had, `earlier`, gained them: each distinct place of its own the
+/// earlier row lacked, `:<line>:<column>` and the rest after a space --
+/// none where it names no place -- and how many more it holds.
+fn gained(row: &Survivor, earlier: &Survivor) -> String {
+    let lacked: BTreeSet<&(u32, u32)> = row
+        .at
+        .iter()
+        .filter(|place| !earlier.at.contains(place))
+        .collect();
+    let places: Vec<String> = lacked
+        .into_iter()
+        .map(|(line, column)| format!("{line}:{column}"))
+        .collect();
+    let said = match places.split_first() {
+        Some((first, [])) => format!(":{first}"),
+        Some((first, rest)) => format!(":{first} (and {})", rest.join(" ")),
+        None => String::new(),
+    };
+    format!(
+        "{said} ({} more than the {} the table held)",
+        distinct(row).saturating_sub(distinct(earlier)),
+        distinct(earlier)
+    )
+}
+
+/// What a module's mutants came to in its crate's pass.
+#[derive(Default)]
+struct Counted {
+    /// Caught, or timed out.
+    killed: usize,
+    /// Survived.
+    missed: usize,
+    /// Did not compile.
+    unviable: usize,
+}
+
+/// The mutants `ran`, a part of a crate's pass, tested, from its run's
+/// directory among `runs`: of those of its crate, part and revision whose
+/// baseline passed, the newest that began by its end -- each mutant, the
+/// survivors and the unviable; none where `runs` holds no such directory.
+fn tested_by<'r>(ran: &Ran, runs: &'r [Run]) -> Option<[&'r [Mutant]; 3]> {
+    runs.iter()
+        .filter(|run| run.name.began <= ran.ended.instant())
+        .filter(|run| {
+            matches!(&run.name.tried, Tried::Part { package, part, revision }
+                if *package == ran.package && *part == ran.part && *revision == ran.revision)
+        })
+        .max_by_key(|run| run.name.began)
+        .and_then(|run| match &run.outcome {
+            Outcome::Tested {
+                tested,
+                missed,
+                unviable,
+                ..
+            } => Some([tested.as_slice(), missed, unviable]),
+            Outcome::BaselineFailed { .. } | Outcome::Unfinished(_) => None,
+        })
+}
+
+/// The mutants of `pass`, a crate's newest complete pass, counted by the
+/// module `levels` names apart from its crate, with its level, each part
+/// from its run's directory among `runs`; none where a part's directory is
+/// not there to count -- a crate's own row its crate's score. Only the
+/// mutants of the pass's own crate count: a run's directory is the job's
+/// word, which names no other crate's module.
+fn by_module<'l>(
+    pass: &Pass,
+    runs: &[Run],
+    levels: &'l Levels,
+) -> Option<BTreeMap<(&'l str, Level), Counted>> {
+    let mut counted: BTreeMap<(&str, Level), Counted> = BTreeMap::new();
+    for ran in &pass.parts {
+        let [all, missed, unviable] = tested_by(ran, runs)?;
+        let missed: BTreeSet<&Mutant> = missed.iter().collect();
+        let unviable: BTreeSet<&Mutant> = unviable.iter().collect();
+        for mutant in all {
+            if atomos_conformance::domains::in_crate(&mutant.path)
+                .is_none_or(|krate| krate.folder != pass.package)
+            {
+                continue;
+            }
+            let Some((module, level)) = levels.row(&mutant.path) else {
+                continue;
+            };
+            if atomos_conformance::domains::in_crate(module)
+                .is_some_and(|krate| krate.within.is_empty())
+            {
+                continue;
+            }
+            let kept = counted.entry((module, level)).or_default();
+            if unviable.contains(mutant) {
+                kept.unviable += 1;
+            } else if missed.contains(mutant) {
+                kept.missed += 1;
+            } else {
+                kept.killed += 1;
+            }
+        }
+    }
+    Some(counted)
+}
+
+/// Each module's score (section 7a rule 11; roadmap M0.133; REQ-CI-441),
+/// for every module the table of levels `repository` holds names apart
+/// from its crate: counted from its crate's newest complete pass among
+/// `snapshot`'s records -- every part at one key -- each part's mutants
+/// read from that part's run, over the table's rows. A major module's
+/// score only ever rises: one that scores lower keeps its row, its fall a
+/// find; a minor or critical module's is written as it comes. A row of a
+/// module the table of levels no longer names apart goes, said; with no
+/// table of levels at all -- a checkout without the book -- every row
+/// stays. A pass of a crate the workspace does not hold, and a mutant of
+/// another crate than its pass's, score nothing.
+fn module_scores(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
+    let mut rows: BTreeMap<String, ModuleScore> = BTreeMap::new();
+    for row in &repository.module_scores {
+        match repository.levels.row(&row.module) {
+            Some((module, _)) if module == row.module => {
+                rows.insert(row.module.clone(), row.clone());
+            }
+            _ if repository.levels.is_empty() => {
+                rows.insert(row.module.clone(), row.clone());
+            }
+            _ => plan.said.push(format!(
+                "{}: {} is no module the specification's table of levels names apart from its \
+                 crate any more: its row goes",
+                modules::PATH,
+                row.module
+            )),
+        }
+    }
+    for pass in mutate::passes(&snapshot.parts) {
+        // A pass of a crate the workspace does not hold scores no module:
+        // the record is the job's word (`scores` finds it).
+        if !repository.packages.contains(&pass.package) {
+            plan.said.push(format!(
+                "{}: the pass of {:?} is of no crate of the workspace: its modules are not scored",
+                modules::PATH,
+                pass.package
+            ));
+            continue;
+        }
+        let Some(counted) = by_module(&pass, &snapshot.runs, &repository.levels) else {
+            plan.said.push(format!(
+                "{}: a part of {}'s pass at {} has no run's outcomes to read: its modules are \
+                 not scored",
+                modules::PATH,
+                pass.package,
+                pass.revision
+            ));
+            continue;
+        };
+        scored(&pass, counted, &mut rows, plan);
+    }
+    plan.module_scores = rows.into_values().collect();
+}
+
+/// The modules of `pass` written into `rows` from what their mutants came
+/// to, `counted`, each held to its level: a major module's score only
+/// rises, its fall a find and its row kept. Its rule: section 7a rule 11,
+/// class B (decision 0279's draft classes): a budget, a figure that never
+/// falls -- which the lists' rule C-LISTS-2 holds in every commit too, the
+/// row of a module levelled major neither lowered nor taken away by hand.
+fn scored(
+    pass: &Pass,
+    counted: BTreeMap<(&str, Level), Counted>,
+    rows: &mut BTreeMap<String, ModuleScore>,
+    plan: &mut Plan,
+) {
+    let revision = pass.revision.as_str();
+    for ((module, level), counted) in counted {
+        let Some(hundredths) = scores::of(counted.killed, counted.missed, 0) else {
+            continue;
+        };
+        let row = ModuleScore {
+            module: module.to_owned(),
+            level,
+            hundredths,
+            killed: counted.killed,
+            missed: counted.missed,
+            unviable: counted.unviable,
+            revision: revision.to_owned(),
+            ended: pass.ended,
+        };
+        match rows.get(module) {
+            Some(kept) if kept.ended >= row.ended => {}
+            Some(kept) if level == Level::Major && kept.hundredths > hundredths => {
+                plan.found.push(format!(
+                    "{module}: a major module's mutation score fell from {} % at {} to {} % at \
+                     {}: its tests let through mutants they caught (\u{a7}7a rule 11; roadmap \
+                     M0.133); its survivors are rows of {}",
+                    scores::per_cent(kept.hundredths),
+                    kept.revision,
+                    scores::per_cent(hundredths),
+                    revision,
+                    survivors::PATH
+                ));
+            }
+            kept => {
+                plan.said.push(format!(
+                    "{}: {module} ({}): {} % ({} killed, {} survived, {} unviable) at \
+                     {revision}{}",
+                    modules::PATH,
+                    level.word(),
+                    scores::per_cent(hundredths),
+                    counted.killed,
+                    counted.missed,
+                    counted.unviable,
+                    kept.map_or_else(String::new, |kept| format!(
+                        ", from {} %",
+                        scores::per_cent(kept.hundredths)
+                    ))
+                ));
+                rows.insert(module.to_owned(), row);
+            }
+        }
+    }
 }
 
 /// Each crate's score, from its newest complete pass among `parts`, over
@@ -1677,6 +1990,25 @@ impl Repository {
             );
         }
         let packages = packages(root)?;
+        // The table of levels, which a checkout without the book lacks:
+        // no module of it is critical.
+        let mut book = Tree::new();
+        let readme = root.join(Levels::PATH);
+        if std::fs::symlink_metadata(&readme).is_ok_and(|metadata| metadata.is_symlink()) {
+            return Err(Error::Link { path: readme });
+        }
+        match std::fs::read(&readme) {
+            Ok(bytes) => {
+                book.insert(Levels::PATH, bytes);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(source) => {
+                return Err(Error::File {
+                    path: readme,
+                    source,
+                });
+            }
+        }
         Ok(Self {
             revision,
             targets,
@@ -1692,6 +2024,8 @@ impl Repository {
             line: Vec::new(),
             scores: table(root, scores::PATH, scores::read)?,
             packages,
+            levels: Levels::read(&book),
+            module_scores: table(root, modules::PATH, modules::read)?,
         })
     }
 }
@@ -1755,6 +2089,7 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
         (survivors::PATH, survivors::write(&plan.survivors)),
         (crashes::PATH, crashes::write(&plan.crashes)),
         (scores::PATH, scores::write(&plan.scores)),
+        (modules::PATH, modules::write(&plan.module_scores)),
         (jobs::PATH, jobs::write(&plan.jobs)),
         (
             sanitizer_finds::PATH,

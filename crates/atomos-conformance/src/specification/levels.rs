@@ -69,14 +69,120 @@ fn crates(tree: &Tree) -> BTreeMap<String, BTreeSet<String>> {
     crates
 }
 
+/// An integrity level (section 7a rule 10; decision 0259 section 6),
+/// the lowest first: the depth rule 11 holds a module's tests to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Level {
+    /// Cosmetic, or for developers alone.
+    Minor,
+    /// A function a person or an operator relies on fails, visibly and
+    /// recoverably; or input from outside the trust boundary is read.
+    Major,
+    /// A failure breaches a machine's or its secrets' confidentiality,
+    /// integrity or authenticity, loses or silently corrupts persistent
+    /// data, leaves a machine unbootable or unrecoverable, accepts or ships
+    /// an artefact other than the one signed, or lets a gate pass that
+    /// should fail.
+    Critical,
+}
+
+impl Level {
+    /// The level a cell's word names: `critical`, `major` or `minor`, the
+    /// words of `pages::LEVELS`; none for any other.
+    #[must_use]
+    pub fn read(word: &str) -> Option<Self> {
+        match word {
+            "critical" => Some(Self::Critical),
+            "major" => Some(Self::Major),
+            "minor" => Some(Self::Minor),
+            _ => None,
+        }
+    }
+
+    /// Its word, as a cell writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Critical => "critical",
+            Self::Major => "major",
+            Self::Minor => "minor",
+        }
+    }
+}
+
+/// The table of levels, read: each row's path and level -- what a program
+/// that holds code to its level's depth asks (the coverage's regions,
+/// roadmap M0.132; the mutants' thresholds, M0.133). A row whose path or
+/// level does not read is no row of it; rule 10 (`C-SPEC-3`) says it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Levels {
+    /// Each row's level, by its path: a file, or a directory ending in `/`.
+    by_path: BTreeMap<String, Level>,
+}
+
+impl Levels {
+    /// The file that holds the table: the specification's README.
+    pub const PATH: &str = README;
+
+    /// The table of levels of the README `tree` holds -- its first table of
+    /// that header, the one rule 10 judges; none where it holds no README or
+    /// no such table.
+    #[must_use]
+    pub fn read(tree: &Tree) -> Self {
+        let mut by_path = BTreeMap::new();
+        let Some(readme) = text(tree, README) else {
+            return Self { by_path };
+        };
+        if let Some(table) = tables(&readme).into_iter().find(|table| table.is(&HEADER)) {
+            for row in &table.rows {
+                if let [path, level, ..] = row.cells[..]
+                    && let Some(level) = Level::read(level.text)
+                    && !path.text.is_empty()
+                {
+                    by_path.insert(path.text.to_owned(), level);
+                }
+            }
+        }
+        Self { by_path }
+    }
+
+    /// Whether it levels nothing: no README, no table, or no row that
+    /// reads.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.by_path.is_empty()
+    }
+
+    /// The level of the file at `path`, from the root: its own row's, or
+    /// that of the longest directory's row that holds it (section 7a
+    /// rule 10); none where no row holds it.
+    #[must_use]
+    pub fn of(&self, path: &str) -> Option<Level> {
+        self.row(path).map(|(_, level)| level)
+    }
+
+    /// The row that decides the level of the file at `path`, from the
+    /// root, and its level: its own, or the longest directory's that holds
+    /// it -- the module whose depth the file is held to; none where no row
+    /// holds it.
+    #[must_use]
+    pub fn row(&self, path: &str) -> Option<(&str, Level)> {
+        let at = |key: &str| {
+            self.by_path
+                .get_key_value(key)
+                .map(|(row, level)| (row.as_str(), *level))
+        };
+        at(path).or_else(|| {
+            path.rmatch_indices('/')
+                .find_map(|(end, _)| at(&path[..=end]))
+        })
+    }
+}
+
 /// The rank of `level`: critical above major above minor, and a word of no
 /// level below them all.
 fn rank(level: &str) -> usize {
-    super::pages::LEVELS
-        .iter()
-        .rev()
-        .position(|known| *known == level)
-        .map_or(0, |position| position + 1)
+    Level::read(level).map_or(0, |level| level as usize + 1)
 }
 
 /// The requirement in force of the highest level among those `cell` names,

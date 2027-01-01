@@ -150,8 +150,9 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # job's log read for its tests (`read_ci_test_log`, decision 0259 §9), the
 # sanitizers' reports, their runs' record and their finds
 # (`read_sanitizer_report`, `read_sanitizer_finds`, decision 0259 §10),
-# and what the coverage stage's settlement reads (`read_coverage`,
-# measurement 0243).
+# what the coverage stage's settlement reads (`read_coverage`,
+# measurement 0243), and the regions llvm-cov's export says of critical
+# code (`read_region_export`, roadmap M0.132).
 atomos-ci = { path = "../crates/atomos-ci" }
 # The upstream watch, a program of its own beside the driver (decision
 # 0200, amended 2026-12-30): an upstream's archive, a crate's `.crate` or
@@ -2793,6 +2794,10 @@ path = "targets/read_ci_host.rs"
 [[bin]]
 name = "read_coverage"
 path = "targets/read_coverage.rs"
+
+[[bin]]
+name = "read_region_export"
+path = "targets/read_region_export.rs"
 
 [[bin]]
 name = "read_release_statements"

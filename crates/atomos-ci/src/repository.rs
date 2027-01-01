@@ -857,6 +857,84 @@ pub fn changed_lines(
     Ok(lines)
 }
 
+/// Each file under `crates/` that the working tree at `root` moved from
+/// where the commit `base` held it, by its new path with its old: Git's
+/// rename detection, as [`changed_lines`] reads the change -- a file moved,
+/// whole or with edits, keeps what it was.
+///
+/// # Errors
+///
+/// Git could not be asked or refused; its answer was out of its form.
+pub fn moved(root: &Path, base: &str) -> Result<std::collections::BTreeMap<String, String>, Error> {
+    let said = asked(
+        root,
+        &[
+            "--no-optional-locks",
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--name-status",
+            "-z",
+            "--find-renames",
+            "--diff-filter=R",
+            base,
+            "--",
+            "crates/",
+        ],
+        None,
+    )?;
+    renamed_read(&said)
+}
+
+/// `said`, `git diff --name-status -z`'s answer, read as [`renames`]
+/// reads it, an answer out of its form Git's.
+///
+/// # Errors
+///
+/// [`Error::Malformed`]: a rename's or an entry's paths cut short.
+fn renamed_read(said: &[u8]) -> Result<std::collections::BTreeMap<String, String>, Error> {
+    renames(said).map_err(|source| Error::Malformed {
+        asked: "git diff --name-status -z".to_owned(),
+        source,
+    })
+}
+
+/// The renames of `git diff --name-status -z`'s answer: each entry whose
+/// status is `R` and its score, its new path with its old; an entry of
+/// any other status, one path, passed over.
+///
+/// # Errors
+///
+/// A rename's or an entry's paths cut short.
+fn renames(said: &[u8]) -> Result<std::collections::BTreeMap<String, String>, Malformed> {
+    let mut moved = std::collections::BTreeMap::new();
+    let mut fields = said.split(|byte| *byte == 0);
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    while let Some(status) = fields.next() {
+        if status.is_empty() {
+            continue;
+        }
+        let cut = || Malformed::Difference(text(status));
+        if status.first() == Some(&b'R') {
+            let old = fields
+                .next()
+                .filter(|old| !old.is_empty())
+                .ok_or_else(cut)?;
+            let new = fields
+                .next()
+                .filter(|new| !new.is_empty())
+                .ok_or_else(cut)?;
+            moved.insert(text(new), text(old));
+        } else {
+            fields
+                .next()
+                .filter(|path| !path.is_empty())
+                .ok_or_else(cut)?;
+        }
+    }
+    Ok(moved)
+}
+
 /// A name Git quoted as C quotes a string, `quoted` its text after the
 /// opening quote: the escapes `\"`, `\\`, `\a`, `\b`, `\t`, `\n`, `\v`,
 /// `\f`, `\r` and a byte in three octal digits read, the closing quote its
@@ -1534,8 +1612,52 @@ mod tests {
 
     use super::{
         Error, Git, Malformed, asked_of, batch, changes, entries, export, files, linked, listed,
-        scratch, staged, staged_form, stamped, stamps, tree_of,
+        renamed_read, renames, scratch, staged, staged_form, stamped, stamps, tree_of,
     };
+
+    /// Verifies: REQ-CI-425. Technique: equivalence partitioning of
+    /// `git diff --name-status -z`'s entries -- a rename at full and partial
+    /// score, an entry of another status, none -- and boundary of an answer
+    /// cut short after a rename's status and after its old path, read
+    /// alone and as Git's answer. Oracle: git-diff(1)'s `-z` form: a
+    /// status, then one path, or two for a rename or copy, each ended by
+    /// NUL.
+    #[test]
+    fn a_rename_reads_as_its_new_path_with_its_old() {
+        let said = b"R100\0crates/a/src/deep/k.rs\0crates/b/src/k.rs\0M\0crates/a/src/x.rs\0\
+                     R067\0crates/a/src/old name.rs\0crates/a/src/new.rs\0";
+        assert_eq!(
+            renames(said),
+            Ok([
+                (
+                    "crates/a/src/new.rs".to_owned(),
+                    "crates/a/src/old name.rs".to_owned()
+                ),
+                (
+                    "crates/b/src/k.rs".to_owned(),
+                    "crates/a/src/deep/k.rs".to_owned()
+                ),
+            ]
+            .into())
+        );
+        assert_eq!(renames(b""), Ok(std::collections::BTreeMap::new()));
+        for cut in [&b"R100\0crates/a.rs\0"[..], b"R100\0", b"M\0"] {
+            assert!(
+                matches!(renames(cut), Err(Malformed::Difference(_))),
+                "{cut:?}"
+            );
+        }
+        // Read as Git's answer: one cut short is Git's, named by what was
+        // asked.
+        assert!(matches!(
+            renamed_read(b"R100\0crates/a.rs\0"),
+            Err(Error::Malformed { asked, .. }) if asked == "git diff --name-status -z"
+        ));
+        assert_eq!(
+            renamed_read(b"R100\0crates/a.rs\0crates/b.rs\0").expect("read"),
+            [("crates/b.rs".to_owned(), "crates/a.rs".to_owned())].into()
+        );
+    }
 
     /// Git asked in `directory`, which must agree.
     fn git(directory: &std::path::Path, arguments: &[&str]) {

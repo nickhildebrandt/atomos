@@ -433,6 +433,9 @@ pub struct Pass {
     pub timeout: usize,
     /// Did not compile.
     pub unviable: usize,
+    /// The newest run of each of its parts, by their index: where a
+    /// module's mutants are counted from (roadmap M0.133).
+    pub parts: Vec<Ran>,
 }
 
 impl Pass {
@@ -477,6 +480,7 @@ pub fn passes(records: &[Ran]) -> Vec<Pass> {
             missed: 0,
             timeout: 0,
             unviable: 0,
+            parts: parts.values().map(|ran| (*ran).clone()).collect(),
         };
         let mut whole = true;
         for ran in parts.values() {
