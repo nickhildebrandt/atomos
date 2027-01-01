@@ -405,7 +405,7 @@ pub struct Reserved {
 /// today -- can write a frame by a packet socket, which passes no output
 /// hook. Such a frame for `127.0.0.1` is a martian, dropped before input,
 /// while `accept_local` and `route_localnet` are 0 on every interface --
-/// the guarantee, claimed (`dns:proxied_frames_martian`) -- and reaches
+/// the guarantee, claimed (`dns:proxied_frames_martian/<setting>`) -- and reaches
 /// the port only where both are 1 (measured on Linux 6.12, 2026-12-29):
 /// the wall is against every other account of the machine's.
 pub const FRONT_ONLY: Reserved = Reserved {

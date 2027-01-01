@@ -487,14 +487,21 @@ mod walled {
             .expect("its steps, the proof before the version among them")
             .remove(0);
         let text = rendered(&step).expect("rendered");
-        let ruleset = rules::read(&text).expect("it reads");
         let handshakes = step.inputs.get("handshakes").cloned().unwrap_or_default();
-        let evaluation = Evaluation::new(
+        let evaluation = of_the_text(&text, &handshakes);
+        (text, evaluation)
+    }
+
+    /// `text`, a router's whole ruleset, evaluated as [`evaluated`] does --
+    /// `handshakes` its step's declarations of the connection table's set.
+    pub(super) fn of_the_text(text: &str, handshakes: &str) -> Evaluation {
+        let ruleset = rules::read(text).expect("it reads");
+        Evaluation::new(
             &ruleset,
             &[
                 (
                     atomos_connection_table::HANDSHAKES,
-                    Included::Declarations(&handshakes),
+                    Included::Declarations(handshakes),
                 ),
                 (atomos_feeds::floor::SETS, Included::Elements(Vec::new())),
             ],
@@ -507,8 +514,7 @@ mod walled {
                 accounts: vec!["root".to_owned()],
             },
         )
-        .expect("modelled");
-        (text, evaluation)
+        .expect("modelled")
     }
 
     /// The fates of what the machine sends, by `owner`'s socket, out by
@@ -626,30 +632,37 @@ mod reserved {
     const NETWORKS: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    \
                             range: 192.168.10.0/24\n    internet: none\n";
 
-    /// The ruleset the firewall module writes for `source`, and its claims.
-    fn written(source: &str) -> (String, Vec<atomos_config::expectations::Expectation>) {
+    /// Each wall of the port: the needle of its line or lines in the
+    /// output chain, how each ends, and how many there are -- another
+    /// account's connection reset, another account's datagram dropped,
+    /// and what leaves the port but Unbound's dropped.
+    const WALLS: [(&str, &str, usize); 3] = [
+        ("tcp dport 8853", "reject with tcp reset", 1),
+        ("udp dport 8853", "ct direction original drop", 1),
+        ("sport 8853", "meta skuid != \"unbound\" drop", 2),
+    ];
+
+    /// The ruleset the firewall module writes for `source`.
+    fn written(source: &str) -> String {
         let config =
             atomos_config::recommended::on(NETWORKS, source).expect("the configuration reads");
         let step = Firewall
             .steps(&config, &Generated::default())
             .expect("its steps")
             .remove(0);
-        (
-            rendered(&step).expect("rendered"),
-            atomos_config::expectations::derive(&config),
-        )
+        rendered(&step).expect("rendered")
     }
 
     /// Requirement: where the machine serves DNS over TLS, every account's
     /// connection to Unbound's port of the front is reset and its datagram
     /// dropped but the front's account's, and what leaves the port is
     /// Unbound's account's alone, each by its name, over IPv4 and IPv6
-    /// (the family `inet`), in the output chain -- and each claim's breaker
-    /// takes away exactly its protocol's rule; where it serves none,
-    /// nothing of the port is written. Technique: equivalence partitioning
-    /// -- a router, a machine of its network that serves it nothing; TCP
-    /// and UDP. Oracle: the one declaration both are written from,
-    /// `crate::unbound::FRONT_ONLY`, and the claims' own needles.
+    /// (the family `inet`), in the output chain -- and each wall's needle
+    /// finds exactly its protocol's rule; where it serves none, nothing of
+    /// the port is written. Technique: equivalence partitioning -- a
+    /// router, a machine of its network that serves it nothing; TCP and
+    /// UDP. Oracle: the one declaration both are written from,
+    /// `crate::unbound::FRONT_ONLY`, and the walls' own needles.
     #[test]
     fn the_front_s_account_alone_reaches_unbound_s_port_of_it() {
         assert_eq!(reserved(None), "");
@@ -671,58 +684,146 @@ mod reserved {
             "{}",
             reserved(Some(crate::unbound::FRONT_ONLY))
         );
-        let (ruleset, claims) = written(ROUTER);
+        let ruleset = written(ROUTER);
         let output = ruleset
             .find("hook output priority filter")
             .expect("its output chain");
         let at = ruleset.find(rules).expect("the rules for the port");
         assert!(output < at, "{ruleset}");
-        // Each breaker's needle, as its claim writes it, finds its
-        // protocol's one line and no other -- the answers' its two
-        // protocols' lines.
-        for (id, needle, line, lines) in [
-            (
-                "dns:proxied_for_the_front_alone",
-                "tcp dport 8853",
-                "reject with tcp reset",
-                1,
-            ),
-            (
-                "dns:proxied_datagrams_for_the_front_alone",
-                "udp dport 8853",
-                "ct direction original drop",
-                1,
-            ),
-            (
-                "dns:answered_by_unbound_alone",
-                "sport 8853",
-                "meta skuid != \"unbound\" drop",
-                2,
-            ),
-        ] {
-            let claim = claims
-                .iter()
-                .find(|claim| claim.id == id)
-                .unwrap_or_else(|| panic!("{id} claimed"));
-            let atomos_config::expectations::Breaker::Commands { breaks, .. } = &claim.breaker
-            else {
-                panic!("broken by commands: {:?}", claim.breaker);
-            };
-            assert!(
-                breaks.contains(&format!("grep -F -- '{needle}'")),
-                "{breaks}"
-            );
+        // Each wall's needle finds its protocol's one line and no other --
+        // the answers' its two protocols' lines: what
+        // `each_wall_taken_away_lets_another_account_through` takes away.
+        for (needle, line, lines) in WALLS {
             let found: Vec<&str> = ruleset
                 .lines()
                 .filter(|found| found.contains(needle))
                 .collect();
             assert!(
                 found.len() == lines && found.iter().all(|found| found.ends_with(line)),
-                "{id}: {found:?}"
+                "{needle}: {found:?}"
             );
         }
-        let (alone, _) = written("networks:\n  - network: lan\n    address: 192.168.10.5\n");
+        let alone = written("networks:\n  - network: lan\n    address: 192.168.10.5\n");
         assert!(!alone.contains("8853"), "{alone}");
+    }
+
+    /// Requirement: each wall of Unbound's port of the front stands by its
+    /// own rule -- with it, another account, `nobody`, is refused what the
+    /// wall keeps from it; with its line or lines taken out of the router's
+    /// ruleset, as a breaker takes them away on the machine, `nobody` is let
+    /// through: its connection's first packet, its datagram, or its answer
+    /// from the port -- while the front's account and Unbound's keep what
+    /// is theirs either way. The proof without QEMU of the walls whose
+    /// claims on the running machine come back typed by roadmap M5.298
+    /// (the coordinator's ruling of 2027-01-01 09:3x). Technique: mutation
+    /// of the rendered ruleset, a wall at a time; equivalence partitioning
+    /// by account. Oracle: atomos-ruleset's evaluation of the whole
+    /// ruleset, account by account.
+    #[test]
+    fn each_wall_taken_away_lets_another_account_through() {
+        let config =
+            atomos_config::recommended::on(NETWORKS, ROUTER).expect("the configuration reads");
+        let step = Firewall
+            .steps(&config, &Generated::default())
+            .expect("its steps")
+            .remove(0);
+        let text = rendered(&step).expect("rendered");
+        let handshakes = step.inputs.get("handshakes").cloned().unwrap_or_default();
+        let (syn, syn_ack) = (2, 18);
+        let (original, reply) = (0, 1);
+        // What each wall keeps from another account, and from whom it
+        // keeps nothing: the connection's first packet and the datagram to
+        // the port (the front's account's let through), the answer from it
+        // (Unbound's let through).
+        let asked = [
+            (
+                protocols::TCP,
+                (40_000, 8853),
+                (states::NEW, original),
+                Some(syn),
+                "atomos-resolver-tls",
+            ),
+            (
+                protocols::UDP,
+                (40_000, 8853),
+                (states::NEW, original),
+                None,
+                "atomos-resolver-tls",
+            ),
+            (
+                protocols::TCP,
+                (8853, 40_000),
+                (states::ESTABLISHED, reply),
+                Some(syn_ack),
+                "unbound",
+            ),
+        ];
+        for ((needle, _, _), (protocol, ports, state, flags, own)) in WALLS.into_iter().zip(asked) {
+            let mut broken = text
+                .lines()
+                .filter(|line| !line.contains(needle))
+                .collect::<Vec<_>>()
+                .join("\n");
+            broken.push('\n');
+            for (ruleset, stands) in [(text.as_str(), true), (broken.as_str(), false)] {
+                let evaluation = super::walled::of_the_text(ruleset, &handshakes);
+                let refused = |owner: &str| {
+                    let outcomes = sent(&evaluation, owner, protocol, ports, state, flags);
+                    assert!(!outcomes.is_empty(), "{needle} {owner}");
+                    outcomes
+                        .iter()
+                        .all(|outcome| matches!(outcome.fate, Fate::Dropped(_) | Fate::Reset(_)))
+                };
+                assert_eq!(
+                    refused("nobody"),
+                    stands,
+                    "{needle}: nobody, the wall standing {stands}"
+                );
+                assert!(!refused(own), "{needle}: {own}, the wall standing {stands}");
+            }
+        }
+    }
+
+    /// The fates of what `owner`'s socket sends out by the loopback over
+    /// IPv4 -- of `protocol`, from and to `ports`, in `state` and its
+    /// direction, with `flags` where given -- under `evaluation`.
+    fn sent(
+        evaluation: &atomos_ruleset::evaluation::Evaluation,
+        owner: &str,
+        protocol: u128,
+        (from, to): (u128, u128),
+        (state, direction): (u128, u128),
+        flags: Option<u128>,
+    ) -> Vec<Outcome> {
+        let space = evaluation.space();
+        let point = |dimension, value| space.covering(dimension, &[Interval::of(value)]);
+        let mut class = space
+            .everything()
+            .narrowed(
+                Dimension::SocketUser,
+                &space.only(Dimension::SocketUser, space.account(owner)),
+            )
+            .expect("of one space")
+            .narrowed(Dimension::OutputInterface, &space.matching("lo"))
+            .expect("of one space");
+        for (dimension, value) in [
+            (Dimension::Family, families::IPV4),
+            (Dimension::Protocol, protocol),
+            (Dimension::SourcePort, from),
+            (Dimension::DestinationPort, to),
+            (Dimension::State, state),
+            (Dimension::Direction, direction),
+        ]
+        .into_iter()
+        .chain(flags.map(|flags| (Dimension::Flags, flags)))
+        {
+            class = class
+                .narrowed(dimension, &point(dimension, value))
+                .expect("of one space");
+        }
+        evaluation
+            .sending(&class, Load::Within)
+            .expect("of its space")
     }
 
     /// Requirement: what the machine sends to the port on a connection it

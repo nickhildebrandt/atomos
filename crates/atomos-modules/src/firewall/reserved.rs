@@ -38,7 +38,7 @@
 /// a packet socket -- Kea's, `_kea`, today (its unit's
 /// `AmbientCapabilities=CAP_NET_RAW`) -- whose frame for `127.0.0.1` is a
 /// martian while `accept_local` and `route_localnet` are 0 on every
-/// interface (`dns:proxied_frames_martian`).
+/// interface (`dns:proxied_frames_martian/<setting>`).
 ///
 /// The ruleset is loaded before the port is opened: NetworkManager
 /// `Requires=` and is `After=nftables.service` (this module's drop-in) and
