@@ -2752,7 +2752,6 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("etcd".to_owned(), 1_795_045_181),
             ("expat".to_owned(), 1_795_456_668),
             ("ffmpeg-corpus".to_owned(), 1_795_133_900),
-            ("ffmpeg-pool".to_owned(), 1_795_133_900),
             ("ffmpeg".to_owned(), 1_795_133_900),
             ("giac".to_owned(), 1_797_573_821),
             ("gmp".to_owned(), 1_690_719_513),

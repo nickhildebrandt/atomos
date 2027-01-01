@@ -1,8 +1,8 @@
 # libvpx 1.17.0, the WebM project's VP8 and VP9 codec library, built as
 # its VP9 encoder alone: libvpx.so.12 (roadmap M24.23; decision 0399,
 # atomos Media on FFmpeg's codecs). It is an input of every FFmpeg build
-# (ffmpeg, ffmpeg-pool, ffmpeg-corpus), whose `libvpx_vp9` encoder writes
-# VP9 for the export, 8 and 10 bits (the component list,
+# (ffmpeg and ffmpeg-corpus), whose `libvpx_vp9` encoder writes VP9 for
+# the export, 8 and 10 bits (the component list,
 # data/components/ffmpeg.yaml). libvpx encodes only, never plays
 # (D-20261222-2339): FFmpeg decodes VP8 and VP9 itself, so libvpx's
 # decoders and its VP8 encoder are not built (--disable-vp8,

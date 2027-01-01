@@ -3333,17 +3333,19 @@ for hardware decoding and encoding, through the line's libva and Mesa.
 atomos Media's codecs are FFmpeg 9.1's libraries, built by atomos from
 FFmpeg's signed release (decision 0399, point 4; roadmap M24.23): every
 component off (`disable: everything`), and only those of one list on, in
-three builds of the one release, each a recipe of its own --
-**`ffmpeg`**, royalty-free, in every image with atomos Media;
-**`ffmpeg-pool`**, which adds H.264's, HEVC's and AAC's decoders, parsers,
-encoders and VA-API accelerations under library names of its own
-(`--build-suffix=_pool`: `libavcodec_pool.so.63`), only where the project
-file says `proprietary: true` (decision 0118; point 8 of 0399); and
-**`ffmpeg-corpus`**, which adds the BSD-licensed encoders, libswscale and
-the `ffmpeg` program that the test kit's corpus generator needs, carried by
-no image. Each is one build for every image (decision 0318). libswscale
-is not built for an image (0399 as amended 2026-12-27, the coordinator's
-ruling (a)); no program, no network and no libavdevice either.
+two builds of the one release, each a recipe of its own --
+**`ffmpeg`**, the one build of every image with atomos Media, under
+FFmpeg's own library names, every codec of playback in it, H.264, HEVC and
+AAC with their VA-API accelerations among them (the owner's
+D-20261229-1147-10, no consent asked, and D-20261230-0011-2, no licence a
+reason to build a thing twice); and **`ffmpeg-corpus`**, which adds the
+BSD-licensed encoders, FFmpeg's own encoders and muxers of the corpus's
+formats, libswscale and the `ffmpeg` program that the test kit's corpus
+generator needs, under names of its own (`--build-suffix=_corpus`),
+carried by no image. Each is one build for every place it goes (decision
+0318). libswscale is not built for an image (0399 as amended 2026-12-27,
+the coordinator's ruling (a)); no program, no network and no libavdevice
+either.
 
 **The `configure` kind.** FFmpeg's `configure` is a script of its own --
 libvpx's is "based in part on" it -- not GNU's: it takes
@@ -3376,12 +3378,19 @@ class each -- `decoder`, `encoder`, `parser`, `bsf`, `hwaccel`,
 `demuxer`, `muxer`, `filter` or `protocol` -- with the build it is
 carried `from` (each build carries what every smaller one does), the
 `purpose` that needs it (point 4: "each component added names the purpose
-that needs it"), its reason and where FFmpeg defines it. A component the
+that needs it"), its reason and where FFmpeg defines it. A component left out
+on purpose is named under `left_out`, with `why`, its reason and where
+FFmpeg defines it, and is in no build: DTS, TrueHD, ProRes and MS-MPEG4
+until the owner answers pat-1, and twelve picture codecs of video tracks
+until the brief 05-ownframes decodes them by atomos's own crates or
+judges them (roadmap M22.831) -- each an open departure, its reason
+`open` -- Motion JPEG (atomos-jpeg decodes those frames), and a decoder of
+a codec another decoder is found before. A component the
 script turns on itself because another needs it (configure's `_select`
 lists: the VP9 decoder's `vp9_superframe_split` bitstream filter, the
 Theora decoder's `vp3`, the MP4 muxer's `mov` and `ac3` parser) is listed
 `selected`: not passed, and held all the same. A recipe names its list and
-build (`components: {list: ffmpeg, build: pool}`) and is read with the
+build (`components: {list: ffmpeg, build: image}`) and is read with the
 line's lists (`atomos_recipe::read_with`; `read` refuses it): each
 component becomes a switch, `--enable-<class>=<name>`, and `disable:
 everything` is held to the build's whole set, so that a component the list
@@ -3405,13 +3414,17 @@ than libFLAC's level 8 ([measurement 0514](../measurements/0514-ffmpeg-s-flac-en
 FFmpeg's own test suite, FATE, is not run: a foreign project's suite is
 not run for what atomos only builds (D-20261225-0414-8).
 
-What the lab showed (ffmpegrecipe, 2026-12-29, atomos-build20, Clang
-23.1.8): every build's configure says `License: LGPL version 2.1 or
-later`; the royalty-free and pool builds built twice at one path give the
-same bytes (176 files each); each build's `config_components.h` holds
-exactly its list's set (98, 111 and 150 components); a WavPack file the
-corpus build's own `wavpack` encoder wrote decodes to its end and after a
-seek at 7.5, 12.25 and 29.0 s sample for sample equal to its source.
+What the lab showed (ffmpegrecipe, 2026-12-29, atomos-build20, and
+ffmpegone, 2027-01-01, atomos-build17; Clang 23.1.8): every build's
+configure says `License: LGPL version 2.1 or later`; the one build built
+twice at one path gives the same bytes; each build's
+`config_components.h` holds exactly its list's set (381 and 442
+components), and the lists its configure generates of what each library
+registers (`libavcodec/codec_list.c` and the rest, the tests' fixtures)
+name exactly the list's components, beside libavcodec's and libavfilter's
+own; a WavPack file the corpus build's own `wavpack` encoder wrote decodes
+to its end and after a seek at 7.5, 12.25 and 29.0 s sample for sample
+equal to its source.
 
 **The corpus's Main 10 HEVC.** Kvazaar's bit depth is fixed when it is
 compiled (`KVZ_BIT_DEPTH`, 8 unless defined: `src/kvazaar.h:90-91`), and

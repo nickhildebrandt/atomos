@@ -6,7 +6,7 @@
 // from the headers this component of the project's sysroot lays, held
 // to its pin by atomos-sysroot, and its pin's SHA-256:
 // openzfs 2.4.5, usr/include/libzfs usr/include/libspl
-// 83216b32c17404208b37f20b6be67701697efb850d267f77318ecbbf0a77145c
+// ebcb06f34edc76e7898d9bf667a9d4607c285fe89add76689efd3a80d997363a
 //
 // Do not edit: change bindings.list or bindings.h and run
 // `cargo xtask build binding atomos-zfs` (atomos-ci's binding), which does

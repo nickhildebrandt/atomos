@@ -201,7 +201,8 @@ error: build script logged errors
 FFmpeg 9.1 and the libraries it links are built by the base line's
 own recipes, not by a module's step (roadmap M24.8, amended 2026-12-30;
 the coordinator's order to the block mediacodec): the recipe `ffmpeg` --
-the royalty-free build, libavcodec, libavformat, libavutil, libswresample
+the one build of every image, every codec in it (D-20261229-1147-10,
+D-20261230-0011-2), libavcodec, libavformat, libavutil, libswresample
 and libavfilter -- and every recipe it reads: dav1d, opus, libvorbis with
 libogg, LAME, libvpx, SVT-AV1, libva with libdrm, and zlib-rs
 ([decision 0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
@@ -247,11 +248,15 @@ these headers and linked against these libraries holds against the
 line's build of the same recipes. When the line runs, the component is
 laid from the line's results instead, and its pin moves once.
 
-The royalty-free build is the one the component builds. The patent-pool build
-(`ffmpeg-pool`: H.264, HEVC and AAC besides, its libraries under names of
-their own, `libavcodec_pool.so.63` and the rest) is not a component yet:
-it lays the same headers, and how a program links it in an image that
-carries it is left open in roadmap M22.768.
+FFmpeg is one build, and the component builds it: H.264, HEVC, AAC and
+every other codec of atomos Media's playback are in the one `libavcodec`,
+under FFmpeg's own library names (D-20261229-1147-10, D-20261230-0011-2;
+[decision 0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md),
+amendment of 2027-01-01). The corpus build (the recipe `ffmpeg-corpus`,
+the test kit's corpus generator's alone) lays the same headers under
+`/usr/include/libav*` -- and libswscale's besides -- with its libraries
+named `_corpus`; it is no component and no image carries it. No program
+of an image chooses between two libraries by name.
 
 ## How it grows
 

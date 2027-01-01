@@ -1776,7 +1776,7 @@ fn the_system_s_openssl_cnf_activates_no_provider() {
     );
 }
 
-/// Requirement: FFmpeg's three builds took every switch their recipes ask,
+/// Requirement: FFmpeg's two builds took every switch their recipes ask,
 /// their whole component set, their licence and the compilers the plan
 /// gives them among them, and a build that took a component its list does
 /// not name (one of libavdevice's among them), another licence, another
@@ -1784,13 +1784,12 @@ fn the_system_s_openssl_cnf_activates_no_provider() {
 /// (decision 0399, points 4 and 9; the brief ffmpegrecipe's licence and
 /// component tests; the block's review of 2026-12-29, finding 2).
 /// Technique: integration over the records FFmpeg 9.1's configure wrote
-/// with the recipes' switches (ffmpegrecipe lab, atomos-build20,
-/// 2026-12-29), and one change to each. Oracle: the records themselves.
+/// with the recipes' switches (ffmpegone lab, atomos-build17, 2027-01-01),
+/// and one change to each. Oracle: the records themselves.
 #[test]
 fn ffmpeg_s_records_hold_every_switch_its_components_and_its_licence() {
     for (name, file) in [
-        ("ffmpeg", "ffmpeg/royalty-free-records"),
-        ("ffmpeg-pool", "ffmpeg/pool-records"),
+        ("ffmpeg", "ffmpeg/image-records"),
         ("ffmpeg-corpus", "ffmpeg/corpus-records"),
     ] {
         let build = line_build(name);
@@ -1833,7 +1832,7 @@ fn ffmpeg_s_records_hold_every_switch_its_components_and_its_licence() {
     else {
         panic!("a hold");
     };
-    let text = record("ffmpeg/royalty-free-records");
+    let text = record("ffmpeg/image-records");
     let effective = held_to(format, &asked, &text).expect("taken as asked");
     assert_eq!(
         effective.entries.get("output CC").map(String::as_str),
@@ -1855,18 +1854,20 @@ fn ffmpeg_s_records_hold_every_switch_its_components_and_its_licence() {
         assert_ne!(other, text, "the record names {wanted}");
         assert_eq!(differences(held_to(format, &asked, &other)), [says]);
     }
+    // A decoder the list leaves out -- DTS, until the owner's answer to
+    // pat-1 -- taken by a build breaks the set.
     let build = line_build("ffmpeg");
-    let h264 = text.replacen(
-        "#define CONFIG_H264_DECODER 0",
-        "#define CONFIG_H264_DECODER 1",
+    let dts = text.replacen(
+        "#define CONFIG_DCA_DECODER 0",
+        "#define CONFIG_DCA_DECODER 1",
         1,
     );
-    assert_ne!(h264, text, "the record names the H.264 decoder");
-    let refused = differences(line_held(&build, &h264));
+    assert_ne!(dts, text, "the record names the DTS decoder");
+    let refused = differences(line_held(&build, &dts));
     assert_eq!(refused.len(), 1);
     assert!(
         refused[0].starts_with("--disable-everything: requested bsf aac_adtstoasc")
-            && refused[0].contains("decoder gif, decoder h264, decoder hdr"),
+            && refused[0].contains("decoder cyuv, decoder dca, decoder dds"),
         "{}",
         refused[0]
     );
@@ -2020,7 +2021,7 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
         ("read_gn_arguments", "gn-arguments", Format::Gn),
         (
             "read_configure_records",
-            "ffmpeg/pool-records",
+            "ffmpeg/image-records",
             Format::Components,
         ),
         (
